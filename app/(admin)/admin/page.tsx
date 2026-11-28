@@ -19,8 +19,6 @@ export const metadata: Metadata = { title: "Dashboard" };
 const PLATFORM_CHECKS = [
   { key: "NEXT_PUBLIC_SUPABASE_URL", label: "Database URL" },
   { key: "SUPABASE_SERVICE_ROLE_KEY", label: "Service role key" },
-  { key: "N8N_WEBHOOK_BASE_URL", label: "n8n webhook base" },
-  { key: "N8N_API_KEY", label: "n8n write-back key" },
   { key: "CREDENTIALS_ENCRYPTION_KEY", label: "Credential encryption key" },
 ];
 

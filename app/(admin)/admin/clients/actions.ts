@@ -2399,7 +2399,7 @@ export async function messageTenantClient(
     }
 
     const channelLabel = CHANNEL_LABEL[parsed.data.channel];
-    if (!platformChannelAvailability()[parsed.data.channel]) {
+    if (!(await platformChannelAvailability())[parsed.data.channel]) {
       return {
         error: `${channelLabel} is not set up on the platform yet. Add its provider settings, then send again.`,
         contact: null,

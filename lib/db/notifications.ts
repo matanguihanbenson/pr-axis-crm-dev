@@ -127,7 +127,7 @@ export async function sendAdminNotification(
     return { sent: 0, failures: [{ admin: "all", channel: "email", error: admins.error.message }] };
   }
 
-  const available = platformChannelAvailability();
+  const available = await platformChannelAvailability();
   const failures: Array<{ admin: string; channel: PlatformChannel; error: string }> = [];
   let sent = 0;
 

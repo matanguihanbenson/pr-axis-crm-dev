@@ -10,6 +10,8 @@ export type SystemSetting = {
   updated_by: string | null;
 };
 
+export type SettingSource = "settings" | "environment" | "none";
+
 /**
  * One settings store for the whole platform. Later settings add keys here, not
  * another table. Reads use the service role, so a missing key or an empty table
@@ -29,7 +31,32 @@ export async function getSystemSetting(key: string): Promise<string | null> {
 }
 
 /**
- * The only write path to the table. Empty means clear, because the Settings
+ * The one precedence rule for every moved setting: a saved Settings value, then
+ * the environment variable, then nothing. A stored value wins even when the
+ * variable is set to something else, so a save applies to the next read with no
+ * redeploy.
+ */
+export async function resolveSetting(
+  key: string,
+  envName: string,
+): Promise<{ value: string | null; saved: string | null; source: SettingSource }> {
+  const saved = (await getSystemSetting(key))?.trim() || null;
+  if (saved) return { value: saved, saved, source: "settings" };
+
+  const env = process.env[envName]?.trim() || null;
+  if (env) return { value: env, saved: null, source: "environment" };
+
+  return { value: null, saved: null, source: "none" };
+}
+
+/** Only ever the last four characters of a saved secret reach a screen. */
+export function secretLastFour(value: string | null): string | null {
+  if (!value) return null;
+  return value.slice(-4);
+}
+
+/**
+ * The only write path to the table. Empty means clear, because a Settings
  * field treats an empty save as "remove the override".
  */
 export async function setSystemSetting(

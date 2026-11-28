@@ -60,6 +60,7 @@ export function N8nConnectionSection({
 
     if (outcome.error) {
       setError(outcome.error);
+      setResult(null);
       toast.show(toastFailed("save the n8n address", outcome.error));
       return;
     }
@@ -98,7 +99,6 @@ export function N8nConnectionSection({
     <Card>
       <CardHeader
         title="n8n connection"
-        description="One address for the whole platform, set by you."
         action={
           <InfoPopover
             title="n8n connection"

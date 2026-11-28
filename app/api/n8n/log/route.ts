@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getN8nWritebackKey } from "@/lib/n8n/config";
 import { n8nKeyMatches } from "@/lib/n8n/auth";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { n8nLogSchema } from "@/lib/utils/validation";
@@ -9,7 +10,7 @@ import { n8nLogSchema } from "@/lib/utils/validation";
  * truth for what the client sees.
  */
 export async function POST(request: Request) {
-  if (!n8nKeyMatches(request.headers.get("x-n8n-key"), process.env.N8N_API_KEY)) {
+  if (!n8nKeyMatches(request.headers.get("x-n8n-key"), await getN8nWritebackKey())) {
     return NextResponse.json(
       { ok: false, code: "CRM_UNAUTHORIZED", message: "Missing or invalid X-N8N-Key." },
       { status: 401 },
@@ -17,6 +18,12 @@ export async function POST(request: Request) {
   }
 
   const json = await request.json().catch(() => null);
+
+  // The key test proves the header without recording a message or a run.
+  if (typeof json === "object" && json !== null && (json as { isTest?: unknown }).isTest === true) {
+    return NextResponse.json({ ok: true });
+  }
+
   const parsed = n8nLogSchema.safeParse(json);
 
   if (!parsed.success) {

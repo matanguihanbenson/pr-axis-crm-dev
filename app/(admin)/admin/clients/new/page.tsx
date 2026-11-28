@@ -39,7 +39,7 @@ export default async function NewClientPage() {
           </Button>
         }
       />
-      <CreateClientForm channels={platformChannelAvailability()} />
+      <CreateClientForm channels={await platformChannelAvailability()} />
     </>
   );
 }

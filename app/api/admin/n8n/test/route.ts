@@ -3,25 +3,16 @@ import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/session";
 import { AppError } from "@/lib/errors";
 import { parseN8nAddress, testN8nConnection } from "@/lib/n8n/config";
+import { createRateLimiter } from "@/lib/utils/rate-limit";
 
 const bodySchema = z.object({ address: z.string().max(500) });
 
-const RECENT_TESTS = new Map<string, number[]>();
-const TEST_LIMIT = 10;
-const TEST_WINDOW_MS = 60_000;
-
-function rateLimited(userId: string): boolean {
-  const now = Date.now();
-  const recent = (RECENT_TESTS.get(userId) ?? []).filter((at) => now - at < TEST_WINDOW_MS);
-  recent.push(now);
-  RECENT_TESTS.set(userId, recent);
-  return recent.length > TEST_LIMIT;
-}
+const rateLimited = createRateLimiter(10, 60_000);
 
 /**
  * Test connection (n8n webhook settings spec 9). It tests the value typed in
  * the field, saved or not, and never writes: no setting, no health event, no
- * trigger. The counter is per process, so a redeploy resets it.
+ * trigger. The counter is per admin and per process, so a redeploy resets it.
  */
 export async function POST(request: Request) {
   const session = await getAdminSession();

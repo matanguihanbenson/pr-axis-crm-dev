@@ -12,6 +12,7 @@ import {
 import { AppError } from "@/lib/errors";
 import { triggerBookingCreated } from "@/lib/n8n/triggers";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { createRateLimiter } from "@/lib/utils/rate-limit";
 
 const phonePattern = /^\+?[0-9][0-9\s().-]{6,19}$/;
 
@@ -35,21 +36,10 @@ export type BookingInput = z.input<typeof bookingSchema>;
 export type BookingResult = { error: string | null; when: string | null };
 
 /**
- * Public forms are limited per address. The counter lives in this process, so
- * it resets on a deploy and is not shared between instances; a shared store is
- * needed before the booking page takes real traffic.
+ * Public forms are limited per address. A shared store is needed before the
+ * booking page takes real traffic.
  */
-const attempts = new Map<string, number[]>();
-const ATTEMPT_LIMIT = 10;
-const ATTEMPT_WINDOW_MS = 60 * 60 * 1000;
-
-function rateLimited(key: string): boolean {
-  const now = Date.now();
-  const recent = (attempts.get(key) ?? []).filter((at) => now - at < ATTEMPT_WINDOW_MS);
-  recent.push(now);
-  attempts.set(key, recent);
-  return recent.length > ATTEMPT_LIMIT;
-}
+const rateLimited = createRateLimiter(10, 60 * 60 * 1000);
 
 function slotLabel(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {

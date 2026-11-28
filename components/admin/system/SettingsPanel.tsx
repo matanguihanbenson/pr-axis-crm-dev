@@ -3,22 +3,42 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { ThemePicker } from "@/components/shared/ThemePicker";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { N8nConnectionSection } from "./N8nConnectionSection";
-import { getN8nAddressView } from "@/lib/n8n/config";
+import { SecretKeySection } from "./SecretKeySection";
+import {
+  copyN8nWritebackKey,
+  generateN8nWritebackKey,
+  saveN8nWritebackKey,
+  saveResendKey,
+} from "@/app/(admin)/admin/system/actions";
+import { getN8nAddressView, getN8nWritebackView } from "@/lib/n8n/config";
+import { getPlatformResendView } from "@/lib/providers/platform";
 import pkg from "@/package.json";
 
 const VARS = [
   "NEXT_PUBLIC_SUPABASE_URL",
   "NEXT_PUBLIC_SUPABASE_ANON_KEY",
   "SUPABASE_SERVICE_ROLE_KEY",
-  "N8N_WEBHOOK_BASE_URL",
-  "N8N_API_KEY",
-  "RESEND_API_KEY",
   "CREDENTIALS_ENCRYPTION_KEY",
-  "NEXT_PUBLIC_APP_URL",
 ];
 
+const WRITEBACK_SOURCES = {
+  settings: "Using the key from Settings.",
+  environment: "Using the key from the server environment.",
+  none: "Not set. n8n write-back will be rejected until a key is saved.",
+} as const;
+
+const RESEND_SOURCES = {
+  settings: "Using the key from Settings.",
+  environment: "Using the key from the server environment.",
+  none: "Not set. Platform mail is not sent until a key is saved.",
+} as const;
+
 export async function SettingsPanel() {
-  const n8n = await getN8nAddressView();
+  const [n8n, writeback, resend] = await Promise.all([
+    getN8nAddressView(),
+    getN8nWritebackView(),
+    getPlatformResendView(),
+  ]);
 
   const versions = [
     ["Platform", pkg.version],
@@ -40,22 +60,73 @@ export async function SettingsPanel() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader title="Environment variables" description="Set or missing, never the value." />
-          <CardBody className="space-y-2 border-t border-hairline pt-4">
-            {VARS.map((name) => {
-              const present = Boolean(process.env[name]);
-              return (
-                <div key={name} className="flex items-center justify-between gap-3">
-                  <span className="font-mono text-[11px] text-muted">{name}</span>
-                  <StatusDot state={present ? "healthy" : "down"} label={present ? "Set" : "Missing"} />
-                </div>
-              );
-            })}
-          </CardBody>
-        </Card>
+      <Card>
+        <CardHeader title="Environment variables" description="Set or missing, never the value." />
+        <CardBody className="space-y-2 border-t border-hairline pt-4">
+          {VARS.map((name) => {
+            const present = Boolean(process.env[name]);
+            return (
+              <div key={name} className="flex items-center justify-between gap-3">
+                <span className="font-mono text-[11px] text-muted">{name}</span>
+                <StatusDot state={present ? "healthy" : "down"} label={present ? "Set" : "Missing"} />
+              </div>
+            );
+          })}
+          <p className="pt-1 text-xs text-muted">
+            n8n and platform email are set in the sections above, not in env.
+          </p>
+        </CardBody>
+      </Card>
 
+      <div className="mt-4">
+        <N8nConnectionSection savedValue={n8n.savedValue} source={n8n.source} />
+      </div>
+
+      <div className="mt-4">
+        <SecretKeySection
+          title="n8n write-back key"
+          infoBody="n8n proves it is n8n when it writes back to the platform. The key below must match the key in the n8n workflows. Changing it here breaks write-back until the workflows are updated too."
+          fieldLabel="Write-back key"
+          placeholder="Paste or generate the key"
+          helpText="Sent by n8n as the X-N8N-Key header on every write-back. Keep it the same in Settings and in the n8n workflows."
+          sourceLines={WRITEBACK_SOURCES}
+          source={writeback.source}
+          savedLastFour={writeback.lastFour}
+          clearTitle="Clear the write-back key?"
+          clearDescription="Clear the write-back key? n8n write-back will be rejected until a new key is saved."
+          warning="Changing this key stops n8n write-back until the key in the n8n workflows is updated to match. Update the workflows first or immediately after saving."
+          testEndpoint="/api/admin/n8n/test-key"
+          testLabel="Test connection"
+          save={saveN8nWritebackKey}
+          generate={generateN8nWritebackKey}
+          copy={copyN8nWritebackKey}
+        />
+      </div>
+
+      <div className="mt-4">
+        <SecretKeySection
+          title="Platform email"
+          infoBody="Mail the platform sends itself: admin notifications, client invites, and onboarding mail. Mail a client's automations send uses that client's own Resend key, not this one."
+          fieldLabel="Resend API key"
+          placeholder="re_..."
+          helpText="The platform's own Resend key. Used only for mail the platform sends itself."
+          sourceLines={RESEND_SOURCES}
+          source={resend.source}
+          savedLastFour={resend.lastFour}
+          clearTitle="Clear the Resend key?"
+          clearDescription="Clear the Resend key? Platform mail will use the server environment key, or stop if none is set."
+          testEndpoint="/api/admin/resend/test"
+          testLabel="Send test email"
+          save={saveResendKey}
+        />
+      </div>
+
+      <p className="mt-4 text-xs text-muted">
+        Backups are managed by Supabase on the dev and prod projects. A restore test is part of the
+        Phase 9 QA gates and is not recorded on this page yet.
+      </p>
+
+      <div className="mt-4">
         <Card>
           <CardHeader title="Versions" description="The pins this build was made with." />
           <CardBody className="space-y-2 border-t border-hairline pt-4">
@@ -70,17 +141,8 @@ export async function SettingsPanel() {
       </div>
 
       <div className="mt-4">
-        <N8nConnectionSection savedValue={n8n.savedValue} source={n8n.source} />
-      </div>
-
-      <div className="mt-4">
         <ThemePicker />
       </div>
-
-      <p className="mt-4 text-xs text-muted">
-        Backups are managed by Supabase on the dev and prod projects. A restore test is part of the
-        Phase 9 QA gates and is not recorded on this page yet.
-      </p>
     </>
   );
 }

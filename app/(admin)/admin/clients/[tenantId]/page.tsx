@@ -160,7 +160,7 @@ export default async function AdminClientDetailPage({
               contactName={tenant.contact_name ?? tenant.business_name}
               status={tenant.status}
               onboarding={onboarding}
-              channels={platformChannelAvailability()}
+              channels={await platformChannelAvailability()}
             />
           ) : null}
 
@@ -219,7 +219,7 @@ export default async function AdminClientDetailPage({
                 missedCallCopy: messageCopy.missedCallCopy,
                 instantReplyCopy: messageCopy.instantReplyCopy,
               }}
-              channels={platformChannelAvailability()}
+              channels={await platformChannelAvailability()}
             />
           ) : null}
 

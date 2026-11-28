@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { n8nKeyMatches } from "@/lib/n8n/auth";
+import { getN8nWritebackKey } from "@/lib/n8n/config";
 import {
   triggerAppointmentCancelled,
   triggerAppointmentConfirmed,
@@ -35,7 +36,7 @@ const triggerSchema = z.object({
  * skipped trigger in the body rather than failing the request.
  */
 export async function POST(request: Request) {
-  if (!n8nKeyMatches(request.headers.get("x-n8n-key"), process.env.N8N_API_KEY)) {
+  if (!n8nKeyMatches(request.headers.get("x-n8n-key"), await getN8nWritebackKey())) {
     return NextResponse.json(
       { ok: false, code: "CRM_UNAUTHORIZED", message: "Missing or invalid X-N8N-Key." },
       { status: 401 },

@@ -1,8 +1,11 @@
 import "server-only";
 
-import { getSystemSetting } from "@/lib/db/systemSettings";
+import { resolveSetting, secretLastFour, type SettingSource } from "@/lib/db/systemSettings";
 
 export const N8N_BASE_URL_KEY = "n8n_base_url";
+export const N8N_WRITEBACK_KEY = "n8n_writeback_key";
+export const N8N_WRITEBACK_ENV = "N8N_API_KEY";
+export const N8N_BASE_URL_ENV = "N8N_WEBHOOK_BASE_URL";
 
 /** The five webhook-triggered parent workflows (n8n webhook settings spec 8). */
 export type N8nWebhookPath =
@@ -20,7 +23,7 @@ export const N8N_WEBHOOK_PATHS: readonly N8nWebhookPath[] = [
   "job-done",
 ];
 
-export type N8nAddressSource = "settings" | "environment" | "none";
+export type N8nAddressSource = SettingSource;
 
 type ResolvedAddress = {
   /** What a trigger uses. */
@@ -30,24 +33,16 @@ type ResolvedAddress = {
   source: N8nAddressSource;
 };
 
-/**
- * The one precedence rule: a saved Settings value, then the environment
- * variable, then nothing. A stored value wins even when the variable is set to
- * something else, so a save applies to the next trigger with no redeploy.
- */
+const withoutTrailingSlash = (value: string | null): string | null =>
+  value ? value.replace(/\/+$/, "") : null;
+
 async function resolveAddress(): Promise<ResolvedAddress> {
-  const stored = (await getSystemSetting(N8N_BASE_URL_KEY))?.trim();
-  if (stored) {
-    const saved = stored.replace(/\/+$/, "");
-    return { effective: saved, saved, source: "settings" };
-  }
-
-  const env = process.env.N8N_WEBHOOK_BASE_URL?.trim();
-  if (env) {
-    return { effective: env.replace(/\/+$/, ""), saved: null, source: "environment" };
-  }
-
-  return { effective: null, saved: null, source: "none" };
+  const resolved = await resolveSetting(N8N_BASE_URL_KEY, N8N_BASE_URL_ENV);
+  return {
+    effective: withoutTrailingSlash(resolved.value),
+    saved: withoutTrailingSlash(resolved.saved),
+    source: resolved.source,
+  };
 }
 
 export async function getN8nBaseUrl(): Promise<string | null> {
@@ -141,5 +136,44 @@ export async function testN8nConnection(baseUrl: string): Promise<N8nTestResult>
       latencyMs: Date.now() - started,
       failure: timedOut ? "timeout" : "unreachable",
     };
+  }
+}
+
+export async function getN8nWritebackKey(): Promise<string | null> {
+  return (await resolveSetting(N8N_WRITEBACK_KEY, N8N_WRITEBACK_ENV)).value;
+}
+
+export async function getN8nWritebackView(): Promise<{
+  lastFour: string | null;
+  source: N8nAddressSource;
+}> {
+  const resolved = await resolveSetting(N8N_WRITEBACK_KEY, N8N_WRITEBACK_ENV);
+  return { lastFour: secretLastFour(resolved.saved), source: resolved.source };
+}
+
+export type N8nKeyTestResult = { ok: boolean; rejected: boolean };
+
+/**
+ * Proves the key the platform will accept: a test-marked write-back that the
+ * endpoint answers 200 for and never records. The app is asked through its own
+ * origin, so the same check serves local development and a deployment.
+ */
+export async function testN8nWritebackKey(
+  apiKey: string,
+  origin: string,
+): Promise<N8nKeyTestResult> {
+  try {
+    const response = await fetch(`${origin.replace(/\/+$/, "")}/api/n8n/log`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-n8n-key": apiKey },
+      body: JSON.stringify({ isTest: true }),
+      signal: AbortSignal.timeout(10_000),
+      cache: "no-store",
+    });
+
+    if (response.status === 200) return { ok: true, rejected: false };
+    return { ok: false, rejected: response.status === 401 };
+  } catch {
+    return { ok: false, rejected: false };
   }
 }

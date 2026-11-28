@@ -31,6 +31,9 @@ const ACTIONS: Record<string, string> = {
   "admin.plan_changed": "Plan changed",
   "admin.client_messaged": "Message sent to the client",
   "n8n_base_url_changed": "n8n address changed",
+  "n8n_writeback_key_changed": "n8n write-back key changed",
+  "n8n_writeback_key_copied": "n8n write-back key copied",
+  "resend_api_key_changed": "Resend key changed",
 };
 
 /** Plain words for an audit action, with the module name when there is one. */
