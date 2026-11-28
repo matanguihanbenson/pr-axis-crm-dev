@@ -1,0 +1,375 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
+import type { ModuleId } from "@/lib/modules";
+import { parentWorkflow, postTrigger, readTriggerTarget } from "./client";
+import { resolveN8nWebhookUrl, type N8nWebhookPath } from "./config";
+import type { N8nBooking, N8nLead, N8nTriggerEvent, TriggerResult } from "./types";
+
+/**
+ * The five webhook paths are fixed (n8n webhook settings spec 8). The confirm
+ * workflow also answers a confirmation or a cancellation, and the instant
+ * reply workflow answers a new chat contact, so those events reuse its path.
+ */
+const WEBHOOK_PATH: Record<N8nTriggerEvent, N8nWebhookPath> = {
+  "booking-created": "booking-created",
+  "appointment-confirmed": "booking-created",
+  "appointment-cancelled": "booking-created",
+  "no-show": "no-show",
+  "job-done": "job-done",
+  inquiry: "inquiry",
+  "new-contact": "inquiry",
+  "missed-call": "missed-call",
+};
+
+const CONTACT_COLUMNS =
+  "id, name, phone, email, source, stage, last_activity_at, replied, booked, no_show, job_done, review_left";
+
+const TENANT_COLUMNS =
+  "id, slug, business_name, booking_link, review_link, message_name, business_phone, timezone, provider, phone_number, status, workflows_paused, deleted_at";
+
+type TriggerContact = {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  source: string;
+  stage: string;
+  last_activity_at: string | null;
+  replied: boolean;
+  booked: boolean;
+  no_show: boolean;
+  job_done: boolean;
+  review_left: boolean;
+};
+
+type TriggerTenant = {
+  id: string;
+  slug: string;
+  business_name: string;
+  booking_link: string | null;
+  review_link: string | null;
+  message_name: string | null;
+  business_phone: string | null;
+  timezone: string | null;
+  provider: string;
+  phone_number: string | null;
+  status: string;
+  workflows_paused: boolean;
+  deleted_at: string | null;
+};
+
+type TriggerAppointment = {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  status: string;
+  is_test: boolean;
+};
+
+function toLead(contact: TriggerContact, overrides: Partial<N8nLead> = {}): N8nLead {
+  return {
+    id: contact.id,
+    name: contact.name,
+    phone: contact.phone,
+    email: contact.email,
+    source: contact.source,
+    stage: contact.stage,
+    lastActivityAt: contact.last_activity_at,
+    replied: contact.replied,
+    booked: contact.booked,
+    noShow: contact.no_show,
+    jobDone: contact.job_done,
+    reviewLeft: contact.review_left,
+    ...overrides,
+  };
+}
+
+function toBooking(appointment: TriggerAppointment): N8nBooking {
+  return {
+    appointmentId: appointment.id,
+    appointmentTime: appointment.starts_at,
+    endsAt: appointment.ends_at,
+    status: appointment.status,
+  };
+}
+
+async function loadOne<T>(
+  admin: SupabaseClient,
+  table: "tenants" | "contacts" | "appointments",
+  columns: string,
+  tenantId: string,
+  id: string,
+): Promise<T | null> {
+  // tenants is keyed by id and has no tenant_id column; the other tables carry
+  // both, and must be scoped to the tenant as well as the row.
+  const scoped = table === "tenants"
+    ? admin.from(table).select(columns).eq("id", id)
+    : admin.from(table).select(columns).eq("tenant_id", tenantId).eq("id", id);
+
+  const { data, error } = await scoped.maybeSingle<T>();
+
+  if (error) {
+    throw new AppError("CRM_WORKFLOW_FAILED", {
+      detail: { stage: "trigger-read", table, message: error.message },
+    });
+  }
+  return data;
+}
+
+type DispatchInput = {
+  tenantId: string;
+  contactId: string;
+  moduleId: ModuleId;
+  event: N8nTriggerEvent;
+  leadOverrides?: Partial<N8nLead>;
+  appointmentId?: string;
+};
+
+/**
+ * One delivery path for every trigger: check the module and the tenant, load
+ * the lead, build the payload, POST it. A skip returns a reason, a delivery
+ * failure becomes a health event, and nothing here throws into the caller.
+ */
+async function dispatch(admin: SupabaseClient, input: DispatchInput): Promise<TriggerResult> {
+  try {
+    const target = await readTriggerTarget(admin, input.tenantId, input.moduleId);
+    if (!target.enabled) {
+      return { delivered: false, reason: `${input.moduleId} is off for this tenant.` };
+    }
+
+    const workflow = parentWorkflow(input.moduleId);
+    if (!workflow) {
+      return { delivered: false, reason: `${input.moduleId} has no parent workflow.` };
+    }
+
+    const url = await resolveN8nWebhookUrl(WEBHOOK_PATH[input.event], {
+      id: input.tenantId,
+    });
+    if (!url) {
+      // No address anywhere is a configuration gap the admin must see, not a
+      // silent skip: the action completed and nothing will ever be sent.
+      const error = new AppError("CRM_N8N_NOT_CONFIGURED", {
+        detail: { stage: "trigger", event: input.event, workflow },
+      });
+      await logHealthEvent(admin, error, {
+        tenantId: input.tenantId,
+        module: input.moduleId,
+        workflow,
+      });
+      return { delivered: false, reason: error.message };
+    }
+
+    const tenant = await loadOne<TriggerTenant>(
+      admin,
+      "tenants",
+      TENANT_COLUMNS,
+      input.tenantId,
+      input.tenantId,
+    );
+    if (!tenant) return { delivered: false, reason: "That tenant does not exist." };
+    if (
+      tenant.deleted_at ||
+      tenant.status === "offboarded" ||
+      tenant.status === "paused" ||
+      tenant.workflows_paused
+    ) {
+      return { delivered: false, reason: "Workflows are off for this tenant." };
+    }
+
+    const contact = await loadOne<TriggerContact>(
+      admin,
+      "contacts",
+      CONTACT_COLUMNS,
+      input.tenantId,
+      input.contactId,
+    );
+    if (!contact) return { delivered: false, reason: "That contact does not exist." };
+
+    const appointment = input.appointmentId
+      ? await loadOne<TriggerAppointment>(
+          admin,
+          "appointments",
+          "id, starts_at, ends_at, status, is_test",
+          input.tenantId,
+          input.appointmentId,
+        )
+      : null;
+    if (input.appointmentId && !appointment) {
+      return { delivered: false, reason: "That appointment does not exist." };
+    }
+    if (appointment?.is_test) {
+      return { delivered: false, reason: "Test bookings do not trigger workflows." };
+    }
+
+    // A stored webhook URL is tenant plumbing, never part of the payload.
+    const moduleConfig = { ...target.config };
+    delete moduleConfig.webhookUrl;
+
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? null;
+
+    return await postTrigger(admin, {
+      tenantId: input.tenantId,
+      moduleId: input.moduleId,
+      workflow,
+      event: input.event,
+      url,
+      payload: {
+        lead: toLead(contact, input.leadOverrides),
+        event: input.event,
+        config: {
+          businessName: tenant.business_name,
+          bookingLink: tenant.booking_link,
+          reviewLink: tenant.review_link,
+          messageName: tenant.message_name,
+          businessPhone: tenant.business_phone,
+          timezone: tenant.timezone,
+          provider: tenant.provider,
+          phoneNumber: tenant.phone_number,
+          bookingPage: appUrl ? `${appUrl}/booking/${tenant.slug}` : null,
+          ...moduleConfig,
+        },
+        ...(appointment ? { booking: toBooking(appointment) } : {}),
+      },
+    });
+  } catch (cause) {
+    const error =
+      cause instanceof AppError
+        ? cause
+        : new AppError("CRM_WORKFLOW_FAILED", {
+            detail: {
+              stage: "trigger",
+              event: input.event,
+              cause: cause instanceof Error ? cause.message : String(cause),
+            },
+          });
+
+    await logHealthEvent(admin, error, {
+      tenantId: input.tenantId,
+      module: input.moduleId,
+      workflow: parentWorkflow(input.moduleId),
+    });
+
+    return { delivered: false, reason: error.message };
+  }
+}
+
+export async function triggerBookingCreated(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  appointmentId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    appointmentId,
+    moduleId: "appointment",
+    event: "booking-created",
+    leadOverrides: { booked: true },
+  });
+}
+
+export async function triggerAppointmentConfirmed(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  appointmentId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    appointmentId,
+    moduleId: "appointment",
+    event: "appointment-confirmed",
+    leadOverrides: { booked: true },
+  });
+}
+
+export async function triggerAppointmentCancelled(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  appointmentId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    appointmentId,
+    moduleId: "appointment",
+    event: "appointment-cancelled",
+  });
+}
+
+export async function triggerNoShow(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  appointmentId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    appointmentId,
+    moduleId: "no_show",
+    event: "no-show",
+    leadOverrides: { noShow: true },
+  });
+}
+
+export async function triggerJobDone(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  appointmentId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    appointmentId,
+    moduleId: "review_request",
+    event: "job-done",
+    leadOverrides: { jobDone: true },
+  });
+}
+
+export async function triggerNewInquiry(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    moduleId: "instant_reply",
+    event: "inquiry",
+  });
+}
+
+export async function triggerNewContact(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    moduleId: "instant_reply",
+    event: "new-contact",
+  });
+}
+
+export async function triggerMissedCall(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<TriggerResult> {
+  return dispatch(admin, {
+    tenantId,
+    contactId,
+    moduleId: "missed_call",
+    event: "missed-call",
+  });
+}

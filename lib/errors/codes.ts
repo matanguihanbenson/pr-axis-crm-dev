@@ -7,6 +7,7 @@ export const ERROR_CODES = [
   "CRM_STRIPE_DISCONNECTED",
   "CRM_WORKFLOW_FAILED",
   "CRM_WORKFLOW_TIMEOUT",
+  "CRM_N8N_NOT_CONFIGURED",
   "CRM_TENANT_NOT_FOUND",
   "CRM_RATE_LIMITED",
   "CRM_VALIDATION_FAILED",
@@ -99,6 +100,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser:
       "Your payment connection is disconnected, so payment links cannot be created. Reconnect it in Settings.",
     messageAdmin: "The Stripe connection for this tenant is expired or revoked.",
+  },
+  CRM_N8N_NOT_CONFIGURED: {
+    severity: "error",
+    messageUser: null,
+    messageAdmin:
+      "No n8n address is configured, so the trigger was skipped and the user's action completed. Set the address in System, Settings tab, n8n connection, or set N8N_WEBHOOK_BASE_URL in the server environment.",
   },
   CRM_WORKFLOW_FAILED: {
     severity: "error",

@@ -2,6 +2,7 @@ import "server-only";
 
 import { AppError } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { findContactId } from "./contacts";
 import { query, type Result } from "./result";
 
 export type PublicBookingTenant = {
@@ -59,34 +60,6 @@ export async function listRealBookingStarts(
   );
   if (!rows.ok) return rows;
   return { ok: true, data: rows.data.map((row) => row.starts_at) };
-}
-
-/**
- * One exact match per column. A single ".or()" string built from the booking
- * form would have to escape PostgREST syntax, and an unescaped comma or period
- * in a phone number or email changes the filter.
- */
-async function findContactId(
-  admin: NonNullable<ReturnType<typeof getAdminSupabase>>,
-  tenantId: string,
-  column: "phone" | "email",
-  value: string,
-): Promise<Result<string | null>> {
-  const found = await query<{ id: string } | null>(
-    () =>
-      admin
-        .from("contacts")
-        .select("id")
-        .eq("tenant_id", tenantId)
-        .eq(column, value)
-        .is("deleted_at", null)
-        .order("created_at", { ascending: true })
-        .limit(1)
-        .maybeSingle<{ id: string }>(),
-    "CRM_VALIDATION_FAILED",
-  );
-  if (!found.ok) return found;
-  return { ok: true, data: found.data?.id ?? null };
 }
 
 export type NewBooking = {

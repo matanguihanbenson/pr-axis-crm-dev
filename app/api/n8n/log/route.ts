@@ -1,16 +1,7 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { n8nKeyMatches } from "@/lib/n8n/auth";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { n8nLogSchema } from "@/lib/utils/validation";
-
-/** Constant-time key comparison, so the header check leaks no timing signal. */
-function keyMatches(provided: string | null, expected: string | undefined): boolean {
-  if (!provided || !expected) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  if (a.length !== b.length) return false;
-  return timingSafeEqual(a, b);
-}
 
 /**
  * n8n to platform write-back (spec 14.2). Validates X-N8N-Key, then records the
@@ -18,7 +9,7 @@ function keyMatches(provided: string | null, expected: string | undefined): bool
  * truth for what the client sees.
  */
 export async function POST(request: Request) {
-  if (!keyMatches(request.headers.get("x-n8n-key"), process.env.N8N_API_KEY)) {
+  if (!n8nKeyMatches(request.headers.get("x-n8n-key"), process.env.N8N_API_KEY)) {
     return NextResponse.json(
       { ok: false, code: "CRM_UNAUTHORIZED", message: "Missing or invalid X-N8N-Key." },
       { status: 401 },

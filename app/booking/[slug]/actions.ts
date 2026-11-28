@@ -10,6 +10,8 @@ import {
   listRealBookingStarts,
 } from "@/lib/db/booking";
 import { AppError } from "@/lib/errors";
+import { triggerBookingCreated } from "@/lib/n8n/triggers";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 
 const phonePattern = /^\+?[0-9][0-9\s().-]{6,19}$/;
 
@@ -114,8 +116,17 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     });
     if (!booking.ok) return { error: booking.error.message, when: null };
 
-    // The confirm flow is the n8n appointment trigger, which is not part of
-    // this repo, so nothing is sent from here yet.
+    // The booking is committed, so a trigger failure must not fail the visitor.
+    const admin = getAdminSupabase();
+    if (admin) {
+      await triggerBookingCreated(
+        admin,
+        tenant.data.id,
+        booking.data.contactId,
+        booking.data.appointmentId,
+      );
+    }
+
     return { error: null, when: slotLabel(slot.start, timeZone) };
   } catch (cause) {
     return {

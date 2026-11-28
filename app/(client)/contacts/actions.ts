@@ -10,6 +10,8 @@ import {
   updateContact,
 } from "@/lib/db/contacts";
 import { AppError } from "@/lib/errors";
+import { triggerNewContact, triggerNewInquiry } from "@/lib/n8n/triggers";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { contactInputSchema, firstIssue } from "@/lib/utils/validation";
 import type { ContactFormState } from "@/lib/forms/states";
@@ -63,6 +65,15 @@ export async function createContactAction(
         error: "The contact could not be saved. Check the name and phone, then try again.",
         fields: {},
       };
+    }
+
+    // Only inbound sources start an automation. A person the client typed in,
+    // or an imported list, must never receive an instant reply.
+    const admin = getAdminSupabase();
+    if (admin && parsed.data.source === "form") {
+      await triggerNewInquiry(admin, session.tenant.id, result.data.id);
+    } else if (admin && parsed.data.source === "webchat") {
+      await triggerNewContact(admin, session.tenant.id, result.data.id);
     }
 
     revalidatePath("/contacts");

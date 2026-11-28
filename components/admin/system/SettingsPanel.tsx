@@ -2,6 +2,8 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { ThemePicker } from "@/components/shared/ThemePicker";
 import { StatusDot } from "@/components/shared/StatusDot";
+import { N8nConnectionSection } from "./N8nConnectionSection";
+import { getN8nAddressView } from "@/lib/n8n/config";
 import pkg from "@/package.json";
 
 const VARS = [
@@ -15,7 +17,9 @@ const VARS = [
   "NEXT_PUBLIC_APP_URL",
 ];
 
-export function SettingsPanel() {
+export async function SettingsPanel() {
+  const n8n = await getN8nAddressView();
+
   const versions = [
     ["Platform", pkg.version],
     ["Next.js", pkg.dependencies.next],
@@ -63,6 +67,10 @@ export function SettingsPanel() {
             ))}
           </CardBody>
         </Card>
+      </div>
+
+      <div className="mt-4">
+        <N8nConnectionSection savedValue={n8n.savedValue} source={n8n.source} />
       </div>
 
       <div className="mt-4">

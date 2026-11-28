@@ -62,6 +62,34 @@ export async function getContact(
   );
 }
 
+/**
+ * One exact match per column. A single ".or()" string built from user input
+ * would have to escape PostgREST syntax, and an unescaped comma or period in a
+ * phone number or email changes the filter.
+ */
+export async function findContactId(
+  supabase: SupabaseClient,
+  tenantId: string,
+  column: "phone" | "email",
+  value: string,
+): Promise<Result<string | null>> {
+  const found = await query<{ id: string } | null>(
+    () =>
+      supabase
+        .from("contacts")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq(column, value)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: true })
+        .limit(1)
+        .maybeSingle<{ id: string }>(),
+    CONTACT_FALLBACK,
+  );
+  if (!found.ok) return found;
+  return { ok: true, data: found.data?.id ?? null };
+}
+
 export type NewContact = {
   name: string;
   phone: string;
