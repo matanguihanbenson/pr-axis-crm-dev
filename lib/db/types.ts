@@ -1,0 +1,199 @@
+import type { ModeId, ThemeId } from "@/lib/themes";
+
+export type TenantStatus =
+  | "onboarding"
+  | "ready_for_review"
+  | "active"
+  | "paused"
+  | "offboarded";
+export type TenantPlan = "crm_system" | "full_automate";
+export type TelephonyProvider = "plivo" | "twilio";
+export type A2pStatus = "pending" | "approved" | "rejected" | "not_required";
+export type TenantTheme = ThemeId;
+export type TenantMode = ModeId;
+export type Role = "client_admin" | "client_user" | "praxis_admin";
+export type LeadSource = "form" | "webchat" | "missed_call" | "email" | "manual" | "import";
+export type MessageChannel = "sms" | "email";
+export type MessageDirection = "outbound" | "inbound";
+export type MessageStatus = "queued" | "sent" | "delivered" | "failed" | "bounced";
+export type AppointmentStatus = "booked" | "confirmed" | "completed" | "no_show" | "cancelled";
+export type WorkflowStatus = "ok" | "skipped" | "failed";
+
+export type Tenant = {
+  id: string;
+  slug: string;
+  business_name: string;
+  contact_name: string | null;
+  contact_email: string | null;
+  contact_phone: string | null;
+  notify_email: string | null;
+  notify_phone: string | null;
+  booking_link: string | null;
+  review_link: string | null;
+  review_token: string;
+  business_address: string | null;
+  business_phone: string | null;
+  message_name: string | null;
+  business_hours: Record<string, unknown> | null;
+  services: unknown[];
+  logo_url: string | null;
+  brand_color: string | null;
+  theme: TenantTheme;
+  mode: TenantMode;
+  timezone: string | null;
+  status: TenantStatus;
+  plan: TenantPlan;
+  provider: TelephonyProvider;
+  provider_account_id: string | null;
+  phone_number: string | null;
+  a2p_status: A2pStatus;
+  workflows_paused: boolean;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type Profile = {
+  id: string;
+  tenant_id: string | null;
+  email: string;
+  full_name: string | null;
+  phone: string | null;
+  notification_preferences: Record<string, string[]> | null;
+  role: Role;
+  suspended_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TenantModuleRow = {
+  id: string;
+  tenant_id: string;
+  module_id: string;
+  enabled: boolean;
+  config: Record<string, unknown>;
+  enabled_at: string | null;
+  enabled_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Contact = {
+  id: string;
+  tenant_id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  source: LeadSource;
+  stage: string;
+  tags: string[];
+  custom_fields: Record<string, unknown>;
+  last_activity_at: string | null;
+  replied: boolean;
+  booked: boolean;
+  no_show: boolean;
+  job_done: boolean;
+  review_left: boolean;
+  review_link_sent_at: string | null;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+export type PipelineStage = {
+  id: string;
+  tenant_id: string;
+  name: string;
+  position: number;
+  is_won: boolean;
+  is_lost: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Message = {
+  id: string;
+  tenant_id: string;
+  contact_id: string | null;
+  channel: MessageChannel;
+  direction: MessageDirection;
+  body: string;
+  subject: string | null;
+  status: MessageStatus;
+  provider_message_id: string | null;
+  provider_error: string | null;
+  workflow: string | null;
+  is_test: boolean;
+  resent_from: string | null;
+  sent_at: string | null;
+  created_at: string;
+};
+
+export type Appointment = {
+  id: string;
+  tenant_id: string;
+  contact_id: string;
+  title: string;
+  starts_at: string;
+  ends_at: string;
+  status: AppointmentStatus;
+  is_test: boolean;
+  calendar_event_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type WorkflowRun = {
+  id: string;
+  tenant_id: string;
+  contact_id: string | null;
+  workflow: string;
+  event: string;
+  channel: MessageChannel | null;
+  status: WorkflowStatus;
+  detail: Record<string, unknown>;
+  n8n_execution_id: string | null;
+  created_at: string;
+};
+
+export type HealthEvent = {
+  id: string;
+  tenant_id: string | null;
+  code: string;
+  module: string | null;
+  workflow: string | null;
+  severity: "info" | "warning" | "error" | "critical";
+  message: string;
+  detail: Record<string, unknown>;
+  first_seen_at: string;
+  last_seen_at: string;
+  occurrences: number;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  created_at: string;
+};
+
+export type Heartbeat = {
+  id: string;
+  tenant_id: string;
+  date: string;
+  leads_processed: number;
+  messages_sent: number;
+  messages_failed: number;
+  workflows_run: number;
+  errors: number;
+  received_at: string;
+};
+
+export type AuditEntry = {
+  id: string;
+  tenant_id: string | null;
+  actor_id: string;
+  actor_role: string;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  detail: Record<string, unknown>;
+  created_at: string;
+};

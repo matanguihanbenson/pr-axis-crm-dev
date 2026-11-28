@@ -1,0 +1,179 @@
+"use client";
+
+import { useActionState, useEffect } from "react";
+import { useToast } from "@/components/shared/useToast";
+import { Button } from "@/components/ui/Button";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Input } from "@/components/ui/Input";
+import { InfoPopover } from "@/components/shared/InfoPopover";
+import { updateSettingsAction } from "@/app/(client)/settings/actions";
+import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
+import type { Tenant } from "@/lib/db/types";
+import { defaultBrandColor } from "@/lib/themes";
+import { TOAST_COPY, toastFailed } from "@/lib/toast";
+
+export function TenantSettingsForm({
+  tenant,
+  canWrite,
+}: {
+  tenant: Tenant;
+  canWrite: boolean;
+}) {
+  const [state, formAction, pending] = useActionState<SettingsState, FormData>(
+    updateSettingsAction,
+    EMPTY_SETTINGS_STATE,
+  );
+  const toast = useToast();
+
+  useEffect(() => {
+    if (state.notice) toast.show(TOAST_COPY.settingsSaved());
+    if (state.error) toast.show(toastFailed("save your settings", state.error));
+  }, [state, toast]);
+
+  const fieldError = (key: string) => state.fields[key];
+
+  return (
+    <form action={formAction} className="space-y-4">
+      <fieldset disabled={!canWrite} className="space-y-4">
+        <Card>
+          <CardHeader
+            title="Business details"
+            description="What your customers see on messages and your booking page."
+            action={
+              <InfoPopover
+                title="Business details"
+                label="Business details"
+                body="Your business name appears in messages and on the booking page. The contact details are how pr-axis reaches you if something needs your decision."
+                align="end"
+              />
+            }
+          />
+          <CardBody className="grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
+            <Input
+              label="Business name"
+              id="businessName"
+              name="businessName"
+              required
+              defaultValue={tenant.business_name}
+              error={fieldError("businessName")}
+            />
+            <Input
+              label="Contact name"
+              id="contactName"
+              name="contactName"
+              defaultValue={tenant.contact_name ?? ""}
+              error={fieldError("contactName")}
+            />
+            <Input
+              label="Contact email"
+              id="contactEmail"
+              name="contactEmail"
+              type="email"
+              defaultValue={tenant.contact_email ?? ""}
+              error={fieldError("contactEmail")}
+            />
+            <Input
+              label="Contact phone"
+              id="contactPhone"
+              name="contactPhone"
+              defaultValue={tenant.contact_phone ?? ""}
+              error={fieldError("contactPhone")}
+            />
+            <Input
+              label="Brand color"
+              id="brandColor"
+              name="brandColor"
+              defaultValue={tenant.brand_color ?? defaultBrandColor}
+              hint="Used for small markers and the booking page."
+              error={fieldError("brandColor")}
+            />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Notifications"
+            description="Where alerts about a failed send or a broken connection go."
+            action={
+              <InfoPopover
+                title="Notifications"
+                label="Notifications"
+                body="When something needs you, the platform sends an email and a text to these addresses. Leave a field empty to turn that channel off."
+                align="end"
+              />
+            }
+          />
+          <CardBody className="grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
+            <Input
+              label="Alert email"
+              id="notifyEmail"
+              name="notifyEmail"
+              type="email"
+              defaultValue={tenant.notify_email ?? ""}
+              error={fieldError("notifyEmail")}
+            />
+            <Input
+              label="Alert phone"
+              id="notifyPhone"
+              name="notifyPhone"
+              defaultValue={tenant.notify_phone ?? ""}
+              error={fieldError("notifyPhone")}
+            />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Links"
+            description="The booking page and review link used in your messages."
+            action={
+              <InfoPopover
+                title="Links"
+                label="Links"
+                body="Your booking link is where customers pick a time. Your review link is what they receive after a finished job. Both are included in the messages the system sends for you."
+                align="end"
+              />
+            }
+          />
+          <CardBody className="grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
+            <Input
+              label="Booking link"
+              id="bookingLink"
+              name="bookingLink"
+              defaultValue={tenant.booking_link ?? ""}
+              placeholder="https://"
+              error={fieldError("bookingLink")}
+            />
+            <Input
+              label="Review link"
+              id="reviewLink"
+              name="reviewLink"
+              defaultValue={tenant.review_link ?? ""}
+              placeholder="https://"
+              error={fieldError("reviewLink")}
+            />
+          </CardBody>
+        </Card>
+      </fieldset>
+
+      {state.error ? (
+        <p role="alert" className="text-xs text-danger">
+          {state.error}
+        </p>
+      ) : null}
+      {state.notice ? <p className="text-xs text-ok">{state.notice}</p> : null}
+
+      {canWrite ? (
+        <div className="flex justify-end">
+          <Button type="submit" variant="primary" disabled={pending}>
+            {pending ? "Saving" : "Save settings"}
+          </Button>
+        </div>
+      ) : (
+        <p className="text-xs text-muted">
+          Only the business owner can change these settings.
+        </p>
+      )}
+    </form>
+  );
+}

@@ -1,0 +1,198 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Contact, LeadSource } from "./types";
+import { listAppointmentsForContact, listWorkflowRunsForContact } from "./appointments";
+import { listMessagesForContact } from "./messages";
+import { query, type Result } from "./result";
+
+export type ContactFilters = {
+  search?: string;
+  stage?: string;
+  source?: LeadSource;
+  tag?: string;
+  includeDeleted?: boolean;
+};
+
+const CONTACT_FALLBACK = "CRM_VALIDATION_FAILED" as const;
+
+function escapeLike(value: string): string {
+  return value.replace(/[%_,]/g, (match) => `\\${match}`);
+}
+
+/** Searchable, filterable contact list. Never returns deleted rows by default. */
+export async function listContacts(
+  supabase: SupabaseClient,
+  tenantId: string,
+  filters: ContactFilters = {},
+): Promise<Result<Contact[]>> {
+  return query<Contact[]>(() => {
+    let request = supabase
+      .from("contacts")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .order("last_activity_at", { ascending: false, nullsFirst: false })
+      .order("created_at", { ascending: false });
+
+    if (!filters.includeDeleted) request = request.is("deleted_at", null);
+    if (filters.stage) request = request.eq("stage", filters.stage);
+    if (filters.source) request = request.eq("source", filters.source);
+    if (filters.tag) request = request.contains("tags", [filters.tag]);
+    if (filters.search?.trim()) {
+      const term = escapeLike(filters.search.trim());
+      request = request.or(
+        `name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`,
+      );
+    }
+
+    return request;
+  }, CONTACT_FALLBACK);
+}
+
+export async function getContact(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<Result<Contact | null>> {
+  return query<Contact | null>(() =>
+    supabase
+      .from("contacts")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("id", contactId)
+      .maybeSingle<Contact>(),
+  );
+}
+
+export type NewContact = {
+  name: string;
+  phone: string;
+  email?: string | null;
+  source: LeadSource;
+  stage: string;
+  tags?: string[];
+  notes?: string | null;
+};
+
+export async function createContact(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: NewContact,
+): Promise<Result<Contact>> {
+  return query<Contact>(() =>
+    supabase
+      .from("contacts")
+      .insert({
+        tenant_id: tenantId,
+        name: input.name,
+        phone: input.phone,
+        email: input.email ?? null,
+        source: input.source,
+        stage: input.stage,
+        tags: input.tags ?? [],
+        notes: input.notes ?? null,
+        last_activity_at: new Date().toISOString(),
+      })
+      .select("*")
+      .single<Contact>(),
+  );
+}
+
+export type ContactPatch = Partial<
+  Pick<
+    Contact,
+    "name" | "phone" | "email" | "source" | "stage" | "tags" | "notes" | "replied" | "booked"
+  >
+>;
+
+export async function updateContact(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  patch: ContactPatch,
+): Promise<Result<Contact>> {
+  return query<Contact>(() =>
+    supabase
+      .from("contacts")
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId)
+      .eq("id", contactId)
+      .select("*")
+      .single<Contact>(),
+  );
+}
+
+export type TimelineItem = {
+  id: string;
+  kind: "message" | "appointment" | "workflow";
+  at: string;
+  title: string;
+  description: string;
+  failed: boolean;
+};
+
+/**
+ * The contact's full history in time order: every message, booking and workflow
+ * run. This is the only place those three are merged, so the detail screen and
+ * any future export agree.
+ */
+export async function getContactTimeline(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<Result<TimelineItem[]>> {
+  const [messages, appointments, runs] = await Promise.all([
+    listMessagesForContact(supabase, tenantId, contactId),
+    listAppointmentsForContact(supabase, tenantId, contactId),
+    listWorkflowRunsForContact(supabase, tenantId, contactId),
+  ]);
+
+  if (!messages.ok) return messages;
+  if (!appointments.ok) return appointments;
+  if (!runs.ok) return runs;
+
+  const items: TimelineItem[] = [
+    ...messages.data.map((message) => ({
+      id: `message-${message.id}`,
+      kind: "message" as const,
+      at: message.sent_at ?? message.created_at,
+      title: `${message.direction === "inbound" ? "Reply" : "Sent"} by ${message.channel === "sms" ? "text" : "email"}`,
+      description: message.body,
+      failed: message.status === "failed" || message.status === "bounced",
+    })),
+    ...appointments.data.map((appointment) => ({
+      id: `appointment-${appointment.id}`,
+      kind: "appointment" as const,
+      at: appointment.starts_at,
+      title: `Booking ${appointment.status.replace("_", " ")}`,
+      description: appointment.title,
+      failed: appointment.status === "no_show" || appointment.status === "cancelled",
+    })),
+    ...runs.data.map((run) => ({
+      id: `run-${run.id}`,
+      kind: "workflow" as const,
+      at: run.created_at,
+      title: `Automation ${run.workflow}, ${run.status}`,
+      description: run.event,
+      failed: run.status === "failed",
+    })),
+  ];
+
+  items.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+  return { ok: true, data: items };
+}
+
+/**
+ * Soft delete, the row stays and can be restored. The write and its audit row
+ * go through one security-definer function, because client users cannot insert
+ * audit rows themselves.
+ */
+export async function setContactDeleted(
+  supabase: SupabaseClient,
+  contactId: string,
+  deleted: boolean,
+): Promise<Result<Contact>> {
+  return query<Contact>(() =>
+    supabase
+      .rpc("set_tenant_contact_deleted", { p_contact_id: contactId, p_deleted: deleted })
+      .single<Contact>(),
+  );
+}

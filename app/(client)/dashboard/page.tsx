@@ -1,0 +1,198 @@
+import type { Metadata } from "next";
+import { Inbox, TrendingUp } from "lucide-react";
+import Link from "next/link";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { ErrorBox } from "@/components/shared/ErrorBox";
+import { InfoPopover } from "@/components/shared/InfoPopover";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { getDashboardSnapshot } from "@/lib/db/dashboard";
+import { getModule } from "@/lib/modules";
+import { getServerSupabase } from "@/lib/supabase/server";
+import { formatRelative, greeting, sourceLabel } from "@/lib/utils/format";
+import { reportingInfo } from "@/features/reporting/cards";
+
+export const metadata: Metadata = { title: "Dashboard" };
+
+const CARD_COPY: Array<{ key: "newLeadsToday" | "repliesWaiting" | "bookingsToday" | "jobsDoneThisWeek"; label: string; info: { title: string; body: string } }> = [
+  { key: "newLeadsToday", label: "New leads today", info: reportingInfo.newLeads },
+  { key: "repliesWaiting", label: "Replies waiting", info: reportingInfo.repliesWaiting },
+  { key: "bookingsToday", label: "Bookings today", info: reportingInfo.bookings },
+  { key: "jobsDoneThisWeek", label: "Jobs done this week", info: reportingInfo.jobsDone },
+];
+
+export default async function DashboardPage() {
+  const session = await getClientSession();
+  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+
+  const supabase = await getServerSupabase();
+  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+
+  const { tenant, role } = session.data;
+  const snapshot = await getDashboardSnapshot(supabase, tenant.id);
+  const enabled = await getEnabledModuleIds(tenant.id);
+
+  if (!snapshot.ok) {
+    return <ErrorBox error={snapshot.error} showCode={role === "praxis_admin"} />;
+  }
+
+  const data = snapshot.data;
+  const reportingOn = enabled.includes("reporting");
+  const maxSource = Math.max(1, ...data.leadsBySource.map((row) => row.count));
+  const onboarding = data.totalContacts === 0;
+
+  return (
+    <>
+      <PageHeader
+        title={`${greeting(new Date(), tenant.timezone ?? undefined)}, ${tenant.business_name}`}
+        description="Here is where your business stands today."
+        info={
+          getModule("core_crm") ? (
+            <InfoPopover
+              title="Dashboard"
+              label="Dashboard"
+              body="This screen counts today's new leads, the replies waiting for you, today's bookings, and the jobs you finished this week. Every number comes from your own records."
+            />
+          ) : null
+        }
+      />
+
+      {onboarding ? (
+        <Card className="mb-6">
+          <CardHeader
+            title="Three steps to get started"
+            description="Once these are done, this checklist disappears."
+            action={
+              <InfoPopover
+                title="Getting started"
+                label="Getting started"
+                body="Add the people you already talk to, connect the calendar you book from, and read the messages the system sends on your behalf. You can change every message later."
+                align="end"
+              />
+            }
+          />
+          <CardBody className="space-y-3">
+            {[
+              { label: "Add your first contact", href: "/contacts", done: false },
+              { label: "Connect your calendar", href: "/settings", done: Boolean(tenant.booking_link) },
+              { label: "Review your message copy", href: "/settings", done: false },
+            ].map((step) => (
+              <Link
+                key={step.label}
+                href={step.href}
+                className="flex items-center justify-between rounded-control border border-hairline px-3 py-2.5 text-sm text-ink hover:bg-raised"
+              >
+                <span>{step.label}</span>
+                <span className="text-xs text-muted">{step.done ? "Done" : "Open"}</span>
+              </Link>
+            ))}
+          </CardBody>
+        </Card>
+      ) : null}
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {CARD_COPY.map((card) => (
+          <Card key={card.key}>
+            <CardBody className="space-y-1 p-4">
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs text-muted">{card.label}</p>
+                <InfoPopover title={card.info.title} label={card.label} body={card.info.body} />
+              </div>
+              <p className="text-2xl font-semibold tabular-nums text-ink">{data[card.key]}</p>
+            </CardBody>
+          </Card>
+        ))}
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader
+            title="Needs attention"
+            description="Leads that have not replied or have gone quiet."
+            action={
+              <InfoPopover
+                title="Needs attention"
+                label="Needs attention"
+                body="These are people who have not replied yet or have had no activity for a week. Open one to see the whole history and decide the next step."
+                align="end"
+              />
+            }
+          />
+          <CardBody>
+            {data.needsAttention.length === 0 ? (
+              <EmptyState
+                icon={Inbox}
+                title="Nothing is waiting"
+                description="Every lead has a reply or a recent touch. New ones will appear here."
+                action={
+                  <Link href="/contacts" className="text-xs text-accent hover:underline">
+                    Open contacts
+                  </Link>
+                }
+              />
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {data.needsAttention.map((contact) => (
+                  <li key={contact.id}>
+                    <Link
+                      href={`/contacts/${contact.id}`}
+                      className="flex items-center justify-between gap-3 py-2.5 text-sm hover:text-ink"
+                    >
+                      <span className="truncate text-ink">{contact.name}</span>
+                      <span className="shrink-0 text-xs text-muted">
+                        {contact.stage} · {formatRelative(contact.last_activity_at)}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+
+        {reportingOn ? (
+          <Card>
+            <CardHeader
+              title="Leads by source, this week"
+              action={
+                <InfoPopover
+                  title="Leads by source"
+                  label="Leads by source"
+                  body="Each bar counts the leads that arrived this week from that source. It shows which channel is actually bringing you work."
+                  align="end"
+                />
+              }
+            />
+            <CardBody>
+              {data.leadsBySource.length === 0 ? (
+                <EmptyState
+                  icon={TrendingUp}
+                  title="No leads this week"
+                  description="When an inquiry arrives from your form, a missed call, or your booking page, it is counted here."
+                />
+              ) : (
+                <ul className="space-y-3">
+                  {data.leadsBySource.map((row) => (
+                    <li key={row.source} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-muted">{sourceLabel(row.source)}</span>
+                        <span className="tabular-nums text-ink">{row.count}</span>
+                      </div>
+                      <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+                        <div
+                          className="h-full rounded-full bg-accent/70"
+                          style={{ width: `${(row.count / maxSource) * 100}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardBody>
+          </Card>
+        ) : null}
+      </div>
+    </>
+  );
+}

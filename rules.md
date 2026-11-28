@@ -1,0 +1,216 @@
+# pr-axis CRM, Rules (rules.md)
+
+This is the single rule set for the pr-axis CRM platform. Read it in full before writing code, in every build phase. If this file and the platform spec disagree, the spec wins and this file must be corrected to match. When a new durable rule is settled during the build, add it here in the same change.
+
+Companion spec: `pr-axis-crm-platform-spec.md` (the full build spec, 21 sections). This file is the rules. The spec is the product. The repo-root `AGENTS.md` is the short version of this file. Companion spec: `pr-axis-modern-web-guidance-spec.md` (§12 below is that spec in short form, and it wins on any web platform choice).
+
+---
+
+## 1. Comments, write fewer, write better
+
+Comments are a source of confusion when they restate the code, describe a workaround without the root cause, or go stale. A later reader or agent copies the workaround to a different place where the cause is different, and the bug spreads. So:
+
+- A comment explains WHY, not WHAT. If the code is clear, it needs no comment. If the code is not clear, rename the function or variable first. Only add a comment if the why is still not obvious after the rename.
+- Never write a comment that restates the code. Bad: `// increment the counter` above `count++`. Good: no comment at all, or a comment explaining why the counter increments at this point.
+- No file-header summary comments ("This file handles user authentication"). The file name and the folder say that. If the file name does not say it, rename the file.
+- No commented-out code. Delete it. Git keeps the history. Commented-out code is never "for reference".
+- No TODO or FIXME without an owner and a condition. A TODO must say who owns it and when it gets resolved. A TODO with no owner is deleted.
+- A comment must be updated or deleted in the same change as the code it describes. A stale comment is worse than no comment, because it lies. When you change code, read its comment and fix or remove it in the same change.
+- If a function needs a long comment to be understood, the function is too complex. Split it first, then see if a comment is still needed.
+- No AI-generated summary comments. Do not add a comment that summarises what a file or function does in generic words. Write code that says it, or say nothing.
+
+## 2. Workarounds, root cause first, never copy the hack
+
+- When a bug appears (a flicker, a race, a layout jump, a double render), find the ROOT CAUSE first. Do not reach for a timing hack (`setTimeout(..., 0)`, `requestAnimationFrame`, a forced re-render, an artificial delay) as the first fix.
+- A timing workaround is allowed only when the root cause is in a third-party library or a browser quirk that cannot be fixed in our code. In that case, the comment on the workaround must state all four: (a) the root cause, (b) why this workaround was chosen, (c) what the proper fix would be, and (d) when to revisit it. A workaround with no root-cause note is not allowed and must be removed or documented before the change is reported done.
+- Never copy a workaround to another component. A fix that works for one flicker does not apply to a different flicker unless the root cause is proven to be the same. Before applying a pattern elsewhere, verify the cause is the same. If it is not the same, find that place's own root cause and fix that.
+- `setTimeout(..., 0)` is a smell, not a pattern. Deferring to the next tick hides a timing problem, it does not fix it. If you see `setTimeout(..., 0)` or an equivalent defer in the codebase, do not add more of them. If you must use one, document it per the rule above.
+- The same applies to any "magic" fix: a `key` change to force a remount, a `!important`, a hard-coded delay, a retry loop with no backoff. If it looks like a hack, it is a hack, and it needs the root-cause note or it does not ship.
+
+## 3. DRY, one implementation per behaviour
+
+- Before writing a new function, method, component, endpoint, workflow, or module, search the codebase for one that already does it. If it exists, reuse it. Import it, call it, extend it. Do not write a second one.
+- If two methods do the same thing, delete one and update all callers to use the surviving one. Do not leave both. A fix applied to one copy that is not applied to the other is a bug, and it is the direct result of duplication. This is the exact failure riv saw in their own projects: fixing one method did nothing because the code referenced the other method.
+- When you fix a bug, search for the same logic elsewhere in the codebase. If the same logic exists in a second place, do not copy the fix there. Eliminate the duplicate first (extract the shared logic, point both callers at it), then fix it once. One fix, one place.
+- No copy-paste of a code block into a second file. Extract it into a shared function or component and call it from both places.
+- Shared logic lives in a shared location: `lib/` for server logic, `components/shared/` or `components/ui/` for UI, `features/<module>/` only for that module's own logic. A page never reimplements shared logic. A module never imports from another module's folder.
+- The build report must list every duplication found and removed, and every shared utility created. A reviewer must be able to find one implementation for any behaviour, not two.
+
+## 4. Version pinning, latest patched versions only
+
+- Use the pinned versions in spec §3.6. At the start of the build, check each one against the latest patched release and use the newest patch on that line if a newer one exists.
+- Pin exact versions in `package.json` (no `^` or `~` on framework, runtime, or security-relevant packages). Commit the lockfile.
+- Re-check for a security release at the start of every build phase and apply it before writing code.
+- Never use an end-of-life runtime or framework line. Never use `latest` as a version.
+- Minimums (verified 27 Nov 2026): Node.js 24.22.3 or 26.13.1 (never Node 20 or 25, end of life, unpatched), Next.js 16.4.5, React 19.3.1, sharp 0.35.5 or later, Tailwind CSS 4.3.5, TypeScript latest stable (7.0.2 as of Nov 2026). n8n Docker image pinned to an exact version tag, never `latest`.
+- Never cache tenant-scoped data with `use cache` or Cache Components unless the cache key includes `tenant_id`. The default is: do not use `use cache` for business data at all.
+
+## 5. Security
+
+- Row Level Security is enabled on EVERY table, no exceptions. The RLS policy for a business table is: the current user can only read and write rows where `tenant_id` equals the tenant they belong to. The admin reads across tenants for the health view only, and only the metadata columns listed in spec §12. The admin RLS policy must not grant access to leads, messages, or contacts.
+- Secrets are server-side only. The Supabase service role key, every provider API key, every Stripe key, and the platform encryption key live in env vars (Vercel) or the VM env file (n8n), never in code, never in the repo, never in chat, never in the browser. A secret found in the repo is a failed QA gate.
+- Per-tenant credentials are encrypted (AES-256-GCM) with a platform encryption key stored as a Vercel env var, never in the repo.
+- Auth: Supabase Auth (email/password + Google). Sessions expire. Login is rate-limited (5 failed attempts per email per 15 minutes, then a 15-minute lockout). 2FA is on for `praxis_admin` and offered to every client.
+- Input validation: every form field and every API endpoint validates its input with Zod schemas. Invalid input is rejected with the field-specific error, never stored.
+- No `dangerouslySetInnerHTML` anywhere. React escapes output by default. An email body that contains HTML is rendered as text or through a sanitizer, never raw.
+- Rate limiting: public form 10 submissions per IP per hour. API routes 100 requests per minute per authenticated user, 20 per minute per IP for unauthenticated routes. The n8n write-back endpoint accepts only requests with the valid `X-N8N-Key` header.
+- Security headers: `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, and a Content Security Policy that allows only the app's own origin, Supabase, and the font source. No inline scripts.
+- Audit log: every admin action that touches a tenant writes a row (who, what, when, which tenant, what changed). Every login writes a row. Every module enable or disable writes a row. The audit log is append-only.
+- Backups: Supabase daily backups. The repo is the backup for code. n8n workflows are exported as JSON and stored in the repo. A database restore is tested (QA gate 17).
+- Run `npm audit` before reporting done. Fix or document every high or critical vulnerability.
+
+## 6. Structure, modular, separated by concern
+
+- The codebase is organised by concern, not by page. The directory map is in spec §3.5. Do not put business logic in a page component. Do not put database queries in a UI component. Do not declare the same component twice.
+- A file does one job. `app/` holds routes and page composition only. `components/` holds presentation only (no database calls, no secrets, no business rules). `lib/db/` holds data access only. `lib/auth/` holds access decisions only. `features/<module>/` holds that module's logic only. If a file starts doing two jobs, split it.
+- No logic in pages. A page fetches its data through a `lib/db/` function or a `features/<module>/server.ts` function, passes it to components, and renders. It does not contain SQL, Supabase queries, provider calls, or error-code mapping.
+- No secrets outside `lib/`. Only server code in `lib/` and `app/api/` may read an env var that holds a secret. A component never reads `process.env`. A page never reads a credential.
+- A component used on more than one page lives in `components/shared/` or `components/ui/`, never duplicated into two pages. A page composes shared components, it never redeclares a button, a card, a table, a dialog, or an empty state.
+- Every empty state shows a relevant icon above its title, with the icon, title, message and action centered. One implementation: `components/shared/EmptyState.tsx`, whose `icon` prop is required, so a new empty state cannot ship without one.
+- A sortable table header marks the sort direction with a caret, up or down (Lucide `ChevronUp` and `ChevronDown`, `ChevronsUpDown` when the column is not the active sort), never an arrow glyph or a text character. The indicator lives in `components/shared/DataTable.tsx`, so every table gets it; a page never adds its own sort icon.
+
+## 7. Modules, independent and standalone
+
+- Every capability is a module. A module is registered in `lib/modules.ts` with an id, name, description, category, routes, tables, workflows, and dependencies (empty in v1, no module depends on another module).
+- Whether a module is on for a tenant is a row in `tenant_modules`. The app reads that table on login and builds the tenant's navigation and feature set from it. A module that is off is invisible: its nav item is hidden, its routes return a 404, its n8n webhooks are not registered for that tenant, and its scheduled checks do not run. Its data stays in the database, untouched, so turning it back on restores it.
+- Enabling or disabling a module is an admin action, written to the audit log. It never requires a code change, a redeploy, or a database migration.
+- Adding a new module means: add its entry to the registry, add its tables (a migration), add its routes, add its n8n workflows, add its info popover copy. Do not modify an existing module to add a new capability. If a new capability overlaps an existing module, extend that module behind its own flag instead of building a parallel one.
+- A module never reads another module's tables directly. It reads only the shared core tables (`contacts`, `messages`, `workflow_runs`) and its own tables. A module's n8n parent workflow calls only its own sub-workflow.
+
+## 8. Copy
+
+- No em-dashes in any user-facing copy. Use commas or periods.
+- American English throughout.
+- Never invent copy. Every label, heading, and message comes from the spec, the brand document, or a source riv approved. If copy is missing, flag it, do not write your own.
+- Every feature has an info button (a small circle with a "?" inside it) that opens a popover explaining it in plain language. One implementation: `components/shared/InfoPopover.tsx`. The copy lives in that module's `info.ts`.
+
+## 9. Errors, detailed, never vague
+
+- A vague error is a bug. Every error has a code, a cause, and a fix. The string "Something went wrong" never appears anywhere in the app.
+- Every error is a structured record: code, severity, tenant, module, workflow, user message, admin message, detail, first seen, last seen, occurrences. The codes are defined in `lib/errors/` and only those codes are used.
+- The client sees a plain-language message: what happened, what it means for them, what to do next. No error code, no stack trace, no provider jargon.
+- The admin sees the full detail in the health view: the code, severity, tenant, module, workflow, provider's exact error, affected ids, first and last seen, occurrence count.
+- Every error is written to `health_events` and to the server log. An error shown to a user but not logged is a bug.
+
+## 10. QA and reporting
+
+- All QA gates run in the dev environment, on test tenants, never on prod. Prod is never used for testing.
+- The QA gates are in spec §17 (21 gates). Every gate must pass before the agent reports done. The agent reports pass/fail per gate. If any gate fails, it says which one and why, and does not claim the work is done.
+- The build report lists: what was built, what was tested, what failed, every shared utility created, every duplication found and removed, and every version actually installed (`npm ls next react react-dom sharp typescript tailwindcss`, the Node.js version, the n8n image tag and its Node version), plus the `npm audit` result.
+- Do not claim a build is complete before confirming scope against the spec. Do not present an assistant-side check as proof the client can access something.
+
+## 11. What NOT to do
+
+- Do not build a visual workflow builder, Conversation AI, invoicing beyond a Stripe Payment Link, a white-label mobile app, multi-pipeline, or multi-location in v1.
+- Do not use a gradient, a glow, glassmorphism, an emoji icon, a stock photo, a fake stat, or lorem ipsum anywhere.
+- Do not write a vague error message. Do not write "Something went wrong" or any equivalent.
+- Do not put a secret in code, in the repo, in chat, or in the browser.
+- Do not disable RLS on any table, for any reason, even temporarily.
+- Do not duplicate a component, function, or route that already exists. Reuse it or extract it.
+- Do not invent a table, field, component, route, or endpoint that is not in the spec. Flag it instead.
+- Do not push or deploy. Riv pushes to `main` manually.
+- Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project.
+
+## 12. Modern web guidance, mandatory in this repo
+
+`pr-axis-modern-web-guidance-spec.md` (repo root) is the authority for how web code is written here. Read it in full before writing code, in every build phase. If it disagrees with this file or `AGENTS.md` on a web platform choice, this spec wins and they must be corrected to match. It governs how code is written, not what is built.
+
+### Install and version
+
+- Modern Web Guidance is installed in this repo's root, and the build report states the installed version. Install: `npx modern-web-guidance@latest install`. Update an earlier install: `npx modern-web-guidance@latest update`.
+- Re-check for a new version at the start of every build phase.
+- The install adds the skill to the agent's workflow in that repo. The agent consults the guides while coding, searching them for the task at hand (a dialog, a tooltip, a form, an animation), and pulls the right guide into context. The search runs fully offline.
+- If the install fails or the agent's harness does not support the skill, the agent flags it and does not proceed to write web code until riv says how to proceed. It does not silently code without the guidance.
+- You work in one repo at a time. Install it in the repo you are in now. Another repo gets its own install when riv sends this spec there.
+
+### Baseline, the browser support line
+
+- Use a web platform feature only when it is Baseline Widely Available, unless the product spec says otherwise.
+- A feature that is only Baseline Newly Available needs a fallback for browsers that do not have it, or riv's approval to use it without one. The fallback is in the code, not in a comment promising one later.
+- Never guess a feature's status. Check it on webstatus.dev or MDN, or ask the Modern Web Guidance skill, before using it. A blog post from the month of release does not establish the status.
+- Record the Baseline status and the date for every feature the agent relies on that is less than 30 months past newly available, in the build report. A feature with no recorded status is a failed QA gate.
+- The Baseline target is a rolling window. As new features become widely available, the agent may use them. Re-check the status at the start of every build phase.
+
+### Native first, the features the agent must use
+
+Before writing JavaScript for a UI behaviour, the agent checks the Modern Web Guidance guides for a native HTML or CSS feature that does the job. If the guide says native, the agent uses native. These are the cases that come up most often in pr-axis work. The list is not exhaustive. The guides are the authority.
+
+- A dialog or modal uses the `<dialog>` element, not a div plus click listeners and focus trapping written by hand. The browser handles focus, Escape, and the backdrop.
+- A pop-up menu, tooltip, or dropdown uses the Popover API, not a div plus JavaScript. The browser handles keyboard navigation, focus, and dismissal.
+- A textarea that grows as the user types uses `field-sizing: content`, not a resize script.
+- Scroll-linked animation uses scroll-driven animations, not a scroll listener that sets a style on every frame.
+- A page transition uses View Transitions, not a manual fade written in JavaScript.
+- A layout that adapts to its container uses container queries, not a resize observer that toggles a class.
+- A form uses native form validation and autofill, not custom JavaScript controls that break autofill on mobile.
+- A light and dark theme uses `color-scheme` and `prefers-color-scheme`, not a JavaScript theme switcher that repaints the page.
+- An accordion, a disclosure, or a collapsible section uses `<details>` and `<summary>` where the design allows, not a div plus a toggle script.
+- A custom JavaScript implementation of a native feature is a failed QA gate, unless the guide says the native feature does not cover the case, and the build report states why.
+
+### The areas models miss, pay extra attention
+
+- Accessibility. Keyboard focus and inert management, prefers-reduced-motion support, and accessible form validation. A bad ARIA attribute makes a page less accessible than no ARIA at all, so the agent does not add ARIA the guide does not ask for. Every interactive element is reachable by keyboard. Every animation honors prefers-reduced-motion. Every form error is announced to assistive technology.
+- Performance. Main-thread task scheduling (no task blocks the main thread for more than 50 milliseconds), offscreen rendering isolation, layout shift prevention, and image loading priority (the largest image gets priority, the rest do not). The agent does not add a dependency to solve a performance problem the browser solves natively.
+- Security. Safe HTML sanitization (never raw HTML from user input), a strict Content Security Policy, and passkeys for login where the product spec calls for them. The agent never writes dangerouslySetInnerHTML, and never relaxes the Content Security Policy to make a feature work.
+- User experience. Swipe and touch gestures, dialog and popover transitions, and light and dark theme implementations. Transitions use the browser's animation features, not a JavaScript timer.
+
+### Legacy scan, modernizing existing code
+
+- Run the scan at the start of the build, on the repo being built: `npx modern-web-guidance@latest legacy-scan .`. Run it again before reporting done, on the same repo.
+- The scan is a pass over the whole existing codebase, not only new code. The agent brings the plan to riv, and only the approved fixes are applied.
+- Review the findings with riv. Propose a modernization plan: which findings to fix, which to leave, and why. Apply only the fixes riv approves. Do not modernize for its own sake. A finding that is not approved stays as it is, and the build report lists it as not done.
+- No polyfill for a Baseline feature. If a feature is Baseline Widely Available, do not add a polyfill, a workaround, or a dependency for it. Remove a polyfill the scan flags as no longer needed, once riv approves the removal.
+- The build report lists the scan result: the findings, which were fixed, which were left and why, and every native feature used in place of custom JavaScript.
+
+### QA gates (spec §8), all must pass in dev
+
+Report pass/fail per gate. All gates run in the dev environment, on the repo being built, never on prod.
+
+1. Modern Web Guidance is installed in this repo's root, and the build report states the installed version.
+2. Every web platform feature the new code relies on is Baseline Widely Available, verified on webstatus.dev or MDN or through the skill, or it has a fallback in the code, or riv approved its use without one. No feature is used on a guess.
+3. No custom JavaScript implementation of a native feature exists in the new code. For each UI behaviour in the build (dialog, menu, tooltip, growing textarea, scroll animation, page transition, accordion), the implementation uses the native feature, or the build report states why the native feature does not cover the case.
+4. Accessibility: every interactive element is reachable by keyboard, every animation honors prefers-reduced-motion, and every form error is announced. No ARIA attribute exists that the guide did not ask for.
+5. Performance: no task in the new code blocks the main thread for more than 50 milliseconds, and the largest image on each page gets loading priority. No layout shift is introduced by the new code.
+6. Security: no dangerouslySetInnerHTML, no raw HTML from user input, and the Content Security Policy is not relaxed for the new code.
+7. The legacy scan was run at the start of the build and again before reporting done. The build report lists the findings, which were fixed, which were left and why. No polyfill remains for a Baseline Widely Available feature, unless riv approved keeping it.
+
+If any gate fails, say which one and why, and do not claim the work is done.
+
+### What NOT to do
+
+- Do not write JavaScript for a job the browser does natively. Use the native feature instead. A dialog uses `<dialog>`, a menu uses the Popover API, a growing textarea uses `field-sizing: content`.
+- Do not use a web platform feature without checking its Baseline status. Check webstatus.dev or MDN, or ask the skill, then use it. Do not guess, and do not trust a blog post from the month of release.
+- Do not add a polyfill, a workaround, or a dependency for a Baseline Widely Available feature. If the scan flags a polyfill as no longer needed, propose removing it and wait for riv's approval.
+- Do not add ARIA the guide does not ask for. Use the native element instead, which carries its own accessibility.
+- Do not use XMLHttpRequest, document.write, var for new declarations, or a jQuery-era pattern in new code. Use fetch, const and let, and modern JavaScript.
+- Do not skip the legacy scan, and do not apply a fix that was not approved.
+- Do not claim the guidance is installed if the install failed. Flag it and stop.
+
+## 13. Toasts, one shared system, stacked like a deck
+
+Every mutation shows a toast. The full enforcement spec is `pr-axis-crm-toast-notification-spec.md`. These are the rules that apply in this repo.
+
+One system, not one per page. There is ONE toast system: one ToastProvider at the app root, one useToast() hook, one ToastStack. No page builds its own toast, its own stack, or its own timer. A component shows a toast only through useToast(). Never render an Astryx Toast element directly.
+
+Astryx Toast for the element. The toast card, icon, title, message, and close button come from Astryx Toast (@astryxdesign/core/Toast, useToast(), ToastViewport). Inventory via the CLI first, use only confirmed components and props, pin the version. The stacked-cards viewport is custom, built on top of Astryx, because Astryx's default stacking is a vertical list and this spec replaces it with a deck.
+
+The deck, not a rising list. Toasts stack like a deck of cards at the bottom right, 16px from the right and bottom edges. The most recent toast is on top, fully visible. Older toasts peek out behind it, each offset down by 10px and scaled to 96%, with decreasing opacity. Hovering (or tapping, on touch) expands the stack into a vertical list, 8px gap, every toast readable, 250ms ease-out. Mouse leave (or tap outside) collapses it back. Max 5 recent toasts, when a 6th arrives the oldest is removed. No scroll, no "show more", no toast history page in v1.
+
+Every mutation shows a toast. Every create, update, delete, toggle, send, approve, export, and settings save shows a success toast when it works and an error toast when it fails. No mutation is silent. The exact copy for each action is in the toast spec §6. If an action is not in §6, title is what happened, message is the detail, type is success on success and error on failure, and the missing copy is flagged in the build report for riv to approve. Never invent toast copy.
+
+Icons are relevant. Each toast has a Lucide icon, 16px, in currentColor, inside a coloured circle. The icon defaults to the type icon (success CheckCircle2, error XCircle, warning AlertTriangle, info Info), and the toast spec §6 lists a specific icon where one is more relevant. No emoji as icons, ever.
+
+Auto-dismiss: success and info after 5 seconds, warning after 8 seconds, error stays until dismissed. A toast with an action button lasts 8 seconds, so the user has time to click it, except an error toast with an action button, which stays until dismissed. The timer pauses while the stack is hovered or expanded, and resumes on mouse leave or collapse.
+
+Action buttons. A toast can have an action button, a text button next to the close button, in the accent colour. Delete toasts get an "Undo" button that restores what was deleted (the component keeps the deleted record's data, Undo re-creates it with the same data). Created toasts get a "View" button that opens what was created (the client details page, the contact, the appointment in the calendar). Only the toasts listed in the toast spec §6 have an action button. No other toast gets one. Clicking the action runs it and dismisses the toast.
+
+A toast never blocks the user and never breaks an action. It is feedback only, at the bottom right, dismissible, never a modal, never a decision. If the toast system fails, the action still completes and the failure is logged to the console. A toast failure is never shown as a toast.
+
+The onboarding copy of this system is built separately, in the pr-axis-crm-onboarding repo, from the same spec. Do not build it in the platform repo.
+
+## 14. Modals, one shell, always centered
+
+Every modal uses `components/shared/Modal.tsx`. No page imports `@astryxdesign/core/Dialog` directly, and no page passes a `position` to a dialog.
+
+The panel is always centered in the viewport. Every modal has the same frame: title and description, a full-width hairline divider, the content, then an optional footer behind its own full-width divider. Header, content and footer share the same padding, so the title, description and content start on the same left edge.
+
+The close control is a bordered 32px control with the control radius, vertically centered on the title and description block. A modal never opens from the top of the page, never uses a different header layout, and never builds its own backdrop or close button.
