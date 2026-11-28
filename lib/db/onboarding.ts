@@ -32,19 +32,18 @@ type InviteRow = {
 
 type Actor = { actorId: string; actorRole: string };
 
-// PENDING COPY: neither spec contains approved wording for this message, so
-// this placeholder says so rather than shipping copy nobody signed off on.
-// Replace both strings once riv supplies the approved subject and body.
-const LINK_MESSAGE_SUBJECT = "PENDING COPY: onboarding link subject";
-const LINK_MESSAGE_BODY = (link: string, code: string) =>
-  `PENDING COPY: the onboarding link message is awaiting approved wording.\nOnboarding link: ${link}\nAccess code: ${code}\nThe code expires in ${ONBOARDING_CODE_TTL_DAYS} days.`;
+type OnboardingMessageCopy = {
+  linkSubject: string;
+  linkBody: (link: string, code: string) => string;
+  changesSubject: string;
+  changesBody: (note: string, link: string, code: string) => string;
+};
 
-// PENDING COPY: same gap as the link message. Neither spec gives approved
-// wording for the changes request, so this placeholder names the gap and
-// carries only the admin's own note, the link and the new code.
-const CHANGES_MESSAGE_SUBJECT = "PENDING COPY: onboarding changes subject";
-const CHANGES_MESSAGE_BODY = (note: string, link: string, code: string) =>
-  `PENDING COPY: the request-changes message is awaiting approved wording.\n${note}\nOnboarding link: ${link}\nAccess code: ${code}`;
+// Neither spec contains approved wording for these two messages. While this is
+// null both sends are blocked with an admin-facing error, so a client never
+// receives placeholder text. Set the approved subject and body here when riv
+// supplies them; that is the only change needed to unblock both sends.
+const ONBOARDING_MESSAGE_COPY: OnboardingMessageCopy | null = null;
 
 export type OnboardingInviteView = {
   id: string;
@@ -411,6 +410,9 @@ export async function sendOnboardingLink(
   channel: SendChannel,
   actor: Actor,
 ): Promise<Result<OnboardingInviteView>> {
+  const copy = ONBOARDING_MESSAGE_COPY;
+  if (!copy) throw new AppError("CRM_ONBOARDING_COPY_NOT_APPROVED");
+
   const to = channel === "email" ? tenant.contact_email : tenant.contact_phone;
   if (!to) {
     throw new AppError("CRM_VALIDATION_FAILED", {
@@ -434,8 +436,8 @@ export async function sendOnboardingLink(
   await sendPlatformMessage({
     channel,
     to,
-    subject: LINK_MESSAGE_SUBJECT,
-    body: LINK_MESSAGE_BODY(onboardingLink(tenant.slug), view.code),
+    subject: copy.linkSubject,
+    body: copy.linkBody(onboardingLink(tenant.slug), view.code),
   });
 
   const marked = await query<InviteRow>(() =>
@@ -531,6 +533,9 @@ export async function requestOnboardingChanges(
   note: string,
   actor: Actor,
 ): Promise<Result<OnboardingInviteView>> {
+  const copy = ONBOARDING_MESSAGE_COPY;
+  if (!copy) throw new AppError("CRM_ONBOARDING_COPY_NOT_APPROVED");
+
   const tenant = await query<Tenant | null>(() =>
     admin.from("tenants").select("*").eq("id", tenantId).maybeSingle<Tenant>(),
   );
@@ -546,8 +551,8 @@ export async function requestOnboardingChanges(
   await sendPlatformMessage({
     channel: "email",
     to: tenant.data.contact_email,
-    subject: CHANGES_MESSAGE_SUBJECT,
-    body: CHANGES_MESSAGE_BODY(note, onboardingLink(tenant.data.slug), code),
+    subject: copy.changesSubject,
+    body: copy.changesBody(note, onboardingLink(tenant.data.slug), code),
   });
 
   const invalidated = await invalidateOpenInvites(admin, tenantId);

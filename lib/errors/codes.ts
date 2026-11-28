@@ -14,6 +14,7 @@ export const ERROR_CODES = [
   "CRM_CONFIG_MISSING",
   "CRM_TENANT_TIMEZONE_REQUIRED",
   "CRM_TENANT_NOT_READY_FOR_REVIEW",
+  "CRM_ONBOARDING_COPY_NOT_APPROVED",
   "CRM_GUIDE_NOT_FOUND",
   "CRM_GUIDE_VERSION_NOT_FOUND",
   "CRM_GUIDE_SLUG_TAKEN",
@@ -149,6 +150,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "Approve was requested for a tenant that is not in ready_for_review. The client must submit onboarding first.",
+  },
+  CRM_ONBOARDING_COPY_NOT_APPROVED: {
+    severity: "warning",
+    messageUser: null,
+    messageAdmin:
+      "Onboarding message wording is not approved yet, so nothing was sent and the client was not changed. Neither the admin-actions nor the clients-onboarding spec contains approved onboarding link or request-changes wording. Riv must supply the approved subject and body; set ONBOARDING_MESSAGE_COPY in lib/db/onboarding.ts to unblock both sends.",
   },
   CRM_GUIDE_NOT_FOUND: {
     severity: "info",

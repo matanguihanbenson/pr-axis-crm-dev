@@ -24,12 +24,14 @@ const CARD_COPY: Array<{ key: "newLeadsToday" | "repliesWaiting" | "bookingsToda
 
 export default async function DashboardPage() {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
-
-  const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
   const { tenant, role } = session.data;
+  const supabase = await getServerSupabase();
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
+
   const snapshot = await getDashboardSnapshot(supabase, tenant.id);
   const enabled = await getEnabledModuleIds(tenant.id);
 
