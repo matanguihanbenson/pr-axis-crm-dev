@@ -189,21 +189,6 @@ export async function clearConnectionTokens(
   }
 }
 
-export async function markNeedsReconnect(
-  scope: ConnectionScope,
-  provider: string,
-): Promise<void> {
-  if (scope.kind === "platform") return;
-  const admin = getAdminSupabase();
-  if (!admin) return;
-  await admin
-    .from("tenant_credentials")
-    .update({ status: "needs_reconnect" })
-    .eq("tenant_id", scope.tenantId)
-    .eq("provider", provider)
-    .not("payload", "is", null);
-}
-
 export type ConnectionView = {
   provider: Provider;
   registryStatus: ProviderStatus;

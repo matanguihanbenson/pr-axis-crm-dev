@@ -129,20 +129,6 @@ export function providerIsActionable(provider: Provider, tenantId: string | null
   );
 }
 
-/**
- * The capability router. A module asks who can do this for the tenant; it never
- * names a provider. A row that exists but is not usable is not an error.
- */
-export async function canUse(tenantId: string, capability: string): Promise<Provider | null> {
-  const providers = await listProviders();
-  return (
-    providers.find(
-      (provider) =>
-        provider.capabilities.includes(capability) && providerIsVisible(provider, tenantId),
-    ) ?? null
-  );
-}
-
 export async function setProviderStatus(
   id: string,
   status: ProviderStatus,

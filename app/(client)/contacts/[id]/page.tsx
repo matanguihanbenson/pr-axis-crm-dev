@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { getContact, getContactTimeline } from "@/lib/db/contacts";
 import { listStages } from "@/lib/db/pipeline";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -34,11 +34,12 @@ export default async function ContactDetailPage({
 
   const { id } = await params;
   const tenantId = tenant.id;
+  const enabled = await getEnabledModuleIds(tenantId);
 
   const [contact, stages, timeline] = await Promise.all([
     getContact(supabase, tenantId, id),
     listStages(supabase, tenantId),
-    getContactTimeline(supabase, tenantId, id),
+    getContactTimeline(supabase, tenantId, id, enabled),
   ]);
 
   if (!contact.ok) return <ErrorBox error={contact.error} showCode={role === "praxis_admin"} />;

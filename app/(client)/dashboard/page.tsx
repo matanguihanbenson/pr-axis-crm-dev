@@ -8,18 +8,28 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { getDashboardSnapshot } from "@/lib/db/dashboard";
-import { getModule } from "@/lib/modules";
+import { getModule, type ModuleId } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatRelative, greeting, sourceLabel } from "@/lib/utils/format";
 import { reportingInfo } from "@/features/reporting/cards";
 
 export const metadata: Metadata = { title: "Dashboard" };
 
-const CARD_COPY: Array<{ key: "newLeadsToday" | "repliesWaiting" | "bookingsToday" | "jobsDoneThisWeek"; label: string; info: { title: string; body: string } }> = [
-  { key: "newLeadsToday", label: "New leads today", info: reportingInfo.newLeads },
-  { key: "repliesWaiting", label: "Replies waiting", info: reportingInfo.repliesWaiting },
-  { key: "bookingsToday", label: "Bookings today", info: reportingInfo.bookings },
-  { key: "jobsDoneThisWeek", label: "Jobs done this week", info: reportingInfo.jobsDone },
+const CARD_COPY: Array<{
+  key: "newLeadsToday" | "repliesWaiting" | "bookingsToday" | "jobsDoneThisWeek";
+  label: string;
+  module: ModuleId | null;
+  info: { title: string; body: string };
+}> = [
+  { key: "newLeadsToday", label: "New leads today", module: null, info: reportingInfo.newLeads },
+  {
+    key: "repliesWaiting",
+    label: "Replies waiting",
+    module: "instant_reply",
+    info: reportingInfo.repliesWaiting,
+  },
+  { key: "bookingsToday", label: "Bookings today", module: "appointment", info: reportingInfo.bookings },
+  { key: "jobsDoneThisWeek", label: "Jobs done this week", module: null, info: reportingInfo.jobsDone },
 ];
 
 export default async function DashboardPage() {
@@ -32,14 +42,15 @@ export default async function DashboardPage() {
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
   }
 
-  const snapshot = await getDashboardSnapshot(supabase, tenant.id);
   const enabled = await getEnabledModuleIds(tenant.id);
+  const snapshot = await getDashboardSnapshot(supabase, tenant.id, enabled);
 
   if (!snapshot.ok) {
     return <ErrorBox error={snapshot.error} showCode={role === "praxis_admin"} />;
   }
 
   const data = snapshot.data;
+  const cards = CARD_COPY.filter((card) => !card.module || enabled.includes(card.module));
   const reportingOn = enabled.includes("reporting");
   const maxSource = Math.max(1, ...data.leadsBySource.map((row) => row.count));
   const onboarding = data.totalContacts === 0;
@@ -94,7 +105,7 @@ export default async function DashboardPage() {
       ) : null}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {CARD_COPY.map((card) => (
+        {cards.map((card) => (
           <Card key={card.key}>
             <CardBody className="space-y-1 p-4">
               <div className="flex items-center gap-1.5">

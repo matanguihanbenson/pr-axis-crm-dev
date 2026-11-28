@@ -64,6 +64,20 @@ export function isUniqueViolation(value: unknown, constraint: string): boolean {
   return databaseViolation(value, "23505", constraint);
 }
 
+/**
+ * The one line an admin screen shows for a failed action: the code, the admin
+ * message, and the provider's own words when it gave any, so the screen names
+ * the cause and not only the category.
+ */
+export function describeError(error: AppError): string {
+  const providerError = error.detail.providerError;
+  const reason =
+    typeof providerError === "string" && providerError.trim() !== ""
+      ? ` (${providerError})`
+      : "";
+  return `${error.code}: ${error.message}${reason}`;
+}
+
 /** Convert anything thrown into an AppError, keeping the code when we have one. */
 export function toAppError(value: unknown, fallback: ErrorCode = "CRM_WORKFLOW_FAILED"): AppError {
   if (isAppError(value)) return value;

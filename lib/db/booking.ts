@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { findContactId } from "./contacts";
@@ -14,9 +15,23 @@ export type PublicBookingTenant = {
   business_hours: Record<string, unknown> | null;
 };
 
+async function bookingPageIsOn(admin: SupabaseClient, tenantId: string): Promise<boolean> {
+  const { data } = await admin
+    .from("tenant_modules")
+    .select("enabled")
+    .eq("tenant_id", tenantId)
+    .eq("module_id", "booking_page")
+    .maybeSingle<{ enabled: boolean }>();
+  return Boolean(data?.enabled);
+}
+
 /**
  * The booking page is public, so only the columns it paints are read, and the
  * service role is used because an anonymous visitor has no tenant session.
+ *
+ * A tenant with booking_page off resolves to null, which the page turns into a
+ * 404 and the booking action into "does not exist". The action re-reads the
+ * tenant through here before writing, so an off module creates nothing.
  */
 export async function getPublicBookingTenant(
   slug: string,
@@ -24,7 +39,7 @@ export async function getPublicBookingTenant(
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };
 
-  return query<PublicBookingTenant | null>(
+  const tenant = await query<PublicBookingTenant | null>(
     () =>
       admin
         .from("tenants")
@@ -35,6 +50,10 @@ export async function getPublicBookingTenant(
         .maybeSingle<PublicBookingTenant>(),
     "CRM_TENANT_NOT_FOUND",
   );
+  if (!tenant.ok || !tenant.data) return tenant;
+
+  if (!(await bookingPageIsOn(admin, tenant.data.id))) return { ok: true, data: null };
+  return tenant;
 }
 
 export async function listRealBookingStarts(

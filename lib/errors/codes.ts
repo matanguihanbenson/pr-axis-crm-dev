@@ -3,6 +3,7 @@ export const ERROR_CODES = [
   "CRM_SMS_SEND_FAILED",
   "CRM_SMS_NOT_REGISTERED",
   "CRM_EMAIL_SEND_FAILED",
+  "CRM_LOGIN_INVITE_FAILED",
   "CRM_CALENDAR_DISCONNECTED",
   "CRM_STRIPE_DISCONNECTED",
   "CRM_WORKFLOW_FAILED",
@@ -93,6 +94,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser:
       "An email could not be sent. Check that the contact's email address is correct, then try again.",
     messageAdmin: "Resend rejected an email. Inspect the tenant key, the domain and the recipient.",
+  },
+  CRM_LOGIN_INVITE_FAILED: {
+    severity: "error",
+    messageUser: null,
+    messageAdmin:
+      "Supabase Auth did not send the login invite, so the client was not approved and nothing changed. Auth sends this mail through the project's own SMTP sender, not the tenant's Resend key. On Supabase's built-in sender a project allows 2 Auth emails per hour and delivers only to the project team's addresses, so inviting a client needs custom SMTP in the Supabase Auth settings; with custom SMTP the limit starts at 30 per hour. The provider's status, code and message are in the detail.",
   },
   CRM_CALENDAR_DISCONNECTED: {
     severity: "error",

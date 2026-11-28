@@ -128,6 +128,22 @@ export async function POST(request: Request) {
     );
   }
 
+  // An off module must not write inbound data either, so the check comes
+  // before the contact lookup and creation, not just before the trigger.
+  const moduleRow = await admin
+    .from("tenant_modules")
+    .select("enabled")
+    .eq("tenant_id", tenant.data.id)
+    .eq("module_id", "missed_call")
+    .maybeSingle<{ enabled: boolean }>();
+  if (!moduleRow.data?.enabled) {
+    return NextResponse.json({
+      ok: true,
+      ignored: true,
+      reason: "missed_call is off for this tenant.",
+    });
+  }
+
   const found = await findContactId(admin, tenant.data.id, "phone", from);
   if (!found.ok) {
     return NextResponse.json(

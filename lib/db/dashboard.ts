@@ -24,12 +24,18 @@ function startOfToday(): Date {
 export async function getDashboardSnapshot(
   supabase: SupabaseClient,
   tenantId: string,
+  enabledModuleIds: readonly string[],
 ): Promise<Result<DashboardSnapshot>> {
   return query<DashboardSnapshot>(async () => {
     const today = startOfToday();
     const todayIso = today.toISOString();
     const weekAgo = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
     const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString();
+
+    // A disabled module's numbers are not counted at all, so its card can be
+    // hidden and its query cannot fail the rest of the dashboard.
+    const appointmentOn = enabledModuleIds.includes("appointment");
+    const instantReplyOn = enabledModuleIds.includes("instant_reply");
 
     const [
       total,
@@ -51,20 +57,24 @@ export async function getDashboardSnapshot(
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
         .gte("created_at", todayIso),
-      supabase
-        .from("contacts")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", tenantId)
-        .is("deleted_at", null)
-        .eq("replied", false)
-        .gte("created_at", weekAgo),
-      supabase
-        .from("appointments")
-        .select("id", { count: "exact", head: true })
-        .eq("tenant_id", tenantId)
-        .gte("starts_at", todayIso)
-        .lt("starts_at", tomorrow)
-        .neq("status", "cancelled"),
+      instantReplyOn
+        ? supabase
+            .from("contacts")
+            .select("id", { count: "exact", head: true })
+            .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
+            .eq("replied", false)
+            .gte("created_at", weekAgo)
+        : Promise.resolve(null),
+      appointmentOn
+        ? supabase
+            .from("appointments")
+            .select("id", { count: "exact", head: true })
+            .eq("tenant_id", tenantId)
+            .gte("starts_at", todayIso)
+            .lt("starts_at", tomorrow)
+            .neq("status", "cancelled")
+        : Promise.resolve(null),
       supabase
         .from("contacts")
         .select("id", { count: "exact", head: true })
@@ -89,7 +99,13 @@ export async function getDashboardSnapshot(
     ]);
 
     const firstError =
-      total.error ?? newLeads.error ?? waiting.error ?? bookings.error ?? jobsDone.error ?? bySource.error ?? attention.error;
+      total.error ??
+      newLeads.error ??
+      waiting?.error ??
+      bookings?.error ??
+      jobsDone.error ??
+      bySource.error ??
+      attention.error;
     if (firstError) return { data: null, error: firstError };
 
     const counts = new Map<string, number>();
@@ -102,8 +118,8 @@ export async function getDashboardSnapshot(
       data: {
         totalContacts: total.count ?? 0,
         newLeadsToday: newLeads.count ?? 0,
-        repliesWaiting: waiting.count ?? 0,
-        bookingsToday: bookings.count ?? 0,
+        repliesWaiting: waiting?.count ?? 0,
+        bookingsToday: bookings?.count ?? 0,
         jobsDoneThisWeek: jobsDone.count ?? 0,
         leadsBySource: [...counts.entries()].map(([source, count]) => ({ source, count })),
         needsAttention: (attention.data ?? []) as DashboardSnapshot["needsAttention"],

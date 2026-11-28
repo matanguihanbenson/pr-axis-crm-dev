@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { sendLoginInvite } from "@/lib/auth/login-invite";
 import { AppError, isNotNullViolation, isUniqueViolation } from "@/lib/errors";
 import { ONBOARDING_CODE_TTL_DAYS, onboardingLink, reviewLink } from "@/lib/onboarding";
 import { sendPlatformMessage } from "@/lib/providers/platform";
@@ -484,12 +485,7 @@ export async function approveTenant(
     });
   }
 
-  const invited = await admin.auth.admin.inviteUserByEmail(current.data.contact_email);
-  if (invited.error) {
-    throw new AppError("CRM_EMAIL_SEND_FAILED", {
-      detail: { provider: "supabase_auth", providerError: invited.error.message },
-    });
-  }
+  await sendLoginInvite(admin, current.data.contact_email);
 
   const updated = await query<Tenant>(() =>
     admin

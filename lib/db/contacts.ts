@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { MODULES } from "@/lib/modules";
 import type { Contact, LeadSource } from "./types";
 import { listAppointmentsForContact, listWorkflowRunsForContact } from "./appointments";
 import { listMessagesForContact } from "./messages";
@@ -166,19 +167,29 @@ export async function getContactTimeline(
   supabase: SupabaseClient,
   tenantId: string,
   contactId: string,
+  enabledModuleIds: readonly string[],
 ): Promise<Result<TimelineItem[]>> {
+  const enabled = new Set(enabledModuleIds);
+  // A message can come from an instant reply or a review request, and an
+  // appointment from the calendar or the public booking page, so either owner
+  // keeps the entry visible.
+  const messagesOn = enabled.has("instant_reply") || enabled.has("review_request");
+  const appointmentsOn = enabled.has("appointment") || enabled.has("booking_page");
+
   const [messages, appointments, runs] = await Promise.all([
-    listMessagesForContact(supabase, tenantId, contactId),
-    listAppointmentsForContact(supabase, tenantId, contactId),
+    messagesOn ? listMessagesForContact(supabase, tenantId, contactId) : Promise.resolve(null),
+    appointmentsOn
+      ? listAppointmentsForContact(supabase, tenantId, contactId)
+      : Promise.resolve(null),
     listWorkflowRunsForContact(supabase, tenantId, contactId),
   ]);
 
-  if (!messages.ok) return messages;
-  if (!appointments.ok) return appointments;
+  if (messages && !messages.ok) return messages;
+  if (appointments && !appointments.ok) return appointments;
   if (!runs.ok) return runs;
 
   const items: TimelineItem[] = [
-    ...messages.data.map((message) => ({
+    ...(messages?.data ?? []).map((message) => ({
       id: `message-${message.id}`,
       kind: "message" as const,
       at: message.sent_at ?? message.created_at,
@@ -186,7 +197,7 @@ export async function getContactTimeline(
       description: message.body,
       failed: message.status === "failed" || message.status === "bounced",
     })),
-    ...appointments.data.map((appointment) => ({
+    ...(appointments?.data ?? []).map((appointment) => ({
       id: `appointment-${appointment.id}`,
       kind: "appointment" as const,
       at: appointment.starts_at,
@@ -194,7 +205,10 @@ export async function getContactTimeline(
       description: appointment.title,
       failed: appointment.status === "no_show" || appointment.status === "cancelled",
     })),
-    ...runs.data.map((run) => ({
+    ...runs.data.filter((run) => {
+      const owner = MODULES.find((module) => module.workflows.includes(run.workflow));
+      return !owner || enabled.has(owner.id);
+    }).map((run) => ({
       id: `run-${run.id}`,
       kind: "workflow" as const,
       at: run.created_at,

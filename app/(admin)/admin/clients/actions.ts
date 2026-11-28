@@ -56,7 +56,8 @@ import { addTenantService, removeTenantService } from "@/lib/db/services";
 import { listTenantInvites, revokeTenantInvite } from "@/lib/db/tenant-invites";
 import { getTenantById } from "@/lib/db/tenants";
 import type { TenantStatus } from "@/lib/db/types";
-import { AppError } from "@/lib/errors";
+import { sendLoginInvite } from "@/lib/auth/login-invite";
+import { AppError, describeError } from "@/lib/errors";
 import type { NoteState, SettingsState } from "@/lib/forms/states";
 import { getModule } from "@/lib/modules";
 import { sendBusinessSms } from "@/lib/providers";
@@ -432,9 +433,7 @@ export async function approveClient(tenantId: string): Promise<{ error: string |
   } catch (cause) {
     return {
       error:
-        cause instanceof AppError
-          ? `${cause.code}: ${cause.message}`
-          : "The client was not approved.",
+        cause instanceof AppError ? describeError(cause) : "The client was not approved.",
     };
   }
 }
@@ -849,8 +848,7 @@ export async function resendClientInvite(
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-    const { error } = await admin.auth.admin.inviteUserByEmail(target.email);
-    if (error) return { error: `The invite could not be resent. ${error.message}` };
+    await sendLoginInvite(admin, target.email);
 
     await recordAudit(supabase, {
       tenantId,
@@ -864,7 +862,7 @@ export async function resendClientInvite(
 
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The invite could not be resent." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The invite could not be resent." };
   }
 }
 
@@ -1447,15 +1445,12 @@ export async function transferTenantOwnership(
       const admin = getAdminSupabase();
       if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-      const invited = await admin.auth.admin.inviteUserByEmail(email.data);
-      if (invited.error || !invited.data.user) {
-        return {
-          error: `The new owner was not invited. ${invited.error?.message ?? "No user was created."}`,
-          newOwner: null,
-        };
+      const invited = await sendLoginInvite(admin, email.data);
+      if (!invited.userId) {
+        return { error: "The new owner was not invited. No user was created.", newOwner: null };
       }
 
-      newOwnerId = invited.data.user.id;
+      newOwnerId = invited.userId;
       newOwnerLabel = email.data;
 
       const assigned = await supabase
@@ -1514,7 +1509,7 @@ export async function transferTenantOwnership(
     return { error: null, newOwner: newOwnerLabel };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "Ownership was not transferred.",
+      error: cause instanceof AppError ? describeError(cause) : "Ownership was not transferred.",
       newOwner: null,
     };
   }
