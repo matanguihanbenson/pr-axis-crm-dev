@@ -213,6 +213,7 @@ export default async function AdminClientDetailPage({
                 contactName: tenant.contact_name ?? "",
                 contactEmail: tenant.contact_email ?? "",
                 contactPhone: tenant.contact_phone ?? "",
+                businessPhone: tenant.business_phone ?? "",
                 logoUrl: tenant.logo_url ?? "",
                 brandColor: tenant.brand_color ?? "",
                 missedCallCopy: messageCopy.missedCallCopy,

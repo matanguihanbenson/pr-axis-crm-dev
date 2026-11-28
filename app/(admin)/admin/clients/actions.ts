@@ -2487,6 +2487,7 @@ const completeOnboardingSchema = z.object({
     .max(120, "Contact name is too long."),
   contactEmail: z.string().trim().email("Enter a valid email address."),
   contactPhone: z.string().trim().max(20, "Phone number is too long.").optional(),
+  businessPhone: z.string().trim().max(20, "Phone number is too long.").optional(),
   logoUrl: z.union([z.string().trim().url("Enter a valid URL."), z.literal("")]).optional(),
   brandColor: z
     .union([z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Enter a hex colour, e.g. #60a5fa."), z.literal("")])
@@ -2513,6 +2514,7 @@ export async function completeOnboardingForAdmin(
       contactName: parsed.data.contactName,
       contactEmail: parsed.data.contactEmail,
       contactPhone: parsed.data.contactPhone || null,
+      businessPhone: parsed.data.businessPhone || null,
       logoUrl: parsed.data.logoUrl || null,
       brandColor: parsed.data.brandColor || null,
       missedCallCopy: parsed.data.missedCallCopy,

@@ -31,6 +31,7 @@ export type OnboardingDefaults = {
   contactName: string;
   contactEmail: string;
   contactPhone: string;
+  businessPhone: string;
   logoUrl: string;
   brandColor: string;
   missedCallCopy: string;
@@ -122,6 +123,7 @@ export function SupportGroup({
       contactName: form.contactName,
       contactEmail: form.contactEmail,
       contactPhone: form.contactPhone || undefined,
+      businessPhone: form.businessPhone || undefined,
       logoUrl: form.logoUrl || undefined,
       brandColor: form.brandColor || undefined,
       missedCallCopy: form.missedCallCopy,
@@ -158,6 +160,7 @@ export function SupportGroup({
         <Input label="Contact name" value={form.contactName} onChange={(e) => set("contactName", e.target.value)} />
         <Input label="Contact email" type="email" value={form.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} />
         <Input label="Contact phone" value={form.contactPhone} onChange={(e) => set("contactPhone", e.target.value)} />
+        <Input label="Business phone" value={form.businessPhone} onChange={(e) => set("businessPhone", e.target.value)} />
       </div>
     ) },
     { title: "Services", content: (

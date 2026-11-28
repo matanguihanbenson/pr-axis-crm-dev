@@ -637,6 +637,7 @@ export type AdminOnboardingInput = {
   contactName: string;
   contactEmail: string;
   contactPhone: string | null;
+  businessPhone: string | null;
   logoUrl: string | null;
   brandColor: string | null;
   missedCallCopy: string;
@@ -664,6 +665,7 @@ export async function completeOnboardingForTenant(
         contact_name: input.contactName,
         contact_email: input.contactEmail,
         contact_phone: input.contactPhone,
+        business_phone: input.businessPhone,
         logo_url: input.logoUrl,
         brand_color: input.brandColor,
         status: "ready_for_review",
@@ -690,9 +692,9 @@ export async function completeOnboardingForTenant(
       brandColor: input.brandColor,
     },
     contact: {
-      contactName: input.contactName,
-      contactEmail: input.contactEmail,
-      contactPhone: input.contactPhone,
+      ownerName: input.contactName,
+      replyEmail: input.contactEmail,
+      businessPhone: input.businessPhone,
     },
     services: {
       missedCallCopy: input.missedCallCopy,
