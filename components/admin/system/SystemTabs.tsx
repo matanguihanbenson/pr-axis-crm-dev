@@ -2,7 +2,7 @@
 
 import { Tab, TabList } from "@astryxdesign/core/TabList";
 
-const TABS = ["modules", "audit-log", "settings"] as const;
+const TABS = ["modules", "audit-log", "settings", "providers"] as const;
 export type SystemTab = (typeof TABS)[number];
 
 /**
@@ -17,6 +17,7 @@ export function SystemTabs({ value }: { value: SystemTab }) {
       <Tab value="modules" label="Modules" href="/admin/system" />
       <Tab value="audit-log" label="Audit log" href="/admin/system?tab=audit-log" />
       <Tab value="settings" label="Settings" href="/admin/system?tab=settings" />
+      <Tab value="providers" label="Providers" href="/admin/system?tab=providers" />
     </TabList>
   );
 }

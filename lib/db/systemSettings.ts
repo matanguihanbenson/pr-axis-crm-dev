@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AppError } from "@/lib/errors";
+import { decryptCredential, encryptCredential } from "@/lib/utils/crypto";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 export type SystemSetting = {
@@ -49,6 +50,33 @@ export async function resolveSetting(
   return { value: null, saved: null, source: "none" };
 }
 
+/**
+ * A secret setting, decrypted. Used for the provider app secrets and the
+ * platform OAuth tokens; the plaintext never leaves the server.
+ */
+export async function getSecretSystemSetting(key: string): Promise<string | null> {
+  const raw = await getSystemSetting(key);
+  if (!raw) return null;
+  return decryptCredential(raw);
+}
+
+/**
+ * Secret settings follow the same precedence as every other moved setting: a
+ * saved encrypted value, then the environment variable, then nothing.
+ */
+export async function resolveSecretSetting(
+  key: string,
+  envName: string,
+): Promise<{ value: string | null; saved: string | null; source: SettingSource }> {
+  const saved = (await getSecretSystemSetting(key))?.trim() || null;
+  if (saved) return { value: saved, saved, source: "settings" };
+
+  const env = process.env[envName]?.trim() || null;
+  if (env) return { value: env, saved: null, source: "environment" };
+
+  return { value: null, saved: null, source: "none" };
+}
+
 /** Only ever the last four characters of a saved secret reach a screen. */
 export function secretLastFour(value: string | null): string | null {
   if (!value) return null;
@@ -63,6 +91,7 @@ export async function setSystemSetting(
   key: string,
   value: string,
   adminId: string,
+  options: { encrypted?: boolean } = {},
 ): Promise<SystemSetting | null> {
   const admin = getAdminSupabase();
   if (!admin) throw new AppError("CRM_CONFIG_MISSING");
@@ -97,7 +126,7 @@ export async function setSystemSetting(
     .upsert(
       {
         key,
-        value: trimmed,
+        value: options.encrypted ? encryptCredential(trimmed) : trimmed,
         updated_at: new Date().toISOString(),
         updated_by: adminId,
       },

@@ -28,6 +28,8 @@ export function SecretKeySection({
   savedLastFour,
   clearTitle,
   clearDescription,
+  saveConfirmTitle,
+  saveConfirmDescription,
   warning,
   testEndpoint,
   testLabel,
@@ -45,6 +47,8 @@ export function SecretKeySection({
   savedLastFour: string | null;
   clearTitle: string;
   clearDescription: string;
+  saveConfirmTitle?: string;
+  saveConfirmDescription?: string;
   warning?: string;
   testEndpoint: string;
   testLabel: string;
@@ -60,7 +64,7 @@ export function SecretKeySection({
   const [result, setResult] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [clearOpen, setClearOpen] = useState(false);
+  const [confirmKind, setConfirmKind] = useState<"save" | "clear" | null>(null);
 
   const showSaved = Boolean(savedLastFour) && !editing;
   const busy = saving || testing;
@@ -167,28 +171,16 @@ export function SecretKeySection({
               </Button>
             </div>
           ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="password"
-                value={value}
-                onChange={(event) => setValue(event.target.value)}
-                placeholder={placeholder}
-                maxLength={1000}
-                autoComplete="new-password"
-                spellCheck={false}
-                className="h-10 min-w-0 flex-1 rounded-control border border-hairline bg-bg px-3 text-sm text-ink placeholder:text-muted/70 focus:border-accent/60 focus:outline-none"
-              />
-              {generate ? (
-                <Button variant="secondary" onClick={runGenerate} disabled={busy}>
-                  Generate
-                </Button>
-              ) : null}
-              {copy ? (
-                <Button variant="secondary" onClick={runCopy} disabled={busy}>
-                  Copy
-                </Button>
-              ) : null}
-            </div>
+            <input
+              type="password"
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+              placeholder={placeholder}
+              maxLength={1000}
+              autoComplete="new-password"
+              spellCheck={false}
+              className="h-10 w-full rounded-control border border-hairline bg-bg px-3 text-sm text-ink placeholder:text-muted/70 focus:border-accent/60 focus:outline-none"
+            />
           )}
           <p className="text-xs text-muted">{helpText}</p>
           {error ? (
@@ -197,6 +189,21 @@ export function SecretKeySection({
             </p>
           ) : null}
         </div>
+
+        {generate || copy ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {generate ? (
+              <Button variant="secondary" onClick={runGenerate} disabled={busy}>
+                Generate
+              </Button>
+            ) : null}
+            {copy ? (
+              <Button variant="secondary" onClick={runCopy} disabled={busy}>
+                Copy
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
 
         <p className="text-xs text-muted">{sourceLines[source]}</p>
 
@@ -211,7 +218,11 @@ export function SecretKeySection({
             onClick={() => {
               setError(null);
               if (!value.trim() && savedLastFour) {
-                setClearOpen(true);
+                setConfirmKind("clear");
+                return;
+              }
+              if (saveConfirmTitle) {
+                setConfirmKind("save");
                 return;
               }
               void persist(value);
@@ -228,12 +239,14 @@ export function SecretKeySection({
       </CardBody>
 
       <ConfirmDialog
-        open={clearOpen}
-        title={clearTitle}
-        description={clearDescription}
-        confirmLabel="Clear key"
-        onClose={() => setClearOpen(false)}
-        onConfirm={() => persist("")}
+        open={confirmKind !== null}
+        title={confirmKind === "save" ? (saveConfirmTitle ?? clearTitle) : clearTitle}
+        description={
+          confirmKind === "save" ? (saveConfirmDescription ?? clearDescription) : clearDescription
+        }
+        confirmLabel={confirmKind === "save" ? "Save key" : "Clear key"}
+        onClose={() => setConfirmKind(null)}
+        onConfirm={() => persist(confirmKind === "save" ? value : "")}
       />
     </Card>
   );

@@ -9,6 +9,10 @@ export const ERROR_CODES = [
   "CRM_WORKFLOW_TIMEOUT",
   "CRM_N8N_NOT_CONFIGURED",
   "CRM_RESEND_NOT_CONFIGURED",
+  "CRM_OAUTH_STATE_INVALID",
+  "CRM_OAUTH_IDENTITY_MISMATCH",
+  "CRM_PROVIDER_UNAVAILABLE",
+  "CRM_CONNECTION_NEEDS_RECONNECT",
   "CRM_TENANT_NOT_FOUND",
   "CRM_RATE_LIMITED",
   "CRM_VALIDATION_FAILED",
@@ -113,6 +117,30 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "Platform mail was skipped: no Resend key is configured in System, Settings tab, Platform email, and RESEND_API_KEY is not set. The action that triggered the mail completed.",
+  },
+  CRM_OAUTH_STATE_INVALID: {
+    severity: "warning",
+    messageUser: "That connection did not complete. Try again.",
+    messageAdmin:
+      "An OAuth callback carried a state that was missing, expired or already used. Nothing was stored. Check oauth_states and the callback timing.",
+  },
+  CRM_OAUTH_IDENTITY_MISMATCH: {
+    severity: "warning",
+    messageUser: "That is not the expected account. Connect the right one and try again.",
+    messageAdmin:
+      "The provider account returned by the OAuth callback does not match the account expected for this tenant. Nothing was stored.",
+  },
+  CRM_PROVIDER_UNAVAILABLE: {
+    severity: "info",
+    messageUser: null,
+    messageAdmin:
+      "A connection was requested for a provider whose registry status is coming_soon or unavailable. The row's status message explains why.",
+  },
+  CRM_CONNECTION_NEEDS_RECONNECT: {
+    severity: "error",
+    messageUser: null,
+    messageAdmin:
+      "A provider refresh failed or the provider revoked access. The connection is marked needs_reconnect and the owner was notified. Reconnect it in Settings, Connections.",
   },
   CRM_WORKFLOW_FAILED: {
     severity: "error",

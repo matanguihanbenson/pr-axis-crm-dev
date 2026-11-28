@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { AppointmentWeek } from "@/components/client/AppointmentWeek";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -8,6 +9,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { listAppointments } from "@/lib/db/appointments";
 import { listContacts } from "@/lib/db/contacts";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { getConnectionTokens } from "@/lib/db/connections";
 import { info as appointmentInfo } from "@/features/appointment/info";
 import { weekRange } from "@/lib/utils/calendar-week";
 
@@ -37,6 +39,11 @@ export default async function CalendarPage() {
 
   const names = new Map(contacts.data.map((contact) => [contact.id, contact.name]));
 
+  const calendarTokens = await getConnectionTokens(
+    { kind: "tenant", tenantId },
+    "google",
+  );
+
   const timeZone = tenant.timezone ?? undefined;
 
   return (
@@ -46,6 +53,15 @@ export default async function CalendarPage() {
         description="The next seven days of bookings."
         info={<InfoPopover title={appointmentInfo.title} label="Calendar" body={appointmentInfo.body} />}
       />
+
+      {calendarTokens === null ? (
+        <p className="mb-4 text-sm text-muted">
+          Connect your calendar to sync bookings.{" "}
+          <Link href="/settings" className="text-ink underline underline-offset-2">
+            Open Settings, Connections
+          </Link>
+        </p>
+      ) : null}
 
       <AppointmentWeek
         weekStart={range.start}

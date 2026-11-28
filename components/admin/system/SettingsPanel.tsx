@@ -1,8 +1,10 @@
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { ThemePicker } from "@/components/shared/ThemePicker";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { N8nConnectionSection } from "./N8nConnectionSection";
+import { ProviderAppsSection } from "./ProviderAppsSection";
 import { SecretKeySection } from "./SecretKeySection";
 import {
   copyN8nWritebackKey,
@@ -11,7 +13,10 @@ import {
   saveResendKey,
 } from "@/app/(admin)/admin/system/actions";
 import { getN8nAddressView, getN8nWritebackView } from "@/lib/n8n/config";
-import { getPlatformResendView } from "@/lib/providers/platform";
+import { loadConnections } from "@/lib/db/connections";
+import { getPlatformResendView } from "@/lib/email/resend";
+import { getGoogleAppView, getMetaApp, getMetaAppView } from "@/lib/oauth/apps";
+import { connectionItems } from "@/lib/providers/connection-view";
 import pkg from "@/package.json";
 
 const VARS = [
@@ -34,11 +39,16 @@ const RESEND_SOURCES = {
 } as const;
 
 export async function SettingsPanel() {
-  const [n8n, writeback, resend] = await Promise.all([
-    getN8nAddressView(),
-    getN8nWritebackView(),
-    getPlatformResendView(),
-  ]);
+  const [n8n, writeback, resend, googleApp, metaAppView, metaApp, platformConnections] =
+    await Promise.all([
+      getN8nAddressView(),
+      getN8nWritebackView(),
+      getPlatformResendView(),
+      getGoogleAppView(),
+      getMetaAppView(),
+      getMetaApp(),
+      loadConnections({ kind: "platform" }),
+    ]);
 
   const versions = [
     ["Platform", pkg.version],
@@ -60,7 +70,34 @@ export async function SettingsPanel() {
         />
       </div>
 
-      <Card>
+      <ProviderAppsSection
+        google={{
+          clientId: googleApp.clientId,
+          secretLastFour: googleApp.secret.lastFour,
+          secretSource: googleApp.secret.source,
+        }}
+        meta={{
+          clientId: metaAppView.clientId,
+          secretLastFour: metaAppView.secret.lastFour,
+          secretSource: metaAppView.secret.source,
+          loginConfigId: metaAppView.loginConfigId,
+        }}
+      />
+
+      <div className="mt-4">
+        <ConnectionsSection
+          items={connectionItems(platformConnections.views)}
+          scope="platform"
+          returnTo="/admin/system?tab=settings"
+          canWrite
+          title="Connected accounts"
+          description="The platform's own accounts. Client accounts are connected by the client from their own Settings."
+          metaAppId={metaApp?.clientId ?? null}
+          whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
+        />
+      </div>
+
+      <Card className="mt-4">
         <CardHeader title="Environment variables" description="Set or missing, never the value." />
         <CardBody className="space-y-2 border-t border-hairline pt-4">
           {VARS.map((name) => {
@@ -93,7 +130,9 @@ export async function SettingsPanel() {
           source={writeback.source}
           savedLastFour={writeback.lastFour}
           clearTitle="Clear the write-back key?"
-          clearDescription="Clear the write-back key? n8n write-back will be rejected until a new key is saved."
+          clearDescription="n8n write-back will be rejected until a new key is saved."
+          saveConfirmTitle="Save the write-back key?"
+          saveConfirmDescription="Changing this key stops n8n write-back until the key in the n8n workflows is updated to match. Update the workflows first or immediately after saving."
           warning="Changing this key stops n8n write-back until the key in the n8n workflows is updated to match. Update the workflows first or immediately after saving."
           testEndpoint="/api/admin/n8n/test-key"
           testLabel="Test connection"
@@ -114,7 +153,7 @@ export async function SettingsPanel() {
           source={resend.source}
           savedLastFour={resend.lastFour}
           clearTitle="Clear the Resend key?"
-          clearDescription="Clear the Resend key? Platform mail will use the server environment key, or stop if none is set."
+          clearDescription="Platform mail will use the server environment key, or stop if none is set."
           testEndpoint="/api/admin/resend/test"
           testLabel="Send test email"
           save={saveResendKey}

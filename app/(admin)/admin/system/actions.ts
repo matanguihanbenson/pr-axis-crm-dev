@@ -7,7 +7,7 @@ import { recordAudit } from "@/lib/db/audit";
 import { setSystemSetting } from "@/lib/db/systemSettings";
 import { AppError } from "@/lib/errors";
 import { N8N_BASE_URL_KEY, N8N_WRITEBACK_KEY, getN8nWritebackKey, parseN8nAddress } from "@/lib/n8n/config";
-import { PLATFORM_RESEND_KEY } from "@/lib/providers/platform";
+import { PLATFORM_RESEND_KEY } from "@/lib/email/resend";
 
 export type SaveSettingResult = {
   error: string | null;

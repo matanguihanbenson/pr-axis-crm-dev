@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AdminActionsCard } from "@/components/admin/clients/AdminActionsCard";
 import { ClientDetailTabs } from "@/components/admin/clients/ClientDetailTabs";
 import { resolveClientTab } from "@/lib/clients/tabs";
+import { ConnectionsCard } from "@/components/admin/clients/ConnectionsCard";
 import { CredentialsCard } from "@/components/admin/clients/CredentialsCard";
 import { DangerZone } from "@/components/admin/clients/DangerZone";
 import { ModulesCard } from "@/components/admin/clients/ModulesCard";
@@ -21,7 +22,9 @@ import { Badge } from "@/components/ui/Badge";
 import { getAdminSession } from "@/lib/auth/session";
 import { STATUS_LABEL, statusTone } from "@/lib/clients/status";
 import { getTenantDetail } from "@/lib/db/clients";
+import { loadConnections } from "@/lib/db/connections";
 import { listTenantIntegrations } from "@/lib/db/integrations";
+import { connectionItems } from "@/lib/providers/connection-view";
 import { listTenantInvoices } from "@/lib/db/invoices";
 import { BILLING_CUSTOMER_AVAILABLE } from "@/lib/invoices";
 import { listTenantUsers } from "@/lib/db/tenant-users";
@@ -99,6 +102,10 @@ export default async function AdminClientDetailPage({
 
   const { tab } = await searchParams;
   const activeTab = resolveClientTab(tab);
+  const tenantConnections =
+    activeTab === "overview"
+      ? await loadConnections({ kind: "tenant", tenantId })
+      : null;
   const integrations =
     activeTab === "actions" ? await listTenantIntegrations(tenantId) : null;
   const invoices = activeTab === "actions" ? await listTenantInvoices(tenantId) : null;
@@ -245,6 +252,13 @@ export default async function AdminClientDetailPage({
             tenantProvider={tenant.provider}
             credentials={credentials}
           />
+
+          {tenantConnections ? (
+            <ConnectionsCard
+              tenantId={tenant.id}
+              items={connectionItems(tenantConnections.views)}
+            />
+          ) : null}
         </div>
       </div>
     </>

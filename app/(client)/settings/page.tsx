@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
 import { ThemePicker } from "@/components/shared/ThemePicker";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -6,20 +7,44 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { loadConnections } from "@/lib/db/connections";
+import { getMetaApp } from "@/lib/oauth/apps";
+import { connectionItems } from "@/lib/providers/connection-view";
 
 export const metadata: Metadata = { title: "Settings" };
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ connected?: string; connect_error?: string }>;
+}) {
   const session = await getClientSession();
   if (!session.ok) return <ErrorBox error={session.error} />;
 
   const { tenant, role } = session.data;
+  const params = await searchParams;
+
+  const [connections, metaApp] = await Promise.all([
+    loadConnections({ kind: "tenant", tenantId: tenant.id }),
+    getMetaApp(),
+  ]);
+
+  const items = connectionItems(connections.views);
+
+  const notice = params.connected
+    ? `Connected. ${items.find((item) => item.id === params.connected)?.name ?? "The account"} is ready.`
+    : null;
+  const error = params.connect_error
+    ? params.connect_error === "1"
+      ? "That connection did not complete. Try again."
+      : params.connect_error
+    : null;
 
   return (
     <>
       <PageHeader
         title="Settings"
-        description="Your business details, your alerts, and the links your customers receive."
+        description="Your business details, your alerts, the links your customers receive, and the accounts you connect."
         info={
           <InfoPopover
             title="Settings"
@@ -29,9 +54,20 @@ export default async function SettingsPage() {
         }
       />
 
-      <TenantSettingsForm tenant={tenant} canWrite={can(role, "settings.write")} />
+      <div className="space-y-4">
+        <ConnectionsSection
+          items={items}
+          scope="tenant"
+          returnTo="/settings"
+          canWrite={can(role, "settings.write")}
+          error={error}
+          notice={notice}
+          metaAppId={metaApp?.clientId ?? null}
+          whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
+        />
 
-      <div className="mt-4">
+        <TenantSettingsForm tenant={tenant} canWrite={can(role, "settings.write")} />
+
         <ThemePicker />
       </div>
 

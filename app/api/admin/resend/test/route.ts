@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/session";
 import { AppError } from "@/lib/errors";
-import { testPlatformResendKey } from "@/lib/providers/platform";
+import { testPlatformResendKey } from "@/lib/email/resend";
 import { createRateLimiter } from "@/lib/utils/rate-limit";
 
 const bodySchema = z.object({ key: z.string().max(1000) });
