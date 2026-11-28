@@ -34,13 +34,16 @@ export default async function ContactsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
+  const { tenant, role } = session.data;
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
 
   const params = await searchParams;
-  const tenantId = session.data.tenant.id;
+  const tenantId = tenant.id;
   const showDeleted = params.deleted === "1";
 
   const [contacts, stages] = await Promise.all([

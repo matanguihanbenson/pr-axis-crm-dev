@@ -24,13 +24,16 @@ export default async function ContactDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
+  const { tenant, role } = session.data;
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
 
   const { id } = await params;
-  const tenantId = session.data.tenant.id;
+  const tenantId = tenant.id;
 
   const [contact, stages, timeline] = await Promise.all([
     getContact(supabase, tenantId, id),
@@ -38,7 +41,7 @@ export default async function ContactDetailPage({
     getContactTimeline(supabase, tenantId, id),
   ]);
 
-  if (!contact.ok) return <ErrorBox error={contact.error} showCode />;
+  if (!contact.ok) return <ErrorBox error={contact.error} showCode={role === "praxis_admin"} />;
   if (!contact.data) notFound();
   if (!stages.ok) return <ErrorBox error={stages.error} />;
 

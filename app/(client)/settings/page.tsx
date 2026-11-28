@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
   const { tenant, role } = session.data;
 

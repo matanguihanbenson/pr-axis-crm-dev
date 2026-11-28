@@ -17,7 +17,6 @@ export default function ClientError({
     <div className="mx-auto max-w-xl py-10">
       <ErrorBox
         error={appError}
-        showCode
         action={
           <Button variant="secondary" size="sm" onClick={reset}>
             Try again

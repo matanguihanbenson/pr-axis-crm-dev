@@ -16,14 +16,17 @@ export const metadata: Metadata = { title: "Messages" };
 
 export default async function MessagesPage() {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
-  await requireModuleEnabled(session.data.tenant.id, "instant_reply");
+  const { tenant, role } = session.data;
+  await requireModuleEnabled(tenant.id, "instant_reply");
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
 
-  const threads = await listThreads(supabase, session.data.tenant.id);
+  const threads = await listThreads(supabase, tenant.id);
   if (!threads.ok) return <ErrorBox error={threads.error} />;
 
   const failed = threads.data.filter((thread) => thread.failed).length;

@@ -103,7 +103,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     routes: [],
     tables: [],
     workflows: ["pr-axis-instant-reply", "sub-nurture"],
-    dependsOn: ["core_crm", "instant_reply"],
+    dependsOn: ["core_crm"],
   },
   {
     id: "appointment",
@@ -127,7 +127,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     routes: [],
     tables: [],
     workflows: ["pr-axis-no-show", "sub-no-show"],
-    dependsOn: ["core_crm", "appointment"],
+    dependsOn: ["core_crm"],
   },
   {
     id: "stale_lead",
@@ -175,7 +175,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     routes: [],
     tables: ["appointments", "contacts"],
     workflows: ["pr-axis-appointment-confirm"],
-    dependsOn: ["core_crm", "appointment"],
+    dependsOn: ["core_crm"],
   },
   {
     id: "payment_link",
@@ -211,7 +211,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     routes: [],
     tables: [],
     workflows: [],
-    dependsOn: ["instant_reply"],
+    dependsOn: ["core_crm"],
   },
   {
     id: "extra_pipeline",

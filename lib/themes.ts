@@ -61,7 +61,7 @@ export const themes: Record<ThemeId, Record<ModeId, ThemeVariant>> = {
 
 export const defaultTheme: ThemeId = "charcoal";
 export const defaultMode: ModeId = "dark";
-export const defaultBrandColor = "#7FA5EA";
+export const defaultBrandColor = "#60a5fa";
 
 export const themeLabels: Record<ThemeId, string> = {
   charcoal: "Charcoal",
@@ -75,24 +75,15 @@ export const modeLabels: Record<ModeId, string> = {
   dark: "Dark",
 };
 
-export const statusColors = {
-  ok: "#5AA97B",
-  warn: "#C9A227",
-  danger: "#CF726B",
-} as const;
-
-// Semantic text colors need to clear 4.5:1 against the body of their own mode,
-// so one value cannot serve both. The dark values are the light values lifted
-// toward the text color, not saturated variants of them.
-const semanticColors: Record<ModeId, { success: string; warning: string; error: string }> = {
-  light: { success: "#2E7D55", warning: "#8A6A0B", error: "#A33F39" },
-  dark: { success: "#74C295", warning: "#D9B84F", error: "#E4938C" },
-};
-
-export const statusVariables: Record<string, string> = {
-  "--status-ok": statusColors.ok,
-  "--status-warn": statusColors.warn,
-  "--status-danger": statusColors.danger,
+// Toast spec section 5 fixes these four in every family and every mode, so a
+// status reads the same everywhere. --status-ok, --status-warn and
+// --status-danger are the same three tones under the names app/globals.css maps.
+const SEMANTIC_COLORS: Record<
+  ModeId,
+  { success: string; warning: string; error: string; info: string }
+> = {
+  dark: { success: "#22c55e", warning: "#f59e0b", error: "#ef4444", info: "#60a5fa" },
+  light: { success: "#16a34a", warning: "#d97706", error: "#dc2626", info: "#2563EB" },
 };
 
 // Tailwind resolves its color tokens where they are declared, at :root, so a
@@ -151,7 +142,7 @@ export function themeVariables(theme: ThemeId, mode: ModeId): Record<string, str
   // that stays a tint over the surface it sits on.
   variables["--color-accent-muted"] = `color-mix(in srgb, ${variant.accent} 22%, transparent)`;
   variables["--color-icon-accent"] = variant.accent;
-  variables["--color-on-accent"] = mode === "dark" ? variant.bg : "#FFFFFF";
+  variables["--color-on-accent"] = mode === "dark" ? variant.bg : variant.surface;
   // Astryx resolves these from its neutral scale, which leaves warm and cool
   // themes with gray hovers and menus inside them. They follow the palette.
   variables["--color-background-popover"] = variant.raised;
@@ -162,10 +153,14 @@ export function themeVariables(theme: ThemeId, mode: ModeId): Record<string, str
   variables["--color-overlay-pressed"] = `color-mix(in srgb, ${variant.text} 12%, transparent)`;
   variables["--color-border-emphasized"] = `color-mix(in srgb, ${variant.text} 22%, transparent)`;
   variables["--color-text-disabled"] = `color-mix(in srgb, ${variant.muted} 75%, transparent)`;
-  const semantic = semanticColors[mode];
+  const semantic = SEMANTIC_COLORS[mode];
   variables["--color-success"] = semantic.success;
   variables["--color-warning"] = semantic.warning;
   variables["--color-error"] = semantic.error;
+  variables["--color-info"] = semantic.info;
+  variables["--status-ok"] = semantic.success;
+  variables["--status-warn"] = semantic.warning;
+  variables["--status-danger"] = semantic.error;
   variables.colorScheme = mode;
 
   // Astryx components read their own family tokens, so the app's stack is

@@ -3,13 +3,7 @@ import localFont from "next/font/local";
 import type { CSSProperties } from "react";
 import { AstryxRoot } from "@/components/shared/AstryxRoot";
 import { ToastProvider } from "@/components/shared/ToastProvider";
-import {
-  defaultMode,
-  defaultTheme,
-  statusVariables,
-  themes,
-  themeVariables,
-} from "@/lib/themes";
+import { defaultMode, defaultTheme, themes, themeVariables } from "@/lib/themes";
 import "./globals.css";
 
 const sans = localFont({
@@ -43,10 +37,7 @@ export const viewport: Viewport = {
 // The default pair is the Charcoal Dark variant from lib/themes.ts. Each app
 // shell overrides it on its own theme root, so login and other bare screens
 // still paint a complete palette.
-const rootStyle = {
-  ...themeVariables(defaultTheme, defaultMode),
-  ...statusVariables,
-} as CSSProperties;
+const rootStyle = themeVariables(defaultTheme, defaultMode) as CSSProperties;
 
 export default function RootLayout({
   children,

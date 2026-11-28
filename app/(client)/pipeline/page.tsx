@@ -16,12 +16,15 @@ export const metadata: Metadata = { title: "Pipeline" };
 
 export default async function PipelinePage() {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
+  const { tenant, role } = session.data;
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
 
-  const tenantId = session.data.tenant.id;
+  const tenantId = tenant.id;
   const [stages, contacts] = await Promise.all([
     listStages(supabase, tenantId),
     listContacts(supabase, tenantId),

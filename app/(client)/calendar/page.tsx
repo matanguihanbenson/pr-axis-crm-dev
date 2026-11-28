@@ -15,12 +15,15 @@ export const metadata: Metadata = { title: "Calendar" };
 
 export default async function CalendarPage() {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
+  const { tenant, role } = session.data;
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
 
-  const tenantId = session.data.tenant.id;
+  const tenantId = tenant.id;
   await requireModuleEnabled(tenantId, "appointment");
 
   const range = weekRange();
@@ -34,7 +37,7 @@ export default async function CalendarPage() {
 
   const names = new Map(contacts.data.map((contact) => [contact.id, contact.name]));
 
-  const timeZone = session.data.tenant.timezone ?? undefined;
+  const timeZone = tenant.timezone ?? undefined;
 
   return (
     <>

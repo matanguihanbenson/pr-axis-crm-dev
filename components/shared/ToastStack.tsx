@@ -2,7 +2,7 @@
 
 import { Toast } from "@astryxdesign/core/Toast";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TOAST_EXIT_MS, TOAST_META, type ToastRecord } from "@/lib/toast";
+import { TOAST_EXIT_MS, TOAST_META, type ToastRecord, type ToastType } from "@/lib/toast";
 
 const COLLAPSED_STEP = 10;
 const COLLAPSED_SCALE = 0.96;
@@ -11,6 +11,19 @@ const EXPANDED_GAP = 8;
 const MOVE_MS = 250;
 /** Before the first measurement, so the stack never paints at zero height. */
 const ESTIMATED_CARD_HEIGHT = 68;
+
+/**
+ * Astryx 0.7.17 types its card as info or error only, so the card carries the
+ * urgency while the toast's own type keeps driving the icon, colour and
+ * duration. A future Astryx that adds success and warning types can map them
+ * here in one place.
+ */
+const ASTRYX_TYPE: Record<ToastType, "info" | "error"> = {
+  success: "info",
+  warning: "info",
+  info: "info",
+  error: "error",
+};
 
 /**
  * Astryx stacks toasts in a rising list. This is the deck that replaces it:
@@ -193,7 +206,7 @@ function ToastCard({
 
   return (
     <Toast
-      type={toast.type === "error" ? "error" : "info"}
+      type={ASTRYX_TYPE[toast.type]}
       body={
         <span className="flex min-w-0 items-center gap-3">
           <span

@@ -1,3 +1,5 @@
+import { defaultBrandColor } from "@/lib/themes";
+
 /**
  * One definition per field, shared by the Add client form, the Client details
  * edit form, and the onboarding form (onboarding spec section 7). A field that
@@ -103,7 +105,7 @@ export const BRANDING_FIELDS: readonly FieldDefinition[] = [
     label: "Brand color",
     type: "color",
     required: false,
-    defaultValue: "#60a5fa",
+    defaultValue: defaultBrandColor,
   }),
   field({
     name: "messageName",

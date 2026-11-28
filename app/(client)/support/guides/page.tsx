@@ -11,11 +11,14 @@ export default async function HelpCentrePage() {
   const session = await getClientSession();
   if (!session.ok) return <ErrorBox error={session.error} />;
 
+  const { role } = session.data;
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
 
   const guides = await listPublishedGuides(supabase);
-  if (!guides.ok) return <ErrorBox error={guides.error} showCode />;
+  if (!guides.ok) return <ErrorBox error={guides.error} showCode={role === "praxis_admin"} />;
 
   return (
     <>

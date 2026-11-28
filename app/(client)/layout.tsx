@@ -15,7 +15,7 @@ export default async function ClientLayout({ children }: { children: ReactNode }
   if (!session.ok) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6">
-        <ErrorBox error={session.error} showCode />
+        <ErrorBox error={session.error} />
       </main>
     );
   }

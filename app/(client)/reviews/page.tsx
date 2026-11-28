@@ -25,12 +25,14 @@ export default async function ReviewsPage({
 }) {
   const params = await searchParams;
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
-
-  const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!session.ok) return <ErrorBox error={session.error} />;
 
   const { tenant, role } = session.data;
+  const supabase = await getServerSupabase();
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
+
   await requireModuleEnabled(tenant.id, "review_request");
 
   const requests = await listReviewRequests(supabase, tenant.id);
