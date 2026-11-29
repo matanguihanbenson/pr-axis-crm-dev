@@ -20,12 +20,13 @@ export default async function ClientLayout({ children }: { children: ReactNode }
     );
   }
 
-  const { tenant, role } = session.data;
+  const { tenant, role, businesses } = session.data;
   const enabled = await getEnabledModuleIds(tenant.id);
 
   return (
     <ClientAppFrame
       tenant={tenant}
+      businesses={businesses}
       email={session.data.email}
       enabledModuleIds={enabled}
       canWrite={can(role, "settings.write")}

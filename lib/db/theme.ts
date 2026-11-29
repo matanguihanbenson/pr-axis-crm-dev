@@ -6,7 +6,7 @@ import {
   type ThemeId,
 } from "@/lib/themes";
 import { AppError } from "@/lib/errors";
-import { recordAudit } from "./audit";
+import { mapSqlAuditFailure, recordAuditOrLog } from "./audit";
 import { query, type Result } from "./result";
 
 export type Appearance = { theme: ThemeId; mode: ModeId };
@@ -44,15 +44,16 @@ export async function setTenantTheme(
       p_theme: input.theme ?? null,
       p_mode: input.mode ?? null,
     }),
+    "CRM_APPEARANCE_SAVE_FAILED",
   );
 
-  if (!result.ok) return result;
+  if (!result.ok) return mapSqlAuditFailure(result, tenantId);
 
   const saved = result.data?.[0];
   if (!saved) {
     return {
       ok: false,
-      error: new AppError("CRM_WORKFLOW_FAILED", {
+      error: new AppError("CRM_APPEARANCE_SAVE_FAILED", {
         detail: { reason: "The tenant theme function returned no row", tenantId },
       }),
     };
@@ -109,6 +110,7 @@ export async function setAdminTheme(
       .eq("id", admin.id)
       .select("theme, mode")
       .maybeSingle<Appearance>(),
+    "CRM_APPEARANCE_SAVE_FAILED",
   );
 
   if (!result.ok) return result;
@@ -121,7 +123,7 @@ export async function setAdminTheme(
     };
   }
 
-  await recordAudit(supabase, {
+  const audited = await recordAuditOrLog(supabase, {
     actorId: admin.id,
     actorRole: admin.role,
     action: "admin.theme_updated",
@@ -129,6 +131,7 @@ export async function setAdminTheme(
     targetId: admin.id,
     detail: { theme: result.data.theme, mode: result.data.mode },
   });
+  if (!audited.ok) return audited;
 
   return { ok: true, data: result.data };
 }

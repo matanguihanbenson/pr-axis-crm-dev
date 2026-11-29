@@ -1,7 +1,9 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
-import { recordAudit } from "@/lib/db/audit";
+import { recordAuditOrLog } from "@/lib/db/audit";
+import { AppError } from "@/lib/errors";
+import { logAuditFailure } from "@/lib/errors/log";
 import { completeConnection, providerErrorMessage } from "@/lib/oauth/connect";
 import { getOAuthSession } from "@/lib/oauth/request-session";
 import { consumeOAuthState, type OAuthState } from "@/lib/oauth/state";
@@ -30,17 +32,27 @@ async function auditFailure(
   provider: string,
   state: OAuthState | null,
   reason: string,
-): Promise<void> {
+): Promise<string | null> {
   const admin = getAdminSupabase();
-  if (!admin) return;
-  await recordAudit(admin, {
-    tenantId: state?.scope.kind === "tenant" ? state.scope.tenantId : null,
+  const tenantId = state?.scope.kind === "tenant" ? state.scope.tenantId : null;
+
+  if (!admin) {
+    await logAuditFailure(new AppError("CRM_CONFIG_MISSING"), tenantId);
+    return "CRM_CONFIG_MISSING";
+  }
+
+  const result = await recordAuditOrLog(admin, {
+    tenantId,
     actorId: state?.userId ?? "00000000-0000-0000-0000-000000000000",
     actorRole: "system",
     action: "provider_connection_callback_failed",
     targetType: "provider_connection",
     detail: { provider, reason },
   });
+  // The callback already returns the provider's failure to the user, so a
+  // missing audit row is logged instead of replacing that redirect with a 500.
+  if (!result.ok) return result.error.code;
+  return null;
 }
 
 /**
@@ -70,62 +82,47 @@ export async function handleRedirectCallback(
     return NextResponse.redirect(new URL(withMessage(home, "connect_error", "1"), url.origin));
   }
 
-  if (state.provider !== providerSlug) {
-    await auditFailure(providerSlug, state, "provider_mismatch");
+  const reject = async (reason: string, message = "1"): Promise<NextResponse> => {
+    const auditCode = await auditFailure(providerSlug, state, reason);
+    const destination = withMessage(state.returnTo, "connect_error", message);
     return NextResponse.redirect(
-      new URL(withMessage(state.returnTo, "connect_error", "1"), url.origin),
+      new URL(
+        state.scope.kind === "platform" && auditCode
+          ? withMessage(destination, "audit_error", auditCode)
+          : destination,
+        url.origin,
+      ),
     );
-  }
+  };
+
+  if (state.provider !== providerSlug) return reject("provider_mismatch");
 
   const providerError =
     url.searchParams.get("error_description") ?? url.searchParams.get("error");
   const code = url.searchParams.get("code");
   if (providerError || !code) {
-    await auditFailure(providerSlug, state, providerError ? "provider_error" : "missing_code");
-    return NextResponse.redirect(
-      new URL(
-        withMessage(
-          state.returnTo,
-          "connect_error",
-          providerError ?? "The provider did not return a code. Try again.",
-        ),
-        url.origin,
-      ),
+    return reject(
+      providerError ? "provider_error" : "missing_code",
+      providerError ?? "The provider did not return a code. Try again.",
     );
   }
 
   const session = await getOAuthSession();
-  if (!session || session.userId !== state.userId) {
-    await auditFailure(providerSlug, state, "session_mismatch");
-    return NextResponse.redirect(
-      new URL(withMessage(state.returnTo, "connect_error", "1"), url.origin),
-    );
-  }
+  if (!session || session.userId !== state.userId) return reject("session_mismatch");
 
   if (state.scope.kind === "platform" && session.role !== "praxis_admin") {
-    await auditFailure(providerSlug, state, "scope_not_allowed");
-    return NextResponse.redirect(
-      new URL(withMessage(state.returnTo, "connect_error", "1"), url.origin),
-    );
+    return reject("scope_not_allowed");
   }
   if (
     state.scope.kind === "tenant" &&
     (session.role !== "client_admin" || session.tenantId !== state.scope.tenantId)
   ) {
-    await auditFailure(providerSlug, state, "tenant_mismatch");
-    return NextResponse.redirect(
-      new URL(withMessage(state.returnTo, "connect_error", "1"), url.origin),
-    );
+    return reject("tenant_mismatch");
   }
 
   const provider = await getProvider(providerSlug);
   const adapter = adapterFor(providerSlug);
-  if (!provider || !adapter?.exchangeCode) {
-    await auditFailure(providerSlug, state, "provider_unavailable");
-    return NextResponse.redirect(
-      new URL(withMessage(state.returnTo, "connect_error", "1"), url.origin),
-    );
-  }
+  if (!provider || !adapter?.exchangeCode) return reject("provider_unavailable");
 
   try {
     const redirectUri = `${url.origin}${provider.oauth?.callbackPath ?? ""}`;
@@ -148,12 +145,6 @@ export async function handleRedirectCallback(
       new URL(withMessage(state.returnTo, "connected", providerSlug), url.origin),
     );
   } catch (cause) {
-    await auditFailure(providerSlug, state, "exchange_failed");
-    return NextResponse.redirect(
-      new URL(
-        withMessage(state.returnTo, "connect_error", providerErrorMessage(cause)),
-        url.origin,
-      ),
-    );
+    return reject("exchange_failed", providerErrorMessage(cause));
   }
 }

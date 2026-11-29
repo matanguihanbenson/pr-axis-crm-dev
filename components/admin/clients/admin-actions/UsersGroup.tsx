@@ -317,7 +317,7 @@ export function UsersGroup({
         title="Suspend this user?"
         description={
           dialog?.kind === "suspend"
-            ? `Suspend ${displayName(dialog.user)}? They will not be able to sign in. Their data is kept.`
+            ? `Suspend ${displayName(dialog.user)}? Their login will lose access to ${businessName}. Their data is kept.`
             : ""
         }
         confirmLabel="Suspend"
@@ -327,7 +327,7 @@ export function UsersGroup({
           dialog?.kind === "suspend"
             ? run(
                 () => suspendTenantUser(tenantId, dialog.user.id),
-                () => toast.show(TOAST_COPY.userSuspended(displayName(dialog.user))),
+                () => toast.show(TOAST_COPY.userSuspended(displayName(dialog.user), businessName)),
                 "suspend the user",
               )
             : undefined
@@ -339,7 +339,7 @@ export function UsersGroup({
         title="Unsuspend this user?"
         description={
           dialog?.kind === "unsuspend"
-            ? `Unsuspend ${displayName(dialog.user)}? They will be able to sign in again.`
+            ? `Unsuspend ${displayName(dialog.user)}? Their login will have access to ${businessName} again.`
             : ""
         }
         confirmLabel="Unsuspend"
@@ -349,7 +349,7 @@ export function UsersGroup({
           dialog?.kind === "unsuspend"
             ? run(
                 () => unsuspendTenantUser(tenantId, dialog.user.id),
-                () => toast.show(TOAST_COPY.userUnsuspended(displayName(dialog.user))),
+                () => toast.show(TOAST_COPY.userUnsuspended(displayName(dialog.user), businessName)),
                 "unsuspend the user",
               )
             : undefined

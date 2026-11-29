@@ -3,6 +3,7 @@ import { MODULES } from "@/lib/modules";
 import type { Contact, LeadSource } from "./types";
 import { listAppointmentsForContact, listWorkflowRunsForContact } from "./appointments";
 import { listMessagesForContact } from "./messages";
+import { mapSqlAuditFailure } from "./audit";
 import { query, type Result } from "./result";
 
 export type ContactFilters = {
@@ -229,12 +230,14 @@ export async function getContactTimeline(
  */
 export async function setContactDeleted(
   supabase: SupabaseClient,
+  tenantId: string,
   contactId: string,
   deleted: boolean,
 ): Promise<Result<Contact>> {
-  return query<Contact>(() =>
+  const result = await query<Contact>(() =>
     supabase
       .rpc("set_tenant_contact_deleted", { p_contact_id: contactId, p_deleted: deleted })
       .single<Contact>(),
   );
+  return mapSqlAuditFailure(result, tenantId);
 }

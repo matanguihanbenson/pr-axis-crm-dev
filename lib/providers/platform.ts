@@ -49,16 +49,25 @@ export type PlatformMessage = {
 };
 
 /**
- * One send path for every platform message (onboarding links, admin alerts).
- * A channel that is not configured throws CRM_CONFIG_MISSING rather than
- * silently dropping the message; platform email with no key is the one case
- * that skips and records a health event, because the key moved to Settings.
+ * One send path for every platform message (onboarding links, approvals,
+ * admin alerts). Every channel throws when the message did not leave, so no
+ * caller can report success for a send that was skipped or refused.
  */
 export async function sendPlatformMessage(message: PlatformMessage): Promise<void> {
   if (message.channel === "email") {
     const result = await sendPlatformEmail(message.to, message.subject, message.body);
-    if (!result.ok && !result.skipped) {
-      throw new AppError("CRM_EMAIL_SEND_FAILED", { detail: { provider: "resend" } });
+    if (!result.ok) {
+      if (result.skipped) {
+        throw new AppError("CRM_RESEND_NOT_CONFIGURED", {
+          detail: {
+            missing: result.reason === "key" ? ["RESEND_API_KEY"] : ["PLATFORM_EMAIL_FROM"],
+            reason: result.error,
+          },
+        });
+      }
+      throw new AppError("CRM_EMAIL_SEND_FAILED", {
+        detail: { provider: "resend", reason: result.error },
+      });
     }
     return;
   }

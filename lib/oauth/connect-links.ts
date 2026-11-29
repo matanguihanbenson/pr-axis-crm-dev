@@ -76,11 +76,17 @@ export async function createConnectLink(input: {
 
   const emailedTo = tenant?.contact_email ?? null;
   if (emailedTo) {
-    await sendPlatformEmail(
+    const sent = await sendPlatformEmail(
       emailedTo,
       CONNECT_LINK_SUBJECT,
       bodyFor(input.tenantName, input.providerName, url),
     );
+    if (!sent.ok) {
+      throw new AppError(
+        sent.skipped ? "CRM_RESEND_NOT_CONFIGURED" : "CRM_EMAIL_SEND_FAILED",
+        { detail: { provider: "resend", reason: sent.error } },
+      );
+    }
   }
 
   return { url, expiresAt, emailedTo };

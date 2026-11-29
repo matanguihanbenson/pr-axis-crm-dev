@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminContext } from "@/lib/auth/admin-context";
-import { recordAudit } from "@/lib/db/audit";
+import { recordAuditOrThrow } from "@/lib/db/audit";
 import { setSystemSetting } from "@/lib/db/systemSettings";
-import { AppError } from "@/lib/errors";
+import { AppError, describeError } from "@/lib/errors";
 import {
   GOOGLE_CLIENT_ID_KEY,
   GOOGLE_CLIENT_SECRET_KEY,
@@ -86,7 +86,7 @@ export async function saveProviderApp(
 
     await Promise.all(writes);
 
-    await recordAudit(context.supabase, {
+    await recordAuditOrThrow(context.supabase, {
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_app_saved",
@@ -97,7 +97,7 @@ export async function saveProviderApp(
     revalidatePath("/admin/system");
     return { error: null, notice: "Provider app saved.", fields: {} };
   } catch (cause) {
-    if (cause instanceof AppError) return { error: cause.message, notice: null, fields: {} };
+    if (cause instanceof AppError) return { error: describeError(cause), notice: null, fields: {} };
     return { error: "The provider app could not be saved.", notice: null, fields: {} };
   }
 }
@@ -137,7 +137,7 @@ export async function saveProviderRow(
       statusMessage: parsed.data.statusMessage?.trim() || null,
     });
 
-    await recordAudit(context.supabase, {
+    await recordAuditOrThrow(context.supabase, {
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_status_changed",
@@ -153,7 +153,7 @@ export async function saveProviderRow(
     revalidatePath("/settings");
     return { error: null, notice: `${parsed.data.id} is ${parsed.data.status}.`, fields: {} };
   } catch (cause) {
-    if (cause instanceof AppError) return { error: cause.message, notice: null, fields: {} };
+    if (cause instanceof AppError) return { error: describeError(cause), notice: null, fields: {} };
     return { error: "The provider row could not be saved.", notice: null, fields: {} };
   }
 }
@@ -206,7 +206,7 @@ export async function addProviderRow(
       statusMessage: null,
     });
 
-    await recordAudit(context.supabase, {
+    await recordAuditOrThrow(context.supabase, {
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_added",
@@ -217,7 +217,7 @@ export async function addProviderRow(
     revalidatePath("/admin/system");
     return { error: null, notice: `${parsed.data.name} was added.`, fields: {} };
   } catch (cause) {
-    if (cause instanceof AppError) return { error: cause.message, notice: null, fields: {} };
+    if (cause instanceof AppError) return { error: describeError(cause), notice: null, fields: {} };
     return { error: "The provider could not be added.", notice: null, fields: {} };
   }
 }
@@ -226,7 +226,7 @@ export async function removeProviderRow(id: string): Promise<SaveSettingResult> 
   try {
     const context = await requireAdminContext();
     await deleteProvider(id);
-    await recordAudit(context.supabase, {
+    await recordAuditOrThrow(context.supabase, {
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_removed",
@@ -236,7 +236,7 @@ export async function removeProviderRow(id: string): Promise<SaveSettingResult> 
     revalidatePath("/admin/system");
     return { error: null, notice: `${id} was removed.`, fields: {} };
   } catch (cause) {
-    if (cause instanceof AppError) return { error: cause.message, notice: null, fields: {} };
+    if (cause instanceof AppError) return { error: describeError(cause), notice: null, fields: {} };
     return { error: "The provider could not be removed.", notice: null, fields: {} };
   }
 }

@@ -1,13 +1,13 @@
 import "server-only";
 
-import { recordAudit } from "@/lib/db/audit";
+import { recordAuditOrThrow } from "@/lib/db/audit";
 import {
   clearConnectionTokens,
   getConnectionTokens,
   saveConnectionTokens,
   type ConnectionScope,
 } from "@/lib/db/connections";
-import { AppError, type ErrorCode } from "@/lib/errors";
+import { AppError } from "@/lib/errors";
 import { adapterFor } from "@/lib/providers/adapters";
 import type { OAuthTokens } from "@/lib/providers/adapter";
 import { getProvider } from "@/lib/providers/registry";
@@ -15,13 +15,7 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
 
 /** One binding path for Connect and for the manual option, tenant or platform. */
 
-function auditClient() {
-  const admin = getAdminSupabase();
-  if (!admin) throw new AppError("CRM_CONFIG_MISSING");
-  return admin;
-}
-
-export async function auditConnection(input: {
+async function auditConnection(input: {
   action: string;
   actorId: string;
   actorRole: string;
@@ -29,7 +23,10 @@ export async function auditConnection(input: {
   provider: string;
   detail?: Record<string, unknown>;
 }): Promise<void> {
-  await recordAudit(auditClient(), {
+  const admin = getAdminSupabase();
+  if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+  await recordAuditOrThrow(admin, {
     tenantId: input.scope.kind === "tenant" ? input.scope.tenantId : null,
     actorId: input.actorId,
     actorRole: input.actorRole,
@@ -73,17 +70,23 @@ export async function completeConnection(input: {
   const adapter = adapterFor(input.provider);
   if (!adapter) throw new AppError("CRM_PROVIDER_UNAVAILABLE");
 
-  const identity = await adapter.fetchIdentity(input.tokens);
-
-  const expected = input.expectedAccount?.trim().toLowerCase();
-  if (expected && identity.label.toLowerCase() !== expected) {
-    await auditConnection({
-      action: "provider_connection_identity_mismatch",
+  const audit = (action: string, detail?: Record<string, unknown>) =>
+    auditConnection({
+      action,
       actorId: input.actorId,
       actorRole: input.actorRole,
       scope: input.scope,
       provider: input.provider,
-      detail: { expected, connected: identity.label },
+      detail,
+    });
+
+  const identity = await adapter.fetchIdentity(input.tokens);
+
+  const expected = input.expectedAccount?.trim().toLowerCase();
+  if (expected && identity.label.toLowerCase() !== expected) {
+    await audit("provider_connection_identity_mismatch", {
+      expected,
+      connected: identity.label,
     });
     throw new AppError("CRM_OAUTH_IDENTITY_MISMATCH", {
       detail: { provider: input.provider },
@@ -97,13 +100,7 @@ export async function completeConnection(input: {
     } catch {
       // Revocation is best effort: the local binding still moves to the new
       // tokens, and the audit row records that the old one may survive.
-      await auditConnection({
-        action: "provider_connection_revoke_failed",
-        actorId: input.actorId,
-        actorRole: input.actorRole,
-        scope: input.scope,
-        provider: input.provider,
-      });
+      await audit("provider_connection_revoke_failed");
     }
   }
 
@@ -115,13 +112,9 @@ export async function completeConnection(input: {
     input.actorId,
   );
 
-  await auditConnection({
-    action: previous ? "provider_connection_reconnected" : "provider_connection_created",
-    actorId: input.actorId,
-    actorRole: input.actorRole,
-    scope: input.scope,
-    provider: input.provider,
-    detail: { account: identity.label, replaced: Boolean(previous) },
+  await audit(previous ? "provider_connection_reconnected" : "provider_connection_created", {
+    account: identity.label,
+    replaced: Boolean(previous),
   });
 
   return { accountLabel: identity.label };
@@ -177,5 +170,3 @@ export function providerErrorMessage(cause: unknown): string {
   }
   return "That connection did not complete. Try again.";
 }
-
-export type FailureCode = ErrorCode;

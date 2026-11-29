@@ -4,7 +4,7 @@ import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getAdminSession, getClientSession } from "@/lib/auth/session";
 import { setAdminTheme, setTenantTheme } from "@/lib/db/theme";
-import { AppError } from "@/lib/errors";
+import { AppError, describeError } from "@/lib/errors";
 import { modeIds, themeIds, type ModeId, type ThemeId } from "@/lib/themes";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -21,18 +21,15 @@ export type AppearanceOutcome = {
   mode?: ModeId;
 };
 
-function failure(error: AppError): AppearanceOutcome {
-  const detail = error.detail.thrown;
-  const reason = typeof detail === "string" ? detail : error.message;
-
-  if (error.code === "CRM_UNAUTHORIZED") {
-    return {
-      ok: false,
-      error: "The appearance was not saved. Only the account admin can change the appearance.",
-    };
+function failure(error: AppError, audience: "admin" | "client"): AppearanceOutcome {
+  if (audience === "admin") {
+    return { ok: false, error: `The appearance was not saved. ${describeError(error)}` };
   }
 
-  return { ok: false, error: `The appearance was not saved. ${reason}` };
+  return {
+    ok: false,
+    error: "The appearance was not saved. Try again. If it keeps happening, contact pr-axis.",
+  };
 }
 
 /**
@@ -50,40 +47,38 @@ export async function setAppearanceAction(raw: unknown): Promise<AppearanceOutco
 
   const supabase = await getServerSupabase();
   if (!supabase) {
-    return {
-      ok: false,
-      error:
-        "The appearance was not saved. The app is missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY.",
-    };
+    return failure(
+      new AppError("CRM_CONFIG_MISSING"),
+      parsed.data.scope === "admin" ? "admin" : "client",
+    );
   }
 
   if (parsed.data.scope === "admin") {
     const session = await getAdminSession();
-    if (!session.ok) return failure(session.error);
+    if (!session.ok) return failure(session.error, "admin");
 
     const result = await setAdminTheme(
       supabase,
       { id: session.data.userId, role: session.data.profile.role },
       parsed.data,
     );
-    if (!result.ok) return failure(result.error);
+    if (!result.ok) return failure(result.error, "admin");
 
     return { ok: true, error: null, theme: result.data.theme, mode: result.data.mode };
   }
 
   const session = await getClientSession();
-  if (!session.ok) return failure(session.error);
+  if (!session.ok) return failure(session.error, "client");
 
   if (!can(session.data.role, "settings.write")) {
-    return failure(
-      new AppError("CRM_UNAUTHORIZED", {
-        detail: { reason: "Only the account admin can change the appearance." },
-      }),
-    );
+    return {
+      ok: false,
+      error: "The appearance was not saved. Only the account admin can change the appearance.",
+    };
   }
 
   const result = await setTenantTheme(supabase, session.data.tenant.id, parsed.data);
-  if (!result.ok) return failure(result.error);
+  if (!result.ok) return failure(result.error, "client");
 
   return { ok: true, error: null, theme: result.data.theme, mode: result.data.mode };
 }

@@ -13,7 +13,9 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { WorkspaceShell } from "@/components/shared/WorkspaceShell";
+import type { Business } from "@/lib/db/membership";
 import type { NavIcon, ModuleRoute } from "@/lib/modules";
+import { BusinessSwitcher } from "./BusinessSwitcher";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -29,11 +31,13 @@ const ICONS: Record<NavIcon, LucideIcon> = {
 export function AppShell({
   nav,
   businessName,
+  businesses,
   email,
   children,
 }: {
   nav: ModuleRoute[];
   businessName: string;
+  businesses: Business[];
   email: string;
   children: ReactNode;
 }) {
@@ -53,6 +57,7 @@ export function AppShell({
     <WorkspaceShell
       home="/dashboard"
       context={businessName}
+      contextSlot={<BusinessSwitcher businesses={businesses} />}
       navLabel="Main"
       sections={[
         { title: "Main", items: main },

@@ -75,7 +75,7 @@ export async function listRealBookingStarts(
         .gte("starts_at", from)
         .lte("starts_at", to)
         .order("starts_at", { ascending: true }),
-    "CRM_VALIDATION_FAILED",
+    "CRM_BOOKING_SAVE_FAILED",
   );
   if (!rows.ok) return rows;
   return { ok: true, data: rows.data.map((row) => row.starts_at) };
@@ -132,7 +132,7 @@ export async function createPublicBooking(
           })
           .select("id")
           .single<{ id: string }>(),
-      "CRM_VALIDATION_FAILED",
+      "CRM_BOOKING_SAVE_FAILED",
     );
     if (!created.ok) return created;
     contactId = created.data.id;
@@ -144,7 +144,7 @@ export async function createPublicBooking(
         .eq("id", contactId)
         .eq("tenant_id", input.tenantId);
       return { data: null, error };
-    }, "CRM_VALIDATION_FAILED");
+    }, "CRM_BOOKING_SAVE_FAILED");
   }
 
   const endsAt = new Date(new Date(input.startsAt).getTime() + 30 * 60_000).toISOString();
@@ -163,7 +163,7 @@ export async function createPublicBooking(
         })
         .select("id")
         .single<{ id: string }>(),
-    "CRM_VALIDATION_FAILED",
+    "CRM_BOOKING_SAVE_FAILED",
   );
   if (!appointment.ok) return appointment;
 

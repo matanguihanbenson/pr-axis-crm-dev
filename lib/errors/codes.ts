@@ -8,6 +8,13 @@ export const ERROR_CODES = [
   "CRM_STRIPE_DISCONNECTED",
   "CRM_WORKFLOW_FAILED",
   "CRM_WORKFLOW_TIMEOUT",
+  "CRM_AUDIT_WRITE_FAILED",
+  "CRM_APPEARANCE_SAVE_FAILED",
+  "CRM_APPOINTMENT_UPDATE_FAILED",
+  "CRM_BOOKING_SAVE_FAILED",
+  "CRM_BUSINESS_SWITCH_FAILED",
+  "CRM_SETTINGS_SAVE_FAILED",
+  "CRM_TICKET_ATTACHMENT_UPLOAD_FAILED",
   "CRM_N8N_NOT_CONFIGURED",
   "CRM_RESEND_NOT_CONFIGURED",
   "CRM_OAUTH_STATE_INVALID",
@@ -21,7 +28,7 @@ export const ERROR_CODES = [
   "CRM_CONFIG_MISSING",
   "CRM_TENANT_TIMEZONE_REQUIRED",
   "CRM_TENANT_NOT_READY_FOR_REVIEW",
-  "CRM_ONBOARDING_COPY_NOT_APPROVED",
+  "CRM_TENANT_ALREADY_HAS_OWNER",
   "CRM_GUIDE_NOT_FOUND",
   "CRM_GUIDE_VERSION_NOT_FOUND",
   "CRM_GUIDE_SLUG_TAKEN",
@@ -40,6 +47,8 @@ export const ERROR_CODES = [
   "CRM_USER_ALREADY_HAS_ROLE",
   "CRM_CANNOT_REMOVE_OWNER",
   "CRM_CANNOT_DEMOTE_LAST_ADMIN",
+  "CRM_CANNOT_SUSPEND_OWNER",
+  "CRM_MEMBERSHIP_MIGRATION_REQUIRED",
   "CRM_2FA_NOT_ENABLED",
   "CRM_SESSION_NOT_FOUND",
   "CRM_INVOICE_NOT_FOUND",
@@ -123,7 +132,7 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     severity: "error",
     messageUser: null,
     messageAdmin:
-      "Platform mail was skipped: no Resend key is configured in System, Settings tab, Platform email, and RESEND_API_KEY is not set. The action that triggered the mail completed.",
+      "Platform email was not sent, so the action failed and nothing it promised was reported as done. Set the platform Resend key in System, Settings tab, Platform email, or set RESEND_API_KEY, and set PLATFORM_EMAIL_FROM to a verified sender such as pr-axis <onboarding@pr-axisdev.com> in .env.local, then restart the dev server and try again.",
   },
   CRM_OAUTH_STATE_INVALID: {
     severity: "warning",
@@ -155,6 +164,53 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "An automation did not run. We have been notified and are fixing it. Your leads are not lost.",
     messageAdmin:
       "An n8n workflow execution failed. Inspect the workflow name, the execution id and the failing node.",
+  },
+  CRM_AUDIT_WRITE_FAILED: {
+    severity: "critical",
+    messageUser: null,
+    messageAdmin:
+      "The action ran, but its audit entry could not be written, so it was reported as failed instead of as done. The change may already be in the database: check the affected record and the audit log, then write the missing entry before treating the action as complete. A non-UUID actor id, a signed-out session or a rejected audit_log insert is the usual cause.",
+  },
+  CRM_APPEARANCE_SAVE_FAILED: {
+    severity: "error",
+    messageUser: "The appearance was not saved. Try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The appearance save did not write the profile or tenant theme and mode. Check the row id, profiles.theme/mode or tenants.theme/mode, and the update policy; nothing was confirmed, so reload before assuming the change stuck.",
+  },
+  CRM_APPOINTMENT_UPDATE_FAILED: {
+    severity: "error",
+    messageUser:
+      "The appointment was not updated. Reload the page and try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The appointment status update failed. Check the appointment id, appointments.status and the update policy; nothing was confirmed, so reload before assuming the change stuck.",
+  },
+  CRM_BOOKING_SAVE_FAILED: {
+    severity: "error",
+    messageUser:
+      "The booking could not be saved. Try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "A public booking read or write failed. Check the tenant slug, the contacts and appointments inserts, and the service-role access.",
+  },
+  CRM_BUSINESS_SWITCH_FAILED: {
+    severity: "error",
+    messageUser:
+      "The business was not switched. Reload the page and choose it again. If it keeps failing, contact pr-axis.",
+    messageAdmin:
+      "The set_active_tenant RPC failed. Check the tenant_members row, profiles.active_tenant_id and the RPC error in detail.",
+  },
+  CRM_SETTINGS_SAVE_FAILED: {
+    severity: "error",
+    messageUser:
+      "Your settings could not be saved. Check the fields, then try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The update_tenant_settings RPC failed. Check the tenant id, the RPC definition and the rows it writes.",
+  },
+  CRM_TICKET_ATTACHMENT_UPLOAD_FAILED: {
+    severity: "error",
+    messageUser:
+      "The file could not be uploaded. Try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The ticket attachment upload to the ticket-attachments bucket failed. Check the bucket policy, the storage key and the provider error in detail.",
   },
   CRM_WORKFLOW_TIMEOUT: {
     severity: "error",
@@ -200,11 +256,11 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageAdmin:
       "Approve was requested for a tenant that is not in ready_for_review. The client must submit onboarding first.",
   },
-  CRM_ONBOARDING_COPY_NOT_APPROVED: {
+  CRM_TENANT_ALREADY_HAS_OWNER: {
     severity: "warning",
     messageUser: null,
     messageAdmin:
-      "Onboarding message wording is not approved yet, so nothing was sent and the client was not changed. Neither the admin-actions nor the clients-onboarding spec contains approved onboarding link or request-changes wording. Riv must supply the approved subject and body; set ONBOARDING_MESSAGE_COPY in lib/db/onboarding.ts to unblock both sends.",
+      "This client already has an owner account, and approving a different email would give the business two owners. Move ownership from the Users table first, or approve with the current owner's email. Nothing was changed.",
   },
   CRM_GUIDE_NOT_FOUND: {
     severity: "info",
@@ -325,6 +381,18 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "Every tenant needs one client_admin. Promote another user before demoting the owner.",
+  },
+  CRM_CANNOT_SUSPEND_OWNER: {
+    severity: "warning",
+    messageUser: null,
+    messageAdmin:
+      "The client_admin is the account owner and cannot be suspended. Transfer ownership first, then suspend the user.",
+  },
+  CRM_MEMBERSHIP_MIGRATION_REQUIRED: {
+    severity: "critical",
+    messageUser: null,
+    messageAdmin:
+      "tenant_members.suspended_at does not exist, so suspend and unsuspend cannot be saved and nothing was changed. Apply supabase/migrations/20261128001200_membership_suspension.sql to this database, then retry.",
   },
   CRM_SESSION_NOT_FOUND: {
     severity: "info",

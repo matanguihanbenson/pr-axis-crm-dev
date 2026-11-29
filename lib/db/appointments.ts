@@ -34,6 +34,7 @@ export async function setAppointmentStatus(
       .eq("id", appointmentId)
       .select("*")
       .single<Appointment>(),
+    "CRM_APPOINTMENT_UPDATE_FAILED",
   );
 }
 

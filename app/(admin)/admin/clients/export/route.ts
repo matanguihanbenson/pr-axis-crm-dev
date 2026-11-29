@@ -1,9 +1,10 @@
 import type { NextRequest } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
 import { STATUS_LABEL } from "@/lib/clients/status";
-import { recordAudit } from "@/lib/db/audit";
+import { recordAuditOrThrow } from "@/lib/db/audit";
 import { listTenants, type ClientSortKey } from "@/lib/db/clients";
 import { PLAN_LABEL } from "@/lib/plans";
+import { AppError, errorResponse, toAppError } from "@/lib/errors";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -24,9 +25,7 @@ export async function GET(request: NextRequest) {
   }
 
   const supabase = await getServerSupabase();
-  if (!supabase) {
-    return new Response("The database connection is not configured.", { status: 500 });
-  }
+  if (!supabase) return errorResponse(new AppError("CRM_CONFIG_MISSING"));
 
   const params = request.nextUrl.searchParams;
   const sortKey = (params.get("sort") ?? "health") as ClientSortKey;
@@ -81,13 +80,17 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  await recordAudit(supabase, {
-    actorId: session.data.userId,
-    actorRole: session.data.profile.role,
-    action: "admin.exported_clients",
-    targetType: "tenant_list",
-    detail: { count: result.data.rows.length },
-  });
+  try {
+    await recordAuditOrThrow(supabase, {
+      actorId: session.data.userId,
+      actorRole: session.data.profile.role,
+      action: "admin.exported_clients",
+      targetType: "tenant_list",
+      detail: { count: result.data.rows.length },
+    });
+  } catch (cause) {
+    return errorResponse(toAppError(cause, "CRM_AUDIT_WRITE_FAILED"));
+  }
 
   const filename = `pr-axis-clients-${new Date().toISOString().slice(0, 10)}.csv`;
 

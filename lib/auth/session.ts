@@ -3,6 +3,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Profile, Tenant } from "@/lib/db/types";
+import { listMyTenants, readSuspendedBusinessName, type Business } from "@/lib/db/membership";
 import { AppError } from "@/lib/errors";
 import { getServerSupabase } from "@/lib/supabase/server";
 import type { Result } from "@/lib/db/result";
@@ -13,6 +14,7 @@ export type SessionContext = {
   profile: Profile;
   tenant: Tenant;
   role: Profile["role"];
+  businesses: Business[];
 };
 
 async function loadProfile(
@@ -74,26 +76,35 @@ export async function getClientSession(): Promise<Result<SessionContext>> {
 
   if (profile.role === "praxis_admin") redirect("/admin");
 
-  if (!profile.tenant_id) {
+  // list_my_tenants leaves out suspended businesses and marks only the stored
+  // active one. No usable active business means the user must choose one; the
+  // database resolves no tenant and no other business is substituted.
+  const memberships = await listMyTenants(supabase);
+  if (!memberships.ok) return { ok: false, error: memberships.error };
+
+  const active = memberships.data.find((business) => business.isActive);
+  if (!active) {
+    if (memberships.data.length > 0) redirect("/choose-business");
     return {
       ok: false,
       error: new AppError("CRM_UNAUTHORIZED", {
-        detail: { reason: "No tenant on this profile", userId: user.id },
+        detail: { reason: "This login has no business it can enter", userId: user.id },
       }),
     };
   }
 
+  const tenantId = active.tenantId;
   const { data: tenant, error: tenantError } = await supabase
     .from("tenants")
     .select("*")
-    .eq("id", profile.tenant_id)
+    .eq("id", tenantId)
     .maybeSingle<Tenant>();
 
   if (tenantError || !tenant) {
     return {
       ok: false,
       error: new AppError("CRM_TENANT_NOT_FOUND", {
-        detail: { tenantId: profile.tenant_id, reason: tenantError?.message },
+        detail: { tenantId, reason: tenantError?.message },
       }),
     };
   }
@@ -105,7 +116,67 @@ export async function getClientSession(): Promise<Result<SessionContext>> {
       email: user.email ?? profile.email,
       profile,
       tenant,
-      role: profile.role,
+      role: active.role,
+      businesses: memberships.data,
+    },
+  };
+}
+
+export type BusinessChoice = {
+  businesses: Business[];
+  suspendedBusinessName: string | null;
+};
+
+/** The signed-in client who must pick a usable business before the app renders. */
+export async function getBusinessChoice(): Promise<Result<BusinessChoice>> {
+  const supabase = await getServerSupabase();
+  if (!supabase) {
+    return {
+      ok: false,
+      error: new AppError("CRM_CONFIG_MISSING", {
+        detail: { missing: ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"] },
+      }),
+    };
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) redirect("/login");
+
+  const loaded = await loadProfile(supabase, user.id);
+  if (!loaded.ok) return loaded;
+  const profile = loaded.data;
+
+  if (profile.role === "praxis_admin") redirect("/admin");
+
+  const memberships = await listMyTenants(supabase);
+  if (!memberships.ok) return { ok: false, error: memberships.error };
+
+  if (memberships.data.some((business) => business.isActive)) redirect("/dashboard");
+
+  if (memberships.data.length === 0) {
+    return {
+      ok: false,
+      error: new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "This login has no business it can enter", userId: user.id },
+      }),
+    };
+  }
+
+  let suspendedBusinessName: string | null = null;
+  if (profile.active_tenant_id) {
+    const suspended = await readSuspendedBusinessName(supabase);
+    if (!suspended.ok) return { ok: false, error: suspended.error };
+    suspendedBusinessName = suspended.data;
+  }
+
+  return {
+    ok: true,
+    data: {
+      businesses: memberships.data,
+      suspendedBusinessName,
     },
   };
 }

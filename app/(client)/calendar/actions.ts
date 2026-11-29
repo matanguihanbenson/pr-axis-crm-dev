@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getClientSession } from "@/lib/auth/session";
 import { setAppointmentStatus } from "@/lib/db/appointments";
-import { AppError } from "@/lib/errors";
+import { AppError, toAppError, userMessage } from "@/lib/errors";
+import { logActionFailure } from "@/lib/errors/log";
 import {
   triggerAppointmentCancelled,
   triggerAppointmentConfirmed,
@@ -27,20 +28,20 @@ export async function setAppointmentStatusAction(input: {
     return { error: "The appointment was not identified. Reload the page and try again." };
   }
 
+  let tenantId: string | null = null;
   try {
     const session = await getClientSession();
     if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
 
     const supabase = await getServerSupabase();
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
 
-    const result = await setAppointmentStatus(
-      supabase,
-      session.data.tenant.id,
-      appointmentId,
-      status,
-    );
-    if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
+    const result = await setAppointmentStatus(supabase, tenantId, appointmentId, status);
+    if (!result.ok) {
+      await logActionFailure(result.error, { tenantId, module: "calendar" });
+      return { error: userMessage(result.error.code) };
+    }
 
     // The status is already saved, so the trigger never decides the result.
     const appointment = result.data;
@@ -84,11 +85,8 @@ export async function setAppointmentStatusAction(input: {
     revalidatePath("/dashboard");
     return { error: null };
   } catch (cause) {
-    return {
-      error:
-        cause instanceof AppError
-          ? `${cause.code}: ${cause.message}`
-          : "The appointment was not updated.",
-    };
+    const error = toAppError(cause, "CRM_APPOINTMENT_UPDATE_FAILED");
+    await logActionFailure(error, { tenantId, module: "calendar" });
+    return { error: userMessage(error.code) };
   }
 }

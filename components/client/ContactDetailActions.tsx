@@ -28,7 +28,8 @@ export function ContactDetailActions({
     const formData = new FormData();
     formData.set("contactId", contact.id);
     formData.set("deleted", next ? "true" : "false");
-    await setContactDeletedAction(formData);
+    const result = await setContactDeletedAction(formData);
+    if (result.error) throw new Error(result.error);
     router.refresh();
   }
 

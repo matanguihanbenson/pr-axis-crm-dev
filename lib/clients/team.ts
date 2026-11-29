@@ -7,7 +7,7 @@ export type TenantUser = {
   last_sign_in_at: string | null;
 };
 
-/** What the Users table shows beside the role: a ban wins over "never signed in". */
+/** What the Users table shows beside the role: a suspension wins over "never signed in". */
 export function tenantUserStatus(user: TenantUser): "Active" | "Suspended" | "Invited" {
   if (user.suspended_at) return "Suspended";
   if (!user.last_sign_in_at) return "Invited";

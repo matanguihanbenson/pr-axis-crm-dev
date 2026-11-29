@@ -178,7 +178,7 @@ export function OnboardingCard({
                 setError(null);
                 setNotice(null);
                 startRegenerating(async () => {
-                  const result = await regenerateClientCode(tenantId);
+                  const result = await regenerateClientCode(tenantId, channel);
                   setError(result.error);
                   setNotice(result.notice);
                   if (result.error) {

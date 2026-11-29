@@ -56,12 +56,12 @@ export type Tenant = {
 export type Profile = {
   id: string;
   tenant_id: string | null;
+  active_tenant_id: string | null;
   email: string;
   full_name: string | null;
   phone: string | null;
   notification_preferences: Record<string, string[]> | null;
   role: Role;
-  suspended_at: string | null;
   created_at: string;
   updated_at: string;
 };

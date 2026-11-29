@@ -3,17 +3,20 @@ import { AppShell } from "@/components/client/AppShell";
 import { AppearanceProvider } from "@/components/shared/AppearanceProvider";
 import { buildNav } from "@/lib/modules";
 import { defaultMode, defaultTheme, themeVariables } from "@/lib/themes";
+import type { Business } from "@/lib/db/membership";
 import type { Tenant } from "@/lib/db/types";
 
 /** The client app's branded frame, with the navigation built from the tenant's modules. */
 export function ClientAppFrame({
   tenant,
+  businesses,
   email,
   enabledModuleIds,
   canWrite,
   children,
 }: {
   tenant: Tenant;
+  businesses: Business[];
   email: string;
   enabledModuleIds: readonly string[];
   canWrite: boolean;
@@ -26,6 +29,9 @@ export function ClientAppFrame({
 
   return (
     <AppearanceProvider
+      // A business switch is a new tenant, so the provider must reseed from
+      // that tenant's saved appearance instead of keeping the old state.
+      key={tenant.id}
       initialTheme={theme}
       initialMode={mode}
       canWrite={canWrite}
@@ -41,6 +47,7 @@ export function ClientAppFrame({
         <AppShell
           nav={buildNav(enabledModuleIds)}
           businessName={tenant.business_name}
+          businesses={businesses}
           email={email}
         >
           {children}

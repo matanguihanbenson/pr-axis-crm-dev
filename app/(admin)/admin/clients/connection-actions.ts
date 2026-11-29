@@ -2,8 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdminContext } from "@/lib/auth/admin-context";
-import { recordAudit } from "@/lib/db/audit";
-import { AppError } from "@/lib/errors";
+import { recordAuditOrThrow } from "@/lib/db/audit";
+import { AppError, describeError } from "@/lib/errors";
 import { createConnectLink } from "@/lib/oauth/connect-links";
 import { getProvider } from "@/lib/providers/registry";
 
@@ -47,7 +47,7 @@ export async function sendConnectLink(
       actorId: context.session.userId,
     });
 
-    await recordAudit(context.supabase, {
+    await recordAuditOrThrow(context.supabase, {
       tenantId,
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
@@ -73,7 +73,7 @@ export async function sendConnectLink(
       return {
         error: cause.code === "CRM_RESEND_NOT_CONFIGURED"
           ? "Platform email is not configured. The link was created."
-          : cause.message,
+          : describeError(cause),
         notice: null,
         url: null,
       };

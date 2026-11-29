@@ -9,7 +9,8 @@ import {
   setContactDeleted,
   updateContact,
 } from "@/lib/db/contacts";
-import { AppError } from "@/lib/errors";
+import { AppError, userMessage } from "@/lib/errors";
+import { logActionFailure } from "@/lib/errors/log";
 import { triggerNewContact, triggerNewInquiry } from "@/lib/n8n/triggers";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -61,6 +62,7 @@ export async function createContactAction(
     });
 
     if (!result.ok) {
+      await logActionFailure(result.error, { tenantId: session.tenant.id, module: "contacts" });
       return {
         error: "The contact could not be saved. Check the name and phone, then try again.",
         fields: {},
@@ -81,7 +83,14 @@ export async function createContactAction(
     redirect(`/contacts/${result.data.id}`);
   } catch (cause) {
     if (cause instanceof AppError) {
-      return { error: cause.message, fields: {} };
+      await logActionFailure(cause, { module: "contacts" });
+      return {
+        error:
+          cause.code === "CRM_UNAUTHORIZED"
+            ? userMessage(cause.code)
+            : "The contact could not be saved. Check the name and phone, then try again.",
+        fields: {},
+      };
     }
     throw cause;
   }
@@ -119,6 +128,7 @@ export async function updateContactAction(
     });
 
     if (!result.ok) {
+      await logActionFailure(result.error, { tenantId: session.tenant.id, module: "contacts" });
       return { error: "The contact could not be updated. Check the fields and try again.", fields: {} };
     }
 
@@ -126,21 +136,57 @@ export async function updateContactAction(
     revalidatePath(`/contacts/${contactId}`);
     return { error: null, fields: {} };
   } catch (cause) {
-    if (cause instanceof AppError) return { error: cause.message, fields: {} };
+    if (cause instanceof AppError) {
+      await logActionFailure(cause, { module: "contacts" });
+      return {
+        error:
+          cause.code === "CRM_UNAUTHORIZED"
+            ? userMessage(cause.code)
+            : "The contact could not be updated. Check the fields and try again.",
+        fields: {},
+      };
+    }
     throw cause;
   }
 }
 
-export async function setContactDeletedAction(formData: FormData): Promise<void> {
-  const { supabase } = await context();
-  const contactId = String(formData.get("contactId") ?? "");
-  const deleted = formData.get("deleted") === "true";
-  if (!contactId) throw new AppError("CRM_VALIDATION_FAILED", { detail: { field: "contactId" } });
+export async function setContactDeletedAction(
+  formData: FormData,
+): Promise<{ error: string | null }> {
+  try {
+    const { session, supabase } = await context();
+    const contactId = String(formData.get("contactId") ?? "");
+    const deleted = formData.get("deleted") === "true";
+    if (!contactId) {
+      const error = new AppError("CRM_VALIDATION_FAILED", { detail: { field: "contactId" } });
+      await logActionFailure(error, { tenantId: session.tenant.id, module: "contacts" });
+      return { error: userMessage(error.code) };
+    }
 
-  const result = await setContactDeleted(supabase, contactId, deleted);
-  if (!result.ok) throw result.error;
+    const result = await setContactDeleted(supabase, session.tenant.id, contactId, deleted);
+    if (!result.ok) {
+      if (result.error.code !== "CRM_AUDIT_WRITE_FAILED") {
+        await logActionFailure(result.error, { tenantId: session.tenant.id, module: "contacts" });
+      }
+      return {
+        error: "The contact could not be changed. Try again. If it keeps happening, contact pr-axis.",
+      };
+    }
 
-  revalidatePath("/contacts");
-  revalidatePath(`/contacts/${contactId}`);
-  revalidatePath("/dashboard");
+    revalidatePath("/contacts");
+    revalidatePath(`/contacts/${contactId}`);
+    revalidatePath("/dashboard");
+    return { error: null };
+  } catch (cause) {
+    if (cause instanceof AppError) {
+      await logActionFailure(cause, { module: "contacts" });
+      return {
+        error:
+          cause.code === "CRM_UNAUTHORIZED"
+            ? userMessage(cause.code)
+            : "The contact could not be changed. Try again. If it keeps happening, contact pr-axis.",
+      };
+    }
+    throw cause;
+  }
 }

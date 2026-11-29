@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { AppError } from "@/lib/errors";
+import { AppError, toAppError, userMessage } from "@/lib/errors";
+import { logActionFailure } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { defaultBrandColor } from "@/lib/themes";
 import { firstIssue, tenantSettingsSchema } from "@/lib/utils/validation";
@@ -13,9 +14,11 @@ export async function updateSettingsAction(
   _previous: SettingsState,
   formData: FormData,
 ): Promise<SettingsState> {
+  let tenantId: string | null = null;
   try {
     const session = await getClientSession();
     if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
     if (!can(session.data.role, "settings.write")) {
       throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot change settings" } });
     }
@@ -58,20 +61,28 @@ export async function updateSettingsAction(
     });
 
     if (error) {
-      return {
-        error: "Your settings could not be saved. Check the fields, then try again.",
-        notice: null,
-        fields: {},
-      };
+      const saveError = new AppError("CRM_SETTINGS_SAVE_FAILED", {
+        detail: {
+          thrown: error.message,
+          ...(error.code ? { databaseCode: error.code } : {}),
+          ...(error.details ? { databaseDetails: error.details } : {}),
+          ...(error.hint ? { databaseHint: error.hint } : {}),
+        },
+      });
+      await logActionFailure(saveError, { tenantId, module: "settings" });
+      return { error: userMessage(saveError.code), notice: null, fields: {} };
     }
 
     revalidatePath("/settings");
     revalidatePath("/dashboard");
     return { error: null, notice: "Your settings are saved.", fields: {} };
   } catch (cause) {
-    if (cause instanceof AppError) {
-      return { error: cause.message, notice: null, fields: {} };
-    }
-    throw cause;
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    await logActionFailure(error, { tenantId, module: "settings" });
+    return {
+      error: userMessage(error.code, "Your settings could not be saved. Check the fields, then try again."),
+      notice: null,
+      fields: {},
+    };
   }
 }

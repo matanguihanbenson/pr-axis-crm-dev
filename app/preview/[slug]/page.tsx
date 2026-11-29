@@ -58,6 +58,7 @@ export default async function TenantPreviewPage({
   return (
     <ClientAppFrame
       tenant={tenant}
+      businesses={[]}
       email={session.data.email}
       enabledModuleIds={enabledModuleIds}
       canWrite={false}

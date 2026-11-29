@@ -27,12 +27,13 @@ export async function getPlatformResendView(): Promise<{
 
 export type PlatformEmailResult =
   | { ok: true }
-  | { ok: false; skipped: boolean; error: string };
+  | { ok: false; skipped: true; reason: "key" | "from"; error: string }
+  | { ok: false; skipped: false; error: string };
 
 /**
- * No key anywhere is a health event, not a thrown error: the action that
- * triggered the mail must complete. A provider failure is returned so the
- * caller can surface it.
+ * A skip is returned as a failure, never as success: no key and no from
+ * address both mean the mail did not leave, so the caller must fail the action
+ * that promised it. The missing key is still recorded as a health event.
  */
 export async function sendPlatformEmail(
   to: string,
@@ -42,12 +43,22 @@ export async function sendPlatformEmail(
   const key = await getPlatformResendKey();
   if (!key) {
     await logHealthEvent(getAdminSupabase(), new AppError("CRM_RESEND_NOT_CONFIGURED"));
-    return { ok: false, skipped: true, error: "Platform email is not configured." };
+    return {
+      ok: false,
+      skipped: true,
+      reason: "key",
+      error: "No platform Resend key is configured.",
+    };
   }
 
   const from = process.env.PLATFORM_EMAIL_FROM;
   if (!from) {
-    return { ok: false, skipped: true, error: "The platform from address is not configured." };
+    return {
+      ok: false,
+      skipped: true,
+      reason: "from",
+      error: "PLATFORM_EMAIL_FROM is not set.",
+    };
   }
 
   try {

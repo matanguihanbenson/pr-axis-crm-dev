@@ -317,16 +317,16 @@ export const TOAST_COPY = {
     message: `${name} is now ${role}.`,
     icon: UserCog,
   }),
-  userSuspended: (name: string): ToastInput => ({
+  userSuspended: (name: string, businessName: string): ToastInput => ({
     type: "success",
     title: "User suspended",
-    message: `${name} cannot sign in.`,
+    message: `${name} lost access to ${businessName}.`,
     icon: UserX,
   }),
-  userUnsuspended: (name: string): ToastInput => ({
+  userUnsuspended: (name: string, businessName: string): ToastInput => ({
     type: "success",
     title: "User unsuspended",
-    message: `${name} can sign in again.`,
+    message: `${name} has access to ${businessName} again.`,
     icon: UserCheck,
   }),
   userRemoved: (name: string, businessName: string): ToastInput => ({

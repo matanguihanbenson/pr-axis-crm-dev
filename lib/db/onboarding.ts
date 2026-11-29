@@ -7,7 +7,8 @@ import { ONBOARDING_CODE_TTL_DAYS, onboardingLink, reviewLink } from "@/lib/onbo
 import { sendPlatformMessage } from "@/lib/providers/platform";
 import { decryptCredential, encryptCredential } from "@/lib/utils/crypto";
 import { generateOnboardingCode, hashOnboardingCode } from "@/lib/utils/onboarding-code";
-import { recordAudit } from "./audit";
+import { recordAuditOrLog } from "./audit";
+import { linkMembership } from "./membership";
 import { query, type Result } from "./result";
 import type { Tenant, TenantPlan, TelephonyProvider } from "./types";
 
@@ -35,16 +36,37 @@ type Actor = { actorId: string; actorRole: string };
 
 type OnboardingMessageCopy = {
   linkSubject: string;
-  linkBody: (link: string, code: string) => string;
+  linkBody: (businessName: string, ownerName: string, link: string, code: string) => string;
   changesSubject: string;
-  changesBody: (note: string, link: string, code: string) => string;
+  changesBody: (
+    businessName: string,
+    ownerName: string,
+    note: string,
+    link: string,
+    code: string,
+  ) => string;
 };
 
-// Neither spec contains approved wording for these two messages. While this is
-// null both sends are blocked with an admin-facing error, so a client never
-// receives placeholder text. Set the approved subject and body here when riv
-// supplies them; that is the only change needed to unblock both sends.
-const ONBOARDING_MESSAGE_COPY: OnboardingMessageCopy | null = null;
+/** The wording in the onboarding admin fix spec section 2. */
+const ONBOARDING_MESSAGE_COPY: OnboardingMessageCopy = {
+  linkSubject: "Complete your onboarding with pr-axis",
+  linkBody: (businessName, ownerName, link, code) =>
+    `Hi ${ownerName},\n\nWelcome to pr-axis. To set up your ${businessName} CRM, please complete your onboarding here: ${link}\n\nYour code is: ${code}\n\nThe link and code expire in 7 days. If they expire, reply to this email and we will send you fresh ones.\n\npr-axis dev`,
+  changesSubject: "A few changes to your onboarding",
+  changesBody: (businessName, ownerName, note, link, code) =>
+    `Hi ${ownerName},\n\nWe reviewed your onboarding for ${businessName} and need a few changes before we can set up your CRM:\n\n${note}\n\nPlease update your answers here: ${link}\n\nYour code is: ${code}\n\nThe link and code expire in 7 days. If they expire, reply to this email and we will send you fresh ones.\n\npr-axis dev`,
+};
+
+/**
+ * The notice an approval sends when the owner already has a login: there is no
+ * invite to send, only the business that is now waiting for them (tenant
+ * membership spec §7).
+ */
+const MEMBERSHIP_NOTICE = {
+  subject: (businessName: string) => `Your ${businessName} CRM is ready`,
+  body: (businessName: string, ownerName: string) =>
+    `Hi ${ownerName},\n\nYour ${businessName} CRM is ready. You already have a pr-axis login, so sign in with the same email and password here: ${process.env.NEXT_PUBLIC_APP_URL ?? "https://app.pr-axisdev.com"}\n\nYour new business is waiting in the business switcher in the sidebar.\n\npr-axis dev`,
+};
 
 export type OnboardingInviteView = {
   id: string;
@@ -106,6 +128,106 @@ async function activeInvite(admin: SupabaseClient, tenantId: string): Promise<Re
       .limit(1)
       .maybeSingle<InviteRow>(),
   );
+}
+
+/** The names both onboarding messages use. A client with no owner name is greeted by business. */
+function messageNames(tenant: Pick<Tenant, "business_name" | "contact_name">) {
+  return {
+    businessName: tenant.business_name,
+    ownerName: tenant.contact_name?.trim() || "there",
+  };
+}
+
+function messageDestination(
+  tenant: Pick<Tenant, "contact_email" | "contact_phone">,
+  channel: SendChannel,
+): string {
+  const to = channel === "email" ? tenant.contact_email : tenant.contact_phone;
+  if (!to) {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: {
+        field: channel === "email" ? "contactEmail" : "contactPhone",
+        reason:
+          channel === "email"
+            ? "The client has no email address to send to."
+            : "The client has no phone number to send to.",
+      },
+    });
+  }
+  return to;
+}
+
+async function sendInviteMessage(
+  admin: SupabaseClient,
+  tenant: Pick<Tenant, "business_name" | "contact_name" | "slug">,
+  invite: InviteRow,
+  channel: SendChannel,
+  to: string,
+): Promise<Result<InviteRow>> {
+  const { businessName, ownerName } = messageNames(tenant);
+  await sendPlatformMessage({
+    channel,
+    to,
+    subject: ONBOARDING_MESSAGE_COPY.linkSubject,
+    body: ONBOARDING_MESSAGE_COPY.linkBody(
+      businessName,
+      ownerName,
+      onboardingLink(tenant.slug),
+      toView(invite).code,
+    ),
+  });
+
+  return query<InviteRow>(() =>
+    admin
+      .from("onboarding_invites")
+      .update({ sent_at: new Date().toISOString() })
+      .eq("id", invite.id)
+      .select("*")
+      .single<InviteRow>(),
+  );
+}
+
+/**
+ * A fresh code only opens the form if the tenant is back in onboarding. Callers
+ * write this after a successful send, so a failed send leaves the status alone.
+ */
+async function reopenTenant(
+  admin: SupabaseClient,
+  tenant: Pick<Tenant, "id" | "status">,
+  actor: Actor,
+  detail: Record<string, unknown>,
+): Promise<Result<null>> {
+  if (tenant.status === "onboarding") return { ok: true, data: null };
+  if (tenant.status === "paused" || tenant.status === "offboarded") {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: {
+        field: "status",
+        reason: `Onboarding cannot be re-opened while the client is ${tenant.status}.`,
+      },
+    });
+  }
+
+  const updated = await query<null>(async () => {
+    const { error } = await admin
+      .from("tenants")
+      .update({ status: "onboarding", updated_at: new Date().toISOString() })
+      .eq("id", tenant.id);
+    return { data: null, error };
+  });
+  if (!updated.ok) return updated;
+
+  const audited = await recordAuditOrLog(admin, {
+    tenantId: tenant.id,
+    actorId: actor.actorId,
+    actorRole: actor.actorRole,
+    action: "onboarding.reopened",
+    targetType: "tenant",
+    targetId: tenant.id,
+    detail,
+  });
+  if (!audited.ok) return { ok: false, error: audited.error };
+
+  return { ok: true, data: null };
 }
 
 export type NewOnboardingTenant = {
@@ -177,7 +299,7 @@ export async function createTenantWithOnboarding(
   const invite = await issueInvite(admin, created.data.id);
   if (!invite.ok) return invite;
 
-  await recordAudit(admin, {
+  const audited = await recordAuditOrLog(admin, {
     tenantId: created.data.id,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -186,6 +308,7 @@ export async function createTenantWithOnboarding(
     targetId: created.data.id,
     detail: { plan: input.plan, status: "onboarding", slug: input.slug },
   });
+  if (!audited.ok) return { ok: false, error: audited.error };
 
   return { ok: true, data: { tenant: created.data, invite: toView(invite.data) } };
 }
@@ -236,7 +359,7 @@ export async function getOnboardingState(
 
   let status: OnboardingState["status"];
   if (tenant.status === "active") status = "approved";
-  else if (tenant.status === "ready_for_review" || lastUsed) status = "submitted";
+  else if (tenant.status === "ready_for_review") status = "submitted";
   else if (progress.data.length > 0) status = "in_progress";
   else if (open?.sent_at) status = "sent";
   else status = "not_sent";
@@ -277,25 +400,43 @@ export async function getOnboardingLink(
 export async function regenerateOnboardingCode(
   admin: SupabaseClient,
   tenantId: string,
+  channel: SendChannel,
   actor: Actor,
 ): Promise<Result<OnboardingInviteView>> {
+  const tenant = await query<Tenant | null>(() =>
+    admin.from("tenants").select("*").eq("id", tenantId).maybeSingle<Tenant>(),
+  );
+  if (!tenant.ok) return tenant;
+  if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
+
+  const to = messageDestination(tenant.data, channel);
+
+  const reopened = await reopenTenant(admin, tenant.data, actor, {
+    reason: "code_regenerated",
+  });
+  if (!reopened.ok) return reopened;
+
   const invalidated = await invalidateOpenInvites(admin, tenantId);
   if (!invalidated.ok) return invalidated;
 
   const invite = await issueInvite(admin, tenantId);
   if (!invite.ok) return invite;
 
-  await recordAudit(admin, {
+  const delivered = await sendInviteMessage(admin, tenant.data, invite.data, channel, to);
+  if (!delivered.ok) return delivered;
+
+  const audited = await recordAuditOrLog(admin, {
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
     action: "onboarding.code_regenerated",
     targetType: "onboarding_invite",
     targetId: invite.data.id,
-    detail: {},
+    detail: { channel },
   });
+  if (!audited.ok) return { ok: false, error: audited.error };
 
-  return { ok: true, data: toView(invite.data) };
+  return { ok: true, data: toView(delivered.data) };
 }
 
 export type SendChannel = "email" | "sms" | "whatsapp";
@@ -407,22 +548,14 @@ export async function saveMessageCopy(
 
 export async function sendOnboardingLink(
   admin: SupabaseClient,
-  tenant: Pick<Tenant, "id" | "slug" | "contact_email" | "contact_phone">,
+  tenant: Pick<
+    Tenant,
+    "id" | "slug" | "business_name" | "contact_name" | "contact_email" | "contact_phone" | "status"
+  >,
   channel: SendChannel,
   actor: Actor,
 ): Promise<Result<OnboardingInviteView>> {
-  const copy = ONBOARDING_MESSAGE_COPY;
-  if (!copy) throw new AppError("CRM_ONBOARDING_COPY_NOT_APPROVED");
-
-  const to = channel === "email" ? tenant.contact_email : tenant.contact_phone;
-  if (!to) {
-    throw new AppError("CRM_VALIDATION_FAILED", {
-      detail: {
-        field: channel === "email" ? "contactEmail" : "contactPhone",
-        reason: "The client has no contact detail on the channel you chose.",
-      },
-    });
-  }
+  const to = messageDestination(tenant, channel);
 
   const open = await activeInvite(admin, tenant.id);
   if (!open.ok) return open;
@@ -433,25 +566,16 @@ export async function sendOnboardingLink(
     invite = issued.data;
   }
 
-  const view = toView(invite);
-  await sendPlatformMessage({
+  const delivered = await sendInviteMessage(admin, tenant, invite, channel, to);
+  if (!delivered.ok) return delivered;
+
+  const reopened = await reopenTenant(admin, tenant, actor, {
+    reason: "link_sent",
     channel,
-    to,
-    subject: copy.linkSubject,
-    body: copy.linkBody(onboardingLink(tenant.slug), view.code),
   });
+  if (!reopened.ok) return reopened;
 
-  const marked = await query<InviteRow>(() =>
-    admin
-      .from("onboarding_invites")
-      .update({ sent_at: new Date().toISOString() })
-      .eq("id", invite.id)
-      .select("*")
-      .single<InviteRow>(),
-  );
-  if (!marked.ok) return marked;
-
-  await recordAudit(admin, {
+  const audited = await recordAuditOrLog(admin, {
     tenantId: tenant.id,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -460,8 +584,65 @@ export async function sendOnboardingLink(
     targetId: invite.id,
     detail: { channel },
   });
+  if (!audited.ok) return { ok: false, error: audited.error };
 
-  return { ok: true, data: toView(marked.data) };
+  return { ok: true, data: toView(delivered.data) };
+}
+
+/**
+ * The Admin API has no lookup by email, so the profile row names the user and
+ * getUserById proves the Auth user behind it still exists.
+ */
+async function findUserIdByEmail(admin: SupabaseClient, email: string): Promise<string | null> {
+  const profile = await query<{ id: string } | null>(() =>
+    admin.from("profiles").select("id").eq("email", email).maybeSingle<{ id: string }>(),
+  );
+  if (!profile.ok) throw profile.error;
+  if (!profile.data) return null;
+
+  const user = await admin.auth.admin.getUserById(profile.data.id);
+  if (user.error || !user.data.user) return null;
+  return profile.data.id;
+}
+
+function isEmailAlreadyRegistered(cause: unknown): boolean {
+  if (!(cause instanceof AppError) || cause.code !== "CRM_LOGIN_INVITE_FAILED") return false;
+  const providerError = cause.detail.providerError;
+  return typeof providerError === "string" && providerError.includes("already been registered");
+}
+
+/** One owner per tenant, checked before any mail goes out. */
+async function assertOwnerAvailable(
+  admin: SupabaseClient,
+  tenantId: string,
+  userId: string,
+): Promise<Result<null>> {
+  const owner = await query<{ user_id: string } | null>(() =>
+    admin
+      .from("tenant_members")
+      .select("user_id")
+      .eq("tenant_id", tenantId)
+      .eq("role", "client_admin")
+      .maybeSingle<{ user_id: string }>(),
+  );
+  if (!owner.ok) return owner;
+
+  if (owner.data && owner.data.user_id !== userId) {
+    throw new AppError("CRM_TENANT_ALREADY_HAS_OWNER", {
+      detail: { tenantId, ownerId: owner.data.user_id, requestedUserId: userId },
+    });
+  }
+
+  return { ok: true, data: null };
+}
+
+/** The owner membership, plus the profile fields that are still empty. */
+function writeOwnerLink(
+  admin: SupabaseClient,
+  tenant: Pick<Tenant, "id">,
+  userId: string,
+): Promise<Result<null>> {
+  return linkMembership(admin, { tenantId: tenant.id, userId, role: "client_admin" });
 }
 
 export async function approveTenant(
@@ -485,7 +666,57 @@ export async function approveTenant(
     });
   }
 
-  await sendLoginInvite(admin, current.data.contact_email);
+  const email = current.data.contact_email;
+  const existingUserId = await findUserIdByEmail(admin, email);
+
+  if (existingUserId) {
+    const available = await assertOwnerAvailable(admin, current.data.id, existingUserId);
+    if (!available.ok) return available;
+
+    // The notice goes out before anything is written: a skipped send now
+    // throws, and a failed notice must leave the client exactly as it was.
+    await sendPlatformMessage({
+      channel: "email",
+      to: email,
+      subject: MEMBERSHIP_NOTICE.subject(current.data.business_name),
+      body: MEMBERSHIP_NOTICE.body(
+        current.data.business_name,
+        messageNames(current.data).ownerName,
+      ),
+    });
+
+    const linked = await writeOwnerLink(admin, current.data, existingUserId);
+    if (!linked.ok) return linked;
+  } else {
+    let invited: { userId: string | null };
+    try {
+      invited = await sendLoginInvite(admin, email);
+    } catch (cause) {
+      if (!isEmailAlreadyRegistered(cause)) throw cause;
+      throw new AppError("CRM_LOGIN_INVITE_FAILED", {
+        detail: {
+          email,
+          reason:
+            "This email already has an Auth account but no profile row, so no owner could be linked. Restore the profile row, then approve again.",
+        },
+      });
+    }
+
+    if (!invited.userId) {
+      throw new AppError("CRM_LOGIN_INVITE_FAILED", {
+        detail: {
+          email,
+          reason: "Supabase created no user for the invite, so the owner membership could not be written.",
+        },
+      });
+    }
+
+    const available = await assertOwnerAvailable(admin, current.data.id, invited.userId);
+    if (!available.ok) return available;
+
+    const linked = await writeOwnerLink(admin, current.data, invited.userId);
+    if (!linked.ok) return linked;
+  }
 
   const updated = await query<Tenant>(() =>
     admin
@@ -505,15 +736,16 @@ export async function approveTenant(
       .eq("id", open.data.id);
   }
 
-  await recordAudit(admin, {
+  const audited = await recordAuditOrLog(admin, {
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
     action: "tenant.approved",
     targetType: "tenant",
     targetId: tenantId,
-    detail: { email: current.data.contact_email },
+    detail: { email, linkedExistingUser: Boolean(existingUserId) },
   });
+  if (!audited.ok) return { ok: false, error: audited.error };
 
   return { ok: true, data: updated.data };
 }
@@ -529,9 +761,6 @@ export async function requestOnboardingChanges(
   note: string,
   actor: Actor,
 ): Promise<Result<OnboardingInviteView>> {
-  const copy = ONBOARDING_MESSAGE_COPY;
-  if (!copy) throw new AppError("CRM_ONBOARDING_COPY_NOT_APPROVED");
-
   const tenant = await query<Tenant | null>(() =>
     admin.from("tenants").select("*").eq("id", tenantId).maybeSingle<Tenant>(),
   );
@@ -543,12 +772,19 @@ export async function requestOnboardingChanges(
     });
   }
 
+  const { businessName, ownerName } = messageNames(tenant.data);
   const code = generateOnboardingCode();
   await sendPlatformMessage({
     channel: "email",
     to: tenant.data.contact_email,
-    subject: copy.changesSubject,
-    body: copy.changesBody(note, onboardingLink(tenant.data.slug), code),
+    subject: ONBOARDING_MESSAGE_COPY.changesSubject,
+    body: ONBOARDING_MESSAGE_COPY.changesBody(
+      businessName,
+      ownerName,
+      note,
+      onboardingLink(tenant.data.slug),
+      code,
+    ),
   });
 
   const invalidated = await invalidateOpenInvites(admin, tenantId);
@@ -566,7 +802,7 @@ export async function requestOnboardingChanges(
   });
   if (!updated.ok) return updated;
 
-  await recordAudit(admin, {
+  const audited = await recordAuditOrLog(admin, {
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -575,6 +811,7 @@ export async function requestOnboardingChanges(
     targetId: tenantId,
     detail: {},
   });
+  if (!audited.ok) return { ok: false, error: audited.error };
 
   return { ok: true, data: toView(invite.data) };
 }
@@ -615,7 +852,7 @@ export async function resetTenantOnboarding(
   });
   if (!updated.ok) return updated;
 
-  await recordAudit(admin, {
+  const audited = await recordAuditOrLog(admin, {
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -624,6 +861,7 @@ export async function resetTenantOnboarding(
     targetId: tenantId,
     detail: {},
   });
+  if (!audited.ok) return { ok: false, error: audited.error };
 
   return {
     ok: true,
@@ -708,7 +946,7 @@ export async function completeOnboardingForTenant(
     if (!saved.ok) return saved;
   }
 
-  await recordAudit(admin, {
+  const audited = await recordAuditOrLog(admin, {
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -717,6 +955,7 @@ export async function completeOnboardingForTenant(
     targetId: tenantId,
     detail: {},
   });
+  if (!audited.ok) return { ok: false, error: audited.error };
 
   return updated;
 }

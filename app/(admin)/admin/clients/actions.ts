@@ -14,10 +14,11 @@ import {
   type ImportReport,
 } from "@/lib/db/admin-contacts";
 import type { ContactMergeInfo } from "@/lib/contact-import";
-import { recordAudit } from "@/lib/db/audit";
+import { recordAuditOrThrow } from "@/lib/db/audit";
 import { restoreDeletedTenantRecord } from "@/lib/db/deleted-records";
 import { DELETED_RECORD_TYPES, type DeletedRecordType } from "@/lib/deleted-records";
 import { resetTenantIntegration, type IntegrationId } from "@/lib/db/integrations";
+import { linkMembership } from "@/lib/db/membership";
 import { duplicateTenantSetup } from "@/lib/db/tenant-duplicate";
 import { tenantExportFilename } from "@/lib/db/tenant-export";
 import { getTenantCredential, saveTenantCredentialValue } from "@/lib/db/credentials";
@@ -114,7 +115,7 @@ export async function changeTenantStatus(
           ? "tenant.restored"
           : "tenant.resumed"
         : (STATUS_AUDIT[status] ?? "tenant.status_changed");
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -127,7 +128,7 @@ export async function changeTenantStatus(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The status was not changed." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The status was not changed." };
   }
 }
 
@@ -156,7 +157,7 @@ export async function changeManyTenantStatuses(
       continue;
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: target.id,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -208,7 +209,7 @@ export async function toggleTenantModule(
       };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -224,7 +225,7 @@ export async function toggleTenantModule(
   } catch (cause) {
     return {
       enabled: !requested,
-      error: cause instanceof AppError ? cause.message : "The module was not changed.",
+      error: cause instanceof AppError ? describeError(cause) : "The module was not changed.",
     };
   }
 }
@@ -323,7 +324,7 @@ export async function saveTenantSettings(
       };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -337,7 +338,7 @@ export async function saveTenantSettings(
     return { error: null, notice: "Settings saved.", fields: {} };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The settings were not saved.",
+      error: cause instanceof AppError ? describeError(cause) : "The settings were not saved.",
       notice: null,
       fields: {},
     };
@@ -395,7 +396,7 @@ export async function saveTenantCredential(
       };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -409,7 +410,7 @@ export async function saveTenantCredential(
     return { error: null, notice: "Credential saved. Its value is never shown again.", fields: {} };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The credential was not saved.",
+      error: cause instanceof AppError ? describeError(cause) : "The credential was not saved.",
       notice: null,
       fields: {},
     };
@@ -454,16 +455,14 @@ export async function requestClientChanges(
       actorId: session.userId,
       actorRole: session.profile.role,
     });
-    if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
+    if (!result.ok) return { error: describeError(result.error) };
 
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
     return {
       error:
-        cause instanceof AppError
-          ? `${cause.code}: ${cause.message}`
-          : "The changes were not requested.",
+        cause instanceof AppError ? describeError(cause) : "The changes were not requested.",
     };
   }
 }
@@ -485,16 +484,13 @@ export async function sendClientOnboardingLink(
       actorId: session.userId,
       actorRole: session.profile.role,
     });
-    if (!sent.ok) return { error: `${sent.error.code}: ${sent.error.message}`, notice: null };
+    if (!sent.ok) return { error: describeError(sent.error), notice: null };
 
     revalidateClient(tenantId);
     return { error: null, notice: "Onboarding link sent." };
   } catch (cause) {
     return {
-      error:
-        cause instanceof AppError
-          ? `${cause.code}: ${cause.message}`
-          : "The link was not sent.",
+      error: cause instanceof AppError ? describeError(cause) : "The link was not sent.",
       notice: null,
     };
   }
@@ -502,26 +498,25 @@ export async function sendClientOnboardingLink(
 
 export async function regenerateClientCode(
   tenantId: string,
+  channel: SendChannel,
 ): Promise<{ error: string | null; notice: string | null }> {
   try {
     const { session } = await requireAdminContext();
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-    const result = await regenerateOnboardingCode(admin, tenantId, {
+    const result = await regenerateOnboardingCode(admin, tenantId, channel, {
       actorId: session.userId,
       actorRole: session.profile.role,
     });
-    if (!result.ok) return { error: `${result.error.code}: ${result.error.message}`, notice: null };
+    if (!result.ok) return { error: describeError(result.error), notice: null };
 
     revalidateClient(tenantId);
-    return { error: null, notice: "New code created. The old code no longer works." };
+    return { error: null, notice: "New code created and sent. The old code no longer works." };
   } catch (cause) {
     return {
       error:
-        cause instanceof AppError
-          ? `${cause.code}: ${cause.message}`
-          : "The code was not regenerated.",
+        cause instanceof AppError ? describeError(cause) : "The code was not regenerated.",
       notice: null,
     };
   }
@@ -539,7 +534,7 @@ export async function addServiceAction(
     const result = await addTenantService(supabase, tenantId, parsed.data.name);
     if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -567,7 +562,7 @@ export async function removeServiceAction(
     const result = await removeTenantService(supabase, tenantId, name);
     if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -600,7 +595,7 @@ export async function saveMessageCopyAction(
     const result = await saveMessageCopy(supabase, tenantId, key, parsed.data.copy);
     if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -637,7 +632,7 @@ export async function addNoteAction(
       return { error: `The note was not saved. ${result.error.message}`, notice: null };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -651,7 +646,7 @@ export async function addNoteAction(
     return { error: null, notice: "Note added." };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The note was not saved.",
+      error: cause instanceof AppError ? describeError(cause) : "The note was not saved.",
       notice: null,
     };
   }
@@ -673,7 +668,7 @@ export async function restoreTenantNote(
     const result = await addTenantNote(supabase, tenantId, session.userId, parsed.data);
     if (!result.ok) return { error: `The note was not restored. ${result.error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -686,7 +681,7 @@ export async function restoreTenantNote(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The note was not restored." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The note was not restored." };
   }
 }
 
@@ -704,7 +699,7 @@ export async function removeTenantNote(noteId: string): Promise<{ error: string 
     const result = await deleteTenantNote(supabase, noteId);
     if (!result.ok) return { error: `The note was not deleted. ${result.error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: note.tenant_id,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -717,7 +712,7 @@ export async function removeTenantNote(noteId: string): Promise<{ error: string 
     revalidateClient(note.tenant_id);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The note was not deleted." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The note was not deleted." };
   }
 }
 
@@ -727,7 +722,7 @@ export async function resolveTenantError(eventId: string): Promise<{ error: stri
     const result = await resolveHealthEvent(supabase, eventId, session.userId);
     if (!result.ok) return { error: `The error was not resolved. ${result.error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: result.data.tenant_id,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -740,32 +735,8 @@ export async function resolveTenantError(eventId: string): Promise<{ error: stri
     if (result.data.tenant_id) revalidateClient(result.data.tenant_id);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The error was not resolved." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The error was not resolved." };
   }
-}
-
-/**
- * The target user, read with the service role: the admin's own session cannot
- * see another tenant's profiles reliably, and every action below must prove the
- * user belongs to this tenant before it changes anything.
- */
-async function readTenantUser(
-  tenantId: string,
-  userId: string,
-): Promise<{ email: string; role: string }> {
-  const admin = getAdminSupabase();
-  if (!admin) throw new AppError("CRM_CONFIG_MISSING");
-
-  const { data, error } = await admin
-    .from("profiles")
-    .select("email, role")
-    .eq("id", userId)
-    .eq("tenant_id", tenantId)
-    .maybeSingle<{ email: string; role: string }>();
-
-  if (error) throw new AppError("CRM_USER_NOT_FOUND", { detail: { thrown: error.message } });
-  if (!data) throw new AppError("CRM_USER_NOT_FOUND", { detail: { tenantId, userId } });
-  return data;
 }
 
 /**
@@ -779,12 +750,12 @@ export async function resetClientPassword(
 ): Promise<{ error: string | null }> {
   try {
     const { session, supabase } = await requireAdminContext();
-    const target = await readTenantUser(tenantId, userId);
+    const target = await readTenantMember(tenantId, userId);
 
     const { error } = await supabase.auth.resetPasswordForEmail(target.email);
     if (error) return { error: `The reset link could not be sent. ${error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -797,7 +768,7 @@ export async function resetClientPassword(
     return { error: null };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The reset link could not be sent.",
+      error: cause instanceof AppError ? describeError(cause) : "The reset link could not be sent.",
     };
   }
 }
@@ -813,14 +784,14 @@ export async function forceSignOutEverywhere(
 ): Promise<{ error: string | null }> {
   try {
     const { session, supabase } = await requireAdminContext();
-    const target = await readTenantUser(tenantId, userId);
+    const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
     const { error } = await admin.rpc("revoke_all_user_sessions", { p_user_id: userId });
     if (error) return { error: `The sessions could not be revoked. ${error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -833,7 +804,7 @@ export async function forceSignOutEverywhere(
     return { error: null };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The sessions could not be revoked.",
+      error: cause instanceof AppError ? describeError(cause) : "The sessions could not be revoked.",
     };
   }
 }
@@ -844,13 +815,13 @@ export async function resendClientInvite(
 ): Promise<{ error: string | null }> {
   try {
     const { session, supabase } = await requireAdminContext();
-    const target = await readTenantUser(tenantId, userId);
+    const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
     await sendLoginInvite(admin, target.email);
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -876,7 +847,7 @@ export async function disableClientTwoFactor(
 ): Promise<{ error: string | null }> {
   try {
     const { session, supabase } = await requireAdminContext();
-    const target = await readTenantUser(tenantId, userId);
+    const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -895,7 +866,7 @@ export async function disableClientTwoFactor(
       }
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -908,7 +879,7 @@ export async function disableClientTwoFactor(
     return { error: null };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "Two-factor authentication was not turned off.",
+      error: cause instanceof AppError ? describeError(cause) : "Two-factor authentication was not turned off.",
     };
   }
 }
@@ -925,7 +896,7 @@ export async function changeClientEmail(
       return { error: "Enter a valid email address." };
     }
 
-    const target = await readTenantUser(tenantId, userId);
+    const target = await readTenantMember(tenantId, userId);
     if (target.email === email) return { error: "That is already this user's email address." };
 
     const admin = getAdminSupabase();
@@ -934,12 +905,12 @@ export async function changeClientEmail(
     const { error } = await admin.auth.admin.updateUserById(userId, { email });
     if (error) return { error: `The email could not be changed. ${error.message}` };
 
-    await admin.from("profiles").update({ email }).eq("id", userId).eq("tenant_id", tenantId);
+    await admin.from("profiles").update({ email }).eq("id", userId);
     if (target.role === "client_admin") {
       await admin.from("tenants").update({ contact_email: email }).eq("id", tenantId);
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -951,7 +922,7 @@ export async function changeClientEmail(
 
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The email could not be changed." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The email could not be changed." };
   }
 }
 
@@ -970,7 +941,7 @@ export async function listClientSessions(
 }> {
   try {
     await requireAdminContext();
-    await readTenantUser(tenantId, userId);
+    await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -982,7 +953,7 @@ export async function listClientSessions(
     return { error: null, sessions: data ?? [] };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The sessions could not be read.",
+      error: cause instanceof AppError ? describeError(cause) : "The sessions could not be read.",
       sessions: [],
     };
   }
@@ -995,7 +966,7 @@ export async function revokeClientSession(
 ): Promise<{ error: string | null }> {
   try {
     const { session, supabase } = await requireAdminContext();
-    const target = await readTenantUser(tenantId, userId);
+    const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -1005,7 +976,7 @@ export async function revokeClientSession(
       return { error: new AppError("CRM_SESSION_NOT_FOUND").message };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1017,7 +988,7 @@ export async function revokeClientSession(
 
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The session could not be revoked." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The session could not be revoked." };
   }
 }
 
@@ -1043,35 +1014,26 @@ export async function openTenantAccount(
       return { error: "Enter a reason before opening the client's app.", url: null };
     }
 
-    const { data: owner, error } = await supabase
-      .from("profiles")
-      .select("email")
-      .eq("tenant_id", tenantId)
-      .eq("role", "client_admin")
-      .limit(1)
-      .maybeSingle<{ email: string }>();
-
-    if (error) {
-      return { error: `The owner account could not be read. ${error.message}`, url: null };
-    }
-    if (!owner) {
+    const owner = await currentTenantOwner(tenantId);
+    if (!owner?.email) {
       return {
         error: "This client has no owner account yet. Create one before opening their app.",
         url: null,
       };
     }
+    const ownerEmail = owner.email;
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
       action: "admin.accessed_tenant",
       targetType: "tenant",
       targetId: tenantId,
-      detail: { email: owner.email, reason: parsedReason.data },
+      detail: { email: ownerEmail, reason: parsedReason.data },
     });
 
-    const link = await admin.auth.admin.generateLink({ type: "magiclink", email: owner.email });
+    const link = await admin.auth.admin.generateLink({ type: "magiclink", email: ownerEmail });
     if (link.error) {
       return {
         error: `The sign-in link could not be created. ${link.error.message}`,
@@ -1083,7 +1045,7 @@ export async function openTenantAccount(
   } catch (cause) {
     return {
       error:
-        cause instanceof AppError ? cause.message : "The tenant account could not be opened.",
+        cause instanceof AppError ? describeError(cause) : "The tenant account could not be opened.",
       url: null,
     };
   }
@@ -1110,7 +1072,7 @@ export async function openTenantBookingPage(
     }
     if (!tenant) throw new AppError("CRM_TENANT_NOT_FOUND");
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1124,7 +1086,7 @@ export async function openTenantBookingPage(
   } catch (cause) {
     return {
       error:
-        cause instanceof AppError ? cause.message : "The booking page could not be opened.",
+        cause instanceof AppError ? describeError(cause) : "The booking page could not be opened.",
       url: null,
     };
   }
@@ -1137,28 +1099,40 @@ export async function openTenantBookingPage(
 const ROLE_INPUT = z.enum(["client_admin", "client_user"]);
 
 type TenantMember = {
-  id: string;
   email: string;
-  full_name: string | null;
-  role: "client_admin" | "client_user" | "praxis_admin";
-  suspended_at: string | null;
+  role: "client_admin" | "client_user";
 };
 
-/** One member, read through the service role so a suspended account still resolves. */
+/**
+ * The target user, read through the service role: the admin's session cannot
+ * see another tenant's memberships reliably, and every user action must prove
+ * the login belongs to this tenant before it changes anything.
+ */
 async function readTenantMember(tenantId: string, userId: string): Promise<TenantMember> {
   const admin = getAdminSupabase();
   if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
+  const membership = await admin
+    .from("tenant_members")
+    .select("role")
+    .eq("tenant_id", tenantId)
+    .eq("user_id", userId)
+    .maybeSingle<{ role: "client_admin" | "client_user" }>();
+
+  if (membership.error) {
+    throw new AppError("CRM_USER_NOT_FOUND", { detail: { thrown: membership.error.message } });
+  }
+  if (!membership.data) throw new AppError("CRM_USER_NOT_FOUND", { detail: { tenantId, userId } });
+
   const { data, error } = await admin
     .from("profiles")
-    .select("id, email, full_name, role, suspended_at")
+    .select("email")
     .eq("id", userId)
-    .eq("tenant_id", tenantId)
-    .maybeSingle<TenantMember>();
+    .maybeSingle<{ email: string }>();
 
   if (error) throw new AppError("CRM_USER_NOT_FOUND", { detail: { thrown: error.message } });
   if (!data) throw new AppError("CRM_USER_NOT_FOUND", { detail: { tenantId, userId } });
-  return data;
+  return { email: data.email, role: membership.data.role };
 }
 
 async function currentTenantOwner(
@@ -1167,15 +1141,26 @@ async function currentTenantOwner(
   const admin = getAdminSupabase();
   if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-  const { data } = await admin
-    .from("profiles")
-    .select("id, email")
+  const membership = await admin
+    .from("tenant_members")
+    .select("user_id")
     .eq("tenant_id", tenantId)
     .eq("role", "client_admin")
     .limit(1)
-    .maybeSingle<{ id: string; email: string }>();
+    .maybeSingle<{ user_id: string }>();
+  if (membership.error) {
+    throw new AppError("CRM_USER_NOT_FOUND", { detail: { thrown: membership.error.message } });
+  }
+  if (!membership.data) return null;
 
-  return data ?? null;
+  const { data: profile, error } = await admin
+    .from("profiles")
+    .select("email")
+    .eq("id", membership.data.user_id)
+    .maybeSingle<{ email: string }>();
+  if (error) throw new AppError("CRM_USER_NOT_FOUND", { detail: { thrown: error.message } });
+
+  return { id: membership.data.user_id, email: profile?.email ?? "" };
 }
 
 /**
@@ -1204,20 +1189,20 @@ export async function setTenantUserRole(
     const owner = parsed.data === "client_admin" ? await currentTenantOwner(tenantId) : null;
 
     const promoted = await supabase
-      .from("profiles")
+      .from("tenant_members")
       .update({ role: "client_admin" })
-      .eq("id", userId)
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .eq("user_id", userId);
     if (promoted.error) {
       return { error: `The role was not changed. ${promoted.error.message}` };
     }
 
     if (owner && owner.id !== userId) {
       const demoted = await supabase
-        .from("profiles")
+        .from("tenant_members")
         .update({ role: "client_user" })
-        .eq("id", owner.id)
-        .eq("tenant_id", tenantId);
+        .eq("tenant_id", tenantId)
+        .eq("user_id", owner.id);
       if (demoted.error) {
         return {
           error: `The new owner was set, but the old owner was not demoted. ${demoted.error.message}`,
@@ -1225,7 +1210,7 @@ export async function setTenantUserRole(
       }
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1243,10 +1228,39 @@ export async function setTenantUserRole(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The role was not changed." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The role was not changed." };
   }
 }
 
+/** How many businesses this login can still enter. Zero means an account ban. */
+async function usableMemberships(
+  admin: NonNullable<ReturnType<typeof getAdminSupabase>>,
+  userId: string,
+): Promise<{ count: number; error: string | null }> {
+  const { count, error } = await admin
+    .from("tenant_members")
+    .select("tenant_id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("suspended_at", null);
+  if (error) return { count: 0, error: error.message };
+  return { count: count ?? 0, error: null };
+}
+
+/**
+ * The write is the schema check: a database without the suspension migration
+ * gets one coded fix instead of a raw Postgres message, with no extra read.
+ */
+function isMissingSuspensionColumn(error: { code?: string; message: string }): boolean {
+  return (
+    (error.code === "42703" || error.code === "PGRST204") && error.message.includes("suspended_at")
+  );
+}
+
+/**
+ * Suspends this membership only. The auth ban is kept for the case it was meant
+ * for: a login with no usable membership left, where an account-wide lock is
+ * the same thing as losing every business.
+ */
 export async function suspendTenantUser(
   tenantId: string,
   userId: string,
@@ -1255,40 +1269,55 @@ export async function suspendTenantUser(
     const { session, supabase } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
     if (target.role === "client_admin") {
-      return { error: new AppError("CRM_CANNOT_DEMOTE_LAST_ADMIN").message };
+      return { error: new AppError("CRM_CANNOT_SUSPEND_OWNER").message };
     }
 
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-    // 876000h is 100 years: a ban with no realistic expiry, cleared by the
-    // unsuspend action rather than by waiting.
-    const { error } = await admin.auth.admin.updateUserById(userId, { ban_duration: "876000h" });
-    if (error) return { error: `The user was not suspended. ${error.message}` };
-
-    const marked = await supabase
-      .from("profiles")
+    const marked = await admin
+      .from("tenant_members")
       .update({ suspended_at: new Date().toISOString() })
-      .eq("id", userId)
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .eq("user_id", userId);
     if (marked.error) {
-      return { error: `The account was banned, but the row was not marked. ${marked.error.message}` };
+      if (isMissingSuspensionColumn(marked.error)) {
+        throw new AppError("CRM_MEMBERSHIP_MIGRATION_REQUIRED");
+      }
+      return { error: `The user was not suspended. ${marked.error.message}` };
     }
 
-    await recordAudit(supabase, {
+    const remaining = await usableMemberships(admin, userId);
+    if (remaining.error) {
+      return {
+        error: `The user is suspended in this business, but their other businesses could not be read. ${remaining.error}`,
+      };
+    }
+
+    // A login with another usable business stays able to sign in; only losing
+    // the last one makes the account-wide ban the honest state.
+    if (remaining.count === 0) {
+      // 876000h is 100 years: a ban cleared by unsuspend, not by waiting.
+      const banned = await admin.auth.admin.updateUserById(userId, { ban_duration: "876000h" });
+      if (banned.error) {
+        return { error: `The membership was suspended, but the login was not locked. ${banned.error.message}` };
+      }
+    }
+
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
       action: "admin.user_suspended",
       targetType: "user",
       targetId: userId,
-      detail: { email: target.email },
+      detail: { email: target.email, businessesLeft: remaining.count, loginBanned: remaining.count === 0 },
     });
 
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The user was not suspended." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The user was not suspended." };
   }
 }
 
@@ -1303,19 +1332,26 @@ export async function unsuspendTenantUser(
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-    const { error } = await admin.auth.admin.updateUserById(userId, { ban_duration: "none" });
-    if (error) return { error: `The user was not unsuspended. ${error.message}` };
-
-    const cleared = await supabase
-      .from("profiles")
+    const cleared = await admin
+      .from("tenant_members")
       .update({ suspended_at: null })
-      .eq("id", userId)
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .eq("user_id", userId);
     if (cleared.error) {
-      return { error: `The ban was lifted, but the row was not cleared. ${cleared.error.message}` };
+      if (isMissingSuspensionColumn(cleared.error)) {
+        throw new AppError("CRM_MEMBERSHIP_MIGRATION_REQUIRED");
+      }
+      return { error: `The user was not unsuspended. ${cleared.error.message}` };
     }
 
-    await recordAudit(supabase, {
+    // This membership is usable again, so any account-wide ban is no longer the
+    // right state, even when it was set by an earlier suspension elsewhere.
+    const lifted = await admin.auth.admin.updateUserById(userId, { ban_duration: "none" });
+    if (lifted.error) {
+      return { error: `The business access was restored, but the login is still banned. ${lifted.error.message}` };
+    }
+
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1328,7 +1364,7 @@ export async function unsuspendTenantUser(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The user was not unsuspended." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The user was not unsuspended." };
   }
 }
 
@@ -1347,10 +1383,38 @@ export async function removeTenantUser(
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-    const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) return { error: `The user was not removed. ${error.message}` };
+    const removed = await admin
+      .from("tenant_members")
+      .delete()
+      .eq("tenant_id", tenantId)
+      .eq("user_id", userId);
+    if (removed.error) return { error: `The user was not removed. ${removed.error.message}` };
 
-    await recordAudit(supabase, {
+    const remaining = await admin
+      .from("tenant_members")
+      .select("tenant_id")
+      .eq("user_id", userId)
+      .returns<Array<{ tenant_id: string }>>();
+    if (remaining.error) {
+      return {
+        error: `The membership was removed, but their other businesses could not be read. ${remaining.error.message}`,
+      };
+    }
+
+    // The login is shared by every business it belongs to, so the account is
+    // deleted only when this was its last membership. A remaining business is
+    // already the effective tenant: the database ignores an active id that has
+    // no membership.
+    if ((remaining.data?.length ?? 0) === 0) {
+      const { error } = await admin.auth.admin.deleteUser(userId);
+      if (error) {
+        return {
+          error: `The last membership was removed, but the account was not deleted. ${error.message}`,
+        };
+      }
+    }
+
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1363,7 +1427,7 @@ export async function removeTenantUser(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The user was not removed." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The user was not removed." };
   }
 }
 
@@ -1385,7 +1449,7 @@ export async function listTenantInvitesForAdmin(
     return { error: null, invites: invites.data };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The pending invites were not read.",
+      error: cause instanceof AppError ? describeError(cause) : "The pending invites were not read.",
       invites: [],
     };
   }
@@ -1401,7 +1465,7 @@ export async function revokeTenantInviteAction(
     if (!revoke.ok) return { error: revoke.error.message };
     if (!revoke.data) return { error: "That invite is no longer pending." };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1414,15 +1478,15 @@ export async function revokeTenantInviteAction(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The invite was not revoked." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The invite was not revoked." };
   }
 }
 
 /**
  * New owner from the existing team, or by email. A new email is invited
  * through Supabase Auth, which also creates the profile row the trigger makes
- * for a fresh auth user; that row is then given this tenant and the owner role
- * before the old owner is demoted.
+ * for a fresh auth user; that user is then given an owner membership for this
+ * tenant before the old owner's membership is demoted.
  */
 export async function transferTenantOwnership(
   tenantId: string,
@@ -1453,11 +1517,12 @@ export async function transferTenantOwnership(
       newOwnerId = invited.userId;
       newOwnerLabel = email.data;
 
-      const assigned = await supabase
-        .from("profiles")
-        .update({ tenant_id: tenantId, role: "client_admin" })
-        .eq("id", newOwnerId);
-      if (assigned.error) {
+      const assigned = await linkMembership(admin, {
+        tenantId,
+        userId: newOwnerId,
+        role: "client_admin",
+      });
+      if (!assigned.ok) {
         return {
           error: `The invite was sent, but the account was not assigned. ${assigned.error.message}`,
           newOwner: null,
@@ -1471,23 +1536,23 @@ export async function transferTenantOwnership(
       const target = await readTenantMember(tenantId, input.userId);
 
       const promoted = await supabase
-        .from("profiles")
+        .from("tenant_members")
         .update({ role: "client_admin" })
-        .eq("id", target.id)
-        .eq("tenant_id", tenantId);
+        .eq("tenant_id", tenantId)
+        .eq("user_id", input.userId);
       if (promoted.error) {
         return { error: `The new owner was not set. ${promoted.error.message}`, newOwner: null };
       }
 
-      newOwnerId = target.id;
+      newOwnerId = input.userId;
       newOwnerLabel = target.email;
     }
 
     const demoted = await supabase
-      .from("profiles")
+      .from("tenant_members")
       .update({ role: "client_user" })
-      .eq("id", owner.id)
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .eq("user_id", owner.id);
     if (demoted.error) {
       return {
         error: `The new owner was set, but the old owner was not demoted. ${demoted.error.message}`,
@@ -1495,7 +1560,7 @@ export async function transferTenantOwnership(
       };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1533,7 +1598,7 @@ export async function setTenantWorkflowsPaused(
       .eq("id", tenantId);
     if (error) return { error: `The workflows were not changed. ${error.message}` };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1546,7 +1611,7 @@ export async function setTenantWorkflowsPaused(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The workflows were not changed." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The workflows were not changed." };
   }
 }
 
@@ -1584,7 +1649,7 @@ export async function listFailedMessagesForAdmin(
     };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The failed messages were not read.",
+      error: cause instanceof AppError ? describeError(cause) : "The failed messages were not read.",
       messages: [],
     };
   }
@@ -1698,10 +1763,10 @@ export async function resendFailedMessage(
         providerMessageId: sent.providerMessageId,
       });
     } catch (cause) {
-      const reason = cause instanceof AppError ? cause.message : "The provider rejected the send.";
+      const reason = cause instanceof AppError ? describeError(cause) : "The provider rejected the send.";
       await markMessageResult(supabase, created.data.id, { status: "failed", providerError: reason });
 
-      await recordAudit(supabase, {
+      await recordAuditOrThrow(supabase, {
         tenantId,
         actorId: session.userId,
         actorRole: session.profile.role,
@@ -1714,7 +1779,7 @@ export async function resendFailedMessage(
       return { error: `The message was not sent. ${reason}` };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1727,7 +1792,7 @@ export async function resendFailedMessage(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The message was not resent." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The message was not resent." };
   }
 }
 
@@ -1777,7 +1842,7 @@ export async function sendTestMessage(tenantId: string): Promise<{ error: string
         });
       } catch (cause) {
         failures.push(
-          `SMS: ${cause instanceof AppError ? cause.message : "the provider rejected the send."}`,
+          `SMS: ${cause instanceof AppError ? describeError(cause) : "the provider rejected the send."}`,
         );
       }
     } else {
@@ -1806,14 +1871,14 @@ export async function sendTestMessage(tenantId: string): Promise<{ error: string
         });
       } catch (cause) {
         failures.push(
-          `Email: ${cause instanceof AppError ? cause.message : "the provider rejected the send."}`,
+          `Email: ${cause instanceof AppError ? describeError(cause) : "the provider rejected the send."}`,
         );
       }
     } else {
       failures.push("Email: this client has no contact email on file.");
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1830,7 +1895,7 @@ export async function sendTestMessage(tenantId: string): Promise<{ error: string
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The test message was not sent." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The test message was not sent." };
   }
 }
 
@@ -1877,7 +1942,7 @@ export async function searchContactsForAdmin(
     return { error: null, contacts: found.data };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The contacts could not be read.",
+      error: cause instanceof AppError ? describeError(cause) : "The contacts could not be read.",
       contacts: [],
     };
   }
@@ -1894,7 +1959,7 @@ export async function getMergeInfoForAdmin(
     return { error: null, info: info.data };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The contact could not be read.",
+      error: cause instanceof AppError ? describeError(cause) : "The contact could not be read.",
       info: null,
     };
   }
@@ -1920,7 +1985,7 @@ export async function previewContactImport(input: unknown): Promise<{
     return { error: null, report: result.data };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The file could not be checked.",
+      error: cause instanceof AppError ? describeError(cause) : "The file could not be checked.",
       report: null,
     };
   }
@@ -1944,7 +2009,7 @@ export async function importContacts(input: unknown): Promise<{
     );
     if (!result.ok) return { error: result.error.message, report: null };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: args.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1962,7 +2027,7 @@ export async function importContacts(input: unknown): Promise<{
     return { error: null, report: result.data };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The contacts were not imported.",
+      error: cause instanceof AppError ? describeError(cause) : "The contacts were not imported.",
       report: null,
     };
   }
@@ -1983,7 +2048,7 @@ export async function mergeContacts(
     const merged = await mergeTenantContacts(tenantId, primaryContactId, duplicateContactId);
     if (!merged.ok) return { error: merged.error.message };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1996,7 +2061,7 @@ export async function mergeContacts(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The contacts were not merged." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The contacts were not merged." };
   }
 }
 
@@ -2023,7 +2088,7 @@ export async function deleteCustomerData(
     const removed = await deleteTenantCustomerData(tenantId, contactId);
     if (!removed.ok) return { error: removed.error.message };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2036,7 +2101,7 @@ export async function deleteCustomerData(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The customer's data was not deleted." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The customer's data was not deleted." };
   }
 }
 
@@ -2059,7 +2124,7 @@ export async function duplicateSetup(tenantId: string): Promise<{
       return { error: duplicated.error.message, tenantId: null, link: null, code: null };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2078,7 +2143,7 @@ export async function duplicateSetup(tenantId: string): Promise<{
     };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The setup was not duplicated.",
+      error: cause instanceof AppError ? describeError(cause) : "The setup was not duplicated.",
       tenantId: null,
       link: null,
       code: null,
@@ -2100,7 +2165,7 @@ export async function resetIntegration(
     const reset = await resetTenantIntegration(tenantId, integration);
     if (!reset.ok) return { error: reset.error.message };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2113,7 +2178,7 @@ export async function resetIntegration(
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? cause.message : "The integration was not reset." };
+    return { error: cause instanceof AppError ? describeError(cause) : "The integration was not reset." };
   }
 }
 
@@ -2146,7 +2211,7 @@ export async function restoreDeletedRecord(
     return { error: null, name: restored.data.name };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The record was not restored.",
+      error: cause instanceof AppError ? describeError(cause) : "The record was not restored.",
       name: null,
     };
   }
@@ -2177,7 +2242,7 @@ export async function prepareTenantExport(
     };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The export could not be prepared.",
+      error: cause instanceof AppError ? describeError(cause) : "The export could not be prepared.",
       url: null,
       filename: null,
     };
@@ -2201,7 +2266,7 @@ export async function prepareCustomerExport(
     };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The export could not be prepared.",
+      error: cause instanceof AppError ? describeError(cause) : "The export could not be prepared.",
       url: null,
     };
   }
@@ -2228,7 +2293,7 @@ export async function sendInvoiceCopyAction(
     const sent = await sendInvoiceCopy(parsed.data.tenantId, parsed.data.invoiceId);
     if (!sent.ok) return { error: sent.error.message, email: null };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2241,7 +2306,7 @@ export async function sendInvoiceCopyAction(
     return { error: null, email: sent.data.email };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The invoice copy was not sent.",
+      error: cause instanceof AppError ? describeError(cause) : "The invoice copy was not sent.",
       email: null,
     };
   }
@@ -2255,7 +2320,7 @@ export async function sendBillingPortalLinkAction(
     const sent = await sendBillingPortalLink(tenantId);
     if (!sent.ok) return { error: sent.error.message, email: null };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2269,7 +2334,7 @@ export async function sendBillingPortalLinkAction(
   } catch (cause) {
     return {
       error:
-        cause instanceof AppError ? cause.message : "The billing portal link was not sent.",
+        cause instanceof AppError ? describeError(cause) : "The billing portal link was not sent.",
       email: null,
     };
   }
@@ -2298,7 +2363,7 @@ export async function markInvoicePaidAction(
     );
     if (!marked.ok) return { error: marked.error.message, number: null };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2311,7 +2376,7 @@ export async function markInvoicePaidAction(
     return { error: null, number: marked.data.number };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The invoice was not marked paid.",
+      error: cause instanceof AppError ? describeError(cause) : "The invoice was not marked paid.",
       number: null,
     };
   }
@@ -2333,7 +2398,7 @@ export async function changeTenantPlanAction(
     const changed = await changeTenantPlan(parsed.data.tenantId, parsed.data.plan);
     if (!changed.ok) return { error: changed.error.message };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2352,7 +2417,7 @@ export async function changeTenantPlanAction(
     return { error: null };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The plan was not changed.",
+      error: cause instanceof AppError ? describeError(cause) : "The plan was not changed.",
     };
   }
 }
@@ -2421,7 +2486,7 @@ export async function messageTenantClient(
       body: parsed.data.message,
     });
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2434,7 +2499,7 @@ export async function messageTenantClient(
     return { error: null, contact: to, channel: channelLabel };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The message was not sent.",
+      error: cause instanceof AppError ? describeError(cause) : "The message was not sent.",
       contact: null,
       channel: null,
     };
@@ -2459,7 +2524,7 @@ export async function resetTenantOnboardingAction(
     return { error: null, link: reset.data.link, code: reset.data.invite.code };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "Onboarding was not reset.",
+      error: cause instanceof AppError ? describeError(cause) : "Onboarding was not reset.",
       link: null,
       code: null,
     };
@@ -2528,7 +2593,7 @@ export async function completeOnboardingForAdmin(
     return { error: null };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "Onboarding was not completed.",
+      error: cause instanceof AppError ? describeError(cause) : "Onboarding was not completed.",
     };
   }
 }
@@ -2554,7 +2619,7 @@ export async function resetTenantDataAction(
     const reset = await resetTenantData(tenantId);
     if (!reset.ok) return { error: reset.error.message, report: null };
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2568,7 +2633,7 @@ export async function resetTenantDataAction(
     return { error: null, report: { ...reset.data } };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? cause.message : "The client data was not reset.",
+      error: cause instanceof AppError ? describeError(cause) : "The client data was not reset.",
       report: null,
     };
   }

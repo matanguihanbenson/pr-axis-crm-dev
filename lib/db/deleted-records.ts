@@ -9,6 +9,7 @@ import {
 } from "@/lib/deleted-records";
 import { AppError } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { mapSqlAuditFailure } from "./audit";
 import { query, type Result } from "./result";
 
 export type { DeletedRecord, DeletedRecordType };
@@ -193,7 +194,7 @@ export async function restoreDeletedTenantRecord(
       }),
     "CRM_DELETED_RECORD_NOT_FOUND",
   );
-  if (!restored.ok) return restored;
+  if (!restored.ok) return mapSqlAuditFailure(restored, tenantId);
   if (!restored.data) {
     return { ok: false, error: new AppError("CRM_DELETED_RECORD_NOT_FOUND") };
   }

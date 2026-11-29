@@ -3,7 +3,7 @@
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { requireAdminContext } from "@/lib/auth/admin-context";
-import { recordAudit } from "@/lib/db/audit";
+import { recordAuditOrThrow } from "@/lib/db/audit";
 import { setSystemSetting } from "@/lib/db/systemSettings";
 import { AppError } from "@/lib/errors";
 import { N8N_BASE_URL_KEY, N8N_WRITEBACK_KEY, getN8nWritebackKey, parseN8nAddress } from "@/lib/n8n/config";
@@ -29,7 +29,7 @@ async function writeSetting(
 
   await setSystemSetting(key, value, session.userId);
 
-  await recordAudit(supabase, {
+  await recordAuditOrThrow(supabase, {
     actorId: session.userId,
     actorRole: session.profile.role,
     action,
@@ -130,7 +130,7 @@ export async function copyN8nWritebackKey(): Promise<{ value: string | null; err
       return { value: null, error: "No write-back key is set yet." };
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       actorId: session.userId,
       actorRole: session.profile.role,
       action: "n8n_writeback_key_copied",

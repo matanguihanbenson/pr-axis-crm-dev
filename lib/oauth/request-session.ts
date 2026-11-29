@@ -10,6 +10,11 @@ export type OAuthSession = {
   email: string;
 };
 
+/**
+ * The client role and tenant come from the membership the database resolves as
+ * active, so a user who owns one business and works in another connects the
+ * integration to the business on screen, not their home tenant.
+ */
 export async function getOAuthSession(): Promise<OAuthSession | null> {
   const supabase = await getServerSupabase();
   if (!supabase) return null;
@@ -19,18 +24,27 @@ export async function getOAuthSession(): Promise<OAuthSession | null> {
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role, tenant_id, email")
-    .eq("id", user.id)
-    .maybeSingle<{ role: string; tenant_id: string | null; email: string }>();
+  const [{ data: profile }, memberships] = await Promise.all([
+    supabase
+      .from("profiles")
+      .select("role, email")
+      .eq("id", user.id)
+      .maybeSingle<{ role: string; email: string }>(),
+    supabase.rpc("list_my_tenants"),
+  ]);
 
   if (!profile) return null;
 
+  const rows =
+    (memberships.data as
+      | Array<{ tenant_id: string; role: string; is_active: boolean }>
+      | null) ?? [];
+  const active = rows.find((row) => row.is_active);
+
   return {
     userId: user.id,
-    role: profile.role,
-    tenantId: profile.tenant_id,
+    role: active?.role ?? profile.role,
+    tenantId: active?.tenant_id ?? null,
     email: user.email ?? profile.email,
   };
 }

@@ -70,12 +70,21 @@ export function isUniqueViolation(value: unknown, constraint: string): boolean {
  * the cause and not only the category.
  */
 export function describeError(error: AppError): string {
-  const providerError = error.detail.providerError;
-  const reason =
-    typeof providerError === "string" && providerError.trim() !== ""
-      ? ` (${providerError})`
-      : "";
-  return `${error.code}: ${error.message}${reason}`;
+  const extra = [error.detail.reason, error.detail.providerError]
+    .filter((value): value is string => typeof value === "string" && value.trim() !== "")
+    .join(" ");
+  return `${error.code}: ${error.message}${extra ? ` (${extra})` : ""}`;
+}
+
+/**
+ * A route handler's refusal. The body always names the code and the admin fix,
+ * so a request that could not be audited never answers as if it worked.
+ */
+export function errorResponse(error: AppError, status = 500): Response {
+  return new Response(`${error.code}: ${error.message}`, {
+    status,
+    headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 /** Convert anything thrown into an AppError, keeping the code when we have one. */

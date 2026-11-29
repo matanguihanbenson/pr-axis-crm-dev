@@ -265,6 +265,7 @@ function DefaultFooter({ email, isCollapsed }: { email: string; isCollapsed: boo
 export function WorkspaceShell({
   home,
   context,
+  contextSlot,
   navLabel,
   sections,
   email,
@@ -274,6 +275,8 @@ export function WorkspaceShell({
 }: {
   home: string;
   context: string;
+  /** A control placed under the brand, beside the context line, such as the business switcher. */
+  contextSlot?: ReactNode;
   navLabel: string;
   sections: ShellNavSection[];
   email: string;
@@ -321,7 +324,12 @@ export function WorkspaceShell({
             className="[&_nav]:flex [&_nav]:flex-col"
             collapsible={{ isCollapsed, onCollapsedChange: setCollapsed, hasButton: false }}
             header={<NavHeader home={home} context={context} isCollapsed={isCollapsed} />}
-            topContent={<Divider />}
+            topContent={
+              <>
+                {contextSlot ? <div className="px-2 pb-2">{contextSlot}</div> : null}
+                <Divider />
+              </>
+            }
             footer={
               accountMenu ? (
                 <AccountFooter

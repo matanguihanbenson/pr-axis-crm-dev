@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdminContext } from "@/lib/auth/admin-context";
-import { recordAudit } from "@/lib/db/audit";
+import { recordAuditOrThrow } from "@/lib/db/audit";
 import { setTenantModulesEnabled } from "@/lib/db/modules";
 import { addTenantNote } from "@/lib/db/notes";
 import { createTenantWithOnboarding } from "@/lib/db/onboarding";
@@ -141,7 +141,7 @@ export async function createClient(input: unknown): Promise<CreateClientState> {
     if (data.adminNote !== "") {
       const note = await addTenantNote(admin, tenant.id, session.userId, data.adminNote);
       if (note.ok) {
-        await recordAudit(supabase, {
+        await recordAuditOrThrow(supabase, {
           tenantId: tenant.id,
           actorId: session.userId,
           actorRole: session.profile.role,
@@ -153,7 +153,7 @@ export async function createClient(input: unknown): Promise<CreateClientState> {
       }
     }
 
-    await recordAudit(supabase, {
+    await recordAuditOrThrow(supabase, {
       tenantId: tenant.id,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -177,10 +177,15 @@ export async function createClient(input: unknown): Promise<CreateClientState> {
       reviewLink: reviewLink(tenant.slug, tenant.review_token),
     };
   } catch (cause) {
+    const error = cause instanceof AppError ? cause : new AppError("CRM_WORKFLOW_FAILED");
     return failure(
-      cause instanceof AppError ? cause : new AppError("CRM_WORKFLOW_FAILED"),
+      error,
       {},
-      "The client was not created. Check the server log for the failure.",
+      // A missing audit row means the client exists but the action was not
+      // recorded, so it must not claim the client was not created.
+      error.code === "CRM_AUDIT_WRITE_FAILED"
+        ? error.message
+        : "The client was not created. Check the server log for the failure.",
     );
   }
 }

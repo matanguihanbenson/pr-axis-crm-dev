@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { toAppError, type AppError } from "./index";
 
 /**
@@ -57,4 +58,17 @@ export async function logHealthEvent(
     // Logging must never take down the request that raised the error.
     console.error("[health_event_write_failed]", toAppError(cause).message);
   }
+}
+
+/** Owns the service-role lookup so action code does not import the admin client just to log. */
+export async function logActionFailure(
+  error: AppError,
+  context: { tenantId?: string | null; module?: string | null; workflow?: string | null } = {},
+): Promise<void> {
+  await logHealthEvent(getAdminSupabase(), error, context);
+}
+
+/** A missing audit row is critical wherever it happens, so it is logged the same way. */
+export async function logAuditFailure(error: AppError, tenantId: string | null): Promise<void> {
+  await logActionFailure(error, { tenantId });
 }

@@ -95,10 +95,10 @@ export function AppearanceProvider({
             toastFailed("change the appearance", result.error ?? "The appearance was not saved."),
           );
         })
-        .catch((cause: unknown) => {
+        .catch(() => {
           applyTheme(previous.theme, previous.mode);
           setAppearance(previous);
-          const message = `The appearance was not saved. ${cause instanceof Error ? cause.message : "The save could not reach the server."}`;
+          const message = "The appearance was not saved. The save could not reach the server. Try again.";
           setError(message);
           toast.show(toastFailed("change the appearance", message));
         })
