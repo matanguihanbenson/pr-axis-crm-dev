@@ -1,9 +1,20 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { AppError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import {
+  clearFailedLoginAttempts,
+  isLoginLockedOut,
+  recordFailedLoginAttempt,
+} from "./login-attempts";
 
 export type LoginState = { error: string | null; notice: string | null };
+
+const LOCKOUT_MESSAGE = "Too many sign-in attempts. Try again in 15 minutes.";
 
 /**
  * Sign in on the server so the session cookies are set correctly. The failure
@@ -28,10 +39,33 @@ export async function signInAction(
     };
   }
 
+  const forwarded = (await headers()).get("x-forwarded-for") ?? "unknown";
+  const ip = forwarded.split(",")[0]?.trim() || "unknown";
+  const admin = getAdminSupabase();
+  const lockout = await isLoginLockedOut({ email, ip });
+
+  if (!lockout.ok) {
+    await logHealthEvent(admin, lockout.error, { module: "auth" });
+  } else if (lockout.data) {
+    await logHealthEvent(
+      admin,
+      new AppError("CRM_LOGIN_LOCKED_OUT", {
+        detail: { reason: lockout.data, email: email.toLowerCase(), ip },
+      }),
+      { module: "auth" },
+    );
+    return { error: LOCKOUT_MESSAGE, notice: null };
+  }
+
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
+    const recorded = await recordFailedLoginAttempt({ email, ip });
+    if (!recorded.ok) await logHealthEvent(admin, recorded.error, { module: "auth" });
     return { error: "Email or password is incorrect.", notice: null };
   }
+
+  const cleared = await clearFailedLoginAttempts(email);
+  if (!cleared.ok) await logHealthEvent(admin, cleared.error, { module: "auth" });
 
   redirect("/dashboard");
 }

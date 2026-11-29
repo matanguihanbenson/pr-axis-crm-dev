@@ -1311,6 +1311,34 @@ Source: Verification session 29 Nov 2026; `lib/db/contacts.ts`, `lib/db/theme.ts
 
 ---
 
+ID: D-098
+Date: 2026-11-29
+Area: other
+Context: The authorized push of commit `571d686` carried a Codebuff attribution footer; it was amended to `4a50db1` and force-pushed without the footer
+Decision: Add `rules.md` §16. When riv authorizes a commit or a push to GitHub, the commit message ends on its own last line, with no AI attribution footer or trailer such as "Generated with Codebuff" or "Co-Authored-By: Codebuff". The rule covers the original commit and any amended or replacement commit.
+Alternatives considered: Keep the platform's default attribution (rejected by riv after the footer appeared on the pushed commit); remove only the generated-with line and keep the co-author trailer (rejected: riv asked for no attribution footer).
+Why: The commit history should carry only the project's authorship. Riv gave the rule directly after the footer was found on the pushed commit.
+Status: ratified by riv
+Outcome: `rules.md` §16 added; no application code or database change.
+Copy flags: None.
+Source: Direct instruction from riv, 29 Nov 2026; commits `571d686` and `4a50db1`; `rules.md` §15
+
+---
+
+ID: D-099
+Date: 2026-11-30
+Area: auth
+Problem: `signInAction` called `supabase.auth.signInWithPassword` with no app-side attempt count, lockout or shared store. The in-process limiter is a burst guard that resets on redeploy and is not shared between instances, so it cannot stop brute force against an account, including the praxis admin. The only protection was Supabase Auth's platform limit, which the repo does not configure or prove.
+Fix: Added `public.login_attempts` (email, IP, attempted_at; RLS on, no policy, service-role-only) and `lib/auth/login-attempts.ts`. The helper counts failures in a 15-minute window, locks an email at 5 and an IP at 20, records one row per failed password, clears the email's rows on success, and deletes rows older than 24 hours on write. `signInAction` now reads the first `x-forwarded-for` entry (or `unknown`), checks both thresholds before calling Supabase Auth, returns exactly "Too many sign-in attempts. Try again in 15 minutes." when locked, and logs `CRM_LOGIN_LOCKED_OUT` with module `auth`. Added `CRM_LOGIN_LOCKED_OUT` and `CRM_LOGIN_ATTEMPT_STORE_FAILED` to the taxonomy because no existing code could carry the required lockout event or name the fail-open store failure.
+Why the fix worked: The count lives in Postgres, so it is shared across instances and survives a redeploy. The threshold check runs before `signInWithPassword`, so the sixth email attempt and the twenty-first IP attempt never reach Supabase Auth. A successful sign-in deletes only that email's rows, so the next failure starts a fresh count. A store read or write failure logs `CRM_LOGIN_ATTEMPT_STORE_FAILED` and fails open to the normal sign-in rather than blocking every account.
+Alternatives considered: Use the existing in-process limiter (rejected: not shared, resets on redeploy, and its own comment calls it a burst guard); add a per-email-only lockout (rejected: a distributed attack would never trip it); lock an email and IP pair together (rejected for this fix: the spec's two independent thresholds are stricter and easier to reason about); add row locking for simultaneous attempts (rejected: the spec accepts the count-then-write race).
+Status: agent's call — pending riv
+Outcome: Files added: `lib/auth/login-attempts.ts`, `supabase/migrations/20261130000000_login_attempts.sql`, `tests/login-rate-limit.test.mjs`. Files changed: `lib/auth/actions.ts`, `lib/errors/codes.ts`, `package.json`, `README.md`. The migration applied to dev and ran a second time with only "already exists, skipping" notices; RLS is on, there are zero policies, and `service_role` has only SELECT, INSERT and DELETE. `npm run test:login-rate-limit` passed all six test cases covering gates 1 through 8, including the exact lockout copy, the admin health read, the cleared-count restart, the independent IP threshold and the unchanged `/dashboard` redirect. Gate 1 used a test double that counts `signInWithPassword` calls; successful sign-ins and the admin read used real Supabase sessions. The fail-open path was code-reviewed, not forced in dev. Probe rows, users, attempts and health events were removed; `login_attempts` has 0 rows and no `CRM_LOGIN_LOCKED_OUT` events remain.
+Copy flags: The lockout sentence is the spec's exact copy, not a new string. The audit file `pr-axis-crm-audit-2026-11-30-round3.md` is not present in this worktree, so its §9 build-report counts could not be updated; this outcome carries the counts instead. `DECISIONS.md` now has 99 entries (D-001 through D-099).
+Source: Direct fix spec, 30 Nov 2026; HEAD `4a50db1`; `lib/auth/actions.ts`, `lib/auth/login-attempts.ts`, `supabase/migrations/20261130000000_login_attempts.sql`, `lib/errors/codes.ts`, `tests/login-rate-limit.test.mjs`
+
+---
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

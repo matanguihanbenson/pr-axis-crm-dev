@@ -225,3 +225,7 @@ The close control is a bordered 32px control with the control radius, vertically
 - The agent never marks its own call as ratified by riv. Its own calls stay `agent's call — pending riv` until riv ratifies them through an approved spec or a direct decision, and the status is updated then.
 - Never invent a decision, a reason or a fix, and never record an agent's own call as riv's.
 - Supersede, never delete: the old entry's status becomes `superseded by D-xxx` and the new entry records why. Both stay.
+
+## 16. Commits, no attribution footer
+
+When riv authorizes a commit or a push to GitHub, the commit message ends on its own last line. Never add an AI attribution footer or trailer: no "Generated with Codebuff", no "Co-Authored-By: Codebuff", and no equivalent. This applies to the original commit and to any amended or replacement commit.

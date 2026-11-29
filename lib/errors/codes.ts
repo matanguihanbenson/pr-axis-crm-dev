@@ -4,6 +4,8 @@ export const ERROR_CODES = [
   "CRM_SMS_NOT_REGISTERED",
   "CRM_EMAIL_SEND_FAILED",
   "CRM_LOGIN_INVITE_FAILED",
+  "CRM_LOGIN_LOCKED_OUT",
+  "CRM_LOGIN_ATTEMPT_STORE_FAILED",
   "CRM_CALENDAR_DISCONNECTED",
   "CRM_STRIPE_DISCONNECTED",
   "CRM_WORKFLOW_FAILED",
@@ -110,6 +112,18 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "Supabase Auth did not send the login invite, so the client was not approved and nothing changed. Auth sends this mail through the project's own SMTP sender, not the tenant's Resend key. On Supabase's built-in sender a project allows 2 Auth emails per hour and delivers only to the project team's addresses, so inviting a client needs custom SMTP in the Supabase Auth settings; with custom SMTP the limit starts at 30 per hour. The provider's status, code and message are in the detail.",
+  },
+  CRM_LOGIN_LOCKED_OUT: {
+    severity: "warning",
+    messageUser: null,
+    messageAdmin:
+      "A sign-in was blocked because the email or IP reached the 15-minute failed-attempt limit. The detail names the reason, email and IP. The blocked attempt did not reach Supabase Auth.",
+  },
+  CRM_LOGIN_ATTEMPT_STORE_FAILED: {
+    severity: "error",
+    messageUser: null,
+    messageAdmin:
+      "The login attempt store could not be read or written, so the sign-in continued without completing that rate-limit check. Check the login_attempts table, its service-role grant and the database connection; apply supabase/migrations/20261130000000_login_attempts.sql if the table is missing.",
   },
   CRM_CALENDAR_DISCONNECTED: {
     severity: "error",

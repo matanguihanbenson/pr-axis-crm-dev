@@ -12,7 +12,8 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test:rls": "node --env-file-if-exists=.env.local tests/rls.test.mjs",
-    "test:support-audit": "bun --env-file=.env.local test tests/support-audit.test.mjs"
+    "test:support-audit": "bun --env-file=.env.local test tests/support-audit.test.mjs",
+    "test:login-rate-limit": "bun --env-file=.env.local test tests/login-rate-limit.test.mjs"
   },
   "dependencies": {
     "@astryxdesign/cli": "0.7.17",
