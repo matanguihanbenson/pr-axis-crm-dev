@@ -214,3 +214,14 @@ Every modal uses `components/shared/Modal.tsx`. No page imports `@astryxdesign/c
 The panel is always centered in the viewport. Every modal has the same frame: title and description, a full-width hairline divider, the content, then an optional footer behind its own full-width divider. Header, content and footer share the same padding, so the title, description and content start on the same left edge.
 
 The close control is a bordered 32px control with the control radius, vertically centered on the title and description block. A modal never opens from the top of the page, never uses a different header layout, and never builds its own backdrop or close button.
+
+## 15. Decisions, the repo's memory
+
+`DECISIONS.md` at the repo root is the record of why the system is the way it is. It is not a second spec and never overrides one; where it and a spec disagree, the spec wins and the disagreement is recorded under Corrections.
+
+- Read `DECISIONS.md` in full before every build, alongside this file and `AGENTS.md`. The build report names every entry ID the build relied on. A build that contradicts an entry without saying so is a defect.
+- After every session, update `DECISIONS.md` with that session's decisions, findings and fixes in the entry schema, before reporting done. The update is part of the work, not an afterthought, and the build report lists the entry IDs added or superseded.
+- Every entry carries a source. An entry with no source is not written; an unsourceable finding is a Gaps line, not an entry.
+- The agent never marks its own call as ratified by riv. Its own calls stay `agent's call — pending riv` until riv ratifies them through an approved spec or a direct decision, and the status is updated then.
+- Never invent a decision, a reason or a fix, and never record an agent's own call as riv's.
+- Supersede, never delete: the old entry's status becomes `superseded by D-xxx` and the new entry records why. Both stay.

@@ -2,6 +2,14 @@
 
 Read this file in full before writing code, in every build phase. The full rule set is in `rules.md` in the repo root. If this file and the platform spec (`pr-axis-crm-platform-spec.md`) disagree, the spec wins and this file must be corrected to match.
 
+## Decisions, the repo's memory
+
+- Read `DECISIONS.md` in full before every build, alongside this file and `rules.md`. The build report names every entry ID the build relied on.
+- After every session, before reporting done, add that session's decisions, findings and fixes to `DECISIONS.md` in its entry schema, and list the entry IDs added or superseded in the build report.
+- A build that contradicts an entry without saying so is a defect.
+- Never mark the agent's own call as ratified by riv. Ratification comes only from riv, through an approved spec or a direct decision.
+- A decision is superseded, never deleted: set the old entry's status to `superseded by D-xxx` and add the new entry with the reason.
+
 ## Stack (pinned, see spec §3.6)
 
 Next.js 16.4.5, React 19.3.1, TypeScript (latest stable), Tailwind CSS 4.3.5, Supabase (Postgres), Vercel, n8n (self-hosted, Docker image pinned to an exact tag, never `latest`). Node.js 24.22.3 or 26.13.1, the newest patched LTS Vercel supports at build time. Never Node 20 or 25 (end of life, unpatched). Pin exact versions in `package.json`, commit the lockfile, re-check for a security release at the start of every build phase.
