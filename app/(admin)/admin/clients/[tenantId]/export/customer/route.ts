@@ -2,8 +2,7 @@ import type { NextRequest } from "next/server";
 import { getAdminSession } from "@/lib/auth/session";
 import { recordAuditOrThrow } from "@/lib/db/audit";
 import { buildCustomerExport } from "@/lib/db/tenant-export";
-import { AppError, errorResponse, toAppError } from "@/lib/errors";
-import { getServerSupabase } from "@/lib/supabase/server";
+import { errorResponse, toAppError } from "@/lib/errors";
 
 export const dynamic = "force-dynamic";
 
@@ -24,11 +23,8 @@ export async function GET(
     return new Response(`The export failed. ${built.error.message}`, { status: 500 });
   }
 
-  const supabase = await getServerSupabase();
-  if (!supabase) return errorResponse(new AppError("CRM_CONFIG_MISSING"));
-
   try {
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.data.userId,
       actorRole: session.data.profile.role,

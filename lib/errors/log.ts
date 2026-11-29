@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAdminSupabase } from "@/lib/supabase/admin";
-import { toAppError, type AppError } from "./index";
+import { toAppError, userMessage, type AppError } from "./index";
 
 /**
  * Write one health event and mirror it to the server log. Every error a user
@@ -32,14 +32,17 @@ export async function logHealthEvent(
   if (!admin) return;
 
   try {
-    const { data: open } = await admin
+    // A tenant-less failure must only merge with another tenant-less row; a
+    // missing filter would attribute it to whichever tenant row was open.
+    let openQuery = admin
       .from("health_events")
-      .select("id, occurrences")
+      .select("id, occurrences, module")
       .eq("code", error.code)
-      .is("resolved_at", null)
-      .match(context.tenantId ? { tenant_id: context.tenantId } : {})
-      .limit(1)
-      .maybeSingle();
+      .is("resolved_at", null);
+    openQuery = context.tenantId
+      ? openQuery.eq("tenant_id", context.tenantId)
+      : openQuery.is("tenant_id", null);
+    const { data: open } = await openQuery.limit(1).maybeSingle();
 
     if (open) {
       await admin
@@ -47,6 +50,7 @@ export async function logHealthEvent(
         .update({
           last_seen_at: payload.last_seen_at,
           occurrences: (open.occurrences as number) + 1,
+          module: payload.module ?? open.module ?? null,
           detail: payload.detail,
         })
         .eq("id", open.id as string);
@@ -60,15 +64,29 @@ export async function logHealthEvent(
   }
 }
 
-/** Owns the service-role lookup so action code does not import the admin client just to log. */
-export async function logActionFailure(
+/**
+ * Owns the service-role lookup, the health event and the plain sentence the
+ * client sees for the code, so an action cannot log without a safe message or
+ * build a message without a log.
+ */
+export async function failAction(
   error: AppError,
   context: { tenantId?: string | null; module?: string | null; workflow?: string | null } = {},
-): Promise<void> {
+  fallback?: string,
+): Promise<string> {
   await logHealthEvent(getAdminSupabase(), error, context);
+  return userMessage(error.code, fallback);
 }
 
-/** A missing audit row is critical wherever it happens, so it is logged the same way. */
-export async function logAuditFailure(error: AppError, tenantId: string | null): Promise<void> {
-  await logActionFailure(error, { tenantId });
+/**
+ * A missing audit row is critical wherever it happens, so it is logged the same
+ * way. The six client surfaces pass their name; admin and system paths stay
+ * unnamed rather than borrowing a surface they do not own.
+ */
+export async function logAuditFailure(
+  error: AppError,
+  tenantId: string | null,
+  module: string | null = null,
+): Promise<void> {
+  await logHealthEvent(getAdminSupabase(), error, { tenantId, module });
 }

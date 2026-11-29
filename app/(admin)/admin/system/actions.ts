@@ -25,11 +25,11 @@ async function writeSetting(
   action: string,
   notice: string,
 ): Promise<SaveSettingResult> {
-  const { session, supabase } = context;
+  const { session } = context;
 
   await setSystemSetting(key, value, session.userId);
 
-  await recordAuditOrThrow(supabase, {
+  await recordAuditOrThrow({
     actorId: session.userId,
     actorRole: session.profile.role,
     action,
@@ -124,13 +124,13 @@ export async function generateN8nWritebackKey(): Promise<{
 
 export async function copyN8nWritebackKey(): Promise<{ value: string | null; error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const value = await getN8nWritebackKey();
     if (!value) {
       return { value: null, error: "No write-back key is set yet." };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       actorId: session.userId,
       actorRole: session.profile.role,
       action: "n8n_writeback_key_copied",

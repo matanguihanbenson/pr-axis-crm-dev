@@ -51,6 +51,5 @@ export const RESPONSE_TARGET: Record<TicketPriority, string> = {
   Low: "3 business days",
 };
 
-/** Pending riv's approval; see DECISIONS.md D-049. */
 export const TICKET_AUDIT_FAILURE_MESSAGE =
   "Your ticket exists and this change is saved. You do not need to do anything else. An admin needs to record it, and we have flagged it for the team.";

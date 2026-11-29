@@ -1,7 +1,7 @@
 import "server-only";
 
 import { NextResponse } from "next/server";
-import { recordAuditOrLog } from "@/lib/db/audit";
+import { recordAudit } from "@/lib/db/audit";
 import { AppError } from "@/lib/errors";
 import { logAuditFailure } from "@/lib/errors/log";
 import { completeConnection, providerErrorMessage } from "@/lib/oauth/connect";
@@ -33,16 +33,20 @@ async function auditFailure(
   state: OAuthState | null,
   reason: string,
 ): Promise<string | null> {
-  const admin = getAdminSupabase();
   const tenantId = state?.scope.kind === "tenant" ? state.scope.tenantId : null;
 
-  if (!admin) {
-    await logAuditFailure(new AppError("CRM_CONFIG_MISSING"), tenantId);
+  if (!getAdminSupabase()) {
+    await logAuditFailure(
+      new AppError("CRM_CONFIG_MISSING"),
+      tenantId,
+      tenantId ? "settings" : null,
+    );
     return "CRM_CONFIG_MISSING";
   }
 
-  const result = await recordAuditOrLog(admin, {
+  const result = await recordAudit({
     tenantId,
+    module: tenantId ? "settings" : null,
     actorId: state?.userId ?? "00000000-0000-0000-0000-000000000000",
     actorRole: "system",
     action: "provider_connection_callback_failed",

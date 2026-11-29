@@ -1,9 +1,8 @@
 "use server";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { getClientSession } from "@/lib/auth/session";
-import { recordAuditOrLog, type AuditInput } from "@/lib/db/audit";
+import { recordAudit, type AuditInput } from "@/lib/db/audit";
 import {
   getPublishedGuide,
   recordGuideView,
@@ -19,7 +18,7 @@ import {
   type TicketAttachment,
 } from "@/lib/db/tickets";
 import { AppError, userMessage } from "@/lib/errors";
-import { logActionFailure } from "@/lib/errors/log";
+import { failAction } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
@@ -46,15 +45,6 @@ const ALLOWED_TYPES = [
 type AttachmentResult =
   | { error: AppError; attachments: [] }
   | { error: null; attachments: TicketAttachment[] };
-
-async function supportFailure(
-  error: AppError,
-  tenantId: string | null,
-  fallback?: string,
-): Promise<string> {
-  await logActionFailure(error, { tenantId, module: "support" });
-  return userMessage(error.code, fallback);
-}
 
 /** Size and type are checked before anything is written, so a bad file fails early. */
 async function uploadAttachments(
@@ -114,11 +104,8 @@ function priorityFrom(value: string): TicketPriority | null {
  * therefore fails the action with the ticket-exists message and an admin health
  * event, not with the internal code the admin screen uses.
  */
-async function recordSupportAudit(
-  supabase: SupabaseClient,
-  input: AuditInput,
-): Promise<string | null> {
-  const result = await recordAuditOrLog(supabase, input);
+async function recordSupportAudit(input: AuditInput): Promise<string | null> {
+  const result = await recordAudit({ ...input, module: "support" });
   if (result.ok) return null;
 
   return result.error.code === "CRM_AUDIT_WRITE_FAILED"
@@ -132,7 +119,7 @@ export async function createTicketAction(
   const session = await getClientSession();
   if (!session.ok) {
     return {
-      error: await supportFailure(session.error, null, "The ticket could not be created. Contact pr-axis and we will help."),
+      error: await failAction(session.error, { module: "support" }, "The ticket could not be created. Contact pr-axis and we will help."),
       ticketId: null,
       ticketNumber: null,
     };
@@ -141,9 +128,9 @@ export async function createTicketAction(
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
-      error: await supportFailure(
+      error: await failAction(
         new AppError("CRM_CONFIG_MISSING"),
-        null,
+        { module: "support" },
         "The ticket could not be created. Contact pr-axis and we will help.",
       ),
       ticketId: null,
@@ -181,7 +168,7 @@ export async function createTicketAction(
 
   if (!created.ok) {
     return {
-      error: await supportFailure(created.error, tenantId),
+      error: await failAction(created.error, { tenantId, module: "support" }),
       ticketId: null,
       ticketNumber: null,
     };
@@ -191,7 +178,7 @@ export async function createTicketAction(
   const uploaded = await uploadAttachments(tenantId, created.data.id, files);
   if (uploaded.error) {
     return {
-      error: await supportFailure(uploaded.error, tenantId),
+      error: await failAction(uploaded.error, { tenantId, module: "support" }),
       ticketId: created.data.id,
       ticketNumber: created.data.ticket_number,
     };
@@ -207,7 +194,7 @@ export async function createTicketAction(
     attachments: uploaded.attachments,
   });
 
-  const auditError = await recordSupportAudit(supabase, {
+  const auditError = await recordSupportAudit({
     tenantId,
     actorId: session.data.userId,
     actorRole: session.data.role,
@@ -232,16 +219,16 @@ export async function replyAction(formData: FormData): Promise<{ error: string |
   const session = await getClientSession();
   if (!session.ok) {
     return {
-      error: await supportFailure(session.error, null, "The reply could not be sent. Contact pr-axis and we will help."),
+      error: await failAction(session.error, { module: "support" }, "The reply could not be sent. Contact pr-axis and we will help."),
     };
   }
 
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
-      error: await supportFailure(
+      error: await failAction(
         new AppError("CRM_CONFIG_MISSING"),
-        null,
+        { module: "support" },
         "The reply could not be sent. Contact pr-axis and we will help.",
       ),
     };
@@ -254,12 +241,12 @@ export async function replyAction(formData: FormData): Promise<{ error: string |
 
   const tenantId = session.data.tenant.id;
   const existing = await getTenantTicket(supabase, tenantId, ticketId);
-  if (!existing.ok) return { error: await supportFailure(existing.error, tenantId) };
+  if (!existing.ok) return { error: await failAction(existing.error, { tenantId, module: "support" }) };
   if (!existing.data) return { error: userMessage("CRM_TICKET_NOT_FOUND") };
 
   const files = formData.getAll("files").filter((entry): entry is File => entry instanceof File);
   const uploaded = await uploadAttachments(tenantId, ticketId, files);
-  if (uploaded.error) return { error: await supportFailure(uploaded.error, tenantId) };
+  if (uploaded.error) return { error: await failAction(uploaded.error, { tenantId, module: "support" }) };
 
   const added = await addTicketMessage(supabase, {
     ticketId,
@@ -268,7 +255,7 @@ export async function replyAction(formData: FormData): Promise<{ error: string |
     body,
     attachments: uploaded.attachments,
   });
-  if (!added.ok) return { error: await supportFailure(added.error, tenantId) };
+  if (!added.ok) return { error: await failAction(added.error, { tenantId, module: "support" }) };
 
   // A reply to a Resolved or Closed ticket reopens it (spec §5).
   const status = existing.data.ticket.status;
@@ -277,7 +264,7 @@ export async function replyAction(formData: FormData): Promise<{ error: string |
     await addSystemEntry(ticketId, "Status changed to Open by the client.");
   }
 
-  const auditError = await recordSupportAudit(supabase, {
+  const auditError = await recordSupportAudit({
     tenantId,
     actorId: session.data.userId,
     actorRole: session.data.role,
@@ -306,9 +293,9 @@ export async function setTicketStatusAction(
   const session = await getClientSession();
   if (!session.ok) {
     return {
-      error: await supportFailure(
+      error: await failAction(
         session.error,
-        null,
+        { module: "support" },
         "The ticket status could not be changed. Contact pr-axis and we will help.",
       ),
     };
@@ -317,9 +304,9 @@ export async function setTicketStatusAction(
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
-      error: await supportFailure(
+      error: await failAction(
         new AppError("CRM_CONFIG_MISSING"),
-        null,
+        { module: "support" },
         "The ticket status could not be changed. Contact pr-axis and we will help.",
       ),
     };
@@ -327,7 +314,7 @@ export async function setTicketStatusAction(
 
   const tenantId = session.data.tenant.id;
   const existing = await getTenantTicket(supabase, tenantId, ticketId);
-  if (!existing.ok) return { error: await supportFailure(existing.error, tenantId) };
+  if (!existing.ok) return { error: await failAction(existing.error, { tenantId, module: "support" }) };
   if (!existing.data) return { error: userMessage("CRM_TICKET_NOT_FOUND") };
 
   const current = existing.data.ticket.status;
@@ -345,11 +332,11 @@ export async function setTicketStatusAction(
   }
 
   const updated = await setTenantTicketStatus(supabase, tenantId, ticketId, next);
-  if (!updated.ok) return { error: await supportFailure(updated.error, tenantId) };
+  if (!updated.ok) return { error: await failAction(updated.error, { tenantId, module: "support" }) };
 
   await addSystemEntry(ticketId, `Status changed to ${next} by the client.`);
 
-  const auditError = await recordSupportAudit(supabase, {
+  const auditError = await recordSupportAudit({
     tenantId,
     actorId: session.data.userId,
     actorRole: session.data.role,
@@ -375,16 +362,16 @@ export async function voteGuideAction(
   const session = await getClientSession();
   if (!session.ok) {
     return {
-      error: await supportFailure(session.error, null, "The vote could not be saved. Try again."),
+      error: await failAction(session.error, { module: "support" }, "The vote could not be saved. Try again."),
     };
   }
 
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
-      error: await supportFailure(
+      error: await failAction(
         new AppError("CRM_CONFIG_MISSING"),
-        null,
+        { module: "support" },
         "The vote could not be saved. Try again.",
       ),
     };
@@ -393,7 +380,7 @@ export async function voteGuideAction(
   // A vote only exists for a guide the client can read, so the guide is
   // checked before the vote is written.
   const guide = await getPublishedGuide(supabase, parsed.data.slug);
-  if (!guide.ok) return { error: await supportFailure(guide.error, session.data.tenant.id) };
+  if (!guide.ok) return { error: await failAction(guide.error, { tenantId: session.data.tenant.id, module: "support" }) };
   if (!guide.data) return { error: userMessage("CRM_GUIDE_NOT_FOUND") };
 
   const saved = await voteGuideHelpful(supabase, {
@@ -402,7 +389,7 @@ export async function voteGuideAction(
     userId: session.data.userId,
     helpful: parsed.data.helpful,
   });
-  if (!saved.ok) return { error: await supportFailure(saved.error, session.data.tenant.id) };
+  if (!saved.ok) return { error: await failAction(saved.error, { tenantId: session.data.tenant.id, module: "support" }) };
 
   return { error: null };
 }
@@ -422,9 +409,9 @@ export async function recordGuideViewAction(input: {
   const session = await getClientSession();
   if (!session.ok) {
     return {
-      error: await supportFailure(
+      error: await failAction(
         session.error,
-        null,
+        { module: "support" },
         "The guide view could not be recorded. Try again.",
       ),
     };
@@ -433,16 +420,16 @@ export async function recordGuideViewAction(input: {
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
-      error: await supportFailure(
+      error: await failAction(
         new AppError("CRM_CONFIG_MISSING"),
-        null,
+        { module: "support" },
         "The guide view could not be recorded. Try again.",
       ),
     };
   }
 
   const guide = await getPublishedGuide(supabase, parsed.data.slug);
-  if (!guide.ok) return { error: await supportFailure(guide.error, session.data.tenant.id) };
+  if (!guide.ok) return { error: await failAction(guide.error, { tenantId: session.data.tenant.id, module: "support" }) };
   if (!guide.data) return { error: userMessage("CRM_GUIDE_NOT_FOUND") };
 
   const saved = await recordGuideView(supabase, {
@@ -452,7 +439,7 @@ export async function recordGuideViewAction(input: {
     source: parsed.data.source,
     sessionId: parsed.data.sessionId,
   });
-  if (!saved.ok) return { error: await supportFailure(saved.error, session.data.tenant.id) };
+  if (!saved.ok) return { error: await failAction(saved.error, { tenantId: session.data.tenant.id, module: "support" }) };
 
   return { error: null };
 }

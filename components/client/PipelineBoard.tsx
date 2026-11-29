@@ -35,11 +35,16 @@ export function PipelineBoard({
     setDragging(null);
     setTarget(null);
     startTransition(async () => {
+      let error: string | null = null;
       try {
-        await moveContactStageAction(contactId, stage);
-      } catch (cause) {
-        const detail = cause instanceof Error ? cause.message : "The stage was not changed.";
-        toast.show(toastFailed("change the stage", detail));
+        ({ error } = await moveContactStageAction(contactId, stage));
+      } catch {
+        // The action returns its own copy; a transport failure still must not
+        // surface a raw message here.
+        error = "The stage was not changed. Check your connection and try again.";
+      }
+      if (error) {
+        toast.show(toastFailed("change the stage", error));
         return;
       }
       toast.success("Stage changed", `${name} moved to ${stage}.`);

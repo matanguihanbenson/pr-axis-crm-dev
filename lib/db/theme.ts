@@ -6,7 +6,7 @@ import {
   type ThemeId,
 } from "@/lib/themes";
 import { AppError } from "@/lib/errors";
-import { mapSqlAuditFailure, recordAuditOrLog } from "./audit";
+import { mapSqlAuditFailure, recordAudit } from "./audit";
 import { query, type Result } from "./result";
 
 export type Appearance = { theme: ThemeId; mode: ModeId };
@@ -47,7 +47,7 @@ export async function setTenantTheme(
     "CRM_APPEARANCE_SAVE_FAILED",
   );
 
-  if (!result.ok) return mapSqlAuditFailure(result, tenantId);
+  if (!result.ok) return mapSqlAuditFailure(result, tenantId, "settings");
 
   const saved = result.data?.[0];
   if (!saved) {
@@ -123,7 +123,7 @@ export async function setAdminTheme(
     };
   }
 
-  const audited = await recordAuditOrLog(supabase, {
+  const audited = await recordAudit({
     actorId: admin.id,
     actorRole: admin.role,
     action: "admin.theme_updated",

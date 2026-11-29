@@ -38,6 +38,7 @@ export const ERROR_CODES = [
   "CRM_GUIDE_EXCERPT_REQUIRED",
   "CRM_GUIDE_CATEGORY_REQUIRED",
   "CRM_CONTACT_NOT_FOUND",
+  "CRM_CONTACT_SAVE_FAILED",
   "CRM_MERGE_SAME_CONTACT",
   "CRM_IMPORT_TOO_LARGE",
   "CRM_IMPORT_INVALID",
@@ -169,7 +170,7 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     severity: "critical",
     messageUser: null,
     messageAdmin:
-      "The action ran, but its audit entry could not be written, so it was reported as failed instead of as done. The change may already be in the database: check the affected record and the audit log, then write the missing entry before treating the action as complete. A non-UUID actor id, a signed-out session or a rejected audit_log insert is the usual cause.",
+      "The audit entry could not be written, so the action was reported as failed. When a security-definer SQL function writes it, the business change rolled back with the audit insert and nothing was saved. An app-path write had already committed its earlier statement, so that change may be saved. Check the affected record and the audit log, then write the missing entry before treating the action as complete. A non-UUID actor id, a signed-out session or a rejected audit_log insert is the usual cause.",
   },
   CRM_APPEARANCE_SAVE_FAILED: {
     severity: "error",
@@ -311,6 +312,13 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "The contact id did not match a row for this tenant, including soft-deleted rows. Reload the contact list and pick it again.",
+  },
+  CRM_CONTACT_SAVE_FAILED: {
+    severity: "error",
+    messageUser:
+      "The contact could not be saved. Check the name and phone, then try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "A contacts write failed. Check the contact fields, the tenant id and the contacts policy; nothing was saved.",
   },
   CRM_MERGE_SAME_CONTACT: {
     severity: "warning",

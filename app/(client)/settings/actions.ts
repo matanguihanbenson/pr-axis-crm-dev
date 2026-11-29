@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { AppError, toAppError, userMessage } from "@/lib/errors";
-import { logActionFailure } from "@/lib/errors/log";
+import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
+import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { defaultBrandColor } from "@/lib/themes";
 import { firstIssue, tenantSettingsSchema } from "@/lib/utils/validation";
@@ -61,16 +61,7 @@ export async function updateSettingsAction(
     });
 
     if (error) {
-      const saveError = new AppError("CRM_SETTINGS_SAVE_FAILED", {
-        detail: {
-          thrown: error.message,
-          ...(error.code ? { databaseCode: error.code } : {}),
-          ...(error.details ? { databaseDetails: error.details } : {}),
-          ...(error.hint ? { databaseHint: error.hint } : {}),
-        },
-      });
-      await logActionFailure(saveError, { tenantId, module: "settings" });
-      return { error: userMessage(saveError.code), notice: null, fields: {} };
+      throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(error) });
     }
 
     revalidatePath("/settings");
@@ -78,9 +69,12 @@ export async function updateSettingsAction(
     return { error: null, notice: "Your settings are saved.", fields: {} };
   } catch (cause) {
     const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
-    await logActionFailure(error, { tenantId, module: "settings" });
     return {
-      error: userMessage(error.code, "Your settings could not be saved. Check the fields, then try again."),
+      error: await failAction(
+        error,
+        { tenantId, module: "settings" },
+        "Your settings could not be saved. Check the fields, then try again.",
+      ),
       notice: null,
       fields: {},
     };

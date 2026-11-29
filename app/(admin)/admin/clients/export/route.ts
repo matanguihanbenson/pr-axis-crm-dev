@@ -81,7 +81,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       actorId: session.data.userId,
       actorRole: session.data.profile.role,
       action: "admin.exported_clients",

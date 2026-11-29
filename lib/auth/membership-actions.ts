@@ -1,10 +1,23 @@
 "use server";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { AppError, toAppError, userMessage } from "@/lib/errors";
-import { logActionFailure } from "@/lib/errors/log";
+import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
+import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
+
+/**
+ * A failed switch leaves the login in the business it was already in, so the
+ * health event belongs to that business rather than to the one it refused.
+ */
+async function switchFailure(supabase: SupabaseClient, error: AppError): Promise<string> {
+  const { data } = await supabase
+    .from("profiles")
+    .select("active_tenant_id")
+    .maybeSingle<{ active_tenant_id: string | null }>();
+  return failAction(error, { tenantId: data?.active_tenant_id ?? null, module: "auth" });
+}
 
 /**
  * The target is checked by set_active_tenant against the caller's own
@@ -20,11 +33,10 @@ export async function switchTenantAction(rawTenantId: string): Promise<{ error: 
 
   const supabase = await getServerSupabase();
   if (!supabase) {
-    const error = new AppError("CRM_CONFIG_MISSING");
-    await logActionFailure(error, { module: "auth" });
     return {
-      error: userMessage(
-        error.code,
+      error: await failAction(
+        new AppError("CRM_CONFIG_MISSING"),
+        { module: "auth" },
         "The business was not switched. Reload the page and choose it again. If it keeps failing, contact pr-axis.",
       ),
     };
@@ -33,21 +45,11 @@ export async function switchTenantAction(rawTenantId: string): Promise<{ error: 
   try {
     const { error } = await supabase.rpc("set_active_tenant", { p_tenant_id: parsed.data });
     if (error) {
-      const switchError = new AppError("CRM_BUSINESS_SWITCH_FAILED", {
-        detail: {
-          thrown: error.message,
-          ...(error.code ? { databaseCode: error.code } : {}),
-          ...(error.details ? { databaseDetails: error.details } : {}),
-          ...(error.hint ? { databaseHint: error.hint } : {}),
-        },
-      });
-      await logActionFailure(switchError, { module: "auth" });
-      return { error: userMessage(switchError.code) };
+      throw new AppError("CRM_BUSINESS_SWITCH_FAILED", { detail: databaseErrorDetail(error) });
     }
   } catch (cause) {
     const error = toAppError(cause, "CRM_BUSINESS_SWITCH_FAILED");
-    await logActionFailure(error, { module: "auth" });
-    return { error: userMessage(error.code) };
+    return { error: await switchFailure(supabase, error) };
   }
 
   revalidatePath("/", "layout");

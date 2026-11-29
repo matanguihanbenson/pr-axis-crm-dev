@@ -115,7 +115,7 @@ export async function changeTenantStatus(
           ? "tenant.restored"
           : "tenant.resumed"
         : (STATUS_AUDIT[status] ?? "tenant.status_changed");
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -157,7 +157,7 @@ export async function changeManyTenantStatuses(
       continue;
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: target.id,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -209,7 +209,7 @@ export async function toggleTenantModule(
       };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -324,7 +324,7 @@ export async function saveTenantSettings(
       };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -377,7 +377,7 @@ export async function saveTenantCredential(
   }
 
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -396,7 +396,7 @@ export async function saveTenantCredential(
       };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -534,7 +534,7 @@ export async function addServiceAction(
     const result = await addTenantService(supabase, tenantId, parsed.data.name);
     if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -562,7 +562,7 @@ export async function removeServiceAction(
     const result = await removeTenantService(supabase, tenantId, name);
     if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -595,7 +595,7 @@ export async function saveMessageCopyAction(
     const result = await saveMessageCopy(supabase, tenantId, key, parsed.data.copy);
     if (!result.ok) return { error: `${result.error.code}: ${result.error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -632,7 +632,7 @@ export async function addNoteAction(
       return { error: `The note was not saved. ${result.error.message}`, notice: null };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -668,7 +668,7 @@ export async function restoreTenantNote(
     const result = await addTenantNote(supabase, tenantId, session.userId, parsed.data);
     if (!result.ok) return { error: `The note was not restored. ${result.error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -699,7 +699,7 @@ export async function removeTenantNote(noteId: string): Promise<{ error: string 
     const result = await deleteTenantNote(supabase, noteId);
     if (!result.ok) return { error: `The note was not deleted. ${result.error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: note.tenant_id,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -722,7 +722,7 @@ export async function resolveTenantError(eventId: string): Promise<{ error: stri
     const result = await resolveHealthEvent(supabase, eventId, session.userId);
     if (!result.ok) return { error: `The error was not resolved. ${result.error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: result.data.tenant_id,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -755,7 +755,7 @@ export async function resetClientPassword(
     const { error } = await supabase.auth.resetPasswordForEmail(target.email);
     if (error) return { error: `The reset link could not be sent. ${error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -783,7 +783,7 @@ export async function forceSignOutEverywhere(
   userId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
@@ -791,7 +791,7 @@ export async function forceSignOutEverywhere(
     const { error } = await admin.rpc("revoke_all_user_sessions", { p_user_id: userId });
     if (error) return { error: `The sessions could not be revoked. ${error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -814,14 +814,14 @@ export async function resendClientInvite(
   userId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
     await sendLoginInvite(admin, target.email);
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -846,7 +846,7 @@ export async function disableClientTwoFactor(
   userId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
@@ -866,7 +866,7 @@ export async function disableClientTwoFactor(
       }
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -890,7 +890,7 @@ export async function changeClientEmail(
   newEmail: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const email = newEmail.trim().toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
       return { error: "Enter a valid email address." };
@@ -910,7 +910,7 @@ export async function changeClientEmail(
       await admin.from("tenants").update({ contact_email: email }).eq("id", tenantId);
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -965,7 +965,7 @@ export async function revokeClientSession(
   sessionId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
@@ -976,7 +976,7 @@ export async function revokeClientSession(
       return { error: new AppError("CRM_SESSION_NOT_FOUND").message };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1004,7 +1004,7 @@ export async function openTenantAccount(
   reason: string,
 ): Promise<{ error: string | null; url: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -1023,7 +1023,7 @@ export async function openTenantAccount(
     }
     const ownerEmail = owner.email;
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1072,7 +1072,7 @@ export async function openTenantBookingPage(
     }
     if (!tenant) throw new AppError("CRM_TENANT_NOT_FOUND");
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1210,7 +1210,7 @@ export async function setTenantUserRole(
       }
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1266,7 +1266,7 @@ export async function suspendTenantUser(
   userId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
     if (target.role === "client_admin") {
       return { error: new AppError("CRM_CANNOT_SUSPEND_OWNER").message };
@@ -1304,7 +1304,7 @@ export async function suspendTenantUser(
       }
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1326,7 +1326,7 @@ export async function unsuspendTenantUser(
   userId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
 
     const admin = getAdminSupabase();
@@ -1351,7 +1351,7 @@ export async function unsuspendTenantUser(
       return { error: `The business access was restored, but the login is still banned. ${lifted.error.message}` };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1374,7 +1374,7 @@ export async function removeTenantUser(
   userId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
     if (target.role === "client_admin") {
       return { error: new AppError("CRM_CANNOT_REMOVE_OWNER").message };
@@ -1414,7 +1414,7 @@ export async function removeTenantUser(
       }
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1465,7 +1465,7 @@ export async function revokeTenantInviteAction(
     if (!revoke.ok) return { error: revoke.error.message };
     if (!revoke.data) return { error: "That invite is no longer pending." };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1560,7 +1560,7 @@ export async function transferTenantOwnership(
       };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1598,7 +1598,7 @@ export async function setTenantWorkflowsPaused(
       .eq("id", tenantId);
     if (error) return { error: `The workflows were not changed. ${error.message}` };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1766,7 +1766,7 @@ export async function resendFailedMessage(
       const reason = cause instanceof AppError ? describeError(cause) : "The provider rejected the send.";
       await markMessageResult(supabase, created.data.id, { status: "failed", providerError: reason });
 
-      await recordAuditOrThrow(supabase, {
+      await recordAuditOrThrow({
         tenantId,
         actorId: session.userId,
         actorRole: session.profile.role,
@@ -1779,7 +1779,7 @@ export async function resendFailedMessage(
       return { error: `The message was not sent. ${reason}` };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -1878,7 +1878,7 @@ export async function sendTestMessage(tenantId: string): Promise<{ error: string
       failures.push("Email: this client has no contact email on file.");
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2000,7 +2000,7 @@ export async function importContacts(input: unknown): Promise<{
   const args = checked.args;
 
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const result = await importTenantContactRows(
       args.tenantId,
       args.headers,
@@ -2009,7 +2009,7 @@ export async function importContacts(input: unknown): Promise<{
     );
     if (!result.ok) return { error: result.error.message, report: null };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: args.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2039,7 +2039,7 @@ export async function mergeContacts(
   duplicateContactId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const ids = z
       .object({ tenantId: z.string().uuid(), primary: z.string().uuid(), duplicate: z.string().uuid() })
       .safeParse({ tenantId, primary: primaryContactId, duplicate: duplicateContactId });
@@ -2048,7 +2048,7 @@ export async function mergeContacts(
     const merged = await mergeTenantContacts(tenantId, primaryContactId, duplicateContactId);
     if (!merged.ok) return { error: merged.error.message };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2071,7 +2071,7 @@ export async function deleteCustomerData(
   confirmName: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const ids = z
       .object({ tenantId: z.string().uuid(), contactId: z.string().uuid() })
       .safeParse({ tenantId, contactId });
@@ -2088,7 +2088,7 @@ export async function deleteCustomerData(
     const removed = await deleteTenantCustomerData(tenantId, contactId);
     if (!removed.ok) return { error: removed.error.message };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2112,7 +2112,7 @@ export async function duplicateSetup(tenantId: string): Promise<{
   code: string | null;
 }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -2124,7 +2124,7 @@ export async function duplicateSetup(tenantId: string): Promise<{
       return { error: duplicated.error.message, tenantId: null, link: null, code: null };
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2156,7 +2156,7 @@ export async function resetIntegration(
   integration: IntegrationId,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const parsed = z
       .object({ tenantId: z.string().uuid(), integration: z.enum(["google", "stripe"]) })
       .safeParse({ tenantId, integration });
@@ -2165,7 +2165,7 @@ export async function resetIntegration(
     const reset = await resetTenantIntegration(tenantId, integration);
     if (!reset.ok) return { error: reset.error.message };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2289,11 +2289,11 @@ export async function sendInvoiceCopyAction(
   if (!parsed.success) return { error: firstIssue(parsed.error), email: null };
 
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const sent = await sendInvoiceCopy(parsed.data.tenantId, parsed.data.invoiceId);
     if (!sent.ok) return { error: sent.error.message, email: null };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2316,11 +2316,11 @@ export async function sendBillingPortalLinkAction(
   tenantId: string,
 ): Promise<{ error: string | null; email: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const sent = await sendBillingPortalLink(tenantId);
     if (!sent.ok) return { error: sent.error.message, email: null };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2354,7 +2354,7 @@ export async function markInvoicePaidAction(
   if (!parsed.success) return { error: firstIssue(parsed.error), number: null };
 
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const marked = await markInvoicePaid(
       parsed.data.tenantId,
       parsed.data.invoiceId,
@@ -2363,7 +2363,7 @@ export async function markInvoicePaidAction(
     );
     if (!marked.ok) return { error: marked.error.message, number: null };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2394,11 +2394,11 @@ export async function changeTenantPlanAction(
   if (!parsed.success) return { error: firstIssue(parsed.error) };
 
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const changed = await changeTenantPlan(parsed.data.tenantId, parsed.data.plan);
     if (!changed.ok) return { error: changed.error.message };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2486,7 +2486,7 @@ export async function messageTenantClient(
       body: parsed.data.message,
     });
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: parsed.data.tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,
@@ -2619,7 +2619,7 @@ export async function resetTenantDataAction(
     const reset = await resetTenantData(tenantId);
     if (!reset.ok) return { error: reset.error.message, report: null };
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: session.userId,
       actorRole: session.profile.role,

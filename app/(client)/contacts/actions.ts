@@ -10,7 +10,7 @@ import {
   updateContact,
 } from "@/lib/db/contacts";
 import { AppError, userMessage } from "@/lib/errors";
-import { logActionFailure } from "@/lib/errors/log";
+import { failAction } from "@/lib/errors/log";
 import { triggerNewContact, triggerNewInquiry } from "@/lib/n8n/triggers";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -26,6 +26,16 @@ async function context() {
   const supabase = await getServerSupabase();
   if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
   return { session: session.data, supabase };
+}
+
+/**
+ * The session or role failure that stopped a contact action before it wrote.
+ * Anything else is a real crash and keeps travelling.
+ */
+async function contactCatch(cause: unknown, fallbackCopy: string): Promise<string> {
+  if (!(cause instanceof AppError)) throw cause;
+  await failAction(cause, { module: "contacts" });
+  return cause.code === "CRM_UNAUTHORIZED" ? userMessage(cause.code) : fallbackCopy;
 }
 
 export async function createContactAction(
@@ -62,7 +72,7 @@ export async function createContactAction(
     });
 
     if (!result.ok) {
-      await logActionFailure(result.error, { tenantId: session.tenant.id, module: "contacts" });
+      await failAction(result.error, { tenantId: session.tenant.id, module: "contacts" });
       return {
         error: "The contact could not be saved. Check the name and phone, then try again.",
         fields: {},
@@ -82,17 +92,13 @@ export async function createContactAction(
     revalidatePath("/dashboard");
     redirect(`/contacts/${result.data.id}`);
   } catch (cause) {
-    if (cause instanceof AppError) {
-      await logActionFailure(cause, { module: "contacts" });
-      return {
-        error:
-          cause.code === "CRM_UNAUTHORIZED"
-            ? userMessage(cause.code)
-            : "The contact could not be saved. Check the name and phone, then try again.",
-        fields: {},
-      };
-    }
-    throw cause;
+    return {
+      error: await contactCatch(
+        cause,
+        "The contact could not be saved. Check the name and phone, then try again.",
+      ),
+      fields: {},
+    };
   }
 }
 
@@ -128,7 +134,7 @@ export async function updateContactAction(
     });
 
     if (!result.ok) {
-      await logActionFailure(result.error, { tenantId: session.tenant.id, module: "contacts" });
+      await failAction(result.error, { tenantId: session.tenant.id, module: "contacts" });
       return { error: "The contact could not be updated. Check the fields and try again.", fields: {} };
     }
 
@@ -136,17 +142,13 @@ export async function updateContactAction(
     revalidatePath(`/contacts/${contactId}`);
     return { error: null, fields: {} };
   } catch (cause) {
-    if (cause instanceof AppError) {
-      await logActionFailure(cause, { module: "contacts" });
-      return {
-        error:
-          cause.code === "CRM_UNAUTHORIZED"
-            ? userMessage(cause.code)
-            : "The contact could not be updated. Check the fields and try again.",
-        fields: {},
-      };
-    }
-    throw cause;
+    return {
+      error: await contactCatch(
+        cause,
+        "The contact could not be updated. Check the fields and try again.",
+      ),
+      fields: {},
+    };
   }
 }
 
@@ -159,14 +161,15 @@ export async function setContactDeletedAction(
     const deleted = formData.get("deleted") === "true";
     if (!contactId) {
       const error = new AppError("CRM_VALIDATION_FAILED", { detail: { field: "contactId" } });
-      await logActionFailure(error, { tenantId: session.tenant.id, module: "contacts" });
-      return { error: userMessage(error.code) };
+      return {
+        error: await failAction(error, { tenantId: session.tenant.id, module: "contacts" }),
+      };
     }
 
     const result = await setContactDeleted(supabase, session.tenant.id, contactId, deleted);
     if (!result.ok) {
       if (result.error.code !== "CRM_AUDIT_WRITE_FAILED") {
-        await logActionFailure(result.error, { tenantId: session.tenant.id, module: "contacts" });
+        await failAction(result.error, { tenantId: session.tenant.id, module: "contacts" });
       }
       return {
         error: "The contact could not be changed. Try again. If it keeps happening, contact pr-axis.",
@@ -178,15 +181,11 @@ export async function setContactDeletedAction(
     revalidatePath("/dashboard");
     return { error: null };
   } catch (cause) {
-    if (cause instanceof AppError) {
-      await logActionFailure(cause, { module: "contacts" });
-      return {
-        error:
-          cause.code === "CRM_UNAUTHORIZED"
-            ? userMessage(cause.code)
-            : "The contact could not be changed. Try again. If it keeps happening, contact pr-axis.",
-      };
-    }
-    throw cause;
+    return {
+      error: await contactCatch(
+        cause,
+        "The contact could not be changed. Try again. If it keeps happening, contact pr-axis.",
+      ),
+    };
   }
 }

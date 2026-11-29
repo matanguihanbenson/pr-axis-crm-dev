@@ -15,6 +15,7 @@ export type ContactFilters = {
 };
 
 const CONTACT_FALLBACK = "CRM_VALIDATION_FAILED" as const;
+const CONTACT_SAVE_FAILED = "CRM_CONTACT_SAVE_FAILED" as const;
 
 function escapeLike(value: string): string {
   return value.replace(/[%_,]/g, (match) => `\\${match}`);
@@ -123,6 +124,7 @@ export async function createContact(
       })
       .select("*")
       .single<Contact>(),
+    CONTACT_SAVE_FAILED,
   );
 }
 
@@ -147,6 +149,7 @@ export async function updateContact(
       .eq("id", contactId)
       .select("*")
       .single<Contact>(),
+    CONTACT_SAVE_FAILED,
   );
 }
 
@@ -238,6 +241,7 @@ export async function setContactDeleted(
     supabase
       .rpc("set_tenant_contact_deleted", { p_contact_id: contactId, p_deleted: deleted })
       .single<Contact>(),
+    CONTACT_SAVE_FAILED,
   );
-  return mapSqlAuditFailure(result, tenantId);
+  return mapSqlAuditFailure(result, tenantId, "contacts");
 }

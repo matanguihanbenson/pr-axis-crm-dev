@@ -9,8 +9,8 @@ import {
   getPublicBookingTenant,
   listRealBookingStarts,
 } from "@/lib/db/booking";
-import { AppError, toAppError, userMessage } from "@/lib/errors";
-import { logActionFailure } from "@/lib/errors/log";
+import { toAppError } from "@/lib/errors";
+import { failAction } from "@/lib/errors/log";
 import { triggerBookingCreated } from "@/lib/n8n/triggers";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { createRateLimiter } from "@/lib/utils/rate-limit";
@@ -41,15 +41,6 @@ export type BookingResult = { error: string | null; when: string | null };
  * booking page takes real traffic.
  */
 const rateLimited = createRateLimiter(10, 60 * 60 * 1000);
-
-async function bookingFailure(
-  error: AppError,
-  tenantId: string | null,
-  fallback?: string,
-): Promise<string> {
-  await logActionFailure(error, { tenantId, module: "booking" });
-  return userMessage(error.code, fallback);
-}
 
 function slotLabel(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -88,9 +79,9 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     const tenant = await getPublicBookingTenant(values.slug);
     if (!tenant.ok) {
       return {
-        error: await bookingFailure(
+        error: await failAction(
           tenant.error,
-          null,
+          { module: "booking" },
           "The booking page could not be loaded. Try again.",
         ),
         when: null,
@@ -105,7 +96,9 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       new Date(Date.now() - 60 * 60_000).toISOString(),
       new Date(Date.now() + 16 * 24 * 60 * 60_000).toISOString(),
     );
-    if (!taken.ok) return { error: await bookingFailure(taken.error, tenantId), when: null };
+    if (!taken.ok) {
+      return { error: await failAction(taken.error, { tenantId, module: "booking" }), when: null };
+    }
 
     // The slot list is rebuilt here so a tampered request cannot book a time
     // outside the tenant's hours or on top of someone else.
@@ -125,7 +118,9 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       timeZone,
       isTest: values.isTest,
     });
-    if (!booking.ok) return { error: await bookingFailure(booking.error, tenantId), when: null };
+    if (!booking.ok) {
+      return { error: await failAction(booking.error, { tenantId, module: "booking" }), when: null };
+    }
 
     // The booking is committed, so a trigger failure must not fail the visitor.
     const admin = getAdminSupabase();
@@ -141,7 +136,6 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     return { error: null, when: slotLabel(slot.start, timeZone) };
   } catch (cause) {
     const error = toAppError(cause, "CRM_BOOKING_SAVE_FAILED");
-    await logActionFailure(error, { tenantId, module: "booking" });
-    return { error: userMessage(error.code), when: null };
+    return { error: await failAction(error, { tenantId, module: "booking" }), when: null };
   }
 }

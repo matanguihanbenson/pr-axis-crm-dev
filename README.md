@@ -163,6 +163,7 @@ profile with no tenant, so no client screen opens until the admin assigns one.
 npm run typecheck
 npm run build
 npm run test:rls   # needs two dev test accounts, see tests/rls.test.mjs
+npm run test:support-audit   # needs Bun and a dev env; creates and removes its fixture
 ```
 
 `test:rls` exits 0 with `SKIP` when the environment or test accounts are missing. That is a

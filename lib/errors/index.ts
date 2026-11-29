@@ -38,6 +38,21 @@ export class AppError extends Error {
   }
 }
 
+/** The database or provider error as the admin detail, in one shape. */
+export function databaseErrorDetail(error: {
+  message: string;
+  code?: string;
+  details?: string;
+  hint?: string;
+}): AppErrorDetail {
+  return {
+    thrown: error.message,
+    ...(error.code ? { databaseCode: error.code } : {}),
+    ...(error.details ? { databaseDetails: error.details } : {}),
+    ...(error.hint ? { databaseHint: error.hint } : {}),
+  };
+}
+
 export function isAppError(value: unknown): value is AppError {
   return value instanceof AppError;
 }

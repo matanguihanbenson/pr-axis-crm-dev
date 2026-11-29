@@ -86,7 +86,7 @@ export async function saveProviderApp(
 
     await Promise.all(writes);
 
-    await recordAuditOrThrow(context.supabase, {
+    await recordAuditOrThrow({
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_app_saved",
@@ -137,7 +137,7 @@ export async function saveProviderRow(
       statusMessage: parsed.data.statusMessage?.trim() || null,
     });
 
-    await recordAuditOrThrow(context.supabase, {
+    await recordAuditOrThrow({
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_status_changed",
@@ -206,7 +206,7 @@ export async function addProviderRow(
       statusMessage: null,
     });
 
-    await recordAuditOrThrow(context.supabase, {
+    await recordAuditOrThrow({
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_added",
@@ -226,7 +226,7 @@ export async function removeProviderRow(id: string): Promise<SaveSettingResult> 
   try {
     const context = await requireAdminContext();
     await deleteProvider(id);
-    await recordAuditOrThrow(context.supabase, {
+    await recordAuditOrThrow({
       actorId: context.session.userId,
       actorRole: context.session.profile.role,
       action: "provider_removed",

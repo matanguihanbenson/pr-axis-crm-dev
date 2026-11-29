@@ -7,7 +7,7 @@ import { ONBOARDING_CODE_TTL_DAYS, onboardingLink, reviewLink } from "@/lib/onbo
 import { sendPlatformMessage } from "@/lib/providers/platform";
 import { decryptCredential, encryptCredential } from "@/lib/utils/crypto";
 import { generateOnboardingCode, hashOnboardingCode } from "@/lib/utils/onboarding-code";
-import { recordAuditOrLog } from "./audit";
+import { recordAudit } from "./audit";
 import { linkMembership } from "./membership";
 import { query, type Result } from "./result";
 import type { Tenant, TenantPlan, TelephonyProvider } from "./types";
@@ -216,7 +216,7 @@ async function reopenTenant(
   });
   if (!updated.ok) return updated;
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId: tenant.id,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -299,7 +299,7 @@ export async function createTenantWithOnboarding(
   const invite = await issueInvite(admin, created.data.id);
   if (!invite.ok) return invite;
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId: created.data.id,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -425,7 +425,7 @@ export async function regenerateOnboardingCode(
   const delivered = await sendInviteMessage(admin, tenant.data, invite.data, channel, to);
   if (!delivered.ok) return delivered;
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -575,7 +575,7 @@ export async function sendOnboardingLink(
   });
   if (!reopened.ok) return reopened;
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId: tenant.id,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -736,7 +736,7 @@ export async function approveTenant(
       .eq("id", open.data.id);
   }
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -802,7 +802,7 @@ export async function requestOnboardingChanges(
   });
   if (!updated.ok) return updated;
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -852,7 +852,7 @@ export async function resetTenantOnboarding(
   });
   if (!updated.ok) return updated;
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,
@@ -946,7 +946,7 @@ export async function completeOnboardingForTenant(
     if (!saved.ok) return saved;
   }
 
-  const audited = await recordAuditOrLog(admin, {
+  const audited = await recordAudit({
     tenantId,
     actorId: actor.actorId,
     actorRole: actor.actorRole,

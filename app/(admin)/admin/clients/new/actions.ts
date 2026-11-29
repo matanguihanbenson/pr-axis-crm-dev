@@ -60,7 +60,7 @@ export async function createClient(input: unknown): Promise<CreateClientState> {
   const data = parsed.data;
 
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -141,7 +141,7 @@ export async function createClient(input: unknown): Promise<CreateClientState> {
     if (data.adminNote !== "") {
       const note = await addTenantNote(admin, tenant.id, session.userId, data.adminNote);
       if (note.ok) {
-        await recordAuditOrThrow(supabase, {
+        await recordAuditOrThrow({
           tenantId: tenant.id,
           actorId: session.userId,
           actorRole: session.profile.role,
@@ -153,7 +153,7 @@ export async function createClient(input: unknown): Promise<CreateClientState> {
       }
     }
 
-    await recordAuditOrThrow(supabase, {
+    await recordAuditOrThrow({
       tenantId: tenant.id,
       actorId: session.userId,
       actorRole: session.profile.role,

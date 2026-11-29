@@ -23,11 +23,11 @@ async function auditConnection(input: {
   provider: string;
   detail?: Record<string, unknown>;
 }): Promise<void> {
-  const admin = getAdminSupabase();
-  if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+  if (!getAdminSupabase()) throw new AppError("CRM_CONFIG_MISSING");
 
-  await recordAuditOrThrow(admin, {
+  await recordAuditOrThrow({
     tenantId: input.scope.kind === "tenant" ? input.scope.tenantId : null,
+    module: input.scope.kind === "tenant" ? "settings" : null,
     actorId: input.actorId,
     actorRole: input.actorRole,
     action: input.action,

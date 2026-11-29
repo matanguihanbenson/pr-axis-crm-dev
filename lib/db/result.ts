@@ -1,4 +1,4 @@
-import { AppError, toAppError } from "@/lib/errors";
+import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: AppError };
 
@@ -15,14 +15,7 @@ export async function query<T>(
     if (error) {
       return {
         ok: false,
-        error: new AppError(fallbackCode, {
-          detail: {
-            thrown: error.message,
-            ...(error.code ? { databaseCode: error.code } : {}),
-            ...(error.details ? { databaseDetails: error.details } : {}),
-            ...(error.hint ? { databaseHint: error.hint } : {}),
-          },
-        }),
+        error: new AppError(fallbackCode, { detail: databaseErrorDetail(error) }),
       };
     }
     return { ok: true, data: data as T };

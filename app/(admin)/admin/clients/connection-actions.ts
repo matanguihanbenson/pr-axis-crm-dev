@@ -47,7 +47,7 @@ export async function sendConnectLink(
       actorId: context.session.userId,
     });
 
-    await recordAuditOrThrow(context.supabase, {
+    await recordAuditOrThrow({
       tenantId,
       actorId: context.session.userId,
       actorRole: context.session.profile.role,

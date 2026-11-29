@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getClientSession } from "@/lib/auth/session";
 import { setAppointmentStatus } from "@/lib/db/appointments";
-import { AppError, toAppError, userMessage } from "@/lib/errors";
-import { logActionFailure } from "@/lib/errors/log";
+import { AppError, toAppError } from "@/lib/errors";
+import { failAction } from "@/lib/errors/log";
 import {
   triggerAppointmentCancelled,
   triggerAppointmentConfirmed,
@@ -38,10 +38,7 @@ export async function setAppointmentStatusAction(input: {
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
 
     const result = await setAppointmentStatus(supabase, tenantId, appointmentId, status);
-    if (!result.ok) {
-      await logActionFailure(result.error, { tenantId, module: "calendar" });
-      return { error: userMessage(result.error.code) };
-    }
+    if (!result.ok) throw result.error;
 
     // The status is already saved, so the trigger never decides the result.
     const appointment = result.data;
@@ -86,7 +83,6 @@ export async function setAppointmentStatusAction(input: {
     return { error: null };
   } catch (cause) {
     const error = toAppError(cause, "CRM_APPOINTMENT_UPDATE_FAILED");
-    await logActionFailure(error, { tenantId, module: "calendar" });
-    return { error: userMessage(error.code) };
+    return { error: await failAction(error, { tenantId, module: "calendar" }) };
   }
 }
