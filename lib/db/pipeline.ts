@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
 import type { PipelineStage } from "./types";
 import { query, type Result } from "./result";
 
@@ -68,15 +69,43 @@ export async function deleteStage(
 }
 
 /**
- * Move a lead to another stage. Contacts and the pipeline board share the same
- * rows, so this is the only implementation of a stage change.
+ * A stage belongs to this tenant's board; anything else would put a contact in a
+ * column the board never draws and another tenant never defined. The board and
+ * the contact form both write a stage, so both check it here.
  */
+export async function requireStage(
+  supabase: SupabaseClient,
+  tenantId: string,
+  stage: string,
+): Promise<Result<null>> {
+  const stages = await listStages(supabase, tenantId);
+  if (!stages.ok) return stages;
+
+  if (!stages.data.some((row) => row.name === stage)) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        detail: {
+          field: "stage",
+          reason: "That stage is not on this client's pipeline.",
+        },
+      }),
+    };
+  }
+
+  return { ok: true, data: null };
+}
+
+/** Move a lead to another stage on this tenant's board. */
 export async function moveContactToStage(
   supabase: SupabaseClient,
   tenantId: string,
   contactId: string,
   stage: string,
 ): Promise<Result<null>> {
+  const valid = await requireStage(supabase, tenantId, stage);
+  if (!valid.ok) return valid;
+
   return query<null>(async () => {
     const result = await supabase
       .from("contacts")

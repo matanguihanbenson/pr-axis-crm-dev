@@ -9,6 +9,7 @@ import { DangerZone } from "@/components/admin/clients/DangerZone";
 import { ModulesCard } from "@/components/admin/clients/ModulesCard";
 import { NotesCard } from "@/components/admin/clients/NotesCard";
 import { OnboardingCard } from "@/components/admin/clients/onboarding/OnboardingCard";
+import { PreviewCard } from "@/components/admin/clients/onboarding/PreviewCard";
 import { ReviewCard } from "@/components/admin/clients/onboarding/ReviewCard";
 import { RecentActivityCard } from "@/components/admin/clients/RecentActivityCard";
 import { ServicesCard } from "@/components/admin/clients/ServicesCard";
@@ -29,11 +30,14 @@ import { listTenantInvoices } from "@/lib/db/invoices";
 import { BILLING_CUSTOMER_AVAILABLE } from "@/lib/invoices";
 import { listTenantUsers } from "@/lib/db/tenant-users";
 import { MODULES } from "@/lib/modules";
-import { onboardingStatusLabel } from "@/lib/onboarding";
+import { clientPreviewLink } from "@/lib/onboarding";
 import { platformChannelAvailability } from "@/lib/providers/platform";
 import { parseServices } from "@/lib/db/services";
 import { PLAN_LABEL } from "@/lib/plans";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { readTenantRunHealth } from "@/lib/db/tenant-run-health";
+import { EMPTY_RUN_SERIES } from "@/lib/modules/health";
 import { formatDate } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Client" };
@@ -57,6 +61,7 @@ export default async function AdminClientDetailPage({
   const detail = await getTenantDetail(supabase, tenantId);
   const tenantUsers = await listTenantUsers(tenantId);
   const users = tenantUsers.ok ? tenantUsers.data : [];
+  const hasOwner = users.some((member) => member.role === "client_admin");
 
   if (!detail.ok) return <ErrorBox error={detail.error} showCode />;
 
@@ -88,7 +93,6 @@ export default async function AdminClientDetailPage({
     modules,
     credentials,
     health,
-    history,
     errors,
     audit,
     notes,
@@ -106,6 +110,12 @@ export default async function AdminClientDetailPage({
     activeTab === "overview"
       ? await loadConnections({ kind: "tenant", tenantId })
       : null;
+  const admin = activeTab === "overview" ? getAdminSupabase() : null;
+  const runHealth =
+    admin && activeTab === "overview"
+      ? await readTenantRunHealth(admin, tenantId, "daily")
+      : null;
+  const initialRunSeries = runHealth?.ok ? runHealth.data.series : EMPTY_RUN_SERIES;
   const integrations =
     activeTab === "actions" ? await listTenantIntegrations(tenantId) : null;
   const invoices = activeTab === "actions" ? await listTenantInvoices(tenantId) : null;
@@ -153,11 +163,18 @@ export default async function AdminClientDetailPage({
 
           {activeTab === "overview" ? (
             <>
+              <TenantHealthCard
+                tenantId={tenant.id}
+                health={health}
+                errors={errors}
+                initialSeries={initialRunSeries}
+                initialWindow="daily"
+              />
               <TenantOverviewCard
                 tenant={tenant}
-                onboardingStatus={onboardingStatusLabel(tenant.status, onboarding.status)}
+                onboarding={onboarding}
+                serviceCount={services.length}
               />
-              <TenantHealthCard health={health} history={history} errors={errors} />
             </>
           ) : null}
 
@@ -178,6 +195,12 @@ export default async function AdminClientDetailPage({
                 tenantName={tenant.business_name}
                 status={tenant.status}
                 reviewLink={onboarding.reviewLink}
+              />
+              <PreviewCard
+                tenantId={tenant.id}
+                enabled={tenant.preview_enabled}
+                link={clientPreviewLink(tenant.slug, tenant.preview_token)}
+                expiresAt={tenant.preview_expires_at}
               />
               <ServicesCard tenantId={tenant.id} services={services} />
               <NotesCard tenantId={tenant.id} notes={notes} />
@@ -242,7 +265,8 @@ export default async function AdminClientDetailPage({
         <div className="space-y-4">
           <TenantStatusCard
             tenant={tenant}
-            health={health}
+            tenantId={tenant.id}
+            hasOwner={hasOwner}
             modulesOn={modulesOn}
             modulesTotal={MODULES.length}
           />

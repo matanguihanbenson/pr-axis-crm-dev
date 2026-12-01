@@ -51,6 +51,10 @@ export async function logHealthEvent(
           last_seen_at: payload.last_seen_at,
           occurrences: (open.occurrences as number) + 1,
           module: payload.module ?? open.module ?? null,
+          // The newest cause must replace the first one, or an open row keeps
+          // reporting a failure the admin has already moved past.
+          message: payload.message,
+          severity: payload.severity,
           detail: payload.detail,
         })
         .eq("id", open.id as string);

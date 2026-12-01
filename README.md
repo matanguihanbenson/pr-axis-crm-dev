@@ -162,7 +162,7 @@ profile with no tenant, so no client screen opens until the admin assigns one.
 ```bash
 npm run typecheck
 npm run build
-npm run test:rls   # needs two dev test accounts, see tests/rls.test.mjs
+npm run test:rls   # provisions its own two throwaway tenants, see tests/rls-isolation.mjs
 npm run test:support-audit   # needs Bun and a dev env; creates and removes its fixture
 npm run test:login-rate-limit   # needs Bun and a dev env; applies the migration twice and removes its fixture
 ```

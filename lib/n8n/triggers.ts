@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
+import { readFeatureEnabled } from "@/lib/db/module-features";
 import type { ModuleId } from "@/lib/modules";
 import { parentWorkflow, postTrigger, readTriggerTarget } from "./client";
 import { resolveN8nWebhookUrl, type N8nWebhookPath } from "./config";
@@ -63,8 +64,8 @@ type TriggerTenant = {
 
 type TriggerAppointment = {
   id: string;
-  starts_at: string;
-  ends_at: string;
+  starts_at: string | null;
+  ends_at: string | null;
   status: string;
   is_test: boolean;
 };
@@ -123,6 +124,7 @@ type DispatchInput = {
   tenantId: string;
   contactId: string;
   moduleId: ModuleId;
+  featureId: string;
   event: N8nTriggerEvent;
   leadOverrides?: Partial<N8nLead>;
   appointmentId?: string;
@@ -138,6 +140,15 @@ async function dispatch(admin: SupabaseClient, input: DispatchInput): Promise<Tr
     const target = await readTriggerTarget(admin, input.tenantId, input.moduleId);
     if (!target.enabled) {
       return { delivered: false, reason: `${input.moduleId} is off for this tenant.` };
+    }
+
+    if (
+      !(await readFeatureEnabled(admin, input.tenantId, input.moduleId, input.featureId))
+    ) {
+      return {
+        delivered: false,
+        reason: `${input.moduleId} feature ${input.featureId} is off for this tenant.`,
+      };
     }
 
     const workflow = parentWorkflow(input.moduleId);
@@ -267,6 +278,7 @@ export async function triggerBookingCreated(
     contactId,
     appointmentId,
     moduleId: "appointment",
+    featureId: "booking_confirmation",
     event: "booking-created",
     leadOverrides: { booked: true },
   });
@@ -283,6 +295,7 @@ export async function triggerAppointmentConfirmed(
     contactId,
     appointmentId,
     moduleId: "appointment",
+    featureId: "booking_confirmation",
     event: "appointment-confirmed",
     leadOverrides: { booked: true },
   });
@@ -299,6 +312,7 @@ export async function triggerAppointmentCancelled(
     contactId,
     appointmentId,
     moduleId: "appointment",
+    featureId: "booking_confirmation",
     event: "appointment-cancelled",
   });
 }
@@ -314,6 +328,7 @@ export async function triggerNoShow(
     contactId,
     appointmentId,
     moduleId: "no_show",
+    featureId: "no_show_followup",
     event: "no-show",
     leadOverrides: { noShow: true },
   });
@@ -330,6 +345,7 @@ export async function triggerJobDone(
     contactId,
     appointmentId,
     moduleId: "review_request",
+    featureId: "review_send",
     event: "job-done",
     leadOverrides: { jobDone: true },
   });
@@ -344,6 +360,7 @@ export async function triggerNewInquiry(
     tenantId,
     contactId,
     moduleId: "instant_reply",
+    featureId: "instant_auto_reply",
     event: "inquiry",
   });
 }
@@ -357,6 +374,7 @@ export async function triggerNewContact(
     tenantId,
     contactId,
     moduleId: "instant_reply",
+    featureId: "instant_auto_reply",
     event: "new-contact",
   });
 }
@@ -370,6 +388,7 @@ export async function triggerMissedCall(
     tenantId,
     contactId,
     moduleId: "missed_call",
+    featureId: "missed_call",
     event: "missed-call",
   });
 }

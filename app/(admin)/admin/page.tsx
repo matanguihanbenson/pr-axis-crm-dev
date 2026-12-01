@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Activity, CircleCheck } from "lucide-react";
+import { ClearLockoutButton } from "@/components/admin/ClearLockoutButton";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
@@ -153,6 +154,12 @@ export default async function AdminDashboardPage({
                     <Badge tone={event.severity === "critical" ? "danger" : "warn"}>{event.severity}</Badge>
                     <span className="text-xs text-muted">{event.occurrences} times</span>
                     <span className="text-xs text-muted">last {formatRelative(event.last_seen_at)}</span>
+                    {event.code === "CRM_LOGIN_LOCKED_OUT" &&
+                    typeof event.detail.email === "string" ? (
+                      <div className="ml-auto">
+                        <ClearLockoutButton email={event.detail.email} eventId={event.id} />
+                      </div>
+                    ) : null}
                   </div>
                   <p className="mt-1 text-sm text-ink">{event.message}</p>
                   {event.workflow ? (

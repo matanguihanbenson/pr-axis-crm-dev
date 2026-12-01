@@ -10,8 +10,17 @@ const RETENTION_MS = 24 * 60 * 60 * 1000;
 const EMAIL_LIMIT = 5;
 const IP_LIMIT = 20;
 
+export const CAPTCHA_AFTER_FAILURES = 3;
+
 export type LoginAttempt = { email: string; ip: string };
 export type LoginLockoutReason = "email" | "ip";
+export type LoginAttemptCounts = {
+  emailCount: number;
+};
+export type LoginAttemptState = {
+  emailCount: number;
+  lockout: LoginLockoutReason | null;
+};
 
 function normalize(input: LoginAttempt): LoginAttempt {
   return {
@@ -51,13 +60,13 @@ async function countSince(
 }
 
 /**
- * A read failure returns an error so the caller can fail open and log it. A
- * successful read returns the reason, or null when the window is below both
- * thresholds.
+ * One read supplies both the CAPTCHA threshold and the lockout reason, so the
+ * email rows are counted once per sign-in instead of twice. A read failure
+ * returns an error so the caller can fail open and log it.
  */
-export async function isLoginLockedOut(
+export async function readLoginAttemptState(
   input: LoginAttempt,
-): Promise<Result<LoginLockoutReason | null>> {
+): Promise<Result<LoginAttemptState>> {
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: storeFailure("service_role_unavailable") };
 
@@ -70,20 +79,31 @@ export async function isLoginLockedOut(
 
   if (!emailCount.ok) return emailCount;
   if (!ipCount.ok) return ipCount;
-  if (emailCount.data >= EMAIL_LIMIT) return ok("email");
-  if (ipCount.data >= IP_LIMIT) return ok("ip");
-  return ok(null);
+
+  const lockout =
+    emailCount.data >= EMAIL_LIMIT
+      ? "email"
+      : ipCount.data >= IP_LIMIT
+        ? "ip"
+        : null;
+  return ok({ emailCount: emailCount.data, lockout });
 }
 
-export async function recordFailedLoginAttempt(input: LoginAttempt): Promise<Result<null>> {
+/**
+ * The function inserts and counts in one transaction under a per-email lock.
+ * Parallel attempts already past the pre-check can still reach Auth before
+ * their inserts land; the returned counts are the authoritative post-insert
+ * state for this attempt.
+ */
+export async function recordLoginAttempt(input: LoginAttempt): Promise<Result<LoginAttemptCounts>> {
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: storeFailure("service_role_unavailable") };
 
   const attempt = normalize(input);
-  const { error } = await admin.from("login_attempts").insert({
-    email: attempt.email,
-    ip: attempt.ip,
-  });
+  const { data, error } = await admin
+    .rpc("record_login_attempt", { p_email: attempt.email, p_ip: attempt.ip })
+    .single<{ email_count: number }>();
+
   if (error) return { ok: false, error: storeFailure("insert_failed", error) };
 
   // Best effort: a failed cleanup must not stop the attempt from being counted.
@@ -92,18 +112,19 @@ export async function recordFailedLoginAttempt(input: LoginAttempt): Promise<Res
     .delete()
     .lt("attempted_at", new Date(Date.now() - RETENTION_MS).toISOString());
 
-  return ok(null);
+  return ok({ emailCount: data.email_count });
 }
 
-export async function clearFailedLoginAttempts(email: string): Promise<Result<null>> {
+export async function clearFailedLoginAttempts(email: string): Promise<Result<number>> {
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: storeFailure("service_role_unavailable") };
 
-  const { error } = await admin
+  const { data, error } = await admin
     .from("login_attempts")
     .delete()
-    .eq("email", normalize({ email, ip: "unknown" }).email);
+    .eq("email", normalize({ email, ip: "unknown" }).email)
+    .select("id");
   if (error) return { ok: false, error: storeFailure("delete_failed", error) };
 
-  return ok(null);
+  return ok(data?.length ?? 0);
 }

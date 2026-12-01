@@ -48,7 +48,7 @@ import {
 export type ToastType = "success" | "error" | "warning" | "info";
 
 export type ToastAction = {
-  label: "Undo" | "View";
+  label: "Undo" | "View" | "Retry";
   onClick: () => void;
 };
 
@@ -98,6 +98,30 @@ export const TOAST_COPY = {
     title: "Module turned off",
     message: `${moduleName} is now off for ${businessName}.`,
     icon: Power,
+  }),
+  featureOn: (featureName: string, businessName: string): ToastInput => ({
+    type: "success",
+    title: "Feature turned on",
+    message: `${featureName} is now on for ${businessName}.`,
+    icon: Power,
+  }),
+  featureOff: (featureName: string, businessName: string): ToastInput => ({
+    type: "success",
+    title: "Feature turned off",
+    message: `${featureName} is now off for ${businessName}.`,
+    icon: Power,
+  }),
+  newTenantDefault: (name: string, enabled: boolean): ToastInput => ({
+    type: "success",
+    title: "New tenant default changed",
+    message: `${name} is now ${enabled ? "on" : "off"} for new tenants.`,
+    icon: Power,
+  }),
+  featuresRestored: (moduleName: string): ToastInput => ({
+    type: "success",
+    title: "Defaults restored",
+    message: `${moduleName} now uses its default features.`,
+    icon: RotateCcw,
   }),
   themeChanged: (themeLabel: string, modeLabel: string): ToastInput => ({
     type: "success",
@@ -159,6 +183,12 @@ export const TOAST_COPY = {
     title: "New code generated",
     message: "The old code no longer works. The new code is on the details page.",
     icon: RefreshCw,
+  }),
+  ownerRepaired: (businessName: string): ToastInput => ({
+    type: "success",
+    title: "Owner account repaired",
+    message: `${businessName} now has an owner who can sign in.`,
+    icon: UserCheck,
   }),
   clientApproved: (businessName: string): ToastInput => ({
     type: "success",
@@ -286,6 +316,24 @@ export const TOAST_COPY = {
     title: "Reset link sent",
     message: `Sent to ${email}. The link expires in 1 hour.`,
     icon: KeyRound,
+  }),
+  clientPreviewOn: (): ToastInput => ({
+    type: "success",
+    title: "Client preview on",
+    message: "The preview link is active and shows sample data only.",
+    icon: Eye,
+  }),
+  clientPreviewOff: (): ToastInput => ({
+    type: "success",
+    title: "Client preview off",
+    message: "The preview link no longer works.",
+    icon: MonitorOff,
+  }),
+  clientPreviewRegenerated: (): ToastInput => ({
+    type: "success",
+    title: "Preview link regenerated",
+    message: "The old link no longer works.",
+    icon: RefreshCw,
   }),
   signedOutEverywhere: (email: string): ToastInput => ({
     type: "success",
@@ -510,6 +558,16 @@ export const TOAST_COPY = {
     icon: Trash2,
   }),
 } as const;
+
+export function toastNotSaved(retry: () => void): ToastInput {
+  return {
+    type: "error",
+    title: "Not saved",
+    message: "The change did not save. Nothing was changed. Try again.",
+    icon: XCircle,
+    action: { label: "Retry", onClick: retry },
+  };
+}
 
 /** The general rule for any action the copy table does not list. */
 export function toastFailed(action: string, detail: string): ToastInput {

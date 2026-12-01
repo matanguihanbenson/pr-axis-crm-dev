@@ -1,20 +1,57 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
+import type { AccountState } from "@/lib/forms/states";
+import { newPasswordFormSchema } from "./password";
+import {
+  PASSWORD_RESET_COOKIE,
+  PASSWORD_RESET_PATH,
+  passwordResetRedirect,
+} from "./password-reset";
+import { PASSWORD_RESET_EXPIRED_MESSAGE } from "./password-reset-copy";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
+  CAPTCHA_AFTER_FAILURES,
   clearFailedLoginAttempts,
-  isLoginLockedOut,
-  recordFailedLoginAttempt,
+  readLoginAttemptState,
+  recordLoginAttempt,
 } from "./login-attempts";
+import { resolveClientIp } from "./client-ip";
+import { verifyTurnstile } from "./turnstile";
 
-export type LoginState = { error: string | null; notice: string | null };
+export type LoginState = {
+  error: string | null;
+  notice: string | null;
+  captchaRequired: boolean;
+};
 
 const LOCKOUT_MESSAGE = "Too many sign-in attempts. Try again in 15 minutes.";
+const CAPTCHA_MESSAGE = "The verification could not be confirmed. Please try again.";
+const BURST_MESSAGE = "You are doing that too quickly. Wait a moment and try again.";
+const MAX_IN_FLIGHT_PER_EMAIL = 5;
+
+// A per-instance burst guard, not the security control. Vercel may run several
+// instances, so the database lockout remains the durable limit.
+const inFlightByEmail = new Map<string, number>();
+
+function acquireSignInSlot(email: string): boolean {
+  const key = email.trim().toLowerCase();
+  const current = inFlightByEmail.get(key) ?? 0;
+  if (current >= MAX_IN_FLIGHT_PER_EMAIL) return false;
+  inFlightByEmail.set(key, current + 1);
+  return true;
+}
+
+function releaseSignInSlot(email: string) {
+  const key = email.trim().toLowerCase();
+  const current = inFlightByEmail.get(key) ?? 0;
+  if (current <= 1) inFlightByEmail.delete(key);
+  else inFlightByEmail.set(key, current - 1);
+}
 
 /**
  * Sign in on the server so the session cookies are set correctly. The failure
@@ -28,40 +65,68 @@ export async function signInAction(
   const password = String(formData.get("password") ?? "");
 
   if (!email || !password) {
-    return { error: "Enter your email and password.", notice: null };
+    return { error: "Enter your email and password.", notice: null, captchaRequired: false };
+  }
+  if (!acquireSignInSlot(email)) {
+    return { error: BURST_MESSAGE, notice: null, captchaRequired: false };
   }
 
+  try {
+    return await performSignIn(email, password, formData);
+  } finally {
+    releaseSignInSlot(email);
+  }
+}
+
+async function performSignIn(
+  email: string,
+  password: string,
+  formData: FormData,
+): Promise<LoginState> {
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
-      error: "The app is not connected to its database yet. Contact pr-axis and we will finish the setup.",
+      error:
+        "The app is not connected to its database yet. Contact pr-axis and we will finish the setup.",
       notice: null,
+      captchaRequired: false,
     };
   }
 
-  const forwarded = (await headers()).get("x-forwarded-for") ?? "unknown";
-  const ip = forwarded.split(",")[0]?.trim() || "unknown";
+  const ip = resolveClientIp(await headers());
   const admin = getAdminSupabase();
-  const lockout = await isLoginLockedOut({ email, ip });
-
-  if (!lockout.ok) {
-    await logHealthEvent(admin, lockout.error, { module: "auth" });
-  } else if (lockout.data) {
+  const attempts = await readLoginAttemptState({ email, ip });
+  if (!attempts.ok) {
+    await logHealthEvent(admin, attempts.error, { module: "auth" });
+  } else if (attempts.data.lockout) {
     await logHealthEvent(
       admin,
       new AppError("CRM_LOGIN_LOCKED_OUT", {
-        detail: { reason: lockout.data, email: email.toLowerCase(), ip },
+        detail: { reason: attempts.data.lockout, email: email.toLowerCase(), ip },
       }),
       { module: "auth" },
     );
-    return { error: LOCKOUT_MESSAGE, notice: null };
+    return { error: LOCKOUT_MESSAGE, notice: null, captchaRequired: false };
+  }
+  let captchaRequired =
+    attempts.ok && attempts.data.emailCount >= CAPTCHA_AFTER_FAILURES;
+
+  if (captchaRequired) {
+    const token = String(formData.get("cf-turnstile-response") ?? "");
+    if (!(await verifyTurnstile(token, ip))) {
+      return { error: CAPTCHA_MESSAGE, notice: null, captchaRequired: true };
+    }
   }
 
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
-    const recorded = await recordFailedLoginAttempt({ email, ip });
-    if (!recorded.ok) await logHealthEvent(admin, recorded.error, { module: "auth" });
-    return { error: "Email or password is incorrect.", notice: null };
+    const recorded = await recordLoginAttempt({ email, ip });
+    if (!recorded.ok) {
+      await logHealthEvent(admin, recorded.error, { module: "auth" });
+    } else {
+      captchaRequired = recorded.data.emailCount >= CAPTCHA_AFTER_FAILURES;
+    }
+    return { error: "Email or password is incorrect.", notice: null, captchaRequired };
   }
 
   const cleared = await clearFailedLoginAttempts(email);
@@ -76,27 +141,101 @@ export async function requestPasswordResetAction(
 ): Promise<LoginState> {
   const email = String(formData.get("email") ?? "").trim();
   if (!email) {
-    return { error: "Enter your email first, then choose Forgot password.", notice: null };
+    return {
+      error: "Enter your email first, then choose Forgot password.",
+      notice: null,
+      captchaRequired: false,
+    };
   }
 
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
-      error: "The app is not connected to its database yet. Contact pr-axis and we will finish the setup.",
+      error:
+        "The app is not connected to its database yet. Contact pr-axis and we will finish the setup.",
       notice: null,
+      captchaRequired: false,
     };
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${appUrl}/auth/reset`,
+  // Keep the hosted send: Supabase owns the durable recovery-email throttle.
+  // The hosted Reset Password template must send token_hash for cross-browser
+  // links; see D-107.
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: passwordResetRedirect(),
   });
+  if (error) {
+    await logHealthEvent(
+      getAdminSupabase(),
+      new AppError("CRM_PASSWORD_RESET_FAILED", {
+        detail: { reason: error.message, code: error.code ?? null },
+      }),
+      { module: "auth" },
+    );
+  }
 
   // Always the same answer, so the form never reveals whether an account exists.
   return {
     error: null,
     notice: "If that email has an account, a reset link is on its way.",
+    captchaRequired: false,
   };
+}
+
+export async function resetPasswordAction(
+  _previous: AccountState,
+  formData: FormData,
+): Promise<AccountState> {
+  const parsed = newPasswordFormSchema.safeParse({
+    newPassword: formData.get("newPassword"),
+    confirmPassword: formData.get("confirmPassword"),
+  });
+  if (!parsed.success) {
+    const fields: Record<string, string> = {};
+    for (const issue of parsed.error.issues) {
+      fields[String(issue.path[0] ?? "form")] ??= issue.message;
+    }
+    return { error: parsed.error.issues[0]?.message ?? "Check the form.", notice: null, fields };
+  }
+
+  const supabase = await getServerSupabase();
+  if (!supabase) {
+    return {
+      error:
+        "The app is not connected to its database yet. Contact pr-axis and we will finish the setup.",
+      notice: null,
+      fields: {},
+    };
+  }
+
+  const cookieStore = await cookies();
+  if (cookieStore.get(PASSWORD_RESET_COOKIE)?.value !== "1") {
+    return { error: PASSWORD_RESET_EXPIRED_MESSAGE, notice: null, fields: {} };
+  }
+
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    return { error: PASSWORD_RESET_EXPIRED_MESSAGE, notice: null, fields: {} };
+  }
+
+  const { error } = await supabase.auth.updateUser({ password: parsed.data.newPassword });
+  if (error) {
+    await logHealthEvent(
+      getAdminSupabase(),
+      new AppError("CRM_PASSWORD_RESET_FAILED", {
+        detail: { reason: error.message, code: error.code ?? null, userId: user.id },
+      }),
+      { module: "auth" },
+    );
+    return { error: "The password was not changed. Try again.", notice: null, fields: {} };
+  }
+
+  cookieStore.delete({ name: PASSWORD_RESET_COOKIE, path: PASSWORD_RESET_PATH });
+  await supabase.auth.signOut();
+
+  redirect("/login?reset=success");
 }
 
 export async function signOutAction(): Promise<void> {

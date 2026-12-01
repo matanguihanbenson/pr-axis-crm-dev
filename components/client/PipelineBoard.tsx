@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition, type DragEvent } from "react";
+import { useState, type DragEvent } from "react";
 import { moveContactStageAction } from "@/app/(client)/pipeline/actions";
 import { useToast } from "@/components/shared/useToast";
+import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import type { Contact, PipelineStage } from "@/lib/db/types";
 import { formatRelative } from "@/lib/utils/format";
 import { cn } from "@/lib/utils/cn";
-import { toastFailed } from "@/lib/toast";
+import { toastNotSaved } from "@/lib/toast";
 
 /**
  * The signature pipeline board. Dragging a card to another column changes the
@@ -27,33 +28,41 @@ export function PipelineBoard({
   const interactive = !readOnly;
   const [dragging, setDragging] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
   const toast = useToast();
+  const {
+    value: boardContacts,
+    isPending: pending,
+    mutate,
+  } = useOptimisticMutation<
+    Contact[],
+    { contactId: string; stage: string; name: string }
+  >({
+    value: contacts,
+    action: async (_next, args) => {
+      const result = await moveContactStageAction(args.contactId, args.stage);
+      return { error: result.error };
+    },
+    onError: (_error, args) => {
+      toast.show(toastNotSaved(() => move(args.contactId, args.stage)));
+    },
+    onSuccess: (_next, args) => {
+      toast.success("Stage changed", `${args.name} moved to ${args.stage}.`);
+    },
+  });
 
   function move(contactId: string, stage: string) {
     const name = contacts.find((contact) => contact.id === contactId)?.name ?? "The contact";
+    const next = boardContacts.map((contact) =>
+      contact.id === contactId ? { ...contact, stage } : contact,
+    );
     setDragging(null);
     setTarget(null);
-    startTransition(async () => {
-      let error: string | null = null;
-      try {
-        ({ error } = await moveContactStageAction(contactId, stage));
-      } catch {
-        // The action returns its own copy; a transport failure still must not
-        // surface a raw message here.
-        error = "The stage was not changed. Check your connection and try again.";
-      }
-      if (error) {
-        toast.show(toastFailed("change the stage", error));
-        return;
-      }
-      toast.success("Stage changed", `${name} moved to ${stage}.`);
-    });
+    mutate(next, { contactId, stage, name });
   }
 
   const byStage = new Map<string, Contact[]>();
   for (const stage of stages) byStage.set(stage.name, []);
-  for (const contact of contacts) {
+  for (const contact of boardContacts) {
     const list = byStage.get(contact.stage);
     if (list) list.push(contact);
   }

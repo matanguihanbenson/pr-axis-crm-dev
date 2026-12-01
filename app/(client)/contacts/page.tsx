@@ -9,8 +9,9 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
-import { listContacts } from "@/lib/db/contacts";
+import { countContacts, listContacts } from "@/lib/db/contacts";
 import { listStages } from "@/lib/db/pipeline";
 import type { Contact, LeadSource } from "@/lib/db/types";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -26,7 +27,10 @@ type SearchParams = {
   deleted?: string;
   sort?: string;
   dir?: string;
+  page?: string;
 };
+
+const PAGE_SIZE = 50;
 
 export default async function ContactsPage({
   searchParams,
@@ -37,6 +41,7 @@ export default async function ContactsPage({
   if (!session.ok) return <ErrorBox error={session.error} />;
 
   const { tenant, role } = session.data;
+  await requireFeatureEnabled(tenant.id, "core_crm", "contacts");
   const supabase = await getServerSupabase();
   if (!supabase) {
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
@@ -45,19 +50,43 @@ export default async function ContactsPage({
   const params = await searchParams;
   const tenantId = tenant.id;
   const showDeleted = params.deleted === "1";
+  const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+  const filters = {
+    search: params.q,
+    stage: params.stage,
+    source: params.source as LeadSource | undefined,
+    includeDeleted: showDeleted,
+  };
 
-  const [contacts, stages] = await Promise.all([
+  const [contacts, total, stages] = await Promise.all([
     listContacts(supabase, tenantId, {
-      search: params.q,
-      stage: params.stage,
-      source: params.source as LeadSource | undefined,
-      includeDeleted: showDeleted,
+      ...filters,
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
     }),
+    countContacts(supabase, tenantId, filters),
     listStages(supabase, tenantId),
   ]);
 
   if (!contacts.ok) return <ErrorBox error={contacts.error} />;
+  if (!total.ok) return <ErrorBox error={total.error} />;
   if (!stages.ok) return <ErrorBox error={stages.error} />;
+
+  const pageCount = Math.max(1, Math.ceil(total.data / PAGE_SIZE));
+  const pageHref = (target: number) => {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(params)) {
+      if (name === "page" || value === undefined) continue;
+      if (Array.isArray(value)) {
+        for (const entry of value) query.append(name, entry);
+      } else {
+        query.set(name, value);
+      }
+    }
+    if (target > 1) query.set("page", String(target));
+    const text = query.toString();
+    return text ? `/contacts?${text}` : "/contacts";
+  };
 
   const columns: Column<Contact>[] = [
     {
@@ -200,6 +229,45 @@ export default async function ContactsPage({
           />
         }
       />
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+        <p>
+          {total.data === 0
+            ? "No contacts"
+            : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total.data)} of ${total.data}`}
+        </p>
+        {pageCount > 1 ? (
+          <div className="flex items-center gap-2">
+            {page > 1 ? (
+              <Link
+                href={pageHref(page - 1)}
+                className="rounded-control border border-hairline px-3 py-1.5 text-ink hover:bg-raised"
+              >
+                Previous
+              </Link>
+            ) : (
+              <span className="rounded-control border border-hairline px-3 py-1.5 opacity-50">
+                Previous
+              </span>
+            )}
+            <span className="tabular-nums">
+              Page {page} of {pageCount}
+            </span>
+            {page < pageCount ? (
+              <Link
+                href={pageHref(page + 1)}
+                className="rounded-control border border-hairline px-3 py-1.5 text-ink hover:bg-raised"
+              >
+                Next
+              </Link>
+            ) : (
+              <span className="rounded-control border border-hairline px-3 py-1.5 opacity-50">
+                Next
+              </span>
+            )}
+          </div>
+        ) : null}
+      </div>
 
       {showDeleted && contacts.data.length > 0 ? (
         <p className="mt-3 text-xs text-muted">

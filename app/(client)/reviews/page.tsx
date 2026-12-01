@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { requireModuleEnabled } from "@/lib/auth/modules";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import type { Contact } from "@/lib/db/types";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -33,7 +33,7 @@ export default async function ReviewsPage({
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
   }
 
-  await requireModuleEnabled(tenant.id, "review_request");
+  await requireFeatureEnabled(tenant.id, "review_request", "reviews");
 
   const requests = await listReviewRequests(supabase, tenant.id);
   if (!requests.ok) return <ErrorBox error={requests.error} />;

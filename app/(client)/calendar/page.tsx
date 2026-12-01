@@ -4,7 +4,7 @@ import { AppointmentWeek } from "@/components/client/AppointmentWeek";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { requireModuleEnabled } from "@/lib/auth/modules";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { listAppointments } from "@/lib/db/appointments";
 import { listContacts } from "@/lib/db/contacts";
@@ -26,7 +26,7 @@ export default async function CalendarPage() {
   }
 
   const tenantId = tenant.id;
-  await requireModuleEnabled(tenantId, "appointment");
+  await requireFeatureEnabled(tenantId, "appointment", "calendar");
 
   const range = weekRange();
   const [appointments, contacts] = await Promise.all([

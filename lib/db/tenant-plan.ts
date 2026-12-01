@@ -2,10 +2,42 @@ import "server-only";
 
 import { AppError } from "@/lib/errors";
 import { MODULES, planModuleIds } from "@/lib/modules";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { query, type Result } from "./result";
 import type { TenantPlan } from "./types";
 
+
+/**
+ * Approval's guarantee: a tenant that is active has its plan's modules on,
+ * including core_crm and missed_call. It only ever enables, so an add-on the
+ * admin turned on by hand is left alone. Re-running it is a no-op upsert.
+ */
+export async function enablePlanModules(
+  admin: SupabaseClient,
+  tenantId: string,
+  actorId: string,
+): Promise<Result<string[]>> {
+  const target = new Set<string>(planModuleIds());
+  const now = new Date().toISOString();
+  const rows = MODULES.filter((module) => target.has(module.id)).map((module) => ({
+    tenant_id: tenantId,
+    module_id: module.id,
+    enabled: true,
+    enabled_at: now,
+    enabled_by: actorId,
+  }));
+
+  const saved = await query<null>(async () => {
+    const { error } = await admin
+      .from("tenant_modules")
+      .upsert(rows, { onConflict: "tenant_id,module_id" });
+    return { data: null, error };
+  });
+  if (!saved.ok) return saved;
+
+  return { ok: true, data: rows.map((row) => row.module_id) };
+}
 
 export async function changeTenantPlan(
   tenantId: string,

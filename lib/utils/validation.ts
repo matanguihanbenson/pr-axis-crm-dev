@@ -154,13 +154,17 @@ export const n8nLogSchema = z.object({
   subject: z.string().nullable().optional(),
   status: z.enum(["ok", "skipped", "failed"]),
   sentAt: z.string().datetime().nullable().optional(),
+  durationMs: z.number().int().nonnegative().nullable().optional(),
   n8nExecutionId: z.string().nullable().optional(),
   providerMessageId: z.string().nullable().optional(),
   providerError: z.string().nullable().optional(),
 });
 
 export const telephonyWebhookSchema = z.object({
+  /** Plivo's per-call id. */
   CallUUID: z.string().optional(),
+  /** Twilio's per-call id. Both survive a provider retry of the same call. */
+  CallSid: z.string().optional(),
   CallStatus: z.string().optional(),
   From: z.string().optional(),
   To: z.string().optional(),

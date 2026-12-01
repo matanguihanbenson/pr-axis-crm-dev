@@ -1,10 +1,8 @@
+import { RepairOwnerButton } from "@/components/admin/clients/RepairOwnerButton";
 import { InfoPopover } from "@/components/shared/InfoPopover";
-import { StatusDot } from "@/components/shared/StatusDot";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import type { Tenant } from "@/lib/db/types";
-import type { TenantHealthState } from "@/lib/health/status";
-import { formatDateTime, formatRelative } from "@/lib/utils/format";
 
 const A2P_TONE = {
   approved: "ok",
@@ -22,31 +20,18 @@ const A2P_LABEL = {
 
 export function TenantStatusCard({
   tenant,
-  health,
+  tenantId,
+  hasOwner,
   modulesOn,
   modulesTotal,
 }: {
   tenant: Tenant;
-  health: { state: TenantHealthState; lastHeartbeat: string | null };
+  tenantId: string;
+  hasOwner: boolean;
   modulesOn: number;
   modulesTotal: number;
 }) {
   const rows: Array<{ label: string; value: React.ReactNode }> = [
-    {
-      label: "Health",
-      value: <StatusDot state={health.state} />,
-    },
-    {
-      label: "Last heartbeat",
-      value: (
-        <span
-          className="text-sm text-ink"
-          title={health.lastHeartbeat ? formatDateTime(health.lastHeartbeat) : undefined}
-        >
-          {health.lastHeartbeat ? formatRelative(health.lastHeartbeat) : "Never"}
-        </span>
-      ),
-    },
     {
       label: "A2P registration",
       value: (
@@ -83,7 +68,7 @@ export function TenantStatusCard({
           <InfoPopover
             title="Account"
             label="account"
-            body="How this client's account is set up: their health, their A2P registration for texting, and the modules they have on. The slug is the client's address in the platform."
+            body="How this client's account is set up: the A2P registration for texting, the modules they have on, and the slug, which is the client's address in the platform."
           />
         }
       />
@@ -99,6 +84,14 @@ export function TenantStatusCard({
             </div>
           ))}
         </dl>
+        {tenant.status === "active" && !hasOwner ? (
+          <div className="border-t border-hairline pt-3">
+            <p className="text-xs text-muted">This client has no owner account yet.</p>
+            <div className="mt-2">
+              <RepairOwnerButton tenantId={tenantId} tenantName={tenant.business_name} />
+            </div>
+          </div>
+        ) : null}
       </CardBody>
     </Card>
   );

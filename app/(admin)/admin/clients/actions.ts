@@ -1,8 +1,14 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminContext } from "@/lib/auth/admin-context";
+import {
+  PASSWORD_RESET_EMAIL_SUBJECT,
+  passwordResetEmailBody,
+  passwordResetTokenLink,
+} from "@/lib/auth/password-reset";
 import {
   deleteTenantCustomerData,
   getContactMergeInfo,
@@ -25,6 +31,20 @@ import { getTenantCredential, saveTenantCredentialValue } from "@/lib/db/credent
 import { resolveHealthEvent } from "@/lib/db/health";
 import { setTenantModuleEnabled } from "@/lib/db/modules";
 import {
+  restoreTenantModuleFeatures,
+  setTenantModuleFeatureEnabled,
+} from "@/lib/db/module-features";
+import {
+  featureDefault,
+  platformFeatureState,
+  platformModuleState,
+  readPlatformSettings,
+  setPlatformFeatureDefault,
+  setPlatformFeatureEnabled,
+  setPlatformModuleDefault,
+  setPlatformModuleEnabled,
+} from "@/lib/db/platform-modules";
+import {
   createResentMessage,
   createTestMessage,
   listFailedMessages,
@@ -33,6 +53,7 @@ import {
 import { addTenantNote, deleteTenantNote } from "@/lib/db/notes";
 import {
   approveTenant,
+  repairTenantOwner,
   completeOnboardingForTenant,
   regenerateOnboardingCode,
   requestOnboardingChanges,
@@ -56,11 +77,13 @@ import { platformChannelAvailability, sendPlatformMessage } from "@/lib/provider
 import { addTenantService, removeTenantService } from "@/lib/db/services";
 import { listTenantInvites, revokeTenantInvite } from "@/lib/db/tenant-invites";
 import { getTenantById } from "@/lib/db/tenants";
+import { bookingSettingsFrom } from "@/lib/booking";
+import { bookingSettingsForAudit, parseBookingSettings } from "@/lib/booking-settings";
 import type { TenantStatus } from "@/lib/db/types";
 import { sendLoginInvite } from "@/lib/auth/login-invite";
 import { AppError, describeError } from "@/lib/errors";
 import type { NoteState, SettingsState } from "@/lib/forms/states";
-import { getModule } from "@/lib/modules";
+import { featureIsAlwaysOn, getModule, getModuleFeature } from "@/lib/modules";
 import { sendBusinessSms } from "@/lib/providers";
 import { sendEmail } from "@/lib/providers/resend";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -73,11 +96,20 @@ import {
   tenantSettingsAdminSchema,
 } from "@/lib/utils/validation";
 
-function revalidateClient(tenantId: string) {
+const PLATFORM_OFF_NOTE = "Switched off for all clients in System → Modules.";
+const MODULE_OFF_NOTE = "This module is off. Turn it on to change its features.";
+
+function revalidateClient(tenantId: string, moduleId?: string) {
   revalidatePath("/admin/clients");
   revalidatePath(`/admin/clients/${tenantId}`);
+  if (moduleId) revalidatePath(`/admin/clients/${tenantId}/modules/${moduleId}`);
   revalidatePath("/admin/system");
   revalidatePath("/admin");
+}
+
+function revalidatePlatform(moduleId: string) {
+  revalidateClient("");
+  revalidatePath(`/admin/system/modules/${moduleId}`);
 }
 
 // Only the three lifecycle moves this action can make. Onboarding and
@@ -194,6 +226,17 @@ export async function toggleTenantModule(
 
   try {
     const { session, supabase } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const settings = await readPlatformSettings(admin);
+    if (settings.ok) {
+      const platform = platformModuleState(settings.data, moduleId);
+      if (!platform.platformEnabled && requested) {
+        return { enabled: false, error: PLATFORM_OFF_NOTE };
+      }
+    }
+
     const result = await setTenantModuleEnabled(
       supabase,
       tenantId,
@@ -226,6 +269,319 @@ export async function toggleTenantModule(
     return {
       enabled: !requested,
       error: cause instanceof AppError ? describeError(cause) : "The module was not changed.",
+    };
+  }
+}
+
+export async function toggleTenantModuleFeature(
+  tenantId: string,
+  moduleId: string,
+  featureId: string,
+  requested: boolean,
+): Promise<{ enabled: boolean; error: string | null }> {
+  const module = getModule(moduleId);
+  const feature = getModuleFeature(moduleId, featureId);
+
+  if (!tenantId || !module || !feature) {
+    return { enabled: !requested, error: "That feature is not in the registry." };
+  }
+  if (featureIsAlwaysOn(moduleId, featureId) && !requested) {
+    return { enabled: true, error: "The dashboard cannot be switched off." };
+  }
+
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const settings = await readPlatformSettings(admin);
+    if (!settings.ok) {
+      return { enabled: !requested, error: "The platform module settings could not be read." };
+    }
+    const platformModule = platformModuleState(settings.data, moduleId);
+    const platformFeature = platformFeatureState(settings.data, moduleId, featureId);
+    if (!platformModule.platformEnabled || !platformFeature.platformEnabled) {
+      return { enabled: !requested, error: PLATFORM_OFF_NOTE };
+    }
+
+    if (!module.alwaysOn) {
+      const { data: moduleRow } = await admin
+        .from("tenant_modules")
+        .select("enabled")
+        .eq("tenant_id", tenantId)
+        .eq("module_id", moduleId)
+        .maybeSingle<{ enabled: boolean }>();
+      if (!moduleRow?.enabled) {
+        return { enabled: !requested, error: MODULE_OFF_NOTE };
+      }
+    }
+
+    const result = await setTenantModuleFeatureEnabled(
+      admin,
+      tenantId,
+      moduleId,
+      featureId,
+      requested,
+      session.userId,
+    );
+    if (!result.ok) {
+      return {
+        enabled: !requested,
+        error: `The feature was not changed. ${result.error.message}`,
+      };
+    }
+
+    await recordAuditOrThrow({
+      tenantId,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: requested ? "module.feature.enabled" : "module.feature.disabled",
+      targetType: "module_feature",
+      targetId: null,
+      detail: { moduleId, featureId },
+    });
+
+    revalidateClient(tenantId, moduleId);
+    return { enabled: result.data.enabled, error: null };
+  } catch (cause) {
+    return {
+      enabled: !requested,
+      error: cause instanceof AppError ? describeError(cause) : "The feature was not changed.",
+    };
+  }
+}
+
+export async function restoreTenantModuleFeatureDefaults(
+  tenantId: string,
+  moduleId: string,
+): Promise<{ error: string | null }> {
+  const module = getModule(moduleId);
+  if (!tenantId || !module) return { error: "That module is not in the registry." };
+
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const settings = await readPlatformSettings(admin);
+    if (settings.ok && !platformModuleState(settings.data, moduleId).platformEnabled) {
+      return { error: PLATFORM_OFF_NOTE };
+    }
+
+    if (!module.alwaysOn) {
+      const { data: moduleRow } = await admin
+        .from("tenant_modules")
+        .select("enabled")
+        .eq("tenant_id", tenantId)
+        .eq("module_id", moduleId)
+        .maybeSingle<{ enabled: boolean }>();
+      if (!moduleRow?.enabled) return { error: MODULE_OFF_NOTE };
+    }
+
+    const result = await restoreTenantModuleFeatures(admin, tenantId, moduleId);
+    if (!result.ok) {
+      return { error: `The defaults were not restored. ${result.error.message}` };
+    }
+
+    await recordAuditOrThrow({
+      tenantId,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: "module.features.restored",
+      targetType: "module",
+      targetId: null,
+      detail: { moduleId },
+    });
+
+    revalidateClient(tenantId, moduleId);
+    return { error: null };
+  } catch (cause) {
+    return {
+      error: cause instanceof AppError ? describeError(cause) : "The defaults were not restored.",
+    };
+  }
+}
+
+export async function togglePlatformModule(
+  moduleId: string,
+  requested: boolean,
+): Promise<{ enabled: boolean; error: string | null }> {
+  const module = getModule(moduleId);
+  if (!module) return { enabled: !requested, error: "That module is not in the registry." };
+  if (module.alwaysOn && !requested) {
+    return { enabled: true, error: "The core CRM cannot be switched off." };
+  }
+
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const before = await readPlatformSettings(admin);
+    if (!before.ok) return { enabled: !requested, error: "The platform settings could not be read." };
+    const oldValue = platformModuleState(before.data, moduleId).platformEnabled;
+
+    const result = await setPlatformModuleEnabled(admin, moduleId, requested, session.userId);
+    if (!result.ok) {
+      return { enabled: !requested, error: `The module was not changed. ${result.error.message}` };
+    }
+
+    await recordAuditOrThrow({
+      tenantId: null,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: requested ? "platform.module.enabled" : "platform.module.disabled",
+      targetType: "module",
+      targetId: null,
+      detail: { moduleId, oldValue, newValue: requested, scope: "platform" },
+    });
+
+    revalidatePlatform(moduleId);
+    return { enabled: result.data.platform_enabled, error: null };
+  } catch (cause) {
+    return {
+      enabled: !requested,
+      error: cause instanceof AppError ? describeError(cause) : "The module was not changed.",
+    };
+  }
+}
+
+export async function togglePlatformFeature(
+  moduleId: string,
+  featureId: string,
+  requested: boolean,
+): Promise<{ enabled: boolean; error: string | null }> {
+  const feature = getModuleFeature(moduleId, featureId);
+  if (!feature) return { enabled: !requested, error: "That feature is not in the registry." };
+  if (featureIsAlwaysOn(moduleId, featureId) && !requested) {
+    return { enabled: true, error: "The dashboard cannot be switched off." };
+  }
+
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const before = await readPlatformSettings(admin);
+    if (!before.ok) return { enabled: !requested, error: "The platform settings could not be read." };
+    const oldValue = platformFeatureState(before.data, moduleId, featureId).platformEnabled;
+
+    const result = await setPlatformFeatureEnabled(
+      admin,
+      moduleId,
+      featureId,
+      requested,
+      session.userId,
+    );
+    if (!result.ok) {
+      return { enabled: !requested, error: `The feature was not changed. ${result.error.message}` };
+    }
+
+    await recordAuditOrThrow({
+      tenantId: null,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: requested ? "platform.feature.enabled" : "platform.feature.disabled",
+      targetType: "module_feature",
+      targetId: null,
+      detail: { moduleId, featureId, oldValue, newValue: requested, scope: "platform" },
+    });
+
+    revalidatePlatform(moduleId);
+    return { enabled: result.data.platform_enabled, error: null };
+  } catch (cause) {
+    return {
+      enabled: !requested,
+      error: cause instanceof AppError ? describeError(cause) : "The feature was not changed.",
+    };
+  }
+}
+
+export async function setPlatformModuleNewTenantDefault(
+  moduleId: string,
+  requested: boolean,
+): Promise<{ enabled: boolean; error: string | null }> {
+  const module = getModule(moduleId);
+  if (!module) return { enabled: !requested, error: "That module is not in the registry." };
+
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const before = await readPlatformSettings(admin);
+    if (!before.ok) return { enabled: !requested, error: "The platform settings could not be read." };
+    const oldValue = platformModuleState(before.data, moduleId).defaultEnabled;
+
+    const result = await setPlatformModuleDefault(admin, moduleId, requested, session.userId);
+    if (!result.ok) {
+      return { enabled: !requested, error: `The default was not changed. ${result.error.message}` };
+    }
+
+    await recordAuditOrThrow({
+      tenantId: null,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: "platform.module.default.changed",
+      targetType: "module",
+      targetId: null,
+      detail: { moduleId, oldValue, newValue: requested, scope: "platform" },
+    });
+
+    revalidatePlatform(moduleId);
+    return { enabled: result.data.default_enabled ?? requested, error: null };
+  } catch (cause) {
+    return {
+      enabled: !requested,
+      error: cause instanceof AppError ? describeError(cause) : "The default was not changed.",
+    };
+  }
+}
+
+export async function setPlatformFeatureNewTenantDefault(
+  moduleId: string,
+  featureId: string,
+  requested: boolean,
+): Promise<{ enabled: boolean; error: string | null }> {
+  const feature = getModuleFeature(moduleId, featureId);
+  if (!feature) return { enabled: !requested, error: "That feature is not in the registry." };
+
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const before = await readPlatformSettings(admin);
+    if (!before.ok) return { enabled: !requested, error: "The platform settings could not be read." };
+    const oldValue = featureDefault(before.data, moduleId, featureId);
+
+    const result = await setPlatformFeatureDefault(
+      admin,
+      moduleId,
+      featureId,
+      requested,
+      session.userId,
+    );
+    if (!result.ok) {
+      return { enabled: !requested, error: `The default was not changed. ${result.error.message}` };
+    }
+
+    await recordAuditOrThrow({
+      tenantId: null,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: "platform.feature.default.changed",
+      targetType: "module_feature",
+      targetId: null,
+      detail: { moduleId, featureId, oldValue, newValue: requested, scope: "platform" },
+    });
+
+    revalidatePlatform(moduleId);
+    return { enabled: result.data.default_enabled ?? requested, error: null };
+  } catch (cause) {
+    return {
+      enabled: !requested,
+      error: cause instanceof AppError ? describeError(cause) : "The default was not changed.",
     };
   }
 }
@@ -345,6 +701,77 @@ export async function saveTenantSettings(
   }
 }
 
+export async function saveBookingCapacitySettings(
+  _previous: SettingsState,
+  formData: FormData,
+): Promise<SettingsState> {
+  const tenantId = String(formData.get("tenantId") ?? "");
+
+  try {
+    const { session, supabase } = await requireAdminContext();
+    const tenant = await getTenantById(supabase, tenantId);
+    if (!tenant.ok) throw tenant.error;
+    if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
+
+    const parsed = parseBookingSettings(
+      {
+        slotMinutes: String(formData.get("slotMinutes") ?? "30"),
+        maxPerHour: String(formData.get("maxPerHour") ?? ""),
+        maxPerDay: String(formData.get("maxPerDay") ?? ""),
+        windowStart: String(formData.get("windowStart") ?? ""),
+        windowEnd: String(formData.get("windowEnd") ?? ""),
+      },
+      tenant.data.business_hours,
+    );
+    if (!parsed.ok) return { error: parsed.error, notice: null, fields: parsed.fields };
+    const values = parsed.values;
+
+    const { error } = await supabase
+      .from("tenants")
+      .update({
+        booking_slot_minutes: values.slotMinutes,
+        booking_max_per_hour: values.maxPerHour,
+        booking_max_per_day: values.maxPerDay,
+        booking_window_start: values.windowStart,
+        booking_window_end: values.windowEnd,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", tenantId);
+
+    if (error) {
+      return {
+        error: `The settings were not saved. ${error.message} (${error.code ?? "no code"})`,
+        notice: null,
+        fields: {},
+      };
+    }
+
+    await recordAuditOrThrow({
+      tenantId,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: "tenant.booking_capacity_updated",
+      targetType: "tenant",
+      targetId: tenantId,
+      detail: {
+        before: bookingSettingsForAudit(bookingSettingsFrom(tenant.data)),
+        after: bookingSettingsForAudit(values),
+        source: "admin",
+      },
+    });
+
+    revalidateClient(tenantId, "booking_page");
+    revalidatePath("/booking");
+    return { error: null, notice: "Booking capacity saved.", fields: {} };
+  } catch (cause) {
+    return {
+      error: cause instanceof AppError ? describeError(cause) : "The settings were not saved.",
+      notice: null,
+      fields: {},
+    };
+  }
+}
+
 const credentialSchema = z.object({
   provider: z.enum(["plivo", "twilio", "resend", "stripe", "google"], {
     message: "Choose one of the supported providers.",
@@ -435,6 +862,31 @@ export async function approveClient(tenantId: string): Promise<{ error: string |
     return {
       error:
         cause instanceof AppError ? describeError(cause) : "The client was not approved.",
+    };
+  }
+}
+
+export async function repairClientOwner(
+  tenantId: string,
+): Promise<{ error: string | null; notice: string | null }> {
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const result = await repairTenantOwner(admin, tenantId, {
+      actorId: session.userId,
+      actorRole: session.profile.role,
+    });
+    if (!result.ok) return { error: describeError(result.error), notice: null };
+
+    revalidateClient(tenantId);
+    return { error: null, notice: "Owner account linked. They can sign in now." };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof AppError ? describeError(cause) : "The owner account was not repaired.",
+      notice: null,
     };
   }
 }
@@ -741,19 +1193,31 @@ export async function resolveTenantError(eventId: string): Promise<{ error: stri
 
 /**
  * The reset link goes to the user's inbox, never to the admin, and the password
- * is never seen or set here. Sent by Supabase's own recovery email so the copy
- * is the project template, not a message invented in this file.
+ * is never seen or set here. The admin API mints the recovery link without a
+ * PKCE verifier, so it works when the client opens it in a different browser.
  */
 export async function resetClientPassword(
   tenantId: string,
   userId: string,
 ): Promise<{ error: string | null }> {
   try {
-    const { session, supabase } = await requireAdminContext();
+    const { session } = await requireAdminContext();
     const target = await readTenantMember(tenantId, userId);
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-    const { error } = await supabase.auth.resetPasswordForEmail(target.email);
-    if (error) return { error: `The reset link could not be sent. ${error.message}` };
+    const { data, error } = await admin.auth.admin.generateLink({
+      type: "recovery",
+      email: target.email,
+    });
+    if (error) return { error: `The reset link could not be created. ${error.message}` };
+
+    await sendPlatformMessage({
+      channel: "email",
+      to: target.email,
+      subject: PASSWORD_RESET_EMAIL_SUBJECT,
+      body: passwordResetEmailBody(passwordResetTokenLink(data.properties.hashed_token)),
+    });
 
     await recordAuditOrThrow({
       tenantId,
@@ -769,6 +1233,98 @@ export async function resetClientPassword(
   } catch (cause) {
     return {
       error: cause instanceof AppError ? describeError(cause) : "The reset link could not be sent.",
+    };
+  }
+}
+
+const CLIENT_PREVIEW_EXPIRY_DAYS = 30;
+
+/**
+ * The client preview is a bearer link with sample data only. Turning it off
+ * keeps the token, so turning it back on revives the same link with a fresh
+ * expiry; regenerating is the action that replaces the token.
+ */
+export async function setClientPreviewEnabled(
+  tenantId: string,
+  enabled: boolean,
+): Promise<{ error: string | null }> {
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const expiresAt = enabled
+      ? new Date(Date.now() + CLIENT_PREVIEW_EXPIRY_DAYS * 86_400_000).toISOString()
+      : null;
+    const { data, error } = await admin
+      .from("tenants")
+      .update({
+        preview_enabled: enabled,
+        preview_expires_at: expiresAt,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", tenantId)
+      .select("id")
+      .maybeSingle<{ id: string }>();
+    if (error) return { error: `The preview was not updated. ${error.message}` };
+    if (!data) throw new AppError("CRM_TENANT_NOT_FOUND");
+
+    await recordAuditOrThrow({
+      tenantId,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: enabled ? "preview.enabled" : "preview.disabled",
+      targetType: "tenant",
+      targetId: tenantId,
+      detail: { expiresAt },
+    });
+
+    revalidateClient(tenantId);
+    return { error: null };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof AppError ? describeError(cause) : "The client preview was not updated.",
+    };
+  }
+}
+
+export async function regenerateClientPreviewToken(
+  tenantId: string,
+): Promise<{ error: string | null }> {
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const token = randomBytes(24).toString("hex");
+    const { data, error } = await admin
+      .from("tenants")
+      .update({ preview_token: token, updated_at: new Date().toISOString() })
+      .eq("id", tenantId)
+      .select("id")
+      .maybeSingle<{ id: string }>();
+    if (error) return { error: `The preview link was not regenerated. ${error.message}` };
+    if (!data) throw new AppError("CRM_TENANT_NOT_FOUND");
+
+    await recordAuditOrThrow({
+      tenantId,
+      actorId: session.userId,
+      actorRole: session.profile.role,
+      action: "preview.token_regenerated",
+      targetType: "tenant",
+      targetId: tenantId,
+      detail: {},
+    });
+
+    revalidateClient(tenantId);
+    return { error: null };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof AppError
+          ? describeError(cause)
+          : "The client preview link was not regenerated.",
     };
   }
 }

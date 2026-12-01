@@ -6,6 +6,7 @@ export const ERROR_CODES = [
   "CRM_LOGIN_INVITE_FAILED",
   "CRM_LOGIN_LOCKED_OUT",
   "CRM_LOGIN_ATTEMPT_STORE_FAILED",
+  "CRM_PASSWORD_RESET_FAILED",
   "CRM_CALENDAR_DISCONNECTED",
   "CRM_STRIPE_DISCONNECTED",
   "CRM_WORKFLOW_FAILED",
@@ -124,6 +125,13 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "The login attempt store could not be read or written, so the sign-in continued without completing that rate-limit check. Check the login_attempts table, its service-role grant and the database connection; apply supabase/migrations/20261130000000_login_attempts.sql if the table is missing.",
+  },
+  CRM_PASSWORD_RESET_FAILED: {
+    severity: "error",
+    messageUser:
+      "The password reset could not be completed. Request a new link and try again.",
+    messageAdmin:
+      "Supabase Auth rejected a password reset request or password update. Check the Auth logs, the reset email template and the redirect allowlist.",
   },
   CRM_CALENDAR_DISCONNECTED: {
     severity: "error",

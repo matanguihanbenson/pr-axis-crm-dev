@@ -22,9 +22,11 @@ export class AppError extends Error {
       module?: string | null;
       workflow?: string | null;
       cause?: unknown;
+      /** Overrides the catalog line when the admin needs the specific cause. */
+      message?: string;
     } = {},
   ) {
-    super(ERROR_CATALOG[code].messageAdmin);
+    super(options.message ?? ERROR_CATALOG[code].messageAdmin);
     this.name = "AppError";
     this.code = code;
     this.detail = options.detail ?? {};

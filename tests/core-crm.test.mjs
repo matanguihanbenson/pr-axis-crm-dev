@@ -1,0 +1,1208 @@
+import { afterAll, beforeAll, mock, test } from "bun:test";
+import assert from "node:assert/strict";
+import { createClient } from "@supabase/supabase-js";
+import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
+
+mock.module("server-only", () => ({}));
+
+let bookingActionAddress = "203.0.113.10";
+mock.module("next/headers", () => ({
+  headers: async () => new Headers({ "x-forwarded-for": bookingActionAddress }),
+  cookies: async () => ({ getAll: () => [], set: () => {} }),
+}));
+mock.module("@/lib/n8n/triggers", () => ({
+  triggerBookingCreated: async () => ({ ok: true }),
+}));
+
+/**
+ * Phase 3 gates. Runs against the dev database with real anon sessions, so the
+ * reads and writes go through RLS exactly as the client app's do.
+ */
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+const databaseUrl = databaseUrlFromEnv();
+
+if (!url || !anonKey || !serviceKey || !databaseUrl) {
+  console.log("SKIP core CRM gates: Supabase environment is not set.");
+  process.exit(0);
+}
+
+const { createContact, findContactId, getContactTimeline, listContacts, setContactDeleted, updateContact } =
+  await import("@/lib/db/contacts");
+const { listStages, moveContactToStage, createStage } = await import("@/lib/db/pipeline");
+const { getDashboardSnapshot } = await import("@/lib/db/dashboard");
+const {
+  createPublicBooking,
+  getPublicBookingTenant,
+  listActiveBookings,
+} = await import("@/lib/db/booking");
+const { createOutboundMessage, listMessagesForContact, markMessageResult } =
+  await import("@/lib/db/messages");
+const { listAppointments } = await import("@/lib/db/appointments");
+const { bookingSettingsFrom, buildBookingDays, fullDayMessage, fullHourMessage } =
+  await import("@/lib/booking");
+const { enterBookingQueue, readBookingQueueState, leaveBookingQueue } =
+  await import("@/lib/db/booking-queue");
+const { createBookingAction } = await import("@/app/booking/[slug]/actions");
+
+const service = createClient(url, serviceKey, { auth: { persistSession: false } });
+
+// audit_log has no PostgREST grant for the service role, which is the point of
+// an append-only log, so its fixture rows are removed with the database
+// connection instead of the client.
+const db = connectDatabase(databaseUrl);
+const stamp = Date.now();
+const password = `Core-${stamp}`;
+const tenants = [];
+const users = [];
+let tenantA;
+let tenantB;
+let clientA;
+let clientB;
+
+async function createTenant(label) {
+  const { data, error } = await service
+    .from("tenants")
+    .insert({
+      business_name: `Core QA ${label}`,
+      slug: `core-qa-${stamp}-${label}`,
+      status: "active",
+      plan: "crm_system",
+      provider: "plivo",
+      phone_number: `+1555${String(stamp).slice(-6)}${label === "a" ? "1" : "2"}`,
+      timezone: "UTC",
+      a2p_status: "not_required",
+    })
+    .select("id, slug, business_name")
+    .single();
+  assert.equal(error, null, String(error));
+  tenants.push(data.id);
+
+  const { error: moduleError } = await service.from("tenant_modules").upsert(
+    ["core_crm", "appointment", "booking_page", "instant_reply"].map((moduleId) => ({
+      tenant_id: data.id,
+      module_id: moduleId,
+      enabled: true,
+      enabled_at: new Date().toISOString(),
+    })),
+    { onConflict: "tenant_id,module_id" },
+  );
+  assert.equal(moduleError, null, String(moduleError));
+  return data;
+}
+
+async function createOwner(tenantId, label) {
+  const email = `core-${stamp}-${label}@example.com`;
+  const created = await service.auth.admin.createUser({
+    email,
+    password,
+    email_confirm: true,
+  });
+  assert.equal(created.error, null, String(created.error));
+  users.push(created.data.user.id);
+  // The client policies read profiles, so the session is only scoped once the
+  // profile row points at the tenant.
+  // Tenant scoping reads a usable membership, so the membership exists before
+  // the profile can point at it as active.
+  const member = await service
+    .from("tenant_members")
+    .insert({ tenant_id: tenantId, user_id: created.data.user.id, role: "client_admin" });
+  assert.equal(member.error, null, String(member.error));
+  const profile = await service.from("profiles").upsert({
+    id: created.data.user.id,
+    tenant_id: tenantId,
+    active_tenant_id: tenantId,
+    email,
+    full_name: `Core QA ${label}`,
+    role: "client_admin",
+  });
+  assert.equal(profile.error, null, String(profile.error));
+  const client = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const signedIn = await client.auth.signInWithPassword({ email, password });
+  assert.equal(signedIn.error, null, String(signedIn.error));
+  return client;
+}
+
+async function addContact(tenantId, overrides = {}) {
+  const result = await createContact(service, tenantId, {
+    name: "Casey Caller",
+    phone: `+1555${String(stamp).slice(-6)}77`,
+    source: "manual",
+    stage: "New",
+    ...overrides,
+  });
+  assert.equal(result.ok, true, result.ok ? "" : String(result.error));
+  return result.data;
+}
+
+afterAll(async () => {
+  for (const tenantId of tenants) {
+    // audit_log is the one row a tenant delete would keep, with no tenant to
+    // find it by; everything else cascades and profiles nulls its own pointers.
+    await db`delete from public.audit_log where tenant_id = ${tenantId}`;
+    const { error } = await service.from("tenants").delete().eq("id", tenantId);
+    assert.equal(error, null, String(error));
+  }
+  for (const userId of users) await service.auth.admin.deleteUser(userId);
+  await db.close();
+});
+
+beforeAll(async () => {
+  tenantA = await createTenant("a");
+  tenantB = await createTenant("b");
+  clientA = await createOwner(tenantA.id, "owner-a");
+  clientB = await createOwner(tenantB.id, "owner-b");
+});
+
+test("a contact can be created, searched, filtered, edited, deleted and restored", async () => {
+  const contact = await addContact(tenantA.id, {
+    name: "Casey Caller",
+    phone: `+1555${String(stamp).slice(-6)}01`,
+    email: `casey-${stamp}@example.com`,
+  });
+
+  const byName = await listContacts(clientA, tenantA.id, { search: "Casey" });
+  assert.equal(byName.ok, true, String(byName.error));
+  assert.equal(byName.data.length, 1);
+
+  const byPhone = await listContacts(clientA, tenantA.id, { search: "01" });
+  assert.equal(byPhone.ok, true);
+  assert.ok(byPhone.data.some((row) => row.id === contact.id));
+
+  const wrongStage = await listContacts(clientA, tenantA.id, { stage: "Contacted" });
+  assert.equal(wrongStage.data.length, 0);
+
+  const updated = await updateContact(clientA, tenantA.id, contact.id, { name: "Casey Updated" });
+  assert.equal(updated.ok, true, String(updated.error));
+  assert.equal(updated.data.name, "Casey Updated");
+
+  const duplicate = await findContactId(clientA, tenantA.id, "phone", contact.phone);
+  assert.equal(duplicate.ok, true);
+  assert.equal(duplicate.data, contact.id, "the same phone matches the existing contact");
+
+  const deleted = await setContactDeleted(clientA, tenantA.id, contact.id, true);
+  assert.equal(deleted.ok, true, String(deleted.error));
+
+  const afterDelete = await listContacts(clientA, tenantA.id, { search: "Casey" });
+  assert.equal(afterDelete.data.length, 0, "a deleted contact leaves the list");
+  const gone = await findContactId(clientA, tenantA.id, "phone", contact.phone);
+  assert.equal(gone.data, null, "a deleted contact is not matched as a duplicate");
+
+  const restored = await setContactDeleted(clientA, tenantA.id, contact.id, false);
+  assert.equal(restored.ok, true, String(restored.error));
+  const afterRestore = await listContacts(clientA, tenantA.id, { search: "Casey" });
+  assert.equal(afterRestore.data.length, 1);
+});
+
+test("the contact timeline merges messages, bookings and runs in time order", async () => {
+  const contact = await addContact(tenantA.id, {
+    phone: `+1555${String(stamp).slice(-6)}02`,
+    name: "Timeline Tester",
+  });
+  const base = Date.now();
+  const message = await service.from("messages").insert({
+    tenant_id: tenantA.id,
+    contact_id: contact.id,
+    channel: "sms",
+    direction: "outbound",
+    body: "We missed your call.",
+    status: "sent",
+    sent_at: new Date(base).toISOString(),
+  });
+  assert.equal(message.error, null, String(message.error));
+  const appointment = await service.from("appointments").insert({
+    tenant_id: tenantA.id,
+    contact_id: contact.id,
+    title: "Booking: Timeline Tester",
+    starts_at: new Date(base + 60_000).toISOString(),
+    ends_at: new Date(base + 120_000).toISOString(),
+    status: "booked",
+  });
+  assert.equal(appointment.error, null, String(appointment.error));
+  const run = await service.from("workflow_runs").insert({
+    tenant_id: tenantA.id,
+    contact_id: contact.id,
+    workflow: "pr-axis-missed-call",
+    event: "missed-call",
+    status: "ok",
+  });
+  assert.equal(run.error, null, String(run.error));
+
+  const timeline = await getContactTimeline(clientA, tenantA.id, contact.id, [
+    "core_crm",
+    "instant_reply",
+    "appointment",
+    "missed_call",
+  ]);
+  assert.equal(timeline.ok, true, String(timeline.error));
+  assert.equal(timeline.data.length, 3);
+  assert.deepEqual(
+    timeline.data.map((item) => item.kind).sort(),
+    ["appointment", "message", "workflow"],
+  );
+  const times = timeline.data.map((item) => new Date(item.at).getTime());
+  assert.deepEqual(times, [...times].sort((a, b) => a - b), "the timeline is oldest first");
+});
+
+test("a pipeline move uses this client's own stages and rejects any other", async () => {
+  const contact = await addContact(tenantA.id, {
+    phone: `+1555${String(stamp).slice(-6)}03`,
+    name: "Pipeline Person",
+  });
+  const stages = await listStages(clientA, tenantA.id);
+  assert.equal(stages.ok, true, String(stages.error));
+  const target = stages.data[1];
+
+  const moved = await moveContactToStage(clientA, tenantA.id, contact.id, target.name);
+  assert.equal(moved.ok, true, String(moved.error));
+  const { data: afterMove } = await service
+    .from("contacts")
+    .select("stage")
+    .eq("id", contact.id)
+    .single();
+  assert.equal(afterMove.stage, target.name);
+
+  const bogus = await moveContactToStage(clientA, tenantA.id, contact.id, "Not A Stage");
+  assert.equal(bogus.ok, false);
+  assert.equal(bogus.error.code, "CRM_VALIDATION_FAILED");
+
+  assert.equal((await createStage(service, tenantB.id, { name: "B Only", position: 99 })).ok, true);
+  const crossTenant = await moveContactToStage(clientA, tenantA.id, contact.id, "B Only");
+  assert.equal(crossTenant.ok, false, "another tenant's stage is not this tenant's stage");
+
+  const editPath = await updateContact(clientA, tenantA.id, contact.id, { stage: "B Only" });
+  assert.equal(editPath.ok, false, "the contact form cannot write a foreign stage either");
+  assert.equal(editPath.error.code, "CRM_VALIDATION_FAILED");
+
+  const { data: unchanged } = await service
+    .from("contacts")
+    .select("stage")
+    .eq("id", contact.id)
+    .single();
+  assert.equal(unchanged.stage, target.name);
+});
+
+test("a public booking creates the contact and refuses a second request for the slot", async () => {
+  const tenant = await getPublicBookingTenant(tenantA.slug);
+  assert.equal(tenant.ok, true, String(tenant.error));
+  assert.equal(tenant.data?.id, tenantA.id);
+
+  const startsAt = new Date(Date.now() + 48 * 60 * 60_000).toISOString();
+  const phone = `+1555${String(stamp).slice(-6)}04`;
+  const first = await createPublicBooking({
+    tenantId: tenantA.id,
+    name: "Booking One",
+    phone,
+    email: `booking-${stamp}@example.com`,
+    startsAt,
+    isTest: false,
+  });
+  assert.equal(first.ok, true, first.ok ? "" : String(first.error));
+
+  const second = await createPublicBooking({
+    tenantId: tenantA.id,
+    name: "Booking One Again",
+    phone,
+    email: `booking-${stamp}@example.com`,
+    startsAt,
+    isTest: false,
+  });
+  assert.equal(second.ok, false);
+  assert.equal(second.error.detail.reason, "slot_taken");
+
+  const { data: appointments } = await service
+    .from("appointments")
+    .select("id")
+    .eq("tenant_id", tenantA.id)
+    .eq("starts_at", startsAt);
+  assert.equal(appointments.length, 1, "one slot holds one booking");
+  const { data: contacts } = await service
+    .from("contacts")
+    .select("id")
+    .eq("tenant_id", tenantA.id)
+    .eq("phone", phone);
+  assert.equal(contacts.length, 1, "the second request reuses the caller's contact");
+  assert.equal(first.data.contactId, contacts[0].id);
+});
+
+test("two simultaneous bookings for one slot produce one booking", async () => {
+  const startsAt = new Date(Date.now() + 72 * 60 * 60_000).toISOString();
+  const results = await Promise.all(
+    ["Race One", "Race Two"].map((name, index) =>
+      createPublicBooking({
+        tenantId: tenantA.id,
+        name,
+        phone: `+1555${String(stamp).slice(-6)}1${index}`,
+        email: `race-${stamp}-${index}@example.com`,
+        startsAt,
+        isTest: false,
+      }),
+    ),
+  );
+  assert.equal(results.filter((result) => result.ok).length, 1);
+  assert.equal(
+    results.filter((result) => !result.ok && result.error.detail.reason === "slot_taken").length,
+    1,
+  );
+  const { data } = await service
+    .from("appointments")
+    .select("id")
+    .eq("tenant_id", tenantA.id)
+    .eq("starts_at", startsAt);
+  assert.equal(data.length, 1);
+});
+
+test("a test booking never holds a slot against a real booking", async () => {
+  const startsAt = new Date(Date.now() + 96 * 60 * 60_000).toISOString();
+  const testBooking = await createPublicBooking({
+    tenantId: tenantA.id,
+    name: "Test Mode Booking",
+    phone: `+1555${String(stamp).slice(-6)}21`,
+    email: `test-slot-${stamp}@example.com`,
+    startsAt,
+    isTest: true,
+  });
+  assert.equal(testBooking.ok, true, testBooking.ok ? "" : String(testBooking.error));
+
+  const realBooking = await createPublicBooking({
+    tenantId: tenantA.id,
+    name: "Real Booking",
+    phone: `+1555${String(stamp).slice(-6)}22`,
+    email: `real-slot-${stamp}@example.com`,
+    startsAt,
+    isTest: false,
+  });
+  assert.equal(realBooking.ok, true, realBooking.ok ? "" : String(realBooking.error));
+
+  const held = await listActiveBookings(tenantA.id, startsAt, startsAt, startsAt.slice(0, 10), startsAt.slice(0, 10));
+  assert.equal(held.ok, true, held.ok ? "" : String(held.error));
+  assert.deepEqual(
+    held.data.starts.map((entry) => new Date(entry).toISOString()),
+    [startsAt],
+    "only the real booking holds the slot",
+  );
+});
+
+test("a booking that is no longer live frees its slot", async () => {
+  const releases = [
+    { label: "cancelled", patch: { status: "cancelled" }, hours: 120, suffix: "31" },
+    { label: "no_show", patch: { status: "no_show" }, hours: 144, suffix: "32" },
+    {
+      label: "deleted",
+      patch: { deleted_at: new Date().toISOString() },
+      hours: 168,
+      suffix: "33",
+    },
+  ];
+
+  for (const { label, patch, hours, suffix } of releases) {
+    const startsAt = new Date(Date.now() + hours * 60 * 60_000).toISOString();
+    const first = await createPublicBooking({
+      tenantId: tenantA.id,
+      name: `First ${label}`,
+      phone: `+1555${String(stamp).slice(-6)}${suffix}`,
+      email: `release-${suffix}-${stamp}@example.com`,
+      startsAt,
+      isTest: false,
+    });
+    assert.equal(first.ok, true, `${label}: ${first.ok ? "" : String(first.error)}`);
+
+    const released = await service
+      .from("appointments")
+      .update(patch)
+      .eq("id", first.data.appointmentId);
+    assert.equal(released.error, null, String(released.error));
+
+    const held = await listActiveBookings(tenantA.id, startsAt, startsAt, startsAt.slice(0, 10), startsAt.slice(0, 10));
+    assert.equal(held.ok, true, held.ok ? "" : String(held.error));
+    assert.deepEqual(held.data.starts, [], `a ${label} booking does not hold the slot`);
+
+    const again = await createPublicBooking({
+      tenantId: tenantA.id,
+      name: `Rebook ${label}`,
+      phone: `+1555${String(stamp).slice(-6)}4${suffix.slice(-1)}`,
+      email: `rebook-${suffix}-${stamp}@example.com`,
+      startsAt,
+      isTest: false,
+    });
+    assert.equal(again.ok, true, `${label}: ${again.ok ? "" : String(again.error)}`);
+  }
+});
+
+test("a refused booking does not mark the lead as booked", async () => {
+  const startsAt = new Date(Date.now() + 200 * 60 * 60_000).toISOString();
+  const holderPhone = `+1555${String(stamp).slice(-6)}71`;
+  const holder = await createPublicBooking({
+    tenantId: tenantA.id,
+    name: "Slot Holder",
+    phone: holderPhone,
+    email: `holder-${stamp}@example.com`,
+    startsAt,
+    isTest: false,
+  });
+  assert.equal(holder.ok, true, holder.ok ? "" : String(holder.error));
+  const holderLead = await service
+    .from("contacts")
+    .select("booked")
+    .eq("tenant_id", tenantA.id)
+    .eq("phone", holderPhone)
+    .single();
+  assert.equal(holderLead.data.booked, true, "a booked slot marks the lead as booked");
+
+  const newPhone = `+1555${String(stamp).slice(-6)}72`;
+  const refusedNew = await createPublicBooking({
+    tenantId: tenantA.id,
+    name: "Late Caller",
+    phone: newPhone,
+    email: `late-${stamp}@example.com`,
+    startsAt,
+    isTest: false,
+  });
+  assert.equal(refusedNew.ok, false);
+  assert.equal(refusedNew.error.detail.reason, "slot_taken");
+  const newLead = await service
+    .from("contacts")
+    .select("booked")
+    .eq("tenant_id", tenantA.id)
+    .eq("phone", newPhone);
+  assert.equal(newLead.data.length, 1);
+  assert.equal(newLead.data[0].booked, false, "a refused booking leaves a new lead unbooked");
+
+  const existingPhone = `+1555${String(stamp).slice(-6)}73`;
+  const existing = await addContact(tenantA.id, { phone: existingPhone, name: "Existing Lead" });
+  const refusedExisting = await createPublicBooking({
+    tenantId: tenantA.id,
+    name: "Existing Lead",
+    phone: existingPhone,
+    email: `existing-${stamp}@example.com`,
+    startsAt,
+    isTest: false,
+  });
+  assert.equal(refusedExisting.ok, false);
+  assert.equal(refusedExisting.error.detail.reason, "slot_taken");
+  const existingLead = await service
+    .from("contacts")
+    .select("booked")
+    .eq("id", existing.id)
+    .single();
+  assert.equal(
+    existingLead.data.booked,
+    false,
+    "a refused booking leaves an existing lead unbooked",
+  );
+});
+
+test("a deleted appointment leaves the calendar, the contact history and today's count", async () => {
+  const contact = await addContact(tenantA.id, {
+    phone: `+1555${String(stamp).slice(-6)}61`,
+    name: "Deleted Appointment",
+  });
+  // Noon today, so the appointment sits inside the dashboard's day window
+  // whatever hour the suite runs at.
+  const now = new Date();
+  const startsAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).toISOString();
+  const beforeCount = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"]);
+  assert.equal(beforeCount.ok, true, String(beforeCount.error));
+  const created = await service
+    .from("appointments")
+    .insert({
+      tenant_id: tenantA.id,
+      contact_id: contact.id,
+      title: "Deleted Appointment",
+      starts_at: startsAt,
+      ends_at: new Date(new Date(startsAt).getTime() + 30 * 60_000).toISOString(),
+      status: "booked",
+    })
+    .select("id")
+    .single();
+  assert.equal(created.error, null, String(created.error));
+
+  const countedBefore = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"]);
+  assert.equal(countedBefore.ok, true, String(countedBefore.error));
+  assert.equal(
+    countedBefore.data.bookingsToday,
+    beforeCount.data.bookingsToday + 1,
+    "a live appointment counts as today's booking",
+  );
+
+  const calendarBefore = await listAppointments(clientA, tenantA.id);
+  assert.equal(calendarBefore.ok, true, String(calendarBefore.error));
+  assert.ok(
+    calendarBefore.data.some((row) => row.id === created.data.id),
+    "the calendar shows a live appointment",
+  );
+  const timelineBefore = await getContactTimeline(clientA, tenantA.id, contact.id, [
+    "core_crm",
+    "appointment",
+    "booking_page",
+  ]);
+  assert.equal(timelineBefore.ok, true, String(timelineBefore.error));
+  assert.equal(timelineBefore.data.filter((item) => item.kind === "appointment").length, 1);
+
+  const deleted = await service
+    .from("appointments")
+    .update({ deleted_at: new Date().toISOString() })
+    .eq("id", created.data.id);
+  assert.equal(deleted.error, null, String(deleted.error));
+
+  const countedAfter = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"]);
+  assert.equal(countedAfter.ok, true, String(countedAfter.error));
+  assert.equal(
+    countedAfter.data.bookingsToday,
+    beforeCount.data.bookingsToday,
+    "a deleted appointment stops counting as today's booking",
+  );
+
+  const calendarAfter = await listAppointments(clientA, tenantA.id);
+  assert.equal(
+    calendarAfter.data.some((row) => row.id === created.data.id),
+    false,
+    "a deleted appointment leaves the calendar",
+  );
+  const timelineAfter = await getContactTimeline(clientA, tenantA.id, contact.id, [
+    "core_crm",
+    "appointment",
+    "booking_page",
+  ]);
+  assert.equal(timelineAfter.ok, true, String(timelineAfter.error));
+  assert.equal(
+    timelineAfter.data.filter((item) => item.kind === "appointment").length,
+    0,
+    "a deleted appointment leaves the contact history",
+  );
+});
+
+test("a booking page exists only with booking_page on for a tenant that is here", async () => {
+  await service.from("tenants").update({ status: "offboarded" }).eq("id", tenantB.id);
+  assert.equal((await getPublicBookingTenant(tenantB.slug)).data, null);
+
+  await service.from("tenants").update({ status: "active" }).eq("id", tenantB.id);
+  await service
+    .from("tenant_modules")
+    .update({ enabled: false })
+    .eq("tenant_id", tenantB.id)
+    .eq("module_id", "booking_page");
+  assert.equal((await getPublicBookingTenant(tenantB.slug)).data, null, "module off hides the page");
+
+  await service
+    .from("tenant_modules")
+    .update({ enabled: true })
+    .eq("tenant_id", tenantB.id)
+    .eq("module_id", "booking_page");
+  assert.equal((await getPublicBookingTenant(tenantB.slug)).data?.id, tenantB.id);
+});
+
+test("the dashboard counts this tenant's rows and hides an off module's numbers", async () => {
+  await addContact(tenantA.id, { phone: `+1555${String(stamp).slice(-6)}05`, name: "Dash One" });
+  await addContact(tenantB.id, { phone: `+1555${String(stamp).slice(-6)}06`, name: "Dash Two" });
+
+  const { count: beforeCount } = await service
+    .from("contacts")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantA.id);
+
+  const snapshot = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm"]);
+  assert.equal(snapshot.ok, true, String(snapshot.error));
+  assert.equal(snapshot.data.totalContacts, beforeCount, "only tenant A's contacts are counted");
+  assert.equal(snapshot.data.bookingsToday, 0, "an off module contributes no numbers");
+});
+
+const OPEN_ALL_WEEK = Object.fromEntries(
+  ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [
+    day,
+    { closed: false, open: "09:00", close: "17:00" },
+  ]),
+);
+
+async function setBookingSettings(tenantId, patch) {
+  const { error } = await service.from("tenants").update(patch).eq("id", tenantId);
+  assert.equal(error, null, String(error));
+}
+
+async function setHours(tenantId, hours) {
+  await setBookingSettings(tenantId, { business_hours: hours, timezone: "UTC" });
+}
+
+function dateAfter(days) {
+  return new Date(Date.now() + days * 24 * 60 * 60_000).toISOString().slice(0, 10);
+}
+
+function utcAt(date, time) {
+  return new Date(`${date}T${time}:00Z`).toISOString();
+}
+
+async function capacityDays(tenantId) {
+  const from = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  const to = new Date(Date.now() + 17 * 24 * 60 * 60_000);
+  const counts = await listActiveBookings(
+    tenantId,
+    from.toISOString(),
+    to.toISOString(),
+    from.toISOString().slice(0, 10),
+    to.toISOString().slice(0, 10),
+  );
+  assert.equal(counts.ok, true, String(counts.error));
+  const { data: tenant } = await service
+    .from("tenants")
+    .select("*")
+    .eq("id", tenantId)
+    .single();
+  return buildBookingDays(
+    tenant.business_hours,
+    tenant.timezone ?? "UTC",
+    counts.data,
+    bookingSettingsFrom(tenant),
+  );
+}
+
+async function bookAt(tenantId, startsAt, suffix) {
+  return createPublicBooking({
+    tenantId,
+    name: `Capacity ${suffix}`,
+    phone: `+1555${String(stamp).slice(-5)}${String(suffix).padStart(4, "0")}`,
+    email: `capacity-${suffix}-${stamp}@example.com`,
+    startsAt,
+    bookingDate: startsAt ? startsAt.slice(0, 10) : null,
+    slotMinutes: 30,
+    isTest: false,
+  });
+}
+
+async function countTimedAppointmentsOn(tenantId, date) {
+  const from = new Date(`${date}T00:00:00Z`).toISOString();
+  const to = new Date(new Date(`${date}T00:00:00Z`).getTime() + 24 * 60 * 60_000).toISOString();
+  const { count, error } = await service
+    .from("appointments")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .gte("starts_at", from)
+    .lt("starts_at", to);
+  assert.equal(error, null, String(error));
+  return count;
+}
+
+function bookingActionInput({ date, start, suffix }) {
+  return {
+    slug: tenantB.slug,
+    date,
+    start,
+    name: `Action ${suffix}`,
+    phone: `+1555${String(stamp).slice(-6)}${String(suffix).padStart(3, "0")}`,
+    email: `action-${suffix}-${stamp}@example.com`,
+    isTest: false,
+    token: null,
+    website: "",
+  };
+}
+
+test("booking capacity defaults keep one booking per slot and no daily cap", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 30,
+    booking_max_per_hour: 1,
+    booking_max_per_day: null,
+    booking_window_start: null,
+    booking_window_end: null,
+  });
+
+  const date = dateAfter(8);
+  const days = await capacityDays(tenantB.id);
+  const day = days.find((entry) => entry.date === date);
+  assert.ok(day, "the open day is offered");
+  assert.equal(day.remaining, null, "no daily count is shown without a daily limit");
+  assert.ok(
+    day.slots.some((slot) => slot.start === utcAt(date, "09:00")),
+    "9:00 is open",
+  );
+  assert.ok(
+    day.slots.some((slot) => slot.start === utcAt(date, "09:30")),
+    "9:30 is open too, which is today's behaviour",
+  );
+
+  assert.equal((await bookAt(tenantB.id, utcAt(date, "09:00"), 1)).ok, true);
+  const duplicate = await bookAt(tenantB.id, utcAt(date, "09:00"), 2);
+  assert.equal(duplicate.ok, false);
+  assert.equal(duplicate.error.detail.reason, "slot_taken", "one booking per slot by default");
+  assert.equal((await bookAt(tenantB.id, utcAt(date, "09:30"), 3)).ok, true);
+});
+
+test("max per hour ten fills the hour and refuses the eleventh", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 10, booking_max_per_day: null });
+
+  const date = dateAfter(9);
+  for (let index = 1; index <= 10; index += 1) {
+    const result = await bookAt(tenantB.id, utcAt(date, "09:00"), 10 + index);
+    assert.equal(result.ok, true, result.ok ? "" : String(result.error));
+  }
+
+  const eleventh = await bookAt(tenantB.id, utcAt(date, "09:30"), 21);
+  assert.equal(eleventh.ok, false);
+  assert.equal(eleventh.error.detail.reason, "hour_full");
+  assert.equal(fullHourMessage("9:00 AM"), "9:00 AM has reached its limit. Please choose another hour.");
+  assert.equal((await bookAt(tenantB.id, utcAt(date, "10:00"), 22)).ok, true, "10am is open");
+
+  const day = (await capacityDays(tenantB.id)).find((entry) => entry.date === date);
+  const nine = day.hours.find((entry) => entry.hour === 9);
+  assert.equal(nine.remaining, 0);
+  assert.equal(nine.full, true);
+  assert.equal(day.hours.find((entry) => entry.hour === 10).full, false);
+  assert.equal(day.remaining, null, "no daily count without a daily limit");
+});
+
+test("no hourly limit allows more than ten bookings in one hour", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: null, booking_max_per_day: null });
+
+  const date = dateAfter(10);
+  for (let index = 1; index <= 11; index += 1) {
+    const result = await bookAt(tenantB.id, utcAt(date, "09:00"), 30 + index);
+    assert.equal(result.ok, true, result.ok ? "" : String(result.error));
+  }
+
+  const day = (await capacityDays(tenantB.id)).find((entry) => entry.date === date);
+  assert.equal(day.hours.find((entry) => entry.hour === 9).remaining, null);
+  assert.equal(day.remaining, null);
+});
+
+test("max per day caps the date, a cancel frees it, and a date-only booking counts", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: null, booking_max_per_day: 2 });
+
+  const date = dateAfter(11);
+  const first = await bookAt(tenantB.id, utcAt(date, "09:00"), 41);
+  assert.equal(first.ok, true, first.ok ? "" : String(first.error));
+  assert.equal((await bookAt(tenantB.id, utcAt(date, "09:30"), 42)).ok, true);
+
+  const third = await bookAt(tenantB.id, utcAt(date, "10:00"), 43);
+  assert.equal(third.ok, false);
+  assert.equal(third.error.detail.reason, "day_full");
+  assert.equal(
+    fullDayMessage("December 1, 2026"),
+    "December 1, 2026 is fully booked. Please choose another day.",
+  );
+
+  await service.from("appointments").update({ status: "cancelled" }).eq("id", first.data.appointmentId);
+  assert.equal((await bookAt(tenantB.id, utcAt(date, "10:00"), 44)).ok, true, "a cancel frees the day");
+
+  const onlyDate = dateAfter(12);
+  await setBookingSettings(tenantB.id, { booking_max_per_day: 1 });
+  const dateOnly = await createPublicBooking({
+    tenantId: tenantB.id,
+    name: "Date Only",
+    phone: `+1555${String(stamp).slice(-5)}0051`,
+    email: `date-only-${stamp}@example.com`,
+    startsAt: null,
+    bookingDate: onlyDate,
+    slotMinutes: 30,
+    isTest: false,
+  });
+  assert.equal(dateOnly.ok, true, dateOnly.ok ? "" : String(dateOnly.error));
+  const secondDateOnly = await createPublicBooking({
+    tenantId: tenantB.id,
+    name: "Date Only Two",
+    phone: `+1555${String(stamp).slice(-5)}0052`,
+    email: `date-only-two-${stamp}@example.com`,
+    startsAt: null,
+    bookingDate: onlyDate,
+    slotMinutes: 30,
+    isTest: false,
+  });
+  assert.equal(secondDateOnly.ok, false);
+  assert.equal(secondDateOnly.error.detail.reason, "day_full");
+
+  const { data: stored } = await service
+    .from("appointments")
+    .select("starts_at, booking_date")
+    .eq("id", dateOnly.data.appointmentId)
+    .single();
+  assert.equal(stored.starts_at, null, "a date booking stores no time");
+  assert.equal(stored.booking_date, onlyDate);
+  const calendar = await listAppointments(clientB, tenantB.id);
+  assert.equal(calendar.ok, true, String(calendar.error));
+  assert.ok(
+    calendar.data.some((row) => row.id === dateOnly.data.appointmentId),
+    "the calendar shows the date booking",
+  );
+});
+
+test("the bookable window clamps to opening hours and a closed day offers nothing", async () => {
+  await setHours(tenantB.id, {
+    ...OPEN_ALL_WEEK,
+    monday: { closed: false, open: "07:00", close: "17:00" },
+  });
+  const monday = (() => {
+    const date = new Date();
+    date.setUTCDate(date.getUTCDate() + 1);
+    while (date.getUTCDay() !== 1) date.setUTCDate(date.getUTCDate() + 1);
+    return date.toISOString().slice(0, 10);
+  })();
+
+  await setBookingSettings(tenantB.id, {
+    booking_max_per_hour: 1,
+    booking_window_start: "08:00",
+    booking_window_end: "16:30",
+  });
+  let day = (await capacityDays(tenantB.id)).find((entry) => entry.date === monday);
+  assert.ok(day, "the Monday is offered");
+  assert.ok(day.slots.some((slot) => slot.start === utcAt(monday, "08:00")));
+  assert.equal(
+    day.slots.some((slot) => slot.start === utcAt(monday, "07:00")),
+    false,
+    "7am is outside the window",
+  );
+  assert.equal(
+    day.slots.some((slot) => slot.start === utcAt(monday, "16:30")),
+    false,
+    "a 30-minute slot does not start at the window's end",
+  );
+  assert.ok(day.slots.some((slot) => slot.start === utcAt(monday, "16:00")));
+
+  await setBookingSettings(tenantB.id, {
+    booking_window_start: "06:00",
+    booking_window_end: "18:00",
+  });
+  day = (await capacityDays(tenantB.id)).find((entry) => entry.date === monday);
+  assert.ok(day.slots.some((slot) => slot.start === utcAt(monday, "07:00")), "the window clamps to opening");
+  assert.ok(day.slots.some((slot) => slot.start === utcAt(monday, "16:30")));
+
+  await setBookingSettings(tenantB.id, {
+    booking_window_start: "20:00",
+    booking_window_end: "22:00",
+  });
+  day = (await capacityDays(tenantB.id)).find((entry) => entry.date === monday);
+  assert.equal(day, undefined, "a day entirely outside the window offers no slots");
+
+  await setBookingSettings(tenantB.id, {
+    booking_window_start: null,
+    booking_window_end: null,
+  });
+  await setHours(tenantB.id, { ...OPEN_ALL_WEEK, monday: { closed: true, open: "09:00", close: "17:00" } });
+  day = (await capacityDays(tenantB.id)).find((entry) => entry.date === monday);
+  assert.equal(day, undefined, "a closed day offers no slots");
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+});
+
+test("the queue admits, waits, promotes, times out and closes when the hour fills", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 10, booking_max_per_day: null });
+  const date = dateAfter(13);
+  const hour = 9;
+  const start = utcAt(date, "09:00");
+
+  const first = await enterBookingQueue(tenantB.id, date, hour, `queue-token-${stamp}-01`);
+  assert.equal(first.ok, true, String(first.error));
+  assert.equal(first.data.status, "inside");
+
+  for (let index = 2; index <= 10; index += 1) {
+    const entered = await enterBookingQueue(
+      tenantB.id,
+      date,
+      hour,
+      `queue-token-${stamp}-${String(index).padStart(2, "0")}`,
+    );
+    assert.equal(entered.ok, true, String(entered.error));
+    assert.equal(entered.data.status, "inside");
+  }
+
+  const eleventhToken = `queue-token-${stamp}-11`;
+  const eleventh = await enterBookingQueue(tenantB.id, date, hour, eleventhToken);
+  assert.equal(eleventh.data.status, "waiting");
+  assert.equal(eleventh.data.position, 1);
+  assert.equal(eleventh.data.inside, 10);
+
+  await leaveBookingQueue(tenantB.id, date, hour, `queue-token-${stamp}-01`);
+  const promoted = await readBookingQueueState(tenantB.id, date, hour, eleventhToken);
+  assert.equal(promoted.data.status, "inside", "the next in line is let in");
+  assert.equal(promoted.data.inside, 10);
+
+  await service
+    .from("booking_presence")
+    .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+    .eq("tenant_id", tenantB.id)
+    .eq("visitor_token", eleventhToken);
+  const timedOut = await readBookingQueueState(tenantB.id, date, hour, eleventhToken);
+  assert.equal(timedOut.data.status, "gone", "an expired place is removed");
+
+  for (let index = 1; index <= 10; index += 1) {
+    const booked = await bookAt(tenantB.id, start, 60 + index);
+    assert.equal(booked.ok, true, booked.ok ? "" : String(booked.error));
+  }
+  const closed = await enterBookingQueue(tenantB.id, date, hour, `queue-token-${stamp}-12`);
+  assert.equal(closed.data.status, "full", "the queue closes when the hour fills");
+
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 1 });
+  const noQueue = await enterBookingQueue(tenantB.id, dateAfter(7), hour, `queue-token-${stamp}-13`);
+  assert.equal(noQueue.data.status, "none", "no queue at the per-slot default");
+});
+
+test("a capacity race, a lowered limit and a 60-minute slot keep their rules", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 30,
+    booking_max_per_hour: 2,
+    booking_max_per_day: null,
+  });
+
+  const date = dateAfter(6);
+  assert.equal((await bookAt(tenantB.id, utcAt(date, "09:00"), 71)).ok, true);
+  const race = await Promise.all([
+    bookAt(tenantB.id, utcAt(date, "09:30"), 72),
+    bookAt(tenantB.id, utcAt(date, "09:30"), 73),
+  ]);
+  assert.equal(race.filter((result) => result.ok).length, 1, "one last seat, one booking");
+  assert.equal(
+    race.filter((result) => !result.ok && result.error.detail.reason === "hour_full").length,
+    1,
+    "one last seat, one clean refusal",
+  );
+
+  const lowerDate = dateAfter(3);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 5 });
+  assert.equal((await bookAt(tenantB.id, utcAt(lowerDate, "09:00"), 74)).ok, true);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 2 });
+  assert.equal((await bookAt(tenantB.id, utcAt(lowerDate, "09:30"), 75)).ok, true);
+  const lowered = await bookAt(tenantB.id, utcAt(lowerDate, "09:30"), 76);
+  assert.equal(lowered.ok, false);
+  assert.equal(lowered.error.detail.reason, "hour_full", "a lowered limit refuses new bookings");
+  const { count } = await service
+    .from("appointments")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantB.id)
+    .gte("starts_at", utcAt(lowerDate, "09:00"))
+    .lt("starts_at", utcAt(lowerDate, "10:00"));
+  assert.equal(count, 2, "the bookings already made stay");
+
+  const both = dateAfter(5);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 10, booking_max_per_day: 3 });
+  const bothDay = (await capacityDays(tenantB.id)).find((entry) => entry.date === both);
+  assert.equal(bothDay.remaining, 3, "the date shows its daily count");
+  assert.equal(
+    bothDay.hours.find((entry) => entry.hour === 9).remaining,
+    10,
+    "the hour shows its hourly count",
+  );
+
+  await setBookingSettings(tenantB.id, { booking_slot_minutes: 60, booking_max_per_hour: 1 });
+  const longDay = (await capacityDays(tenantB.id)).find((entry) => entry.date === dateAfter(4));
+  assert.ok(longDay.slots.some((slot) => slot.start === utcAt(longDay.date, "09:00")));
+  assert.equal(
+    longDay.slots.some((slot) => slot.start === utcAt(longDay.date, "09:30")),
+    false,
+    "a 60-minute page has no half-hour slot",
+  );
+  const longBooking = await createPublicBooking({
+    tenantId: tenantB.id,
+    name: "Long Slot",
+    phone: `+1555${String(stamp).slice(-5)}0081`,
+    email: `long-${stamp}@example.com`,
+    startsAt: utcAt(longDay.date, "09:00"),
+    bookingDate: longDay.date,
+    slotMinutes: 60,
+    isTest: false,
+  });
+  assert.equal(longBooking.ok, true, longBooking.ok ? "" : String(longBooking.error));
+  const { data: stored } = await service
+    .from("appointments")
+    .select("starts_at, ends_at")
+    .eq("id", longBooking.data.appointmentId)
+    .single();
+  assert.equal(
+    new Date(stored.ends_at).getTime() - new Date(stored.starts_at).getTime(),
+    60 * 60_000,
+    "a 60-minute slot stores a 60-minute appointment",
+  );
+
+  await setBookingSettings(tenantB.id, { booking_slot_minutes: 30, booking_max_per_hour: null });
+  const noLimitQueue = await enterBookingQueue(
+    tenantB.id,
+    dateAfter(3),
+    9,
+    `queue-token-${stamp}-20`,
+  );
+  assert.equal(noLimitQueue.data.status, "none", "no queue when the hourly limit is no limit");
+});
+
+test("a mid-day settings change leaves booked times alone and applies to new bookings", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 30,
+    booking_max_per_hour: 1,
+    booking_max_per_day: null,
+    booking_window_start: null,
+    booking_window_end: null,
+  });
+
+  const date = dateAfter(2);
+  const first = await bookAt(tenantB.id, utcAt(date, "09:00"), 91);
+  assert.equal(first.ok, true, first.ok ? "" : String(first.error));
+
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 60,
+    booking_max_per_hour: null,
+  });
+
+  const { data: stored } = await service
+    .from("appointments")
+    .select("starts_at, ends_at")
+    .eq("id", first.data.appointmentId)
+    .single();
+  assert.equal(new Date(stored.starts_at).toISOString(), utcAt(date, "09:00"));
+  assert.equal(
+    new Date(stored.ends_at).getTime() - new Date(stored.starts_at).getTime(),
+    30 * 60_000,
+    "the booked end is unchanged",
+  );
+
+  const day = (await capacityDays(tenantB.id)).find((entry) => entry.date === date);
+  assert.ok(day.slots.some((slot) => slot.start === utcAt(date, "10:00")));
+  assert.equal(
+    day.slots.some((slot) => slot.start === utcAt(date, "09:30")),
+    false,
+    "the new 60-minute page has no half-hour slot",
+  );
+  const second = await createPublicBooking({
+    tenantId: tenantB.id,
+    name: "After Change",
+    phone: `+1555${String(stamp).slice(-5)}0091`,
+    email: `after-change-${stamp}@example.com`,
+    startsAt: utcAt(date, "10:00"),
+    bookingDate: date,
+    slotMinutes: 60,
+    isTest: false,
+  });
+  assert.equal(second.ok, true, second.ok ? "" : String(second.error));
+});
+
+test("the booking action refuses a full hour and writes no appointment row", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 30,
+    booking_max_per_hour: 2,
+    booking_max_per_day: null,
+    booking_window_start: null,
+    booking_window_end: null,
+  });
+
+  bookingActionAddress = "203.0.113.21";
+  const date = dateAfter(1);
+  const before = await countTimedAppointmentsOn(tenantB.id, date);
+
+  const first = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "09:00"), suffix: "901" }),
+  );
+  assert.equal(first.error, null, String(first.error));
+  assert.ok(first.when);
+  const second = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "09:30"), suffix: "902" }),
+  );
+  assert.equal(second.error, null, String(second.error));
+  assert.equal(await countTimedAppointmentsOn(tenantB.id, date), before + 2);
+
+  const refused = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "09:00"), suffix: "903" }),
+  );
+  assert.ok(refused.error);
+  assert.match(refused.error, /9:00 AM has reached its limit/);
+  assert.equal(refused.when, null);
+  assert.equal(
+    await countTimedAppointmentsOn(tenantB.id, date),
+    before + 2,
+    "the full-hour refusal created no row",
+  );
+});
+
+test("the booking action refuses a full day and writes no appointment row", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 30,
+    booking_max_per_hour: null,
+    booking_max_per_day: 1,
+    booking_window_start: null,
+    booking_window_end: null,
+  });
+
+  bookingActionAddress = "203.0.113.22";
+  const date = dateAfter(7);
+  const before = await countTimedAppointmentsOn(tenantB.id, date);
+
+  const first = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "09:00"), suffix: "911" }),
+  );
+  assert.equal(first.error, null, String(first.error));
+  assert.equal(await countTimedAppointmentsOn(tenantB.id, date), before + 1);
+
+  const refused = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "10:00"), suffix: "912" }),
+  );
+  assert.ok(refused.error);
+  assert.match(refused.error, /is fully booked/);
+  assert.equal(refused.when, null);
+  assert.equal(
+    await countTimedAppointmentsOn(tenantB.id, date),
+    before + 1,
+    "the full-day refusal created no row",
+  );
+});
+
+test("the booking action refuses a forged time outside opening hours or the window and writes no row", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 30,
+    booking_max_per_hour: 1,
+    booking_max_per_day: null,
+    booking_window_start: "10:00",
+    booking_window_end: "12:00",
+  });
+
+  bookingActionAddress = "203.0.113.23";
+  const date = dateAfter(5);
+  const before = await countTimedAppointmentsOn(tenantB.id, date);
+
+  const outsideWindow = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "09:00"), suffix: "921" }),
+  );
+  assert.ok(outsideWindow.error);
+  assert.match(outsideWindow.error, /no longer available/);
+  assert.equal(outsideWindow.when, null);
+
+  const outsideOpening = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "18:00"), suffix: "922" }),
+  );
+  assert.ok(outsideOpening.error);
+  assert.match(outsideOpening.error, /no longer available/);
+  assert.equal(outsideOpening.when, null);
+
+  assert.equal(await countTimedAppointmentsOn(tenantB.id, date), before, "no forged booking row");
+});
+
+test("a manual message lands in the contact history with its delivery status", async () => {
+  const contact = await addContact(tenantA.id, {
+    phone: `+1555${String(stamp).slice(-6)}07`,
+    name: "Message Person",
+  });
+
+  const created = await createOutboundMessage(clientA, tenantA.id, {
+    contactId: contact.id,
+    channel: "sms",
+    body: "Hi from the CRM.",
+  });
+  assert.equal(created.ok, true, String(created.error));
+  assert.equal(created.data.status, "queued");
+
+  const history = await listMessagesForContact(clientA, tenantA.id, contact.id);
+  assert.equal(history.ok, true, String(history.error));
+  assert.equal(history.data.length, 1);
+  assert.equal(history.data[0].body, "Hi from the CRM.");
+
+  // The send runs server-side, so the delivery result is written with the
+  // service role; clients only read their history.
+  const sent = await markMessageResult(service, created.data.id, { status: "sent" });
+  assert.equal(sent.ok, true, String(sent.error));
+  assert.equal(sent.data?.status, "sent");
+});

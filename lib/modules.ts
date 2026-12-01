@@ -29,6 +29,22 @@ export type ModuleRoute = {
   href: string;
   label: string;
   icon: NavIcon;
+  /** The feature that owns this route. A route without one follows the module only. */
+  featureId?: string;
+};
+
+export type ModuleFeatureKind = "route" | "public_page" | "workflow";
+
+export type ModuleFeature = {
+  id: string;
+  name: string;
+  description: string;
+  defaultEnabled: boolean;
+  kind: ModuleFeatureKind;
+  /** For kind "route": the client-app href the feature owns. */
+  route?: string;
+  /** For kind "workflow": the n8n parent workflow id. */
+  workflow?: string;
 };
 
 export type ModuleInfo = {
@@ -50,6 +66,7 @@ export type ModuleDefinition = {
   tables: string[];
   workflows: string[];
   dependsOn: string[];
+  features: ModuleFeature[];
 };
 
 export const MODULES: readonly ModuleDefinition[] = [
@@ -61,13 +78,39 @@ export const MODULES: readonly ModuleDefinition[] = [
     defaultEnabled: true,
     alwaysOn: true,
     routes: [
-      { href: "/dashboard", label: "Dashboard", icon: "dashboard" },
-      { href: "/contacts", label: "Contacts", icon: "contacts" },
-      { href: "/pipeline", label: "Pipeline", icon: "pipeline" },
+      { href: "/dashboard", label: "Dashboard", icon: "dashboard", featureId: "dashboard" },
+      { href: "/contacts", label: "Contacts", icon: "contacts", featureId: "contacts" },
+      { href: "/pipeline", label: "Pipeline", icon: "pipeline", featureId: "pipeline" },
     ],
     tables: ["contacts", "pipeline_stages"],
     workflows: [],
     dependsOn: [],
+    features: [
+      {
+        id: "dashboard",
+        name: "Dashboard",
+        description: "The landing page with today's numbers and next steps.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/dashboard",
+      },
+      {
+        id: "contacts",
+        name: "Contacts",
+        description: "The list of people the business talks to.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/contacts",
+      },
+      {
+        id: "pipeline",
+        name: "Pipeline",
+        description: "The board that shows each contact's stage.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/pipeline",
+      },
+    ],
   },
   {
     id: "missed_call",
@@ -80,6 +123,16 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: [],
     workflows: ["pr-axis-missed-call", "sub-missed-call"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "missed_call",
+        name: "Missed-call text-back",
+        description: "The text sent after an unanswered call.",
+        defaultEnabled: true,
+        kind: "workflow",
+        workflow: "pr-axis-missed-call",
+      },
+    ],
   },
   {
     id: "instant_reply",
@@ -88,10 +141,28 @@ export const MODULES: readonly ModuleDefinition[] = [
     category: "automation",
     defaultEnabled: true,
     alwaysOn: false,
-    routes: [{ href: "/messages", label: "Messages", icon: "messages" }],
+    routes: [{ href: "/messages", label: "Messages", icon: "messages", featureId: "messages" }],
     tables: ["messages", "forms", "form_submissions"],
     workflows: ["pr-axis-instant-reply", "sub-instant-reply"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "messages",
+        name: "Messages",
+        description: "The inbox of texts and emails.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/messages",
+      },
+      {
+        id: "instant_auto_reply",
+        name: "Instant auto-reply",
+        description: "The automatic reply to a new inquiry.",
+        defaultEnabled: true,
+        kind: "workflow",
+        workflow: "pr-axis-instant-reply",
+      },
+    ],
   },
   {
     id: "nurture",
@@ -104,6 +175,16 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: [],
     workflows: ["pr-axis-instant-reply", "sub-nurture"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "followup_sequence",
+        name: "Follow-up sequence",
+        description: "The day 1, day 3, and day 7 sequence.",
+        defaultEnabled: true,
+        kind: "workflow",
+        workflow: "pr-axis-instant-reply",
+      },
+    ],
   },
   {
     id: "appointment",
@@ -112,10 +193,28 @@ export const MODULES: readonly ModuleDefinition[] = [
     category: "automation",
     defaultEnabled: true,
     alwaysOn: false,
-    routes: [{ href: "/calendar", label: "Calendar", icon: "calendar" }],
+    routes: [{ href: "/calendar", label: "Calendar", icon: "calendar", featureId: "calendar" }],
     tables: ["appointments"],
     workflows: ["pr-axis-appointment-confirm", "sub-appointment-confirm"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "calendar",
+        name: "Calendar",
+        description: "The week view of appointments.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/calendar",
+      },
+      {
+        id: "booking_confirmation",
+        name: "Booking confirmation and reminders",
+        description: "Confirmation and reminder messages for a booking.",
+        defaultEnabled: true,
+        kind: "workflow",
+        workflow: "pr-axis-appointment-confirm",
+      },
+    ],
   },
   {
     id: "no_show",
@@ -128,6 +227,16 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: [],
     workflows: ["pr-axis-no-show", "sub-no-show"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "no_show_followup",
+        name: "No-show follow-up",
+        description: "The rebook offer after a missed appointment.",
+        defaultEnabled: true,
+        kind: "workflow",
+        workflow: "pr-axis-no-show",
+      },
+    ],
   },
   {
     id: "stale_lead",
@@ -140,6 +249,16 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: [],
     workflows: ["pr-axis-stale-lead", "sub-stale-lead"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "stale_lead_alert",
+        name: "Stale-lead alert",
+        description: "The flag on a lead with no activity for 7 days.",
+        defaultEnabled: true,
+        kind: "workflow",
+        workflow: "pr-axis-stale-lead",
+      },
+    ],
   },
   {
     id: "review_request",
@@ -148,10 +267,28 @@ export const MODULES: readonly ModuleDefinition[] = [
     category: "automation",
     defaultEnabled: true,
     alwaysOn: false,
-    routes: [{ href: "/reviews", label: "Reviews", icon: "reviews" }],
+    routes: [{ href: "/reviews", label: "Reviews", icon: "reviews", featureId: "reviews" }],
     tables: ["messages"],
     workflows: ["pr-axis-review-request", "sub-review-request"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "reviews",
+        name: "Reviews",
+        description: "The list of review requests and their status.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/reviews",
+      },
+      {
+        id: "review_send",
+        name: "Review request send",
+        description: "The message that asks for a Google review after a job.",
+        defaultEnabled: true,
+        kind: "workflow",
+        workflow: "pr-axis-review-request",
+      },
+    ],
   },
   {
     id: "reporting",
@@ -164,6 +301,22 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: ["contacts", "messages", "appointments", "workflow_runs"],
     workflows: [],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "dashboard_numbers",
+        name: "Dashboard numbers",
+        description: "The counts on the dashboard.",
+        defaultEnabled: true,
+        kind: "workflow",
+      },
+      {
+        id: "weekly_summary",
+        name: "Weekly summary email",
+        description: "The weekly email summary.",
+        defaultEnabled: true,
+        kind: "workflow",
+      },
+    ],
   },
   {
     id: "booking_page",
@@ -172,10 +325,22 @@ export const MODULES: readonly ModuleDefinition[] = [
     category: "core",
     defaultEnabled: true,
     alwaysOn: false,
-    routes: [],
+    routes: [
+      { href: "/booking", label: "Booking and Appointments", icon: "calendar" },
+    ],
     tables: ["appointments", "contacts"],
     workflows: ["pr-axis-appointment-confirm"],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "booking_form",
+        name: "Booking form",
+        description: "The public page where a customer books a time.",
+        defaultEnabled: true,
+        kind: "public_page",
+        route: "/booking/[slug]",
+      },
+    ],
   },
   {
     id: "payment_link",
@@ -188,6 +353,15 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: [],
     workflows: [],
     dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "payment_link_generation",
+        name: "Payment link generation",
+        description: "The Stripe payment link created for a quote or invoice.",
+        defaultEnabled: false,
+        kind: "workflow",
+      },
+    ],
   },
   {
     id: "extra_workflow_pack",
@@ -200,6 +374,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: [],
     workflows: [],
     dependsOn: ["core_crm"],
+    features: [],
   },
   {
     id: "extra_channel",
@@ -212,6 +387,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: [],
     workflows: [],
     dependsOn: ["core_crm"],
+    features: [],
   },
   {
     id: "extra_pipeline",
@@ -224,10 +400,20 @@ export const MODULES: readonly ModuleDefinition[] = [
     tables: ["pipeline_stages"],
     workflows: [],
     dependsOn: ["core_crm"],
+    features: [],
   },
 ] as const;
 
 export const MODULE_IDS = MODULES.map((module) => module.id);
+
+/** Registry order, unique. The admin UI renders one section per entry here. */
+export const MODULE_CATEGORIES: ModuleCategory[] = MODULES.reduce<ModuleCategory[]>(
+  (categories, module) => {
+    if (!categories.includes(module.category)) categories.push(module.category);
+    return categories;
+  },
+  [],
+);
 
 const NAV_ORDER: NavIcon[] = [
   "dashboard",
@@ -243,6 +429,22 @@ const SETTINGS_ROUTE: ModuleRoute = { href: "/settings", label: "Settings", icon
 
 export function getModule(id: string): ModuleDefinition | undefined {
   return MODULES.find((module) => module.id === id);
+}
+
+export function getModuleFeature(
+  moduleId: string,
+  featureId: string,
+): ModuleFeature | undefined {
+  return getModule(moduleId)?.features.find((feature) => feature.id === featureId);
+}
+
+/** The dashboard is the client's landing page and is never switchable. */
+export function featureIsAlwaysOn(moduleId: string, featureId: string): boolean {
+  return moduleId === "core_crm" && featureId === "dashboard";
+}
+
+export function featureKey(moduleId: string, featureId: string): string {
+  return `${moduleId}:${featureId}`;
 }
 
 /** Modules a new tenant gets, default-on entries only. */
@@ -265,13 +467,22 @@ export function planModuleIds(): ModuleId[] {
 
 /**
  * Navigation for one tenant. Only enabled modules contribute routes, and a
- * disabled module's pages are not reachable. Settings is always present and is
- * never a module.
+ * route whose feature is off is left out. Settings is always present and is
+ * never a module. Passing no feature keys keeps the module-only behaviour.
  */
-export function buildNav(enabledModuleIds: readonly string[]): ModuleRoute[] {
+export function buildNav(
+  enabledModuleIds: readonly string[],
+  enabledFeatureKeys?: readonly string[],
+): ModuleRoute[] {
   const enabled = new Set(enabledModuleIds);
-  const routes = MODULES.filter((module) => enabled.has(module.id)).flatMap(
-    (module) => module.routes,
+  const features = enabledFeatureKeys ? new Set(enabledFeatureKeys) : null;
+  const routes = MODULES.filter((module) => enabled.has(module.id)).flatMap((module) =>
+    module.routes.filter(
+      (route) =>
+        !features ||
+        !route.featureId ||
+        features.has(featureKey(module.id, route.featureId)),
+    ),
   );
 
   const seen = new Set<string>();
@@ -286,15 +497,28 @@ export function buildNav(enabledModuleIds: readonly string[]): ModuleRoute[] {
   );
 }
 
-/** True when a route path belongs to a module that is off for this tenant. */
-export function routeIsDisabled(pathname: string, enabledModuleIds: readonly string[]): boolean {
+/** True when a route path belongs to a module or feature that is off for this tenant. */
+export function routeIsDisabled(
+  pathname: string,
+  enabledModuleIds: readonly string[],
+  enabledFeatureKeys?: readonly string[],
+): boolean {
   if (pathname.startsWith("/settings")) return false;
   const enabled = new Set(enabledModuleIds);
+  const features = enabledFeatureKeys ? new Set(enabledFeatureKeys) : null;
   const owner = MODULES.find((module) =>
     module.routes.some(
       (route) => pathname === route.href || pathname.startsWith(`${route.href}/`),
     ),
   );
   if (!owner) return false;
-  return !enabled.has(owner.id);
+  if (!enabled.has(owner.id)) return true;
+
+  const route = owner.routes.find(
+    (candidate) => pathname === candidate.href || pathname.startsWith(`${candidate.href}/`),
+  );
+  if (route?.featureId && features) {
+    return !features.has(featureKey(owner.id, route.featureId));
+  }
+  return false;
 }

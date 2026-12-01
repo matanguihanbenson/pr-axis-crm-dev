@@ -108,7 +108,7 @@ export async function buildTenantExport(
           admin
             .from("appointments")
             .select(
-              "id, contact_id, title, starts_at, ends_at, status, calendar_event_id, created_at, deleted_at",
+              "id, contact_id, title, starts_at, ends_at, booking_date, status, calendar_event_id, created_at, deleted_at",
             )
             .eq("tenant_id", tenantId)
             .order("starts_at", { ascending: true }),
@@ -213,7 +213,7 @@ export async function buildCustomerExport(
         () =>
           admin
             .from("appointments")
-            .select("id, title, starts_at, ends_at, status, created_at")
+            .select("id, title, starts_at, ends_at, booking_date, status, created_at")
             .eq("tenant_id", tenantId)
             .eq("contact_id", contactId)
             .order("starts_at", { ascending: true }),

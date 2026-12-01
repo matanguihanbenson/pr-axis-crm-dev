@@ -12,6 +12,7 @@ export function ClientAppFrame({
   businesses,
   email,
   enabledModuleIds,
+  enabledFeatureKeys,
   canWrite,
   children,
 }: {
@@ -19,6 +20,7 @@ export function ClientAppFrame({
   businesses: Business[];
   email: string;
   enabledModuleIds: readonly string[];
+  enabledFeatureKeys?: readonly string[];
   canWrite: boolean;
   children: ReactNode;
 }) {
@@ -45,7 +47,7 @@ export function ClientAppFrame({
         className="min-h-dvh bg-bg text-ink"
       >
         <AppShell
-          nav={buildNav(enabledModuleIds)}
+          nav={buildNav(enabledModuleIds, enabledFeatureKeys)}
           businessName={tenant.business_name}
           businesses={businesses}
           email={email}

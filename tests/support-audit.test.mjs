@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { SQL } from "bun";
 import { createClient } from "@supabase/supabase-js";
+import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 
 /**
  * Regression: a client ticket creation must write its ticket.created audit row
@@ -17,21 +16,6 @@ import { createClient } from "@supabase/supabase-js";
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-/** Env-file parsers stop at an unquoted # in a URL, so read this one raw. */
-function databaseUrlFromEnv() {
-  const loaded = process.env.DATABASE_URL;
-  if (loaded && loaded.includes("@")) return loaded;
-  try {
-    const line = readFileSync(".env.local", "utf8")
-      .split(/\r?\n/)
-      .find((entry) => entry.startsWith("DATABASE_URL="));
-    const value = line?.slice("DATABASE_URL=".length).trim();
-    return value?.replace(/^(['"])(.*)\1$/, "$2");
-  } catch {
-    return undefined;
-  }
-}
 
 const databaseUrl = databaseUrlFromEnv();
 
@@ -50,15 +34,7 @@ const clientEmail = `${slug}@example.com`;
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
 const auth = createClient(url, anonKey, { auth: { persistSession: false } });
 
-const authParts = databaseUrl.match(/^(postgres(?:ql)?):\/\/(.*)@([^@]+)$/);
-if (!authParts) throw new Error("DATABASE_URL must be postgres://user:password@host");
-const credentials = authParts[2];
-const separator = credentials.indexOf(":");
-const db = new SQL(
-  `${authParts[1]}://${encodeURIComponent(credentials.slice(0, separator))}:${encodeURIComponent(
-    credentials.slice(separator + 1),
-  )}@${authParts[3]}`,
-);
+const db = connectDatabase(databaseUrl);
 
 let tenantId;
 let clientId;

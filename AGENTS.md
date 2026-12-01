@@ -39,9 +39,19 @@ Next.js 16.4.5, React 19.3.1, TypeScript (latest stable), Tailwind CSS 4.3.5, Su
 ## Security
 
 - RLS on EVERY table, no exceptions. A business table's policy is: the current user can only read and write rows where `tenant_id` equals their own tenant.
-- Secrets are server-side only, never in code, repo, chat, or browser. A secret found in the repo is a failed QA gate.
+- Secrets are server-side only, never in code, repo, chat, or browser. A secret found in the repo is a failed QA gate. The platform static keys (`resend_api_key`, `n8n_writeback_key`) are encrypted at rest like per-tenant credentials: save with `{ encrypted: true }`, read with `resolveSecretSetting`, and run `scripts/encrypt-static-keys.ts` after upgrading a database that holds older plaintext values.
 - Validate every input with Zod. No `dangerouslySetInnerHTML` anywhere.
 - Never cache tenant-scoped data with `use cache` unless the cache key includes `tenant_id`. Default: do not use `use cache` for business data at all.
+
+## Performance
+
+- Fast is the default. Every page paints its skeleton in under 100 ms, every visited tab shows its content in under 300 ms, every button shows its result in under 100 ms. Measure in dev against the production build before claiming a number.
+- Optimistic by default, for reversible actions only. A toggle, a status change, or a local edit updates the screen at once with `useOptimistic`, then reconciles with the server. The shared hook is `components/shared/useOptimisticMutation.ts`; every toggle uses `components/shared/OptimisticSwitch.tsx`, which keeps pending state per switch so one toggle cannot put another into loading. No page writes its own optimistic logic.
+- Never show success optimistically. A success toast or confirmation appears only after the server confirms. On failure, roll back to the exact previous state, show the "Not saved" toast with Retry, and never leave rejected data on screen.
+- Anything irreversible or with an external effect waits for the server: sending email, SMS, or WhatsApp, approvals, invites, payments, anything that triggers an external service. Pending state on the control, success only after confirmation.
+- Share the session per request with React `cache()`. Never fetch the same session or module list twice for one request. React `cache()` is per-request only and does not touch the `use cache` prohibition.
+- No page fetches more than it shows. Lists paginate at 50 rows; counts come from the server, not from fetched rows.
+- Never trade a security or integrity check for speed. RLS, auth, role, module, and rate-limit checks stay server-side on every mutation. A speed gain that needs one weakened is reported, not built.
 
 ## Structure
 
@@ -53,6 +63,9 @@ Next.js 16.4.5, React 19.3.1, TypeScript (latest stable), Tailwind CSS 4.3.5, Su
 ## Modules
 
 - Every capability is a module, registered in `lib/modules.ts`. A module is on or off per tenant via `tenant_modules`. Off means hidden, routes 404, webhooks not registered, data preserved. No code change or redeploy to toggle it.
+- A module declares its customer-visible `features`. Tenant state is `tenant_module_features`, with a missing row meaning the registry default. `requireFeatureEnabled` and `buildNav` hide a route feature; `getPublicBookingTenant` hides the booking form; `readFeatureEnabled` stops a workflow before n8n. The module settings page and the System → Modules tab both render from the registry, so a new module, feature, or category appears without touching settings UI.
+- Approval and repair share one owner path (`linkOwnerAccount`) and approval enables the plan's default modules before it flips the status, so a failure is retryable. A booking's slot and capacity rule are enforced in one transaction by `create_capacity_booking`: one booking per slot at the default limit of 1, a clock-hour cap above 1, no cap when no limit is set, and one refusal when two requests take the last seat. A test booking, or one cancelled, completed, a no-show or deleted, holds no capacity. Every stage change, from the board or the contact form, must name one of the tenant's own stages.
+- Platform switches live in `platform_modules` / `platform_module_features`, service-role only. Platform OFF beats tenant ON, and the tenant rows are never rewritten. A new feature for existing tenants ships with explicit OFF rows; new tenants follow the platform default, then the registry default. System → Modules renders registry category tabs, two cards per row with feature and tenant counts, and a per-card dashed run chart beside the switches for successful, failed and slow runs. One shared Hourly, Daily, Weekly, Monthly and Yearly filter applies to every card. Axis labels follow the window: Hourly runs from 12am through 11pm, Daily covers seven weekdays, and Weekly, Monthly and Yearly use dates, month names and years. Muted dotted level lines sit behind the run lines. Hovering a chart shows that bucket's Total runs, Successful, Failed and Slow counts. The admin-only health route refreshes the charts every 15 seconds, and its refresh status sits below the time-window filter. An always-on module shows its label once in the card header, and once in the module detail header, not beside the controls. Each platform switch has its own pending state and saved check, shows a success toast only after the server confirms, and revalidates both the card page and the module detail page. The module page is `/admin/system/modules/[moduleId]` with its own Breadcrumb and Back button, a summary of feature state, and a feature search. The client Modules tab uses full-width searchable rows and links to a tenant module settings page with a Back button, feature summary and feature search. Search fields use the shared `SearchField` and filter in the browser.
 - A module never reads another module's tables. It reads only the shared core (`contacts`, `messages`, `workflow_runs`) and its own tables.
 
 ## Copy
@@ -63,6 +76,7 @@ Next.js 16.4.5, React 19.3.1, TypeScript (latest stable), Tailwind CSS 4.3.5, Su
 ## Errors
 
 - Never vague. Every error has a code, a cause, and a fix. "Something went wrong" never appears. The client gets a plain-language message. The admin gets the full detail. Every error is logged.
+- Telephony webhooks verify the provider signature against the tenant's stored auth token before the module gate or any write, and fail closed with 401 `The call could not be verified.`; there is no skip flag or unverified fallback. A missing credential or app URL logs `CRM_CONFIG_MISSING`; a bad signature logs `CRM_UNAUTHORIZED` with the reason and provider in the detail. The health event message names the actual cause and the fix, while the provider-facing 401 stays generic. A call is claimed in the shared store on the provider's call id (`CallSid` or `CallUUID`), so a captured request or a provider retry is rejected on any instance, even when Plivo regenerates its nonce. The claim is taken immediately before the first business write, after the module gate. Only a delivered automation marks the call processed; a failed trigger or a contact error releases the claim so a retry can finish the automation. A processed call is remembered for 24 hours, a claim with no result expires after five minutes. The route is throttled at 60 requests per minute per supplied tenant slug or To (see `rules.md` §5).
 
 ## QA and reporting
 
@@ -88,6 +102,16 @@ Next.js 16.4.5, React 19.3.1, TypeScript (latest stable), Tailwind CSS 4.3.5, Su
 - Copy comes from the toast spec §6. Never invent toast copy. If an action is not in §6, title is what happened, message is the detail, and the missing copy is flagged in the build report.
 - A toast never blocks the user and never breaks an action. It is feedback only. If the toast system fails, the action still completes and the failure is logged.
 - The onboarding copy is built separately, in the pr-axis-crm-onboarding repo, from the same spec. Do not build it here.
+
+## Client Overview, health chart and company profile
+
+- The Overview tab leads with the Health card. Health uses the shared run line chart (`components/shared/RunLineChart.tsx`) with Hourly through Yearly window buttons; it does not use the old seven-day state strip. Keep the heartbeat, sent and failed 24 hour figures and the open errors in the card.
+- Run buckets, legend, empty series and the admin route are shared. `lib/health/buckets.ts` and `lib/health/series.ts` serve both run health readers, `RunChartLegend` and `EMPTY_RUN_SERIES` are exported for both charts, and `lib/health/admin-route.ts` wraps both health routes; do not write a second bucketing, legend, empty series or route implementation.
+- Client details are read-only tabs: Company, Contact, Onboarding, Appearance. Every field stays in one tab, and the Edit form still covers all sections.
+- Company tab: uploaded logo on the left, or the business initial as a placeholder, then business facts, then the full-width business-hours timeline with open hours filled white (see `rules.md` §18).
+- The Overview Onboarding tab is read-only. Send, regenerate and approve stay on their own tabs; the Overview may copy the link and code only. It states the status once beside one steps-done count, dates completed steps only, and lists only the fields still missing under `Still needed`; never pass the status label in from the page.
+- Every detail field has one tab owner. Company: logo, business name, address, business phone, timezone, sending number, business hours. Contact: contact name/email/phone, booking link, notify email/phone. Onboarding: status, link, code, dates, steps, missing fields. Appearance: message name, theme, mode, brand colour. Plan, provider, created, A2P, slug and lifecycle status stay in the page header and Account card.
+- The Account card shows A2P registration, modules on and the slug only. Health state and last heartbeat belong to the Health card. Each Overview card owns its facts: Health (state, heartbeat, delivery counts, chart, errors), Account (A2P, modules, slug), Credentials (provider credentials), Connections (integrations); never repeat one card's facts in another.
 
 ## What NOT to do
 

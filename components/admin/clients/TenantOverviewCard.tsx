@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Field } from "@astryxdesign/core/Field";
 import { Input, Select, fieldStatus } from "@/components/ui/Input";
+import type { OnboardingState } from "@/lib/db/onboarding";
 import type { Tenant } from "@/lib/db/types";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import { formatBusinessHours } from "@/lib/onboarding";
@@ -73,10 +74,12 @@ function HoursEditor({
 
 export function TenantOverviewCard({
   tenant,
-  onboardingStatus,
+  onboarding,
+  serviceCount,
 }: {
   tenant: Tenant;
-  onboardingStatus: string;
+  onboarding: OnboardingState;
+  serviceCount: number;
 }) {
   const [editing, setEditing] = useState(false);
   const [color, setColor] = useState(tenant.brand_color ?? defaultBrandColor);
@@ -99,7 +102,7 @@ export function TenantOverviewCard({
     <Card>
       <CardHeader
         title="Client details"
-        description="Business, contact, links, and the look of the client's app."
+        description="The company profile, contact details, onboarding, and the look of the client's app."
         info={
           <InfoPopover
             title="Client details"
@@ -302,7 +305,11 @@ export function TenantOverviewCard({
             </div>
           </form>
         ) : (
-          <TenantDetailsView tenant={tenant} onboardingStatus={onboardingStatus} />
+          <TenantDetailsView
+            tenant={tenant}
+            onboarding={onboarding}
+            serviceCount={serviceCount}
+          />
         )}
       </CardBody>
     </Card>

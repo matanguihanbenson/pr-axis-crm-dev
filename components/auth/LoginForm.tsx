@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -10,13 +10,100 @@ import {
   type LoginState,
 } from "@/lib/auth/actions";
 
-const INITIAL: LoginState = { error: null, notice: null };
+const INITIAL: LoginState = { error: null, notice: null, captchaRequired: false };
+const TURNSTILE_SCRIPT_ID = "cf-turnstile-script";
+const TURNSTILE_SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js";
 
-export function LoginForm() {
-  const [mode, setMode] = useState<"signin" | "reset">("signin");
+type TurnstileApi = {
+  render: (
+    container: HTMLElement,
+    options: {
+      sitekey: string;
+      callback: (token: string) => void;
+      "expired-callback": () => void;
+      "error-callback": () => void;
+      theme: "auto";
+    },
+  ) => string;
+  reset: (widgetId?: string) => void;
+  remove: (widgetId: string) => void;
+};
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
+export function LoginForm({
+  turnstileSiteKey,
+  startInReset = false,
+}: {
+  turnstileSiteKey: string | null;
+  startInReset?: boolean;
+}) {
+  const [mode, setMode] = useState<"signin" | "reset">(
+    startInReset ? "reset" : "signin",
+  );
   const [signInState, signIn] = useActionState(signInAction, INITIAL);
   const [resetState, reset] = useActionState(requestPasswordResetAction, INITIAL);
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReady, setTurnstileReady] = useState(false);
+  const turnstileContainer = useRef<HTMLDivElement>(null);
+  const turnstileWidget = useRef<string | null>(null);
   const state = mode === "signin" ? signInState : resetState;
+  const showCaptcha =
+    mode === "signin" && signInState.captchaRequired && Boolean(turnstileSiteKey);
+
+  useEffect(() => {
+    if (!showCaptcha || !turnstileSiteKey) return;
+    if (window.turnstile) {
+      setTurnstileReady(true);
+      return;
+    }
+
+    let script = document.getElementById(TURNSTILE_SCRIPT_ID) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = TURNSTILE_SCRIPT_ID;
+      script.src = TURNSTILE_SCRIPT;
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+
+    const loaded = () => setTurnstileReady(true);
+    script.addEventListener("load", loaded);
+    return () => script.removeEventListener("load", loaded);
+  }, [showCaptcha, turnstileSiteKey]);
+
+  useEffect(() => {
+    if (!showCaptcha || !turnstileSiteKey || !turnstileReady) return;
+    const container = turnstileContainer.current;
+    if (!container || !window.turnstile) return;
+
+    const widget = window.turnstile.render(container, {
+      sitekey: turnstileSiteKey,
+      callback: setTurnstileToken,
+      "expired-callback": () => setTurnstileToken(""),
+      "error-callback": () => setTurnstileToken(""),
+      theme: "auto",
+    });
+    turnstileWidget.current = widget;
+
+    return () => {
+      window.turnstile?.remove(widget);
+      turnstileWidget.current = null;
+    };
+  }, [showCaptcha, turnstileSiteKey, turnstileReady]);
+
+  // A token is single-use, so each returned state starts a fresh challenge.
+  useEffect(() => {
+    setTurnstileToken("");
+    if (turnstileWidget.current && window.turnstile) {
+      window.turnstile.reset(turnstileWidget.current);
+    }
+  }, [signInState]);
 
   return (
     <form action={mode === "signin" ? signIn : reset} className="space-y-6">
@@ -56,6 +143,16 @@ export function LoginForm() {
             size="lg"
             required
           />
+        ) : null}
+
+        {showCaptcha ? (
+          <div className="space-y-2">
+            <p className="text-xs text-muted">
+              Complete the verification to continue.
+            </p>
+            <div ref={turnstileContainer} />
+            <input type="hidden" name="cf-turnstile-response" value={turnstileToken} />
+          </div>
         ) : null}
 
         <div className="flex justify-end">

@@ -1,9 +1,11 @@
 import "server-only";
 
-import type { SupabaseClient } from "@supabase/supabase-js";
+import type { BookingCounts } from "@/lib/booking";
 import { AppError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { findContactId } from "./contacts";
+import { readFeatureEnabled } from "./module-features";
 import { query, type Result } from "./result";
 
 export type PublicBookingTenant = {
@@ -13,25 +15,21 @@ export type PublicBookingTenant = {
   logo_url: string | null;
   timezone: string;
   business_hours: Record<string, unknown> | null;
+  booking_slot_minutes: number | null;
+  booking_max_per_hour: number | null;
+  booking_max_per_day: number | null;
+  booking_window_start: string | null;
+  booking_window_end: string | null;
 };
-
-async function bookingPageIsOn(admin: SupabaseClient, tenantId: string): Promise<boolean> {
-  const { data } = await admin
-    .from("tenant_modules")
-    .select("enabled")
-    .eq("tenant_id", tenantId)
-    .eq("module_id", "booking_page")
-    .maybeSingle<{ enabled: boolean }>();
-  return Boolean(data?.enabled);
-}
 
 /**
  * The booking page is public, so only the columns it paints are read, and the
  * service role is used because an anonymous visitor has no tenant session.
  *
- * A tenant with booking_page off resolves to null, which the page turns into a
- * 404 and the booking action into "does not exist". The action re-reads the
- * tenant through here before writing, so an off module creates nothing.
+ * A tenant with booking_page off, or its booking_form feature off, resolves to
+ * null, which the page turns into a 404 and the booking action into "does not
+ * exist". The action re-reads the tenant through here before writing, so an off
+ * module or feature creates nothing.
  */
 export async function getPublicBookingTenant(
   slug: string,
@@ -43,7 +41,9 @@ export async function getPublicBookingTenant(
     () =>
       admin
         .from("tenants")
-        .select("id, slug, business_name, logo_url, timezone, business_hours")
+        .select(
+          "id, slug, business_name, logo_url, timezone, business_hours, booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end",
+        )
         .eq("slug", slug)
         .neq("status", "offboarded")
         .is("deleted_at", null)
@@ -52,33 +52,70 @@ export async function getPublicBookingTenant(
   );
   if (!tenant.ok || !tenant.data) return tenant;
 
-  if (!(await bookingPageIsOn(admin, tenant.data.id))) return { ok: true, data: null };
+  if (!(await readFeatureEnabled(admin, tenant.data.id, "booking_page", "booking_form"))) {
+    return { ok: true, data: null };
+  }
   return tenant;
 }
 
-export async function listRealBookingStarts(
+/**
+ * The live bookings that hold a slot or count toward a limit. Test bookings and
+ * a booking that is cancelled, completed, a no-show or deleted count for
+ * nothing. The predicate is the one create_capacity_booking counts.
+ */
+export async function listActiveBookings(
   tenantId: string,
   from: string,
   to: string,
-): Promise<Result<string[]>> {
+  fromDate: string,
+  toDate: string,
+): Promise<Result<BookingCounts>> {
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };
 
-  const rows = await query<Array<{ starts_at: string }>>(
+  const timed = await query<Array<{ starts_at: string | null }>>(
     () =>
       admin
         .from("appointments")
         .select("starts_at")
         .eq("tenant_id", tenantId)
         .eq("is_test", false)
+        .is("deleted_at", null)
         .in("status", ["booked", "confirmed"])
+        .not("starts_at", "is", null)
         .gte("starts_at", from)
-        .lte("starts_at", to)
-        .order("starts_at", { ascending: true }),
+        .lte("starts_at", to),
     "CRM_BOOKING_SAVE_FAILED",
   );
-  if (!rows.ok) return rows;
-  return { ok: true, data: rows.data.map((row) => row.starts_at) };
+  if (!timed.ok) return timed;
+
+  const dated = await query<Array<{ booking_date: string | null }>>(
+    () =>
+      admin
+        .from("appointments")
+        .select("booking_date")
+        .eq("tenant_id", tenantId)
+        .eq("is_test", false)
+        .is("deleted_at", null)
+        .in("status", ["booked", "confirmed"])
+        .is("starts_at", null)
+        .gte("booking_date", fromDate)
+        .lte("booking_date", toDate),
+    "CRM_BOOKING_SAVE_FAILED",
+  );
+  if (!dated.ok) return dated;
+
+  return {
+    ok: true,
+    data: {
+      starts: timed.data
+        .map((row) => row.starts_at)
+        .filter((value): value is string => typeof value === "string"),
+      dates: dated.data
+        .map((row) => row.booking_date)
+        .filter((value): value is string => typeof value === "string"),
+    },
+  };
 }
 
 export type NewBooking = {
@@ -86,15 +123,16 @@ export type NewBooking = {
   name: string;
   phone: string;
   email: string;
-  startsAt: string;
-  timeZone: string;
+  startsAt: string | null;
+  bookingDate: string | null;
+  slotMinutes: number;
   isTest: boolean;
 };
 
 /**
  * Find the lead by phone or email, create one if this is a new person, then
- * book. A test booking writes the appointment and the contact exactly like a
- * real one, flagged so the automation and reports can ignore it.
+ * book. The appointment insert and both capacity counts are one database
+ * function, so the last-seat race produces one booking and one refusal.
  */
 export async function createPublicBooking(
   input: NewBooking,
@@ -127,7 +165,6 @@ export async function createPublicBooking(
             email,
             source: "form",
             stage: "New",
-            booked: true,
             last_activity_at: new Date().toISOString(),
           })
           .select("id")
@@ -136,36 +173,63 @@ export async function createPublicBooking(
     );
     if (!created.ok) return created;
     contactId = created.data.id;
-  } else {
-    await query<null>(async () => {
-      const { error } = await admin
-        .from("contacts")
-        .update({ booked: true, last_activity_at: new Date().toISOString() })
-        .eq("id", contactId)
-        .eq("tenant_id", input.tenantId);
-      return { data: null, error };
-    }, "CRM_BOOKING_SAVE_FAILED");
   }
 
-  const endsAt = new Date(new Date(input.startsAt).getTime() + 30 * 60_000).toISOString();
-  const appointment = await query<{ id: string }>(
+  const slotMinutes = input.slotMinutes > 0 ? input.slotMinutes : 30;
+  const endsAt = input.startsAt
+    ? new Date(new Date(input.startsAt).getTime() + slotMinutes * 60_000).toISOString()
+    : null;
+  const appointment = await query<string>(
     () =>
-      admin
-        .from("appointments")
-        .insert({
-          tenant_id: input.tenantId,
-          contact_id: contactId,
-          title: `Booking: ${input.name.trim()}`,
-          starts_at: input.startsAt,
-          ends_at: endsAt,
-          status: "booked",
-          is_test: input.isTest,
-        })
-        .select("id")
-        .single<{ id: string }>(),
+      admin.rpc("create_capacity_booking", {
+        p_tenant_id: input.tenantId,
+        p_contact_id: contactId,
+        p_title: `Booking: ${input.name.trim()}`,
+        p_starts_at: input.startsAt ?? null,
+        p_ends_at: endsAt,
+        p_booking_date: input.bookingDate ?? null,
+        p_is_test: input.isTest,
+      }),
     "CRM_BOOKING_SAVE_FAILED",
   );
-  if (!appointment.ok) return appointment;
+  if (!appointment.ok) {
+    const thrown = String(appointment.error.detail.thrown ?? "");
+    if (thrown.includes("CRM_BOOKING_SLOT_TAKEN")) {
+      return {
+        ok: false,
+        error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "slot_taken" } }),
+      };
+    }
+    if (thrown.includes("CRM_BOOKING_CAPACITY_HOUR")) {
+      return {
+        ok: false,
+        error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "hour_full" } }),
+      };
+    }
+    if (thrown.includes("CRM_BOOKING_CAPACITY_DAY")) {
+      return {
+        ok: false,
+        error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "day_full" } }),
+      };
+    }
+    return appointment;
+  }
 
-  return { ok: true, data: { contactId, appointmentId: appointment.data.id } };
+  // The appointment is the booking, so the lead is flagged only once it exists:
+  // a refused slot must not leave the contact marked as booked.
+  const flagged = await query<null>(async () => {
+    const { error } = await admin
+      .from("contacts")
+      .update({ booked: true, last_activity_at: new Date().toISOString() })
+      .eq("id", contactId)
+      .eq("tenant_id", input.tenantId);
+    return { data: null, error };
+  }, "CRM_BOOKING_SAVE_FAILED");
+  if (!flagged.ok) {
+    // The booking is committed, so a failed flag must not fail the visitor; the
+    // health view records it instead.
+    await logHealthEvent(admin, flagged.error, { tenantId: input.tenantId });
+  }
+
+  return { ok: true, data: { contactId, appointmentId: appointment.data } };
 }

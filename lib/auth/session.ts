@@ -1,10 +1,19 @@
 import "server-only";
 
+import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Profile, Tenant } from "@/lib/db/types";
 import { listMyTenants, readSuspendedBusinessName, type Business } from "@/lib/db/membership";
 import { AppError } from "@/lib/errors";
+import { featureKey, featureIsAlwaysOn, getModuleFeature, MODULES } from "@/lib/modules";
+import {
+  emptyPlatformSettings,
+  platformFeatureState,
+  platformModuleState,
+  readPlatformSettings,
+} from "@/lib/db/platform-modules";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import type { Result } from "@/lib/db/result";
 
@@ -53,7 +62,7 @@ async function loadProfile(
  * visitors are redirected to the login page. A missing configuration or profile
  * comes back as a typed error so the screen can explain the fix.
  */
-export async function getClientSession(): Promise<Result<SessionContext>> {
+async function loadClientSession(): Promise<Result<SessionContext>> {
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
@@ -122,6 +131,8 @@ export async function getClientSession(): Promise<Result<SessionContext>> {
   };
 }
 
+export const getClientSession = cache(loadClientSession);
+
 export type BusinessChoice = {
   businesses: Business[];
   suspendedBusinessName: string | null;
@@ -188,7 +199,7 @@ export type AdminSession = {
 };
 
 /** The signed-in pr-axis admin. Any other role is sent to their own app. */
-export async function getAdminSession(): Promise<Result<AdminSession>> {
+async function loadAdminSession(): Promise<Result<AdminSession>> {
   const supabase = await getServerSupabase();
   if (!supabase) {
     return {
@@ -228,6 +239,8 @@ export async function getAdminSession(): Promise<Result<AdminSession>> {
   };
 }
 
+export const getAdminSession = cache(loadAdminSession);
+
 /**
  * Whether the visitor is a signed-in pr-axis admin, without redirecting. The
  * public booking page uses it to decide if ?test=1 may run.
@@ -250,14 +263,83 @@ export async function isSignedInAdmin(): Promise<boolean> {
   return data?.role === "praxis_admin";
 }
 
-/** Enabled module ids for a tenant, from tenant_modules. */
-export async function getEnabledModuleIds(tenantId: string): Promise<string[]> {
+/**
+ * Enabled module ids for a tenant, after the platform switch. The tenant rows
+ * stay recorded while a module is off for every client; they are only filtered
+ * here so restoring the platform switch brings them straight back.
+ */
+async function loadEnabledModuleIds(tenantId: string): Promise<string[]> {
   const supabase = await getServerSupabase();
   if (!supabase) return [];
-  const { data } = await supabase
-    .from("tenant_modules")
-    .select("module_id")
-    .eq("tenant_id", tenantId)
-    .eq("enabled", true);
-  return (data ?? []).map((row) => row.module_id as string);
+
+  const [{ data }, platform] = await Promise.all([
+    supabase
+      .from("tenant_modules")
+      .select("module_id, enabled")
+      .eq("tenant_id", tenantId),
+    (async () => {
+      const admin = getAdminSupabase();
+      if (!admin) return emptyPlatformSettings();
+      const settings = await readPlatformSettings(admin);
+      return settings.ok ? settings.data : emptyPlatformSettings();
+    })(),
+  ]);
+
+  const rows = new Map(
+    (data ?? []).map((row) => [row.module_id as string, row.enabled === true]),
+  );
+  return MODULES.filter((module) => {
+    if (!platformModuleState(platform, module.id).platformEnabled) return false;
+    return module.alwaysOn || rows.get(module.id) === true;
+  }).map((module) => module.id);
 }
+
+export const getEnabledModuleIds = cache(loadEnabledModuleIds);
+
+/**
+ * Enabled feature keys for a tenant in the module:feature form. A missing
+ * tenant row follows the registry default, and the platform switch is applied
+ * first. The client navigation and the typed-URL guard both read this.
+ */
+async function loadEnabledFeatureKeys(tenantId: string): Promise<string[]> {
+  const supabase = await getServerSupabase();
+  if (!supabase) return [];
+
+  const [moduleIds, { data }, platform] = await Promise.all([
+    loadEnabledModuleIds(tenantId),
+    supabase
+      .from("tenant_module_features")
+      .select("module_id, feature_id, enabled")
+      .eq("tenant_id", tenantId),
+    (async () => {
+      const admin = getAdminSupabase();
+      if (!admin) return emptyPlatformSettings();
+      const settings = await readPlatformSettings(admin);
+      return settings.ok ? settings.data : emptyPlatformSettings();
+    })(),
+  ]);
+
+  const enabledModules = new Set(moduleIds);
+  const overrides = new Map(
+    (data ?? []).map((row) => [
+      featureKey(row.module_id as string, row.feature_id as string),
+      row.enabled === true,
+    ]),
+  );
+
+  const keys: string[] = [];
+  for (const module of MODULES) {
+    if (!enabledModules.has(module.id)) continue;
+    for (const feature of module.features) {
+      if (!getModuleFeature(module.id, feature.id)) continue;
+      if (!platformFeatureState(platform, module.id, feature.id).platformEnabled) continue;
+      const enabled = featureIsAlwaysOn(module.id, feature.id)
+        ? true
+        : (overrides.get(featureKey(module.id, feature.id)) ?? feature.defaultEnabled);
+      if (enabled) keys.push(featureKey(module.id, feature.id));
+    }
+  }
+  return keys;
+}
+
+export const getEnabledFeatureKeys = cache(loadEnabledFeatureKeys);

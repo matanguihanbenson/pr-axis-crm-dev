@@ -1,23 +1,23 @@
-import { Badge } from "@/components/ui/Badge";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
 import { ResolveErrorButton } from "@/components/admin/clients/ResolveErrorButton";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { RunChartLegend, RunLineChart } from "@/components/shared/RunLineChart";
 import { StatusDot } from "@/components/shared/StatusDot";
-import type { HealthDay } from "@/lib/db/clients";
+import { Badge } from "@/components/ui/Badge";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import type { HealthEvent } from "@/lib/db/types";
 import type { TenantHealthState } from "@/lib/health/status";
-import { formatDate, formatDateTime, formatRelative } from "@/lib/utils/format";
+import {
+  HEALTH_WINDOWS,
+  HEALTH_WINDOW_LABEL,
+  type HealthWindow,
+  type RunSeries,
+  type TenantRunHealth,
+} from "@/lib/modules/health";
+import { formatDateTime, formatRelative } from "@/lib/utils/format";
 
-const STATE_LABEL: Record<TenantHealthState, string> = {
-  healthy: "Healthy",
-  degraded: "Degraded",
-  down: "Down",
-};
-const STATE_DOT: Record<TenantHealthState, string> = {
-  healthy: "bg-ok",
-  degraded: "bg-warn",
-  down: "bg-danger",
-};
 const SEVERITY_TONE = {
   info: "neutral",
   warning: "warn",
@@ -25,36 +25,88 @@ const SEVERITY_TONE = {
   critical: "danger",
 } as const;
 
-function weekday(date: string): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(
-    new Date(`${date}T12:00:00`),
-  );
-}
-
 export function TenantHealthCard({
+  tenantId,
   health,
-  history,
   errors,
+  initialSeries,
+  initialWindow,
 }: {
+  tenantId: string;
   health: {
     state: TenantHealthState;
     lastHeartbeat: string | null;
     sent24h: number;
     failed24h: number;
   };
-  history: HealthDay[];
   errors: HealthEvent[];
+  initialSeries: RunSeries;
+  initialWindow: HealthWindow;
 }) {
+  const [window, setWindow] = useState<HealthWindow>(initialWindow);
+  const [series, setSeries] = useState<RunSeries>(initialSeries);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const firstRender = useRef(true);
+
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+
+    fetch(
+      `/api/admin/tenant-health?tenantId=${encodeURIComponent(tenantId)}&window=${window}`,
+      { cache: "no-store" },
+    )
+      .then(async (response) => {
+        const payload: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const message =
+            payload &&
+            typeof payload === "object" &&
+            "message" in payload &&
+            typeof payload.message === "string"
+              ? payload.message
+              : "Client run health could not be refreshed.";
+          throw new Error(message);
+        }
+        return payload as TenantRunHealth;
+      })
+      .then((data) => {
+        if (!cancelled) setSeries(data.series);
+      })
+      .catch((cause) => {
+        if (!cancelled) {
+          setError(
+            cause instanceof Error
+              ? cause.message
+              : "Client run health could not be refreshed.",
+          );
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [tenantId, window]);
+
   return (
     <Card>
       <CardHeader
         title="Health"
-        description="Heartbeat, message delivery, and open errors."
+        description="Heartbeat, message delivery, run health, and open errors."
         info={
           <InfoPopover
             title="Client health"
             label="client health"
-            body="This client's health, from the heartbeat and the error log. Green means the heartbeat is current and there are no errors in the last 24 hours. Red means the heartbeat stopped or a critical error is open."
+            body="This client's health, from the heartbeat and the error log. The chart shows the client's successful, failed and slow workflow runs in the selected time window. Green means the heartbeat is current and there are no errors in the last 24 hours. Red means the heartbeat stopped or a critical error is open."
           />
         }
       />
@@ -93,33 +145,42 @@ export function TenantHealthCard({
 
         <div className="border-b border-hairline px-5 py-4">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-medium text-muted">7 day history</p>
-            <ul className="flex flex-wrap items-center gap-3">
-              {(Object.keys(STATE_LABEL) as TenantHealthState[]).map((state) => (
-                <li key={state} className="flex items-center gap-1.5 text-[11px] text-muted">
-                  <span aria-hidden="true" className={`h-1.5 w-3 rounded-full ${STATE_DOT[state]}`} />
-                  {STATE_LABEL[state]}
-                </li>
+            <RunChartLegend />
+            <div
+              role="group"
+              aria-label="Run time window"
+              className="flex flex-wrap items-center gap-0.5 rounded-control border border-hairline bg-raised p-0.5"
+            >
+              {HEALTH_WINDOWS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  aria-pressed={window === option}
+                  onClick={() => setWindow(option)}
+                  className={`rounded-control px-2.5 py-1 text-xs font-medium transition-colors ${
+                    window === option
+                      ? "bg-surface text-ink shadow-sm"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {HEALTH_WINDOW_LABEL[option]}
+                </button>
               ))}
-            </ul>
+            </div>
           </div>
-          <ul className="flex items-end gap-1.5">
-            {history.map((day) => (
-              <li
-                key={day.date}
-                className="min-w-0 flex-1"
-                title={`${formatDate(day.date)}: ${STATE_LABEL[day.state]}`}
-              >
-                <span aria-hidden="true" className={`block h-1.5 rounded-full ${STATE_DOT[day.state]}`} />
-                <span className="mt-1.5 block text-center text-[10px] text-muted">
-                  {weekday(day.date)}
+
+          <RunLineChart series={series} window={window} />
+
+          {loading || error ? (
+            <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
+              <span role="status">{loading ? "Refreshing runs" : null}</span>
+              {error ? (
+                <span role="alert" className="text-danger">
+                  {error}
                 </span>
-                <span className="sr-only">
-                  {formatDate(day.date)}: {STATE_LABEL[day.state]}
-                </span>
-              </li>
-            ))}
-          </ul>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
         <div className="px-5 py-4">

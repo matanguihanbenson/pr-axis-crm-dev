@@ -9,6 +9,7 @@ import { decryptCredential, encryptCredential } from "@/lib/utils/crypto";
 import { generateOnboardingCode, hashOnboardingCode } from "@/lib/utils/onboarding-code";
 import { recordAudit } from "./audit";
 import { linkMembership } from "./membership";
+import { enablePlanModules } from "./tenant-plan";
 import { query, type Result } from "./result";
 import type { Tenant, TenantPlan, TelephonyProvider } from "./types";
 
@@ -188,6 +189,21 @@ async function sendInviteMessage(
 }
 
 /**
+ * A paused or offboarded client must receive nothing, so every caller runs this
+ * before it issues a code or sends a message, not after.
+ */
+function assertOnboardingOpen(tenant: Pick<Tenant, "status">): void {
+  if (tenant.status === "paused" || tenant.status === "offboarded") {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: {
+        field: "status",
+        reason: `Onboarding cannot be re-opened while the client is ${tenant.status}.`,
+      },
+    });
+  }
+}
+
+/**
  * A fresh code only opens the form if the tenant is back in onboarding. Callers
  * write this after a successful send, so a failed send leaves the status alone.
  */
@@ -198,14 +214,6 @@ async function reopenTenant(
   detail: Record<string, unknown>,
 ): Promise<Result<null>> {
   if (tenant.status === "onboarding") return { ok: true, data: null };
-  if (tenant.status === "paused" || tenant.status === "offboarded") {
-    throw new AppError("CRM_VALIDATION_FAILED", {
-      detail: {
-        field: "status",
-        reason: `Onboarding cannot be re-opened while the client is ${tenant.status}.`,
-      },
-    });
-  }
 
   const updated = await query<null>(async () => {
     const { error } = await admin
@@ -409,6 +417,7 @@ export async function regenerateOnboardingCode(
   if (!tenant.ok) return tenant;
   if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
 
+  assertOnboardingOpen(tenant.data);
   const to = messageDestination(tenant.data, channel);
 
   const reopened = await reopenTenant(admin, tenant.data, actor, {
@@ -555,6 +564,7 @@ export async function sendOnboardingLink(
   channel: SendChannel,
   actor: Actor,
 ): Promise<Result<OnboardingInviteView>> {
+  assertOnboardingOpen(tenant);
   const to = messageDestination(tenant, channel);
 
   const open = await activeInvite(admin, tenant.id);
@@ -645,6 +655,70 @@ function writeOwnerLink(
   return linkMembership(admin, { tenantId: tenant.id, userId, role: "client_admin" });
 }
 
+type OwnerLink = { userId: string; linkedExistingUser: boolean };
+
+/**
+ * The one owner-link path approval and the repair action share: an existing
+ * login is linked and told, a new email is invited, and either way the tenant
+ * ends with exactly one owner for that email.
+ */
+async function linkOwnerAccount(
+  admin: SupabaseClient,
+  tenant: Pick<Tenant, "id" | "business_name" | "contact_name">,
+  email: string,
+): Promise<Result<OwnerLink>> {
+  const existingUserId = await findUserIdByEmail(admin, email);
+
+  if (existingUserId) {
+    const available = await assertOwnerAvailable(admin, tenant.id, existingUserId);
+    if (!available.ok) return available;
+
+    // The notice goes out before anything is written: a skipped send throws,
+    // and a failed notice must leave the client exactly as it was.
+    await sendPlatformMessage({
+      channel: "email",
+      to: email,
+      subject: MEMBERSHIP_NOTICE.subject(tenant.business_name),
+      body: MEMBERSHIP_NOTICE.body(tenant.business_name, messageNames(tenant).ownerName),
+    });
+
+    const linked = await writeOwnerLink(admin, tenant, existingUserId);
+    if (!linked.ok) return linked;
+    return { ok: true, data: { userId: existingUserId, linkedExistingUser: true } };
+  }
+
+  let invited: { userId: string | null };
+  try {
+    invited = await sendLoginInvite(admin, email);
+  } catch (cause) {
+    if (!isEmailAlreadyRegistered(cause)) throw cause;
+    throw new AppError("CRM_LOGIN_INVITE_FAILED", {
+      detail: {
+        email,
+        reason:
+          "This email already has an Auth account but no profile row, so no owner could be linked. Restore the profile row, then approve again.",
+      },
+    });
+  }
+
+  if (!invited.userId) {
+    throw new AppError("CRM_LOGIN_INVITE_FAILED", {
+      detail: {
+        email,
+        reason:
+          "Supabase created no user for the invite, so the owner membership could not be written.",
+      },
+    });
+  }
+
+  const available = await assertOwnerAvailable(admin, tenant.id, invited.userId);
+  if (!available.ok) return available;
+
+  const linked = await writeOwnerLink(admin, tenant, invited.userId);
+  if (!linked.ok) return linked;
+  return { ok: true, data: { userId: invited.userId, linkedExistingUser: false } };
+}
+
 export async function approveTenant(
   admin: SupabaseClient,
   tenantId: string,
@@ -667,56 +741,13 @@ export async function approveTenant(
   }
 
   const email = current.data.contact_email;
-  const existingUserId = await findUserIdByEmail(admin, email);
+  const owner = await linkOwnerAccount(admin, current.data, email);
+  if (!owner.ok) return owner;
 
-  if (existingUserId) {
-    const available = await assertOwnerAvailable(admin, current.data.id, existingUserId);
-    if (!available.ok) return available;
-
-    // The notice goes out before anything is written: a skipped send now
-    // throws, and a failed notice must leave the client exactly as it was.
-    await sendPlatformMessage({
-      channel: "email",
-      to: email,
-      subject: MEMBERSHIP_NOTICE.subject(current.data.business_name),
-      body: MEMBERSHIP_NOTICE.body(
-        current.data.business_name,
-        messageNames(current.data).ownerName,
-      ),
-    });
-
-    const linked = await writeOwnerLink(admin, current.data, existingUserId);
-    if (!linked.ok) return linked;
-  } else {
-    let invited: { userId: string | null };
-    try {
-      invited = await sendLoginInvite(admin, email);
-    } catch (cause) {
-      if (!isEmailAlreadyRegistered(cause)) throw cause;
-      throw new AppError("CRM_LOGIN_INVITE_FAILED", {
-        detail: {
-          email,
-          reason:
-            "This email already has an Auth account but no profile row, so no owner could be linked. Restore the profile row, then approve again.",
-        },
-      });
-    }
-
-    if (!invited.userId) {
-      throw new AppError("CRM_LOGIN_INVITE_FAILED", {
-        detail: {
-          email,
-          reason: "Supabase created no user for the invite, so the owner membership could not be written.",
-        },
-      });
-    }
-
-    const available = await assertOwnerAvailable(admin, current.data.id, invited.userId);
-    if (!available.ok) return available;
-
-    const linked = await writeOwnerLink(admin, current.data, invited.userId);
-    if (!linked.ok) return linked;
-  }
+  // Modules before the status flip: a failure here leaves the tenant Ready for
+  // review, so approving again is a retry rather than a half-active client.
+  const modules = await enablePlanModules(admin, current.data.id, actor.actorId);
+  if (!modules.ok) return modules;
 
   const updated = await query<Tenant>(() =>
     admin
@@ -743,11 +774,55 @@ export async function approveTenant(
     action: "tenant.approved",
     targetType: "tenant",
     targetId: tenantId,
-    detail: { email, linkedExistingUser: Boolean(existingUserId) },
+    detail: { email, linkedExistingUser: owner.data.linkedExistingUser },
   });
   if (!audited.ok) return { ok: false, error: audited.error };
 
   return { ok: true, data: updated.data };
+}
+
+/**
+ * The fix behind "This client has no owner account yet": links the tenant's
+ * contact email to its owner membership, creating the login if that email has
+ * none. It never creates a second owner, so re-running it is safe.
+ */
+export async function repairTenantOwner(
+  admin: SupabaseClient,
+  tenantId: string,
+  actor: Actor,
+): Promise<Result<{ userId: string }>> {
+  const tenant = await query<Tenant | null>(() =>
+    admin.from("tenants").select("*").eq("id", tenantId).maybeSingle<Tenant>(),
+  );
+  if (!tenant.ok) return tenant;
+  if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
+  if (!tenant.data.contact_email) {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: {
+        field: "contactEmail",
+        reason: "There is no owner email to link. Add the owner's email first.",
+      },
+    });
+  }
+
+  const owner = await linkOwnerAccount(admin, tenant.data, tenant.data.contact_email);
+  if (!owner.ok) return owner;
+
+  const audited = await recordAudit({
+    tenantId,
+    actorId: actor.actorId,
+    actorRole: actor.actorRole,
+    action: "tenant.owner_repaired",
+    targetType: "tenant",
+    targetId: tenantId,
+    detail: {
+      email: tenant.data.contact_email,
+      linkedExistingUser: owner.data.linkedExistingUser,
+    },
+  });
+  if (!audited.ok) return { ok: false, error: audited.error };
+
+  return { ok: true, data: { userId: owner.data.userId } };
 }
 
 /**

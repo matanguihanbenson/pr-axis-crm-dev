@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdminContext } from "@/lib/auth/admin-context";
 import { recordAuditOrThrow } from "@/lib/db/audit";
 import { setTenantModulesEnabled } from "@/lib/db/modules";
+import { seedTenantFeatureDefaults } from "@/lib/db/platform-modules";
 import { addTenantNote } from "@/lib/db/notes";
 import { createTenantWithOnboarding } from "@/lib/db/onboarding";
 import { tenantSlugIsTaken } from "@/lib/db/provision";
@@ -135,6 +136,15 @@ export async function createClient(input: unknown): Promise<CreateClientState> {
         modules.error,
         {},
         "The client was created, but its modules were not saved. Open the client and set them.",
+      );
+    }
+
+    const features = await seedTenantFeatureDefaults(admin, tenant.id, session.userId);
+    if (!features.ok) {
+      return failure(
+        features.error,
+        {},
+        "The client was created, but its feature settings were not saved. Open the client and set them.",
       );
     }
 

@@ -31,8 +31,8 @@ export type N8nLead = {
 
 export type N8nBooking = {
   appointmentId: string;
-  appointmentTime: string;
-  endsAt: string;
+  appointmentTime: string | null;
+  endsAt: string | null;
   status: string;
 };
 

@@ -2,20 +2,30 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Appointment, AppointmentStatus, WorkflowRun } from "./types";
 import { query, type Result } from "./result";
 
+export type AppointmentListOptions = {
+  limit?: number;
+  statuses?: AppointmentStatus[];
+  newestFirst?: boolean;
+};
+
 export async function listAppointments(
   supabase: SupabaseClient,
   tenantId: string,
   range?: { from: string; to: string },
+  options: AppointmentListOptions = {},
 ): Promise<Result<Appointment[]>> {
   return query<Appointment[]>(() => {
     let request = supabase
       .from("appointments")
       .select("*")
       .eq("tenant_id", tenantId)
-      .order("starts_at", { ascending: true });
+      .is("deleted_at", null)
+      .order("starts_at", { ascending: !options.newestFirst });
     if (range) {
       request = request.gte("starts_at", range.from).lte("starts_at", range.to);
     }
+    if (options.statuses?.length) request = request.in("status", options.statuses);
+    if (options.limit !== undefined) request = request.limit(options.limit);
     return request;
   });
 }
@@ -49,6 +59,7 @@ export async function listAppointmentsForContact(
       .select("*")
       .eq("tenant_id", tenantId)
       .eq("contact_id", contactId)
+      .is("deleted_at", null)
       .order("starts_at", { ascending: true }),
   );
 }

@@ -6,6 +6,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { getAdminSession } from "@/lib/auth/session";
+import { readNewTenantModuleIds } from "@/lib/db/platform-modules";
 import { platformChannelAvailability } from "@/lib/providers/platform";
 
 export const metadata: Metadata = { title: "Add client" };
@@ -39,7 +40,10 @@ export default async function NewClientPage() {
           </Button>
         }
       />
-      <CreateClientForm channels={await platformChannelAvailability()} />
+      <CreateClientForm
+        channels={await platformChannelAvailability()}
+        defaultModuleIds={await readNewTenantModuleIds()}
+      />
     </>
   );
 }

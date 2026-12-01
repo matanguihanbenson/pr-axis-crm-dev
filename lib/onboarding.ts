@@ -16,6 +16,10 @@ export function reviewLink(slug: string, reviewToken: string): string {
   return `${APP_ORIGIN}/preview/${slug}?token=${reviewToken}`;
 }
 
+export function clientPreviewLink(slug: string, previewToken: string): string {
+  return `${APP_ORIGIN}/client-preview/${slug}?token=${previewToken}`;
+}
+
 /** Seven days, from the invite's creation. */
 export const ONBOARDING_CODE_TTL_DAYS = 7;
 

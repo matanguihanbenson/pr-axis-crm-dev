@@ -11,7 +11,7 @@ import {
 import { listTenantNotes, type TenantNoteWithAuthor } from "./notes";
 import { query, type Result } from "./result";
 import { getTenantById } from "./tenants";
-import type { AuditEntry, HealthEvent, Heartbeat, Tenant, TenantModuleRow } from "./types";
+import type { AuditEntry, HealthEvent, Tenant, TenantModuleRow } from "./types";
 
 type TenantHealthRecord = {
   tenant_id: string;
@@ -241,8 +241,6 @@ export type CredentialLabel = {
   updated_at: string;
 };
 
-export type HealthDay = { date: string; state: TenantHealthState };
-
 export type ClientDetail = {
   tenant: Tenant;
   modules: TenantModuleRow[];
@@ -254,24 +252,12 @@ export type ClientDetail = {
     failed24h: number;
     openErrors: number;
   };
-  history: HealthDay[];
   errors: HealthEvent[];
   audit: Array<AuditEntry & { actor: string | null }>;
   notes: TenantNoteWithAuthor[];
   onboarding: OnboardingState;
   messageCopy: MessageCopy;
 };
-
-/** Seven days back from today, oldest first, as YYYY-MM-DD. */
-function lastSevenDays(): string[] {
-  const days: string[] = [];
-  const today = new Date();
-  for (let offset = 6; offset >= 0; offset -= 1) {
-    const day = new Date(today.getTime() - offset * 24 * 60 * 60 * 1000);
-    days.push(day.toISOString().slice(0, 10));
-  }
-  return days;
-}
 
 async function actorNames(
   supabase: SupabaseClient,
@@ -298,7 +284,7 @@ export async function getTenantDetail(
   if (!tenant.ok) return tenant;
   if (!tenant.data) return { ok: true, data: null };
 
-  const [modules, credentials, health, heartbeats, errors, audit, notes, onboarding, messageCopy] =
+  const [modules, credentials, health, errors, audit, notes, onboarding, messageCopy] =
     await Promise.all([
       query<TenantModuleRow[]>(() =>
         supabase
@@ -312,15 +298,6 @@ export async function getTenantDetail(
         supabase.rpc("tenant_credential_labels", { p_tenant_id: tenantId }),
       ),
       query<TenantHealthRecord[]>(() => supabase.rpc("tenant_health")),
-      query<Heartbeat[]>(() =>
-        supabase
-          .from("heartbeats")
-          .select("*")
-          .eq("tenant_id", tenantId)
-          .gte("date", lastSevenDays()[0])
-          .order("date", { ascending: true })
-          .returns<Heartbeat[]>(),
-      ),
       listHealthEvents(supabase, { tenantId, openOnly: true }),
       listAudit(supabase, { tenantId }),
       listTenantNotes(supabase, tenantId),
@@ -331,7 +308,6 @@ export async function getTenantDetail(
   if (!modules.ok) return modules;
   if (!credentials.ok) return credentials;
   if (!health.ok) return health;
-  if (!heartbeats.ok) return heartbeats;
   if (!errors.ok) return errors;
   if (!audit.ok) return audit;
   if (!notes.ok) return notes;
@@ -344,16 +320,6 @@ export async function getTenantDetail(
     last_heartbeat: record?.last_heartbeat ?? null,
     messages_failed_24h: record?.messages_failed_24h ?? 0,
   };
-
-  const heartbeatByDate = new Map(heartbeats.data.map((row) => [row.date, row]));
-  const history: HealthDay[] = lastSevenDays().map((date) => {
-    const row = heartbeatByDate.get(date);
-    if (!row) return { date, state: "down" };
-    return {
-      date,
-      state: row.errors > 0 || row.messages_failed > 0 ? "degraded" : "healthy",
-    };
-  });
 
   const recentAudit = audit.data.slice(0, 10);
   const names = await actorNames(supabase, [
@@ -374,7 +340,6 @@ export async function getTenantDetail(
         failed24h: shape.messages_failed_24h,
         openErrors: shape.open_errors,
       },
-      history,
       errors: errors.data,
       audit: recentAudit.map((entry) => ({
         ...entry,

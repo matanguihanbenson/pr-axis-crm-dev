@@ -59,8 +59,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export function CreateClientForm({
   channels,
+  defaultModuleIds,
 }: {
   channels: { email: boolean; sms: boolean; whatsapp: boolean };
+  defaultModuleIds: readonly string[];
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -75,9 +77,7 @@ export function CreateClientForm({
   const [contactEmail, setContactEmail] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [plan, setPlan] = useState<TenantPlan>("crm_system");
-  const [modules, setModules] = useState<string[]>(
-    MODULES.filter((module) => module.defaultEnabled).map((module) => module.id),
-  );
+  const [modules, setModules] = useState<string[]>(() => [...defaultModuleIds]);
   const [phoneMode, setPhoneMode] = useState("new");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [adminNote, setAdminNote] = useState("");

@@ -2,7 +2,7 @@ import "server-only";
 
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
-import { resolveSetting, secretLastFour, type SettingSource } from "@/lib/db/systemSettings";
+import { resolveSecretSetting, secretLastFour, type SettingSource } from "@/lib/db/systemSettings";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/providers/resend";
 
@@ -14,14 +14,14 @@ export const PLATFORM_RESEND_ENV = "RESEND_API_KEY";
  * automations use that client's key from tenant_credentials, never this one.
  */
 export async function getPlatformResendKey(): Promise<string | null> {
-  return (await resolveSetting(PLATFORM_RESEND_KEY, PLATFORM_RESEND_ENV)).value;
+  return (await resolveSecretSetting(PLATFORM_RESEND_KEY, PLATFORM_RESEND_ENV)).value;
 }
 
 export async function getPlatformResendView(): Promise<{
   lastFour: string | null;
   source: SettingSource;
 }> {
-  const resolved = await resolveSetting(PLATFORM_RESEND_KEY, PLATFORM_RESEND_ENV);
+  const resolved = await resolveSecretSetting(PLATFORM_RESEND_KEY, PLATFORM_RESEND_ENV);
   return { lastFour: secretLastFour(resolved.saved), source: resolved.source };
 }
 

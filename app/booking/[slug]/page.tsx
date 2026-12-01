@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BookingForm } from "@/components/booking/BookingForm";
 import { isSignedInAdmin } from "@/lib/auth/session";
-import { buildBookingDays } from "@/lib/booking";
-import { getPublicBookingTenant, listRealBookingStarts } from "@/lib/db/booking";
+import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
+import { getPublicBookingTenant, listActiveBookings } from "@/lib/db/booking";
 
 export async function generateMetadata({
   params,
@@ -33,16 +33,22 @@ export default async function PublicBookingPage({
   // session the flag is ignored and the booking is a real one.
   const testMode = test === "1" && (await isSignedInAdmin());
   const timeZone = tenant.data.timezone || "UTC";
+  const settings = bookingSettingsFrom(tenant.data);
+  const from = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  const to = new Date(Date.now() + 17 * 24 * 60 * 60_000);
 
-  const taken = await listRealBookingStarts(
+  const counts = await listActiveBookings(
     tenant.data.id,
-    new Date(Date.now() - 60 * 60_000).toISOString(),
-    new Date(Date.now() + 16 * 24 * 60 * 60_000).toISOString(),
+    from.toISOString(),
+    to.toISOString(),
+    dateInZone(from, timeZone),
+    dateInZone(to, timeZone),
   );
   const days = buildBookingDays(
     tenant.data.business_hours,
     timeZone,
-    taken.ok ? taken.data : [],
+    counts.ok ? counts.data : { starts: [], dates: [] },
+    settings,
   );
 
   return (

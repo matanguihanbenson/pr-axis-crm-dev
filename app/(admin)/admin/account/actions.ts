@@ -6,15 +6,13 @@ import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/session";
 import { AppError } from "@/lib/errors";
 import type { AccountState } from "@/lib/forms/states";
+import { newPasswordSchema } from "@/lib/auth/password";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 const passwordSchema = z
   .object({
     currentPassword: z.string().min(1, "Enter your current password."),
-    newPassword: z
-      .string()
-      .min(8, "Use at least 8 characters.")
-      .max(72, "Use 72 characters or fewer."),
+    newPassword: newPasswordSchema,
     confirmPassword: z.string().min(1, "Repeat the new password."),
   })
   .refine((value) => value.newPassword === value.confirmPassword, {

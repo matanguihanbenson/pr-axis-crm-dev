@@ -6,12 +6,14 @@ import { StatusDot } from "@/components/shared/StatusDot";
 import { N8nConnectionSection } from "./N8nConnectionSection";
 import { ProviderAppsSection } from "./ProviderAppsSection";
 import { SecretKeySection } from "./SecretKeySection";
+import { TurnstileSection } from "./TurnstileSection";
 import {
   copyN8nWritebackKey,
   generateN8nWritebackKey,
   saveN8nWritebackKey,
   saveResendKey,
 } from "@/app/(admin)/admin/system/actions";
+import { getTurnstileView } from "@/lib/auth/turnstile";
 import { getN8nAddressView, getN8nWritebackView } from "@/lib/n8n/config";
 import { loadConnections } from "@/lib/db/connections";
 import { getPlatformResendView } from "@/lib/email/resend";
@@ -39,11 +41,12 @@ const RESEND_SOURCES = {
 } as const;
 
 export async function SettingsPanel() {
-  const [n8n, writeback, resend, googleApp, metaAppView, metaApp, platformConnections] =
+  const [n8n, writeback, resend, turnstile, googleApp, metaAppView, metaApp, platformConnections] =
     await Promise.all([
       getN8nAddressView(),
       getN8nWritebackView(),
       getPlatformResendView(),
+      getTurnstileView(),
       getGoogleAppView(),
       getMetaAppView(),
       getMetaApp(),
@@ -157,6 +160,15 @@ export async function SettingsPanel() {
           testEndpoint="/api/admin/resend/test"
           testLabel="Send test email"
           save={saveResendKey}
+        />
+      </div>
+
+      <div className="mt-4">
+        <TurnstileSection
+          siteKey={turnstile.siteKey}
+          secretLastFour={turnstile.secretLastFour}
+          siteSource={turnstile.siteSource}
+          secretSource={turnstile.secretSource}
         />
       </div>
 

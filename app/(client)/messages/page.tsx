@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { requireModuleEnabled } from "@/lib/auth/modules";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { listThreads } from "@/lib/db/messages";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -19,7 +19,7 @@ export default async function MessagesPage() {
   if (!session.ok) return <ErrorBox error={session.error} />;
 
   const { tenant, role } = session.data;
-  await requireModuleEnabled(tenant.id, "instant_reply");
+  await requireFeatureEnabled(tenant.id, "instant_reply", "messages");
 
   const supabase = await getServerSupabase();
   if (!supabase) {

@@ -4,6 +4,7 @@ import type { Contact, LeadSource } from "./types";
 import { listAppointmentsForContact, listWorkflowRunsForContact } from "./appointments";
 import { listMessagesForContact } from "./messages";
 import { mapSqlAuditFailure } from "./audit";
+import { requireStage } from "./pipeline";
 import { query, type Result } from "./result";
 
 export type ContactFilters = {
@@ -13,6 +14,31 @@ export type ContactFilters = {
   tag?: string;
   includeDeleted?: boolean;
 };
+
+export type ContactListOptions = ContactFilters & {
+  limit?: number;
+  offset?: number;
+};
+
+type ContactFilterRequest = {
+  is(column: string, value: null): ContactFilterRequest;
+  eq(column: string, value: string): ContactFilterRequest;
+  contains(column: string, value: string[]): ContactFilterRequest;
+  or(filter: string): ContactFilterRequest;
+};
+
+function applyContactFilters<T>(request: T, filters: ContactFilters): T {
+  let next = request as unknown as ContactFilterRequest;
+  if (!filters.includeDeleted) next = next.is("deleted_at", null);
+  if (filters.stage) next = next.eq("stage", filters.stage);
+  if (filters.source) next = next.eq("source", filters.source);
+  if (filters.tag) next = next.contains("tags", [filters.tag]);
+  if (filters.search?.trim()) {
+    const term = escapeLike(filters.search.trim());
+    next = next.or(`name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`);
+  }
+  return next as unknown as T;
+}
 
 const CONTACT_FALLBACK = "CRM_VALIDATION_FAILED" as const;
 const CONTACT_SAVE_FAILED = "CRM_CONTACT_SAVE_FAILED" as const;
@@ -25,28 +51,59 @@ function escapeLike(value: string): string {
 export async function listContacts(
   supabase: SupabaseClient,
   tenantId: string,
-  filters: ContactFilters = {},
+  options: ContactListOptions = {},
 ): Promise<Result<Contact[]>> {
   return query<Contact[]>(() => {
-    let request = supabase
-      .from("contacts")
-      .select("*")
-      .eq("tenant_id", tenantId)
-      .order("last_activity_at", { ascending: false, nullsFirst: false })
-      .order("created_at", { ascending: false });
+    let request = applyContactFilters(
+      supabase
+        .from("contacts")
+        .select("*")
+        .eq("tenant_id", tenantId)
+        .order("last_activity_at", { ascending: false, nullsFirst: false })
+        .order("created_at", { ascending: false }),
+      options,
+    );
 
-    if (!filters.includeDeleted) request = request.is("deleted_at", null);
-    if (filters.stage) request = request.eq("stage", filters.stage);
-    if (filters.source) request = request.eq("source", filters.source);
-    if (filters.tag) request = request.contains("tags", [filters.tag]);
-    if (filters.search?.trim()) {
-      const term = escapeLike(filters.search.trim());
-      request = request.or(
-        `name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`,
-      );
+    if (options.limit !== undefined) {
+      const offset = options.offset ?? 0;
+      request = request.range(offset, offset + options.limit - 1);
     }
 
     return request;
+  }, CONTACT_FALLBACK);
+}
+
+export async function listContactNames(
+  supabase: SupabaseClient,
+  tenantId: string,
+  ids: string[],
+): Promise<Result<Array<{ id: string; name: string }>>> {
+  if (ids.length === 0) return { ok: true, data: [] };
+  return query<Array<{ id: string; name: string }>>(() =>
+    supabase
+      .from("contacts")
+      .select("id, name")
+      .eq("tenant_id", tenantId)
+      .in("id", [...new Set(ids)]),
+  );
+}
+
+/** The total matching a contact list, counted by the database rather than fetched rows. */
+export async function countContacts(
+  supabase: SupabaseClient,
+  tenantId: string,
+  filters: ContactFilters = {},
+): Promise<Result<number>> {
+  return query<number>(async () => {
+    const request = applyContactFilters(
+      supabase
+        .from("contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId),
+      filters,
+    );
+    const { count, error } = await request;
+    return { data: count, error };
   }, CONTACT_FALLBACK);
 }
 
@@ -141,6 +198,11 @@ export async function updateContact(
   contactId: string,
   patch: ContactPatch,
 ): Promise<Result<Contact>> {
+  if (patch.stage !== undefined) {
+    const valid = await requireStage(supabase, tenantId, patch.stage);
+    if (!valid.ok) return valid;
+  }
+
   return query<Contact>(() =>
     supabase
       .from("contacts")
@@ -204,7 +266,7 @@ export async function getContactTimeline(
     ...(appointments?.data ?? []).map((appointment) => ({
       id: `appointment-${appointment.id}`,
       kind: "appointment" as const,
-      at: appointment.starts_at,
+      at: appointment.starts_at ?? `${appointment.booking_date}T12:00:00Z`,
       title: `Booking ${appointment.status.replace("_", " ")}`,
       description: appointment.title,
       failed: appointment.status === "no_show" || appointment.status === "cancelled",

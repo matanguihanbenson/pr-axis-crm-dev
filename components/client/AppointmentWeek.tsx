@@ -9,7 +9,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { useToast } from "@/components/shared/useToast";
 import { setAppointmentStatusAction } from "@/app/(client)/calendar/actions";
 import type { Appointment } from "@/lib/db/types";
-import { formatDateTime } from "@/lib/utils/format";
+import { formatDate, formatDateTime } from "@/lib/utils/format";
 import { toastFailed } from "@/lib/toast";
 
 const STATUS_TONE = {
@@ -39,7 +39,9 @@ export function AppointmentWeek({
 
   function setStatus(appointment: Appointment, status: "completed" | "no_show") {
     const name = names.get(appointment.contact_id) ?? appointment.title;
-    const when = formatDateTime(appointment.starts_at, timeZone);
+    const when = appointment.starts_at
+      ? formatDateTime(appointment.starts_at, timeZone)
+      : formatDate(`${appointment.booking_date}T12:00:00Z`, timeZone);
 
     startTransition(async () => {
       const result = await setAppointmentStatusAction({ appointmentId: appointment.id, status });
@@ -65,9 +67,10 @@ export function AppointmentWeek({
       <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
         {days.map((day) => {
           const key = day.toISOString().slice(0, 10);
-          const dayAppointments = appointments.filter(
-            (appointment) => appointment.starts_at.slice(0, 10) === key,
-          );
+          const dayAppointments = appointments.filter((appointment) => {
+            const on = appointment.starts_at ?? appointment.booking_date;
+            return on ? on.slice(0, 10) === key : false;
+          });
           return (
             <Card key={key}>
               <CardHeader
@@ -93,9 +96,11 @@ export function AppointmentWeek({
                           <p className="truncate text-sm text-ink">
                             {names.get(appointment.contact_id) ?? appointment.title}
                           </p>
-                          <p className="text-[11px] text-muted">
-                            {formatDateTime(appointment.starts_at, timeZone)}
-                          </p>
+                          {appointment.starts_at ? (
+                            <p className="text-[11px] text-muted">
+                              {formatDateTime(appointment.starts_at, timeZone)}
+                            </p>
+                          ) : null}
                         </div>
                         <div className="flex shrink-0 flex-wrap items-center gap-1">
                           {appointment.is_test ? <Badge tone="warn">Test</Badge> : null}

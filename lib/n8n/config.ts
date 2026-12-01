@@ -1,6 +1,11 @@
 import "server-only";
 
-import { resolveSetting, secretLastFour, type SettingSource } from "@/lib/db/systemSettings";
+import {
+  resolveSecretSetting,
+  resolveSetting,
+  secretLastFour,
+  type SettingSource,
+} from "@/lib/db/systemSettings";
 
 export const N8N_BASE_URL_KEY = "n8n_base_url";
 export const N8N_WRITEBACK_KEY = "n8n_writeback_key";
@@ -140,14 +145,14 @@ export async function testN8nConnection(baseUrl: string): Promise<N8nTestResult>
 }
 
 export async function getN8nWritebackKey(): Promise<string | null> {
-  return (await resolveSetting(N8N_WRITEBACK_KEY, N8N_WRITEBACK_ENV)).value;
+  return (await resolveSecretSetting(N8N_WRITEBACK_KEY, N8N_WRITEBACK_ENV)).value;
 }
 
 export async function getN8nWritebackView(): Promise<{
   lastFour: string | null;
   source: N8nAddressSource;
 }> {
-  const resolved = await resolveSetting(N8N_WRITEBACK_KEY, N8N_WRITEBACK_ENV);
+  const resolved = await resolveSecretSetting(N8N_WRITEBACK_KEY, N8N_WRITEBACK_ENV);
   return { lastFour: secretLastFour(resolved.saved), source: resolved.source };
 }
 

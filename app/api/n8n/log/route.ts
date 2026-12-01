@@ -97,6 +97,7 @@ export async function POST(request: Request) {
     detail: {
       providerMessageId: payload.providerMessageId ?? null,
       providerError: payload.providerError ?? null,
+      durationMs: payload.durationMs ?? null,
     },
     n8n_execution_id: payload.n8nExecutionId ?? null,
   });

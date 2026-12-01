@@ -2,13 +2,30 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
+import { resolveClientIp } from "@/lib/auth/client-ip";
 import { isSignedInAdmin } from "@/lib/auth/session";
-import { buildBookingDays } from "@/lib/booking";
+import {
+  buildBookingDays,
+  bookingSettingsFrom,
+  fullDayMessage,
+  fullHourMessage,
+  hourInZone,
+  dateInZone,
+  type BookingDay,
+  type BookingSettings,
+} from "@/lib/booking";
 import {
   createPublicBooking,
   getPublicBookingTenant,
-  listRealBookingStarts,
+  listActiveBookings,
 } from "@/lib/db/booking";
+import {
+  enterBookingQueue,
+  leaveBookingQueue,
+  readBookingQueueState,
+  type BookingQueueState,
+} from "@/lib/db/booking-queue";
+import type { Result } from "@/lib/db/result";
 import { toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { triggerBookingCreated } from "@/lib/n8n/triggers";
@@ -20,7 +37,7 @@ const phonePattern = /^\+?[0-9][0-9\s().-]{6,19}$/;
 const bookingSchema = z.object({
   slug: z.string().trim().min(1).max(80),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date."),
-  start: z.string().datetime({ message: "Choose a time." }),
+  start: z.string().datetime({ message: "Choose a time." }).nullish(),
   name: z.string().trim().min(1, "Enter your name.").max(120, "Name is too long."),
   phone: z
     .string()
@@ -30,11 +47,21 @@ const bookingSchema = z.object({
     .regex(phonePattern, "Enter a phone number with a country code."),
   email: z.string().trim().email("Enter a valid email address."),
   isTest: z.boolean(),
+  token: z.string().trim().min(16).max(64).nullish(),
   website: z.string().max(0, "The booking could not be saved.").optional(),
+});
+
+const queueSchema = z.object({
+  slug: z.string().trim().min(1).max(80),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  start: z.string().datetime(),
+  token: z.string().trim().min(16).max(64),
 });
 
 export type BookingInput = z.input<typeof bookingSchema>;
 export type BookingResult = { error: string | null; when: string | null };
+export type QueueInput = z.input<typeof queueSchema>;
+export type QueueResult = { error: string | null; state: BookingQueueState | null };
 
 /**
  * Public forms are limited per address. A shared store is needed before the
@@ -53,6 +80,72 @@ function slotLabel(iso: string, timeZone: string): string {
   }).format(new Date(iso));
 }
 
+function dayLabel(date: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone,
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
+async function liveDays(
+  slug: string,
+): Promise<
+  | {
+      ok: true;
+      tenantId: string;
+      timeZone: string;
+      settings: BookingSettings;
+      days: BookingDay[];
+    }
+  | { ok: false; error: string }
+> {
+  const tenant = await getPublicBookingTenant(slug);
+  if (!tenant.ok) {
+    return {
+      ok: false,
+      error: await failAction(tenant.error, { module: "booking" }, "The booking page could not be loaded. Try again."),
+    };
+  }
+  if (!tenant.data) return { ok: false, error: "This booking page does not exist." };
+
+  const timeZone = tenant.data.timezone || "UTC";
+  const settings = bookingSettingsFrom(tenant.data);
+  const from = new Date(Date.now() - 2 * 24 * 60 * 60_000);
+  const to = new Date(Date.now() + 17 * 24 * 60 * 60_000);
+  const counts = await listActiveBookings(
+    tenant.data.id,
+    from.toISOString(),
+    to.toISOString(),
+    dateInZone(from, timeZone),
+    dateInZone(to, timeZone),
+  );
+  if (!counts.ok) {
+    return {
+      ok: false,
+      error: await failAction(counts.error, { tenantId: tenant.data.id, module: "booking" }),
+    };
+  }
+
+  return {
+    ok: true,
+    tenantId: tenant.data.id,
+    timeZone,
+    settings,
+    days: buildBookingDays(tenant.data.business_hours, timeZone, counts.data, settings),
+  };
+}
+
+function fullNotice(day: BookingDay | undefined, start: string): string | null {
+  if (!day) return null;
+  if (day.full) return fullDayMessage(day.longLabel);
+  const hour = day.hours.find((entry) => entry.slots.some((slot) => slot.start === start));
+  if (hour?.full) return fullHourMessage(hour.label);
+  return null;
+}
+
 export async function createBookingAction(input: BookingInput): Promise<BookingResult> {
   const parsed = bookingSchema.safeParse(input);
   if (!parsed.success) {
@@ -63,9 +156,7 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
   // A filled honeypot is a bot. It gets a success-shaped answer and no write.
   if (values.website) return { error: null, when: null };
 
-  const headerList = await headers();
-  const forwarded = headerList.get("x-forwarded-for") ?? "unknown";
-  const address = forwarded.split(",")[0]?.trim() || "unknown";
+  const address = resolveClientIp(await headers());
   if (rateLimited(`${address}:${values.slug}`)) {
     return { error: "Too many booking attempts. Try again in an hour.", when: null };
   }
@@ -76,37 +167,30 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
 
   let tenantId: string | null = null;
   try {
-    const tenant = await getPublicBookingTenant(values.slug);
-    if (!tenant.ok) {
-      return {
-        error: await failAction(
-          tenant.error,
-          { module: "booking" },
-          "The booking page could not be loaded. Try again.",
-        ),
-        when: null,
-      };
-    }
-    if (!tenant.data) return { error: "This booking page does not exist.", when: null };
-    tenantId = tenant.data.id;
+    const live = await liveDays(values.slug);
+    if (!live.ok) return { error: live.error, when: null };
+    tenantId = live.tenantId;
+    const { days, timeZone, settings } = live;
 
-    const timeZone = tenant.data.timezone || "UTC";
-    const taken = await listRealBookingStarts(
-      tenantId,
-      new Date(Date.now() - 60 * 60_000).toISOString(),
-      new Date(Date.now() + 16 * 24 * 60 * 60_000).toISOString(),
-    );
-    if (!taken.ok) {
-      return { error: await failAction(taken.error, { tenantId, module: "booking" }), when: null };
-    }
-
-    // The slot list is rebuilt here so a tampered request cannot book a time
-    // outside the tenant's hours or on top of someone else.
-    const days = buildBookingDays(tenant.data.business_hours, timeZone, taken.data);
     const day = days.find((entry) => entry.date === values.date);
-    const slot = day?.slots.find((entry) => entry.start === values.start);
-    if (!slot) {
-      return { error: "That time is no longer available. Choose another time.", when: null };
+    if (!day) return { error: "That date is no longer available. Choose another date.", when: null };
+
+    if (!values.start && day.hourRequired) {
+      return { error: "Choose a time.", when: null };
+    }
+    if (!values.start && day.full) {
+      return { error: fullDayMessage(day.longLabel), when: null };
+    }
+
+    if (values.start) {
+      const slot = day.slots.find((entry) => entry.start === values.start);
+      if (!slot) {
+        return {
+          error:
+            fullNotice(day, values.start) ?? "That time is no longer available. Choose another time.",
+          when: null,
+        };
+      }
     }
 
     const booking = await createPublicBooking({
@@ -114,12 +198,32 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       name: values.name,
       phone: values.phone,
       email: values.email,
-      startsAt: slot.start,
-      timeZone,
+      startsAt: values.start ?? null,
+      bookingDate: values.date,
+      slotMinutes: settings.slotMinutes,
       isTest: values.isTest,
     });
     if (!booking.ok) {
+      const reason = booking.error.detail.reason;
+      if (reason === "hour_full" || reason === "slot_taken") {
+        const hour = values.start
+          ? day.hours.find((entry) => entry.slots.some((slot) => slot.start === values.start))
+          : null;
+        return {
+          error: hour
+            ? fullHourMessage(hour.label)
+            : "That time is no longer available. Choose another time.",
+          when: null,
+        };
+      }
+      if (reason === "day_full") {
+        return { error: fullDayMessage(day.longLabel), when: null };
+      }
       return { error: await failAction(booking.error, { tenantId, module: "booking" }), when: null };
+    }
+
+    if (values.start && values.token) {
+      await leaveBookingQueue(tenantId, values.date, hourInZone(new Date(values.start), timeZone), values.token);
     }
 
     // The booking is committed, so a trigger failure must not fail the visitor.
@@ -127,15 +231,77 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     if (admin) {
       await triggerBookingCreated(
         admin,
-        tenant.data.id,
+        tenantId,
         booking.data.contactId,
         booking.data.appointmentId,
       );
     }
 
-    return { error: null, when: slotLabel(slot.start, timeZone) };
+    return {
+      error: null,
+      when: values.start ? slotLabel(values.start, timeZone) : dayLabel(values.date, timeZone),
+    };
   } catch (cause) {
     const error = toAppError(cause, "CRM_BOOKING_SAVE_FAILED");
     return { error: await failAction(error, { tenantId, module: "booking" }), when: null };
   }
+}
+
+async function queueCall(
+  input: QueueInput,
+  call: (
+    tenantId: string,
+    date: string,
+    hour: number,
+    token: string,
+  ) => Promise<Result<BookingQueueState>>,
+): Promise<QueueResult> {
+  const parsed = queueSchema.safeParse(input);
+  if (!parsed.success) return { error: "Choose a time again.", state: null };
+
+  const tenant = await getPublicBookingTenant(parsed.data.slug);
+  if (!tenant.ok) {
+    return {
+      error: await failAction(
+        tenant.error,
+        { module: "booking" },
+        "The booking page could not be loaded. Try again.",
+      ),
+      state: null,
+    };
+  }
+  if (!tenant.data) return { error: "This booking page does not exist.", state: null };
+
+  const settings = bookingSettingsFrom(tenant.data);
+  if (settings.maxPerHour === null || settings.maxPerHour <= 1) {
+    return { error: null, state: { status: "none", position: 0, inside: 0 } };
+  }
+
+  const timeZone = tenant.data.timezone || "UTC";
+  const start = new Date(parsed.data.start);
+  if (dateInZone(start, timeZone) !== parsed.data.date) {
+    return { error: "Choose a time again.", state: null };
+  }
+
+  const hour = hourInZone(start, timeZone);
+  const result = await call(tenant.data.id, parsed.data.date, hour, parsed.data.token);
+  if (!result.ok) {
+    return {
+      error: await failAction(result.error, { tenantId: tenant.data.id, module: "booking" }),
+      state: null,
+    };
+  }
+  return { error: null, state: result.data };
+}
+
+export async function enterQueueAction(input: QueueInput): Promise<QueueResult> {
+  return queueCall(input, enterBookingQueue);
+}
+
+export async function queueStatusAction(input: QueueInput): Promise<QueueResult> {
+  return queueCall(input, readBookingQueueState);
+}
+
+export async function leaveQueueAction(input: QueueInput): Promise<QueueResult> {
+  return queueCall(input, leaveBookingQueue);
 }

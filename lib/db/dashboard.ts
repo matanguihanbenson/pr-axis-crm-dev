@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Contact } from "./types";
+import type { Contact, LeadSource } from "./types";
 import { query, type Result } from "./result";
 
 export type DashboardSnapshot = {
@@ -11,6 +11,8 @@ export type DashboardSnapshot = {
   leadsBySource: Array<{ source: string; count: number }>;
   needsAttention: Array<Pick<Contact, "id" | "name" | "stage" | "last_activity_at">>;
 };
+
+const LEAD_SOURCES: LeadSource[] = ["form", "webchat", "missed_call", "email", "manual", "import"];
 
 function startOfToday(): Date {
   const now = new Date();
@@ -71,6 +73,7 @@ export async function getDashboardSnapshot(
             .from("appointments")
             .select("id", { count: "exact", head: true })
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .gte("starts_at", todayIso)
             .lt("starts_at", tomorrow)
             .neq("status", "cancelled")
@@ -82,12 +85,17 @@ export async function getDashboardSnapshot(
         .is("deleted_at", null)
         .eq("job_done", true)
         .gte("updated_at", weekAgo),
-      supabase
-        .from("contacts")
-        .select("source")
-        .eq("tenant_id", tenantId)
-        .is("deleted_at", null)
-        .gte("created_at", weekAgo),
+      Promise.all(
+        LEAD_SOURCES.map((source) =>
+          supabase
+            .from("contacts")
+            .select("id", { count: "exact", head: true })
+            .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
+            .eq("source", source)
+            .gte("created_at", weekAgo),
+        ),
+      ),
       supabase
         .from("contacts")
         .select("id, name, stage, last_activity_at")
@@ -104,15 +112,9 @@ export async function getDashboardSnapshot(
       waiting?.error ??
       bookings?.error ??
       jobsDone.error ??
-      bySource.error ??
+      bySource.find((row) => row.error)?.error ??
       attention.error;
     if (firstError) return { data: null, error: firstError };
-
-    const counts = new Map<string, number>();
-    for (const row of bySource.data ?? []) {
-      const source = (row as { source: string }).source;
-      counts.set(source, (counts.get(source) ?? 0) + 1);
-    }
 
     return {
       data: {
@@ -121,7 +123,10 @@ export async function getDashboardSnapshot(
         repliesWaiting: waiting?.count ?? 0,
         bookingsToday: bookings?.count ?? 0,
         jobsDoneThisWeek: jobsDone.count ?? 0,
-        leadsBySource: [...counts.entries()].map(([source, count]) => ({ source, count })),
+        leadsBySource: LEAD_SOURCES.map((source, index) => ({
+          source,
+          count: bySource[index]?.count ?? 0,
+        })).filter((row) => row.count > 0),
         needsAttention: (attention.data ?? []) as DashboardSnapshot["needsAttention"],
       },
       error: null,

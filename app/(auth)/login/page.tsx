@@ -1,14 +1,23 @@
 import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthLinkNotice } from "@/components/auth/AuthLinkNotice";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { AppError } from "@/lib/errors";
+import { getTurnstileConfig } from "@/lib/auth/turnstile";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { ERROR_CATALOG } from "@/lib/errors/codes";
 
 export const metadata: Metadata = { title: "Sign in" };
+export const dynamic = "force-dynamic";
 
-export default function LoginPage() {
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reset?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const reset = typeof params.reset === "string" ? params.reset : undefined;
   if (!isSupabaseConfigured()) {
     return (
       <AuthShell>
@@ -29,9 +38,19 @@ export default function LoginPage() {
     );
   }
 
+  const turnstile = await getTurnstileConfig();
+
   return (
     <AuthShell>
-      <LoginForm />
+      <div className="space-y-4">
+        <AuthLinkNotice reset={reset} />
+        <LoginForm
+          turnstileSiteKey={
+            turnstile.siteKey && turnstile.secretKey ? turnstile.siteKey : null
+          }
+          startInReset={reset === "expired"}
+        />
+      </div>
     </AuthShell>
   );
 }
