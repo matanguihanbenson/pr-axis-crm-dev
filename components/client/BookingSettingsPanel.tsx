@@ -7,14 +7,13 @@ import { BookingSettingsFields } from "@/components/shared/BookingSettingsFields
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
-import { bookingSettingsFrom } from "@/lib/booking";
-import type { Tenant } from "@/lib/db/types";
+import type { BookingSettings } from "@/lib/booking";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 
 const FORM_ID = "booking-settings-form";
 
-export function BookingSettingsPanel({ tenant }: { tenant: Tenant }) {
+export function BookingSettingsPanel({ values }: { values: BookingSettings }) {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState<SettingsState, FormData>(
     saveBookingSettingsAction,
@@ -58,11 +57,7 @@ export function BookingSettingsPanel({ tenant }: { tenant: Tenant }) {
         }
       >
         <form id={FORM_ID} action={formAction}>
-          <BookingSettingsFields
-            values={bookingSettingsFrom(tenant)}
-            errors={state.fields}
-            disabled={pending}
-          />
+          <BookingSettingsFields values={values} errors={state.fields} disabled={pending} />
         </form>
       </Modal>
     </>

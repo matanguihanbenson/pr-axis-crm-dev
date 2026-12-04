@@ -78,7 +78,8 @@ import { addTenantService, removeTenantService } from "@/lib/db/services";
 import { listTenantInvites, revokeTenantInvite } from "@/lib/db/tenant-invites";
 import { getTenantById } from "@/lib/db/tenants";
 import { bookingSettingsFrom } from "@/lib/booking";
-import { bookingSettingsForAudit, parseBookingSettings } from "@/lib/booking-settings";
+import { bookingSettingsInputFrom, parseBookingSettings } from "@/lib/booking-settings";
+import { saveBookingCapacity } from "@/lib/db/booking-settings";
 import type { TenantStatus } from "@/lib/db/types";
 import { sendLoginInvite } from "@/lib/auth/login-invite";
 import { AppError, describeError } from "@/lib/errors";
@@ -714,51 +715,28 @@ export async function saveBookingCapacitySettings(
     if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
 
     const parsed = parseBookingSettings(
-      {
-        slotMinutes: String(formData.get("slotMinutes") ?? "30"),
-        maxPerHour: String(formData.get("maxPerHour") ?? ""),
-        maxPerDay: String(formData.get("maxPerDay") ?? ""),
-        windowStart: String(formData.get("windowStart") ?? ""),
-        windowEnd: String(formData.get("windowEnd") ?? ""),
-      },
+      bookingSettingsInputFrom(formData),
       tenant.data.business_hours,
     );
     if (!parsed.ok) return { error: parsed.error, notice: null, fields: parsed.fields };
-    const values = parsed.values;
 
-    const { error } = await supabase
-      .from("tenants")
-      .update({
-        booking_slot_minutes: values.slotMinutes,
-        booking_max_per_hour: values.maxPerHour,
-        booking_max_per_day: values.maxPerDay,
-        booking_window_start: values.windowStart,
-        booking_window_end: values.windowEnd,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", tenantId);
-
-    if (error) {
+    const saved = await saveBookingCapacity(
+      supabase,
+      tenantId,
+      bookingSettingsFrom(tenant.data),
+      parsed.values,
+      { actorId: session.userId, actorRole: session.profile.role },
+      "admin",
+    );
+    if (!saved.ok) {
+      const thrown = String(saved.error.detail.thrown ?? saved.error.message);
+      const databaseCode = String(saved.error.detail.databaseCode ?? "no code");
       return {
-        error: `The settings were not saved. ${error.message} (${error.code ?? "no code"})`,
+        error: `The settings were not saved. ${thrown} (${databaseCode})`,
         notice: null,
         fields: {},
       };
     }
-
-    await recordAuditOrThrow({
-      tenantId,
-      actorId: session.userId,
-      actorRole: session.profile.role,
-      action: "tenant.booking_capacity_updated",
-      targetType: "tenant",
-      targetId: tenantId,
-      detail: {
-        before: bookingSettingsForAudit(bookingSettingsFrom(tenant.data)),
-        after: bookingSettingsForAudit(values),
-        source: "admin",
-      },
-    });
 
     revalidateClient(tenantId, "booking_page");
     revalidatePath("/booking");

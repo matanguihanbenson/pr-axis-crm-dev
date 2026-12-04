@@ -41,7 +41,9 @@ const {
 } = await import("@/lib/db/booking");
 const { createOutboundMessage, listMessagesForContact, markMessageResult } =
   await import("@/lib/db/messages");
-const { listAppointments } = await import("@/lib/db/appointments");
+const { BOOKING_PAGE_SIZE, countAppointments, listAppointments } = await import(
+  "@/lib/db/appointments",
+);
 const { bookingSettingsFrom, buildBookingDays, fullDayMessage, fullHourMessage } =
   await import("@/lib/booking");
 const { enterBookingQueue, readBookingQueueState, leaveBookingQueue } =
@@ -72,7 +74,7 @@ async function createTenant(label) {
       status: "active",
       plan: "crm_system",
       provider: "plivo",
-      phone_number: `+1555${String(stamp).slice(-6)}${label === "a" ? "1" : "2"}`,
+      phone_number: `+1555${String(stamp).slice(-6)}${label === "a" ? "1" : label === "b" ? "2" : "3"}`,
       timezone: "UTC",
       a2p_status: "not_required",
     })
@@ -577,6 +579,61 @@ test("a deleted appointment leaves the calendar, the contact history and today's
   );
 });
 
+test("the booking list applies the status filter before the 50-row page", async () => {
+  const tenantPage = await createTenant("p");
+  const clientPage = await createOwner(tenantPage.id, "owner-p");
+  const contact = await addContact(tenantPage.id, {
+    phone: `+1555${String(stamp).slice(-6)}90`,
+    name: "Page Tester",
+  });
+
+  const statuses = ["booked", "confirmed", "cancelled"];
+  const base = Date.now() + 30 * 24 * 60 * 60_000;
+  const rows = Array.from({ length: 60 }, (_, index) => {
+    const startsAt = new Date(base + index * 60 * 60_000);
+    return {
+      tenant_id: tenantPage.id,
+      contact_id: contact.id,
+      title: `Page ${index}`,
+      starts_at: startsAt.toISOString(),
+      ends_at: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+      status: index < 55 ? statuses[index % statuses.length] : "completed",
+    };
+  });
+  const inserted = await service.from("appointments").insert(rows).select("id");
+  assert.equal(inserted.error, null, String(inserted.error));
+
+  const counted = await countAppointments(clientPage, tenantPage.id, statuses);
+  assert.equal(counted.ok, true, counted.ok ? "" : String(counted.error));
+  assert.equal(counted.data, 55, "completed appointments are outside the status filter");
+
+  const first = await listAppointments(clientPage, tenantPage.id, undefined, {
+    limit: BOOKING_PAGE_SIZE,
+    offset: 0,
+    statuses,
+    newestFirst: true,
+  });
+  const second = await listAppointments(clientPage, tenantPage.id, undefined, {
+    limit: BOOKING_PAGE_SIZE,
+    offset: BOOKING_PAGE_SIZE,
+    statuses,
+    newestFirst: true,
+  });
+  assert.equal(first.ok, true, first.ok ? "" : String(first.error));
+  assert.equal(second.ok, true, second.ok ? "" : String(second.error));
+  assert.equal(first.data.length, BOOKING_PAGE_SIZE);
+  assert.equal(second.data.length, 5);
+  assert.ok(
+    [...first.data, ...second.data].every((row) => statuses.includes(row.status)),
+    "the status filter applies before the range, not after it",
+  );
+  assert.equal(
+    new Set([...first.data, ...second.data].map((row) => row.id)).size,
+    55,
+    "the two pages cover every matching row once",
+  );
+});
+
 test("a booking page exists only with booking_page on for a tenant that is here", async () => {
   await service.from("tenants").update({ status: "offboarded" }).eq("id", tenantB.id);
   assert.equal((await getPublicBookingTenant(tenantB.slug)).data, null);
@@ -660,7 +717,26 @@ async function capacityDays(tenantId) {
   );
 }
 
-async function bookAt(tenantId, startsAt, suffix) {
+async function holdAt(
+  tenantId,
+  startsAt,
+  suffix,
+  expiresAt = new Date(Date.now() + 5 * 60_000).toISOString(),
+) {
+  const token = `hold-${stamp}-${suffix}`;
+  const { error } = await service.from("booking_presence").insert({
+    tenant_id: tenantId,
+    booking_date: startsAt.slice(0, 10),
+    slot_hour: new Date(startsAt).getUTCHours(),
+    visitor_token: token,
+    status: "inside",
+    expires_at: expiresAt,
+  });
+  assert.equal(error, null, String(error));
+  return token;
+}
+
+function bookWithToken(tenantId, startsAt, suffix, token) {
   return createPublicBooking({
     tenantId,
     name: `Capacity ${suffix}`,
@@ -670,7 +746,21 @@ async function bookAt(tenantId, startsAt, suffix) {
     bookingDate: startsAt ? startsAt.slice(0, 10) : null,
     slotMinutes: 30,
     isTest: false,
+    token,
   });
+}
+
+async function bookAt(tenantId, startsAt, suffix) {
+  const { data: tenant } = await service
+    .from("tenants")
+    .select("booking_max_per_hour")
+    .eq("id", tenantId)
+    .single();
+  const token =
+    startsAt && (tenant.booking_max_per_hour ?? 1) > 1
+      ? await holdAt(tenantId, startsAt, suffix)
+      : null;
+  return bookWithToken(tenantId, startsAt, suffix, token);
 }
 
 async function countTimedAppointmentsOn(tenantId, date) {
@@ -686,7 +776,7 @@ async function countTimedAppointmentsOn(tenantId, date) {
   return count;
 }
 
-function bookingActionInput({ date, start, suffix }) {
+function bookingActionInput({ date, start, suffix, token = null }) {
   return {
     slug: tenantB.slug,
     date,
@@ -695,9 +785,22 @@ function bookingActionInput({ date, start, suffix }) {
     phone: `+1555${String(stamp).slice(-6)}${String(suffix).padStart(3, "0")}`,
     email: `action-${suffix}-${stamp}@example.com`,
     isTest: false,
-    token: null,
+    token,
     website: "",
   };
+}
+
+async function actionHold(date, start, suffix) {
+  const token = `action-hold-${stamp}-${suffix}`;
+  const entered = await enterBookingQueue(
+    tenantB.id,
+    date,
+    new Date(start).getUTCHours(),
+    token,
+  );
+  assert.equal(entered.ok, true, String(entered.error));
+  assert.equal(entered.data.status, "inside");
+  return token;
 }
 
 test("booking capacity defaults keep one booking per slot and no daily cap", async () => {
@@ -888,36 +991,31 @@ test("the bookable window clamps to opening hours and a closed day offers nothin
   await setHours(tenantB.id, OPEN_ALL_WEEK);
 });
 
-test("the queue admits, waits, promotes, times out and closes when the hour fills", async () => {
+test("the queue admits, waits, promotes, expires, and a live hold is required to book", async () => {
   await setHours(tenantB.id, OPEN_ALL_WEEK);
   await setBookingSettings(tenantB.id, { booking_max_per_hour: 10, booking_max_per_day: null });
   const date = dateAfter(13);
   const hour = 9;
   const start = utcAt(date, "09:00");
+  const token = (index) => `queue-token-${stamp}-${String(index).padStart(2, "0")}`;
 
-  const first = await enterBookingQueue(tenantB.id, date, hour, `queue-token-${stamp}-01`);
+  const first = await enterBookingQueue(tenantB.id, date, hour, token(1));
   assert.equal(first.ok, true, String(first.error));
   assert.equal(first.data.status, "inside");
 
   for (let index = 2; index <= 10; index += 1) {
-    const entered = await enterBookingQueue(
-      tenantB.id,
-      date,
-      hour,
-      `queue-token-${stamp}-${String(index).padStart(2, "0")}`,
-    );
+    const entered = await enterBookingQueue(tenantB.id, date, hour, token(index));
     assert.equal(entered.ok, true, String(entered.error));
     assert.equal(entered.data.status, "inside");
   }
 
-  const eleventhToken = `queue-token-${stamp}-11`;
-  const eleventh = await enterBookingQueue(tenantB.id, date, hour, eleventhToken);
+  const eleventh = await enterBookingQueue(tenantB.id, date, hour, token(11));
   assert.equal(eleventh.data.status, "waiting");
   assert.equal(eleventh.data.position, 1);
   assert.equal(eleventh.data.inside, 10);
 
-  await leaveBookingQueue(tenantB.id, date, hour, `queue-token-${stamp}-01`);
-  const promoted = await readBookingQueueState(tenantB.id, date, hour, eleventhToken);
+  await leaveBookingQueue(tenantB.id, date, hour, token(1));
+  const promoted = await readBookingQueueState(tenantB.id, date, hour, token(11));
   assert.equal(promoted.data.status, "inside", "the next in line is let in");
   assert.equal(promoted.data.inside, 10);
 
@@ -925,20 +1023,152 @@ test("the queue admits, waits, promotes, times out and closes when the hour fill
     .from("booking_presence")
     .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
     .eq("tenant_id", tenantB.id)
-    .eq("visitor_token", eleventhToken);
-  const timedOut = await readBookingQueueState(tenantB.id, date, hour, eleventhToken);
+    .eq("visitor_token", token(11));
+  const timedOut = await readBookingQueueState(tenantB.id, date, hour, token(11));
   assert.equal(timedOut.data.status, "gone", "an expired place is removed");
 
-  for (let index = 1; index <= 10; index += 1) {
-    const booked = await bookAt(tenantB.id, start, 60 + index);
-    assert.equal(booked.ok, true, booked.ok ? "" : String(booked.error));
+  const booked = await bookWithToken(tenantB.id, start, 61, token(2));
+  assert.equal(booked.ok, true, booked.ok ? "" : String(booked.error));
+  const { data: consumed } = await service
+    .from("booking_presence")
+    .select("id")
+    .eq("tenant_id", tenantB.id)
+    .eq("visitor_token", token(2));
+  assert.equal(consumed.length, 0, "a booking consumes its inside hold");
+  const reused = await bookWithToken(tenantB.id, start, 62, token(2));
+  assert.equal(reused.ok, false);
+  assert.equal(reused.error.detail.reason, "hold_required", "one hold books one appointment");
+
+  const noHold = await bookWithToken(tenantB.id, start, 63, null);
+  assert.equal(noHold.ok, false);
+  assert.equal(noHold.error.detail.reason, "hold_required", "the hour does not book without its hold");
+
+  for (let index = 3; index <= 10; index += 1) {
+    const next = await bookWithToken(tenantB.id, start, 60 + index, token(index));
+    assert.equal(next.ok, true, next.ok ? "" : String(next.error));
   }
-  const closed = await enterBookingQueue(tenantB.id, date, hour, `queue-token-${stamp}-12`);
+
+  const lastToken = `queue-token-${stamp}-12`;
+  const last = await enterBookingQueue(tenantB.id, date, hour, lastToken);
+  assert.equal(last.data.status, "inside");
+  const lastBooking = await bookWithToken(tenantB.id, start, 64, lastToken);
+  assert.equal(lastBooking.ok, true, lastBooking.ok ? "" : String(lastBooking.error));
+
+  const closed = await enterBookingQueue(tenantB.id, date, hour, `queue-token-${stamp}-13`);
   assert.equal(closed.data.status, "full", "the queue closes when the hour fills");
 
   await setBookingSettings(tenantB.id, { booking_max_per_hour: 1 });
-  const noQueue = await enterBookingQueue(tenantB.id, dateAfter(7), hour, `queue-token-${stamp}-13`);
+  const noQueue = await enterBookingQueue(tenantB.id, dateAfter(7), hour, `queue-token-${stamp}-14`);
   assert.equal(noQueue.data.status, "none", "no queue at the per-slot default");
+});
+
+test("live inside holds count against the hour and an expired hold cannot book", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 3, booking_max_per_day: null });
+  const date = dateAfter(14);
+  const hour = 9;
+  const start = utcAt(date, "09:00");
+
+  assert.equal((await bookAt(tenantB.id, start, 120)).ok, true);
+  const holdA = await holdAt(tenantB.id, start, 121);
+  const holdB = await holdAt(tenantB.id, start, 122);
+  assert.equal((await bookWithToken(tenantB.id, start, 123, holdA)).ok, true);
+  assert.equal((await bookWithToken(tenantB.id, start, 124, holdB)).ok, true);
+
+  const overflowHold = await holdAt(tenantB.id, start, 125);
+  const overflow = await bookWithToken(tenantB.id, start, 126, overflowHold);
+  assert.equal(overflow.ok, false);
+  assert.equal(
+    overflow.error.detail.reason,
+    "hour_full",
+    "three appointments plus a live hold overfill a three-place hour",
+  );
+
+  const expiredDate = dateAfter(15);
+  const expiredStart = utcAt(expiredDate, "09:00");
+  const expiredHold = await holdAt(
+    tenantB.id,
+    expiredStart,
+    127,
+    new Date(Date.now() - 60_000).toISOString(),
+  );
+  const expired = await bookWithToken(tenantB.id, expiredStart, 128, expiredHold);
+  assert.equal(expired.ok, false);
+  assert.equal(expired.error.detail.reason, "hold_required", "an expired place is not a hold");
+});
+
+test("scheduled cleanup removes an expired hold and admits the waiter behind it", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 2, booking_max_per_day: null });
+  const date = dateAfter(16);
+  const hour = 9;
+  const expiredToken = await holdAt(tenantB.id, utcAt(date, "09:00"), 130);
+  await holdAt(tenantB.id, utcAt(date, "09:00"), 131);
+  const waiterToken = `cleanup-waiter-${stamp}`;
+  const waiter = await enterBookingQueue(tenantB.id, date, hour, waiterToken);
+  assert.equal(waiter.data.status, "waiting");
+
+  await service
+    .from("booking_presence")
+    .update({ expires_at: new Date(Date.now() - 60_000).toISOString() })
+    .eq("tenant_id", tenantB.id)
+    .eq("visitor_token", expiredToken);
+
+  const { error: cleanupError } = await service.rpc("cleanup_booking_presence");
+  assert.equal(cleanupError, null, String(cleanupError));
+  const { data: rows } = await service
+    .from("booking_presence")
+    .select("visitor_token, status")
+    .eq("tenant_id", tenantB.id)
+    .in("visitor_token", [expiredToken, waiterToken]);
+  assert.equal(
+    rows.some((row) => row.visitor_token === expiredToken),
+    false,
+    "cleanup removes the expired hold",
+  );
+  assert.equal(
+    rows.find((row) => row.visitor_token === waiterToken)?.status,
+    "inside",
+    "cleanup admits the waiter",
+  );
+
+  const [job] = await db`
+    select jobname, schedule, command, active
+      from cron.job
+     where jobname = ${"cleanup-booking-presence"}
+  `;
+  assert.ok(job, "the cleanup job is scheduled");
+  assert.equal(job.schedule, "* * * * *");
+  assert.match(job.command, /cleanup_booking_presence/);
+  assert.equal(job.active, true);
+});
+
+test("leaving the queue removes the waiting row and moves the next waiter up", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: 2, booking_max_per_day: null });
+  const date = dateAfter(17);
+  const hour = 9;
+  await holdAt(tenantB.id, utcAt(date, "09:00"), 140);
+  await holdAt(tenantB.id, utcAt(date, "09:00"), 141);
+
+  const firstToken = `leave-waiter-${stamp}-a`;
+  const secondToken = `leave-waiter-${stamp}-b`;
+  const first = await enterBookingQueue(tenantB.id, date, hour, firstToken);
+  assert.equal(first.data.position, 1);
+  const second = await enterBookingQueue(tenantB.id, date, hour, secondToken);
+  assert.equal(second.data.position, 2);
+
+  await leaveBookingQueue(tenantB.id, date, hour, firstToken);
+  const { data: rows } = await service
+    .from("booking_presence")
+    .select("visitor_token")
+    .eq("tenant_id", tenantB.id)
+    .eq("booking_date", date)
+    .eq("slot_hour", hour);
+  assert.equal(rows.some((row) => row.visitor_token === firstToken), false);
+  const moved = await readBookingQueueState(tenantB.id, date, hour, secondToken);
+  assert.equal(moved.data.status, "waiting");
+  assert.equal(moved.data.position, 1, "the waiter behind moves up one place");
 });
 
 test("a capacity race, a lowered limit and a 60-minute slot keep their rules", async () => {
@@ -951,13 +1181,14 @@ test("a capacity race, a lowered limit and a 60-minute slot keep their rules", a
 
   const date = dateAfter(6);
   assert.equal((await bookAt(tenantB.id, utcAt(date, "09:00"), 71)).ok, true);
+  const raceToken = await holdAt(tenantB.id, utcAt(date, "09:30"), 72);
   const race = await Promise.all([
-    bookAt(tenantB.id, utcAt(date, "09:30"), 72),
-    bookAt(tenantB.id, utcAt(date, "09:30"), 73),
+    bookWithToken(tenantB.id, utcAt(date, "09:30"), 72, raceToken),
+    bookWithToken(tenantB.id, utcAt(date, "09:30"), 73, raceToken),
   ]);
   assert.equal(race.filter((result) => result.ok).length, 1, "one last seat, one booking");
   assert.equal(
-    race.filter((result) => !result.ok && result.error.detail.reason === "hour_full").length,
+    race.filter((result) => !result.ok && result.error.detail.reason === "hold_required").length,
     1,
     "one last seat, one clean refusal",
   );
@@ -1093,13 +1324,15 @@ test("the booking action refuses a full hour and writes no appointment row", asy
   const date = dateAfter(1);
   const before = await countTimedAppointmentsOn(tenantB.id, date);
 
+  const firstToken = await actionHold(date, utcAt(date, "09:00"), "901");
   const first = await createBookingAction(
-    bookingActionInput({ date, start: utcAt(date, "09:00"), suffix: "901" }),
+    bookingActionInput({ date, start: utcAt(date, "09:00"), suffix: "901", token: firstToken }),
   );
   assert.equal(first.error, null, String(first.error));
   assert.ok(first.when);
+  const secondToken = await actionHold(date, utcAt(date, "09:30"), "902");
   const second = await createBookingAction(
-    bookingActionInput({ date, start: utcAt(date, "09:30"), suffix: "902" }),
+    bookingActionInput({ date, start: utcAt(date, "09:30"), suffix: "902", token: secondToken }),
   );
   assert.equal(second.error, null, String(second.error));
   assert.equal(await countTimedAppointmentsOn(tenantB.id, date), before + 2);

@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { BookingCounts } from "@/lib/booking";
+import { dateInZone, type BookingCounts } from "@/lib/booking";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -56,6 +56,27 @@ export async function getPublicBookingTenant(
     return { ok: true, data: null };
   }
   return tenant;
+}
+
+/**
+ * The read window the public page and the booking action both use: two days
+ * back so a date-only booking just past midnight still counts, and seventeen
+ * forward so every day the builder paints is covered.
+ */
+export async function listBookingCounts(
+  tenantId: string,
+  timeZone: string,
+): Promise<Result<BookingCounts>> {
+  const now = Date.now();
+  const from = new Date(now - 2 * 24 * 60 * 60_000);
+  const to = new Date(now + 17 * 24 * 60 * 60_000);
+  return listActiveBookings(
+    tenantId,
+    from.toISOString(),
+    to.toISOString(),
+    dateInZone(from, timeZone),
+    dateInZone(to, timeZone),
+  );
 }
 
 /**
@@ -127,6 +148,7 @@ export type NewBooking = {
   bookingDate: string | null;
   slotMinutes: number;
   isTest: boolean;
+  token?: string | null;
 };
 
 /**
@@ -147,7 +169,7 @@ export async function createPublicBooking(
   if (!byPhone.ok) return byPhone;
 
   let contactId = byPhone.data;
-  if (!contactId && email) {
+  if (!contactId) {
     const byEmail = await findContactId(admin, input.tenantId, "email", email);
     if (!byEmail.ok) return byEmail;
     contactId = byEmail.data;
@@ -189,6 +211,7 @@ export async function createPublicBooking(
         p_ends_at: endsAt,
         p_booking_date: input.bookingDate ?? null,
         p_is_test: input.isTest,
+        p_visitor_token: input.token ?? null,
       }),
     "CRM_BOOKING_SAVE_FAILED",
   );
@@ -204,6 +227,12 @@ export async function createPublicBooking(
       return {
         ok: false,
         error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "hour_full" } }),
+      };
+    }
+    if (thrown.includes("CRM_BOOKING_HOLD_REQUIRED")) {
+      return {
+        ok: false,
+        error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "hold_required" } }),
       };
     }
     if (thrown.includes("CRM_BOOKING_CAPACITY_DAY")) {

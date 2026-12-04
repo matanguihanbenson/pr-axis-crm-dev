@@ -2,8 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Appointment, AppointmentStatus, WorkflowRun } from "./types";
 import { query, type Result } from "./result";
 
+export const BOOKING_PAGE_SIZE = 50;
+
 export type AppointmentListOptions = {
   limit?: number;
+  offset?: number;
   statuses?: AppointmentStatus[];
   newestFirst?: boolean;
 };
@@ -20,13 +23,38 @@ export async function listAppointments(
       .select("*")
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
-      .order("starts_at", { ascending: !options.newestFirst });
+      .order("starts_at", {
+        ascending: !options.newestFirst,
+        nullsFirst: Boolean(options.newestFirst),
+      })
+      .order("booking_date", { ascending: !options.newestFirst, nullsFirst: false });
     if (range) {
       request = request.gte("starts_at", range.from).lte("starts_at", range.to);
     }
     if (options.statuses?.length) request = request.in("status", options.statuses);
-    if (options.limit !== undefined) request = request.limit(options.limit);
+    if (options.limit !== undefined) {
+      const offset = options.offset ?? 0;
+      request = request.range(offset, offset + options.limit - 1);
+    }
     return request;
+  });
+}
+
+/** The total matching the same filters as the list, counted by the database. */
+export async function countAppointments(
+  supabase: SupabaseClient,
+  tenantId: string,
+  statuses?: AppointmentStatus[],
+): Promise<Result<number>> {
+  return query<number>(async () => {
+    let request = supabase
+      .from("appointments")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
+    if (statuses?.length) request = request.in("status", statuses);
+    const { count, error } = await request;
+    return { data: count, error };
   });
 }
 

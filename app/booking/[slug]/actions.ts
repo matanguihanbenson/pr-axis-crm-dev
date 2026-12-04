@@ -17,7 +17,7 @@ import {
 import {
   createPublicBooking,
   getPublicBookingTenant,
-  listActiveBookings,
+  listBookingCounts,
 } from "@/lib/db/booking";
 import {
   enterBookingQueue,
@@ -68,6 +68,7 @@ export type QueueResult = { error: string | null; state: BookingQueueState | nul
  * booking page takes real traffic.
  */
 const rateLimited = createRateLimiter(10, 60 * 60 * 1000);
+const queueEnterLimited = createRateLimiter(10, 60 * 1000);
 
 function slotLabel(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -113,15 +114,7 @@ async function liveDays(
 
   const timeZone = tenant.data.timezone || "UTC";
   const settings = bookingSettingsFrom(tenant.data);
-  const from = new Date(Date.now() - 2 * 24 * 60 * 60_000);
-  const to = new Date(Date.now() + 17 * 24 * 60 * 60_000);
-  const counts = await listActiveBookings(
-    tenant.data.id,
-    from.toISOString(),
-    to.toISOString(),
-    dateInZone(from, timeZone),
-    dateInZone(to, timeZone),
-  );
+  const counts = await listBookingCounts(tenant.data.id, timeZone);
   if (!counts.ok) {
     return {
       ok: false,
@@ -136,14 +129,6 @@ async function liveDays(
     settings,
     days: buildBookingDays(tenant.data.business_hours, timeZone, counts.data, settings),
   };
-}
-
-function fullNotice(day: BookingDay | undefined, start: string): string | null {
-  if (!day) return null;
-  if (day.full) return fullDayMessage(day.longLabel);
-  const hour = day.hours.find((entry) => entry.slots.some((slot) => slot.start === start));
-  if (hour?.full) return fullHourMessage(hour.label);
-  return null;
 }
 
 export async function createBookingAction(input: BookingInput): Promise<BookingResult> {
@@ -175,22 +160,27 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     const day = days.find((entry) => entry.date === values.date);
     if (!day) return { error: "That date is no longer available. Choose another date.", when: null };
 
-    if (!values.start && day.hourRequired) {
-      return { error: "Choose a time.", when: null };
-    }
     if (!values.start && day.full) {
       return { error: fullDayMessage(day.longLabel), when: null };
     }
+    if (!values.start && day.hourRequired) {
+      return { error: "Choose a time.", when: null };
+    }
 
-    if (values.start) {
-      const slot = day.slots.find((entry) => entry.start === values.start);
-      if (!slot) {
-        return {
-          error:
-            fullNotice(day, values.start) ?? "That time is no longer available. Choose another time.",
-          when: null,
-        };
-      }
+    const selectedHour = values.start
+      ? (day.hours.find((entry) => entry.slots.some((slot) => slot.start === values.start)) ??
+        null)
+      : null;
+
+    if (values.start && !day.slots.some((entry) => entry.start === values.start)) {
+      return {
+        error: day.full
+          ? fullDayMessage(day.longLabel)
+          : selectedHour?.full
+            ? fullHourMessage(selectedHour.label)
+            : "That time is no longer available. Choose another time.",
+        when: null,
+      };
     }
 
     const booking = await createPublicBooking({
@@ -202,16 +192,22 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       bookingDate: values.date,
       slotMinutes: settings.slotMinutes,
       isTest: values.isTest,
+      token: values.token ?? null,
     });
     if (!booking.ok) {
       const reason = booking.error.detail.reason;
       if (reason === "hour_full" || reason === "slot_taken") {
-        const hour = values.start
-          ? day.hours.find((entry) => entry.slots.some((slot) => slot.start === values.start))
-          : null;
         return {
-          error: hour
-            ? fullHourMessage(hour.label)
+          error: selectedHour
+            ? fullHourMessage(selectedHour.label)
+            : "That time is no longer available. Choose another time.",
+          when: null,
+        };
+      }
+      if (reason === "hold_required") {
+        return {
+          error: selectedHour?.full
+            ? fullHourMessage(selectedHour.label)
             : "That time is no longer available. Choose another time.",
           when: null,
         };
@@ -247,19 +243,24 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
   }
 }
 
+type QueueValues = z.infer<typeof queueSchema>;
+
+function parseQueue(input: QueueInput): QueueValues | null {
+  const parsed = queueSchema.safeParse(input);
+  return parsed.success ? parsed.data : null;
+}
+
 async function queueCall(
-  input: QueueInput,
+  values: QueueValues,
   call: (
     tenantId: string,
     date: string,
     hour: number,
     token: string,
   ) => Promise<Result<BookingQueueState>>,
+  requiresQueue = true,
 ): Promise<QueueResult> {
-  const parsed = queueSchema.safeParse(input);
-  if (!parsed.success) return { error: "Choose a time again.", state: null };
-
-  const tenant = await getPublicBookingTenant(parsed.data.slug);
+  const tenant = await getPublicBookingTenant(values.slug);
   if (!tenant.ok) {
     return {
       error: await failAction(
@@ -273,18 +274,18 @@ async function queueCall(
   if (!tenant.data) return { error: "This booking page does not exist.", state: null };
 
   const settings = bookingSettingsFrom(tenant.data);
-  if (settings.maxPerHour === null || settings.maxPerHour <= 1) {
+  if (requiresQueue && (settings.maxPerHour === null || settings.maxPerHour <= 1)) {
     return { error: null, state: { status: "none", position: 0, inside: 0 } };
   }
 
   const timeZone = tenant.data.timezone || "UTC";
-  const start = new Date(parsed.data.start);
-  if (dateInZone(start, timeZone) !== parsed.data.date) {
+  const start = new Date(values.start);
+  if (dateInZone(start, timeZone) !== values.date) {
     return { error: "Choose a time again.", state: null };
   }
 
   const hour = hourInZone(start, timeZone);
-  const result = await call(tenant.data.id, parsed.data.date, hour, parsed.data.token);
+  const result = await call(tenant.data.id, values.date, hour, values.token);
   if (!result.ok) {
     return {
       error: await failAction(result.error, { tenantId: tenant.data.id, module: "booking" }),
@@ -295,13 +296,25 @@ async function queueCall(
 }
 
 export async function enterQueueAction(input: QueueInput): Promise<QueueResult> {
-  return queueCall(input, enterBookingQueue);
+  const values = parseQueue(input);
+  if (!values) return { error: "Choose a time again.", state: null };
+
+  const address = resolveClientIp(await headers());
+  if (queueEnterLimited(`${address}:${values.slug}`)) {
+    return { error: "Too many queue requests. Try again in a minute.", state: null };
+  }
+
+  return queueCall(values, enterBookingQueue);
 }
 
 export async function queueStatusAction(input: QueueInput): Promise<QueueResult> {
-  return queueCall(input, readBookingQueueState);
+  const values = parseQueue(input);
+  if (!values) return { error: "Choose a time again.", state: null };
+  return queueCall(values, readBookingQueueState);
 }
 
 export async function leaveQueueAction(input: QueueInput): Promise<QueueResult> {
-  return queueCall(input, leaveBookingQueue);
+  const values = parseQueue(input);
+  if (!values) return { error: "Choose a time again.", state: null };
+  return queueCall(values, leaveBookingQueue, false);
 }

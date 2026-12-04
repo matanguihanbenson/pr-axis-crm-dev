@@ -79,7 +79,7 @@ const { saveBookingCapacitySettings } = await import("@/app/(admin)/admin/client
 function signIn(role = "client_admin") {
   currentSession = {
     ok: true,
-    data: { tenant: { id: "tenant-a" }, role, userId: "user-1" },
+    data: { tenant: { ...tenantRow }, role, userId: "user-1" },
   };
 }
 
@@ -98,9 +98,6 @@ const BASE = {
 };
 
 beforeEach(() => {
-  signIn();
-  updates = [];
-  audits = [];
   Object.assign(tenantRow, {
     booking_slot_minutes: 30,
     booking_max_per_hour: 1,
@@ -108,6 +105,9 @@ beforeEach(() => {
     booking_window_start: null,
     booking_window_end: null,
   });
+  signIn();
+  updates = [];
+  audits = [];
 });
 
 test("an Owner save writes the tenant row and one audit row with before, after and the client source", async () => {
@@ -144,6 +144,37 @@ test("an Owner save writes the tenant row and one audit row with before, after a
   assert.equal(audits[0].detail.source, "client");
   assert.equal(audits[0].detail.before.maxPerHour, 1);
   assert.equal(audits[0].detail.after.maxPerHour, 5);
+});
+
+test("a saved window is stored inside every open day", async () => {
+  const saved = await saveBookingSettingsAction(
+    { error: null, notice: null, fields: {} },
+    form({ ...BASE, windowStart: "09:00", windowEnd: "17:00" }),
+  );
+  assert.equal(saved.error, null);
+  assert.equal(updates.length, 1);
+  assert.equal(tenantRow.booking_window_start, "09:00");
+  assert.equal(tenantRow.booking_window_end, "17:00");
+
+  const openDays = Object.values(tenantRow.business_hours).filter((day) => !day.closed);
+  assert.ok(
+    openDays.every(
+      (day) =>
+        tenantRow.booking_window_start >= day.open &&
+        tenantRow.booking_window_end <= day.close,
+    ),
+    "the stored window fits every open day",
+  );
+
+  const tooWide = await saveBookingSettingsAction(
+    { error: null, notice: null, fields: {} },
+    form({ ...BASE, windowStart: "08:00", windowEnd: "18:00" }),
+  );
+  assert.ok(tooWide.error);
+  assert.ok(tooWide.fields.windowStart);
+  assert.equal(updates.length, 1, "the refused save wrote nothing");
+  assert.equal(tenantRow.booking_window_start, "09:00", "the stored value did not widen");
+  assert.equal(tenantRow.booking_window_end, "17:00");
 });
 
 test("a Staff save is refused before any write or audit row", async () => {
@@ -212,6 +243,7 @@ test("invalid values are refused with the field message and store nothing", asyn
     [{ ...BASE, maxPerHour: "0" }, "maxPerHour"],
     [{ ...BASE, maxPerDay: "1.5" }, "maxPerDay"],
     [{ ...BASE, windowStart: "16:00", windowEnd: "09:00" }, "windowEnd"],
+    [{ ...BASE, windowStart: "08:00", windowEnd: "18:00" }, "windowStart"],
     [{ ...BASE, windowStart: "18:00", windowEnd: "20:00" }, "windowStart"],
   ]) {
     updates = [];

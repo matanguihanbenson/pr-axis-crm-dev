@@ -2,8 +2,10 @@
 -- while every queue function locked the same hour as an integer. Two requests
 -- for the same hour therefore took different locks: a booking could commit
 -- between the queue's count and its admission, or an admission could happen
--- between the capacity count and the insert. Both now lock the same string,
--- tenant:date:hour (or :day for a date-only booking).
+-- between the capacity count and the insert. Timed bookings now take the same
+-- tenant:date:hour lock as the queue. A daily limit also takes tenant:date:day,
+-- because a date-only booking and a timed booking would otherwise check the
+-- same day count under different locks.
 
 create or replace function public.create_capacity_booking(
   p_tenant_id uuid,
@@ -50,15 +52,22 @@ begin
     raise exception 'CRM_BOOKING_DATE_REQUIRED' using errcode = 'P0001';
   end if;
 
-  perform pg_advisory_xact_lock(
-    hashtextextended(
-      p_tenant_id::text || ':' || v_booking_date::text || ':' ||
-      coalesce(v_slot_hour::text, 'day'),
-      0
-    )
-  );
-
   if not p_is_test then
+    if v_max_day is not null then
+      perform pg_advisory_xact_lock(
+        hashtextextended(p_tenant_id::text || ':' || v_booking_date::text || ':day', 0)
+      );
+    end if;
+
+    if v_slot_hour is not null then
+      perform pg_advisory_xact_lock(
+        hashtextextended(
+          p_tenant_id::text || ':' || v_booking_date::text || ':' || v_slot_hour::text,
+          0
+        )
+      );
+    end if;
+
     if v_max_day is not null then
       select count(*)
         into v_count

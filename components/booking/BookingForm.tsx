@@ -75,7 +75,6 @@ export function BookingForm({
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const day = days.find((entry) => entry.date === date) ?? null;
-  const availableStarts = new Set(day?.slots.map((slot) => slot.start) ?? []);
   const waiting = queue?.status === "waiting";
 
   useEffect(() => {
@@ -101,7 +100,7 @@ export function BookingForm({
     setStart(null);
     setNoTime(false);
     setError(null);
-    setView(day?.hourRequired ? "times" : "calendar");
+    setNotice(null);
   }
 
   function chooseDay(entry: BookingDay) {
@@ -124,7 +123,7 @@ export function BookingForm({
 
   async function chooseTime(slot: BookingSlot, hour: BookingHour) {
     if (!day) return;
-    if (day.full || hour.full || !availableStarts.has(slot.start)) {
+    if (day.full || hour.full || slot.full) {
       setNotice(
         hour.full
           ? fullHourMessage(hour.label)
@@ -233,6 +232,12 @@ export function BookingForm({
 
         if (next.status === "none") {
           queuedSlot.current = null;
+          void leaveQueueAction({
+            slug,
+            date: held.date,
+            start: held.start,
+            token: token.current,
+          });
           setQueue(null);
           setDetailOpen(false);
           setView("times");
@@ -387,7 +392,7 @@ export function BookingForm({
                 </p>
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                   {hour.slots.map((slot) => {
-                    const disabled = hour.full || day.full || !availableStarts.has(slot.start);
+                    const disabled = hour.full || day.full || slot.full;
                     return (
                       <button
                         key={slot.start}
@@ -430,6 +435,7 @@ export function BookingForm({
       <dialog
         ref={dialogRef}
         aria-labelledby="booking-detail-title"
+        onCancel={closeDetail}
         onClose={closeDetail}
         className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-bg p-0 text-ink backdrop:bg-ink/40 sm:ml-auto sm:max-w-xl"
       >
@@ -441,7 +447,7 @@ export function BookingForm({
             <button
               type="button"
               aria-label="Close"
-              onClick={() => dialogRef.current?.close()}
+              onClick={closeDetail}
               className="rounded-control p-1 text-muted hover:text-ink"
             >
               <X className="size-4" aria-hidden />
@@ -461,9 +467,9 @@ export function BookingForm({
                   type="button"
                   variant="secondary"
                   size="sm"
-                  onClick={() => dialogRef.current?.close()}
+                  onClick={closeDetail}
                 >
-                  Leave the queue
+                  Choose another time
                 </Button>
               </div>
             ) : day ? (

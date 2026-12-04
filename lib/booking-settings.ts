@@ -13,6 +13,16 @@ export type BookingSettingsParse =
   | { ok: true; values: BookingSettings }
   | { ok: false; error: string; fields: Record<string, string> };
 
+export function bookingSettingsInputFrom(formData: FormData): BookingSettingsFormInput {
+  return {
+    slotMinutes: String(formData.get("slotMinutes") ?? "30"),
+    maxPerHour: String(formData.get("maxPerHour") ?? ""),
+    maxPerDay: String(formData.get("maxPerDay") ?? ""),
+    windowStart: String(formData.get("windowStart") ?? ""),
+    windowEnd: String(formData.get("windowEnd") ?? ""),
+  };
+}
+
 const TIME_OF_DAY = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function clockMinutes(value: string): number {
@@ -20,19 +30,23 @@ function clockMinutes(value: string): number {
   return hours * 60 + minutes;
 }
 
-function overlapsOpeningHours(storedHours: unknown, start: number, end: number): boolean {
+type OpeningFit = "ok" | "outside" | "closed";
+
+// The window is the common bookable range, so every open day has to contain it.
+// Wider stored values are still clamped per day for rows saved before E7.
+function openingFit(storedHours: unknown, start: number, end: number): OpeningFit {
   const hours = businessHoursFrom(storedHours);
   const openDays = DAYS.map(({ key }) => hours[key]).filter((day) => {
     if (day.closed) return false;
     if (!TIME_OF_DAY.test(day.open) || !TIME_OF_DAY.test(day.close)) return false;
     return clockMinutes(day.close) > clockMinutes(day.open);
   });
-  // A tenant with no open day has nothing for the window to be clamped to, so
-  // there is no opening time this window could contradict.
-  if (openDays.length === 0) return true;
-  return openDays.some(
-    (day) => start < clockMinutes(day.close) && end > clockMinutes(day.open),
-  );
+  if (openDays.length === 0) return "closed";
+  return openDays.every(
+    (day) => start >= clockMinutes(day.open) && end <= clockMinutes(day.close),
+  )
+    ? "ok"
+    : "outside";
 }
 
 /**
@@ -89,13 +103,15 @@ export function parseBookingSettings(
     return { ok: false, error: "Check the highlighted fields and try again.", fields };
   }
 
-  if (
-    windowStart &&
-    windowEnd &&
-    !overlapsOpeningHours(storedHours, clockMinutes(windowStart), clockMinutes(windowEnd))
-  ) {
-    const message = "Choose a window that overlaps your opening hours.";
-    return { ok: false, error: message, fields: { windowStart: message, windowEnd: message } };
+  if (windowStart && windowEnd) {
+    const fit = openingFit(storedHours, clockMinutes(windowStart), clockMinutes(windowEnd));
+    if (fit !== "ok") {
+      const message =
+        fit === "closed"
+          ? "Open at least one day before setting a bookable window."
+          : "Choose a window inside every open day's hours.";
+      return { ok: false, error: message, fields: { windowStart: message, windowEnd: message } };
+    }
   }
 
   return {
@@ -107,15 +123,5 @@ export function parseBookingSettings(
       windowStart,
       windowEnd,
     },
-  };
-}
-
-export function bookingSettingsForAudit(settings: BookingSettings) {
-  return {
-    slotMinutes: settings.slotMinutes,
-    maxPerHour: settings.maxPerHour,
-    maxPerDay: settings.maxPerDay,
-    windowStart: settings.windowStart,
-    windowEnd: settings.windowEnd,
   };
 }

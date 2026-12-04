@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BookingForm } from "@/components/booking/BookingForm";
 import { isSignedInAdmin } from "@/lib/auth/session";
-import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
-import { getPublicBookingTenant, listActiveBookings } from "@/lib/db/booking";
+import { bookingSettingsFrom, buildBookingDays } from "@/lib/booking";
+import { getPublicBookingTenant, listBookingCounts } from "@/lib/db/booking";
 
 export async function generateMetadata({
   params,
@@ -34,16 +34,7 @@ export default async function PublicBookingPage({
   const testMode = test === "1" && (await isSignedInAdmin());
   const timeZone = tenant.data.timezone || "UTC";
   const settings = bookingSettingsFrom(tenant.data);
-  const from = new Date(Date.now() - 2 * 24 * 60 * 60_000);
-  const to = new Date(Date.now() + 17 * 24 * 60 * 60_000);
-
-  const counts = await listActiveBookings(
-    tenant.data.id,
-    from.toISOString(),
-    to.toISOString(),
-    dateInZone(from, timeZone),
-    dateInZone(to, timeZone),
-  );
+  const counts = await listBookingCounts(tenant.data.id, timeZone);
   const days = buildBookingDays(
     tenant.data.business_hours,
     timeZone,

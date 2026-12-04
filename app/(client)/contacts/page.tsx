@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { Pagination } from "@/components/shared/Pagination";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { countContacts, listContacts } from "@/lib/db/contacts";
@@ -236,37 +237,7 @@ export default async function ContactsPage({
             ? "No contacts"
             : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total.data)} of ${total.data}`}
         </p>
-        {pageCount > 1 ? (
-          <div className="flex items-center gap-2">
-            {page > 1 ? (
-              <Link
-                href={pageHref(page - 1)}
-                className="rounded-control border border-hairline px-3 py-1.5 text-ink hover:bg-raised"
-              >
-                Previous
-              </Link>
-            ) : (
-              <span className="rounded-control border border-hairline px-3 py-1.5 opacity-50">
-                Previous
-              </span>
-            )}
-            <span className="tabular-nums">
-              Page {page} of {pageCount}
-            </span>
-            {page < pageCount ? (
-              <Link
-                href={pageHref(page + 1)}
-                className="rounded-control border border-hairline px-3 py-1.5 text-ink hover:bg-raised"
-              >
-                Next
-              </Link>
-            ) : (
-              <span className="rounded-control border border-hairline px-3 py-1.5 opacity-50">
-                Next
-              </span>
-            )}
-          </div>
-        ) : null}
+        <Pagination page={page} pages={pageCount} href={pageHref} />
       </div>
 
       {showDeleted && contacts.data.length > 0 ? (

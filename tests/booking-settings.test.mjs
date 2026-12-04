@@ -19,15 +19,15 @@ const BASE = {
   windowEnd: "",
 };
 
-test("the shared parser accepts the booking fields and keeps a wider window for the builder to clamp", () => {
+test("the shared parser accepts a window that fits inside every open day", () => {
   const parsed = parseBookingSettings(
     {
       ...BASE,
       slotMinutes: "60",
       maxPerHour: "10",
       maxPerDay: "",
-      windowStart: "08:00",
-      windowEnd: "18:00",
+      windowStart: "09:00",
+      windowEnd: "17:00",
     },
     OPEN_ALL_WEEK,
   );
@@ -36,9 +36,47 @@ test("the shared parser accepts the booking fields and keeps a wider window for 
     slotMinutes: 60,
     maxPerHour: 10,
     maxPerDay: null,
-    windowStart: "08:00",
-    windowEnd: "18:00",
+    windowStart: "09:00",
+    windowEnd: "17:00",
   });
+});
+
+test("a window that extends past one open day is refused instead of stored wider", () => {
+  const hours = {
+    ...OPEN_ALL_WEEK,
+    saturday: { closed: false, open: "10:00", close: "14:00" },
+  };
+
+  const tooWide = parseBookingSettings(
+    { ...BASE, windowStart: "09:00", windowEnd: "17:00" },
+    hours,
+  );
+  assert.equal(tooWide.ok, false);
+  assert.ok(tooWide.fields.windowStart);
+  assert.ok(tooWide.fields.windowEnd);
+
+  const fits = parseBookingSettings(
+    { ...BASE, windowStart: "10:00", windowEnd: "14:00" },
+    hours,
+  );
+  assert.equal(fits.ok, true);
+  assert.equal(fits.values.windowStart, "10:00");
+  assert.equal(fits.values.windowEnd, "14:00");
+});
+
+test("a window cannot be saved when no day is open", () => {
+  const closed = Object.fromEntries(
+    Object.keys(OPEN_ALL_WEEK).map((day) => [
+      day,
+      { closed: true, open: "09:00", close: "17:00" },
+    ]),
+  );
+  const parsed = parseBookingSettings(
+    { ...BASE, windowStart: "09:00", windowEnd: "17:00" },
+    closed,
+  );
+  assert.equal(parsed.ok, false);
+  assert.ok(parsed.fields.windowStart);
 });
 
 test("the shared parser rejects every invalid capacity input without storing anything", () => {
@@ -47,6 +85,7 @@ test("the shared parser rejects every invalid capacity input without storing any
     [{ ...BASE, maxPerHour: "0" }, "maxPerHour"],
     [{ ...BASE, maxPerDay: "1.5" }, "maxPerDay"],
     [{ ...BASE, windowStart: "16:00", windowEnd: "09:00" }, "windowEnd"],
+    [{ ...BASE, windowStart: "08:00", windowEnd: "18:00" }, "windowStart"],
     [{ ...BASE, windowStart: "18:00", windowEnd: "20:00" }, "windowStart"],
     [{ ...BASE, windowStart: "09:00" }, "windowStart"],
   ];

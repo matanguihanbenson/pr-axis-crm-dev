@@ -30,14 +30,14 @@ export function bookingSettingsFrom(row: BookingSettingsRow): BookingSettings {
   const windowEnd = clockOnly(row.booking_window_end);
   return {
     slotMinutes: row.booking_slot_minutes === 60 ? 60 : 30,
-    maxPerHour: row.booking_max_per_hour && row.booking_max_per_hour > 0 ? row.booking_max_per_hour : null,
-    maxPerDay: row.booking_max_per_day && row.booking_max_per_day > 0 ? row.booking_max_per_day : null,
+    maxPerHour: row.booking_max_per_hour ?? null,
+    maxPerDay: row.booking_max_per_day ?? null,
     windowStart: windowStart && windowEnd ? windowStart : null,
     windowEnd: windowStart && windowEnd ? windowEnd : null,
   };
 }
 
-export type BookingSlot = { start: string; label: string; hour: number };
+export type BookingSlot = { start: string; label: string; full: boolean };
 export type BookingHour = {
   hour: number;
   label: string;
@@ -163,10 +163,13 @@ export function buildBookingDays(
 ): BookingDay[] {
   const hours: BusinessHours = businessHoursFrom(storedHours);
   const takenStarts = new Set(counts.starts.map((value) => new Date(value).toISOString()));
+  const startsByDate = new Map<string, number>();
   const startsByDateHour = new Map<string, number>();
   for (const value of counts.starts) {
     const instant = new Date(value);
-    const key = `${dateInZone(instant, timeZone)}:${hourInZone(instant, timeZone)}`;
+    const date = dateInZone(instant, timeZone);
+    startsByDate.set(date, (startsByDate.get(date) ?? 0) + 1);
+    const key = `${date}:${hourInZone(instant, timeZone)}`;
     startsByDateHour.set(key, (startsByDateHour.get(key) ?? 0) + 1);
   }
   const dateOnlyCounts = new Map<string, number>();
@@ -195,9 +198,7 @@ export function buildBookingDays(
     const endMinute = Math.min(close, windowEnd ?? close);
     if (endMinute <= startMinute) continue;
 
-    const dayBookingCount =
-      counts.starts.filter((value) => dateInZone(new Date(value), timeZone) === date).length +
-      (dateOnlyCounts.get(date) ?? 0);
+    const dayBookingCount = (startsByDate.get(date) ?? 0) + (dateOnlyCounts.get(date) ?? 0);
     const dayRemaining =
       settings.maxPerDay === null ? null : Math.max(settings.maxPerDay - dayBookingCount, 0);
 
@@ -233,7 +234,7 @@ export function buildBookingDays(
         hoursByNumber.set(hour, group);
       }
 
-      const slot = { start: start.toISOString(), label: clockLabel(minute), hour };
+      const slot = { start: start.toISOString(), label: clockLabel(minute), full };
       group.slots.push(slot);
       if (!full) {
         group.open += 1;
