@@ -2,14 +2,24 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Contact, LeadSource } from "./types";
 import { query, type Result } from "./result";
 
-export type DashboardSnapshot = {
+export type DashboardStats = {
   totalContacts: number;
   newLeadsToday: number;
   repliesWaiting: number;
   bookingsToday: number;
   jobsDoneThisWeek: number;
-  leadsBySource: Array<{ source: string; count: number }>;
-  needsAttention: Array<Pick<Contact, "id" | "name" | "stage" | "last_activity_at">>;
+};
+
+export type AttentionContact = Pick<Contact, "id" | "name" | "stage" | "last_activity_at">;
+
+/**
+ * One promise per section, so a failed query paints its own inline error and
+ * the sections that loaded still render.
+ */
+export type DashboardSnapshot = {
+  stats: Promise<Result<DashboardStats>>;
+  leadsBySource: Promise<Result<Array<{ source: string; count: number }>>>;
+  needsAttention: Promise<Result<AttentionContact[]>>;
 };
 
 const LEAD_SOURCES: LeadSource[] = ["form", "webchat", "missed_call", "email", "manual", "import"];
@@ -23,31 +33,25 @@ function startOfToday(): Date {
  * Every dashboard number is a real count from this tenant's rows. No cached
  * tenant data, no sample figures.
  */
-export async function getDashboardSnapshot(
+export function getDashboardSnapshot(
   supabase: SupabaseClient,
   tenantId: string,
   enabledModuleIds: readonly string[],
-): Promise<Result<DashboardSnapshot>> {
-  return query<DashboardSnapshot>(async () => {
-    const today = startOfToday();
-    const todayIso = today.toISOString();
-    const weekAgo = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
-    const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString();
+): DashboardSnapshot {
+  const today = startOfToday();
+  const todayIso = today.toISOString();
+  const weekAgo = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
+  const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString();
 
-    // A disabled module's numbers are not counted at all, so its card can be
-    // hidden and its query cannot fail the rest of the dashboard.
-    const appointmentOn = enabledModuleIds.includes("appointment");
-    const instantReplyOn = enabledModuleIds.includes("instant_reply");
+  // A disabled module's numbers are neither counted nor painted, so its query
+  // cannot fail a section that the module does not own.
+  const appointmentOn = enabledModuleIds.includes("appointment");
+  const instantReplyOn = enabledModuleIds.includes("instant_reply");
+  const reportingOn = enabledModuleIds.includes("reporting");
+  const nurtureOn = enabledModuleIds.includes("nurture");
 
-    const [
-      total,
-      newLeads,
-      waiting,
-      bookings,
-      jobsDone,
-      bySource,
-      attention,
-    ] = await Promise.all([
+  const stats = query<DashboardStats>(async () => {
+    const [total, newLeads, waiting, bookings, jobsDone] = await Promise.all([
       supabase
         .from("contacts")
         .select("id", { count: "exact", head: true })
@@ -74,6 +78,7 @@ export async function getDashboardSnapshot(
             .select("id", { count: "exact", head: true })
             .eq("tenant_id", tenantId)
             .is("deleted_at", null)
+            .eq("is_test", false)
             .gte("starts_at", todayIso)
             .lt("starts_at", tomorrow)
             .neq("status", "cancelled")
@@ -85,36 +90,11 @@ export async function getDashboardSnapshot(
         .is("deleted_at", null)
         .eq("job_done", true)
         .gte("updated_at", weekAgo),
-      Promise.all(
-        LEAD_SOURCES.map((source) =>
-          supabase
-            .from("contacts")
-            .select("id", { count: "exact", head: true })
-            .eq("tenant_id", tenantId)
-            .is("deleted_at", null)
-            .eq("source", source)
-            .gte("created_at", weekAgo),
-        ),
-      ),
-      supabase
-        .from("contacts")
-        .select("id, name, stage, last_activity_at")
-        .eq("tenant_id", tenantId)
-        .is("deleted_at", null)
-        .or(`replied.eq.false,last_activity_at.lt.${weekAgo}`)
-        .order("last_activity_at", { ascending: true, nullsFirst: true })
-        .limit(6),
     ]);
 
-    const firstError =
-      total.error ??
-      newLeads.error ??
-      waiting?.error ??
-      bookings?.error ??
-      jobsDone.error ??
-      bySource.find((row) => row.error)?.error ??
-      attention.error;
-    if (firstError) return { data: null, error: firstError };
+    const error =
+      total.error ?? newLeads.error ?? waiting?.error ?? bookings?.error ?? jobsDone.error;
+    if (error) return { data: null, error };
 
     return {
       data: {
@@ -123,13 +103,63 @@ export async function getDashboardSnapshot(
         repliesWaiting: waiting?.count ?? 0,
         bookingsToday: bookings?.count ?? 0,
         jobsDoneThisWeek: jobsDone.count ?? 0,
-        leadsBySource: LEAD_SOURCES.map((source, index) => ({
-          source,
-          count: bySource[index]?.count ?? 0,
-        })).filter((row) => row.count > 0),
-        needsAttention: (attention.data ?? []) as DashboardSnapshot["needsAttention"],
       },
       error: null,
     };
   });
+
+  const leadsBySource = query<Array<{ source: string; count: number }>>(async () => {
+    if (!reportingOn) return { data: [], error: null };
+
+    const counts = await Promise.all(
+      LEAD_SOURCES.map((source) =>
+        supabase
+          .from("contacts")
+          .select("id", { count: "exact", head: true })
+          .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
+          .eq("source", source)
+          .gte("created_at", weekAgo),
+      ),
+    );
+
+    const error = counts.find((row) => row.error)?.error;
+    if (error) return { data: null, error };
+
+    return {
+      data: LEAD_SOURCES.map((source, index) => ({
+        source,
+        count: counts[index]?.count ?? 0,
+      })).filter((row) => row.count > 0),
+      error: null,
+    };
+  });
+
+  const needsAttention = query<AttentionContact[]>(async () => {
+    // The reply branch belongs to instant replies and the quiet branch to
+    // follow-up, so a tenant with neither is asked nothing.
+    if (!instantReplyOn && !nurtureOn) return { data: [], error: null };
+
+    let request = supabase
+      .from("contacts")
+      .select("id, name, stage, last_activity_at")
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
+
+    if (instantReplyOn && nurtureOn) {
+      request = request.or(`replied.eq.false,last_activity_at.lt.${weekAgo}`);
+    } else if (instantReplyOn) {
+      request = request.eq("replied", false);
+    } else {
+      request = request.lt("last_activity_at", weekAgo);
+    }
+
+    const { data, error } = await request
+      .order("last_activity_at", { ascending: true, nullsFirst: true })
+      .limit(6);
+    if (error) return { data: null, error };
+    return { data: (data ?? []) as AttentionContact[], error: null };
+  });
+
+  return { stats, leadsBySource, needsAttention };
 }

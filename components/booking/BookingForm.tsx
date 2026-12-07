@@ -22,6 +22,7 @@ import {
   type MeetingMethod,
 } from "@/lib/booking";
 import type { BookingQueueState } from "@/lib/db/booking-queue";
+import { getModule } from "@/lib/modules";
 import { timezoneOptions } from "@/lib/onboarding-fields";
 
 type QueueSlot = { date: string; start: string };
@@ -73,6 +74,24 @@ function slotHourLabel(days: BookingDay[], date: string, start: string): string 
   );
 }
 
+function MethodDetails({ method }: { method: MeetingMethod }) {
+  if (method.id === "phone") return <span>We'll call you at the number you give</span>;
+  if (!method.details) return null;
+  if (method.id === "google_meet" || method.id === "zoom") {
+    return (
+      <a
+        href={method.details}
+        target="_blank"
+        rel="noreferrer"
+        className="break-all text-accent hover:underline"
+      >
+        {method.details}
+      </a>
+    );
+  }
+  return <span>{method.details}</span>;
+}
+
 function choiceClass(selected: boolean, disabled = false): string {
   if (selected) return "border-accent bg-raised text-ink";
   if (disabled) return "border-hairline text-muted opacity-60";
@@ -121,7 +140,11 @@ export function BookingForm({
   const [notice, setNotice] = useState<string | null>(null);
   const [queue, setQueue] = useState<BookingQueueState | null>(null);
   const [queueEntering, setQueueEntering] = useState(false);
-  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [confirmed, setConfirmed] = useState<{
+    when: string;
+    meetingMethod: MeetingMethod | null;
+    ics: string | null;
+  } | null>(null);
   const [visitorZone, setVisitorZone] = useState(businessTimeZone);
   // A business that offers one way to meet has already chosen it.
   const soloMeeting = meetingMethods.length === 1 ? (meetingMethods[0] ?? null) : null;
@@ -139,6 +162,7 @@ export function BookingForm({
   const selectedSlot = day && start ? (day.slots.find((slot) => slot.start === start) ?? null) : null;
   const hourLabel = day && start ? slotHourLabel(days, day.date, start) : null;
   const slotLabel = selectedSlot ? timeInZone(selectedSlot.start, visitorZone) : null;
+  const chosenMeeting = meetingMethods.find((method) => method.id === meetingId) ?? null;
   const visitorDay =
     selectedSlot && dateInZone(new Date(selectedSlot.start), visitorZone) !== day?.date
       ? dayInZone(selectedSlot.start, visitorZone)
@@ -376,6 +400,7 @@ export function BookingForm({
         meeting: meeting.id,
         isTest: testMode,
         token: token.current,
+        notes: String(formData.get("notes") ?? ""),
         website: String(formData.get("website") ?? ""),
       });
 
@@ -387,22 +412,71 @@ export function BookingForm({
       queuedSlot.current = null;
       setQueue(null);
       setDetailOpen(false);
-      setConfirmed(result.when);
+      setConfirmed({
+        when: result.when ?? "",
+        meetingMethod: result.meetingMethod ?? null,
+        ics: result.ics ?? null,
+      });
     });
   }
 
   if (confirmed) {
+    const nextStep = getModule("appointment")?.description ?? null;
+    const icsHref = confirmed.ics
+      ? `data:text/calendar;charset=utf-8,${encodeURIComponent(confirmed.ics)}`
+      : null;
+
     return (
-      <div className="space-y-2 rounded-card border border-hairline bg-raised px-5 py-6">
-        <CheckCircle2 className="size-5 text-ok" aria-hidden />
-        <h2 className="text-lg font-semibold text-ink">
-          {testMode ? "Test booking saved" : "You are booked"}
-        </h2>
-        <p className="text-sm text-muted">
-          {testMode
-            ? `${businessName} will see this on the Calendar with a Test badge. No workflow runs and nothing is sent.`
-            : `${businessName} will see you on ${confirmed}.`}
-        </p>
+      <div className="space-y-4 rounded-card border border-hairline bg-raised px-5 py-6">
+        <div className="space-y-2">
+          <CheckCircle2 className="size-5 text-ok" aria-hidden />
+          <h2 className="text-lg font-semibold text-ink">
+            {testMode ? "Test booking saved" : "You are booked"}
+          </h2>
+          {testMode ? (
+            <p className="text-sm text-muted">
+              {businessName} will see this on the Calendar with a Test badge. No workflow runs and
+              nothing is sent.
+            </p>
+          ) : null}
+        </div>
+
+        <dl className="grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-[11px] uppercase tracking-wide text-muted">Business</dt>
+            <dd className="mt-0.5 font-medium text-ink">{businessName}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] uppercase tracking-wide text-muted">When</dt>
+            <dd className="mt-0.5 font-medium text-ink">{confirmed.when}</dd>
+          </div>
+          <div>
+            <dt className="text-[11px] uppercase tracking-wide text-muted">Duration</dt>
+            <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
+          </div>
+          {confirmed.meetingMethod ? (
+            <div>
+              <dt className="text-[11px] uppercase tracking-wide text-muted">How you'll meet</dt>
+              <dd className="mt-0.5 font-medium text-ink">{confirmed.meetingMethod.label}</dd>
+              <dd className="mt-0.5 text-xs text-muted">
+                <MethodDetails method={confirmed.meetingMethod} />
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+
+        {!testMode && nextStep ? (
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-ink">What happens next</h3>
+            <p className="text-sm text-muted">{nextStep}</p>
+          </div>
+        ) : null}
+
+        {icsHref ? (
+          <a download="booking.ics" href={icsHref} className="text-xs text-accent hover:underline">
+            Add to calendar
+          </a>
+        ) : null}
       </div>
     );
   }
@@ -638,6 +712,11 @@ export function BookingForm({
                       ))}
                     </div>
                   )}
+                  {chosenMeeting ? (
+                    <p className="text-xs text-muted">
+                      <MethodDetails method={chosenMeeting} />
+                    </p>
+                  ) : null}
                 </div>
 
                 <form
@@ -676,6 +755,15 @@ export function BookingForm({
                       type="email"
                       autoComplete="email"
                       className="w-full rounded-control border border-hairline bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-muted">Anything to add? (optional)</span>
+                    <textarea
+                      name="notes"
+                      rows={3}
+                      maxLength={500}
+                      className="field-sizing-content w-full rounded-control border border-hairline bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent"
                     />
                   </label>
                   <input

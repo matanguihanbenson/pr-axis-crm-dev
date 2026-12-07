@@ -73,7 +73,8 @@ export default async function PublicBookingPage({
           role="status"
           className="rounded-card border border-warn/30 bg-warn/5 px-4 py-3 text-sm text-ink"
         >
-          Test mode. This booking will not create a real appointment.
+          Test mode. This booking will appear on the Calendar with a Test badge. No workflow runs and
+          nothing is sent.
         </p>
       ) : null}
 

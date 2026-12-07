@@ -509,7 +509,9 @@ test("a deleted appointment leaves the calendar, the contact history and today's
   // whatever hour the suite runs at.
   const now = new Date();
   const startsAt = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12).toISOString();
-  const beforeCount = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"]);
+  const beforeCount = await (
+    await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"])
+  ).stats;
   assert.equal(beforeCount.ok, true, String(beforeCount.error));
   const created = await service
     .from("appointments")
@@ -525,7 +527,9 @@ test("a deleted appointment leaves the calendar, the contact history and today's
     .single();
   assert.equal(created.error, null, String(created.error));
 
-  const countedBefore = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"]);
+  const countedBefore = await (
+    await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"])
+  ).stats;
   assert.equal(countedBefore.ok, true, String(countedBefore.error));
   assert.equal(
     countedBefore.data.bookingsToday,
@@ -553,7 +557,9 @@ test("a deleted appointment leaves the calendar, the contact history and today's
     .eq("id", created.data.id);
   assert.equal(deleted.error, null, String(deleted.error));
 
-  const countedAfter = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"]);
+  const countedAfter = await (
+    await getDashboardSnapshot(clientA, tenantA.id, ["core_crm", "appointment"])
+  ).stats;
   assert.equal(countedAfter.ok, true, String(countedAfter.error));
   assert.equal(
     countedAfter.data.bookingsToday,
@@ -664,7 +670,7 @@ test("the dashboard counts this tenant's rows and hides an off module's numbers"
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantA.id);
 
-  const snapshot = await getDashboardSnapshot(clientA, tenantA.id, ["core_crm"]);
+  const snapshot = await (await getDashboardSnapshot(clientA, tenantA.id, ["core_crm"])).stats;
   assert.equal(snapshot.ok, true, String(snapshot.error));
   assert.equal(snapshot.data.totalContacts, beforeCount, "only tenant A's contacts are counted");
   assert.equal(snapshot.data.bookingsToday, 0, "an off module contributes no numbers");
@@ -777,7 +783,7 @@ async function countTimedAppointmentsOn(tenantId, date) {
   return count;
 }
 
-function bookingActionInput({ date, start, suffix, token = null }) {
+function bookingActionInput({ date, start, suffix, token = null, notes = undefined }) {
   return {
     slug: tenantB.slug,
     date,
@@ -786,6 +792,7 @@ function bookingActionInput({ date, start, suffix, token = null }) {
     phone: `+1555${String(stamp).slice(-6)}${String(suffix).padStart(3, "0")}`,
     email: `action-${suffix}-${stamp}@example.com`,
     meeting: "phone",
+    notes,
     isTest: false,
     token,
     website: "",
@@ -1466,6 +1473,57 @@ test("the booking action refuses a forged time outside opening hours or the wind
   assert.equal(outsideOpening.when, null);
 
   assert.equal(await countTimedAppointmentsOn(tenantB.id, date), before, "no forged booking row");
+});
+
+test("the booking action stores a note, returns the method and a calendar file, and refuses over 500 characters", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, {
+    booking_slot_minutes: 30,
+    booking_max_per_hour: 1,
+    booking_max_per_day: null,
+    booking_window_start: null,
+    booking_window_end: null,
+  });
+
+  bookingActionAddress = "203.0.113.31";
+  const date = dateAfter(1);
+  const start = utcAt(date, "11:00");
+  const note = "Park behind the shop and ring the bell.";
+
+  const booked = await createBookingAction(
+    bookingActionInput({ date, start, suffix: "931", notes: note }),
+  );
+  assert.equal(booked.error, null, String(booked.error));
+  assert.ok(booked.when);
+  assert.equal(booked.meetingMethod?.label, "Phone call");
+  assert.match(String(booked.ics), /BEGIN:VEVENT/);
+  assert.equal(
+    booked.ics.split("BEGIN:VEVENT").length - 1,
+    1,
+    "the calendar file carries one event",
+  );
+
+  const { data: stored } = await service
+    .from("appointments")
+    .select("notes")
+    .eq("tenant_id", tenantB.id)
+    .eq("starts_at", start)
+    .single();
+  assert.equal(stored.notes, note);
+
+  const tooLong = await createBookingAction(
+    bookingActionInput({ date, start: utcAt(date, "12:00"), suffix: "932", notes: "y".repeat(501) }),
+  );
+  assert.ok(tooLong.error);
+  assert.match(tooLong.error, /500 characters/);
+  assert.equal(tooLong.when, null);
+
+  const { data: refused } = await service
+    .from("appointments")
+    .select("id")
+    .eq("tenant_id", tenantB.id)
+    .eq("starts_at", utcAt(date, "12:00"));
+  assert.equal(refused.length, 0, "the over-limit note wrote no appointment");
 });
 
 test("a manual message lands in the contact history with its delivery status", async () => {

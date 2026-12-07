@@ -2566,9 +2566,275 @@ Outcome: `npm run typecheck` exits 0. `npm run test:all` exits 0 with 21/21 file
 Copy flags: none new. The card description "The greeting customers see at the top of your booking page.", the field hint "Shown at the top of your booking page. Leave it empty to show nothing." and the popover "The intro sits above the calendar. Leave it empty and the page shows nothing there." all say the same thing in one card; riv can drop one of them.
 Source: Review session 4 Dec 2026; `lib/booking.ts`; `lib/db/booking.ts`; `lib/db/types.ts`; `supabase/migrations/20261204000100_booking_intro.sql`; D-197
 
+ID: D-200
+Date: 2026-12-07
+Area: Self-serve restructure spec, gate commands
+Problem: The refactor spec named `npm test` in §0 and in G-1, but this repo has no `test` script. The available commands are `npm run typecheck` and `npm run test:all`, the latter a Bun suite that reads `.env.local` and needs the dev database. A gate that cannot be executed as written would have to be reported not run, which blocks acceptance.
+Fix: The spec now names `npm run typecheck` and `npm run test:all` in §0, G-1 and §11, states the suite's prerequisites and its roughly three-minute runtime, and records that `npm test` does not exist.
+Why: A gate is only a gate if the command in the spec runs. Silently substituting a different command in the build report would hide the mismatch instead of fixing it.
+Alternatives considered: Adding a `test` script that aliases `test:all` (rejected: it changes the repo's command surface outside the request and hides the Bun and database prerequisites); keeping `npm test` and letting the agent adapt (rejected: an unexecutable gate cannot be reported as pass or fail).
+Status: spec revision - pending riv
+Outcome: Spec revision only. No code, migration or test changed, so no gate was run.
+Copy flags: none.
+Source: `package.json`; `AGENTS.md`; `pr-axis-crm-self-serve-restructure-spec.md` §0, §10, §11
+
+ID: D-201
+Date: 2026-12-07
+Area: Self-serve restructure spec, per-tenant custom roles
+Problem: Target 6 asked for tenant-scoped custom role permissions resolved through `can()`, but `can(role, capability)` receives no tenant id, `Role` is a closed union of three literals, `CAPABILITIES[role]` indexes that union directly, and `setTenantUserRole`'s Zod enum stays closed. A custom role could therefore not be resolved from any call site, and nothing could ever hold one. `CAPABILITIES[role]` would also throw on an unknown role id instead of falling back. G-10's "one custom role affects only its own tenant" could not be demonstrated, because the feature was inert by construction.
+Fix: The built-in `role` stays the only role value. A custom role is a tenant-owned named subset of one built-in client role, stored in new `tenant_roles` and `role_permissions` tables plus a nullable `tenant_members.custom_role_id` with `on delete restrict`. `permissionsFor(role, custom)` returns the built-in set when no custom role is held and otherwise filters the custom capabilities to the base role's ceiling, so a custom role can only narrow. `can` gains one optional third argument, `can(role, capability, granted?)`, so every existing caller and test keeps its result. `getClientSession` resolves the active member's capabilities once per request; the nine client call sites pass that set. A new `lib/db/roles.ts` owns list, create, assign and delete, all Owner or praxis_admin gated, tenant-scoped, Zod validated, audited, and refusing a base-role mismatch or a cross-tenant role. Assignment writes only `custom_role_id`, never `role`, so the exactly-one-owner rule and `setTenantUserRole` are untouched. One new page at `/settings/team/roles` lists built-ins read-only, creates custom roles and assigns them.
+Why: Keeping custom roles off the `Role` union preserves the closed union, the `tenant_members.role` check constraint, the existing validator and the owner invariant, while making the feature assignable and narrow-only. Narrow-only also means a custom role cannot escalate above the role the owner was given.
+Alternatives considered: Widening `Role` to include custom ids (rejected: changes every exhaustive type, the DB check and the validator, and invites unknown-role reads); adding a tenant id argument to every `can()` call (rejected: widens nine signatures for data the cached session already holds); storing capability arrays directly on `tenant_members` (rejected: duplicates one role definition per member and makes editing a role a multi-row rewrite).
+Status: spec revision - pending riv
+Outcome: Spec revision only. No code, migration or test changed, so no gate was run.
+Copy flags: The Roles page has no approved copy in any spec in this repo. The build must list every proposed title, description, label, empty state, refusal and toast in its build report as pending riv, and must label capabilities by the action they protect rather than by a promise.
+Source: `lib/auth/roles.ts`; `lib/db/types.ts`; `lib/auth/session.ts`; `supabase/migrations/20261128001100_tenant_membership.sql`; `app/(admin)/admin/clients/actions.ts`; `pr-axis-crm-self-serve-restructure-spec.md` Target 6, G-10
+
+ID: D-202
+Date: 2026-12-07
+Area: Self-serve restructure spec, niche template and plan change
+Problem: Every niche template in §7 is a strict subset of the ten default-on modules, but `changeTenantPlan` and the `BillingGroup` preview both call `planModuleIds()` with no niche argument. A niche tenant approved with, for example, six modules would therefore gain the full default set on its next plan change, and the preview would list that change as intended. The spec's own rule that an existing caller with no niche observes zero change was true but silent about the niche tenant.
+Fix: `planModuleIds(nicheId?)` becomes the single resolver: no argument, null or an unknown id returns today's ten; a known niche returns its §7 template. `enablePlanModules` reads `tenants.niche_id` itself and passes it, so its signature and `approveTenant`'s order are unchanged. `changeTenantPlan` selects `plan, niche_id` and passes the niche for both its previous-plan set and its target set, so a plan change re-applies the tenant's own template. `BillingGroup` takes the tenant's `nicheId` from the row the admin page already loaded, so its preview matches the action. `lib/db/tenant-duplicate.ts` still creates a copy with no niche, which is recorded as intentionally untouched because copying a niche is not in this spec.
+Why: One resolver with the niche always supplied is the only version where the plan change, the approval and the preview cannot disagree. Reading the niche inside `enablePlanModules` avoids a new argument on the approval path the spec promises not to reorder.
+Alternatives considered: Pinning the template rows at approval and never reconciling on a plan change (rejected: the plan change would then silently do nothing for niche tenants and the preview would lie); copying the template onto the tenant row (rejected: duplicates the catalogue and creates a second source of truth); throwing on an unknown niche id (rejected: the function is used in a client component and Target 1 already refuses an unknown niche at creation).
+Status: spec revision - pending riv
+Outcome: Spec revision only. No code, migration or test changed, so no gate was run.
+Copy flags: none.
+Source: `lib/modules.ts`; `lib/db/tenant-plan.ts`; `components/admin/clients/admin-actions/BillingGroup.tsx`; `lib/db/tenant-duplicate.ts`; `pr-axis-crm-self-serve-restructure-spec.md` Target 2, G-3
+
+ID: D-203
+Date: 2026-12-07
+Area: Self-serve restructure spec, booking confirmation return
+Problem: Target 5 made `manageUrl` conditional on manage-token code already existing. The `appointments.manage_token` column exists, but no TypeScript file reads or writes it, and `createPublicBooking` returns only the contact and appointment ids while `create_capacity_booking` returns only the appointment uuid. A manage link would therefore need new token plumbing and a new public route, which the spec does not define.
+Fix: The return contract is `{ error, when, meetingMethod?, ics? }`. `manageUrl` is removed from the target, the QA gate and the confirmation copy, and recorded as a follow-up. `ics` is defined as a server-built `text/calendar` payload with one VEVENT for the booking just written, so it needs no token and no new route.
+Why: The target stays additive and does not invent a public surface or a token lifecycle that belongs to its own spec.
+Alternatives considered: Generating and returning the token now (rejected: new public route, expiry and revocation rules, and a security review, none of which this refactor covers); leaving `manageUrl` typed but always null (rejected: a field that never carries a value invites callers to depend on nothing).
+Status: spec revision - pending riv
+Outcome: Spec revision only. No code, migration or test changed, so no gate was run.
+Copy flags: none.
+Source: `supabase/migrations/20261202000000_appointment_manage_token.sql`; `lib/db/booking.ts`; `app/booking/[slug]/actions.ts`; `pr-axis-crm-self-serve-restructure-spec.md` Target 5, G-9, §9
+
+ID: D-204
+Date: 2026-12-07
+Area: Self-serve restructure spec, Stripe dependency
+Problem: Target 3 required a checkout-session creator and a signature-verifying webhook, but named no dependency and the repo has no `stripe` package. The spec's rule set is otherwise silent on dependencies, so the target was not buildable as written and an agent could have either stalled or hand-rolled signature verification.
+Fix: The spec now approves the official `stripe` package as the refactor's only new dependency, installed with `npm install --save-exact stripe`, imported only in server-only files, with the exact installed version recorded in `package.json`, the build report and DECISIONS.md. The two secrets are `stripe_secret_key` and `stripe_webhook_secret`, stored through the existing encrypted platform-secret path used by `resend_api_key` and read with `resolveSecretSetting`; the form fields are added to the existing System save if it does not already carry them. The webhook reads the raw body and verifies with `stripe.webhooks.constructEvent`. Missing configuration returns `CRM_CONFIG_MISSING` and changes nothing. If the product owner declines the dependency, the target is recorded as blocked rather than reimplemented by hand.
+Why: Webhook signature verification is security-sensitive, and the official SDK is the supported path. Naming the dependency and the secret path in the spec is what makes the gate executable.
+Alternatives considered: Hand-rolled HMAC verification with node crypto (rejected: reimplementation risk and a second signature-verification path in the repo); a fetch-only checkout that avoids the package (rejected: the webhook still needs verification, so the dependency would return or the security would be weaker).
+Status: spec revision - pending riv
+Outcome: Spec revision only. No code, migration or test changed, so no gate was run. No package was installed.
+Copy flags: none.
+Source: `package.json`; `AGENTS.md` (platform static keys); `app/(admin)/admin/system/actions.ts`; `pr-axis-crm-self-serve-restructure-spec.md` Target 3, G-7, §5
+
+ID: D-205
+Date: 2026-12-07
+Area: Self-serve restructure, niche catalogue and signup contract (Target 1)
+Problem: Signup collected no niche, so every tenant was created without one and the module defaults were the same for a dental clinic, a salon and a law firm. Nothing in the repo defined which modules belong to which trade.
+Fix: `lib/niches.ts` holds the 13 snake_case niche ids (`trades`, `cleaning`, `dental`, `gyms`, `salons`, `law`, `real_estate`, `restaurants`, `freelancers`, `clinics`, `childcare`, `insurance`, `pet_grooming`) with a label and a module template each. `tenants.niche_id` is a nullable text column with no default. `createTenantWithOnboarding` takes an optional `nicheId`, validates it against the catalogue and stores it; an id outside the list is refused. The type of the template modules guarantees every one is default-on and not an add-on.
+Why: One catalogue in code is the only place the mapping can drift from the module registry; storing the id, not the module list, keeps a later template change effective.
+Alternatives considered: A `niches` table (rejected: the list is code, needs no admin editor, and a table would add a migration and a read for a constant); storing the module list on the tenant (rejected: two sources of truth for the same template).
+Status: built, uncommitted - deferred from the shipping set by D-213
+Outcome: `npm run typecheck` exit 0. `tests/niches.test.mjs` 5/5, `tests/provisioning.test.mjs` 13/13 with `--timeout 60000`, including the approval template, the no-niche default, the unknown-niche refusal, the plan change and the every-niche loop. Migration applied to dev and read back as nullable with no default.
+Copy flags: "Choose a niche from the list." is new copy with no spec source.
+Source: `lib/niches.ts`; `supabase/migrations/20261207000000_tenant_niche.sql`; `lib/db/onboarding.ts`; `lib/db/types.ts`; `tests/niches.test.mjs`; `tests/provisioning.test.mjs`
+
+ID: D-206
+Date: 2026-12-07
+Area: Self-serve restructure, template resolution (Target 2)
+Problem: `seed_tenant_defaults()` writes the same ten default-on modules for every tenant, so enabling a niche template's modules alone would leave a niche tenant with all ten. Approving a plan also had to apply the template, and a later plan change had to keep it.
+Fix: `planModuleIds(nicheId?)` in `lib/modules.ts` returns the plan's modules, or the niche template's modules when the tenant has one. `enablePlanModules` reads `plan` and `niche_id`, enables the template's modules, and disables default-on modules the template excludes. Add-ons are never touched. `changeTenantPlan` carries the niche, so a plan change re-applies the same template rather than the plan default.
+Why: The template has to survive approval and plan changes, and add-ons are a separate purchase that a template must not revoke.
+Alternatives considered: Disabling the excluded modules only at approval (rejected: a plan change would re-enable them); writing the niche's list into `tenant_modules` as a second kind of row (rejected: the module table already carries the outcome).
+Status: built, uncommitted - deferred from the shipping set by D-213
+Outcome: `npm run typecheck` exit 0; `tests/provisioning.test.mjs` 13/13, including the every-niche loop that applies each template to a tenant of its own and the plan-change case.
+Copy flags: none.
+Source: `lib/modules.ts`; `lib/db/tenant-plan.ts`; `components/admin/clients/admin-actions/BillingGroup.tsx`; `components/admin/clients/admin-actions/AdminActionsCard.tsx`; `app/(admin)/admin/clients/[tenantId]/page.tsx`
+
+ID: D-207
+Date: 2026-12-07
+Area: Self-serve restructure, dashboard gating (Target 4)
+Problem: The dashboard read every section in one query set, so one failing read blanked the whole page, and it counted and queried modules the tenant had off. Today's bookings included test bookings, and the checklist read its connection state through a different path from the rest of the app.
+Fix: `getDashboardSnapshot` returns per-section promises (`stats`, `leadsBySource`, `needsAttention`), each its own Result. The page renders a section's `ErrorBox` without hiding the others. With reporting off, `leadsBySource` returns no rows and runs none of its six counts. `needsAttention` gates the reply branch on `instant_reply` and the quiet branch on `nurture`, and runs no query when neither is on. `bookingsToday` adds `is_test = false`. The checklist uses `getConnectionTokens({kind:"tenant",tenantId},"google") !== null`.
+Why: A dashboard is a summary; a failed count should cost its own card, not the page, and a module that is off should cost nothing.
+Alternatives considered: One `Promise.all` with a single error (rejected: the original failure mode); querying a section and hiding its numbers (rejected: still pays the query).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0. `tests/core-crm.test.mjs` 29/29 with `--timeout 60000`, including the deleted-appointment count and the off-module dashboard case. `tests/dashboard-sections.test.mjs` 3/3: reporting off runs no source count, today's count filters `is_test = false`, and a failed section leaves the others readable.
+Copy flags: none.
+Source: `lib/db/dashboard.ts`; `app/(client)/dashboard/page.tsx`; `tests/dashboard-sections.test.mjs`; `tests/core-crm.test.mjs`
+
+ID: D-208
+Date: 2026-12-07
+Area: Self-serve restructure, booking confirmation (Target 5)
+Problem: The public booking confirmation showed only the time. A caller could not add the booking to a calendar, the meeting method was not shown back, and any note the caller typed had nowhere to go.
+Fix: `appointments.notes` is a nullable text column, and `create_capacity_booking` takes `p_notes text default null` so the note lands in the same transaction as the booking. The action limits the note to 500 characters. The action returns `{ error, when, meetingMethod?, ics? }`; `ics` is a server-built one-VEVENT calendar string in `lib/booking-ics.ts` with no `manageUrl` and no new route. The confirmation shows the method details, the note, and a "What happens next" line that reuses the existing registry sentence from `getModule("appointment")?.description`. The queue-status read is limited to 30 requests a minute per caller.
+Why: The confirmation should answer "what did I book and what happens next" without adding a token lifecycle or a public management surface, which D-203 removed from this target.
+Alternatives considered: A client-built `.ics` blob (rejected: time zone and escaping belong on the server, once); storing the note on the contact (rejected: the note describes this appointment, and a second appointment has its own).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0. Migration applied to dev and read back as a nullable `text` column and a ten-argument function. `tests/core-crm.test.mjs` 29/29, including a stored note, one VEVENT, the returned method label, a 501-character refusal that writes no row, and the existing booking gates.
+Copy flags: "Anything to add? (optional)", "Keep the note under 500 characters.", "What happens next" and "Add to calendar" are new copy with no spec source. The appointment module description is admin-facing copy reused on a public page; riv should confirm that reuse.
+Source: `supabase/migrations/20261207000100_appointment_notes.sql`; `lib/booking-ics.ts`; `lib/db/booking.ts`; `app/booking/[slug]/actions.ts`; `components/booking/BookingForm.tsx`
+
+ID: D-209
+Date: 2026-12-07
+Area: Self-serve restructure, audit grant and backfill button (Target 7)
+Problem: `20261129000400_audit_append_only.sql` revokes every privilege on `audit_log` from every application role and re-grants SELECT only to `authenticated`, so the admin audit reader runs as the service role and fails with 42501. The booking-link backfill existed only as a script, so an admin could not run it from the app.
+Fix: `20261207000200_audit_service_select.sql` grants SELECT on `public.audit_log` to `service_role` and nothing else, so the table stays append-only. `backfillBookingLinksAction` calls the existing `backfillBookingLinks` with `APP_ORIGIN`, records `tenant.booking_links_backfilled` with the filled and skipped counts, and returns the counts. A "Fill missing booking links" button on System, Settings runs it. The helper repeats the empty check on the write, so a link saved since the read is never replaced and a second run fills nothing.
+Why: The audit reader needs to read the log it is forbidden to change; SELECT is the least privilege that unblocks it. The backfill already existed and was written to be idempotent, so the target adds a trigger, not a second implementation.
+Alternatives considered: Granting INSERT or UPDATE as well (rejected: an append-only log); letting the button write from the browser (rejected: service role stays on the server); a scheduled job (rejected: an admin-triggered, one-off fill).
+Status: built - pending riv
+Outcome: Migration applied to dev and read back (`service_role` has SELECT only; an `audit_log` read through the service client returns no error). `npm run typecheck` exit 0. `tests/backfill-links.test.mjs` 2/2: the service role reads the log, one run fills an empty link, a custom link survives, and a second run fills nothing.
+Copy flags: "Booking links", "Fill missing booking links", "Filling...", the card description and the notice "N booking link(s) filled. N already set." are new copy with no spec source.
+Source: `supabase/migrations/20261207000200_audit_service_select.sql`; `lib/db/booking-link-backfill.ts`; `app/(admin)/admin/system/actions.ts`; `components/admin/system/BackfillLinksButton.tsx`; `components/admin/system/SettingsPanel.tsx`; `tests/backfill-links.test.mjs`
+
+ID: D-210
+Date: 2026-12-07
+Area: Self-serve restructure, custom roles (Target 6) - blocked
+Problem: Target 6 makes custom roles a second axis on membership. The authorization model is a closed three-role union on `profile.role` (admin, owner, staff), and capabilities are compile-time `can()` checks. Only `contacts.write` and `settings.write` are enforced at call sites; `messages.send` and `data.export` have none. A custom role therefore cannot be enforced without rewriting the role union and auditing every call site, and a role that is not enforced is a label, not a permission.
+Fix: Not built. The target is recorded as blocked pending a decision on the role model and a call-site enforcement audit. No table, column, route or component was added for it.
+Why: Shipping a custom-role field whose permissions nothing checks would read as a working feature and would be false. The refactor's other targets do not depend on it.
+Alternatives considered: A `tenant_roles` table with a permission JSON column and no enforcement (rejected: an unenforced permission is worse than none); mapping custom roles onto the three existing roles and calling it custom (rejected: does not give the customer a custom role).
+Status: superseded by D-215
+Outcome: Nothing built, so no gate was run.
+Copy flags: none.
+Source: `lib/auth/capabilities.ts` (role union and `can()`); call-site search for `messages.send` and `data.export`; `pr-axis-crm-self-serve-restructure-spec.md` Target 6, G-10
+
+ID: D-211
+Date: 2026-12-07
+Area: Self-serve restructure, billing entry point (Target 3) - deferred
+Problem: Target 3 depends on a checkout entry point, a trial reader and a price, and the repo has none of the three. D-204 already approves the `stripe` package, but approving a dependency does not create the entry point.
+Fix: Not built in this session. Target 3 stays deferred with D-204 as its dependency decision; it is not reimplemented by hand and no package was installed.
+Why: A checkout with no entry point and no price would need copy and product decisions the repo cannot supply.
+Alternatives considered: Building the webhook alone (rejected: nothing would create a session); installing `stripe` with no call site (rejected: an unused dependency).
+Status: superseded by D-214
+Outcome: Nothing built, so no gate was run.
+Copy flags: none.
+Source: `pr-axis-crm-self-serve-restructure-spec.md` Target 3, G-7
+
+ID: D-212
+Date: 2026-12-07
+Area: Refactor spec, split into three shippable specs
+Problem: Revision 2 bundled seven work packages behind one acceptance decision. Only three of them can be verified from this repo's own state: the dashboard read path, the audit grant plus backfill button, and the booking confirmation. The other four need a caller or an enforcement point that does not exist here, so one spec's gates could not all pass while the three that can pass were held back by the four that cannot.
+Fix: The shipping work is split into `pr-axis-crm-dashboard-correctness-spec.md`, `pr-axis-crm-audit-grant-backfill-spec.md` and `pr-axis-crm-booking-confirmation-spec.md`. Each carries its own scope, file list, hard rules, out-of-scope table, gates and build-report requirement, so each can be approved, built and verified on its own. The parent spec keeps its revision history, audit evidence and niche table but is marked superseded for shipping at its top. D-200 to D-204 stay in force where their targets survive: the gate commands, the dropped `manageUrl` and the server-built `ics` are carried into the booking spec. The niche template rule becomes dormant with the niche target.
+Why: A spec's acceptance decision should cover only work its gates can prove. Three small specs also let a failure in one package be fixed without re-running or re-reading the other two.
+Alternatives considered: Keeping one spec and marking four packages not run (rejected: a shipping decision would carry four unverifiable gates forever); deleting the parent spec (rejected: it holds the audit evidence and the revision decisions other entries cite).
+Status: spec revision - pending riv
+Outcome: Three spec files created, the parent spec marked superseded for shipping, and D-213 to D-215 recorded. No code, migration or test changed in this step, so no gate was run.
+Copy flags: none.
+Source: `pr-axis-crm-dashboard-correctness-spec.md`; `pr-axis-crm-audit-grant-backfill-spec.md`; `pr-axis-crm-booking-confirmation-spec.md`; `pr-axis-crm-self-serve-restructure-spec.md`
+
+ID: D-213
+Date: 2026-12-07
+Area: Niche catalogue and template resolution (Targets 1 and 2) - deferred
+Problem: The niche targets add a catalogue, a nullable `tenants.niche_id`, a niche argument on the creation contract and approval-time template resolution. Nothing in this repo sets a niche: the only creation path is the admin `createClient()`, which supplies no niche, and the public signup page that would supply one lives in the separate onboarding repo. The niche branch of the resolver would therefore be unreachable in this repo, and approval would change behavior for a field no caller writes.
+Fix: Both targets are deferred. The work recorded in D-205 and D-206 is left uncommitted and is not part of the three shipping specs. The catalogue and the contract return only with the onboarding repo's spec that calls them, at which point the resolver needs a real caller before it needs a gate.
+Why: A template resolver with no writer cannot be verified end to end in this repo, and shipping it would change approval behavior for a value that is always NULL.
+Alternatives considered: Shipping the catalogue and column but not the resolver (rejected: an unused column and a list with no consumer); moving the signup page into this repo (rejected: it is another repo's build target and would duplicate it).
+Status: deferred - pending riv
+Outcome: No gate was run. `lib/niches.ts`, the niche migration and the resolver changes remain in the working tree, uncommitted, and are excluded from the shipping set.
+Copy flags: "Choose a niche from the list." remains unapproved copy in the uncommitted work.
+Source: `lib/db/onboarding.ts`; `app/(admin)/admin/clients/new/actions.ts`; D-205; D-206
+
+ID: D-214
+Date: 2026-12-07
+Area: Billing and trial foundation (Target 3) - deferred
+Problem: The target needs a checkout entry point, a trial reader and a price. Nothing in this repo calls a checkout, no page reads a trial state, and no price is settled. D-204 approved the Stripe package, but an approved dependency does not create a caller.
+Fix: Deferred, superseding D-211. D-204's dependency approval stays on record for when the target returns; no package is installed and no column is added now.
+Why: A webhook with nothing creating a session, and a trial column with nothing reading it, cannot be exercised by any gate this repo can run.
+Alternatives considered: Installing `stripe` and shipping the webhook alone (rejected: no session to verify, and an unused dependency); inventing a price to make the checkout testable (rejected: prices are the product owner's call and no spec supplies one).
+Status: deferred - pending riv
+Outcome: No gate was run. No package, migration, action or test changed.
+Copy flags: none.
+Source: `pr-axis-crm-self-serve-restructure-spec.md` Target 3; `lib/db/invoices.ts`; `package.json`; D-204; D-211
+
+ID: D-215
+Date: 2026-12-07
+Area: Per-tenant custom roles (Target 6) - deferred
+Problem: The target adds two tenant-scoped tables, an assignment column, a page and a capability set on every client `can()` call. The repo enforces exactly two capabilities at call sites, `contacts.write` and `settings.write`; `messages.send`, `modules.manage`, `data.export`, `admin.access` and `tenant.impersonate` have no enforcement call site. A custom role could be created, assigned and displayed while most of its capability list gates nothing.
+Fix: Deferred, superseding D-210. No table, column, route, page or capability check is added. The target returns only after a call-site enforcement audit gives each capability it claims a real check.
+Why: A permission that nothing enforces is a label. Shipping the assignment UI first would let an Owner narrow a member on screen while the member keeps the base role's full access.
+Alternatives considered: Shipping the tables and mapping custom roles onto the three built-in roles (rejected: that is not a custom role); adding enforcement for the five unused capabilities in this refactor (rejected: each is a behavior change that belongs to its own spec and gate).
+Status: deferred - pending riv
+Outcome: No gate was run. Nothing was built, so no file changed.
+Copy flags: none.
+Source: `lib/auth/roles.ts`; `lib/auth/capabilities.ts`; call-site search for `messages.send`, `modules.manage`, `data.export`; D-210
+
+ID: D-216
+Date: 2026-12-07
+Area: Review of the three shipping packages, simplification
+Problem: The first pass carried work with no caller or no reachable branch. The dashboard read the Google connection on every visit even though only the new-tenant checklist uses it, and passed a full tenant row the summary no longer read. The section error helper was typed as a failed `Result` only to reach `.error`. The calendar builder returned null for a date-only booking its only caller never sends, and the booking result allowed an `ics` of both absent and null. One action comment restated the helper's own documentation.
+Fix: The connection read moved inside the `onboarding` branch, so an established tenant pays no extra query; the unused tenant prop was removed; `SectionError` takes the `AppError` itself; `bookingIcs` returns a string and is called only for a timed booking; `ics` is an optional field present only when there is a start time; the restating comment was deleted.
+Why: Each cut removes work a page did for a state it was not in, or a branch no caller can reach, without changing what any user sees. Fewer shapes also means fewer ways for a later caller to depend on a value that never exists.
+Alternatives considered: Keeping the eager connection read (rejected: a second query on every dashboard load for a card most tenants do not see); keeping the null return and the optional-null field (rejected: two ways to say the same absence).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files passed. The three packages' behavior is unchanged, so no test was added or removed for this pass.
+Copy flags: none.
+Source: `app/(client)/dashboard/page.tsx`; `lib/booking-ics.ts`; `app/booking/[slug]/actions.ts`; `app/(admin)/admin/system/actions.ts`
+
+ID: D-217
+Date: 2026-12-07
+Area: Dev database cleanup after the niche revert
+Problem: The reverted niche migration had been applied to dev, so `public.tenants` still carried a nullable `niche_id` text column that no migration in the tree creates and no code reads. The dev schema therefore did not match the reverted tree.
+Fix: Dropped `public.tenants.niche_id` on dev with `alter table public.tenants drop column niche_id`. Before the drop, a catalogue query showed no view, constraint, index, policy, routine or trigger depending on it; after the drop, `information_schema.columns` returns no such column. The repo already has no code reference to `niche_id` or `niche`; the only matches are prose in the specs and this file.
+Why: Dropping the column makes dev reproduce the tree exactly, so a later migration replay and a fresh environment cannot disagree with it. No drop migration is added, because the column never reaches production and a drop statement for a column that does not exist there would be noise.
+Alternatives considered: Leaving the column in place (rejected: dev and the tree disagree, the same leftover that would hide a stale reference); adding a drop migration (rejected: production never had the column).
+Status: built - pending riv
+Outcome: Column present before the drop as nullable `text` with no default, and absent after. No dependent object existed. Two dev tenant rows held a `niche_id` value; both were test tenants created for the reverted work, and the values were discarded with the column. `public.tenants` now has no `niche_id`.
+Copy flags: none.
+Source: `information_schema.columns`, `pg_constraint`, `pg_indexes`, `pg_policies`, `pg_proc`, `pg_trigger` on the dev database; D-213
+
+ID: D-218
+Date: 2026-12-07
+Area: Live QA pass for the three shipping packages
+Problem: Three gates in the booking confirmation and dashboard correctness specs cannot be reached by the suites: the drawer and confirmation as a signed-in admin rendering a real response, the checklist's connected and unconnected branch against a real token store, and the queue-status burst against the running server's in-process limiter.
+Fix: Ran them on the dev server at localhost:3000 with throwaway fixtures: two test tenants (one for booking, one with zero contacts for the dashboard), a praxis_admin login, a client_admin login for the dashboard tenant, and a Google credential written through `save_oauth_credential` for the connected state. All fixture tenants, rows and auth users were deleted after the run and the temporary script removed; a follow-up query returned no `qa-live-` tenant or user.
+Why: Each gate is about what a browser sees and what the running process does, not about a return value: the drawer, the confirmation and the checklist are server-rendered around live reads, and the limiter lives in the dev server's memory, so a separate script would test a different limiter instance.
+Alternatives considered: Mocking the session and the token store in a new test file (rejected: that repeats the unit coverage and proves nothing about the rendered page); calling the actions from a script (rejected: the rate limiter is per process, so the burst would hit the script's own limiter, not the server's).
+Status: gate run - pending riv
+Outcome: Booking drawer and confirmation: PASS. A test booking at 9:00 AM on 8 December 2026 with Google Meet selected showed the Meet link in the drawer before submitting, and the confirmation showed Google Meet, the same link and Add to calendar with one VEVENT carrying the link in its DESCRIPTION. The stored row is `is_test = true`, `meeting_method` = google_meet with the link, `starts_at` 2026-12-08T09:00:00Z. Dashboard checklist: PASS. With no Google credential, Connect your calendar read Open. With a credential in `tenant_credentials`, a reload read Done. After deleting the credential, a reload read Open again. Queue-status burst: PASS. 35 queue-status action requests in one burst: 30 returned the normal state, 5 returned "Too many queue requests. Try again in a minute." with a null state. Normal 4-second poll: not run as a timed cycle; every call in the burst was served until the 30-request window filled, and a 4-second poll is 15 a minute.
+Copy flags: the public page banner still says "Test mode. This booking will not create a real appointment." (`app/booking/[slug]/page.tsx` line 76, present at HEAD) while the confirmation says the business will see it on the Calendar with a Test badge and the database keeps an `is_test` appointment (D-153). One of the two sentences is wrong; riv should choose the wording. Not changed here.
+Source: Browser run against localhost:3000, 7 December 2026; `app/booking/[slug]/actions.ts`; `components/booking/BookingForm.tsx`; `app/(client)/dashboard/page.tsx`; `lib/db/dashboard.ts`; `lib/utils/rate-limit.ts`
+
+ID: D-219
+Date: 2026-12-07
+Area: Public booking page, test-mode banner copy
+Problem: The banner said "Test mode. This booking will not create a real appointment." while a test booking writes an `is_test` appointment that the Calendar shows with a Test badge, and the confirmation said so. D-218 recorded the contradiction. The banner sentence is quoted as approved copy in `pr-axis-crm-admin-actions-spec.md` line 289, which then describes the same test appointment appearing on the Calendar, so the approved sentence contradicts the approved behaviour beside it.
+Fix: The banner now reads "Test mode. This booking will appear on the Calendar with a Test badge. No workflow runs and nothing is sent." The second sentence is the confirmation's existing sentence reused verbatim. The first reuses "Test mode" and "with a Test badge" from the same spec line and the confirmation; the new part is "This booking will appear on the Calendar", which states the write that actually happens.
+Why: The banner sits above the form, so it must say what submitting will leave behind before the admin submits, and it must not promise that nothing is written. Reusing the confirmation's own words means the page cannot disagree with itself again.
+Alternatives considered: Keeping the approved sentence and changing the confirmation to match (rejected: the stored `is_test` row and the Calendar's Test badge are the documented behaviour, so the confirmation is right and the banner is wrong); wording the banner as "This booking is saved as a test appointment" (rejected: more new wording than the reuse above).
+Status: built - pending riv
+Outcome: Copy change only; no logic, route, field or database change. The new first sentence is flagged below. `npm run typecheck` passed (exit 0). The banner was not re-rendered in a browser after the change.
+Copy flags: "This booking will appear on the Calendar" is new wording, built from the confirmation's "will see this on the Calendar with a Test badge" and the spec's "appears in the Calendar with a Test badge". Flagged for riv. The rest is reused.
+Source: `app/booking/[slug]/page.tsx`; `components/booking/BookingForm.tsx`; `pr-axis-crm-admin-actions-spec.md` line 289; D-153; D-218
+
+ID: D-220
+Date: 2026-12-07
+Area: Live check, queue-status polling under the normal 4-second timer
+Problem: D-218 exercised the queue-status limiter with a burst but left the normal poll untested, so nothing had shown that a tab waiting in the queue keeps being served below the 30-a-minute limit, or that its position updates.
+Fix: Ran a cap-2 test tenant with two visitors already inside the 10:00 hour and one waiting ahead, then entered the same hour from the public booking page. A fetch wrapper in the page recorded every queue-status action request and the state it returned. After 30 seconds one inside hold was released, then the other, and the tab was left open for 140 seconds.
+Why: The poll is a client timer hitting a server action, so only a real tab shows both the request spacing and what the component does with each returned state. Filling the hour first forces the waiting branch, which is the only branch that paints a position.
+Alternatives considered: Calling the action from a script every four seconds (rejected: it would count requests but not prove the tab keeps polling or that the drawer re-renders the new position); trusting the burst result (rejected: the burst shows the limit, not the normal path).
+Status: gate run - pending riv
+Outcome: 24 polls over 140 seconds, every one HTTP 200 with a state, 0 refused and 0 fetch errors. The returned sequence was waiting 2nd in line, then waiting 1st in line after one inside hold was released, then inside with "Your turn. You can book 10:00 AM now. You have 5 minutes." after the second was released; the drawer text changed with each state. Gaps between polls were 4.6 to 6.0 seconds while the server answered, with one 17.8-second gap between entering and the first poll and four 7 to 11-second gaps while the dev server compiled; the tab averaged about 10 a minute against the 30 limit. The fixture tenant and its rows were deleted after the run and the temporary script removed.
+Copy flags: none.
+Source: Browser run against localhost:3000, 7 December 2026; `app/booking/[slug]/actions.ts`; `components/booking/BookingForm.tsx`; `lib/utils/rate-limit.ts`; `supabase/migrations/20261201000100_booking_capacity.sql`; D-218
+
+ID: D-221
+Date: 2026-12-07
+Area: Second review of the three shipping packages, simplification
+Problem: The change set still carried a calendar builder that accepted a missing meeting method although its only caller always passes the stored one, a backfill action that returned filled and skipped counts no caller read, and a backfill button that printed the failure under the button as well as in the failure toast.
+Fix: `bookingIcs` takes a required `MeetingMethod`, so its null method branches and the conditional DESCRIPTION line are gone; `BackfillLinksResult` is `{ error, notice }`; `BackfillLinksButton` drops its error state and paragraph and reports a failure only through `toastFailed`.
+Why: Each cut removes a value that never exists or a message shown twice. The counts remain in the audit detail and the success toast, and a date-only booking never calls the calendar builder, so no caller loses anything.
+Alternatives considered: Keeping the nullable method for a date-only booking (rejected: that path deliberately returns no calendar file); keeping the counts on the action result for future callers (rejected: an unread field is not an interface, and the notice already states both counts); keeping the inline error beside the toast (rejected: two copies of one failure on one card).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files passed. No test changed for this pass. Deliberately not cut: the module pre-check inside `createPublicBooking` (booking confirmation spec requirement 7) and the empty Needs attention card when both reply modules are off (the dashboard spec gates the query, not the section).
+Copy flags: none.
+Source: `lib/booking-ics.ts`; `app/(admin)/admin/system/actions.ts`; `components/admin/system/BackfillLinksButton.tsx`; D-216
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
+
+- `pr-axis-crm-admin-actions-spec.md` line 289 quotes the banner as "Test mode. This booking will not create a real appointment." and in the next sentence says the test booking creates an appointment that appears in the Calendar with a "Test" badge. The banner copy no longer matches what the page does; the code now says the booking will appear on the Calendar with a Test badge and that no workflow runs and nothing is sent (D-219). Riv should replace the quoted banner sentence in line 289.
 
 - Booking settings override spec E7 requires the saved bookable window to stay inside opening hours. The earlier overlap rule in D-161 is superseded by strict containment in every open day (D-168). Existing wider rows are still clamped by the builder and are corrected on the next save.
 - Booking capacity spec §1 D2 sets max per hour to 1 as today's behaviour, but §5 gates 2, 3 and 4 cannot all hold under a clock-hour count at 1: gate 2 needs 9:00 and 9:30 bookable, while gates 3 and 4 need more than one booking at a start. Resolved 1 Dec 2026: 1 keeps its per-slot meaning, above 1 is a clock-hour cap, and no limit is unlimited (D-156, D-163). The field now states that exception. D2's wording should say "one booking per time slot" rather than a clock-hour cap.

@@ -169,6 +169,7 @@ export type NewBooking = {
   isTest: boolean;
   meetingMethod: MeetingMethod | null;
   token?: string | null;
+  notes?: string | null;
 };
 
 /**
@@ -181,6 +182,15 @@ export async function createPublicBooking(
 ): Promise<Result<{ contactId: string; appointmentId: string }>> {
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };
+
+  // Both current callers gate before this point; repeating the gate here keeps
+  // a future caller from writing a booking for a page that is switched off.
+  if (!(await readFeatureEnabled(admin, input.tenantId, "booking_page", "booking_form"))) {
+    return {
+      ok: false,
+      error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "unavailable" } }),
+    };
+  }
 
   const phone = input.phone.trim();
   const email = input.email.trim().toLowerCase();
@@ -233,6 +243,7 @@ export async function createPublicBooking(
         p_is_test: input.isTest,
         p_visitor_token: input.token ?? null,
         p_meeting_method: input.meetingMethod,
+        p_notes: input.notes ?? null,
       }),
     "CRM_BOOKING_SAVE_FAILED",
   );

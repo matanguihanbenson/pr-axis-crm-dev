@@ -8,9 +8,15 @@ import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
-import { getDashboardSnapshot, type DashboardSnapshot } from "@/lib/db/dashboard";
+import {
+  getDashboardSnapshot,
+  type AttentionContact,
+  type DashboardSnapshot,
+  type DashboardStats,
+} from "@/lib/db/dashboard";
+import { getConnectionTokens } from "@/lib/db/connections";
 import type { Result } from "@/lib/db/result";
-import type { Tenant } from "@/lib/db/types";
+import type { AppError } from "@/lib/errors";
 import { getModule, type ModuleId } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatRelative, greeting, sourceLabel } from "@/lib/utils/format";
@@ -19,7 +25,7 @@ import { reportingInfo } from "@/features/reporting/cards";
 export const metadata: Metadata = { title: "Dashboard" };
 
 const CARD_COPY: Array<{
-  key: "newLeadsToday" | "repliesWaiting" | "bookingsToday" | "jobsDoneThisWeek";
+  key: keyof Omit<DashboardStats, "totalContacts">;
   label: string;
   module: ModuleId | null;
   info: { title: string; body: string };
@@ -34,8 +40,6 @@ const CARD_COPY: Array<{
   { key: "bookingsToday", label: "Bookings today", module: "appointment", info: reportingInfo.bookings },
   { key: "jobsDoneThisWeek", label: "Jobs done this week", module: null, info: reportingInfo.jobsDone },
 ];
-
-type Snapshot = Promise<Result<DashboardSnapshot>>;
 
 function CardsSkeleton() {
   return (
@@ -57,23 +61,42 @@ function PanelSkeleton({ label }: { label: string }) {
   );
 }
 
+function SectionError({ error, showCode }: { error: AppError; showCode: boolean }) {
+  return (
+    <Card>
+      <CardBody>
+        <ErrorBox error={error} showCode={showCode} />
+      </CardBody>
+    </Card>
+  );
+}
+
 async function DashboardSummary({
-  snapshot,
-  tenant,
+  stats,
+  tenantId,
   enabled,
   showCode,
 }: {
-  snapshot: Snapshot;
-  tenant: Tenant;
+  stats: Promise<Result<DashboardStats>>;
+  tenantId: string;
   enabled: string[];
   showCode: boolean;
 }) {
-  const result = await snapshot;
-  if (!result.ok) return <ErrorBox error={result.error} showCode={showCode} />;
+  const result = await stats;
+  if (!result.ok) {
+    return (
+      <div className="mb-6">
+        <SectionError error={result.error} showCode={showCode} />
+      </div>
+    );
+  }
 
   const data = result.data;
   const cards = CARD_COPY.filter((card) => !card.module || enabled.includes(card.module));
   const onboarding = data.totalContacts === 0;
+  const calendarConnected =
+    onboarding &&
+    (await getConnectionTokens({ kind: "tenant", tenantId }, "google")) !== null;
 
   return (
     <>
@@ -94,7 +117,7 @@ async function DashboardSummary({
           <CardBody className="space-y-3">
             {[
               { label: "Add your first contact", href: "/contacts", done: false },
-              { label: "Connect your calendar", href: "/settings", done: Boolean(tenant.booking_link) },
+              { label: "Connect your calendar", href: "/settings", done: calendarConnected },
               { label: "Review your message copy", href: "/settings", done: false },
             ].map((step) => (
               <Link
@@ -127,12 +150,7 @@ async function DashboardSummary({
   );
 }
 
-async function NeedsAttention({ snapshot }: { snapshot: Snapshot }) {
-  const result = await snapshot;
-  if (!result.ok) return null;
-
-  const data = result.data;
-
+function AttentionList({ contacts }: { contacts: AttentionContact[] }) {
   return (
     <Card>
       <CardHeader
@@ -148,7 +166,7 @@ async function NeedsAttention({ snapshot }: { snapshot: Snapshot }) {
         }
       />
       <CardBody>
-        {data.needsAttention.length === 0 ? (
+        {contacts.length === 0 ? (
           <EmptyState
             icon={Inbox}
             title="Nothing is waiting"
@@ -161,7 +179,7 @@ async function NeedsAttention({ snapshot }: { snapshot: Snapshot }) {
           />
         ) : (
           <ul className="divide-y divide-hairline">
-            {data.needsAttention.map((contact) => (
+            {contacts.map((contact) => (
               <li key={contact.id}>
                 <Link
                   href={`/contacts/${contact.id}`}
@@ -181,12 +199,20 @@ async function NeedsAttention({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
-async function LeadsBySource({ snapshot }: { snapshot: Snapshot }) {
-  const result = await snapshot;
-  if (!result.ok) return null;
+async function NeedsAttention({
+  snapshot,
+  showCode,
+}: {
+  snapshot: DashboardSnapshot;
+  showCode: boolean;
+}) {
+  const result = await snapshot.needsAttention;
+  if (!result.ok) return <SectionError error={result.error} showCode={showCode} />;
+  return <AttentionList contacts={result.data} />;
+}
 
-  const data = result.data;
-  const maxSource = Math.max(1, ...data.leadsBySource.map((row) => row.count));
+function SourceList({ rows }: { rows: Array<{ source: string; count: number }> }) {
+  const maxSource = Math.max(1, ...rows.map((row) => row.count));
 
   return (
     <Card>
@@ -202,7 +228,7 @@ async function LeadsBySource({ snapshot }: { snapshot: Snapshot }) {
         }
       />
       <CardBody>
-        {data.leadsBySource.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState
             icon={TrendingUp}
             title="No leads this week"
@@ -210,7 +236,7 @@ async function LeadsBySource({ snapshot }: { snapshot: Snapshot }) {
           />
         ) : (
           <ul className="space-y-3">
-            {data.leadsBySource.map((row) => (
+            {rows.map((row) => (
               <li key={row.source} className="space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-muted">{sourceLabel(row.source)}</span>
@@ -231,6 +257,18 @@ async function LeadsBySource({ snapshot }: { snapshot: Snapshot }) {
   );
 }
 
+async function LeadsBySource({
+  snapshot,
+  showCode,
+}: {
+  snapshot: DashboardSnapshot;
+  showCode: boolean;
+}) {
+  const result = await snapshot.leadsBySource;
+  if (!result.ok) return <SectionError error={result.error} showCode={showCode} />;
+  return <SourceList rows={result.data} />;
+}
+
 export default async function DashboardPage() {
   const session = await getClientSession();
   if (!session.ok) return <ErrorBox error={session.error} />;
@@ -244,6 +282,7 @@ export default async function DashboardPage() {
   const enabled = await getEnabledModuleIds(tenant.id);
   const snapshot = getDashboardSnapshot(supabase, tenant.id, enabled);
   const reportingOn = enabled.includes("reporting");
+  const showCode = role === "praxis_admin";
 
   return (
     <>
@@ -263,21 +302,21 @@ export default async function DashboardPage() {
 
       <Suspense fallback={<CardsSkeleton />}>
         <DashboardSummary
-          snapshot={snapshot}
-          tenant={tenant}
+          stats={snapshot.stats}
+          tenantId={tenant.id}
           enabled={enabled}
-          showCode={role === "praxis_admin"}
+          showCode={showCode}
         />
       </Suspense>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Suspense fallback={<PanelSkeleton label="Loading needs attention" />}>
-          <NeedsAttention snapshot={snapshot} />
+          <NeedsAttention snapshot={snapshot} showCode={showCode} />
         </Suspense>
 
         {reportingOn ? (
           <Suspense fallback={<PanelSkeleton label="Loading leads by source" />}>
-            <LeadsBySource snapshot={snapshot} />
+            <LeadsBySource snapshot={snapshot} showCode={showCode} />
           </Suspense>
         ) : null}
       </div>

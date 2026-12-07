@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { resolveClientIp } from "@/lib/auth/client-ip";
+import { bookingIcs } from "@/lib/booking-ics";
 import { isSignedInAdmin } from "@/lib/auth/session";
 import {
   buildBookingDays,
@@ -13,6 +14,7 @@ import {
   dateInZone,
   type BookingDay,
   type BookingSettings,
+  type MeetingMethod,
 } from "@/lib/booking";
 import {
   createPublicBooking,
@@ -49,6 +51,11 @@ const bookingSchema = z.object({
     .regex(phonePattern, "Enter a phone number with a country code."),
   email: z.string().trim().email("Enter a valid email address."),
   meeting: z.string().trim().min(1, "Choose how you'll meet."),
+  notes: z
+    .string()
+    .trim()
+    .max(500, "Keep the note under 500 characters.")
+    .optional(),
   isTest: z.boolean(),
   token: z.string().trim().min(16).max(64).nullish(),
   website: z.string().max(0, "The booking could not be saved.").optional(),
@@ -62,7 +69,12 @@ const queueSchema = z.object({
 });
 
 export type BookingInput = z.input<typeof bookingSchema>;
-export type BookingResult = { error: string | null; when: string | null };
+export type BookingResult = {
+  error: string | null;
+  when: string | null;
+  meetingMethod?: MeetingMethod;
+  ics?: string;
+};
 export type QueueInput = z.input<typeof queueSchema>;
 export type QueueResult = { error: string | null; state: BookingQueueState | null };
 
@@ -74,6 +86,8 @@ const rateLimited = createRateLimiter(10, 60 * 60 * 1000);
 const queueEnterLimited = createRateLimiter(10, 60 * 1000);
 // A month change is one read, but a script can press prev or next without limit.
 const monthReadLimited = createRateLimiter(30, 60 * 1000);
+// The client polls every 4 seconds, so 30 a minute leaves room for a slow tab.
+const queueStatusLimited = createRateLimiter(30, 60 * 1000);
 
 function slotLabel(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -106,6 +120,7 @@ async function liveDays(
       timeZone: string;
       settings: BookingSettings;
       days: BookingDay[];
+      businessName: string;
     }
   | { ok: false; error: string }
 > {
@@ -131,6 +146,7 @@ async function liveDays(
   return {
     ok: true,
     tenantId: tenant.data.id,
+    businessName: tenant.data.business_name,
     timeZone,
     settings,
     days: buildBookingDays(
@@ -192,7 +208,7 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     const live = await liveDays(values.slug, values.date.slice(0, 7));
     if (!live.ok) return { error: live.error, when: null };
     tenantId = live.tenantId;
-    const { days, timeZone, settings } = live;
+    const { days, timeZone, settings, businessName } = live;
 
     const day = days.find((entry) => entry.date === values.date);
     if (!day) return { error: "That date is no longer available. Choose another date.", when: null };
@@ -236,6 +252,7 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       isTest: values.isTest,
       meetingMethod: meeting,
       token: values.token ?? null,
+      notes: values.notes ?? null,
     });
     if (!booking.ok) {
       const reason = booking.error.detail.reason;
@@ -279,6 +296,18 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     return {
       error: null,
       when: values.start ? slotLabel(values.start, timeZone) : dayLabel(values.date, timeZone),
+      meetingMethod: meeting,
+      ...(values.start
+        ? {
+            ics: bookingIcs({
+              appointmentId: booking.data.appointmentId,
+              startsAt: values.start,
+              minutes: settings.slotMinutes,
+              businessName,
+              method: meeting,
+            }),
+          }
+        : {}),
     };
   } catch (cause) {
     const error = toAppError(cause, "CRM_BOOKING_SAVE_FAILED");
@@ -353,6 +382,12 @@ export async function enterQueueAction(input: QueueInput): Promise<QueueResult> 
 export async function queueStatusAction(input: QueueInput): Promise<QueueResult> {
   const values = parseQueue(input);
   if (!values) return { error: "Choose a time again.", state: null };
+
+  const address = resolveClientIp(await headers());
+  if (queueStatusLimited(`${address}:${values.slug}`)) {
+    return { error: "Too many queue requests. Try again in a minute.", state: null };
+  }
+
   return queueCall(values, readBookingQueueState);
 }
 

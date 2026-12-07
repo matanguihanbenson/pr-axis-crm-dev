@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdminContext } from "@/lib/auth/admin-context";
+import { backfillBookingLinks } from "@/lib/db/booking-link-backfill";
 import { recordAuditOrThrow } from "@/lib/db/audit";
 import { resolveSecretSetting, setSystemSetting } from "@/lib/db/systemSettings";
 import { AppError } from "@/lib/errors";
@@ -15,6 +16,8 @@ import {
 } from "@/lib/auth/turnstile";
 import { N8N_BASE_URL_KEY, N8N_WRITEBACK_KEY, getN8nWritebackKey, parseN8nAddress } from "@/lib/n8n/config";
 import { PLATFORM_RESEND_KEY } from "@/lib/email/resend";
+import { APP_ORIGIN } from "@/lib/onboarding";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 
 export type SaveSettingResult = {
   error: string | null;
@@ -22,6 +25,48 @@ export type SaveSettingResult = {
 };
 
 export type SaveN8nAddressResult = SaveSettingResult & { value: string | null };
+
+export type BackfillLinksResult = {
+  error: string | null;
+  notice: string | null;
+};
+
+export async function backfillBookingLinksAction(): Promise<BackfillLinksResult> {
+  try {
+    const context = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) {
+      return {
+        error: "The service role client is not configured, so no link was filled.",
+        notice: null,
+      };
+    }
+
+    const result = await backfillBookingLinks(admin, APP_ORIGIN);
+
+    await recordAuditOrThrow({
+      actorId: context.session.userId,
+      actorRole: context.session.profile.role,
+      action: "tenant.booking_links_backfilled",
+      targetType: "tenant",
+      detail: { filled: result.updated, skipped: result.skipped },
+    });
+
+    revalidatePath("/admin/system");
+    return {
+      error: null,
+      notice: `${result.updated} booking ${result.updated === 1 ? "link" : "links"} filled. ${result.skipped} already set.`,
+    };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof AppError
+          ? `${cause.code}: ${cause.message}`
+          : "The booking links were not filled.",
+      notice: null,
+    };
+  }
+}
 
 type AdminContext = Awaited<ReturnType<typeof requireAdminContext>>;
 

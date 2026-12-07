@@ -3,6 +3,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { ThemePicker } from "@/components/shared/ThemePicker";
 import { StatusDot } from "@/components/shared/StatusDot";
+import { BackfillLinksButton } from "./BackfillLinksButton";
 import { N8nConnectionSection } from "./N8nConnectionSection";
 import { ProviderAppsSection } from "./ProviderAppsSection";
 import { SecretKeySection } from "./SecretKeySection";
@@ -161,6 +162,18 @@ export async function SettingsPanel() {
           testLabel="Send test email"
           save={saveResendKey}
         />
+      </div>
+
+      <div className="mt-4">
+        <Card>
+          <CardHeader
+            title="Booking links"
+            description="Fill the public booking address for clients created before it was written automatically. A link that is already set is never replaced."
+          />
+          <CardBody className="space-y-3 border-t border-hairline pt-4">
+            <BackfillLinksButton />
+          </CardBody>
+        </Card>
       </div>
 
       <div className="mt-4">
