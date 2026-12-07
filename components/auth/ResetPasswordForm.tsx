@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { PasswordInput } from "@/components/ui/Input";
 import { useToast } from "@/components/shared/useToast";
 import { resetPasswordAction } from "@/lib/auth/actions";
 import { EMPTY_ACCOUNT_STATE } from "@/lib/forms/states";
@@ -29,11 +29,10 @@ export function ResetPasswordForm({ email }: { email: string }) {
       </div>
 
       <div className="space-y-4">
-        <Input
+        <PasswordInput
           label="New password"
           id="newPassword"
           name="newPassword"
-          type="password"
           autoComplete="new-password"
           hint="At least 8 characters."
           error={state.fields.newPassword}
@@ -41,11 +40,10 @@ export function ResetPasswordForm({ email }: { email: string }) {
           required
           hasAutoFocus
         />
-        <Input
+        <PasswordInput
           label="Confirm new password"
           id="confirmPassword"
           name="confirmPassword"
-          type="password"
           autoComplete="new-password"
           error={state.fields.confirmPassword}
           maxLength={72}

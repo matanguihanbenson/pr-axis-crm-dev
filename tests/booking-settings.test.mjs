@@ -1,7 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { can } from "@/lib/auth/roles";
-import { parseBookingSettings } from "@/lib/booking-settings";
+import { parseBookingIntro, parseBookingSettings } from "@/lib/booking-settings";
 import { buildNav, getModule } from "@/lib/modules";
 
 const OPEN_ALL_WEEK = Object.fromEntries(
@@ -95,6 +95,20 @@ test("the shared parser rejects every invalid capacity input without storing any
     assert.equal(parsed.ok, false, JSON.stringify(input));
     assert.ok(parsed.fields[field], `${field} must be named`);
   }
+});
+
+test("the intro is trimmed, empty is allowed, and the limit is enforced", () => {
+  const blank = parseBookingIntro("   ");
+  assert.equal(blank.ok, true);
+  assert.equal(blank.value, "");
+
+  const trimmed = parseBookingIntro("  Come a little early.  ");
+  assert.equal(trimmed.ok, true);
+  assert.equal(trimmed.value, "Come a little early.");
+
+  const long = parseBookingIntro("a".repeat(301));
+  assert.equal(long.ok, false);
+  assert.ok(long.fields.bookingIntro);
 });
 
 test("the Owner capability is the save gate and Staff does not have it", () => {

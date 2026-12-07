@@ -1,23 +1,28 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ArrowLeft, CheckCircle2, X } from "lucide-react";
+import { CheckCircle2, Loader2, X } from "lucide-react";
 import {
   createBookingAction,
   enterQueueAction,
   leaveQueueAction,
+  monthDaysAction,
   queueStatusAction,
 } from "@/app/booking/[slug]/actions";
+import { BookingMonthCalendar } from "@/components/booking/BookingMonthCalendar";
 import { Button } from "@/components/ui/Button";
+import { Card, CardBody } from "@/components/ui/Card";
+import { Select } from "@/components/ui/Input";
 import {
-  fullDayMessage,
+  dateInZone,
   fullHourMessage,
   ordinal,
   type BookingDay,
-  type BookingHour,
   type BookingSlot,
+  type MeetingMethod,
 } from "@/lib/booking";
 import type { BookingQueueState } from "@/lib/db/booking-queue";
+import { timezoneOptions } from "@/lib/onboarding-fields";
 
 type QueueSlot = { date: string; start: string };
 
@@ -29,8 +34,35 @@ function tokenFromBrowser(): string {
 
 const QUEUE_POLL_MS = 4000;
 
+/** The app's tenant timezone list, plus UTC, which the browser list omits. */
+const ZONE_OPTIONS = ["UTC", ...timezoneOptions()].filter(
+  (zone, index, all) => all.indexOf(zone) === index,
+);
+
 function spotsLabel(count: number): string {
   return `${count} spot${count === 1 ? "" : "s"} left`;
+}
+
+function durationLabel(minutes: number): string {
+  return `${minutes} minutes`;
+}
+
+/** The visitor's clock for a slot instant. Availability itself never moves. */
+function timeInZone(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(iso));
+}
+
+function dayInZone(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone,
+  }).format(new Date(iso));
 }
 
 function slotHourLabel(days: BookingDay[], date: string, start: string): string | null {
@@ -44,38 +76,73 @@ function slotHourLabel(days: BookingDay[], date: string, start: string): string 
 function choiceClass(selected: boolean, disabled = false): string {
   if (selected) return "border-accent bg-raised text-ink";
   if (disabled) return "border-hairline text-muted opacity-60";
-  return "border-hairline text-muted";
+  return "border-hairline text-ink hover:bg-raised";
 }
 
 export function BookingForm({
   slug,
-  days,
-  testMode,
   businessName,
+  logoUrl,
+  slotMinutes,
+  businessTimeZone,
+  today,
+  initialMonth,
+  initialDays,
+  testMode,
+  queueApplies,
+  meetingMethods,
+  intro,
 }: {
   slug: string;
-  days: BookingDay[];
-  testMode: boolean;
   businessName: string;
+  logoUrl: string | null;
+  slotMinutes: number;
+  businessTimeZone: string;
+  today: string;
+  initialMonth: string;
+  initialDays: BookingDay[];
+  testMode: boolean;
+  /** The same condition the server uses: only a clock-hour cap above one queues. */
+  queueApplies: boolean;
+  /** At least one method, in the order the business listed them. */
+  meetingMethods: MeetingMethod[];
+  /** The business's greeting, empty when it has not written one. */
+  intro: string;
 }) {
+  const [month, setMonth] = useState(initialMonth);
+  const [days, setDays] = useState<BookingDay[]>(initialDays);
+  const [monthLoading, setMonthLoading] = useState(false);
+  const [monthError, setMonthError] = useState<string | null>(null);
   const [date, setDate] = useState<string | null>(null);
-  const [view, setView] = useState<"calendar" | "times">("calendar");
-  const [detailOpen, setDetailOpen] = useState(false);
   const [start, setStart] = useState<string | null>(null);
   const [noTime, setNoTime] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [queue, setQueue] = useState<BookingQueueState | null>(null);
-  const [queueBusy, setQueueBusy] = useState(false);
+  const [queueEntering, setQueueEntering] = useState(false);
   const [confirmed, setConfirmed] = useState<string | null>(null);
+  const [visitorZone, setVisitorZone] = useState(businessTimeZone);
+  // A business that offers one way to meet has already chosen it.
+  const soloMeeting = meetingMethods.length === 1 ? (meetingMethods[0] ?? null) : null;
+  const [meetingId, setMeetingId] = useState<string | null>(soloMeeting?.id ?? null);
   const [pending, startTransition] = useTransition();
 
   const token = useRef(tokenFromBrowser());
   const queuedSlot = useRef<QueueSlot | null>(null);
+  const entering = useRef(false);
+  const submitting = useRef(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   const day = days.find((entry) => entry.date === date) ?? null;
   const waiting = queue?.status === "waiting";
+  const selectedSlot = day && start ? (day.slots.find((slot) => slot.start === start) ?? null) : null;
+  const hourLabel = day && start ? slotHourLabel(days, day.date, start) : null;
+  const slotLabel = selectedSlot ? timeInZone(selectedSlot.start, visitorZone) : null;
+  const visitorDay =
+    selectedSlot && dateInZone(new Date(selectedSlot.start), visitorZone) !== day?.date
+      ? dayInZone(selectedSlot.start, visitorZone)
+      : null;
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -96,75 +163,91 @@ export function BookingForm({
   function closeDetail() {
     if (!detailOpen) return;
     void leaveQueue();
+    entering.current = false;
+    setQueueEntering(false);
     setDetailOpen(false);
     setStart(null);
     setNoTime(false);
+    setMeetingId(soloMeeting?.id ?? null);
     setError(null);
     setNotice(null);
   }
 
-  function chooseDay(entry: BookingDay) {
-    setError(null);
-    setNotice(null);
-    if (entry.full) {
-      setNotice(fullDayMessage(entry.longLabel));
-      return;
-    }
-    setDate(entry.date);
+  async function changeMonth(next: string) {
+    if (monthLoading || next === month) return;
+    void leaveQueue();
+    setMonth(next);
+    setDays([]);
+    setDate(null);
     setStart(null);
     setNoTime(false);
-    if (entry.hourRequired) {
-      setView("times");
+    setError(null);
+    setNotice(null);
+    setMonthError(null);
+    setMonthLoading(true);
+    const result = await monthDaysAction({ slug, month: next });
+    setMonthLoading(false);
+    if (result.error) {
+      setMonthError(result.error);
       return;
     }
-    setView("calendar");
-    setDetailOpen(true);
+    setDays(result.days);
   }
 
-  async function chooseTime(slot: BookingSlot, hour: BookingHour) {
-    if (!day) return;
-    if (day.full || hour.full || slot.full) {
-      setNotice(
-        hour.full
-          ? fullHourMessage(hour.label)
-          : "That time is no longer available. Choose another time.",
-      );
-      setError(null);
-      return;
-    }
+  function chooseDay(next: string) {
+    setDate(next);
+    setStart(null);
+    setNoTime(false);
+    setError(null);
+    setNotice(null);
+  }
 
-    await leaveQueue();
+  function chooseTime(slot: BookingSlot) {
+    if (!day) return;
+    // A second click while the hold is being entered must not enter it twice.
+    if (entering.current) return;
+
+    const date = day.date;
+    const hour = slotHourLabel(days, date, slot.start) ?? slot.label;
+    // The selection and the drawer are shown at once; nothing in this path
+    // waits for the server. Releasing an old hold happens behind the drawer.
     setStart(slot.start);
     setNoTime(false);
     setError(null);
     setNotice(null);
-
-    if (!day.hourRequired) {
-      setDetailOpen(true);
-      return;
-    }
-
-    setQueueBusy(true);
-    const result = await enterQueueAction({
-      slug,
-      date: day.date,
-      start: slot.start,
-      token: token.current,
-    });
-    setQueueBusy(false);
-    if (result.error) {
-      setStart(null);
-      setError(result.error);
-      return;
-    }
-    if (!result.state || result.state.status === "full") {
-      setStart(null);
-      setNotice(fullHourMessage(hour.label));
-      return;
-    }
-    queuedSlot.current = { date: day.date, start: slot.start };
-    setQueue(result.state);
     setDetailOpen(true);
+
+    // The queue cannot apply, so there is nothing to hold and no call to make.
+    if (!queueApplies) return;
+
+    entering.current = true;
+    setQueueEntering(true);
+    void (async () => {
+      // Release any hold on another slot first, so the two writes cannot race.
+      await leaveQueue();
+      const result = await enterQueueAction({
+        slug,
+        date,
+        start: slot.start,
+        token: token.current,
+      });
+      entering.current = false;
+      setQueueEntering(false);
+      if (result.error) {
+        setStart(null);
+        setQueue(null);
+        setError(result.error);
+        return;
+      }
+      if (!result.state || result.state.status === "full") {
+        setStart(null);
+        setQueue(null);
+        setNotice(fullHourMessage(hour));
+        return;
+      }
+      queuedSlot.current = { date, start: slot.start };
+      setQueue(result.state);
+    })();
   }
 
   function chooseNoTime() {
@@ -173,16 +256,8 @@ export function BookingForm({
     setNoTime(true);
     setError(null);
     setNotice(null);
+    setDetailOpen(true);
   }
-
-  const selectedHour =
-    day && start
-      ? (day.hours.find((entry) => entry.slots.some((slot) => slot.start === start)) ?? null)
-      : null;
-  const selectedHourLabel = selectedHour?.label ?? null;
-  const selectedSlot =
-    selectedHour?.slots.find((slot) => slot.start === start)?.label ?? null;
-  const timeLabel = selectedSlot ?? (noTime ? "No time" : null);
 
   useEffect(() => {
     if (!start || !queuedSlot.current) return;
@@ -217,7 +292,6 @@ export function BookingForm({
           setStart(null);
           setQueue(null);
           setDetailOpen(false);
-          setView("times");
           setNotice(
             next.status === "full"
               ? label
@@ -240,7 +314,6 @@ export function BookingForm({
           });
           setQueue(null);
           setDetailOpen(false);
-          setView("times");
           return;
         }
 
@@ -281,11 +354,16 @@ export function BookingForm({
       setError("Choose a date.");
       return;
     }
-    if (day.hourRequired && !start) {
-      setError("Choose a time.");
+    // A double click must book once, even before the pending render lands.
+    if (submitting.current) return;
+
+    const meeting = meetingMethods.find((method) => method.id === meetingId);
+    if (!meeting) {
+      setError("Choose how you'll meet.");
       return;
     }
 
+    submitting.current = true;
     setError(null);
     startTransition(async () => {
       const result = await createBookingAction({
@@ -295,11 +373,13 @@ export function BookingForm({
         name: String(formData.get("name") ?? ""),
         phone: String(formData.get("phone") ?? ""),
         email: String(formData.get("email") ?? ""),
+        meeting: meeting.id,
         isTest: testMode,
         token: token.current,
         website: String(formData.get("website") ?? ""),
       });
 
+      submitting.current = false;
       if (result.error) {
         setError(result.error);
         return;
@@ -327,110 +407,131 @@ export function BookingForm({
     );
   }
 
-  if (!days.length) {
-    return (
-      <div className="rounded-card border border-hairline bg-raised px-5 py-6">
-        <p className="text-sm text-ink">No times are available in the next two weeks.</p>
-        <p className="mt-1 text-sm text-muted">Call {businessName} to book.</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="space-y-5">
-      {view === "calendar" ? (
-        <fieldset className="space-y-3">
-          <legend className="text-xs font-medium text-muted">Pick a date</legend>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-            {days.map((entry) => (
-              <button
-                key={entry.date}
-                type="button"
-                aria-pressed={entry.date === date}
-                aria-disabled={entry.full}
-                onClick={() => chooseDay(entry)}
-                className={`rounded-control border px-3 py-3 text-center ${choiceClass(
-                  entry.date === date,
-                  entry.full,
-                )}`}
-              >
-                <span className="block text-[11px] uppercase">{entry.weekday}</span>
-                <span className="block text-sm">{entry.label}</span>
-                {entry.remaining !== null ? (
-                  <span className="block text-[11px]">
-                    {entry.full ? "Full" : spotsLabel(entry.remaining)}
-                  </span>
-                ) : null}
-              </button>
-            ))}
-          </div>
-        </fieldset>
+    <div className="grid gap-6 lg:grid-cols-3">
+      {intro ? (
+        <p className="whitespace-pre-line rounded-card border border-hairline bg-raised px-5 py-4 text-sm text-ink lg:col-span-3">
+          {intro}
+        </p>
       ) : null}
-
-      {view === "times" && day ? (
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setView("calendar")}
-              icon={<ArrowLeft className="size-4" aria-hidden />}
-            >
-              Back
-            </Button>
-            <p className="text-sm font-medium text-ink">{day.longLabel}</p>
+      <Card>
+        <CardBody className="space-y-4">
+          <div className="flex items-center gap-3">
+            {logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={logoUrl}
+                alt=""
+                width={48}
+                height={48}
+                className="h-12 w-12 rounded-control object-contain"
+              />
+            ) : null}
+            <div className="min-w-0">
+              <h1 className="truncate text-xl font-semibold text-ink">{businessName}</h1>
+              <p className="text-sm text-muted">Book an appointment</p>
+            </div>
           </div>
-          <fieldset className="space-y-3">
-            <legend className="text-xs font-medium text-muted">Pick a time</legend>
-            {day.hours.map((hour) => (
-              <div key={hour.hour} className="space-y-1">
-                <p className="text-[11px] text-muted">
-                  {hour.label}
-                  {hour.remaining !== null ? `, ${spotsLabel(hour.remaining)}` : ""}
-                  {hour.full ? " Full" : ""}
+
+          <p className="text-sm text-muted">{durationLabel(slotMinutes)}</p>
+
+          <Select
+            label="Time zone"
+            value={visitorZone}
+            onChange={setVisitorZone}
+            options={ZONE_OPTIONS.map((zone) => ({ value: zone, label: zone }))}
+            size="sm"
+          />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardBody className="space-y-3">
+          <BookingMonthCalendar
+            month={month}
+            days={days}
+            today={today}
+            selectedDate={date}
+            loading={monthLoading}
+            failed={monthError !== null}
+            businessName={businessName}
+            onMonthChange={(next) => void changeMonth(next)}
+            onSelect={chooseDay}
+          />
+          {monthError ? (
+            <p role="alert" className="text-sm text-danger">
+              {monthError}
+            </p>
+          ) : null}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardBody className="space-y-3">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-sm font-semibold text-ink">Pick a time</h2>
+            {day ? <span className="text-xs text-muted">{day.longLabel}</span> : null}
+          </div>
+
+          {day ? (
+            <>
+              {day.remaining !== null ? (
+                <p className="text-xs text-muted">{spotsLabel(day.remaining)}</p>
+              ) : null}
+
+              {notice ? (
+                <p
+                  role="status"
+                  className="rounded-control border border-hairline bg-raised px-3 py-2 text-sm text-ink"
+                >
+                  {notice}
                 </p>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {hour.slots.map((slot) => {
-                    const disabled = hour.full || day.full || slot.full;
-                    return (
-                      <button
-                        key={slot.start}
-                        type="button"
-                        aria-pressed={slot.start === start}
-                        aria-disabled={disabled}
-                        disabled={queueBusy}
-                        onClick={() => chooseTime(slot, hour)}
-                        className={`rounded-control border px-2 py-3 text-sm ${choiceClass(
-                          slot.start === start,
-                          disabled,
-                        )}`}
-                      >
-                        {slot.label}
-                      </button>
-                    );
-                  })}
-                </div>
+              ) : null}
+
+              <div className="space-y-2">
+                {!day.hourRequired ? (
+                  <button
+                    type="button"
+                    aria-pressed={noTime}
+                    onClick={chooseNoTime}
+                    className={`w-full cursor-pointer rounded-control border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${choiceClass(noTime)}`}
+                  >
+                    No time
+                  </button>
+                ) : null}
+                {day.slots.map((slot) => {
+                  const enteringThis = queueEntering && slot.start === start;
+                  return (
+                    <button
+                      key={slot.start}
+                      type="button"
+                      aria-pressed={slot.start === start && !noTime}
+                      aria-busy={enteringThis}
+                      disabled={enteringThis}
+                      onClick={() => chooseTime(slot)}
+                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-control border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default ${choiceClass(
+                        slot.start === start && !noTime,
+                      )}`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        {enteringThis ? (
+                          <Loader2 className="size-3 animate-spin" aria-hidden />
+                        ) : null}
+                        {timeInZone(slot.start, visitorZone)}
+                      </span>
+                      {slot.remaining !== null ? (
+                        <span className="text-xs text-muted">{spotsLabel(slot.remaining)}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
               </div>
-            ))}
-          </fieldset>
-        </div>
-      ) : null}
-
-      {!detailOpen && error ? (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      ) : null}
-
-      {!detailOpen && notice ? (
-        <p
-          role="status"
-          className="rounded-control border border-hairline bg-raised px-3 py-2 text-sm text-ink"
-        >
-          {notice}
-        </p>
-      ) : null}
+            </>
+          ) : (
+            <p className="text-sm text-muted">Pick a date to see times.</p>
+          )}
+        </CardBody>
+      </Card>
 
       <dialog
         ref={dialogRef}
@@ -448,27 +549,30 @@ export function BookingForm({
               type="button"
               aria-label="Close"
               onClick={closeDetail}
-              className="rounded-control p-1 text-muted hover:text-ink"
+              className="rounded-control p-1 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <X className="size-4" aria-hidden />
             </button>
           </div>
 
           <div className="flex-1 overflow-y-auto px-5 py-4">
-            {waiting && queue ? (
+            {queueEntering ? (
+              <div className="space-y-3 rounded-card border border-hairline bg-raised px-4 py-4">
+                {day ? <p className="text-sm font-medium text-ink">{day.longLabel}</p> : null}
+                <p role="status" className="inline-flex items-center gap-2 text-sm text-ink">
+                  <Loader2 className="size-4 animate-spin" aria-hidden />
+                  Checking that time…
+                </p>
+              </div>
+            ) : waiting && queue ? (
               <div className="space-y-3 rounded-card border border-hairline bg-raised px-4 py-4">
                 {day ? <p className="text-sm font-medium text-ink">{day.longLabel}</p> : null}
                 <p role="status" className="text-sm text-ink">
                   {queue.inside} {queue.inside === 1 ? "person is" : "people are"} booking{" "}
-                  {selectedHourLabel} right now. You are {ordinal(queue.position)} in line. We will
+                  {hourLabel} right now. You are {ordinal(queue.position)} in line. We will
                   let you in as soon as a spot opens.
                 </p>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  onClick={closeDetail}
-                >
+                <Button type="button" variant="secondary" size="sm" onClick={closeDetail}>
                   Choose another time
                 </Button>
               </div>
@@ -476,61 +580,30 @@ export function BookingForm({
               <div className="space-y-4">
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   <div>
+                    <dt className="text-[11px] uppercase tracking-wide text-muted">Business</dt>
+                    <dd className="mt-0.5 font-medium text-ink">{businessName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] uppercase tracking-wide text-muted">Duration</dt>
+                    <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
+                  </div>
+                  <div>
                     <dt className="text-[11px] uppercase tracking-wide text-muted">Date</dt>
                     <dd className="mt-0.5 font-medium text-ink">{day.longLabel}</dd>
+                    {visitorDay ? <dd className="text-xs text-muted">{visitorDay} your time</dd> : null}
                   </div>
-                  {timeLabel ? (
+                  {slotLabel || noTime ? (
                     <div>
                       <dt className="text-[11px] uppercase tracking-wide text-muted">Time</dt>
-                      <dd className="mt-0.5 font-medium text-ink">{timeLabel}</dd>
+                      <dd className="mt-0.5 font-medium text-ink">{slotLabel ?? "No time"}</dd>
+                      {selectedSlot && slotLabel !== selectedSlot.label ? (
+                        <dd className="text-xs text-muted">
+                          {timeInZone(selectedSlot.start, businessTimeZone)} business time
+                        </dd>
+                      ) : null}
                     </div>
                   ) : null}
                 </dl>
-
-                {day.remaining !== null || selectedHour?.remaining != null ? (
-                  <p className="text-xs text-muted">
-                    {day.remaining !== null ? spotsLabel(day.remaining) : null}
-                    {day.remaining !== null && selectedHour?.remaining != null ? " · " : null}
-                    {selectedHour?.remaining != null
-                      ? `${selectedHour.label}: ${spotsLabel(selectedHour.remaining)}`
-                      : null}
-                  </p>
-                ) : null}
-
-                {!day.hourRequired ? (
-                  <fieldset className="space-y-2">
-                    <legend className="text-xs font-medium text-muted">
-                      Pick a time (optional)
-                    </legend>
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        aria-pressed={noTime}
-                        onClick={chooseNoTime}
-                        className={`rounded-control border px-2 py-2 text-sm ${choiceClass(noTime)}`}
-                      >
-                        No time
-                      </button>
-                      {day.slots.map((slot) => (
-                        <button
-                          key={slot.start}
-                          type="button"
-                          aria-pressed={slot.start === start}
-                          onClick={() => {
-                            setStart(slot.start);
-                            setNoTime(false);
-                            setError(null);
-                          }}
-                          className={`rounded-control border px-2 py-2 text-sm ${choiceClass(
-                            slot.start === start,
-                          )}`}
-                        >
-                          {slot.label}
-                        </button>
-                      ))}
-                    </div>
-                  </fieldset>
-                ) : null}
 
                 {notice ? (
                   <p
@@ -540,6 +613,32 @@ export function BookingForm({
                     {notice}
                   </p>
                 ) : null}
+
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted">How you'll meet</p>
+                  {soloMeeting ? (
+                    <p className="text-sm text-ink">{soloMeeting.label}</p>
+                  ) : (
+                    <div role="group" aria-label="How you'll meet" className="space-y-1.5">
+                      {meetingMethods.map((method) => (
+                        <button
+                          key={method.id}
+                          type="button"
+                          aria-pressed={meetingId === method.id}
+                          onClick={() => {
+                            setMeetingId(method.id);
+                            setError(null);
+                          }}
+                          className={`w-full cursor-pointer rounded-control border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${choiceClass(
+                            meetingId === method.id,
+                          )}`}
+                        >
+                          {method.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
 
                 <form
                   onSubmit={(event) => {
@@ -596,7 +695,7 @@ export function BookingForm({
                   <Button
                     type="submit"
                     variant="primary"
-                    disabled={pending || queueBusy}
+                    disabled={pending || queueEntering}
                     className="w-full"
                   >
                     {pending ? "Booking" : "Book appointment"}

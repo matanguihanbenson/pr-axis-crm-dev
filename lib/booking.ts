@@ -3,12 +3,40 @@ import { businessHoursFrom, DAYS, type BusinessHours } from "@/lib/onboarding-fi
 export const BOOKING_DAYS = 14;
 const MINUTES_AHEAD = 30;
 
-export type BookingSettings = {
+export type BookingCapacitySettings = {
   slotMinutes: number;
   maxPerHour: number | null;
   maxPerDay: number | null;
   windowStart: string | null;
   windowEnd: string | null;
+};
+
+/** The ways a business can meet a customer, in the order the page offers them. */
+export const MEETING_METHODS = [
+  { id: "in_person", label: "In person" },
+  { id: "phone", label: "Phone call" },
+  { id: "google_meet", label: "Google Meet" },
+  { id: "zoom", label: "Zoom" },
+  { id: "custom", label: "Custom" },
+] as const;
+
+export type MeetingMethodId = (typeof MEETING_METHODS)[number]["id"];
+
+export const MEETING_DETAILS_MAX = 300;
+export const MEETING_LABEL_MAX = 60;
+export const BOOKING_INTRO_MAX = 300;
+
+export type MeetingMethod = {
+  id: MeetingMethodId;
+  /** What the visitor sees: the catalog label, or the name a business typed. */
+  label: string;
+  /** The address, link or note the method hands over. Empty for a phone call. */
+  details: string;
+};
+
+export type BookingSettings = BookingCapacitySettings & {
+  meetingMethods: MeetingMethod[];
+  intro: string;
 };
 
 export type BookingSettingsRow = {
@@ -17,7 +45,40 @@ export type BookingSettingsRow = {
   booking_max_per_day: number | null;
   booking_window_start: string | null;
   booking_window_end: string | null;
+  booking_meeting_methods: unknown;
+  booking_intro: string;
 };
+
+const MEETING_IDS = MEETING_METHODS.map((method) => method.id) as MeetingMethodId[];
+
+export function meetingEnabledName(id: MeetingMethodId): string {
+  return `${id}_enabled`;
+}
+
+export function meetingFieldName(id: MeetingMethodId): string {
+  return `meeting_${id}`;
+}
+
+/**
+ * The stored column is jsonb, so a row written by an older build or by hand is
+ * read defensively: an entry without a known id or a label is dropped.
+ */
+export function meetingMethodsFrom(value: unknown): MeetingMethod[] {
+  if (!Array.isArray(value)) return [];
+  const methods: MeetingMethod[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const { id, label, details } = entry as Record<string, unknown>;
+    if (typeof id !== "string" || !MEETING_IDS.includes(id as MeetingMethodId)) continue;
+    if (typeof label !== "string" || !label.trim()) continue;
+    methods.push({
+      id: id as MeetingMethodId,
+      label: label.trim(),
+      details: typeof details === "string" ? details.trim() : "",
+    });
+  }
+  return methods;
+}
 
 function clockOnly(value: string | null): string | null {
   if (!value) return null;
@@ -34,10 +95,18 @@ export function bookingSettingsFrom(row: BookingSettingsRow): BookingSettings {
     maxPerDay: row.booking_max_per_day ?? null,
     windowStart: windowStart && windowEnd ? windowStart : null,
     windowEnd: windowStart && windowEnd ? windowEnd : null,
+    meetingMethods: meetingMethodsFrom(row.booking_meeting_methods),
+    intro: row.booking_intro,
   };
 }
 
-export type BookingSlot = { start: string; label: string; full: boolean };
+export type BookingSlot = {
+  start: string;
+  label: string;
+  /** The clock hour's remaining count, and only when an hour cap above one is set. */
+  remaining: number | null;
+  full: boolean;
+};
 export type BookingHour = {
   hour: number;
   label: string;
@@ -150,16 +219,34 @@ export type BookingCounts = {
 };
 
 /**
- * Every bookable day in the next two weeks with its remaining count, its
- * hours, and which slots are open. A closed day, or a day whose opening hours
- * fall entirely outside the bookable window, is left out.
+ * The displayed month's dates, starting today when the month is the current
+ * one, so a past day is never offered and the read window stays one month.
+ */
+function monthDates(month: string, today: string): string[] {
+  const first = `${month}-01`;
+  const next = new Date(`${first}T12:00:00Z`);
+  next.setUTCMonth(next.getUTCMonth() + 1);
+  const last = addDays(next.toISOString().slice(0, 10), -1);
+  const dates: string[] = [];
+  for (let date = first > today ? first : today; date <= last; date = addDays(date, 1)) {
+    dates.push(date);
+  }
+  return dates;
+}
+
+/**
+ * Every bookable day in the next two weeks, or in one month when `month` is
+ * given, with its remaining count, its hours, and which slots are open. A
+ * closed day, or a day whose opening hours fall entirely outside the bookable
+ * window, is left out.
  */
 export function buildBookingDays(
   storedHours: unknown,
   timeZone: string,
   counts: BookingCounts,
-  settings: BookingSettings,
+  settings: BookingCapacitySettings,
   now = new Date(),
+  month?: string,
 ): BookingDay[] {
   const hours: BusinessHours = businessHoursFrom(storedHours);
   const takenStarts = new Set(counts.starts.map((value) => new Date(value).toISOString()));
@@ -183,8 +270,10 @@ export function buildBookingDays(
   const windowStart = settings.windowStart ? minutesFromClock(settings.windowStart) : null;
   const windowEnd = settings.windowEnd ? minutesFromClock(settings.windowEnd) : null;
 
-  for (let offset = 0; offset < BOOKING_DAYS; offset += 1) {
-    const date = addDays(today, offset);
+  const dates = month
+    ? monthDates(month, today)
+    : Array.from({ length: BOOKING_DAYS }, (_, offset) => addDays(today, offset));
+  for (const date of dates) {
     const weekdayIndex = new Date(`${date}T12:00:00Z`).getUTCDay();
     // DAYS runs Monday first, while getUTCDay runs Sunday first.
     const key = DAYS[(weekdayIndex + 6) % 7]?.key ?? "monday";
@@ -234,7 +323,12 @@ export function buildBookingDays(
         hoursByNumber.set(hour, group);
       }
 
-      const slot = { start: start.toISOString(), label: clockLabel(minute), full };
+      const slot = {
+        start: start.toISOString(),
+        label: clockLabel(minute),
+        remaining: hourRemaining,
+        full,
+      };
       group.slots.push(slot);
       if (!full) {
         group.open += 1;

@@ -22,6 +22,8 @@ import { failAction } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
+  TICKET_ATTACHMENT_LIMITS,
+  TICKET_ATTACHMENT_TYPES,
   TICKET_AUDIT_FAILURE_MESSAGE,
   TICKET_CATEGORIES,
   TICKET_PRIORITIES,
@@ -30,17 +32,6 @@ import {
 } from "@/lib/tickets";
 import { firstIssue, guideViewSchema, guideVoteSchema } from "@/lib/utils/validation";
 
-const MAX_FILES = 5;
-const MAX_BYTES = 10 * 1024 * 1024;
-const ALLOWED_TYPES = [
-  "image/png",
-  "image/jpeg",
-  "image/webp",
-  "image/gif",
-  "application/pdf",
-  "text/csv",
-  "text/plain",
-];
 
 type AttachmentResult =
   | { error: AppError; attachments: [] }
@@ -55,13 +46,13 @@ async function uploadAttachments(
   const chosen = files.filter((file) => file.size > 0);
   if (chosen.length === 0) return { error: null, attachments: [] };
 
-  if (chosen.length > MAX_FILES) {
+  if (chosen.length > TICKET_ATTACHMENT_LIMITS.maxFiles) {
     return { error: new AppError("CRM_TICKET_TOO_MANY_ATTACHMENTS"), attachments: [] };
   }
-  if (chosen.some((file) => file.size > MAX_BYTES)) {
+  if (chosen.some((file) => file.size > TICKET_ATTACHMENT_LIMITS.maxBytes)) {
     return { error: new AppError("CRM_TICKET_ATTACHMENT_TOO_LARGE"), attachments: [] };
   }
-  if (chosen.some((file) => !ALLOWED_TYPES.includes(file.type))) {
+  if (chosen.some((file) => !TICKET_ATTACHMENT_TYPES.includes(file.type))) {
     return { error: new AppError("CRM_TICKET_INVALID_FILE_TYPE"), attachments: [] };
   }
 

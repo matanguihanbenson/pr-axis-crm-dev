@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { bookingSettingsFrom } from "@/lib/booking";
-import { bookingSettingsInputFrom, parseBookingSettings } from "@/lib/booking-settings";
+import {
+  bookingSettingsInputFrom,
+  meetingMethodsInputFrom,
+  parseBookingIntro,
+  parseBookingSettings,
+  parseMeetingMethods,
+} from "@/lib/booking-settings";
 import { saveBookingCapacity } from "@/lib/db/booking-settings";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
@@ -38,11 +44,20 @@ export async function saveBookingSettingsAction(
     );
     if (!parsed.ok) return { error: parsed.error, notice: null, fields: parsed.fields };
 
+    const methods = parseMeetingMethods(
+      meetingMethodsInputFrom(formData),
+      session.data.tenant.business_address,
+    );
+    if (!methods.ok) return { error: methods.error, notice: null, fields: methods.fields };
+
+    const intro = parseBookingIntro(String(formData.get("bookingIntro") ?? ""));
+    if (!intro.ok) return { error: intro.error, notice: null, fields: intro.fields };
+
     const saved = await saveBookingCapacity(
       admin,
       tenantId,
       bookingSettingsFrom(session.data.tenant),
-      parsed.values,
+      { ...parsed.values, meetingMethods: methods.values, intro: intro.value },
       { actorId: session.data.userId, actorRole: session.data.role },
       "client",
     );

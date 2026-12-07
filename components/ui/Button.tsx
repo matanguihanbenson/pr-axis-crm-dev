@@ -29,10 +29,12 @@ export type ButtonProps = Omit<
   rel?: string;
   /** Leading icon, sized by Astryx for the button's own size. */
   icon?: React.ReactNode;
+  /** A square button that holds only its icon; `aria-label` supplies its name. */
+  iconOnly?: boolean;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { className, variant = "secondary", size = "md", children, disabled, ...props },
+  { className, variant = "secondary", size = "md", children, disabled, iconOnly, ...props },
   ref,
 ) {
   const accessibleName =
@@ -49,6 +51,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       variant={VARIANTS[variant]}
       size={size}
       isDisabled={disabled}
+      isIconOnly={iconOnly}
       className={className}
       {...props}
     >

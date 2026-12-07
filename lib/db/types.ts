@@ -1,3 +1,4 @@
+import type { MeetingMethod } from "@/lib/booking";
 import type { ModeId, ThemeId } from "@/lib/themes";
 
 export type TenantStatus =
@@ -43,6 +44,8 @@ export type Tenant = {
   booking_max_per_day: number | null;
   booking_window_start: string | null;
   booking_window_end: string | null;
+  booking_meeting_methods: unknown;
+  booking_intro: string;
   services: unknown[];
   logo_url: string | null;
   brand_color: string | null;
@@ -146,6 +149,8 @@ export type Appointment = {
   starts_at: string | null;
   ends_at: string | null;
   booking_date: string | null;
+  /** The method as it was offered at booking time, or null for older rows. */
+  meeting_method: MeetingMethod | null;
   status: AppointmentStatus;
   is_test: boolean;
   calendar_event_id: string | null;

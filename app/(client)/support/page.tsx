@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { Input, Select } from "@/components/ui/Input";
 import { getClientSession } from "@/lib/auth/session";
 import { listTenantTickets } from "@/lib/db/tickets";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -64,30 +65,23 @@ export default async function SupportPage({
       <Card className="mb-4">
         <CardBody className="p-4">
           <form className="flex flex-wrap items-end gap-3" method="get">
-            <label className="min-w-40 flex-1 space-y-1">
-              <span className="text-xs text-muted">Search</span>
-              <input
-                name="q"
-                defaultValue={params.q ?? ""}
-                placeholder="Title or ticket number"
-                className="h-10 w-full rounded-control border border-hairline bg-bg px-3 text-sm text-ink placeholder:text-muted/70 focus:border-accent/60 focus:outline-none"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs text-muted">Status</span>
-              <select
-                name="status"
-                defaultValue={params.status ?? ""}
-                className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
-              >
-                <option value="">All statuses</option>
-                {TICKET_STATUSES.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Input
+              label="Search"
+              name="q"
+              defaultValue={params.q ?? ""}
+              placeholder="Title or ticket number"
+              className="min-w-40 flex-1"
+            />
+            <Select
+              label="Status"
+              name="status"
+              defaultValue={params.status ?? ""}
+              options={[
+                { value: "", label: "All statuses" },
+                ...TICKET_STATUSES.map((value) => ({ value, label: value })),
+              ]}
+              className="w-44"
+            />
             <Button type="submit">Apply</Button>
           </form>
         </CardBody>

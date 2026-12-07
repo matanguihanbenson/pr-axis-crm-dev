@@ -31,11 +31,13 @@ import { failAction } from "@/lib/errors/log";
 import { triggerBookingCreated } from "@/lib/n8n/triggers";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { createRateLimiter } from "@/lib/utils/rate-limit";
+import { isMonthKey } from "@/lib/utils/calendar-week";
 
 const phonePattern = /^\+?[0-9][0-9\s().-]{6,19}$/;
+const slugField = z.string().trim().min(1).max(80);
 
 const bookingSchema = z.object({
-  slug: z.string().trim().min(1).max(80),
+  slug: slugField,
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Choose a date."),
   start: z.string().datetime({ message: "Choose a time." }).nullish(),
   name: z.string().trim().min(1, "Enter your name.").max(120, "Name is too long."),
@@ -46,13 +48,14 @@ const bookingSchema = z.object({
     .max(20, "Phone number is too long.")
     .regex(phonePattern, "Enter a phone number with a country code."),
   email: z.string().trim().email("Enter a valid email address."),
+  meeting: z.string().trim().min(1, "Choose how you'll meet."),
   isTest: z.boolean(),
   token: z.string().trim().min(16).max(64).nullish(),
   website: z.string().max(0, "The booking could not be saved.").optional(),
 });
 
 const queueSchema = z.object({
-  slug: z.string().trim().min(1).max(80),
+  slug: slugField,
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   start: z.string().datetime(),
   token: z.string().trim().min(16).max(64),
@@ -69,6 +72,8 @@ export type QueueResult = { error: string | null; state: BookingQueueState | nul
  */
 const rateLimited = createRateLimiter(10, 60 * 60 * 1000);
 const queueEnterLimited = createRateLimiter(10, 60 * 1000);
+// A month change is one read, but a script can press prev or next without limit.
+const monthReadLimited = createRateLimiter(30, 60 * 1000);
 
 function slotLabel(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -93,6 +98,7 @@ function dayLabel(date: string, timeZone: string): string {
 
 async function liveDays(
   slug: string,
+  month?: string,
 ): Promise<
   | {
       ok: true;
@@ -114,7 +120,7 @@ async function liveDays(
 
   const timeZone = tenant.data.timezone || "UTC";
   const settings = bookingSettingsFrom(tenant.data);
-  const counts = await listBookingCounts(tenant.data.id, timeZone);
+  const counts = await listBookingCounts(tenant.data.id, timeZone, month);
   if (!counts.ok) {
     return {
       ok: false,
@@ -127,8 +133,38 @@ async function liveDays(
     tenantId: tenant.data.id,
     timeZone,
     settings,
-    days: buildBookingDays(tenant.data.business_hours, timeZone, counts.data, settings),
+    days: buildBookingDays(
+      tenant.data.business_hours,
+      timeZone,
+      counts.data,
+      settings,
+      new Date(),
+      month,
+    ),
   };
+}
+
+const monthSchema = z.object({
+  slug: slugField,
+  month: z.string().refine(isMonthKey),
+});
+
+export type MonthInput = z.input<typeof monthSchema>;
+export type MonthResult = { error: string | null; days: BookingDay[] };
+
+/** One month's availability, read on its own when the visitor changes month. */
+export async function monthDaysAction(input: MonthInput): Promise<MonthResult> {
+  const parsed = monthSchema.safeParse(input);
+  if (!parsed.success) return { error: "Choose a month.", days: [] };
+
+  const address = resolveClientIp(await headers());
+  if (monthReadLimited(`${address}:${parsed.data.slug}`)) {
+    return { error: "Too many requests. Try again in a minute.", days: [] };
+  }
+
+  const live = await liveDays(parsed.data.slug, parsed.data.month);
+  if (!live.ok) return { error: live.error, days: [] };
+  return { error: null, days: live.days };
 }
 
 export async function createBookingAction(input: BookingInput): Promise<BookingResult> {
@@ -152,7 +188,8 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
 
   let tenantId: string | null = null;
   try {
-    const live = await liveDays(values.slug);
+    // The visitor can book in another month, so the live re-check reads that month.
+    const live = await liveDays(values.slug, values.date.slice(0, 7));
     if (!live.ok) return { error: live.error, when: null };
     tenantId = live.tenantId;
     const { days, timeZone, settings } = live;
@@ -166,6 +203,11 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     if (!values.start && day.hourRequired) {
       return { error: "Choose a time.", when: null };
     }
+
+    // The offered methods are re-read here, so a page left open while the
+    // business turned a method off cannot book it.
+    const meeting = settings.meetingMethods.find((method) => method.id === values.meeting);
+    if (!meeting) return { error: "Choose how you'll meet.", when: null };
 
     const selectedHour = values.start
       ? (day.hours.find((entry) => entry.slots.some((slot) => slot.start === values.start)) ??
@@ -192,6 +234,7 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       bookingDate: values.date,
       slotMinutes: settings.slotMinutes,
       isTest: values.isTest,
+      meetingMethod: meeting,
       token: values.token ?? null,
     });
     if (!booking.ok) {

@@ -51,5 +51,18 @@ export const RESPONSE_TARGET: Record<TicketPriority, string> = {
   Low: "3 business days",
 };
 
+/** One set of limits for the picker and the upload, so the two cannot drift. */
+export const TICKET_ATTACHMENT_TYPES: readonly string[] = [
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/gif",
+  "application/pdf",
+  "text/csv",
+  "text/plain",
+];
+
+export const TICKET_ATTACHMENT_LIMITS = { maxFiles: 5, maxBytes: 10 * 1024 * 1024 } as const;
+
 export const TICKET_AUDIT_FAILURE_MESSAGE =
   "Your ticket exists and this change is saved. You do not need to do anything else. An admin needs to record it, and we have flagged it for the team.";

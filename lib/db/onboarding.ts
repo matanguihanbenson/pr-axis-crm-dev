@@ -3,7 +3,12 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendLoginInvite } from "@/lib/auth/login-invite";
 import { AppError, isNotNullViolation, isUniqueViolation } from "@/lib/errors";
-import { ONBOARDING_CODE_TTL_DAYS, onboardingLink, reviewLink } from "@/lib/onboarding";
+import {
+  ONBOARDING_CODE_TTL_DAYS,
+  bookingPageLink,
+  onboardingLink,
+  reviewLink,
+} from "@/lib/onboarding";
 import { sendPlatformMessage } from "@/lib/providers/platform";
 import { decryptCredential, encryptCredential } from "@/lib/utils/crypto";
 import { generateOnboardingCode, hashOnboardingCode } from "@/lib/utils/onboarding-code";
@@ -275,6 +280,10 @@ export async function createTenantWithOnboarding(
         plan: input.plan,
         provider: input.provider,
         phone_number: input.phoneNumber,
+        // The slug exists from creation, so the booking link is written then,
+        // whether or not the booking module is on: the module gates the page,
+        // not the stored address.
+        booking_link: bookingPageLink(input.slug),
         status: "onboarding",
       })
       .select("*")

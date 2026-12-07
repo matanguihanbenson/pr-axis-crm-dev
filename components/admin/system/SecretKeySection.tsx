@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { PasswordInput } from "@/components/ui/Input";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { useToast } from "@/components/shared/useToast";
@@ -171,15 +172,15 @@ export function SecretKeySection({
               </Button>
             </div>
           ) : (
-            <input
-              type="password"
+            <PasswordInput
+              label={fieldLabel}
+              isLabelHidden
               value={value}
               onChange={(event) => setValue(event.target.value)}
               placeholder={placeholder}
               maxLength={1000}
               autoComplete="new-password"
-              spellCheck={false}
-              className="h-10 w-full rounded-control border border-hairline bg-bg px-3 text-sm text-ink placeholder:text-muted/70 focus:border-accent/60 focus:outline-none"
+              hasSpellCheck={false}
             />
           )}
           <p className="text-xs text-muted">{helpText}</p>

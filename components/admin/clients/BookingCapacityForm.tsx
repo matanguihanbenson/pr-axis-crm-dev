@@ -3,7 +3,11 @@
 import { useActionState, useEffect } from "react";
 import { saveBookingCapacitySettings } from "@/app/(admin)/admin/clients/actions";
 import { InfoPopover } from "@/components/shared/InfoPopover";
-import { BookingSettingsFields } from "@/components/shared/BookingSettingsFields";
+import {
+  BookingIntroField,
+  BookingSettingsFields,
+} from "@/components/shared/BookingSettingsFields";
+import { MeetingMethodsFields } from "@/components/shared/MeetingMethodsFields";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -18,6 +22,7 @@ export function BookingCapacityForm({ tenant }: { tenant: Tenant }) {
     EMPTY_SETTINGS_STATE,
   );
   const toast = useToast();
+  const settings = bookingSettingsFrom(tenant);
 
   useEffect(() => {
     if (state.notice) toast.show(TOAST_COPY.settingsSaved());
@@ -42,8 +47,51 @@ export function BookingCapacityForm({ tenant }: { tenant: Tenant }) {
         />
         <CardBody className="border-t border-hairline pt-4">
           <BookingSettingsFields
-            values={bookingSettingsFrom(tenant)}
+            values={settings}
             errors={state.fields}
+            disabled={pending}
+          />
+        </CardBody>
+      </Card>
+      <Card className="mt-4">
+        <CardHeader
+          title="Meeting options"
+          description="How customers meet you after they book. Turn on at least one."
+          action={
+            <InfoPopover
+              title="Meeting options"
+              label="Meeting options"
+              body="A Google Meet or Zoom link is required for those methods. In person uses the business address unless you change it here. Each booking keeps the method it was given, so editing a link never changes a booking already made."
+              align="end"
+            />
+          }
+        />
+        <CardBody className="border-t border-hairline pt-4">
+          <MeetingMethodsFields
+            values={settings.meetingMethods}
+            businessAddress={tenant.business_address}
+            errors={state.fields}
+            disabled={pending}
+          />
+        </CardBody>
+      </Card>
+      <Card className="mt-4">
+        <CardHeader
+          title="Booking page intro"
+          description="The greeting customers see at the top of your booking page."
+          action={
+            <InfoPopover
+              title="Booking page intro"
+              label="Booking page intro"
+              body="The intro sits above the calendar. Leave it empty and the page shows nothing there."
+              align="end"
+            />
+          }
+        />
+        <CardBody className="border-t border-hairline pt-4">
+          <BookingIntroField
+            value={settings.intro}
+            error={state.fields.bookingIntro}
             disabled={pending}
           />
         </CardBody>

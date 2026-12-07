@@ -78,7 +78,13 @@ import { addTenantService, removeTenantService } from "@/lib/db/services";
 import { listTenantInvites, revokeTenantInvite } from "@/lib/db/tenant-invites";
 import { getTenantById } from "@/lib/db/tenants";
 import { bookingSettingsFrom } from "@/lib/booking";
-import { bookingSettingsInputFrom, parseBookingSettings } from "@/lib/booking-settings";
+import {
+  bookingSettingsInputFrom,
+  meetingMethodsInputFrom,
+  parseBookingIntro,
+  parseBookingSettings,
+  parseMeetingMethods,
+} from "@/lib/booking-settings";
 import { saveBookingCapacity } from "@/lib/db/booking-settings";
 import type { TenantStatus } from "@/lib/db/types";
 import { sendLoginInvite } from "@/lib/auth/login-invite";
@@ -720,11 +726,20 @@ export async function saveBookingCapacitySettings(
     );
     if (!parsed.ok) return { error: parsed.error, notice: null, fields: parsed.fields };
 
+    const methods = parseMeetingMethods(
+      meetingMethodsInputFrom(formData),
+      tenant.data.business_address,
+    );
+    if (!methods.ok) return { error: methods.error, notice: null, fields: methods.fields };
+
+    const intro = parseBookingIntro(String(formData.get("bookingIntro") ?? ""));
+    if (!intro.ok) return { error: intro.error, notice: null, fields: intro.fields };
+
     const saved = await saveBookingCapacity(
       supabase,
       tenantId,
       bookingSettingsFrom(tenant.data),
-      parsed.values,
+      { ...parsed.values, meetingMethods: methods.values, intro: intro.value },
       { actorId: session.userId, actorRole: session.profile.role },
       "admin",
     );
@@ -740,7 +755,7 @@ export async function saveBookingCapacitySettings(
 
     revalidateClient(tenantId, "booking_page");
     revalidatePath("/booking");
-    return { error: null, notice: "Booking capacity saved.", fields: {} };
+    return { error: null, notice: "Booking settings saved.", fields: {} };
   } catch (cause) {
     return {
       error: cause instanceof AppError ? describeError(cause) : "The settings were not saved.",

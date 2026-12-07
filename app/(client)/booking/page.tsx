@@ -78,7 +78,14 @@ export default async function ClientBookingPage({
             body={bookingInfo.body}
           />
         }
-        actions={canWrite ? <BookingSettingsPanel values={settings} /> : undefined}
+        actions={
+          canWrite ? (
+            <BookingSettingsPanel
+              values={settings}
+              businessAddress={tenant.business_address}
+            />
+          ) : undefined
+        }
       />
 
       <BookingSettingsSummary values={settings} />

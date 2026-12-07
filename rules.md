@@ -77,6 +77,7 @@ Comments are a source of confusion when they restate the code, describe a workar
 - Enabling or disabling a module is an admin action, written to the audit log. It never requires a code change, a redeploy, or a database migration.
 - Adding a new module means: add its entry to the registry, add its tables (a migration), add its routes, add its n8n workflows, add its info popover copy, and declare its `features`. Do not modify an existing module to add a new capability. If a new capability overlaps an existing module, extend that module behind its own flag instead of building a parallel one.
 - A module never reads another module's tables directly. It reads only the shared core tables (`contacts`, `messages`, `workflow_runs`) and its own tables. A module's n8n parent workflow calls only its own sub-workflow.
+- A tenant's booking link (`tenants.booking_link`) is written at creation from the app's public origin, `{origin}/booking/{slug}`, and the booking module state does not decide whether it is written. The switch gates the public page, not the stored value: turning the module off keeps the link, the public page returns not-found, the client sees no booking link, and turning it back on serves the same link. No automated path (creation, onboarding, backfill, module toggle) clears or overwrites a stored value; a custom link is replaced only by an admin or client typing a new one in Settings.
 
 ### Features inside a module
 
@@ -100,6 +101,7 @@ Comments are a source of confusion when they restate the code, describe a workar
 - American English throughout.
 - Never invent copy. Every label, heading, and message comes from the spec, the brand document, or a source riv approved. If copy is missing, flag it, do not write your own.
 - Every feature has an info button (a small circle with a "?" inside it) that opens a popover explaining it in plain language. One implementation: `components/shared/InfoPopover.tsx`. The copy lives in that module's `info.ts`.
+- Every password field has a show and hide control: an eye icon at the end of the field that reveals what was typed and switches back to hidden, so a person can check the value before submitting it. One implementation: `PasswordInput` in `components/ui/Input.tsx`, built on Astryx `InputGroup` with an icon `Button` as its suffix. No page builds its own password field or its own toggle.
 
 ## 9. Errors, detailed, never vague
 

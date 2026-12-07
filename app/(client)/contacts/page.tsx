@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ArchiveRestore, Users } from "lucide-react";
 import { ContactCreatePanel } from "@/components/client/ContactCreatePanel";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { Checkbox, Input, Select } from "@/components/ui/Input";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -50,7 +52,7 @@ export default async function ContactsPage({
 
   const params = await searchParams;
   const tenantId = tenant.id;
-  const showDeleted = params.deleted === "1";
+  const showDeleted = params.deleted === "on";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const filters = {
     search: params.q,
@@ -148,61 +150,37 @@ export default async function ContactsPage({
       <Card className="mb-4">
         <CardBody className="p-4">
           <form className="flex flex-wrap items-end gap-3" method="get">
-            <label className="min-w-40 flex-1 space-y-1">
-              <span className="text-xs text-muted">Search</span>
-              <input
-                name="q"
-                defaultValue={params.q ?? ""}
-                placeholder="Name, phone, or email"
-                className="h-10 w-full rounded-control border border-hairline bg-bg px-3 text-sm text-ink placeholder:text-muted/70 focus:border-accent/60 focus:outline-none"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs text-muted">Stage</span>
-              <select
-                name="stage"
-                defaultValue={params.stage ?? ""}
-                className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
-              >
-                <option value="">All stages</option>
-                {activeStageNames.map((name) => (
-                  <option key={name} value={name}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs text-muted">Source</span>
-              <select
-                name="source"
-                defaultValue={params.source ?? ""}
-                className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
-              >
-                <option value="">All sources</option>
-                {["form", "webchat", "missed_call", "email", "manual", "import"].map((source) => (
-                  <option key={source} value={source}>
-                    {sourceLabel(source)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex h-10 items-center gap-2 text-xs text-muted">
-              <input
-                type="checkbox"
-                name="deleted"
-                value="1"
-                defaultChecked={showDeleted}
-                className="h-4 w-4 rounded border-hairline bg-bg"
-              />
-              Show deleted
-            </label>
-            <button
-              type="submit"
-              className="h-10 rounded-control border border-hairline bg-raised px-4 text-sm text-ink hover:bg-raised/70"
-            >
-              Filter
-            </button>
+            <Input
+              label="Search"
+              name="q"
+              defaultValue={params.q ?? ""}
+              placeholder="Name, phone, or email"
+              className="min-w-40 flex-1"
+            />
+            <Select
+              label="Stage"
+              name="stage"
+              defaultValue={params.stage ?? ""}
+              options={[
+                { value: "", label: "All stages" },
+                ...activeStageNames.map((name) => ({ value: name, label: name })),
+              ]}
+              className="w-40"
+            />
+            <Select
+              label="Source"
+              name="source"
+              defaultValue={params.source ?? ""}
+              options={[
+                { value: "", label: "All sources" },
+                ...["form", "webchat", "missed_call", "email", "manual", "import"].map(
+                  (source) => ({ value: source, label: sourceLabel(source) }),
+                ),
+              ]}
+              className="w-40"
+            />
+            <Checkbox label="Show deleted" name="deleted" defaultChecked={showDeleted} />
+            <Button type="submit">Filter</Button>
           </form>
         </CardBody>
       </Card>

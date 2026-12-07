@@ -77,6 +77,7 @@ async function createTenant(label) {
       phone_number: `+1555${String(stamp).slice(-6)}${label === "a" ? "1" : label === "b" ? "2" : "3"}`,
       timezone: "UTC",
       a2p_status: "not_required",
+      booking_meeting_methods: [{ id: "phone", label: "Phone call", details: "" }],
     })
     .select("id, slug, business_name")
     .single();
@@ -784,6 +785,7 @@ function bookingActionInput({ date, start, suffix, token = null }) {
     name: `Action ${suffix}`,
     phone: `+1555${String(stamp).slice(-6)}${String(suffix).padStart(3, "0")}`,
     email: `action-${suffix}-${stamp}@example.com`,
+    meeting: "phone",
     isTest: false,
     token,
     website: "",
@@ -856,6 +858,58 @@ test("max per hour ten fills the hour and refuses the eleventh", async () => {
   assert.equal(nine.full, true);
   assert.equal(day.hours.find((entry) => entry.hour === 10).full, false);
   assert.equal(day.remaining, null, "no daily count without a daily limit");
+});
+
+test("a booking keeps the meeting method it was given and older ones stay empty", async () => {
+  await setHours(tenantB.id, OPEN_ALL_WEEK);
+  await setBookingSettings(tenantB.id, { booking_max_per_hour: null, booking_max_per_day: null });
+
+  const date = dateAfter(15);
+  const meeting = {
+    id: "google_meet",
+    label: "Google Meet",
+    details: "https://meet.google.com/core-qa",
+  };
+  const withMethod = await createPublicBooking({
+    tenantId: tenantB.id,
+    name: "Meeting Method",
+    phone: `+1555${String(stamp).slice(-6)}93`,
+    email: `meeting-method-${stamp}@example.com`,
+    startsAt: utcAt(date, "09:00"),
+    bookingDate: date,
+    slotMinutes: 30,
+    isTest: false,
+    meetingMethod: meeting,
+  });
+  assert.equal(withMethod.ok, true, withMethod.ok ? "" : String(withMethod.error));
+
+  const { data: stored, error } = await service
+    .from("appointments")
+    .select("meeting_method")
+    .eq("id", withMethod.data.appointmentId)
+    .single();
+  assert.equal(error, null, String(error));
+  assert.deepEqual(stored.meeting_method, meeting);
+
+  const withoutMethod = await createPublicBooking({
+    tenantId: tenantB.id,
+    name: "No Method",
+    phone: `+1555${String(stamp).slice(-6)}94`,
+    email: `no-method-${stamp}@example.com`,
+    startsAt: utcAt(date, "10:00"),
+    bookingDate: date,
+    slotMinutes: 30,
+    isTest: false,
+  });
+  assert.equal(withoutMethod.ok, true, withoutMethod.ok ? "" : String(withoutMethod.error));
+
+  const { data: empty, error: emptyError } = await service
+    .from("appointments")
+    .select("meeting_method")
+    .eq("id", withoutMethod.data.appointmentId)
+    .single();
+  assert.equal(emptyError, null, String(emptyError));
+  assert.equal(empty.meeting_method, null);
 });
 
 test("no hourly limit allows more than ten bookings in one hour", async () => {

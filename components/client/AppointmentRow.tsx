@@ -1,0 +1,91 @@
+"use client";
+
+import { useTransition } from "react";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/shared/useToast";
+import { setAppointmentStatusAction } from "@/app/(client)/calendar/actions";
+import { STATUS_TONE, statusLabel } from "@/features/appointment/schedule";
+import type { Appointment } from "@/lib/db/types";
+import { formatDate, formatDateTime } from "@/lib/utils/format";
+import { toastFailed } from "@/lib/toast";
+
+/** One booking as both the week grid and the day popover show it. */
+export function AppointmentRow({
+  appointment,
+  name,
+  timeZone,
+  readOnly = false,
+}: {
+  appointment: Appointment;
+  name: string;
+  timeZone?: string;
+  readOnly?: boolean;
+}) {
+  const [pending, startTransition] = useTransition();
+  const toast = useToast();
+
+  function setStatus(status: "completed" | "no_show") {
+    const when = appointment.starts_at
+      ? formatDateTime(appointment.starts_at, timeZone)
+      : formatDate(`${appointment.booking_date}T12:00:00Z`, timeZone);
+
+    startTransition(async () => {
+      const result = await setAppointmentStatusAction({ appointmentId: appointment.id, status });
+      if (result.error) {
+        toast.show(toastFailed("update the appointment", result.error));
+        return;
+      }
+      toast.success(
+        status === "completed" ? "Appointment completed" : "Appointment marked no show",
+        `${name} on ${when}.`,
+      );
+    });
+  }
+
+  return (
+    <div className="rounded-control border border-hairline p-2.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm text-ink">{name}</p>
+          {appointment.starts_at ? (
+            <p className="text-[11px] text-muted">
+              {formatDateTime(appointment.starts_at, timeZone)}
+            </p>
+          ) : null}
+          {appointment.meeting_method ? (
+            <p className="text-[11px] text-muted">{appointment.meeting_method.label}</p>
+          ) : null}
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-1">
+          {appointment.is_test ? <Badge tone="warn">Test</Badge> : null}
+          <Badge tone={STATUS_TONE[appointment.status]}>
+            {statusLabel(appointment.status)}
+          </Badge>
+        </div>
+      </div>
+      {!readOnly && (appointment.status === "booked" || appointment.status === "confirmed") ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={pending}
+            onClick={() => setStatus("completed")}
+          >
+            Mark done
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={pending}
+            onClick={() => setStatus("no_show")}
+          >
+            No show
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

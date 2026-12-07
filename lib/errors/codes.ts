@@ -14,7 +14,9 @@ export const ERROR_CODES = [
   "CRM_AUDIT_WRITE_FAILED",
   "CRM_APPEARANCE_SAVE_FAILED",
   "CRM_APPOINTMENT_UPDATE_FAILED",
+  "CRM_APPOINTMENT_READ_FAILED",
   "CRM_BOOKING_SAVE_FAILED",
+  "CRM_BOOKING_LINK_BACKFILL_FAILED",
   "CRM_BUSINESS_SWITCH_FAILED",
   "CRM_SETTINGS_SAVE_FAILED",
   "CRM_TICKET_ATTACHMENT_UPLOAD_FAILED",
@@ -206,6 +208,20 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "The appointment was not updated. Reload the page and try again. If it keeps happening, contact pr-axis.",
     messageAdmin:
       "The appointment status update failed. Check the appointment id, appointments.status and the update policy; nothing was confirmed, so reload before assuming the change stuck.",
+  },
+  CRM_APPOINTMENT_READ_FAILED: {
+    severity: "error",
+    messageUser:
+      "The bookings could not be loaded. Reload the page and try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The admin bookings read failed. Check the service role key, the tenant id and the appointments table; no client policy grants the admin read, so the query must run on the service role.",
+  },
+  CRM_BOOKING_LINK_BACKFILL_FAILED: {
+    severity: "error",
+    messageUser:
+      "The booking link backfill stopped. Nothing was overwritten; fix the cause and run it again.",
+    messageAdmin:
+      "The booking link backfill failed while reading or writing tenants. Check the service role key, the tenants table and NEXT_PUBLIC_APP_URL; the backfill only fills empty values and is safe to rerun.",
   },
   CRM_BOOKING_SAVE_FAILED: {
     severity: "error",

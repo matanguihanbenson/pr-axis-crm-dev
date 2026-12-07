@@ -3,7 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Lock, Mail } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { Input, PasswordInput } from "@/components/ui/Input";
 import {
   requestPasswordResetAction,
   signInAction,
@@ -133,11 +133,10 @@ export function LoginForm({
         />
 
         {mode === "signin" ? (
-          <Input
+          <PasswordInput
             label="Password"
             id="password"
             name="password"
-            type="password"
             autoComplete="current-password"
             startIcon={<Lock className="size-4" />}
             size="lg"

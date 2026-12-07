@@ -4,7 +4,7 @@ import { useActionState, useEffect, useState } from "react";
 import { saveTurnstileConfig } from "@/app/(admin)/admin/system/actions";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
+import { Input, PasswordInput } from "@/components/ui/Input";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { useToast } from "@/components/shared/useToast";
 import { EMPTY_SETTINGS_STATE } from "@/lib/forms/states";
@@ -77,11 +77,10 @@ export function TurnstileSection({
             maxLength={256}
             hint={SITE_SOURCE[siteSource]}
           />
-          <Input
+          <PasswordInput
             label="Secret key"
             id="turnstile-secret-key"
             name="secretKey"
-            type="password"
             autoComplete="off"
             value={secretValue}
             onChange={(event) => setSecretValue(event.target.value)}

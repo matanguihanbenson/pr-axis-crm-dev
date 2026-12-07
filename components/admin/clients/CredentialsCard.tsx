@@ -7,7 +7,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Input, Select } from "@/components/ui/Input";
+import { Input, PasswordInput, Select } from "@/components/ui/Input";
 import type { CredentialLabel } from "@/lib/db/clients";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
@@ -91,11 +91,10 @@ export function CredentialsCard({
                 required
               />
             </div>
-            <Input
+            <PasswordInput
               label="Value"
               id="credentialValue"
               name="value"
-              type="password"
               autoComplete="off"
               error={state.fields.value}
               hint="Encrypted before it is stored. It is never shown again."

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createTicketAction } from "@/app/(client)/support/actions";
+import { FileField } from "@/components/shared/FileField";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -21,6 +22,7 @@ export function NewTicketForm({ defaultCategory = "General" }: { defaultCategory
   const toast = useToast();
   const [error, setError] = useState<string | null>(null);
   const [priority, setPriority] = useState<TicketPriority>("Normal");
+  const [files, setFiles] = useState<File[]>([]);
   const [pending, startTransition] = useTransition();
 
   return (
@@ -31,6 +33,7 @@ export function NewTicketForm({ defaultCategory = "General" }: { defaultCategory
           onSubmit={(event) => {
             event.preventDefault();
             const formData = new FormData(event.currentTarget);
+            for (const file of files) formData.append("files", file);
             startTransition(async () => {
               setError(null);
               const result = await createTicketAction(formData);
@@ -73,17 +76,7 @@ export function NewTicketForm({ defaultCategory = "General" }: { defaultCategory
             hint="Describe what happened, what you expected, and what you already tried. The more detail, the faster we can fix it."
           />
 
-          <label className="block space-y-1">
-            <span className="text-sm font-semibold text-ink">Attachments</span>
-            <input
-              type="file"
-              name="files"
-              multiple
-              accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,text/csv,text/plain"
-              className="block w-full text-sm text-muted file:mr-3 file:rounded-control file:border file:border-hairline file:bg-raised file:px-3 file:py-1.5 file:text-sm file:text-ink"
-            />
-            <span className="block text-xs text-muted">Up to 5 files, 10 MB each.</span>
-          </label>
+          <FileField files={files} onFilesChange={setFiles} />
 
           {error ? (
             <p role="alert" className="text-xs text-danger">

@@ -19,6 +19,7 @@ const tenantRow = {
   booking_max_per_day: null,
   booking_window_start: null,
   booking_window_end: null,
+  booking_intro: "",
   business_hours: OPEN_ALL_WEEK,
 };
 
@@ -91,6 +92,7 @@ function form(values) {
 
 const BASE = {
   slotMinutes: "30",
+  phone_enabled: "on",
   maxPerHour: "",
   maxPerDay: "",
   windowStart: "",
@@ -104,6 +106,7 @@ beforeEach(() => {
     booking_max_per_day: null,
     booking_window_start: null,
     booking_window_end: null,
+    booking_intro: "",
   });
   signIn();
   updates = [];
@@ -132,6 +135,8 @@ test("an Owner save writes the tenant row and one audit row with before, after a
     booking_max_per_day: 3,
     booking_window_start: "09:00",
     booking_window_end: "16:00",
+    booking_meeting_methods: [{ id: "phone", label: "Phone call", details: "" }],
+    booking_intro: "",
     updated_at: updates[0].patch.updated_at,
   });
   assert.equal(updates[0].column, "id");
@@ -144,6 +149,29 @@ test("an Owner save writes the tenant row and one audit row with before, after a
   assert.equal(audits[0].detail.source, "client");
   assert.equal(audits[0].detail.before.maxPerHour, 1);
   assert.equal(audits[0].detail.after.maxPerHour, 5);
+});
+
+test("the intro is trimmed, stored with the save and audited", async () => {
+  const result = await saveBookingSettingsAction(
+    { error: null, notice: null, fields: {} },
+    form({ ...BASE, bookingIntro: "  Come a little early.  " }),
+  );
+
+  assert.equal(result.error, null, String(result.error));
+  assert.equal(updates[0].patch.booking_intro, "Come a little early.");
+  assert.equal(audits[0].detail.before.intro, "");
+  assert.equal(audits[0].detail.after.intro, "Come a little early.");
+});
+
+test("an intro over the limit is refused with its field named", async () => {
+  const result = await saveBookingSettingsAction(
+    { error: null, notice: null, fields: {} },
+    form({ ...BASE, bookingIntro: "a".repeat(301) }),
+  );
+  assert.ok(result.error);
+  assert.ok(result.fields.bookingIntro);
+  assert.equal(updates.length, 0);
+  assert.equal(audits.length, 0);
 });
 
 test("a saved window is stored inside every open day", async () => {
@@ -213,7 +241,7 @@ test("the admin save still writes, and the later side wins with both audit rows 
     form({ ...BASE, tenantId: "tenant-a", maxPerHour: "5" }),
   );
   assert.equal(adminResult.error, null);
-  assert.equal(adminResult.notice, "Booking capacity saved.");
+  assert.equal(adminResult.notice, "Booking settings saved.");
   assert.equal(tenantRow.booking_max_per_hour, 5);
 
   assert.equal(audits.length, 2);

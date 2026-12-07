@@ -8,8 +8,9 @@ import { query, type Result } from "./result";
 type Actor = { actorId: string; actorRole: string };
 
 /**
- * The admin save and the Owner save write the same five columns and one audit
- * row. The caller keeps its own auth gate, tenant lookup and copy.
+ * The admin save and the Owner save write the same capacity columns, the same
+ * meeting methods and one audit row. The caller keeps its own auth gate, tenant
+ * lookup and copy.
  */
 export async function saveBookingCapacity(
   supabase: SupabaseClient,
@@ -28,6 +29,8 @@ export async function saveBookingCapacity(
         booking_max_per_day: after.maxPerDay,
         booking_window_start: after.windowStart,
         booking_window_end: after.windowEnd,
+        booking_meeting_methods: after.meetingMethods,
+        booking_intro: after.intro,
         updated_at: new Date().toISOString(),
       })
       .eq("id", tenantId);

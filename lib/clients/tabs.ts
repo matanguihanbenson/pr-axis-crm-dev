@@ -3,6 +3,7 @@ export const CLIENT_TABS = [
   { value: "onboarding", label: "Onboarding" },
   { value: "review", label: "Review" },
   { value: "modules", label: "Modules" },
+  { value: "bookings", label: "Bookings" },
   { value: "activity", label: "Activity" },
   { value: "actions", label: "Actions" },
   { value: "danger", label: "Danger zone" },

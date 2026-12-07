@@ -1,6 +1,6 @@
 import "server-only";
 
-import { dateInZone, type BookingCounts } from "@/lib/booking";
+import { dateInZone, type BookingCounts, type MeetingMethod } from "@/lib/booking";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -20,6 +20,9 @@ export type PublicBookingTenant = {
   booking_max_per_day: number | null;
   booking_window_start: string | null;
   booking_window_end: string | null;
+  booking_meeting_methods: unknown;
+  booking_intro: string;
+  business_phone: string | null;
 };
 
 /**
@@ -42,7 +45,7 @@ export async function getPublicBookingTenant(
       admin
         .from("tenants")
         .select(
-          "id, slug, business_name, logo_url, timezone, business_hours, booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end",
+          "id, slug, business_name, logo_url, business_phone, timezone, business_hours, booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end, booking_meeting_methods, booking_intro",
         )
         .eq("slug", slug)
         .neq("status", "offboarded")
@@ -61,12 +64,28 @@ export async function getPublicBookingTenant(
 /**
  * The read window the public page and the booking action both use: two days
  * back so a date-only booking just past midnight still counts, and seventeen
- * forward so every day the builder paints is covered.
+ * forward so every day the builder paints is covered. A month is read on its
+ * own instead, with a day of slack on either side for zone offsets.
  */
 export async function listBookingCounts(
   tenantId: string,
   timeZone: string,
+  month?: string,
 ): Promise<Result<BookingCounts>> {
+  if (month) {
+    const DAY = 24 * 60 * 60_000;
+    const first = new Date(`${month}-01T00:00:00Z`);
+    const next = new Date(first);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    return listActiveBookings(
+      tenantId,
+      new Date(first.getTime() - DAY).toISOString(),
+      new Date(next.getTime() + DAY).toISOString(),
+      `${month}-01`,
+      new Date(next.getTime() - DAY).toISOString().slice(0, 10),
+    );
+  }
+
   const now = Date.now();
   const from = new Date(now - 2 * 24 * 60 * 60_000);
   const to = new Date(now + 17 * 24 * 60 * 60_000);
@@ -148,6 +167,7 @@ export type NewBooking = {
   bookingDate: string | null;
   slotMinutes: number;
   isTest: boolean;
+  meetingMethod: MeetingMethod | null;
   token?: string | null;
 };
 
@@ -212,6 +232,7 @@ export async function createPublicBooking(
         p_booking_date: input.bookingDate ?? null,
         p_is_test: input.isTest,
         p_visitor_token: input.token ?? null,
+        p_meeting_method: input.meetingMethod,
       }),
     "CRM_BOOKING_SAVE_FAILED",
   );

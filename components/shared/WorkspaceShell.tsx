@@ -275,8 +275,11 @@ export function WorkspaceShell({
 }: {
   home: string;
   context: string;
-  /** A control placed under the brand, beside the context line, such as the business switcher. */
-  contextSlot?: ReactNode;
+  /**
+   * A control placed under the brand, such as the business switcher. A function
+   * receives the rail's collapsed state, so the control can shrink with it.
+   */
+  contextSlot?: ReactNode | ((isCollapsed: boolean) => ReactNode);
   navLabel: string;
   sections: ShellNavSection[];
   email: string;
@@ -288,6 +291,7 @@ export function WorkspaceShell({
 }) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const { isMobile } = useAppShellMobile();
 
   // localStorage is read after hydration so the server and client markup match
   // on the first render, then the saved state takes over.
@@ -326,7 +330,11 @@ export function WorkspaceShell({
             header={<NavHeader home={home} context={context} isCollapsed={isCollapsed} />}
             topContent={
               <>
-                {contextSlot ? <div className="px-2 pb-2">{contextSlot}</div> : null}
+                {contextSlot ? (
+                  <div className={isCollapsed && !isMobile ? "flex justify-center px-2 pb-2" : "px-2 pb-2"}>
+                    {typeof contextSlot === "function" ? contextSlot(isCollapsed && !isMobile) : contextSlot}
+                  </div>
+                ) : null}
                 <Divider />
               </>
             }

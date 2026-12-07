@@ -15,9 +15,12 @@ import { TOAST_COPY, toastFailed } from "@/lib/toast";
 export function TenantSettingsForm({
   tenant,
   canWrite,
+  bookingEnabled,
 }: {
   tenant: Tenant;
   canWrite: boolean;
+  /** The booking module is on, so its public page opens and its link is worth showing. */
+  bookingEnabled: boolean;
 }) {
   const [state, formAction, pending] = useActionState<SettingsState, FormData>(
     updateSettingsAction,
@@ -136,14 +139,20 @@ export function TenantSettingsForm({
             }
           />
           <CardBody className="grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
-            <Input
-              label="Booking link"
-              id="bookingLink"
-              name="bookingLink"
-              defaultValue={tenant.booking_link ?? ""}
-              placeholder="https://"
-              error={fieldError("bookingLink")}
-            />
+            {bookingEnabled ? (
+              <Input
+                label="Booking link"
+                id="bookingLink"
+                name="bookingLink"
+                defaultValue={tenant.booking_link ?? ""}
+                placeholder="https://"
+                error={fieldError("bookingLink")}
+              />
+            ) : (
+              // The stored link stays when booking is off; the settings save
+              // writes the field back, so it must still be submitted.
+              <input type="hidden" name="bookingLink" value={tenant.booking_link ?? ""} />
+            )}
             <Input
               label="Review link"
               id="reviewLink"

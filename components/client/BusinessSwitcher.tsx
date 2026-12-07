@@ -16,9 +16,12 @@ import type { Business } from "@/lib/db/membership";
 export function BusinessSwitcher({
   businesses,
   onSwitched,
+  isCollapsed = false,
 }: {
   businesses: Business[];
   onSwitched?: () => void;
+  /** The sidebar rail is collapsed, so the trigger is the store icon alone. */
+  isCollapsed?: boolean;
 }) {
   const toast = useToast();
   const [isSwitching, startSwitch] = useTransition();
@@ -42,7 +45,8 @@ export function BusinessSwitcher({
 
   return (
     <DropdownMenu
-      placement="below"
+      // A collapsed rail has no room under the icon, so the menu opens beside it.
+      placement={isCollapsed ? "end" : "below"}
       alignment="start"
       menuWidth={260}
       items={businesses.map((business) => ({
@@ -52,20 +56,31 @@ export function BusinessSwitcher({
         isDisabled: isSwitching || business.isActive,
         onClick: () => switchTo(business),
       }))}
-      renderTrigger={(trigger) => (
-        <button
-          {...trigger}
-          type="button"
-          aria-label={active ? `Business, ${active.businessName}. Switch business` : "Choose a business"}
-          className="flex w-full items-center gap-2 rounded-control border border-hairline px-2 py-1.5 text-left hover:bg-surface aria-expanded:bg-surface"
-        >
-          <Icon icon={Store} size="sm" color="secondary" />
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
-            {active?.businessName ?? "Choose a business"}
-          </span>
-          <Icon icon={ChevronDown} size="xsm" color="secondary" />
-        </button>
-      )}
+      renderTrigger={(trigger) =>
+        isCollapsed ? (
+          <button
+            {...trigger}
+            type="button"
+            aria-label={active ? `Business, ${active.businessName}. Switch business` : "Choose a business"}
+            className="flex size-8 items-center justify-center rounded-control border border-hairline hover:bg-surface aria-expanded:bg-surface"
+          >
+            <Icon icon={Store} size="sm" color="secondary" />
+          </button>
+        ) : (
+          <button
+            {...trigger}
+            type="button"
+            aria-label={active ? `Business, ${active.businessName}. Switch business` : "Choose a business"}
+            className="flex w-full items-center gap-2 rounded-control border border-hairline px-2 py-1.5 text-left hover:bg-surface aria-expanded:bg-surface"
+          >
+            <Icon icon={Store} size="sm" color="secondary" />
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">
+              {active?.businessName ?? "Choose a business"}
+            </span>
+            <Icon icon={ChevronDown} size="xsm" color="secondary" />
+          </button>
+        )
+      }
     />
   );
 }

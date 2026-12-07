@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { saveProviderApp } from "@/app/(admin)/admin/system/provider-actions";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
+import { Input, PasswordInput } from "@/components/ui/Input";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 
 type AppViewProps = {
@@ -87,11 +87,10 @@ function AppForm({
             placeholder={clientIdPlaceholder}
             hint="Not a secret. It is safe to show."
           />
-          <Input
+          <PasswordInput
             label="Client secret"
             id={`${family}-client-secret`}
             name="clientSecret"
-            type="password"
             autoComplete="off"
             placeholder={view.secretLastFour ? `Saved, ending ${view.secretLastFour}` : "Paste the secret"}
             hint={SOURCE_LINE[view.secretSource]}

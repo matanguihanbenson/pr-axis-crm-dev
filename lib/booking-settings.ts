@@ -1,4 +1,14 @@
-import type { BookingSettings } from "@/lib/booking";
+import {
+  BOOKING_INTRO_MAX,
+  MEETING_DETAILS_MAX,
+  MEETING_LABEL_MAX,
+  MEETING_METHODS,
+  meetingEnabledName,
+  meetingFieldName,
+  type BookingCapacitySettings,
+  type MeetingMethod,
+  type MeetingMethodId,
+} from "@/lib/booking";
 import { businessHoursFrom, DAYS } from "@/lib/onboarding-fields";
 
 export type BookingSettingsFormInput = {
@@ -10,7 +20,7 @@ export type BookingSettingsFormInput = {
 };
 
 export type BookingSettingsParse =
-  | { ok: true; values: BookingSettings }
+  | { ok: true; values: BookingCapacitySettings }
   | { ok: false; error: string; fields: Record<string, string> };
 
 export function bookingSettingsInputFrom(formData: FormData): BookingSettingsFormInput {
@@ -123,5 +133,112 @@ export function parseBookingSettings(
       windowStart,
       windowEnd,
     },
+  };
+}
+
+export type BookingIntroParse =
+  | { ok: true; value: string }
+  | { ok: false; error: string; fields: Record<string, string> };
+
+/** The one validation for the intro, used by both saves. */
+export function parseBookingIntro(raw: string): BookingIntroParse {
+  const value = raw.trim();
+  if (value.length > BOOKING_INTRO_MAX) {
+    const message = `Keep the introduction under ${BOOKING_INTRO_MAX} characters.`;
+    return { ok: false, error: message, fields: { bookingIntro: message } };
+  }
+  return { ok: true, value };
+}
+
+export type MeetingMethodsInput = {
+  enabled: Partial<Record<MeetingMethodId, boolean>>;
+  details: Partial<Record<MeetingMethodId, string>>;
+  customLabel: string;
+};
+
+export type MeetingMethodsParse =
+  | { ok: true; values: MeetingMethod[] }
+  | { ok: false; error: string; fields: Record<string, string> };
+
+const LINK = /^https?:\/\/\S+$/i;
+
+/**
+ * The one validation for meeting options, used by the admin save and the
+ * owner's save. A method is offered only when switched on and, apart from a
+ * phone call, carries the address, link or name the visitor needs (E10).
+ */
+export function parseMeetingMethods(
+  input: MeetingMethodsInput,
+  defaultAddress: string | null,
+): MeetingMethodsParse {
+  const fields: Record<string, string> = {};
+  const values: MeetingMethod[] = [];
+
+  for (const method of MEETING_METHODS) {
+    if (!input.enabled[method.id]) continue;
+
+    if (method.id === "phone") {
+      values.push({ id: method.id, label: method.label, details: "" });
+      continue;
+    }
+
+    const field = meetingFieldName(method.id);
+    const details = (input.details[method.id] ?? "").trim();
+    if (details.length > MEETING_DETAILS_MAX) {
+      fields[field] = `Keep this under ${MEETING_DETAILS_MAX} characters.`;
+      continue;
+    }
+
+    if (method.id === "custom") {
+      const label = input.customLabel.trim();
+      if (!label) {
+        fields.meeting_custom_label = "Give this method a name.";
+        continue;
+      }
+      values.push({ id: method.id, label: label.slice(0, MEETING_LABEL_MAX), details });
+      continue;
+    }
+
+    if (method.id === "in_person") {
+      const address = details || (defaultAddress ?? "").trim();
+      if (!address) {
+        fields[field] = "Add the address customers should come to.";
+        continue;
+      }
+      values.push({ id: method.id, label: method.label, details: address });
+      continue;
+    }
+
+    if (!details) {
+      fields[field] = `Add the ${method.label} link.`;
+      continue;
+    }
+    if (!LINK.test(details)) {
+      fields[field] = "Enter a link that starts with http.";
+      continue;
+    }
+    values.push({ id: method.id, label: method.label, details });
+  }
+
+  if (Object.keys(fields).length > 0) {
+    return { ok: false, error: "Check the meeting options and try again.", fields };
+  }
+  if (values.length === 0) {
+    return { ok: false, error: "Turn on at least one way to meet.", fields: {} };
+  }
+  return { ok: true, values };
+}
+
+export function meetingMethodsInputFrom(formData: FormData): MeetingMethodsInput {
+  const enabled: Partial<Record<MeetingMethodId, boolean>> = {};
+  const details: Partial<Record<MeetingMethodId, string>> = {};
+  for (const method of MEETING_METHODS) {
+    enabled[method.id] = formData.get(meetingEnabledName(method.id)) !== null;
+    details[method.id] = String(formData.get(meetingFieldName(method.id)) ?? "");
+  }
+  return {
+    enabled,
+    details,
+    customLabel: String(formData.get("meeting_custom_label") ?? ""),
   };
 }

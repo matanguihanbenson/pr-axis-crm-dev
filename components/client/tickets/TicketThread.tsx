@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Paperclip } from "lucide-react";
 import { replyAction, setTicketStatusAction } from "@/app/(client)/support/actions";
+import { FileField } from "@/components/shared/FileField";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -41,6 +42,7 @@ export function TicketThread({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [statusPending, startStatus] = useTransition();
+  const [files, setFiles] = useState<File[]>([]);
 
   function changeStatus(next: "Open" | "Resolved" | "Closed") {
     startStatus(async () => {
@@ -108,6 +110,7 @@ export function TicketThread({
               const form = event.currentTarget;
               const formData = new FormData(form);
               formData.set("ticketId", ticketId);
+              for (const file of files) formData.append("files", file);
               startTransition(async () => {
                 setError(null);
                 const result = await replyAction(formData);
@@ -117,23 +120,14 @@ export function TicketThread({
                   return;
                 }
                 form.reset();
+                setFiles([]);
                 toast.show(TOAST_COPY.ticketReplied());
                 router.refresh();
               });
             }}
           >
             <Textarea label="Write a reply" name="body" required />
-            <label className="block space-y-1">
-              <span className="text-xs text-muted">Attachments</span>
-              <input
-                type="file"
-                name="files"
-                multiple
-                accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,text/csv,text/plain"
-                className="block w-full text-sm text-muted file:mr-3 file:rounded-control file:border file:border-hairline file:bg-raised file:px-3 file:py-1.5 file:text-sm file:text-ink"
-              />
-              <span className="block text-xs text-muted">Up to 5 files, 10 MB each.</span>
-            </label>
+            <FileField files={files} onFilesChange={setFiles} />
 
             {error ? (
               <p role="alert" className="text-xs text-danger">

@@ -1,12 +1,16 @@
 "use client";
 
 import { useState, type ChangeEvent } from "react";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { InputGroup } from "@astryxdesign/core/InputGroup";
 import { Selector } from "@astryxdesign/core/Selector";
 import type { SelectorOptionData } from "@astryxdesign/core/Selector";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import type { TextAreaProps } from "@astryxdesign/core/TextArea";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import type { TextInputProps } from "@astryxdesign/core/TextInput";
+import { Eye, EyeOff } from "lucide-react";
+import { Button } from "./Button";
 
 export function fieldStatus(error?: string) {
   return error ? ({ type: "error", message: error } as const) : undefined;
@@ -87,6 +91,66 @@ export function Input({
   );
 }
 
+/**
+ * A password field with the one show/hide control in the app, so a person can
+ * check what they typed before submitting it.
+ */
+export function PasswordInput({
+  label,
+  hint,
+  error,
+  isLabelHidden,
+  name,
+  value,
+  defaultValue = "",
+  required,
+  maxLength,
+  onChange,
+  ...props
+}: FieldShell &
+  Controlled<HTMLInputElement> &
+  Omit<
+    TextInputProps,
+    "label" | "value" | "onChange" | "status" | "description" | "containerClassName" | "htmlName" | "type"
+  > & { name?: string }) {
+  const [typed, setTyped] = useState(defaultValue);
+  const [revealed, setRevealed] = useState(false);
+
+  return (
+    <InputGroup
+      label={label}
+      isLabelHidden={isLabelHidden}
+      description={hint}
+      status={fieldStatus(error)}
+      size={props.size}
+    >
+      <TextInput
+        {...props}
+        {...nativeAttributes({ required, maxLength })}
+        label={label}
+        isLabelHidden
+        type={revealed ? "text" : "password"}
+        value={value ?? typed}
+        htmlName={name}
+        onChange={(next, event) => {
+          if (value === undefined) setTyped(next);
+          onChange?.(event);
+        }}
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        iconOnly
+        aria-label={revealed ? "Hide password" : "Show password"}
+        aria-pressed={revealed}
+        icon={revealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+        onClick={() => setRevealed((current) => !current)}
+      />
+    </InputGroup>
+  );
+}
+
 export function Textarea({
   label,
   hint,
@@ -128,6 +192,32 @@ export function Textarea({
   );
 }
 
+export function Checkbox({
+  label,
+  name,
+  defaultChecked = false,
+  onChange,
+}: {
+  label: string;
+  name?: string;
+  defaultChecked?: boolean;
+  onChange?: (checked: boolean) => void;
+}) {
+  const [checked, setChecked] = useState(defaultChecked);
+
+  return (
+    <CheckboxInput
+      label={label}
+      htmlName={name}
+      value={checked}
+      onChange={(next) => {
+        setChecked(next);
+        onChange?.(next);
+      }}
+    />
+  );
+}
+
 export function Select({
   label,
   hint,
@@ -139,7 +229,6 @@ export function Select({
   options,
   value,
   defaultValue = "",
-  placeholder,
   size,
   disabled,
   required,
@@ -150,7 +239,6 @@ export function Select({
   options: SelectorOptionData[];
   value?: string;
   defaultValue?: string;
-  placeholder?: string;
   size?: "sm" | "md" | "lg";
   disabled?: boolean;
   required?: boolean;
@@ -165,7 +253,6 @@ export function Select({
       isLabelHidden={isLabelHidden}
       options={options}
       value={value ?? chosen}
-      placeholder={placeholder}
       size={size}
       isDisabled={disabled}
       isRequired={required}

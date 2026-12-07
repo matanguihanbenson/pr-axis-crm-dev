@@ -20,6 +20,11 @@ export function clientPreviewLink(slug: string, previewToken: string): string {
   return `${APP_ORIGIN}/client-preview/${slug}?token=${previewToken}`;
 }
 
+/** The tenant's public booking page, the value `tenants.booking_link` stores. */
+export function bookingPageLink(slug: string, origin = APP_ORIGIN): string {
+  return `${origin.replace(/\/+$/, "")}/booking/${slug}`;
+}
+
 /** Seven days, from the invite's creation. */
 export const ONBOARDING_CODE_TTL_DAYS = 7;
 

@@ -3,7 +3,7 @@
 import { useActionState, useEffect } from "react";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { PasswordInput } from "@/components/ui/Input";
 import { EMPTY_ACCOUNT_STATE } from "@/lib/forms/states";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 import { changePasswordAction } from "../actions";
@@ -19,28 +19,25 @@ export function PasswordForm() {
 
   return (
     <form action={formAction} className="space-y-4">
-      <Input
+      <PasswordInput
         label="Current password"
         name="currentPassword"
-        type="password"
         autoComplete="current-password"
         error={state.fields.currentPassword}
         required
       />
-      <Input
+      <PasswordInput
         label="New password"
         name="newPassword"
-        type="password"
         autoComplete="new-password"
         hint="At least 8 characters."
         error={state.fields.newPassword}
         maxLength={72}
         required
       />
-      <Input
+      <PasswordInput
         label="Confirm new password"
         name="confirmPassword"
-        type="password"
         autoComplete="new-password"
         error={state.fields.confirmPassword}
         maxLength={72}

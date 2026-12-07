@@ -69,6 +69,7 @@ const { saveBookingSettingsAction } = await import("@/app/(client)/booking/actio
 const { saveBookingCapacitySettings } = await import("@/app/(admin)/admin/clients/actions");
 
 const EMPTY_SETTINGS_STATE = { error: null, notice: null, fields: {} };
+const PHONE_METHODS = [{ id: "phone", label: "Phone call", details: "" }];
 
 function form(values) {
   const data = new FormData();
@@ -97,6 +98,7 @@ beforeAll(async () => {
       booking_slot_minutes: 30,
       booking_max_per_hour: 1,
       booking_max_per_day: null,
+      booking_meeting_methods: PHONE_METHODS,
     })
     .select("id")
     .single();
@@ -116,6 +118,8 @@ beforeAll(async () => {
         booking_max_per_day: null,
         booking_window_start: null,
         booking_window_end: null,
+        booking_meeting_methods: PHONE_METHODS,
+        booking_intro: "",
       },
       profile: { role: "client_admin", tenant_id: tenantId },
     },
@@ -137,6 +141,7 @@ test("an Owner save and a later admin save each write their real audit row", asy
     form({
       slotMinutes: "60",
       maxPerHour: "5",
+      phone_enabled: "on",
       maxPerDay: "3",
       windowStart: "09:00",
       windowEnd: "16:00",
@@ -159,6 +164,8 @@ test("an Owner save and a later admin save each write their real audit row", asy
       maxPerDay: null,
       windowStart: null,
       windowEnd: null,
+      meetingMethods: PHONE_METHODS,
+      intro: "",
     },
     after: {
       slotMinutes: 60,
@@ -166,6 +173,8 @@ test("an Owner save and a later admin save each write their real audit row", asy
       maxPerDay: 3,
       windowStart: "09:00",
       windowEnd: "16:00",
+      meetingMethods: PHONE_METHODS,
+      intro: "",
     },
     source: "client",
   });
@@ -176,13 +185,14 @@ test("an Owner save and a later admin save each write their real audit row", asy
       tenantId,
       slotMinutes: "30",
       maxPerHour: "2",
+      phone_enabled: "on",
       maxPerDay: "4",
       windowStart: "10:00",
       windowEnd: "15:00",
     }),
   );
   assert.equal(admin.error, null, String(admin.error));
-  assert.equal(admin.notice, "Booking capacity saved.");
+  assert.equal(admin.notice, "Booking settings saved.");
 
   const afterAdmin = await auditRows();
   assert.equal(afterAdmin.length, 2, "the later admin save adds one row");
@@ -197,6 +207,8 @@ test("an Owner save and a later admin save each write their real audit row", asy
       maxPerDay: 3,
       windowStart: "09:00",
       windowEnd: "16:00",
+      meetingMethods: PHONE_METHODS,
+      intro: "",
     },
     after: {
       slotMinutes: 30,
@@ -204,6 +216,8 @@ test("an Owner save and a later admin save each write their real audit row", asy
       maxPerDay: 4,
       windowStart: "10:00",
       windowEnd: "15:00",
+      meetingMethods: PHONE_METHODS,
+      intro: "",
     },
     source: "admin",
   });
@@ -211,7 +225,7 @@ test("an Owner save and a later admin save each write their real audit row", asy
   const { data: stored, error } = await service
     .from("tenants")
     .select(
-      "booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end",
+      "booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end, booking_meeting_methods, booking_intro",
     )
     .eq("id", tenantId)
     .single();
@@ -222,5 +236,7 @@ test("an Owner save and a later admin save each write their real audit row", asy
     booking_max_per_day: 4,
     booking_window_start: "10:00:00",
     booking_window_end: "15:00:00",
+    booking_meeting_methods: PHONE_METHODS,
+    booking_intro: "",
   });
 });

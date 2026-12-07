@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BookingForm } from "@/components/booking/BookingForm";
 import { isSignedInAdmin } from "@/lib/auth/session";
-import { bookingSettingsFrom, buildBookingDays } from "@/lib/booking";
+import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
 import { getPublicBookingTenant, listBookingCounts } from "@/lib/db/booking";
 
 export async function generateMetadata({
@@ -34,16 +34,40 @@ export default async function PublicBookingPage({
   const testMode = test === "1" && (await isSignedInAdmin());
   const timeZone = tenant.data.timezone || "UTC";
   const settings = bookingSettingsFrom(tenant.data);
-  const counts = await listBookingCounts(tenant.data.id, timeZone);
+  const now = new Date();
+  const today = dateInZone(now, timeZone);
+  const month = today.slice(0, 7);
+
+  // Without a way to meet there is nothing to book, so the page is the
+  // fallback the spec asks for rather than a form that cannot be submitted.
+  if (settings.meetingMethods.length === 0) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
+        <div className="mx-auto w-full max-w-md space-y-2 rounded-card border border-hairline bg-raised px-5 py-6 text-center">
+          <h1 className="text-xl font-semibold text-ink">{tenant.data.business_name}</h1>
+          <p className="text-sm text-muted">
+            This business is not taking bookings online right now.
+          </p>
+          {tenant.data.business_phone ? (
+            <p className="text-sm text-ink">Call {tenant.data.business_phone} to book.</p>
+          ) : null}
+        </div>
+      </main>
+    );
+  }
+
+  const counts = await listBookingCounts(tenant.data.id, timeZone, month);
   const days = buildBookingDays(
     tenant.data.business_hours,
     timeZone,
     counts.ok ? counts.data : { starts: [], dates: [] },
     settings,
+    now,
+    month,
   );
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-2xl flex-col gap-6 px-4 py-10">
+    <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 px-4 py-10">
       {testMode ? (
         <p
           role="status"
@@ -53,33 +77,20 @@ export default async function PublicBookingPage({
         </p>
       ) : null}
 
-      <header className="flex items-center gap-3">
-        {tenant.data.logo_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={tenant.data.logo_url}
-            alt=""
-            width={48}
-            height={48}
-            className="h-12 w-12 rounded-control object-contain"
-          />
-        ) : null}
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-semibold text-ink">
-            {tenant.data.business_name}
-          </h1>
-          <p className="text-sm text-muted">Book an appointment</p>
-        </div>
-      </header>
-
-      <section className="rounded-card border border-hairline bg-bg px-5 py-6">
-        <BookingForm
-          slug={tenant.data.slug}
-          days={days}
-          testMode={testMode}
-          businessName={tenant.data.business_name}
-        />
-      </section>
+      <BookingForm
+        slug={tenant.data.slug}
+        businessName={tenant.data.business_name}
+        logoUrl={tenant.data.logo_url}
+        slotMinutes={settings.slotMinutes}
+        businessTimeZone={timeZone}
+        today={today}
+        initialMonth={month}
+        initialDays={days}
+        testMode={testMode}
+        queueApplies={settings.maxPerHour !== null && settings.maxPerHour > 1}
+        meetingMethods={settings.meetingMethods}
+        intro={settings.intro}
+      />
     </main>
   );
 }

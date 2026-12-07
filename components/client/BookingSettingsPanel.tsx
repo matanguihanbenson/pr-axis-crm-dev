@@ -3,7 +3,11 @@
 import { useActionState, useEffect, useState } from "react";
 import { Settings } from "lucide-react";
 import { saveBookingSettingsAction } from "@/app/(client)/booking/actions";
-import { BookingSettingsFields } from "@/components/shared/BookingSettingsFields";
+import {
+  BookingIntroField,
+  BookingSettingsFields,
+} from "@/components/shared/BookingSettingsFields";
+import { MeetingMethodsFields } from "@/components/shared/MeetingMethodsFields";
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
@@ -13,7 +17,13 @@ import { TOAST_COPY, toastFailed } from "@/lib/toast";
 
 const FORM_ID = "booking-settings-form";
 
-export function BookingSettingsPanel({ values }: { values: BookingSettings }) {
+export function BookingSettingsPanel({
+  values,
+  businessAddress,
+}: {
+  values: BookingSettings;
+  businessAddress: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const [state, formAction, pending] = useActionState<SettingsState, FormData>(
     saveBookingSettingsAction,
@@ -44,7 +54,7 @@ export function BookingSettingsPanel({ values }: { values: BookingSettings }) {
         open={open}
         onClose={() => setOpen(false)}
         title="Booking settings"
-        description="How many customers the booking page serves in an hour and in a day."
+        description="How many customers the booking page serves, and how you meet them."
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
@@ -56,8 +66,28 @@ export function BookingSettingsPanel({ values }: { values: BookingSettings }) {
           </>
         }
       >
-        <form id={FORM_ID} action={formAction}>
+        <form id={FORM_ID} action={formAction} className="space-y-4">
           <BookingSettingsFields values={values} errors={state.fields} disabled={pending} />
+          <div className="border-t border-hairline pt-4">
+            <h3 className="mb-1 text-sm font-semibold text-ink">Meeting options</h3>
+            <p className="mb-3 text-xs text-muted">
+              How customers meet you after they book. Turn on at least one.
+            </p>
+            <MeetingMethodsFields
+              values={values.meetingMethods}
+              businessAddress={businessAddress}
+              errors={state.fields}
+              disabled={pending}
+            />
+          </div>
+          <div className="border-t border-hairline pt-4">
+            <h3 className="mb-3 text-sm font-semibold text-ink">Booking page intro</h3>
+            <BookingIntroField
+              value={values.intro}
+              error={state.fields.bookingIntro}
+              disabled={pending}
+            />
+          </div>
         </form>
       </Modal>
     </>

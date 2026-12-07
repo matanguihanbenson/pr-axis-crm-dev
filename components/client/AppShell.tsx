@@ -57,7 +57,7 @@ export function AppShell({
     <WorkspaceShell
       home="/dashboard"
       context={businessName}
-      contextSlot={<BusinessSwitcher businesses={businesses} />}
+      contextSlot={(isCollapsed) => <BusinessSwitcher businesses={businesses} isCollapsed={isCollapsed} />}
       navLabel="Main"
       sections={[
         { title: "Main", items: main },

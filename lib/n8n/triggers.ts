@@ -220,6 +220,14 @@ async function dispatch(admin: SupabaseClient, input: DispatchInput): Promise<Tr
     delete moduleConfig.webhookUrl;
 
     const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") ?? null;
+    // A message must never carry a link to a booking page that is turned off:
+    // the module switch gates the page, the stored link stays in the database.
+    const bookingOpen = await readFeatureEnabled(
+      admin,
+      input.tenantId,
+      "booking_page",
+      "booking_form",
+    );
 
     return await postTrigger(admin, {
       tenantId: input.tenantId,
@@ -232,14 +240,14 @@ async function dispatch(admin: SupabaseClient, input: DispatchInput): Promise<Tr
         event: input.event,
         config: {
           businessName: tenant.business_name,
-          bookingLink: tenant.booking_link,
+          bookingLink: bookingOpen ? tenant.booking_link : null,
           reviewLink: tenant.review_link,
           messageName: tenant.message_name,
           businessPhone: tenant.business_phone,
           timezone: tenant.timezone,
           provider: tenant.provider,
           phoneNumber: tenant.phone_number,
-          bookingPage: appUrl ? `${appUrl}/booking/${tenant.slug}` : null,
+          bookingPage: bookingOpen && appUrl ? `${appUrl}/booking/${tenant.slug}` : null,
           ...moduleConfig,
         },
         ...(appointment ? { booking: toBooking(appointment) } : {}),

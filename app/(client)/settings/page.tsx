@@ -6,7 +6,7 @@ import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { can } from "@/lib/auth/roles";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { loadConnections } from "@/lib/db/connections";
 import { getMetaApp } from "@/lib/oauth/apps";
 import { connectionItems } from "@/lib/providers/connection-view";
@@ -24,9 +24,10 @@ export default async function SettingsPage({
   const { tenant, role } = session.data;
   const params = await searchParams;
 
-  const [connections, metaApp] = await Promise.all([
+  const [connections, metaApp, enabled] = await Promise.all([
     loadConnections({ kind: "tenant", tenantId: tenant.id }),
     getMetaApp(),
+    getEnabledModuleIds(tenant.id),
   ]);
 
   const items = connectionItems(connections.views);
@@ -66,7 +67,11 @@ export default async function SettingsPage({
           whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
         />
 
-        <TenantSettingsForm tenant={tenant} canWrite={can(role, "settings.write")} />
+        <TenantSettingsForm
+          tenant={tenant}
+          canWrite={can(role, "settings.write")}
+          bookingEnabled={enabled.includes("booking_page")}
+        />
 
         <ThemePicker />
       </div>

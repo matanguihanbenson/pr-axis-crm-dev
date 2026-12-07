@@ -4,15 +4,8 @@ import { Pagination } from "@/components/shared/Pagination";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import type { Appointment } from "@/lib/db/types";
+import { STATUS_TONE, statusLabel } from "@/features/appointment/schedule";
 import { formatDate, formatDateTime } from "@/lib/utils/format";
-
-const STATUS_TONE = {
-  booked: "neutral",
-  confirmed: "ok",
-  cancelled: "warn",
-  completed: "ok",
-  no_show: "warn",
-} as const;
 
 function whenLabel(appointment: Appointment, timeZone?: string): string {
   if (appointment.starts_at) return formatDateTime(appointment.starts_at, timeZone);
@@ -75,7 +68,7 @@ export function BookingAppointments({
                   <div className="flex shrink-0 items-center gap-2">
                     {appointment.is_test ? <Badge tone="warn">Test</Badge> : null}
                     <Badge tone={STATUS_TONE[appointment.status]}>
-                      {appointment.status.replace("_", " ")}
+                      {statusLabel(appointment.status)}
                     </Badge>
                   </div>
                 </li>
