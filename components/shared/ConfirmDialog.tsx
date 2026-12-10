@@ -37,7 +37,6 @@ export function ConfirmDialog({
       open={open}
       onClose={onClose}
       title={title}
-      description={description}
       width={400}
       footer={
         <>
@@ -59,7 +58,13 @@ export function ConfirmDialog({
         </>
       }
     >
-      {children}
+      {/* The message is body content, not a header description, so a confirm
+          keeps the same header, divider, body, divider, footer frame as every
+          other modal. */}
+      <div className="space-y-3">
+        <p className="text-sm text-ink">{description}</p>
+        {children}
+      </div>
     </Modal>
   );
 }

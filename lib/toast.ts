@@ -190,6 +190,12 @@ export const TOAST_COPY = {
     message: `${businessName} now has an owner who can sign in.`,
     icon: UserCheck,
   }),
+  clientReviewed: (businessName: string): ToastInput => ({
+    type: "success",
+    title: "Marked reviewed",
+    message: `${businessName} was marked reviewed.`,
+    icon: Check,
+  }),
   clientApproved: (businessName: string): ToastInput => ({
     type: "success",
     title: "Client approved",

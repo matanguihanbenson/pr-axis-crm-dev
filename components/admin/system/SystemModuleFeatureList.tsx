@@ -46,7 +46,7 @@ export function SystemModuleFeatureList({
           placeholder="Search features"
           className="min-w-56 flex-1"
         />
-        <span className="text-[11px] tabular-nums text-muted" aria-live="polite">
+        <span className="text-[0.6875rem] tabular-nums text-muted" aria-live="polite">
           {visible.length} of {features.length} features
         </span>
       </div>
@@ -74,7 +74,7 @@ export function SystemModuleFeatureList({
                 <p className="mt-1 text-sm leading-relaxed text-muted">
                   {feature.description}
                 </p>
-                <p className="mt-1.5 text-[11px] tabular-nums text-muted">
+                <p className="mt-1.5 text-[0.6875rem] tabular-nums text-muted">
                   {feature.tenantCount} tenants have it on
                 </p>
               </div>

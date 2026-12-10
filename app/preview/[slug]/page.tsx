@@ -8,6 +8,7 @@ import { ErrorBox } from "@/components/shared/ErrorBox";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { reviewTokenMatches } from "@/lib/auth/review-token";
 import { getAdminSession } from "@/lib/auth/session";
+import { EMPTY_CLIENT_NAV_BADGES } from "@/lib/db/nav-badges";
 import { getTenantPreview } from "@/lib/db/preview";
 import { AppError } from "@/lib/errors";
 import { MODULES } from "@/lib/modules";
@@ -36,7 +37,7 @@ export default async function TenantPreviewPage({
   if (!preview.ok) return <ErrorBox error={preview.error} />;
   if (!preview.data) notFound();
 
-  const { tenant, enabledModuleIds, threads, stages, contacts, appointments, weekStart } =
+  const { tenant, enabledModuleIds, threads, stages, cards, contacts, appointments, weekStart } =
     preview.data;
 
   if (!reviewTokenMatches(tenant.review_token, token)) {
@@ -60,7 +61,12 @@ export default async function TenantPreviewPage({
       tenant={tenant}
       businesses={[]}
       email={session.data.email}
+      name={session.data.profile.full_name ?? undefined}
       enabledModuleIds={enabledModuleIds}
+      // The preview is the admin's view of a tenant surface, and an admin is not
+      // a member of the tenant, so it carries no unread counts.
+      badges={EMPTY_CLIENT_NAV_BADGES}
+      notifications={[]}
       canWrite={false}
     >
       <div className="mb-4 rounded-card border border-warn/30 bg-warn/5 px-4 py-3">
@@ -125,7 +131,7 @@ export default async function TenantPreviewPage({
                     <p className="mt-0.5 text-xs text-muted">{module.description}</p>
                   </div>
                   {module.alwaysOn ? (
-                    <span className="shrink-0 text-[11px] text-muted">Always on</span>
+                    <span className="shrink-0 text-[0.6875rem] text-muted">Always on</span>
                   ) : null}
                 </li>
               ))}
@@ -142,7 +148,7 @@ export default async function TenantPreviewPage({
 
         <section className="space-y-3">
           <h2 className="text-base font-semibold text-ink">Pipeline</h2>
-          <PipelineBoard stages={stages} contacts={contacts} readOnly />
+          <PipelineBoard stages={stages} cards={cards} />
         </section>
 
         {enabled.has("appointment") ? (

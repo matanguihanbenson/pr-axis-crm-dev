@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
+import { TenantAuditFilters } from "@/components/admin/TenantAuditFilters";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -66,18 +66,16 @@ export default async function TenantAuditLogPage({
 
   return (
     <>
-      <Breadcrumbs
-        items={[
+      <PageHeader
+        title="Audit log"
+        description={`Every action on ${tenant.data.business_name}, by an admin or by the client, newest first.`}
+        backHref={`/admin/clients/${tenantId}?tab=actions`}
+        breadcrumbs={[
           { label: "Admin", href: "/admin" },
           { label: "Clients", href: "/admin/clients" },
           { label: tenant.data.business_name, href: `/admin/clients/${tenantId}` },
           { label: "Audit log" },
         ]}
-      />
-
-      <PageHeader
-        title="Audit log"
-        description={`Every action on ${tenant.data.business_name}, by an admin or by the client, newest first.`}
         actions={
           <Link
             href={`/admin/clients/${tenantId}?tab=actions`}
@@ -88,62 +86,16 @@ export default async function TenantAuditLogPage({
         }
       />
 
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
-        <label className="space-y-1">
-          <span className="text-xs text-muted">Action</span>
-          <input
-            name="action"
-            defaultValue={queryParams.action ?? ""}
-            placeholder="contact.deleted"
-            className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-muted">Actor</span>
-          <select
-            name="actor"
-            defaultValue={queryParams.actor ?? ""}
-            className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
-          >
-            <option value="">Everyone</option>
-            {actorOptions.map((actor) => (
-              <option key={actor.id} value={actor.id}>
-                {actor.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-muted">From</span>
-          <input
-            type="date"
-            name="from"
-            defaultValue={queryParams.from ?? ""}
-            className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
-          />
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-muted">To</span>
-          <input
-            type="date"
-            name="to"
-            defaultValue={queryParams.to ?? ""}
-            className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
-          />
-        </label>
-        <button
-          type="submit"
-          className="h-10 rounded-control border border-hairline bg-raised px-4 text-sm text-ink"
-        >
-          Filter
-        </button>
-        <Link
-          href={`/admin/clients/${tenantId}/audit-log`}
-          className="flex h-10 items-center px-2 text-xs text-muted hover:text-ink"
-        >
-          Clear
-        </Link>
-      </form>
+      <TenantAuditFilters
+        tenantId={tenantId}
+        actors={actorOptions}
+        initial={{
+          action: queryParams.action ?? "",
+          actor: queryParams.actor ?? "",
+          from: queryParams.from ?? "",
+          to: queryParams.to ?? "",
+        }}
+      />
 
       <Card>
         <CardBody>
@@ -168,7 +120,7 @@ export default async function TenantAuditLogPage({
                       </td>
                       <td className="border-b border-hairline px-2 py-2 text-ink">
                         {auditActionLabel(row)}
-                        <span className="ml-2 font-mono text-[11px] text-muted">{row.action}</span>
+                        <span className="ml-2 font-mono text-[0.6875rem] text-muted">{row.action}</span>
                       </td>
                       <td className="border-b border-hairline px-2 py-2 text-muted">
                         {row.actor ?? "Unknown"}

@@ -33,7 +33,7 @@ export function InboxList({
                 </div>
                 <p className="mt-0.5 truncate text-sm text-muted">{thread.lastBody}</p>
               </div>
-              <div className="flex shrink-0 items-center gap-2 text-[11px] text-muted">
+              <div className="flex shrink-0 items-center gap-2 text-[0.6875rem] text-muted">
                 <span>{thread.status}</span>
                 <span>·</span>
                 <span>{formatRelative(thread.lastAt)}</span>

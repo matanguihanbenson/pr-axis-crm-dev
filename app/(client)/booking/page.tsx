@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { BookingAppointments } from "@/components/client/BookingAppointments";
 import { BookingSettingsPanel } from "@/components/client/BookingSettingsPanel";
-import { BookingSettingsSummary } from "@/components/client/BookingSettingsSummary";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ErrorBox, Notice } from "@/components/shared/ErrorBox";
+import { Button } from "@/components/ui/Button";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { info as bookingInfo } from "@/features/booking_page/info";
@@ -12,21 +13,19 @@ import { getClientSession } from "@/lib/auth/session";
 import { bookingSettingsFrom } from "@/lib/booking";
 import {
   BOOKING_PAGE_SIZE,
-  countAppointments,
-  listAppointments,
+  filteredBookings,
 } from "@/lib/db/appointments";
-import { listContactNames } from "@/lib/db/contacts";
-import type { AppointmentStatus } from "@/lib/db/types";
+import { bookingQuery, readBookingFilters } from "@/lib/booking-filters";
+import { markNavLinkSeen } from "@/lib/db/nav-seen";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Booking and Appointments" };
 
-const BOOKING_STATUSES: AppointmentStatus[] = ["booked", "confirmed", "cancelled"];
 
 export default async function ClientBookingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<Record<string,string | undefined>>;
 }) {
   const session = await getClientSession();
   if (!session.ok) return <ErrorBox error={session.error} />;
@@ -36,33 +35,21 @@ export default async function ClientBookingPage({
 
   const supabase = await getServerSupabase();
   if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  await markNavLinkSeen(supabase, tenant.id, "booking");
 
   const params = await searchParams;
   const requestedPage = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
-  const counted = await countAppointments(supabase, tenant.id, BOOKING_STATUSES);
-  if (!counted.ok) return <ErrorBox error={counted.error} />;
-
-  const pages = Math.max(1, Math.ceil(counted.data / BOOKING_PAGE_SIZE));
-  const page = Math.min(requestedPage, pages);
-  const appointments = await listAppointments(supabase, tenant.id, undefined, {
-    limit: BOOKING_PAGE_SIZE,
-    offset: (page - 1) * BOOKING_PAGE_SIZE,
-    statuses: BOOKING_STATUSES,
-    newestFirst: true,
-  });
-  if (!appointments.ok) return <ErrorBox error={appointments.error} />;
-
-  const listed = appointments.data;
-  const pageHref = (target: number) =>
-    target > 1 ? `/booking?page=${target}` : "/booking";
-  const contacts = await listContactNames(
-    supabase,
-    tenant.id,
-    listed.map((appointment) => appointment.contact_id),
-  );
-  if (!contacts.ok) return <ErrorBox error={contacts.error} />;
-
-  const names = new Map(contacts.data.map((contact) => [contact.id, contact.name]));
+  const filters = readBookingFilters(params);
+  const pageHref = (page:number) => "/booking"+bookingQuery(filters,page);
+  const page = Math.min(requestedPage,100000);
+  const result = await filteredBookings(supabase,tenant.id,filters,tenant.timezone ?? "Asia/Manila",page);
+  if (!result.ok) {
+    if(page>1 && result.error.detail.databaseCode==="PGRST103") redirect(pageHref(1));
+    return <ErrorBox error={result.error}/>;
+  }
+  const {rows:listed,total}=result.data;
+  const pages=Math.max(1,Math.ceil(total/BOOKING_PAGE_SIZE));
+  if(page>pages)redirect(pageHref(pages));
   const canWrite = can(role, "settings.write");
   const settings = bookingSettingsFrom(tenant);
 
@@ -79,22 +66,45 @@ export default async function ClientBookingPage({
           />
         }
         actions={
-          canWrite ? (
             <BookingSettingsPanel
+              canWrite={canWrite}
               values={settings}
               businessAddress={tenant.business_address}
             />
-          ) : undefined
         }
       />
 
-      <BookingSettingsSummary values={settings} />
+      {tenant.business_hours === null ? (
+        <div className="mb-6">
+          <Notice
+            title="Set your opening hours first"
+            action={
+              <Button
+                size="sm"
+                variant="secondary"
+                href={
+                  tenant.status === "onboarding" || tenant.status === "ready_for_review"
+                    ? "/onboarding"
+                    : "/settings"
+                }
+              >
+                {tenant.status === "onboarding" || tenant.status === "ready_for_review"
+                  ? "Open onboarding"
+                  : "Open settings"}
+              </Button>
+            }
+          >
+            Your booking page cannot offer times until your opening hours are set. Add them in
+            onboarding before you take bookings.
+          </Notice>
+        </div>
+      ) : null}
 
       <BookingAppointments
+        filters={filters}
         appointments={listed}
-        names={names}
         timeZone={tenant.timezone ?? undefined}
-        total={counted.data}
+        total={total}
         page={page}
         pages={pages}
         pageSize={BOOKING_PAGE_SIZE}

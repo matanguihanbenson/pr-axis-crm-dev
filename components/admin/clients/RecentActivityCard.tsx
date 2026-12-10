@@ -41,7 +41,7 @@ export function RecentActivityCard({
             {audit.map((entry) => (
               <li key={entry.id} className="py-2.5 first:pt-0 last:pb-0">
                 <p className="text-sm text-ink">{auditActionLabel(entry)}</p>
-                <p className="mt-0.5 text-[11px] text-muted">
+                <p className="mt-0.5 text-[0.6875rem] text-muted">
                   {entry.actor ?? "pr-axis admin"} (
                   {roleLabel(entry.actor_role as Parameters<typeof roleLabel>[0])}){" "}
                   <span title={formatDateTime(entry.created_at)}>

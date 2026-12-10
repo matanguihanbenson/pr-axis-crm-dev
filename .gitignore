@@ -37,3 +37,7 @@ Thumbs.db
 pr-axis-crm-agents.md
 pr-axis-crm-platform-spec.md
 pr-axis-crm-rules.md
+# security audit reports, private, never commit
+/audit/
+# local dev logins, private, never commit
+/.local/

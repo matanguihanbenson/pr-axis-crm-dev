@@ -150,7 +150,7 @@ export function CreateClientForm({
   if (state?.status === "created") {
     const unavailable = !channels.sms || !channels.whatsapp;
     return (
-      <div className="mx-auto w-full max-w-[640px]">
+      <div className="mx-auto w-full max-w-[40rem]">
         <Card>
           <CardHeader title="Client created" description={state.tenantName} />
           <CardBody className="space-y-5">
@@ -244,7 +244,7 @@ export function CreateClientForm({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[640px]">
+    <div className="mx-auto w-full max-w-[40rem]">
       <ConfirmDialog
         open={confirmNoAddOn}
         title="No add-on modules selected."
@@ -403,7 +403,7 @@ export function CreateClientForm({
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <p className="text-sm text-danger">{state.error}</p>
-                <span className="rounded bg-danger/10 px-1.5 py-0.5 font-mono text-[11px] text-danger">
+                <span className="rounded bg-danger/10 px-1.5 py-0.5 font-mono text-[0.6875rem] text-danger">
                   {state.errorCode}
                 </span>
               </div>

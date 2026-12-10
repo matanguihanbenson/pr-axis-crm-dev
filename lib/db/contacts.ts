@@ -1,10 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MODULES } from "@/lib/modules";
+import { AppError } from "@/lib/errors";
 import type { Contact, LeadSource } from "./types";
-import { listAppointmentsForContact, listWorkflowRunsForContact } from "./appointments";
-import { listMessagesForContact } from "./messages";
 import { mapSqlAuditFailure } from "./audit";
-import { requireStage } from "./pipeline";
+import { moveContactToStage, requireStage } from "./pipeline";
+import { escapeOrValue } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 
 export type ContactFilters = {
@@ -34,7 +34,7 @@ function applyContactFilters<T>(request: T, filters: ContactFilters): T {
   if (filters.source) next = next.eq("source", filters.source);
   if (filters.tag) next = next.contains("tags", [filters.tag]);
   if (filters.search?.trim()) {
-    const term = escapeLike(filters.search.trim());
+    const term = escapeOrValue(filters.search.trim());
     next = next.or(`name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`);
   }
   return next as unknown as T;
@@ -42,10 +42,6 @@ function applyContactFilters<T>(request: T, filters: ContactFilters): T {
 
 const CONTACT_FALLBACK = "CRM_VALIDATION_FAILED" as const;
 const CONTACT_SAVE_FAILED = "CRM_CONTACT_SAVE_FAILED" as const;
-
-function escapeLike(value: string): string {
-  return value.replace(/[%_,]/g, (match) => `\\${match}`);
-}
 
 /** Searchable, filterable contact list. Never returns deleted rows by default. */
 export async function listContacts(
@@ -150,45 +146,132 @@ export async function findContactId(
   return { ok: true, data: found.data?.id ?? null };
 }
 
-export type NewContact = {
+export type NewLead = {
   name: string;
   phone: string;
   email?: string | null;
-  source: LeadSource;
-  stage: string;
+  source: string;
   tags?: string[];
   notes?: string | null;
 };
 
-export async function createContact(
+export type LeadDuplicate = {
+  id: string;
+  name: string;
+  lifecycle: string;
+  source: string;
+};
+
+export type LeadIntake =
+  | { created: true; contact: Contact; cardId: string }
+  | { created: false; duplicate: LeadDuplicate };
+
+/** The intake values from the old source list keep their meaning. */
+const SOURCE_ALIASES: Record<string, string> = {
+  webchat: "social",
+  missed_call: "phone",
+};
+
+/**
+ * The writer's refusal keeps the reason the database gave, so a screen can show
+ * it in plain words instead of a generic save failure.
+ */
+function plainLeadReason(error: AppError): AppError {
+  const thrown = typeof error.detail.thrown === "string" ? error.detail.thrown : "";
+  if (thrown.includes("CRM_UNAUTHORIZED")) {
+    return new AppError("CRM_UNAUTHORIZED", { detail: error.detail });
+  }
+  const marker = "CRM_VALIDATION_FAILED: ";
+  const at = thrown.indexOf(marker);
+  if (at >= 0) {
+    return new AppError("CRM_VALIDATION_FAILED", {
+      detail: error.detail,
+      message: thrown.slice(at + marker.length).trim(),
+    });
+  }
+  return error;
+}
+
+/**
+ * The one writer for a lead. The duplicate check, the person row and the first
+ * card are one database transaction, so two intakes at the same moment make one
+ * person. A match is returned, never written over, so the screen can offer the
+ * existing record.
+ */
+export async function createLead(
   supabase: SupabaseClient,
   tenantId: string,
-  input: NewContact,
-): Promise<Result<Contact>> {
-  return query<Contact>(() =>
-    supabase
-      .from("contacts")
-      .insert({
-        tenant_id: tenantId,
-        name: input.name,
-        phone: input.phone,
-        email: input.email ?? null,
-        source: input.source,
-        stage: input.stage,
-        tags: input.tags ?? [],
-        notes: input.notes ?? null,
-        last_activity_at: new Date().toISOString(),
-      })
-      .select("*")
-      .single<Contact>(),
+  input: NewLead,
+): Promise<Result<LeadIntake>> {
+  const result = await query<
+    Array<{
+      created: boolean;
+      contact_id: string | null;
+      card_id: string | null;
+      match_id: string | null;
+      match_name: string | null;
+      match_lifecycle: string | null;
+      match_source: string | null;
+    }>
+  >(
+    () =>
+      supabase.rpc("create_lead", {
+        p_tenant: tenantId,
+        p_name: input.name,
+        p_phone: input.phone,
+        p_email: input.email ?? null,
+        p_source: SOURCE_ALIASES[input.source] ?? input.source,
+        p_notes: input.notes ?? null,
+        p_tags: input.tags ?? [],
+      }),
     CONTACT_SAVE_FAILED,
   );
+  if (!result.ok) return { ok: false, error: plainLeadReason(result.error) };
+
+  const row = result.data[0];
+  if (!row) {
+    return { ok: false, error: new AppError("CRM_CONTACT_SAVE_FAILED") };
+  }
+
+  if (!row.created) {
+    return {
+      ok: true,
+      data: {
+        created: false,
+        duplicate: {
+          id: row.match_id ?? "",
+          name: row.match_name ?? "",
+          lifecycle: row.match_lifecycle ?? "lead",
+          source: row.match_source ?? "",
+        },
+      },
+    };
+  }
+
+  const contact = await getContact(supabase, tenantId, row.contact_id ?? "");
+  if (!contact.ok) return contact;
+  if (!contact.data) {
+    return { ok: false, error: new AppError("CRM_CONTACT_SAVE_FAILED") };
+  }
+  return {
+    ok: true,
+    data: { created: true, contact: contact.data, cardId: row.card_id ?? "" },
+  };
 }
 
 export type ContactPatch = Partial<
   Pick<
     Contact,
-    "name" | "phone" | "email" | "source" | "stage" | "tags" | "notes" | "replied" | "booked"
+    | "name"
+    | "phone"
+    | "email"
+    | "source"
+    | "stage"
+    | "tags"
+    | "notes"
+    | "replied"
+    | "booked"
+    | "company_id"
   >
 >;
 
@@ -198,21 +281,34 @@ export async function updateContact(
   contactId: string,
   patch: ContactPatch,
 ): Promise<Result<Contact>> {
-  if (patch.stage !== undefined) {
-    const valid = await requireStage(supabase, tenantId, patch.stage);
+  // contacts.stage is a mirror of the contact's most recent card in the default
+  // pipeline, so a stage edit moves the card and lets the trigger write the
+  // mirror. Writing the column here would leave the card behind.
+  const { stage, ...fields } = patch;
+  if (stage !== undefined) {
+    const valid = await requireStage(supabase, tenantId, stage);
     if (!valid.ok) return valid;
   }
 
-  return query<Contact>(() =>
-    supabase
-      .from("contacts")
-      .update({ ...patch, updated_at: new Date().toISOString() })
-      .eq("tenant_id", tenantId)
-      .eq("id", contactId)
-      .select("*")
-      .single<Contact>(),
+  const updated = await query<Contact>(
+    () =>
+      supabase
+        .from("contacts")
+        .update({ ...fields, updated_at: new Date().toISOString() })
+        .eq("tenant_id", tenantId)
+        .eq("id", contactId)
+        .select("*")
+        .single<Contact>(),
     CONTACT_SAVE_FAILED,
   );
+  if (!updated.ok) return updated;
+  if (stage === undefined) return updated;
+
+  const moved = await moveContactToStage(supabase, tenantId, contactId, stage);
+  if (!moved.ok) return moved;
+
+  const fresh = await getContact(supabase, tenantId, contactId);
+  return fresh.ok && fresh.data ? { ok: true, data: fresh.data } : updated;
 }
 
 export type TimelineItem = {
@@ -224,68 +320,43 @@ export type TimelineItem = {
   failed: boolean;
 };
 
-/**
- * The contact's full history in time order: every message, booking and workflow
- * run. This is the only place those three are merged, so the detail screen and
- * any future export agree.
- */
+export type ActivityCursor = Pick<TimelineItem, "at" | "id" | "kind">;
+
 export async function getContactTimeline(
   supabase: SupabaseClient,
   tenantId: string,
   contactId: string,
   enabledModuleIds: readonly string[],
-): Promise<Result<TimelineItem[]>> {
+  cursor?: ActivityCursor,
+  newer = false,
+) {
   const enabled = new Set(enabledModuleIds);
-  // A message can come from an instant reply or a review request, and an
-  // appointment from the calendar or the public booking page, so either owner
-  // keeps the entry visible.
-  const messagesOn = enabled.has("instant_reply") || enabled.has("review_request");
-  const appointmentsOn = enabled.has("appointment") || enabled.has("booking_page");
-
-  const [messages, appointments, runs] = await Promise.all([
-    messagesOn ? listMessagesForContact(supabase, tenantId, contactId) : Promise.resolve(null),
-    appointmentsOn
-      ? listAppointmentsForContact(supabase, tenantId, contactId)
-      : Promise.resolve(null),
-    listWorkflowRunsForContact(supabase, tenantId, contactId),
-  ]);
-
-  if (messages && !messages.ok) return messages;
-  if (appointments && !appointments.ok) return appointments;
-  if (!runs.ok) return runs;
-
-  const items: TimelineItem[] = [
-    ...(messages?.data ?? []).map((message) => ({
-      id: `message-${message.id}`,
-      kind: "message" as const,
-      at: message.sent_at ?? message.created_at,
-      title: `${message.direction === "inbound" ? "Reply" : "Sent"} by ${message.channel === "sms" ? "text" : "email"}`,
-      description: message.body,
-      failed: message.status === "failed" || message.status === "bounced",
-    })),
-    ...(appointments?.data ?? []).map((appointment) => ({
-      id: `appointment-${appointment.id}`,
-      kind: "appointment" as const,
-      at: appointment.starts_at ?? `${appointment.booking_date}T12:00:00Z`,
-      title: `Booking ${appointment.status.replace("_", " ")}`,
-      description: appointment.title,
-      failed: appointment.status === "no_show" || appointment.status === "cancelled",
-    })),
-    ...runs.data.filter((run) => {
-      const owner = MODULES.find((module) => module.workflows.includes(run.workflow));
-      return !owner || enabled.has(owner.id);
-    }).map((run) => ({
-      id: `run-${run.id}`,
-      kind: "workflow" as const,
-      at: run.created_at,
-      title: `Automation ${run.workflow}, ${run.status}`,
-      description: run.event,
-      failed: run.status === "failed",
-    })),
-  ];
-
-  items.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
-  return { ok: true, data: items };
+  const workflows = new Set(MODULES.flatMap(module => module.workflows));
+  const hiddenWorkflows = [...workflows].filter(workflow => {
+    const owner = MODULES.find(module => module.workflows.includes(workflow));
+    return owner && !enabled.has(owner.id);
+  });
+  const result = await query<(TimelineItem & { has_more: boolean })[]>(() =>
+    supabase.rpc("contact_activity_page", {
+      p_tenant: tenantId,
+      p_contact: contactId,
+      p_messages: enabled.has("instant_reply") || enabled.has("review_request"),
+      p_appointments: enabled.has("appointment") || enabled.has("booking_page"),
+      p_hidden_workflows: hiddenWorkflows,
+      p_at: cursor?.at ?? null,
+      p_id: cursor?.id ?? null,
+      p_kind: cursor?.kind ?? null,
+      p_newer: newer,
+    }),
+  );
+  if (!result.ok) return result;
+  const rows = result.data;
+  const more = rows[0]?.has_more ?? false;
+  return { ok: true as const, data: {
+    items: rows,
+    previous: (newer ? more : cursor) ? rows[0] : undefined,
+    next: (newer ? cursor : more) ? rows.at(-1) : undefined,
+  }};
 }
 
 /**

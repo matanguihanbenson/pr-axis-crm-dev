@@ -8,16 +8,23 @@ import { query, type Result } from "./result";
 import type { TenantPlan } from "./types";
 
 
-/**
- * Approval's guarantee: a tenant that is active has its plan's modules on,
- * including core_crm and missed_call. It only ever enables, so an add-on the
- * admin turned on by hand is left alone. Re-running it is a no-op upsert.
- */
+/** Template application is recorded so reapproval preserves the client's later module choices. */
 export async function enablePlanModules(
   admin: SupabaseClient,
   tenantId: string,
   actorId: string,
 ): Promise<Result<string[]>> {
+  const selected = await query<{data: {template?:string}} | null>(() => admin
+    .from("onboarding_progress").select("data").eq("tenant_id",tenantId).eq("step","business").maybeSingle());
+  if (!selected.ok) return selected;
+  const marker = await query<{appointment_template_applied_at:string|null}>(() => admin
+    .from("tenants").select("appointment_template_applied_at").eq("id",tenantId).single());
+  if (!marker.ok) return marker;
+  if (selected.data?.data.template === "appointment" || marker.data.appointment_template_applied_at) {
+    const applied = await query<null>(() => admin.rpc("apply_appointment_template", {p_tenant_id:tenantId}));
+    if (!applied.ok) return applied;
+    return {ok:true,data:["core_crm","appointment","booking_page"]};
+  }
   const target = new Set<string>(planModuleIds());
   const now = new Date().toISOString();
   const rows = MODULES.filter((module) => target.has(module.id)).map((module) => ({

@@ -24,12 +24,29 @@
   --color-warn: var(--status-warn);
   --color-danger: var(--status-danger);
 
-  --radius-card: 12px;
-  --radius-control: 8px;
+  /* One small corner everywhere. Both app radii point at the design system's
+     sm step (Astryx --radius-inner, 4px) instead of their own larger values. */
+  --radius-card: var(--radius-inner);
+  --radius-control: var(--radius-inner);
 
   /* San Francisco (SF UI Text), self-hosted by app/layout.tsx, which also
      adds its system fallback and adjusted fallback metrics. */
   --font-sans: var(--font-sf), system-ui, sans-serif;
+
+  /* Astryx maps Tailwind's small step onto its own 10px xs size, which renders
+     every page description and helper line below a readable size. The app's
+     small step is the 12px one, so it is set here once. */
+  --text-xs: 0.75rem;
+}
+
+/* Astryx surfaces (dialog, popover, dropdown, card, banner) draw their corners
+   from this ladder, which also composes --radius-chat. Collapsing every step
+   onto the sm value keeps those surfaces as tight as the app's own cards and
+   controls. */
+:root {
+  --radius-element: var(--radius-inner);
+  --radius-container: var(--radius-inner);
+  --radius-page: var(--radius-inner);
 }
 
 html,
@@ -40,7 +57,7 @@ body {
 
 body {
   font-family: var(--font-sans);
-  font-size: 14px;
+  font-size: 0.875rem;
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
@@ -50,8 +67,8 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  outline: 0.125rem solid var(--accent);
+  outline-offset: 0.125rem;
 }
 
 /* Astryx paints a status badge as a solid semantic fill with white text, which
@@ -89,6 +106,29 @@ body {
   border-color: color-mix(in srgb, var(--color-error) 45%, transparent);
 }
 
+/* The rail's links read a step below the app's label size, with room inside
+   the row so the icon and label clear the highlight's edge. The row keeps its
+   own height, so the rail's width and line up do not move. */
+.astryx-side-nav a.astryx-side-nav-item[data-size="sm"] {
+  font-size: var(--font-size-sm);
+  padding-inline: var(--spacing-2);
+}
+
+/* Centering a line box centers its descender space too, so a label with no
+   descender sat about 1.5px above a label with one while the icon stayed on
+   the row's center. Trimming the label's line box to its cap height and
+   baseline puts every row's caps and baseline on the same line as the icon,
+   whatever descenders the label has. The label is the row's first span (the
+   icon is an svg or a span.astryx-icon, both excluded). Astryx keeps
+   `overflow: hidden` on that span for its ellipsis, and trimmed ink still
+   reaches a little above the caps and below the baseline, so the even block
+   padding keeps the glyphs inside the clip without moving the caps: the
+   padding is symmetric, so the box center stays the cap/baseline center. */
+.astryx-side-nav a.astryx-side-nav-item[data-size="sm"] > span:first-of-type:not(.astryx-icon) {
+  text-box: trim-both cap alphabetic;
+  padding-block: var(--spacing-1);
+}
+
 /* The current page in the rail is the app's main "you are here" marker, so it
    carries the family accent rather than a gray tint. */
 .astryx-side-nav a[data-selected] {
@@ -110,6 +150,26 @@ body {
   outline: none;
 }
 
+/* The app's Astryx fields carry no accent border on focus. Astryx paints it in
+   a StyleX :focus-within atom, so the same two-id weight is needed to win
+   without an !important; native controls elsewhere keep their own indicator. */
+.astryx-field:focus-within:not(#app#app) {
+  border-color: var(--hairline);
+}
+
+/* Keyboard focus keeps a neutral cue on the controls that can hold text or a
+   choice. Chromium marks a clicked text field :focus-visible too, so the ring
+   is gated on FocusModality's keyboard flag instead; a click draws nothing. */
+[data-focus-modality="keyboard"]
+  .astryx-field:has(
+    input:not([type="checkbox"]):not([type="radio"]),
+    textarea,
+    [role="combobox"]
+  ):has(:focus-visible) {
+  outline: 0.125rem solid color-mix(in srgb, var(--text) 45%, transparent);
+  outline-offset: 0.125rem;
+}
+
 /*
   The client details tabs hover as a label color change, not the filled chip
   Astryx paints. Both values are theme tokens (lib/themes.ts): the label reads
@@ -122,6 +182,39 @@ body {
 
 [data-plain-tabs] [data-tab-value]:hover {
   --color-text-secondary: var(--text);
+}
+
+/*
+  A finger needs a 2.75rem box. The app's small controls keep their icon and
+  label size and grow only their box, so a bar or a row does not get heavier,
+  and no control needs its own patch on a page. Astryx buttons measured
+  28 by 28 here, and its own coarse-pointer band is not a box a browser will
+  report, so the box itself is set.
+*/
+@media (max-width: 48rem) {
+  .astryx-button:not(.astryx-field .astryx-button),
+  .touch-target {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  .astryx-side-nav-item {
+    min-height: 2.75rem;
+  }
+
+  /* The bordered field box grows and the control inside it stays centered, so a
+     thumb gets 2.75rem and the border, the text and the corner keep one
+     height. Growing the control instead put it outside its own frame. */
+  .astryx-text-input,
+  .astryx-selector {
+    min-height: 2.75rem;
+  }
+
+  /* The checkbox keeps its 1.5rem box; the row around it grows, so the box the
+     page shows does not change and the row takes a thumb. */
+  .astryx-checkbox-input {
+    min-height: 2.75rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

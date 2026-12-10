@@ -108,7 +108,9 @@ export function OnboardingCard({
             </dd>
           </div>
           <div>
-            <dt className="text-xs text-muted">Submitted</dt>
+            <dt className="text-xs text-muted">
+              {onboarding.submitCount > 1 ? "Updated on" : "Submitted"}
+            </dt>
             <dd className="text-sm text-ink">
               {onboarding.submittedAt ? formatDate(onboarding.submittedAt) : "Not submitted yet"}
             </dd>

@@ -5,16 +5,25 @@ import { weekRange } from "@/lib/utils/calendar-week";
 import { listAppointments } from "./appointments";
 import { listContacts } from "./contacts";
 import { listThreads, type Thread } from "./messages";
-import { listStages } from "./pipeline";
+import { listOpportunityCards } from "./opportunities";
+import { getDefaultPipeline, listStagesForPipeline } from "./pipeline";
 import { query, type Result } from "./result";
 import { getTenantBySlug } from "./tenants";
-import type { Appointment, Contact, PipelineStage, Tenant, TenantModuleRow } from "./types";
+import type {
+  Appointment,
+  Contact,
+  OpportunityCard,
+  PipelineStage,
+  Tenant,
+  TenantModuleRow,
+} from "./types";
 
 export type TenantPreview = {
   tenant: Tenant;
   enabledModuleIds: string[];
   threads: Thread[];
   stages: PipelineStage[];
+  cards: OpportunityCard[];
   contacts: Contact[];
   appointments: Appointment[];
   weekStart: string;
@@ -41,15 +50,24 @@ export async function getTenantPreview(
   if (!modules.ok) return modules;
 
   const range = weekRange();
-  const [threads, stages, contacts, appointments] = await Promise.all([
+  const defaultPipeline = await getDefaultPipeline(admin, tenantId);
+  if (!defaultPipeline.ok) return defaultPipeline;
+
+  const [threads, stages, cards, contacts, appointments] = await Promise.all([
     listThreads(admin, tenantId),
-    listStages(admin, tenantId),
+    defaultPipeline.data
+      ? listStagesForPipeline(admin, defaultPipeline.data.id)
+      : Promise.resolve({ ok: true as const, data: [] as PipelineStage[] }),
+    defaultPipeline.data
+      ? listOpportunityCards(admin, defaultPipeline.data.id)
+      : Promise.resolve({ ok: true as const, data: [] as OpportunityCard[] }),
     listContacts(admin, tenantId),
     listAppointments(admin, tenantId, { from: range.from, to: range.to }),
   ]);
 
   if (!threads.ok) return threads;
   if (!stages.ok) return stages;
+  if (!cards.ok) return cards;
   if (!contacts.ok) return contacts;
   if (!appointments.ok) return appointments;
 
@@ -60,6 +78,7 @@ export async function getTenantPreview(
       enabledModuleIds: modules.data.map((row) => row.module_id),
       threads: threads.data,
       stages: stages.data,
+      cards: cards.data,
       contacts: contacts.data,
       appointments: appointments.data,
       weekStart: range.start.toISOString(),

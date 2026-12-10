@@ -1,7 +1,13 @@
 import type { Metadata } from "next";
+import { followUpQueue } from "@/lib/db/follow-up";
+import { dateInZone } from "@/lib/booking";
+import { dueGroup } from "@/lib/follow-up";
+import { getEnabledFeatureKeys } from "@/lib/auth/session";
+import { featureKey } from "@/lib/modules";
 import { Suspense } from "react";
-import { Inbox, TrendingUp } from "lucide-react";
+import { Inbox, ListChecks, TrendingUp } from "lucide-react";
 import Link from "next/link";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -269,7 +275,68 @@ async function LeadsBySource({
   return <SourceList rows={result.data} />;
 }
 
-export default async function DashboardPage() {
+async function FollowUpQueue({tenantId,timezone,page}: {tenantId:string; timezone:string;page:number}) {
+  const features = await getEnabledFeatureKeys(tenantId);
+  if (!features.includes(featureKey("core_crm","pipeline"))) return null;
+  const contactsEnabled = features.includes(featureKey("core_crm","contacts"));
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{code:"CRM_CONFIG_MISSING"}} />;
+  const result = await followUpQueue(db,tenantId,page);
+  if (!result.ok) return <ErrorBox error={result.error} />;
+  const today = dateInZone(new Date(),timezone);
+  return (
+    <Card>
+      <CardHeader
+        title="Follow-ups"
+        description="Open opportunities ordered by due date."
+        action={
+          <InfoPopover
+            label="Follow-ups"
+            title="Follow-ups"
+            body="Each opportunity has its own next action. Due dates use your business timezone."
+            align="end"
+          />
+        }
+      />
+      <CardBody>
+        {result.data.length === 0 ? (
+          <EmptyState
+            icon={ListChecks}
+            title={page ? "No more opportunities" : "No open opportunities"}
+            description="Every deal on the pipeline gets a next action and a due date, and it appears here on the day it is due."
+            action={
+              <Button variant="secondary" href="/pipeline">
+                Open pipeline
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            {["Overdue","Due today","Upcoming","No next action"].map(group => {
+              const rows = result.data.filter(row => (row.action_due ? dueGroup(row.action_due,today) : "No next action") === group);
+              return rows.length > 0 && <section key={group}><h3 className="text-xs font-semibold text-muted">{group}</h3><ul className="mt-1 divide-y divide-hairline">
+                {rows.map(row => <li key={row.id}><Link href={contactsEnabled
+                  ? `/contacts/${row.contact_id}#follow-up-${row.id}`
+                  : `/pipeline?pipeline=${row.pipeline_id}&q=${encodeURIComponent(row.title)}`}
+                  className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm text-ink hover:text-accent">
+                  <span className="min-w-0 truncate">{row.title}</span>
+                  <span className="shrink-0 text-xs text-muted">{row.next_action ?? "No next action"}{row.action_due ? ` · ${row.action_due}` : ""}</span>
+                </Link></li>)}</ul></section>;
+            })}
+          </div>
+        )}
+        {page > 0 || result.data.length === 50 ? (
+          <div className="mt-3 flex items-center justify-between gap-2 text-xs">
+            {page > 0 ? <Link href={`?followUpPage=${page-1}`} className="text-accent hover:underline">Previous</Link> : <span />}
+            {result.data.length === 50 ? <Link href={`?followUpPage=${page+1}`} className="text-accent hover:underline">Next</Link> : null}
+          </div>
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}
+
+export default async function DashboardPage({searchParams}: {searchParams:Promise<{followUpPage?:string}>}) {
   const session = await getClientSession();
   if (!session.ok) return <ErrorBox error={session.error} />;
 
@@ -308,6 +375,14 @@ export default async function DashboardPage() {
           showCode={showCode}
         />
       </Suspense>
+
+      {/* The counts come first, so the first screen answers the first question.
+          The queue follows them. */}
+      <div className="mt-6">
+        <Suspense fallback={<PanelSkeleton label="Loading follow-ups" />}>
+          <FollowUpQueue tenantId={tenant.id} timezone={tenant.timezone ?? "UTC"} page={Math.min(100000,Math.max(0,parseInt((await searchParams).followUpPage ?? "0",10)||0))} />
+        </Suspense>
+      </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Suspense fallback={<PanelSkeleton label="Loading needs attention" />}>

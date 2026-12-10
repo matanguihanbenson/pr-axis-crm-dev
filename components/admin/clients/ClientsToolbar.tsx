@@ -152,7 +152,6 @@ export function ClientsToolbar({
         <Input
           ref={inputRef}
           label="Search clients"
-          isLabelHidden
           value={search}
           onChange={(event) => setSearch(event.target.value)}
           onKeyDown={(event) => {

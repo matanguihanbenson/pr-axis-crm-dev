@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
-import { ThemePicker } from "@/components/shared/ThemePicker";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -55,7 +54,7 @@ export default async function SettingsPage({
         }
       />
 
-      <div className="space-y-4">
+      <div className="space-y-4" id="connections">
         <ConnectionsSection
           items={items}
           scope="tenant"
@@ -72,8 +71,6 @@ export default async function SettingsPage({
           canWrite={can(role, "settings.write")}
           bookingEnabled={enabled.includes("booking_page")}
         />
-
-        <ThemePicker />
       </div>
 
       <p className="mt-6 text-xs text-muted">

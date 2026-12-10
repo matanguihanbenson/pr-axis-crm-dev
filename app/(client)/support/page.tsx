@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
-import { Input, Select } from "@/components/ui/Input";
+import { SupportFilters } from "@/components/client/SupportFilters";
 import { getClientSession } from "@/lib/auth/session";
 import { listTenantTickets } from "@/lib/db/tickets";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -52,43 +52,29 @@ export default async function SupportPage({
         description="Browse guides before submitting a ticket. Your answer might already be there."
         actions={
           <>
-            <Button variant="secondary" href="/support/guides">
+            <Button size="sm" variant="secondary" href="/support/guides">
               Browse guides
             </Button>
-            <Button variant="primary" href="/support/new" icon={<Plus className="size-4" aria-hidden />}>
+            <Button
+              size="sm"
+              variant="primary"
+              href="/support/new"
+              icon={<Plus className="size-4" aria-hidden />}
+            >
               New ticket
             </Button>
           </>
         }
       />
 
-      <Card className="mb-4">
-        <CardBody className="p-4">
-          <form className="flex flex-wrap items-end gap-3" method="get">
-            <Input
-              label="Search"
-              name="q"
-              defaultValue={params.q ?? ""}
-              placeholder="Title or ticket number"
-              className="min-w-40 flex-1"
-            />
-            <Select
-              label="Status"
-              name="status"
-              defaultValue={params.status ?? ""}
-              options={[
-                { value: "", label: "All statuses" },
-                ...TICKET_STATUSES.map((value) => ({ value, label: value })),
-              ]}
-              className="w-44"
-            />
-            <Button type="submit">Apply</Button>
-          </form>
-        </CardBody>
-      </Card>
+      <SupportFilters
+        statuses={TICKET_STATUSES}
+        initial={{ q: params.q ?? "", status: params.status ?? "" }}
+      />
 
       {tickets.data.length === 0 ? (
         <EmptyState
+          headingLevel={2}
           icon={LifeBuoy}
           title={filtered ? "No tickets match" : "No tickets yet"}
           description={

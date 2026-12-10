@@ -1,7 +1,8 @@
 "use client";
 
 import { BOOKING_INTRO_MAX, type BookingCapacitySettings } from "@/lib/booking";
-import { Select, Textarea } from "@/components/ui/Input";
+import { Field } from "@astryxdesign/core/Field";
+import { fieldStatus, Select, Textarea } from "@/components/ui/Input";
 
 const FIELD_CLASS =
   "w-full rounded-control border border-hairline bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent";
@@ -43,6 +44,7 @@ export function BookingSettingsFields({
   return (
     <fieldset disabled={disabled} className="grid gap-4 sm:grid-cols-2">
       <Select
+        className="sm:col-span-2"
         label="Slot length"
         id="slotMinutes"
         name="slotMinutes"
@@ -54,64 +56,25 @@ export function BookingSettingsFields({
         error={errors.slotMinutes}
         disabled={disabled}
       />
-      <div />
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-muted">Max per hour</span>
-        <input
-          id="maxPerHour"
-          name="maxPerHour"
-          type="number"
-          defaultValue={values.maxPerHour?.toString() ?? ""}
-          className={FIELD_CLASS}
-        />
-        <span className="block text-[11px] text-muted">
-          1 means one booking per time slot. 2 or more caps the whole hour. Leave empty for no
-          limit.
-        </span>
-        {errors.maxPerHour ? (
-          <span className="block text-[11px] text-danger">{errors.maxPerHour}</span>
-        ) : null}
-      </label>
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-muted">Max per day</span>
-        <input
-          id="maxPerDay"
-          name="maxPerDay"
-          type="number"
-          defaultValue={values.maxPerDay?.toString() ?? ""}
-          className={FIELD_CLASS}
-        />
-        <span className="block text-[11px] text-muted">Leave empty for no limit.</span>
-        {errors.maxPerDay ? (
-          <span className="block text-[11px] text-danger">{errors.maxPerDay}</span>
-        ) : null}
-      </label>
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-muted">Bookable window start</span>
-        <input
-          id="windowStart"
-          name="windowStart"
-          type="time"
-          defaultValue={values.windowStart ?? ""}
-          className={FIELD_CLASS}
-        />
-        {errors.windowStart ? (
-          <span className="block text-[11px] text-danger">{errors.windowStart}</span>
-        ) : null}
-      </label>
-      <label className="block space-y-1">
-        <span className="text-xs font-medium text-muted">Bookable window end</span>
-        <input
-          id="windowEnd"
-          name="windowEnd"
-          type="time"
-          defaultValue={values.windowEnd ?? ""}
-          className={FIELD_CLASS}
-        />
-        {errors.windowEnd ? (
-          <span className="block text-[11px] text-danger">{errors.windowEnd}</span>
-        ) : null}
-      </label>
+      {([
+        ["maxPerHour", "Max per hour", "1 means one booking per time slot. 2 or more caps the whole hour. Leave empty for no limit."],
+        ["maxPerDay", "Max per day", "Leave empty for no limit."],
+        ["windowStart", "Bookable window start", ""],
+        ["windowEnd", "Bookable window end", ""],
+      ] as const).map(([name, label, hint]) => (
+        <Field key={name} label={label} inputID={name} status={fieldStatus(errors[name])}>
+          <input
+            id={name}
+            name={name}
+            type={name === "windowStart" || name === "windowEnd" ? "time" : "number"}
+            defaultValue={values[name] ?? ""}
+            aria-describedby={hint ? `${name}-hint` : undefined}
+            aria-invalid={Boolean(errors[name])}
+            className={FIELD_CLASS}
+          />
+          {hint && <p id={`${name}-hint`} className="mt-1 text-xs text-muted">{hint}</p>}
+        </Field>
+      ))}
     </fieldset>
   );
 }

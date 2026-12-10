@@ -45,13 +45,17 @@ export function LoginForm({
   const [mode, setMode] = useState<"signin" | "reset">(
     startInReset ? "reset" : "signin",
   );
-  const [signInState, signIn] = useActionState(signInAction, INITIAL);
-  const [resetState, reset] = useActionState(requestPasswordResetAction, INITIAL);
+  const [signInState, signIn, signInPending] = useActionState(signInAction, INITIAL);
+  const [resetState, reset, resetPending] = useActionState(
+    requestPasswordResetAction,
+    INITIAL,
+  );
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReady, setTurnstileReady] = useState(false);
   const turnstileContainer = useRef<HTMLDivElement>(null);
   const turnstileWidget = useRef<string | null>(null);
   const state = mode === "signin" ? signInState : resetState;
+  const pending = mode === "signin" ? signInPending : resetPending;
   const showCaptcha =
     mode === "signin" && signInState.captchaRequired && Boolean(turnstileSiteKey);
 
@@ -106,9 +110,9 @@ export function LoginForm({
   }, [signInState]);
 
   return (
-    <form action={mode === "signin" ? signIn : reset} className="space-y-6">
-      <div className="space-y-1.5">
-        <h1 className="text-xl font-semibold tracking-tight text-ink">
+    <form action={mode === "signin" ? signIn : reset} className="space-y-8">
+      <div className="space-y-2">
+        <h1 className="text-3xl font-semibold tracking-tight text-ink">
           {mode === "signin" ? "Sign in" : "Reset your password"}
         </h1>
         <p className="text-sm text-muted">
@@ -118,7 +122,7 @@ export function LoginForm({
         </p>
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-5">
         <Input
           label="Email"
           id="email"
@@ -157,7 +161,7 @@ export function LoginForm({
         <div className="flex justify-end">
           <button
             type="button"
-            className="text-xs text-muted underline-offset-2 hover:text-ink hover:underline"
+            className="text-sm text-muted underline-offset-2 hover:text-ink hover:underline"
             onClick={() => setMode(mode === "signin" ? "reset" : "signin")}
           >
             {mode === "signin" ? "Forgot password?" : "Back to sign in"}
@@ -168,7 +172,7 @@ export function LoginForm({
       {state.error ? (
         <p
           role="alert"
-          className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2 text-xs text-danger"
+          className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger"
         >
           {state.error}
         </p>
@@ -176,13 +180,19 @@ export function LoginForm({
       {state.notice ? (
         <p
           role="status"
-          className="rounded-control border border-ok/30 bg-ok/10 px-3 py-2 text-xs text-ok"
+          className="rounded-control border border-ok/30 bg-ok/10 px-3 py-2.5 text-sm text-ok"
         >
           {state.notice}
         </p>
       ) : null}
 
-      <Button type="submit" variant="primary" size="lg" className="w-full">
+      <Button
+        type="submit"
+        variant="primary"
+        size="lg"
+        className="w-full"
+        isLoading={pending}
+      >
         {mode === "signin" ? "Sign in" : "Send reset link"}
       </Button>
     </form>

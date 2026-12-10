@@ -1,191 +1,127 @@
-"use client";
-
-import Link from "next/link";
-import { useState, type DragEvent } from "react";
-import { moveContactStageAction } from "@/app/(client)/pipeline/actions";
-import { useToast } from "@/components/shared/useToast";
-import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
-import type { Contact, PipelineStage } from "@/lib/db/types";
-import { formatRelative } from "@/lib/utils/format";
-import { cn } from "@/lib/utils/cn";
-import { toastNotSaved } from "@/lib/toast";
+import { MessageSquare } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import type { OpportunityCard, PipelineStage } from "@/lib/db/types";
+import { formatRelative, sourceLabel } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/utils/money";
 
 /**
- * The signature pipeline board. Dragging a card to another column changes the
- * contact's stage, which is the same row the Contacts list shows. On a phone it
- * becomes a list grouped by stage.
+ * The review preview's board. It reads the tenant's default pipeline and never
+ * writes: the same columns and cards the client sees, with no drag, no links and
+ * no create controls.
  */
 export function PipelineBoard({
   stages,
-  contacts,
-  readOnly = false,
+  cards,
 }: {
   stages: PipelineStage[];
-  contacts: Contact[];
-  /** Preview mode: no drag, no stage writes, and the cards do not link away. */
-  readOnly?: boolean;
+  cards: OpportunityCard[];
 }) {
-  const interactive = !readOnly;
-  const [dragging, setDragging] = useState<string | null>(null);
-  const [target, setTarget] = useState<string | null>(null);
-  const toast = useToast();
-  const {
-    value: boardContacts,
-    isPending: pending,
-    mutate,
-  } = useOptimisticMutation<
-    Contact[],
-    { contactId: string; stage: string; name: string }
-  >({
-    value: contacts,
-    action: async (_next, args) => {
-      const result = await moveContactStageAction(args.contactId, args.stage);
-      return { error: result.error };
-    },
-    onError: (_error, args) => {
-      toast.show(toastNotSaved(() => move(args.contactId, args.stage)));
-    },
-    onSuccess: (_next, args) => {
-      toast.success("Stage changed", `${args.name} moved to ${args.stage}.`);
-    },
-  });
-
-  function move(contactId: string, stage: string) {
-    const name = contacts.find((contact) => contact.id === contactId)?.name ?? "The contact";
-    const next = boardContacts.map((contact) =>
-      contact.id === contactId ? { ...contact, stage } : contact,
-    );
-    setDragging(null);
-    setTarget(null);
-    mutate(next, { contactId, stage, name });
-  }
-
-  const byStage = new Map<string, Contact[]>();
-  for (const stage of stages) byStage.set(stage.name, []);
-  for (const contact of boardContacts) {
-    const list = byStage.get(contact.stage);
-    if (list) list.push(contact);
+  const byStage = new Map<string, OpportunityCard[]>();
+  for (const stage of stages) byStage.set(stage.id, []);
+  for (const card of cards) {
+    byStage.get(card.stage_id)?.push(card);
   }
 
   return (
-    <div className={cn(pending && "opacity-70")}>
+    <>
       <div className="hidden gap-3 md:flex">
         {stages.map((stage) => {
-          const cards = byStage.get(stage.name) ?? [];
+          const column = (byStage.get(stage.id) ?? []).sort(
+            (a, b) => a.position - b.position,
+          );
           return (
-            <div
+            <section
               key={stage.id}
-              {...(interactive
-                ? {
-                    onDragOver: (event: DragEvent<HTMLDivElement>) => {
-                      event.preventDefault();
-                      setTarget(stage.name);
-                    },
-                    onDragLeave: () =>
-                      setTarget((current) => (current === stage.name ? null : current)),
-                    onDrop: (event: DragEvent<HTMLDivElement>) => {
-                      event.preventDefault();
-                      if (dragging) move(dragging, stage.name);
-                    },
-                  }
-                : {})}
-              className={cn(
-                "flex min-h-96 w-0 flex-1 flex-col rounded-card border bg-surface",
-                target === stage.name ? "border-accent/40" : "border-hairline",
-              )}
+              className="flex min-h-64 w-0 flex-1 flex-col rounded-card border border-hairline bg-surface"
             >
               <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
                 <p className="text-xs font-medium text-ink">{stage.name}</p>
-                <span className="text-[11px] tabular-nums text-muted">{cards.length}</span>
+                <span className="text-[0.6875rem] tabular-nums text-muted">{column.length}</span>
               </div>
               <div className="flex flex-1 flex-col gap-2 p-2">
-                {cards.length === 0 ? (
-                  <p className="px-1 py-4 text-xs text-muted">No one in this stage.</p>
+                {column.length === 0 ? (
+                  <p className="px-1 py-3 text-xs text-muted">No cards in this stage.</p>
                 ) : (
-                  cards.map((contact) => (
+                  column.map((card) => (
                     <article
-                      key={contact.id}
-                      {...(interactive
-                        ? {
-                            draggable: true,
-                            onDragStart: () => setDragging(contact.id),
-                            onDragEnd: () => setDragging(null),
-                          }
-                        : {})}
-                      className={cn(
-                        "rounded-control border border-hairline bg-raised p-2.5",
-                        interactive && "cursor-grab active:cursor-grabbing",
-                      )}
+                      key={card.id}
+                      className="rounded-control border border-hairline bg-raised p-2.5"
                     >
-                      {interactive ? (
-                        <Link
-                          href={`/contacts/${contact.id}`}
-                          className="block text-sm font-medium text-ink hover:underline"
-                        >
-                          {contact.name}
-                        </Link>
-                      ) : (
-                        <span className="block text-sm font-medium text-ink">{contact.name}</span>
-                      )}
-                      <p className="mt-0.5 truncate text-[11px] text-muted">{contact.phone}</p>
-                      <p className="mt-1 text-[11px] text-muted">
-                        {formatRelative(contact.last_activity_at)}
+                      <p className="text-sm font-medium text-ink">{card.title}</p>
+                      <p className="mt-0.5 truncate text-[0.6875rem] text-muted">
+                        {card.contact.company
+                          ? `${card.contact.company.name} · ${card.contact.name}`
+                          : card.contact.name}
+                      </p>
+                      {card.tags.length > 0 ? (
+                        <div className="mt-1.5 flex flex-wrap gap-1">
+                          {card.tags.slice(0, 3).map((tag) => (
+                            <Badge key={tag}>{tag}</Badge>
+                          ))}
+                        </div>
+                      ) : null}
+                      {card.value_amount != null ? (
+                        <p className="mt-1.5 text-xs font-medium tabular-nums text-ink">
+                          {formatMoney(card.value_amount, card.value_currency_code)}
+                        </p>
+                      ) : null}
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-[0.6875rem] text-muted">
+                        <span>{sourceLabel(card.contact.source)}</span>
+                        {card.message_count > 0 ? (
+                          <span className="inline-flex items-center gap-1">
+                            <MessageSquare className="size-3" aria-hidden />
+                            {card.message_count}
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-1 truncate text-[0.6875rem] text-muted">
+                        {card.contact.phone ?? formatRelative(card.contact.last_activity_at)}
                       </p>
                     </article>
                   ))
                 )}
               </div>
-            </div>
+            </section>
           );
         })}
       </div>
 
       <div className="space-y-5 md:hidden">
         {stages.map((stage) => {
-          const cards = byStage.get(stage.name) ?? [];
+          const column = (byStage.get(stage.id) ?? []).sort(
+            (a, b) => a.position - b.position,
+          );
           return (
             <section key={stage.id}>
               <div className="mb-2 flex items-center justify-between">
                 <h2 className="text-sm font-medium text-ink">{stage.name}</h2>
-                <span className="text-xs tabular-nums text-muted">{cards.length}</span>
+                <span className="text-xs tabular-nums text-muted">{column.length}</span>
               </div>
-              {cards.length === 0 ? (
+              {column.length === 0 ? (
                 <p className="rounded-control border border-dashed border-hairline px-3 py-3 text-xs text-muted">
-                  No one in this stage.
+                  No cards in this stage.
                 </p>
               ) : (
                 <ul className="divide-y divide-hairline rounded-card border border-hairline">
-                  {cards.map((contact) => {
-                    const row = (
-                      <>
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm text-ink">{contact.name}</span>
-                          <span className="block text-[11px] text-muted">{contact.phone}</span>
-                        </span>
-                        <span className="shrink-0 text-[11px] text-muted">
-                          {formatRelative(contact.last_activity_at)}
-                        </span>
-                      </>
-                    );
-                    const className = "flex items-center justify-between gap-3 px-3 py-2.5";
-                    return (
-                      <li key={contact.id}>
-                        {interactive ? (
-                          <Link href={`/contacts/${contact.id}`} className={className}>
-                            {row}
-                          </Link>
-                        ) : (
-                          <div className={className}>{row}</div>
-                        )}
-                      </li>
-                    );
-                  })}
+                  {column.map((card) => (
+                    <li key={card.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm text-ink">{card.title}</span>
+                        <span className="block text-[0.6875rem] text-muted">{card.contact.name}</span>
+                      </span>
+                      <span className="shrink-0 text-[0.6875rem] text-muted">
+                        {card.value_amount != null
+                          ? formatMoney(card.value_amount, card.value_currency_code)
+                          : formatRelative(card.contact.last_activity_at)}
+                      </span>
+                    </li>
+                  ))}
                 </ul>
               )}
             </section>
           );
         })}
       </div>
-    </div>
+    </>
   );
 }

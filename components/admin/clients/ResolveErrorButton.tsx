@@ -36,7 +36,7 @@ export function ResolveErrorButton({ eventId }: { eventId: string }) {
         Mark resolved
       </Button>
       {error ? (
-        <p role="alert" className="max-w-56 text-right text-[11px] text-danger">
+        <p role="alert" className="max-w-56 text-right text-[0.6875rem] text-danger">
           {error}
         </p>
       ) : null}

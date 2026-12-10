@@ -172,7 +172,7 @@ export function TenantHealthCard({
           <RunLineChart series={series} window={window} />
 
           {loading || error ? (
-            <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-muted">
+            <div className="mt-1 flex items-center justify-between gap-2 text-[0.6875rem] text-muted">
               <span role="status">{loading ? "Refreshing runs" : null}</span>
               {error ? (
                 <span role="alert" className="text-danger">
@@ -186,7 +186,7 @@ export function TenantHealthCard({
         <div className="px-5 py-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h3 className="text-xs font-medium text-muted">Open errors</h3>
-            <span className="text-[11px] tabular-nums text-muted">
+            <span className="text-[0.6875rem] tabular-nums text-muted">
               {errors.length} {errors.length === 1 ? "error" : "errors"}
             </span>
           </div>
@@ -201,7 +201,7 @@ export function TenantHealthCard({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <code className="font-mono text-[11px] text-danger">{event.code}</code>
+                      <code className="font-mono text-[0.6875rem] text-danger">{event.code}</code>
                       <Badge tone={SEVERITY_TONE[event.severity]}>{event.severity}</Badge>
                       {event.module ? (
                         <span className="text-xs text-muted">{event.module}</span>
@@ -211,7 +211,7 @@ export function TenantHealthCard({
                       ) : null}
                     </div>
                     <p className="mt-1 text-sm text-ink">{event.message}</p>
-                    <p className="mt-0.5 text-[11px] text-muted">
+                    <p className="mt-0.5 text-[0.6875rem] text-muted">
                       First seen {formatRelative(event.first_seen_at)}, last seen{" "}
                       {formatRelative(event.last_seen_at)}, {event.occurrences}{" "}
                       {event.occurrences === 1 ? "time" : "times"}

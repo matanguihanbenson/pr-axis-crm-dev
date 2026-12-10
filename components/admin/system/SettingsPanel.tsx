@@ -1,7 +1,6 @@
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
-import { ThemePicker } from "@/components/shared/ThemePicker";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { BackfillLinksButton } from "./BackfillLinksButton";
 import { N8nConnectionSection } from "./N8nConnectionSection";
@@ -108,7 +107,7 @@ export async function SettingsPanel() {
             const present = Boolean(process.env[name]);
             return (
               <div key={name} className="flex items-center justify-between gap-3">
-                <span className="font-mono text-[11px] text-muted">{name}</span>
+                <span className="font-mono text-[0.6875rem] text-muted">{name}</span>
                 <StatusDot state={present ? "healthy" : "down"} label={present ? "Set" : "Missing"} />
               </div>
             );
@@ -202,10 +201,6 @@ export async function SettingsPanel() {
             ))}
           </CardBody>
         </Card>
-      </div>
-
-      <div className="mt-4">
-        <ThemePicker />
       </div>
     </>
   );

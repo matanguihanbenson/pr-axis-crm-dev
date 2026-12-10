@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useState, type Ref } from "react";
+import { Fragment, useEffect, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -71,6 +71,7 @@ function dayHeading(day: string): string {
  */
 export function AppointmentMonth({
   month,
+  monthNav,
   appointments,
   upcoming,
   names,
@@ -81,6 +82,8 @@ export function AppointmentMonth({
   weekHref,
 }: {
   month: string;
+  /** The month title and its two arrows, rendered above the grid. */
+  monthNav: ReactNode;
   appointments: Appointment[];
   /** The next few bookings from today, filled by the page. */
   upcoming: Appointment[];
@@ -126,24 +129,26 @@ export function AppointmentMonth({
         aria-haspopup={inMonth ? "dialog" : undefined}
         onClick={control.onClick}
         className={cn(
-          "flex min-h-16 w-full flex-col items-start gap-1 rounded-control border p-1.5 text-left md:min-h-20 md:p-2",
+          "flex min-h-20 w-full flex-col items-start justify-between rounded-control border p-1 text-left md:min-h-24 md:p-2",
           inMonth ? "border-hairline text-ink" : "cursor-default border-transparent text-muted/50",
           inMonth && !isToday && "hover:bg-surface",
           inMonth && day < today && !isToday && "text-muted",
           isToday && "border-accent",
         )}
       >
-        <span className="text-xs tabular-nums">{Number(day.slice(8))}</span>
+        <span className="text-sm font-medium tabular-nums md:text-base">
+          {Number(day.slice(8))}
+        </span>
         {shown.length > 0 ? (
-          <span className="flex flex-wrap items-center gap-0.5">
+          <span className="flex items-center gap-0.5">
             {shown.map((appointment) => (
               <span
                 key={appointment.id}
-                className={cn("size-1.5 rounded-full", DOT[STATUS_TONE[appointment.status]])}
+                className={cn("size-1 shrink-0 rounded-full md:size-1.5", DOT[STATUS_TONE[appointment.status]])}
               />
             ))}
             {extra > 0 ? (
-              <span className="text-[10px] leading-none text-muted">+{extra}</span>
+              <span className="shrink-0 text-[0.625rem] leading-none text-muted">+{extra}</span>
             ) : null}
           </span>
         ) : null}
@@ -153,59 +158,109 @@ export function AppointmentMonth({
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted">
-        {STATUS_ORDER.map((status) => (
-          <span key={status} className="flex items-center gap-1.5">
-            <span className={cn("size-1.5 rounded-full", DOT[STATUS_TONE[status]])} />
-            {statusLegendLabel(status)}
-          </span>
-        ))}
-      </div>
+      <div className="grid items-start gap-4 xl:grid-cols-3">
+        <div className="order-2 lg:order-1 xl:col-span-2">
+          <Card>
+            <CardBody flush>
+              <div className="p-1.5 md:p-3">
+                {monthNav}
+                <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted md:gap-x-4">
+                  {STATUS_ORDER.map((status) => (
+                    <span key={status} className="flex items-center gap-1.5">
+                      <span className={cn("size-1.5 rounded-full", DOT[STATUS_TONE[status]])} />
+                      {statusLegendLabel(status)}
+                    </span>
+                  ))}
+                </div>
+                <div className="grid grid-cols-7 gap-1 md:gap-1.5">
+                  {WEEKDAY_LABELS.map((label) => (
+                    <span key={label} className="pb-1 text-center text-xs text-muted">
+                      {label}
+                    </span>
+                  ))}
+                  {weeks.flat().map((day) => {
+                    const inMonth = day >= firstDay && day <= lastDay;
+                    if (!inMonth || !isWide) {
+                      return (
+                        <Fragment key={day}>
+                          {renderCell(day, {
+                            isOpen: openDay === day,
+                            onClick: () => setOpenDay(day),
+                          })}
+                        </Fragment>
+                      );
+                    }
+                    return (
+                      <Popover
+                        key={day}
+                        label={dayHeading(day)}
+                        width={320}
+                        className="relative block w-full"
+                        defaultOpen={day === initialOpenDay}
+                        trigger={({ ref, isOpen, toggle }) =>
+                          renderCell(day, { isOpen, onClick: toggle, buttonRef: ref })
+                        }
+                      >
+                        <AppointmentDayPanel
+                          appointments={byDay.get(day) ?? []}
+                          names={names}
+                          timeZone={timeZone}
+                          weekHref={weekHref}
+                          bookingHref={bookingHref}
+                        />
+                      </Popover>
+                    );
+                  })}
+                </div>
+              </div>
+            </CardBody>
+          </Card>
+        </div>
 
-      <Card>
-        <CardBody className="p-2 md:p-3">
-          <div className="grid grid-cols-7 gap-1">
-            {WEEKDAY_LABELS.map((label) => (
-              <span key={label} className="pb-1 text-center text-[11px] text-muted">
-                {label}
-              </span>
-            ))}
-            {weeks.flat().map((day) => {
-              const inMonth = day >= firstDay && day <= lastDay;
-              if (!inMonth || !isWide) {
-                return (
-                  <Fragment key={day}>
-                    {renderCell(day, {
-                      isOpen: openDay === day,
-                      onClick: () => setOpenDay(day),
-                    })}
-                  </Fragment>
-                );
-              }
-              return (
-                <Popover
-                  key={day}
-                  label={dayHeading(day)}
-                  width={320}
-                  className="relative block w-full"
-                  defaultOpen={day === initialOpenDay}
-                  trigger={({ ref, isOpen, toggle }) =>
-                    renderCell(day, { isOpen, onClick: toggle, buttonRef: ref })
-                  }
-                >
-                  <AppointmentDayPanel
-                    appointments={byDay.get(day) ?? []}
-                    names={names}
-                    timeZone={timeZone}
-                    weekHref={weekHref}
-                    bookingHref={bookingHref}
-                  />
-                </Popover>
-              );
-            })}
-          </div>
-        </CardBody>
-      </Card>
+        <Card className="order-1 lg:order-2">
+          <CardHeader title="Upcoming bookings" />
+          <CardBody flush={upcoming.length > 0}>
+            {upcoming.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  icon={CalendarDays}
+                  title="No upcoming bookings"
+                  description="The next bookings from today appear here, with the time and the status."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {upcoming.map((appointment) => {
+                  const day = appointmentDayKey(appointment);
+                  if (!day) return null;
+                  return (
+                    <li key={appointment.id}>
+                      <Link
+                        href={`/calendar?view=month&month=${day.slice(0, 7)}&day=${day}`}
+                        className="block px-5 py-3 text-sm hover:bg-surface"
+                      >
+                        <span className="block truncate text-ink">
+                          {names.get(appointment.contact_id) ?? appointment.title}
+                        </span>
+                        <span className="mt-0.5 flex items-center justify-between gap-2">
+                          <span className="text-xs text-muted">
+                            {appointment.starts_at
+                              ? formatDateTime(appointment.starts_at, timeZone)
+                              : formatDate(`${day}T12:00:00Z`, timeZone)}
+                          </span>
+                          <Badge tone={STATUS_TONE[appointment.status]}>
+                            {statusLabel(appointment.status)}
+                          </Badge>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+      </div>
 
       {openDay && !isWide ? (
         <Modal open onClose={() => setOpenDay(null)} title={dayHeading(openDay)} purpose="info">
@@ -219,47 +274,10 @@ export function AppointmentMonth({
         </Modal>
       ) : null}
 
-      <Card className="mt-4">
-        <CardHeader title="Upcoming bookings" />
-        <CardBody flush={upcoming.length > 0}>
-          {upcoming.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-muted">No upcoming bookings.</p>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {upcoming.map((appointment) => {
-                const day = appointmentDayKey(appointment);
-                if (!day) return null;
-                return (
-                  <li key={appointment.id}>
-                    <Link
-                      href={`/calendar?view=month&month=${day.slice(0, 7)}&day=${day}`}
-                      className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm hover:bg-surface"
-                    >
-                      <span className="min-w-0">
-                        <span className="block truncate text-ink">
-                          {names.get(appointment.contact_id) ?? appointment.title}
-                        </span>
-                        <span className="block text-xs text-muted">
-                          {appointment.starts_at
-                            ? formatDateTime(appointment.starts_at, timeZone)
-                            : formatDate(`${day}T12:00:00Z`, timeZone)}
-                        </span>
-                      </span>
-                      <Badge tone={STATUS_TONE[appointment.status]}>
-                        {statusLabel(appointment.status)}
-                      </Badge>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </CardBody>
-      </Card>
-
       {byDay.size === 0 ? (
         <div className="mt-4">
           <EmptyState
+            headingLevel={2}
             icon={CalendarDays}
             title="No bookings this month"
             description="Share your booking page and bookings will appear here, with a confirmation and reminders sent for you."

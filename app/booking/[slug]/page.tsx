@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CalendarOff } from "lucide-react";
 import { BookingForm } from "@/components/booking/BookingForm";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { isSignedInAdmin } from "@/lib/auth/session";
 import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
 import { getPublicBookingTenant, listBookingCounts } from "@/lib/db/booking";
@@ -27,7 +29,19 @@ export default async function PublicBookingPage({
   const { test } = await searchParams;
 
   const tenant = await getPublicBookingTenant(slug);
-  if (!tenant.ok || !tenant.data) notFound();
+  if (!tenant.ok) notFound();
+
+  // A tenant that exists but is not active gets no form, no services and no
+  // calendar, and no reason is given.
+  if (!tenant.data) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
+        <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6 text-center">
+          <p className="text-sm text-muted">Booking is not available for this account.</p>
+        </div>
+      </main>
+    );
+  }
 
   // Test mode is for the admin's own test of the page. Without an admin
   // session the flag is ignored and the booking is a real one.
@@ -43,14 +57,24 @@ export default async function PublicBookingPage({
   if (settings.meetingMethods.length === 0) {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
-        <div className="mx-auto w-full max-w-md space-y-2 rounded-card border border-hairline bg-raised px-5 py-6 text-center">
-          <h1 className="text-xl font-semibold text-ink">{tenant.data.business_name}</h1>
-          <p className="text-sm text-muted">
-            This business is not taking bookings online right now.
-          </p>
-          {tenant.data.business_phone ? (
-            <p className="text-sm text-ink">Call {tenant.data.business_phone} to book.</p>
-          ) : null}
+        <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6">
+          <h1 className="text-center text-xl font-semibold text-ink">
+            {tenant.data.business_name}
+          </h1>
+          {/* The same empty state as every other screen, so a closed page reads
+              like the rest of the app instead of a one-off box. */}
+          <div className="mt-4">
+            <EmptyState
+              headingLevel={2}
+              icon={CalendarOff}
+              title="Not taking bookings online"
+              description={
+                tenant.data.business_phone
+                  ? `This business is not taking bookings online right now. Call ${tenant.data.business_phone} to book.`
+                  : "This business is not taking bookings online right now."
+              }
+            />
+          </div>
         </div>
       </main>
     );

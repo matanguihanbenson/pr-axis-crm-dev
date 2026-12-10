@@ -3,6 +3,18 @@ import { businessHoursFrom, DAYS, type BusinessHours } from "@/lib/onboarding-fi
 export const BOOKING_DAYS = 14;
 const MINUTES_AHEAD = 30;
 
+/**
+ * The statuses that still take public bookings. An unapproved client may take
+ * bookings, but a paused or offboarded one may not. This is an allow list, so a
+ * status added later stays closed until this list names it.
+ */
+const OPEN_BOOKING_STATUSES: readonly string[] = ["active", "onboarding", "ready_for_review"];
+
+/** One answer for the page, the public view rule and the booking write. */
+export function isBookingOpen(tenant: { status: string }): boolean {
+  return OPEN_BOOKING_STATUSES.includes(tenant.status);
+}
+
 export type BookingCapacitySettings = {
   slotMinutes: number;
   maxPerHour: number | null;
@@ -33,6 +45,16 @@ export type MeetingMethod = {
   /** The address, link or note the method hands over. Empty for a phone call. */
   details: string;
 };
+
+/**
+ * A self-serve tenant never chose a way to meet, and the page refuses to take
+ * bookings with none. The stepper requires a business phone, so the phone is
+ * the one method that can be offered without asking for anything new.
+ */
+export function defaultBookingMeetingMethods(): MeetingMethod[] {
+  const method = MEETING_METHODS.find((entry) => entry.id === "phone");
+  return method ? [{ id: "phone", label: method.label, details: "" }] : [];
+}
 
 export type BookingSettings = BookingCapacitySettings & {
   meetingMethods: MeetingMethod[];

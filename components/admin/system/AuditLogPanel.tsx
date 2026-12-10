@@ -2,7 +2,9 @@ import { ScrollText } from "lucide-react";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { listAudit } from "@/lib/db/audit";
 import type { AuditEntry } from "@/lib/db/types";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -37,7 +39,7 @@ export async function AuditLogPanel({ params }: { params: Params }) {
       key: "action",
       header: "Action",
       sortValue: (row) => row.action,
-      render: (row) => <span className="font-mono text-[11px] text-ink">{row.action}</span>,
+      render: (row) => <span className="font-mono text-[0.6875rem] text-ink">{row.action}</span>,
     },
     { key: "role", header: "Role", render: (row) => <span className="text-muted">{row.actor_role}</span> },
     {
@@ -49,42 +51,40 @@ export async function AuditLogPanel({ params }: { params: Params }) {
 
   return (
     <>
-      <div className="mb-4 flex items-center gap-2">
-        <h2 className="text-lg font-medium text-ink">Audit log</h2>
-        <InfoPopover
+      {/* The log sits in the same card frame as every other table screen, with
+          its title in the card header and its filters in the card body. */}
+      <Card className="mb-4">
+        <CardHeader
           title="Audit log"
-          label="Audit log"
-          body="Every admin action, who did it, when, and which tenant. Use it to check what changed and when."
+          description="Every admin action, who did it, when, and which tenant."
+          action={
+            <InfoPopover
+              title="Audit log"
+              label="Audit log"
+              body="Every admin action, who did it, when, and which tenant. Use it to check what changed and when."
+              align="end"
+            />
+          }
         />
-      </div>
-
-      <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
-        <input type="hidden" name="tab" value="audit-log" />
-        <label className="space-y-1">
-          <span className="text-xs text-muted">Action</span>
-          <input
-            name="action"
-            defaultValue={params.action ?? ""}
+        <CardBody className="flex flex-wrap items-end gap-3 border-t border-hairline pt-4">
+          <LiveSearchField
+            param="action"
+            initial={params.action ?? ""}
+            label="Action"
             placeholder="module.enabled"
-            className="h-10 rounded-control border border-hairline bg-bg px-3 text-sm text-ink"
+            showLabel
+            className="min-w-40 flex-1"
           />
-        </label>
-        <label className="space-y-1">
-          <span className="text-xs text-muted">Tenant id</span>
-          <input
-            name="tenant"
-            defaultValue={params.tenant ?? ""}
+          <LiveSearchField
+            param="tenant"
+            initial={params.tenant ?? ""}
+            label="Tenant id"
             placeholder="uuid"
-            className="h-10 w-64 rounded-control border border-hairline bg-bg px-3 font-mono text-xs text-ink"
+            showLabel
+            className="w-64"
           />
-        </label>
-        <button
-          type="submit"
-          className="h-10 rounded-control border border-hairline bg-raised px-4 text-sm text-ink"
-        >
-          Filter
-        </button>
-      </form>
+        </CardBody>
+      </Card>
 
       <DataTable
         columns={columns}

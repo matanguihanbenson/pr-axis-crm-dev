@@ -142,7 +142,7 @@ export function TwoFactorPanel({ factors }: { factors: Factor[] }) {
           <p className="break-all rounded-control bg-surface px-3 py-2 font-mono text-xs text-ink">
             {setup.secret}
           </p>
-          <p className="break-all text-[11px] text-muted">{setup.uri}</p>
+          <p className="break-all text-[0.6875rem] text-muted">{setup.uri}</p>
           <Input
             label="6-digit code"
             name="code"

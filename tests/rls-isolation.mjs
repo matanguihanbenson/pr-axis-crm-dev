@@ -87,11 +87,23 @@ async function createContact(tenantId, label) {
       name: `Isolation Contact ${label}`,
       phone: `+1555${String(stamp).slice(-6)}9${label === "a" ? "1" : "2"}`,
       source: "manual",
-      stage: "New",
     })
     .select("id, tenant_id, name")
     .single();
   if (error) throw new Error(`create contact ${label}: ${error.message}`);
+  return data;
+}
+
+async function createCompany(tenantId, label) {
+  const { data, error } = await service
+    .from("companies")
+    .insert({
+      tenant_id: tenantId,
+      name: `Isolation Company ${label} ${stamp}`,
+    })
+    .select("id, tenant_id, name")
+    .single();
+  if (error) throw new Error(`create company ${label}: ${error.message}`);
   return data;
 }
 
@@ -132,6 +144,8 @@ try {
   const ownerB = await createOwner(tenantB, "b");
   const contactA = await createContact(tenantA, "a");
   const contactB = await createContact(tenantB, "b");
+  const companyA = await createCompany(tenantA, "a");
+  const companyB = await createCompany(tenantB, "b");
 
   clientA = await signIn(ownerA.email);
   clientB = await signIn(ownerB.email);
@@ -202,6 +216,71 @@ try {
     "tenant B's contact is unchanged after the cross-tenant attempts",
     stillThere.data?.name === contactB.name,
     stillThere.error?.message,
+  );
+
+  const ownSources = await clientA
+    .from("lead_sources")
+    .select("id")
+    .eq("tenant_id", tenantA);
+  check(
+    "a tenant reads its own source list",
+    (ownSources.data?.length ?? 0) === 8,
+    ownSources.error?.message ?? `rows returned: ${ownSources.data?.length ?? 0}`,
+  );
+
+  const otherSources = await clientA
+    .from("lead_sources")
+    .select("id")
+    .eq("tenant_id", tenantB);
+  check(
+    "tenant A cannot read tenant B's source list",
+    (otherSources.data?.length ?? 0) === 0,
+    otherSources.error?.message ?? `rows returned: ${otherSources.data?.length ?? 0}`,
+  );
+
+  const otherSourceUpdate = await clientA
+    .from("lead_sources")
+    .update({ label: "Isolation changed" })
+    .eq("tenant_id", tenantB)
+    .select("id");
+  check(
+    "tenant A cannot change tenant B's source list",
+    (otherSourceUpdate.data?.length ?? 0) === 0,
+    otherSourceUpdate.error?.message ?? `rows changed: ${otherSourceUpdate.data?.length ?? 0}`,
+  );
+
+  const ownCompany = await clientA
+    .from("companies")
+    .select("id")
+    .eq("id", companyA.id)
+    .maybeSingle();
+  check("tenant A reads its own company", ownCompany.data?.id === companyA.id, ownCompany.error?.message);
+
+  const ownCompanyB = await clientB
+    .from("companies")
+    .select("id")
+    .eq("id", companyB.id)
+    .maybeSingle();
+  check("tenant B reads its own company", ownCompanyB.data?.id === companyB.id, ownCompanyB.error?.message);
+
+  const leakedCompany = await clientA
+    .from("companies")
+    .select("id")
+    .eq("id", companyB.id);
+  check(
+    "tenant A cannot read tenant B's company",
+    (leakedCompany.data?.length ?? 0) === 0,
+    leakedCompany.error?.message ?? `rows returned: ${leakedCompany.data?.length ?? 0}`,
+  );
+
+  const leakedCompanyB = await clientB
+    .from("companies")
+    .select("id")
+    .eq("id", companyA.id);
+  check(
+    "tenant B cannot read tenant A's company",
+    (leakedCompanyB.data?.length ?? 0) === 0,
+    leakedCompanyB.error?.message ?? `rows returned: ${leakedCompanyB.data?.length ?? 0}`,
   );
 
   const { data: credentials, error: credentialsError } = await clientA

@@ -460,7 +460,7 @@ function SummaryTile({
 function GroupLabel({ children }: { children: ReactNode }) {
   return (
     <div className="flex items-center gap-3">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-muted">
+      <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-muted">
         {children}
       </span>
       <span className="h-px flex-1 bg-hairline" />

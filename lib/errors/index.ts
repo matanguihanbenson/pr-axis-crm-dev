@@ -104,8 +104,16 @@ export function errorResponse(error: AppError, status = 500): Response {
   });
 }
 
+/**
+ * The six character reference a client can quote. It is the tail of the health
+ * event id, which stays in the log, so the admin can find the full row.
+ */
+export function pageReference(healthEventId: string): string {
+  return healthEventId.replace(/-/g, "").slice(-6).toUpperCase();
+}
+
 /** Convert anything thrown into an AppError, keeping the code when we have one. */
-export function toAppError(value: unknown, fallback: ErrorCode = "CRM_WORKFLOW_FAILED"): AppError {
+export function toAppError(value: unknown, fallback: ErrorCode = "CRM_DATA_FAILED"): AppError {
   if (isAppError(value)) return value;
   const message = value instanceof Error ? value.message : String(value);
   return new AppError(fallback, { detail: { thrown: message }, cause: value });

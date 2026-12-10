@@ -13,7 +13,6 @@ import { BulkActionsBar } from "@/components/admin/clients/BulkActionsBar";
 import { ClientsToolbar } from "@/components/admin/clients/ClientsToolbar";
 import { CreatedBanner } from "@/components/admin/clients/CreatedBanner";
 import { RowNavigator } from "@/components/admin/clients/RowNavigator";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { SelectionProvider } from "@/components/shared/DataTableSelection";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -110,8 +109,11 @@ export default async function AdminClientsPage({
   if (!result.ok) {
     return (
       <>
-        <Breadcrumbs items={[{ label: "Admin", href: "/admin" }, { label: "Clients" }]} />
-        <PageHeader title="Clients" description="Every client business on the platform." />
+        <PageHeader
+          title="Clients"
+          description="Every client business on the platform."
+          breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Clients" }]}
+        />
         <ErrorBox
           error={result.error}
           showCode
@@ -152,7 +154,7 @@ export default async function AdminClientsPage({
           ) : (
             <span
               aria-hidden="true"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-raised text-[11px] font-semibold text-ink"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-raised text-[0.6875rem] font-semibold text-ink"
             >
               {initials(row.business_name)}
             </span>
@@ -321,10 +323,10 @@ export default async function AdminClientsPage({
 
   return (
     <>
-      <Breadcrumbs items={[{ label: "Admin", href: "/admin" }, { label: "Clients" }]} />
       <PageHeader
         title="Clients"
         description="Every client business on the platform."
+        breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Clients" }]}
         info={
           <InfoPopover
             title="Clients"
@@ -333,7 +335,7 @@ export default async function AdminClientsPage({
           />
         }
         actions={
-          <Button href="/admin/clients/new" variant="primary">
+          <Button size="sm" href="/admin/clients/new" variant="primary">
             Add client
           </Button>
         }

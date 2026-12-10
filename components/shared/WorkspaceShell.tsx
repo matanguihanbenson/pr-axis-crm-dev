@@ -3,7 +3,6 @@
 import { AppShell, useAppShellMobile } from "@astryxdesign/core/AppShell";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Divider } from "@astryxdesign/core/Divider";
-import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
 import { NavIcon } from "@astryxdesign/core/NavIcon";
 import {
@@ -14,16 +13,35 @@ import {
 } from "@astryxdesign/core/SideNav";
 import {
   Aperture,
-  ChevronDown,
   ChevronRight,
+  CircleHelp,
+  LifeBuoy,
   LogOut,
+  Moon,
+  Palette,
   PanelLeft,
+  Settings,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useState, useTransition, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useState,
+  useTransition,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { signOutAction } from "@/lib/auth/actions";
+import { Badge } from "@/components/ui/Badge";
+import type { AppNotification } from "@/lib/notifications";
+import { themeIds, themeLabels, type ThemeId } from "@/lib/themes";
+import { Select } from "@/components/ui/Input";
+import { useAppearance } from "./AppearanceProvider";
+import { HeaderUtilitiesProvider } from "./HeaderUtilities";
+import { Popover } from "./Popover";
 import { ThemeModeSwitcher } from "./ThemeModeSwitcher";
 
 const COLLAPSE_KEY = "pr-axis.sidebar.collapsed";
@@ -34,6 +52,8 @@ export type ShellNavItem = {
   icon: LucideIcon;
   /** Only the exact path is active, for a link that is a parent of every other route. */
   exact?: boolean;
+  /** Unread items behind this link. Zero or missing renders no badge. */
+  badge?: number;
 };
 
 export type ShellNavSection = {
@@ -50,6 +70,25 @@ export type ShellAccountItem = {
   variant?: "default" | "destructive";
 };
 
+/** The inline rail is collapsed and the mobile drawer never is. */
+function useCompactRail(isCollapsed: boolean): boolean {
+  const { isMobile } = useAppShellMobile();
+  return isCollapsed && !isMobile;
+}
+
+/** The rail has no room for a number, so a non-zero count becomes a dot. */
+function CollapsedBadgeIcon({ icon: NavIconComponent }: { icon: LucideIcon }) {
+  return (
+    <span className="relative inline-flex">
+      <Icon icon={NavIconComponent} size="sm" />
+      <span
+        aria-hidden
+        className="absolute -top-0.5 -right-0.5 inline-flex size-1.5 rounded-full bg-accent"
+      />
+    </span>
+  );
+}
+
 function NavHeader({
   home,
   context,
@@ -61,8 +100,7 @@ function NavHeader({
 }) {
   // The mobile drawer shows the same header, so the collapsed layout and the
   // toggle only apply where the rail is actually inline.
-  const { isMobile } = useAppShellMobile();
-  const collapsed = isCollapsed && !isMobile;
+  const collapsed = useCompactRail(isCollapsed);
 
   return (
     <div className={collapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-1"}>
@@ -72,7 +110,7 @@ function NavHeader({
         className={
           collapsed
             ? "flex items-center justify-center rounded-control p-1"
-            : "flex min-w-0 flex-1 items-center gap-2 rounded-control p-1"
+            : "flex min-w-0 flex-1 touch-target items-center gap-2 rounded-control p-1"
         }
       >
         <NavIcon icon={<Icon icon={Aperture} size="sm" />} />
@@ -98,169 +136,256 @@ function useSignOut() {
   return { isSigningOut, signOut };
 }
 
-function AccountTrigger({ name, label }: { name: string; label?: string }) {
+/** Decorative beside the name text; the trigger carries the accessible label. */
+function AccountTrigger({ name }: { name: string }) {
+  return <Avatar name={name} alt="" size="sm" tooltip={false} />;
+}
+
+/** One quiet row in the account panel. */
+function PanelRow({
+  href,
+  icon,
+  label,
+  onNavigate,
+}: {
+  href: string;
+  icon: ReactNode;
+  label: string;
+  onNavigate: () => void;
+}) {
   return (
-    <Avatar name={name} alt={label ? "" : name} size="sm" tooltip={false} />
+    <Link
+      href={href}
+      onClick={onNavigate}
+      className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm text-ink hover:bg-surface"
+    >
+      <span className="flex size-4 shrink-0 items-center justify-center text-muted" aria-hidden>
+        {icon}
+      </span>
+      <span className="min-w-0 truncate">{label}</span>
+    </Link>
   );
 }
 
 /**
- * The account block at the bottom of the admin rail. The whole row is the menu
- * trigger: the avatar, the name, and the email underneath it. The menu opens to
- * the side of the rail and holds every account action, Sign out included.
+ * The account block at the bottom of the rail, for both faces. The whole row is
+ * the trigger: the avatar, the name, and the email underneath it. The panel
+ * holds the profile, the appearance controls, the help and account links, and
+ * ends in Sign out.
  */
-function AccountFooter({
+function RailFooter({
   name,
   email,
   isCollapsed,
   items,
+  helpHref,
+  supportHref,
+  settingsHref,
 }: {
   name: string;
   email: string;
   isCollapsed: boolean;
   items: ShellAccountItem[];
+  helpHref?: string;
+  supportHref?: string;
+  settingsHref?: string;
 }) {
-  const { isMobile } = useAppShellMobile();
-  const compact = isCollapsed && !isMobile;
+  const compact = useCompactRail(isCollapsed);
   const { isSigningOut, signOut } = useSignOut();
+  const { theme, canWrite, pending, setTheme } = useAppearance();
 
   const menu = (
-    <DropdownMenu
-      placement="end"
-      alignment="end"
-      menuWidth={240}
-      items={[
-        ...items.map((item) => ({
-          id: item.id,
-          label: item.label,
-          icon: item.icon,
-          href: item.href,
-          variant: item.variant,
-        })),
-        {
-          id: "sign-out",
-          label: "Sign out",
-          icon: <Icon icon={LogOut} size="sm" />,
-          variant: "destructive" as const,
-          isDisabled: isSigningOut,
-          onClick: signOut,
-        },
-      ]}
-      renderTrigger={(trigger) =>
+    <Popover
+      label="Account menu"
+      width={300}
+      align={compact ? "start" : "end"}
+      placement="top"
+      panelClassName="p-0"
+      // The trigger's own wrapper defaults to inline-flex, which sizes the
+      // row to its content. The footer row must span the rail.
+      className="relative flex w-full"
+      trigger={({ ref, isOpen, toggle }) =>
         compact ? (
           <button
-            {...trigger}
+            ref={ref}
             type="button"
             aria-label={`Account, ${name}`}
-            className="flex items-center justify-center rounded-control p-1 hover:bg-surface aria-expanded:bg-surface"
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
+            onClick={toggle}
+            className="flex w-full items-center justify-center py-1.5 hover:bg-surface aria-expanded:bg-surface"
           >
-            <AccountTrigger name={name} label={email} />
+            <AccountTrigger name={name} />
           </button>
         ) : (
           <button
-            {...trigger}
+            ref={ref}
             type="button"
-            className="flex w-full items-center gap-2 rounded-control p-1.5 text-left hover:bg-surface aria-expanded:bg-surface"
+            aria-expanded={isOpen}
+            aria-haspopup="dialog"
+            onClick={toggle}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface aria-expanded:bg-surface"
           >
-            <AccountTrigger name={name} label={email} />
+            <AccountTrigger name={name} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-xs font-medium text-ink">{name}</span>
-              <span className="block truncate text-[11px] text-muted">{email}</span>
+              <span className="block truncate text-[0.6875rem] text-muted">{email}</span>
             </span>
-            <Icon icon={ChevronDown} size="xsm" color="secondary" />
           </button>
         )
       }
-    />
+    >
+      {(close) => (
+        <div className="text-left">
+          <div className="flex items-center gap-2 p-3">
+            <Avatar name={name} alt="" size="sm" tooltip={false} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-ink">{name}</span>
+              <span className="block truncate text-xs text-muted">{email}</span>
+            </span>
+            <button
+              type="button"
+              onClick={close}
+              aria-label="Close"
+              className="flex size-6 shrink-0 items-center justify-center rounded-control border border-hairline text-muted hover:bg-surface hover:text-ink"
+            >
+              <X className="size-4" aria-hidden />
+            </button>
+          </div>
+
+          {items.length > 0 ? (
+            <div className="border-t border-hairline p-2">
+              {items.map((item) => {
+                if (!item.href) return null;
+                return (
+                  <PanelRow
+                    key={item.id}
+                    href={item.href}
+                    icon={item.icon}
+                    label={item.label}
+                    onNavigate={() => close()}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
+
+          <div className="border-t border-hairline p-2">
+            <p className="px-2 pb-1 text-[0.6875rem] font-semibold tracking-wide text-muted uppercase">
+              Preferences
+            </p>
+            {/* The panel's rows read at 14px, normal weight. The Astryx label
+                and trigger tokens are scoped to these rows so the switch and
+                the theme list match them instead of the 16px field size. */}
+            <div
+              className="flex flex-col gap-1"
+              style={
+                {
+                  "--text-label-size": "var(--font-size-sm)",
+                  "--font-weight-medium": "var(--font-weight-normal)",
+                  "--font-weight-semibold": "var(--font-weight-normal)",
+                } as CSSProperties
+              }
+            >
+              <div className="flex items-center gap-2 rounded-control px-2 py-1 text-sm text-ink">
+                <span
+                  className="flex size-4 shrink-0 items-center justify-center text-muted"
+                  aria-hidden
+                >
+                  <Moon className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1 truncate">Dark mode</span>
+                <ThemeModeSwitcher isCompact />
+              </div>
+              {/* The theme choice is the one field in the panel, so it keeps
+                  the bordered input presentation of every other field. */}
+              <div className="flex items-center gap-2 rounded-control px-2 py-1 text-sm text-ink">
+                <span
+                  className="flex size-4 shrink-0 items-center justify-center text-muted"
+                  aria-hidden
+                >
+                  <Palette className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1 truncate">Themes</span>
+                <Select
+                  label="Themes"
+                  isLabelHidden
+                  size="sm"
+                  className="-mr-2"
+                  value={theme}
+                  disabled={!canWrite || pending}
+                  options={themeIds.map((id) => ({ value: id, label: themeLabels[id] }))}
+                  onChange={(next) => setTheme(next as ThemeId)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-hairline p-2">
+            {helpHref ? (
+              <PanelRow
+                href={helpHref}
+                icon={<CircleHelp className="size-4" aria-hidden />}
+                label="Help"
+                onNavigate={() => close()}
+              />
+            ) : null}
+            {supportHref ? (
+              <PanelRow
+                href={supportHref}
+                icon={<LifeBuoy className="size-4" aria-hidden />}
+                label="Support"
+                onNavigate={() => close()}
+              />
+            ) : null}
+            {settingsHref ? (
+              <PanelRow
+                href={settingsHref}
+                icon={<Settings className="size-4" aria-hidden />}
+                label="Settings"
+                onNavigate={() => close()}
+              />
+            ) : null}
+            <button
+              type="button"
+              onClick={signOut}
+              disabled={isSigningOut}
+              className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-sm text-danger hover:bg-danger/10 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <span
+                className="flex size-4 shrink-0 items-center justify-center text-danger"
+                aria-hidden
+              >
+                <LogOut className="size-4" />
+              </span>
+              <span>{isSigningOut ? "Signing out..." : "Sign out"}</span>
+            </button>
+          </div>
+        </div>
+      )}
+    </Popover>
   );
 
+  // The SideNav footer carries an 8px inline padding, so the block pulls back
+  // by that same token to reach the rail's edges.
   if (compact) {
     return (
-      <div className="flex flex-col items-center gap-2 border-t border-hairline pt-2">
-        <ThemeModeSwitcher isCompact />
+      <div className="-mx-[var(--spacing-2)] flex flex-col items-center border-t border-hairline pt-1">
         {menu}
       </div>
     );
   }
 
   return (
-    <div className="border-t border-hairline px-3 pt-3">
-      <ThemeModeSwitcher />
-      <div className="mt-3">{menu}</div>
-    </div>
-  );
-}
-
-function DefaultFooter({ email, isCollapsed }: { email: string; isCollapsed: boolean }) {
-  const { isMobile } = useAppShellMobile();
-  const compact = isCollapsed && !isMobile;
-  const { isSigningOut, signOut } = useSignOut();
-
-  // The local part is the most name-like thing a session gives us, and the
-  // avatar reads better than the full address.
-  const name = email.split("@")[0] ?? email;
-
-  const menu = (
-    <DropdownMenu
-      placement="above"
-      alignment="start"
-      menuWidth={220}
-      items={[
-        {
-          id: "sign-out",
-          label: "Sign out",
-          icon: <Icon icon={LogOut} size="sm" />,
-          isDisabled: isSigningOut,
-          onClick: signOut,
-        },
-      ]}
-      renderTrigger={(trigger) =>
-        compact ? (
-          <button
-            {...trigger}
-            type="button"
-            aria-label="Account"
-            className="flex items-center justify-center rounded-control p-1 hover:bg-surface aria-expanded:bg-surface"
-          >
-            <AccountTrigger name={name} label={email} />
-          </button>
-        ) : (
-          <button
-            {...trigger}
-            type="button"
-            className="mt-2 flex w-full items-center gap-2 rounded-control p-1.5 text-left hover:bg-surface aria-expanded:bg-surface"
-          >
-            <AccountTrigger name={name} label={email} />
-            <span className="min-w-0 flex-1 truncate text-xs text-ink">{email}</span>
-            <Icon icon={ChevronDown} size="xsm" color="secondary" />
-          </button>
-        )
-      }
-    />
-  );
-
-  if (compact) {
-    return (
-      <div className="flex flex-col items-center gap-2 border-t border-hairline pt-2">
-        <ThemeModeSwitcher isCompact />
-        {menu}
-      </div>
-    );
-  }
-
-  return (
-    <div className="border-t border-hairline px-3 pt-3">
-      <ThemeModeSwitcher />
-      {menu}
-    </div>
+    <div className="-mx-[var(--spacing-2)] border-t border-hairline pt-1">{menu}</div>
   );
 }
 
 /**
  * The one app frame for both faces. The admin and the client differ in their
- * links, their context line, and whether the footer carries account screens,
- * never in the structure around them, so the navigation, the footer and the
- * mobile drawer stay identical.
+ * links, their context line, and the account screens in the footer, never in
+ * the structure around them, so the navigation, the footer and the mobile
+ * drawer stay identical.
  */
 export function WorkspaceShell({
   home,
@@ -271,6 +396,11 @@ export function WorkspaceShell({
   email,
   name,
   accountMenu,
+  notifications = [],
+  notificationsHref,
+  settingsHref,
+  helpHref,
+  supportHref,
   children,
 }: {
   home: string;
@@ -285,13 +415,22 @@ export function WorkspaceShell({
   email: string;
   /** Full name shown above the email in the account block. */
   name?: string;
-  /** When present, the footer becomes the account menu, which ends in Sign out. */
+  /** Account screens listed above Sign out in the rail footer. */
   accountMenu?: ShellAccountItem[];
+  /** Unread items listed behind the bell in the page bar. */
+  notifications?: AppNotification[];
+  /** The face's full notification list, linked from the bell panel's footer. */
+  notificationsHref?: string;
+  /** This face's settings screen, opened by the settings button in the page bar. */
+  settingsHref?: string;
+  /** Help centre, listed in the account panel. */
+  helpHref?: string;
+  /** Support desk, listed in the account panel. */
+  supportHref?: string;
   children: ReactNode;
 }) {
   const pathname = usePathname();
   const [isCollapsed, setIsCollapsed] = useState(false);
-  const { isMobile } = useAppShellMobile();
 
   // localStorage is read after hydration so the server and client markup match
   // on the first render, then the saved state takes over.
@@ -308,6 +447,9 @@ export function WorkspaceShell({
     }
   }, []);
 
+  // The drawer is never a collapsed rail, so a phone still gets the number.
+  const compact = useCompactRail(isCollapsed);
+
   const isActive = (item: ShellNavItem) =>
     item.exact
       ? pathname === item.href
@@ -317,7 +459,9 @@ export function WorkspaceShell({
     <AppShell
       height="fill"
       variant="surface"
-      contentPadding={6}
+      // The padding sits on the wrapper below, so the page bar can start at the
+      // very top of this column and stay there while the page scrolls.
+      contentPadding={0}
       sideNav={
         <div className="h-full w-full min-w-0 flex-1 md:flex-none md:border-r md:border-hairline md:bg-raised">
           <SideNav
@@ -331,24 +475,23 @@ export function WorkspaceShell({
             topContent={
               <>
                 {contextSlot ? (
-                  <div className={isCollapsed && !isMobile ? "flex justify-center px-2 pb-2" : "px-2 pb-2"}>
-                    {typeof contextSlot === "function" ? contextSlot(isCollapsed && !isMobile) : contextSlot}
+                  <div className={compact ? "flex justify-center px-2 pb-2" : "px-2 pb-2"}>
+                    {typeof contextSlot === "function" ? contextSlot(compact) : contextSlot}
                   </div>
                 ) : null}
                 <Divider />
               </>
             }
             footer={
-              accountMenu ? (
-                <AccountFooter
-                  name={name?.trim() || email.split("@")[0] || email}
-                  email={email}
-                  isCollapsed={isCollapsed}
-                  items={accountMenu}
-                />
-              ) : (
-                <DefaultFooter email={email} isCollapsed={isCollapsed} />
-              )
+              <RailFooter
+                name={name?.trim() || email.split("@")[0] || email}
+                email={email}
+                isCollapsed={isCollapsed}
+                items={accountMenu ?? []}
+                helpHref={helpHref}
+                supportHref={supportHref}
+                settingsHref={settingsHref}
+              />
             }
           >
             {sections.map((section) => (
@@ -357,23 +500,40 @@ export function WorkspaceShell({
                 title={section.title}
                 isHeaderHidden={section.isHeaderHidden}
               >
-                {section.items.map((item) => (
-                  <SideNavItem
-                    key={item.href}
-                    href={item.href}
-                    label={item.label}
-                    icon={item.icon}
-                    isSelected={isActive(item)}
-                    size="sm"
-                  />
-                ))}
+                {section.items.map((item) => {
+                  const count = item.badge ?? 0;
+                  return (
+                    <SideNavItem
+                      key={item.href}
+                      href={item.href}
+                      label={item.label}
+                      icon={compact && count > 0 ? <CollapsedBadgeIcon icon={item.icon} /> : item.icon}
+                      isSelected={isActive(item)}
+                      size="sm"
+                      // The count is announced once, as part of the link's name,
+                      // so the badge itself stays out of the accessibility tree.
+                      aria-label={count > 0 ? `${item.label}, ${count}` : undefined}
+                      endContent={
+                        count > 0 ? (
+                          <span aria-hidden>
+                            <Badge>{count >= 100 ? "99+" : count}</Badge>
+                          </span>
+                        ) : undefined
+                      }
+                    />
+                  );
+                })}
               </SideNavSection>
             ))}
           </SideNav>
         </div>
       }
     >
-      {children}
+      <HeaderUtilitiesProvider value={{ notifications, notificationsHref, settingsHref }}>
+        {/* One measure for every page: a wide screen gets a centered column
+            instead of a 2300px band, and the page bar stays with it. */}
+        <main className="mx-auto w-full max-w-[90rem] px-6 pb-6">{children}</main>
+      </HeaderUtilitiesProvider>
     </AppShell>
   );
 }

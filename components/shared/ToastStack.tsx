@@ -120,7 +120,7 @@ export function ToastStack({
       aria-label="Notifications"
       aria-live="polite"
       // Above a page's own sticky bars, below a dialog's backdrop.
-      className="fixed bottom-4 left-4 right-4 z-50 transition-[height] duration-[250ms] ease-out md:left-auto md:right-4 md:w-[360px] motion-reduce:transition-none"
+      className="fixed bottom-4 left-4 right-4 z-50 transition-[height] duration-[250ms] ease-out md:left-auto md:right-4 md:w-[22.5rem] motion-reduce:transition-none"
       style={{ height: stackHeight > 0 ? stackHeight : undefined }}
       onPointerEnter={(event) => {
         if (event.pointerType === "mouse") setIsHovering(true);
@@ -223,7 +223,7 @@ function ToastCard({
           <span className="min-w-0">
             <span className="block text-sm font-semibold">{toast.title}</span>
             {toast.message ? (
-              <span className="mt-0.5 block text-[13px] leading-snug opacity-80">
+              <span className="mt-0.5 block text-[0.8125rem] leading-snug opacity-80">
                 {toast.message}
               </span>
             ) : null}
@@ -235,7 +235,7 @@ function ToastCard({
           <span className="flex items-center gap-1">
             {count > 1 ? (
               <span
-                className="mr-1 flex size-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums"
+                className="mr-1 flex size-5 items-center justify-center rounded-full text-[0.6875rem] font-semibold tabular-nums"
                 style={{ backgroundColor: "color-mix(in srgb, currentColor 15%, transparent)" }}
               >
                 {count}

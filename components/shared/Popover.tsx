@@ -32,6 +32,7 @@ export function Popover({
   label,
   width = 288,
   align = "start",
+  placement = "bottom",
   className,
   panelClassName,
   defaultOpen = false,
@@ -42,11 +43,14 @@ export function Popover({
   label: string;
   width?: number;
   align?: "start" | "end";
+  /** Which side of the trigger the panel opens on. */
+  placement?: "bottom" | "top";
   className?: string;
   panelClassName?: string;
   defaultOpen?: boolean;
   trigger: (props: PopoverTriggerProps) => ReactNode;
-  children: ReactNode;
+  /** Panel content. A function receives a close action, for a Close button. */
+  children: ReactNode | ((close: () => void) => ReactNode);
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
@@ -83,8 +87,10 @@ export function Popover({
       const left = align === "end" ? rect.right - width : rect.left;
       const maxLeft = Math.max(EDGE, window.innerWidth - width - EDGE);
       const maxTop = Math.max(EDGE, window.innerHeight - height - EDGE);
+      // A footer trigger opens upward so the panel does not run off the bottom.
+      const wantedTop = placement === "top" ? rect.top - height - EDGE : rect.bottom + EDGE;
       setPosition({
-        top: Math.min(Math.max(EDGE, rect.bottom + EDGE), maxTop),
+        top: Math.min(Math.max(EDGE, wantedTop), maxTop),
         left: Math.min(Math.max(left, EDGE), maxLeft),
       });
     }
@@ -96,16 +102,21 @@ export function Popover({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, align, width]);
+  }, [open, align, placement, width]);
 
   useEffect(() => {
     if (!open) return;
 
     function onPointerDown(event: MouseEvent) {
       const target = event.target as Node;
-      if (!triggerRef.current?.contains(target) && !panelRef.current?.contains(target)) {
-        close(false);
-      }
+      if (triggerRef.current?.contains(target) || panelRef.current?.contains(target)) return;
+      // Astryx layers (a Selector's list, for one) use the native popover
+      // attribute and mount in the top layer, so they can sit outside this
+      // panel in the DOM while they belong to a control inside it. A click in
+      // one is not a click outside, and closing here would unmount the option
+      // before its own click runs.
+      if (target instanceof Element && target.closest("[popover]")) return;
+      close(false);
     }
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
@@ -140,7 +151,7 @@ export function Popover({
               panelClassName ?? "p-4",
             )}
           >
-            {children}
+            {typeof children === "function" ? children(() => close(true)) : children}
           </div>,
           document.body,
         )

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createContact, findContactId } from "@/lib/db/contacts";
+import { resolveClientIp } from "@/lib/auth/client-ip";
+import { createLead } from "@/lib/db/contacts";
 import { getTenantCredential } from "@/lib/db/credentials";
 import { AppError, userMessage } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
@@ -248,8 +249,11 @@ export async function POST(request: Request) {
     );
   }
 
+  // The identifier is chosen by the caller, so the address is part of the
+  // key; changing the slug no longer buys a fresh budget.
   const identifier = payload.tenant ?? payload.To ?? "unknown";
-  if (throttle(identifier)) {
+  const throttleKey = `${resolveClientIp(request.headers)}:${identifier}`;
+  if (throttle(throttleKey)) {
     const error = new AppError("CRM_RATE_LIMITED", {
       detail: { stage: "telephony-webhook", identifier },
       module: "missed_call",
@@ -288,14 +292,20 @@ export async function POST(request: Request) {
     return unverified();
   }
   if (!tenant.data) {
-    return NextResponse.json(
-      {
-        ok: false,
-        code: "CRM_TENANT_NOT_FOUND",
-        message: "No tenant owns that number or slug.",
+    // The reply is the same 401 body as a failed signature, so a caller cannot
+    // tell an unknown number or slug from a real one. The admin still learns
+    // the cause from the health event.
+    const error = new AppError("CRM_TENANT_NOT_FOUND", {
+      detail: {
+        stage: "telephony-webhook-tenant-lookup",
+        identifier,
       },
-      { status: 404 },
-    );
+      module: "missed_call",
+      message:
+        "A telephony webhook named a tenant that does not exist, so the call could not be verified and was rejected. Check the tenant slug and the business phone number the provider sends.",
+    });
+    await logHealthEvent(admin, error, { module: "missed_call" });
+    return unverified();
   }
 
   let credential: Awaited<ReturnType<typeof getTenantCredential>>;
@@ -416,34 +426,23 @@ export async function POST(request: Request) {
     });
   }
 
-  const found = await findContactId(admin, tenant.data.id, "phone", from);
-  if (!found.ok) {
+  // A call has no name attached, and contacts.name is required, so the caller
+  // number is the only identifier the record can carry.
+  const lead = await createLead(admin, tenant.data.id, {
+    name: from,
+    phone: from,
+    source: "phone",
+  });
+  if (!lead.ok) {
     await releaseClaim(admin, tenant.data.id, callKey);
     return NextResponse.json(
-      { ok: false, code: found.error.code, message: found.error.message },
+      { ok: false, code: lead.error.code, message: lead.error.message },
       { status: 500 },
     );
   }
-
-  let contactId = found.data;
-  if (!contactId) {
-    // A call has no name attached, and contacts.name is required, so the caller
-    // number is the only identifier the record can carry.
-    const created = await createContact(admin, tenant.data.id, {
-      name: from,
-      phone: from,
-      source: "missed_call",
-      stage: "New",
-    });
-    if (!created.ok) {
-      await releaseClaim(admin, tenant.data.id, callKey);
-      return NextResponse.json(
-        { ok: false, code: created.error.code, message: created.error.message },
-        { status: 500 },
-      );
-    }
-    contactId = created.data.id;
-  }
+  const contactId = lead.data.created
+    ? lead.data.contact.id
+    : lead.data.duplicate.id;
 
   const trigger = await triggerMissedCall(admin, tenant.data.id, contactId);
   if (trigger.delivered) {

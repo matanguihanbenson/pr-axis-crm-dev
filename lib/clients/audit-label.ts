@@ -26,6 +26,7 @@ const ACTIONS: Record<string, string> = {
   "tenant.onboarding_reset": "Onboarding reset",
   "tenant.onboarding_completed_by_admin": "Onboarding completed for the client",
   "tenant.owner_repaired": "Owner account repaired",
+  "tenant.reviewed": "Marked reviewed",
   "admin.booking_page_tested": "Booking page tested",
   "preview.enabled": "Client preview on",
   "preview.disabled": "Client preview off",

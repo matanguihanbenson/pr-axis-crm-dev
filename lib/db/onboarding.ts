@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { sendLoginInvite } from "@/lib/auth/login-invite";
+import { defaultBrandColor } from "@/lib/themes";
 import { AppError, isNotNullViolation, isUniqueViolation } from "@/lib/errors";
 import {
   ONBOARDING_CODE_TTL_DAYS,
@@ -9,22 +10,31 @@ import {
   onboardingLink,
   reviewLink,
 } from "@/lib/onboarding";
+import {
+  businessStepSchema,
+  brandStepSchema,
+  contactStepSchema,
+  hoursStepSchema,
+  servicesStepSchema,
+  DEFAULT_MESSAGE_COPY,
+  type StepAnswers,
+  type StepCompletion,
+  type StepKey,
+  STEP_KEYS,
+} from "@/lib/onboarding-flow";
 import { sendPlatformMessage } from "@/lib/providers/platform";
+import { defaultBookingMeetingMethods, meetingMethodsFrom } from "@/lib/booking";
 import { decryptCredential, encryptCredential } from "@/lib/utils/crypto";
 import { generateOnboardingCode, hashOnboardingCode } from "@/lib/utils/onboarding-code";
+import { planModuleIds } from "@/lib/modules";
 import { recordAudit } from "./audit";
 import { linkMembership } from "./membership";
 import { enablePlanModules } from "./tenant-plan";
 import { query, type Result } from "./result";
 import type { Tenant, TenantPlan, TelephonyProvider } from "./types";
 
-export type OnboardingStep = "business" | "branding" | "contact" | "services";
-export const ONBOARDING_STEPS: readonly OnboardingStep[] = [
-  "business",
-  "branding",
-  "contact",
-  "services",
-];
+export type OnboardingStep = StepKey;
+export const ONBOARDING_STEPS: readonly OnboardingStep[] = STEP_KEYS;
 
 type InviteRow = {
   id: string;
@@ -35,6 +45,8 @@ type InviteRow = {
   sent_at: string | null;
   used_at: string | null;
   invalidated_at: string | null;
+  failed_attempts: number;
+  locked_until: string | null;
   created_at: string;
 };
 
@@ -340,6 +352,8 @@ export type OnboardingState = {
   openedAt: string | null;
   submittedAt: string | null;
   steps: Array<{ step: OnboardingStep; completedAt: string | null }>;
+  /** A re-submit is marked by a count above one in the services answers. */
+  submitCount: number;
 };
 
 export async function getOnboardingState(
@@ -356,13 +370,17 @@ export async function getOnboardingState(
   );
   if (!invites.ok) return invites;
 
-  const progress = await query<Array<{ step: OnboardingStep; completed_at: string | null; updated_at: string }>>(
+  const progress = await query<
+    Array<{ step: OnboardingStep; completed_at: string | null; updated_at: string; data: Record<string, unknown> }>
+  >(
     () =>
       admin
         .from("onboarding_progress")
-        .select("step, completed_at, updated_at")
+        .select("step, completed_at, updated_at, data")
         .eq("tenant_id", tenant.id)
-        .returns<Array<{ step: OnboardingStep; completed_at: string | null; updated_at: string }>>(),
+        .returns<
+          Array<{ step: OnboardingStep; completed_at: string | null; updated_at: string; data: Record<string, unknown> }>
+        >(),
   );
   if (!progress.ok) return progress;
 
@@ -392,6 +410,9 @@ export async function getOnboardingState(
       sentAt: open?.sent_at ?? lastUsed?.sent_at ?? null,
       openedAt,
       submittedAt: lastUsed?.used_at ?? null,
+      submitCount: Number(
+        progress.data.find((row) => row.step === "services")?.data?.submitCount ?? 0,
+      ),
       steps: ONBOARDING_STEPS.map((step) => ({
         step,
         completedAt: progress.data.find((row) => row.step === step)?.completed_at ?? null,
@@ -461,17 +482,7 @@ export type SendChannel = "email" | "sms" | "whatsapp";
 
 export type MessageCopyKey = "missedCallCopy" | "instantReplyCopy";
 
-/**
- * The approved text from the admin spec section 4.4. It is the template the
- * workflow sends: {{business_name}} is replaced at send time. A tenant that
- * never edited its copy has nothing stored, so this is what the card shows.
- */
-export const DEFAULT_MESSAGE_COPY: Record<MessageCopyKey, string> = {
-  missedCallCopy:
-    "Hi, this is {{business_name}}. Sorry we missed your call. How can we help? Reply here and we will get back to you shortly.",
-  instantReplyCopy:
-    "Hi, thanks for reaching out to {{business_name}}. We got your message and will reply shortly.",
-};
+
 
 export type MessageCopy = Record<MessageCopyKey, string>;
 
@@ -1007,12 +1018,18 @@ export async function completeOnboardingForTenant(
   const answers: Record<OnboardingStep, Record<string, unknown>> = {
     business: {
       businessName: input.businessName,
-      businessAddress: input.businessAddress,
-      timezone: input.timezone,
+      slug: updated.data.slug,
+      businessAddress: input.businessAddress ?? "",
+      logoUrl: input.logoUrl ?? "",
     },
-    branding: {
-      logoUrl: input.logoUrl,
-      brandColor: input.brandColor,
+    hours: {
+      timezone: input.timezone ?? "not_set",
+      businessHours: null,
+      skipped: true,
+    },
+    brand: {
+      brandColor: input.brandColor ?? defaultBrandColor,
+      messageName: input.businessName,
     },
     contact: {
       ownerName: input.contactName,
@@ -1042,4 +1059,546 @@ export async function completeOnboardingForTenant(
   if (!audited.ok) return { ok: false, error: audited.error };
 
   return updated;
+}
+
+type ProgressRow = { step: StepKey; data: Record<string, unknown>; completed_at: string | null };
+
+/** Every step's saved answers, in the stepper's shape; a step never saved is null. */
+export async function readOnboardingAnswers(
+  admin: SupabaseClient,
+  tenantId: string,
+): Promise<Result<{ answers: StepAnswers; completion: StepCompletion }>> {
+  const rows = await query<ProgressRow[]>(() =>
+    admin
+      .from("onboarding_progress")
+      .select("step, data, completed_at")
+      .eq("tenant_id", tenantId)
+      .returns<ProgressRow[]>(),
+  );
+  if (!rows.ok) return rows;
+
+  const answers: StepAnswers = {
+    business: null,
+    hours: null,
+    contact: null,
+    services: null,
+    brand: null,
+  };
+  const completion = Object.fromEntries(STEP_KEYS.map((step) => [step, false])) as StepCompletion;
+
+  for (const row of rows.data) {
+    if (!STEP_KEYS.includes(row.step)) continue;
+    completion[row.step] = row.completed_at !== null;
+    const parsed =
+      row.step === "business"
+        ? businessStepSchema.safeParse(row.data)
+        : row.step === "hours"
+          ? hoursStepSchema.safeParse(row.data)
+          : row.step === "contact"
+            ? contactStepSchema.safeParse(row.data)
+            : row.step === "services"
+              ? servicesStepSchema.safeParse(row.data)
+              : brandStepSchema.safeParse(row.data);
+    if (!parsed.success) {
+      completion[row.step] = false;
+      continue;
+    }
+    answers[row.step] = parsed.data as never;
+  }
+
+  return { ok: true, data: { answers, completion } };
+}
+
+/** The stepper only writes while the tenant is waiting on it; approval closes it. */
+async function assertOnboardingEditable(admin: SupabaseClient, tenantId: string): Promise<Result<Tenant>> {
+  const tenant = await query<Tenant | null>(() =>
+    admin.from("tenants").select("*").eq("id", tenantId).maybeSingle<Tenant>(),
+  );
+  if (!tenant.ok) return tenant;
+  if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
+  if (tenant.data.status !== "onboarding" && tenant.data.status !== "ready_for_review") {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: {
+        field: "status",
+        reason: CODE_SUBMITTED_REASON,
+      },
+    });
+  }
+  return { ok: true, data: tenant.data };
+}
+
+const CODE_SUBMITTED_REASON =
+  "Onboarding is already submitted. If you need to change something, contact pr-axis.";
+
+export async function saveOnboardingStep(
+  admin: SupabaseClient,
+  tenantId: string,
+  step: StepKey,
+  answers: Record<string, unknown>,
+): Promise<Result<null>> {
+  const editable = await assertOnboardingEditable(admin, tenantId);
+  if (!editable.ok) return editable;
+  return saveStep(admin, tenantId, step, answers, new Date().toISOString());
+}
+
+export type VerifiedInvite = { tenant: Tenant; inviteId: string };
+
+export async function findTenantBySlug(
+  admin: SupabaseClient,
+  slug: string,
+): Promise<Result<Tenant | null>> {
+  return query<Tenant | null>(() =>
+    admin.from("tenants").select("*").eq("slug", slug).maybeSingle<Tenant>(),
+  );
+}
+
+export async function verifyOnboardingCode(
+  admin: SupabaseClient,
+  slug: string,
+  code: string,
+): Promise<Result<VerifiedInvite>> {
+  const tenant = await findTenantBySlug(admin, slug);
+  if (!tenant.ok) return tenant;
+  if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
+  if (tenant.data.status !== "onboarding" && tenant.data.status !== "ready_for_review") {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: { field: "code", reason: CODE_SUBMITTED_REASON },
+    });
+  }
+
+  const invite = await activeInvite(admin, tenant.data.id);
+  if (!invite.ok) return invite;
+  if (!invite.data) {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: {
+        field: "code",
+        reason: "That code is incorrect. Check the code and try again.",
+      },
+    });
+  }
+
+  const row = invite.data;
+  if (row.locked_until && new Date(row.locked_until).getTime() > Date.now()) {
+    throw new AppError("CRM_RATE_LIMITED", {
+      detail: { field: "code", reason: "Too many attempts. Try again in 15 minutes." },
+    });
+  }
+
+  if (new Date(row.expires_at).getTime() < Date.now()) {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: {
+        field: "code",
+        reason: "That code expired. Ask pr-axis to send a new one.",
+      },
+    });
+  }
+
+  if (hashOnboardingCode(code) !== row.code_hash) {
+    const failed = row.failed_attempts + 1;
+    const locked = failed >= 3;
+    const saved = await query<null>(async () => {
+      const { error } = await admin
+        .from("onboarding_invites")
+        .update({
+          failed_attempts: locked ? 0 : failed,
+          locked_until: locked ? new Date(Date.now() + 15 * 60_000).toISOString() : null,
+        })
+        .eq("id", row.id);
+      return { data: null, error };
+    });
+    if (!saved.ok) return saved;
+    throw new AppError(locked ? "CRM_RATE_LIMITED" : "CRM_VALIDATION_FAILED", {
+      detail: {
+        field: "code",
+        reason: locked
+          ? "Too many attempts. Try again in 15 minutes."
+          : "That code is incorrect. Check the code and try again.",
+      },
+    });
+  }
+
+  if (row.failed_attempts !== 0 || row.locked_until !== null) {
+    await admin
+      .from("onboarding_invites")
+      .update({ failed_attempts: 0, locked_until: null })
+      .eq("id", row.id);
+  }
+
+  return { ok: true, data: { tenant: tenant.data, inviteId: row.id } };
+}
+
+const SIGNUP_VERIFY_SUBJECT = "Your pr-axis code";
+
+function verificationBody(code: string): string {
+  return `Hi,\n\nYour pr-axis code is: ${code}\n\nEnter it to finish setting up your account. The code expires in 7 days.\n\nIf you did not create a pr-axis account, ignore this email.\n\npr-axis dev`;
+}
+
+/** The first code a self-serve account gets, sent through the platform email from System settings. */
+export async function sendSignupVerificationCode(
+  admin: SupabaseClient,
+  tenant: Pick<Tenant, "id" | "slug" | "contact_email">,
+): Promise<Result<null>> {
+  if (!tenant.contact_email) {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: { field: "email", reason: "There is no email address to send the code to." },
+    });
+  }
+
+  const invite = await issueInvite(admin, tenant.id);
+  if (!invite.ok) return invite;
+
+  await sendPlatformMessage({
+    channel: "email",
+    to: tenant.contact_email,
+    subject: SIGNUP_VERIFY_SUBJECT,
+    body: verificationBody(toView(invite.data).code),
+  });
+
+  const marked = await query<null>(async () => {
+    const { error } = await admin
+      .from("onboarding_invites")
+      .update({ sent_at: new Date().toISOString() })
+      .eq("id", invite.data.id);
+    return { data: null, error };
+  });
+  if (!marked.ok) return marked;
+  return { ok: true, data: null };
+}
+
+/** A resend replaces the open code, so the previous email stops working. */
+export async function resendSignupVerificationCode(
+  admin: SupabaseClient,
+  tenant: Pick<Tenant, "id" | "slug" | "contact_email">,
+): Promise<Result<null>> {
+  const invalidated = await invalidateOpenInvites(admin, tenant.id);
+  if (!invalidated.ok) return invalidated;
+  return sendSignupVerificationCode(admin, tenant);
+}
+
+/**
+ * Proving the email closes the invite. That used row is the marker the
+ * onboarding page reads, because onboarding_progress only accepts step names.
+ */
+export async function verifySignupEmailCode(
+  admin: SupabaseClient,
+  tenant: Tenant,
+  code: string,
+): Promise<Result<null>> {
+  const verified = await verifyOnboardingCode(admin, tenant.slug, code);
+  if (!verified.ok) return verified;
+
+  return query<null>(async () => {
+    const { error } = await admin
+      .from("onboarding_invites")
+      .update({ used_at: new Date().toISOString() })
+      .eq("id", verified.data.inviteId);
+    return { data: null, error };
+  });
+}
+
+export async function hasVerifiedSignupEmail(
+  admin: SupabaseClient,
+  tenantId: string,
+): Promise<Result<boolean>> {
+  const row = await query<{ id: string } | null>(() =>
+    admin
+      .from("onboarding_invites")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .not("used_at", "is", null)
+      .limit(1)
+      .maybeSingle<{ id: string }>(),
+  );
+  if (!row.ok) return row;
+  return { ok: true, data: row.data !== null };
+}
+
+/** The signed-in owner's tenant while it waits for approval, if there is one. */
+export type PendingOnboarding = {
+  tenantId: string;
+  businessName: string;
+  slug: string;
+  status: "onboarding" | "ready_for_review";
+};
+
+export async function pendingOnboardingForUser(
+  admin: SupabaseClient,
+  userId: string,
+): Promise<Result<PendingOnboarding | null>> {
+  const members = await query<Array<{ tenant_id: string }>>(() =>
+    admin.from("tenant_members").select("tenant_id").eq("user_id", userId),
+  );
+  if (!members.ok) return members;
+  if (members.data.length === 0) return { ok: true, data: null };
+
+  const tenants = await query<
+    Array<{ id: string; business_name: string; slug: string; status: string; updated_at: string }>
+  >(() =>
+    admin
+      .from("tenants")
+      .select("id, business_name, slug, status, updated_at")
+      .in(
+        "id",
+        members.data.map((row) => row.tenant_id),
+      )
+      .in("status", ["onboarding", "ready_for_review"])
+      .order("updated_at", { ascending: false })
+      .limit(1),
+  );
+  if (!tenants.ok) return tenants;
+  const row = tenants.data[0];
+  if (!row) return { ok: true, data: null };
+  return {
+    ok: true,
+    data: {
+      tenantId: row.id,
+      businessName: row.business_name,
+      slug: row.slug,
+      status: row.status as PendingOnboarding["status"],
+    },
+  };
+}
+
+export type SubmitEntry = "session" | "code";
+export type SubmitResult = { tenant: Tenant; activated: boolean };
+
+async function ownerAccountLinked(
+  admin: SupabaseClient,
+  tenantId: string,
+): Promise<Result<boolean>> {
+  const members = await query<Array<{ user_id: string }>>(() =>
+    admin
+      .from("tenant_members")
+      .select("user_id")
+      .eq("tenant_id", tenantId)
+      .eq("role", "client_admin"),
+  );
+  if (!members.ok) return members;
+  if (members.data.length === 0) return { ok: true, data: false };
+
+  const profiles = await query<Array<{ id: string }>>(() =>
+    admin
+      .from("profiles")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("role", "client_admin")
+      .in(
+        "id",
+        members.data.map((row) => row.user_id),
+      ),
+  );
+  if (!profiles.ok) return profiles;
+  return { ok: true, data: profiles.data.length > 0 };
+}
+
+/**
+ * A self-serve tenant activates without approval only when the signed-in owner
+ * was verified by the emailed code and is already linked to the tenant. Every
+ * other submit keeps the review path, exactly as an invited client.
+ */
+async function autoActivationReady(
+  admin: SupabaseClient,
+  tenantId: string,
+): Promise<Result<boolean>> {
+  const linked = await ownerAccountLinked(admin, tenantId);
+  if (!linked.ok) return linked;
+  if (!linked.data) return { ok: true, data: false };
+  return hasVerifiedSignupEmail(admin, tenantId);
+}
+
+/**
+ * A failed activation must leave nothing half-on. Modules are the only thing
+ * written before the status flip, so they go back off with the status.
+ */
+async function rollBackActivation(admin: SupabaseClient, tenantId: string): Promise<void> {
+  await admin
+    .from("tenants")
+    .update({ status: "onboarding", updated_at: new Date().toISOString() })
+    .eq("id", tenantId);
+  await admin
+    .from("tenant_modules")
+    .update({ enabled: false })
+    .eq("tenant_id", tenantId)
+    .in("module_id", planModuleIds());
+  await admin.from("tenants").update({appointment_template_applied_at:null}).eq("id",tenantId);
+}
+
+/** Write the steps to the tenant and activate a self-serve one, or hand it to review. */
+export async function submitOnboarding(
+  admin: SupabaseClient,
+  tenantId: string,
+  actorId: string | null,
+  entry: SubmitEntry = "code",
+): Promise<Result<SubmitResult>> {
+  const editable = await assertOnboardingEditable(admin, tenantId);
+  if (!editable.ok) return editable;
+  const tenant = editable.data;
+
+  const stored = await readOnboardingAnswers(admin, tenantId);
+  if (!stored.ok) return stored;
+  const { answers, completion } = stored.data;
+
+  const missing = STEP_KEYS.find((step) => step !== "hours" && (!completion[step] || !answers[step]));
+  if (missing) {
+    throw new AppError("CRM_VALIDATION_FAILED", {
+      detail: { field: missing, reason: "Complete every step before submitting." },
+    });
+  }
+
+  const business = businessStepSchema.parse(answers.business);
+  const hours = answers.hours ? hoursStepSchema.parse(answers.hours) : null;
+  const contact = contactStepSchema.parse(answers.contact);
+  const services = servicesStepSchema.parse(answers.services);
+  const brand = brandStepSchema.parse(answers.brand);
+  const openHours =
+    hours && !hours.skipped && hours.businessHours ? hours.businessHours : tenant.business_hours ?? null;
+  const timezone =
+    hours && !hours.skipped && hours.timezone !== "not_set" ? hours.timezone : tenant.timezone ?? null;
+
+  if (business.slug !== tenant.slug) {
+    const free = await query<Array<{ id: string }>>(() =>
+      admin.from("tenants").select("id").eq("slug", business.slug),
+    );
+    if (!free.ok) return free;
+    if (free.data.some((row) => row.id !== tenantId)) {
+      throw new AppError("CRM_VALIDATION_FAILED", {
+        detail: { field: "slug", reason: "That client URL is already taken." },
+      });
+    }
+  }
+
+  // Approval never gates a self-serve tenant: a verified, linked owner whose
+  // submit came from the signed-in session activates now. The invited path (a
+  // code with a slug) and any failed condition keep the review path.
+  let activating = false;
+  if (entry === "session" && actorId) {
+    const ready = await autoActivationReady(admin, tenantId);
+    if (!ready.ok) return ready;
+    activating = ready.data;
+  }
+  const ownerId = activating ? actorId : null;
+
+  // Modules before the status flip, so a module failure leaves the tenant in
+  // onboarding with nothing to roll back.
+  if (ownerId) {
+    const modules = await enablePlanModules(admin, tenantId, ownerId);
+    if (!modules.ok) return modules;
+  }
+
+  const updated = await query<Tenant>(() =>
+    admin
+      .from("tenants")
+      .update({
+        business_name: business.businessName,
+        slug: business.slug,
+        business_address: business.businessAddress || null,
+        timezone,
+        business_hours: openHours,
+        logo_url: business.logoUrl || null,
+        brand_color: brand.brandColor,
+        message_name: brand.messageName || business.businessName,
+        contact_name: contact.ownerName,
+        contact_email: contact.replyEmail,
+        business_phone: contact.businessPhone,
+        notify_email: contact.replyEmail,
+        services: services.services,
+        // A self-serve tenant has no booking settings step, and the public page
+        // refuses to book without a way to meet. Seed the one method the
+        // stepper already collected, and only when nothing is configured.
+        ...(activating && meetingMethodsFrom(tenant.booking_meeting_methods).length === 0
+          ? { booking_meeting_methods: defaultBookingMeetingMethods() }
+          : {}),
+        status: activating ? "active" : "ready_for_review",
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", tenantId)
+      .select("*")
+      .single<Tenant>(),
+  );
+  if (!updated.ok) {
+    if (activating) await rollBackActivation(admin, tenantId);
+    return updated;
+  }
+
+  if (ownerId) {
+    // The notice goes before the audit row, so a failed send rolls back with
+    // nothing claiming the activation succeeded. The append-only log cannot
+    // take that row back afterwards.
+    try {
+      await sendPlatformMessage({
+        channel: "email",
+        to: contact.replyEmail,
+        subject: MEMBERSHIP_NOTICE.subject(updated.data.business_name),
+        body: MEMBERSHIP_NOTICE.body(
+          updated.data.business_name,
+          messageNames(updated.data).ownerName,
+        ),
+      });
+    } catch (cause) {
+      await rollBackActivation(admin, tenantId);
+      throw cause;
+    }
+
+    const audited = await recordAudit({
+      tenantId,
+      actorId: ownerId,
+      actorRole: "client_admin",
+      action: "tenant.auto_activated",
+      targetType: "tenant",
+      targetId: tenantId,
+      detail: { entryPath: entry },
+    });
+    if (!audited.ok) {
+      await rollBackActivation(admin, tenantId);
+      return { ok: false, error: audited.error };
+    }
+  }
+
+  const latestInvite = await query<{ id: string } | null>(() =>
+    admin
+      .from("onboarding_invites")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ id: string }>(),
+  );
+  if (latestInvite.ok && latestInvite.data) {
+    await admin
+      .from("onboarding_invites")
+      .update({ used_at: new Date().toISOString() })
+      .eq("id", latestInvite.data.id);
+  }
+
+  // The details page tells a first submission from a re-submission, so the
+  // count lives beside the answers the client already saved.
+  const servicesRow = await query<{ data: Record<string, unknown> } | null>(() =>
+    admin
+      .from("onboarding_progress")
+      .select("data")
+      .eq("tenant_id", tenantId)
+      .eq("step", "services")
+      .maybeSingle<{ data: Record<string, unknown> }>(),
+  );
+  const previousSubmits = Number(servicesRow.ok ? (servicesRow.data?.data?.submitCount ?? 0) : 0);
+  await saveStep(admin, tenantId, "services", { submitCount: previousSubmits + 1 }, null);
+
+  // An invited client has no login until approval, so there is no actor to
+  // name. The row is written only when the submission has a real person behind
+  // it, and an auto-activation writes its own row instead. Approval still
+  // writes its own audit row either way.
+  if (actorId && !activating) {
+    const audited = await recordAudit({
+      tenantId,
+      actorId,
+      actorRole: "client_admin",
+      action: "tenant.onboarding_submitted",
+      targetType: "tenant",
+      targetId: tenantId,
+      detail: { businessName: business.businessName },
+    });
+    if (!audited.ok) return { ok: false, error: audited.error };
+  }
+
+  return { ok: true, data: { tenant: updated.data, activated: activating } };
 }

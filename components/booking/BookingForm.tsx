@@ -443,20 +443,20 @@ export function BookingForm({
 
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
           <div>
-            <dt className="text-[11px] uppercase tracking-wide text-muted">Business</dt>
+            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Business</dt>
             <dd className="mt-0.5 font-medium text-ink">{businessName}</dd>
           </div>
           <div>
-            <dt className="text-[11px] uppercase tracking-wide text-muted">When</dt>
+            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">When</dt>
             <dd className="mt-0.5 font-medium text-ink">{confirmed.when}</dd>
           </div>
           <div>
-            <dt className="text-[11px] uppercase tracking-wide text-muted">Duration</dt>
+            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Duration</dt>
             <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
           </div>
           {confirmed.meetingMethod ? (
             <div>
-              <dt className="text-[11px] uppercase tracking-wide text-muted">How you'll meet</dt>
+              <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">How you'll meet</dt>
               <dd className="mt-0.5 font-medium text-ink">{confirmed.meetingMethod.label}</dd>
               <dd className="mt-0.5 text-xs text-muted">
                 <MethodDetails method={confirmed.meetingMethod} />
@@ -654,21 +654,21 @@ export function BookingForm({
               <div className="space-y-4">
                 <dl className="grid grid-cols-2 gap-3 text-sm">
                   <div>
-                    <dt className="text-[11px] uppercase tracking-wide text-muted">Business</dt>
+                    <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Business</dt>
                     <dd className="mt-0.5 font-medium text-ink">{businessName}</dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] uppercase tracking-wide text-muted">Duration</dt>
+                    <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Duration</dt>
                     <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
                   </div>
                   <div>
-                    <dt className="text-[11px] uppercase tracking-wide text-muted">Date</dt>
+                    <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Date</dt>
                     <dd className="mt-0.5 font-medium text-ink">{day.longLabel}</dd>
                     {visitorDay ? <dd className="text-xs text-muted">{visitorDay} your time</dd> : null}
                   </div>
                   {slotLabel || noTime ? (
                     <div>
-                      <dt className="text-[11px] uppercase tracking-wide text-muted">Time</dt>
+                      <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Time</dt>
                       <dd className="mt-0.5 font-medium text-ink">{slotLabel ?? "No time"}</dd>
                       {selectedSlot && slotLabel !== selectedSlot.label ? (
                         <dd className="text-xs text-muted">

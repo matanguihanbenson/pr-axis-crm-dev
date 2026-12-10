@@ -28,7 +28,7 @@ export type ClientModuleItem = {
 
 function Tag({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-control border border-hairline px-1.5 py-0.5 text-[10px] leading-4 text-muted">
+    <span className="rounded-control border border-hairline px-1.5 py-0.5 text-[0.625rem] leading-4 text-muted">
       {children}
     </span>
   );
@@ -75,7 +75,7 @@ export function ClientModulesExplorer({
           placeholder="Search modules"
           className="min-w-56 flex-1"
         />
-        <span className="text-[11px] tabular-nums text-muted" aria-live="polite">
+        <span className="text-[0.6875rem] tabular-nums text-muted" aria-live="polite">
           {visible.length} of {modules.length} modules
         </span>
       </div>
@@ -96,10 +96,10 @@ export function ClientModulesExplorer({
           return (
             <section key={group.category} className="border-t border-hairline first:border-t-0">
               <div className="flex items-center justify-between gap-3 px-5 pb-2 pt-5">
-                <h3 className="text-[11px] font-medium uppercase tracking-wide text-muted">
+                <h3 className="text-[0.6875rem] font-medium uppercase tracking-wide text-muted">
                   {moduleCategoryLabel(group.category)}
                 </h3>
-                <span className="text-[11px] tabular-nums text-muted">
+                <span className="text-[0.6875rem] tabular-nums text-muted">
                   {onCount} of {group.modules.length} on
                 </span>
               </div>
@@ -133,7 +133,7 @@ export function ClientModulesExplorer({
                           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted">
                             {module.description}
                           </p>
-                          <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-muted">
+                          <div className="mt-2 flex flex-wrap items-center gap-2 text-[0.625rem] text-muted">
                             <Tag>
                               {module.featureCount}{" "}
                               {module.featureCount === 1 ? "feature" : "features"}

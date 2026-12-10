@@ -46,7 +46,7 @@ export function ClearLockoutButton({
         {busy ? "Clearing..." : "Clear lockout"}
       </Button>
       {error ? (
-        <p role="alert" className="max-w-56 text-right text-[11px] text-danger">
+        <p role="alert" className="max-w-56 text-right text-[0.6875rem] text-danger">
           {error}
         </p>
       ) : null}

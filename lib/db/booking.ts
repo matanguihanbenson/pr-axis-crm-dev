@@ -1,16 +1,17 @@
 import "server-only";
 
-import { dateInZone, type BookingCounts, type MeetingMethod } from "@/lib/booking";
+import { dateInZone, isBookingOpen, type BookingCounts, type MeetingMethod } from "@/lib/booking";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
-import { findContactId } from "./contacts";
+import { createLead } from "./contacts";
 import { readFeatureEnabled } from "./module-features";
 import { query, type Result } from "./result";
 
 export type PublicBookingTenant = {
   id: string;
   slug: string;
+  status: string;
   business_name: string;
   logo_url: string | null;
   timezone: string;
@@ -29,10 +30,10 @@ export type PublicBookingTenant = {
  * The booking page is public, so only the columns it paints are read, and the
  * service role is used because an anonymous visitor has no tenant session.
  *
- * A tenant with booking_page off, or its booking_form feature off, resolves to
- * null, which the page turns into a 404 and the booking action into "does not
- * exist". The action re-reads the tenant through here before writing, so an off
- * module or feature creates nothing.
+ * A tenant that is not active, or has booking_page off, or has its booking_form
+ * feature off, resolves to null, which the page turns into its neutral message
+ * and the booking action into a refusal. The action re-reads the tenant through
+ * here before writing, so a closed page creates nothing.
  */
 export async function getPublicBookingTenant(
   slug: string,
@@ -45,15 +46,15 @@ export async function getPublicBookingTenant(
       admin
         .from("tenants")
         .select(
-          "id, slug, business_name, logo_url, business_phone, timezone, business_hours, booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end, booking_meeting_methods, booking_intro",
+          "id, slug, status, business_name, logo_url, business_phone, timezone, business_hours, booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end, booking_meeting_methods, booking_intro",
         )
         .eq("slug", slug)
-        .neq("status", "offboarded")
         .is("deleted_at", null)
         .maybeSingle<PublicBookingTenant>(),
     "CRM_TENANT_NOT_FOUND",
   );
   if (!tenant.ok || !tenant.data) return tenant;
+  if (!isBookingOpen(tenant.data)) return { ok: true, data: null };
 
   if (!(await readFeatureEnabled(admin, tenant.data.id, "booking_page", "booking_form"))) {
     return { ok: true, data: null };
@@ -173,9 +174,10 @@ export type NewBooking = {
 };
 
 /**
- * Find the lead by phone or email, create one if this is a new person, then
- * book. The appointment insert and both capacity counts are one database
- * function, so the last-seat race produces one booking and one refusal.
+ * Find the lead by phone or email through the one writer, create one if this
+ * is a new person, then book. The appointment insert and both capacity counts
+ * are one database function, so the last-seat race produces one booking and
+ * one refusal.
  */
 export async function createPublicBooking(
   input: NewBooking,
@@ -184,8 +186,23 @@ export async function createPublicBooking(
   if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };
 
   // Both current callers gate before this point; repeating the gate here keeps
-  // a future caller from writing a booking for a page that is switched off.
-  if (!(await readFeatureEnabled(admin, input.tenantId, "booking_page", "booking_form"))) {
+  // a future caller from writing a booking for a closed or switched-off page.
+  const tenant = await query<{ status: string } | null>(
+    () =>
+      admin
+        .from("tenants")
+        .select("status")
+        .eq("id", input.tenantId)
+        .is("deleted_at", null)
+        .maybeSingle<{ status: string }>(),
+    "CRM_BOOKING_SAVE_FAILED",
+  );
+  if (!tenant.ok) return tenant;
+  if (
+    !tenant.data ||
+    !isBookingOpen(tenant.data) ||
+    !(await readFeatureEnabled(admin, input.tenantId, "booking_page", "booking_form"))
+  ) {
     return {
       ok: false,
       error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "unavailable" } }),
@@ -195,37 +212,17 @@ export async function createPublicBooking(
   const phone = input.phone.trim();
   const email = input.email.trim().toLowerCase();
 
-  const byPhone = await findContactId(admin, input.tenantId, "phone", phone);
-  if (!byPhone.ok) return byPhone;
+  const lead = await createLead(admin, input.tenantId, {
+    name: input.name.trim(),
+    phone,
+    email,
+    source: "booking",
+  });
+  if (!lead.ok) return lead;
 
-  let contactId = byPhone.data;
-  if (!contactId) {
-    const byEmail = await findContactId(admin, input.tenantId, "email", email);
-    if (!byEmail.ok) return byEmail;
-    contactId = byEmail.data;
-  }
-
-  if (!contactId) {
-    const created = await query<{ id: string }>(
-      () =>
-        admin
-          .from("contacts")
-          .insert({
-            tenant_id: input.tenantId,
-            name: input.name.trim(),
-            phone,
-            email,
-            source: "form",
-            stage: "New",
-            last_activity_at: new Date().toISOString(),
-          })
-          .select("id")
-          .single<{ id: string }>(),
-      "CRM_BOOKING_SAVE_FAILED",
-    );
-    if (!created.ok) return created;
-    contactId = created.data.id;
-  }
+  const contactId = lead.data.created
+    ? lead.data.contact.id
+    : lead.data.duplicate.id;
 
   const slotMinutes = input.slotMinutes > 0 ? input.slotMinutes : 30;
   const endsAt = input.startsAt

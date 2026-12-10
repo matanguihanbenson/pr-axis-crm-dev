@@ -25,7 +25,7 @@ export function ApproveTenantButton({
 
   return (
     <>
-      <Button variant="primary" disabled={disabled} onClick={() => setOpen(true)}>
+      <Button size="sm" variant="primary" disabled={disabled} onClick={() => setOpen(true)}>
         Approve {tenantName}
       </Button>
       {error ? (

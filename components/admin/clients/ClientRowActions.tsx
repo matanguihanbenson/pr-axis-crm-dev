@@ -160,7 +160,7 @@ export function ClientRowActions({
       ) : null}
 
       {error ? (
-        <p role="alert" className="mt-1 max-w-56 text-right text-[11px] text-danger">
+        <p role="alert" className="mt-1 max-w-56 text-right text-[0.6875rem] text-danger">
           {error}
         </p>
       ) : null}

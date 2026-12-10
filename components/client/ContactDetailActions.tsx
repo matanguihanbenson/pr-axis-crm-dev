@@ -2,23 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ContactForm } from "@/components/client/ContactForm";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useToast } from "@/components/shared/useToast";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { setContactDeletedAction } from "@/app/(client)/contacts/actions";
-import type { Contact, PipelineStage } from "@/lib/db/types";
+import type { Contact } from "@/lib/db/types";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 
-export function ContactDetailActions({
-  contact,
-  stages,
-}: {
-  contact: Contact;
-  stages: PipelineStage[];
-}) {
-  const [editing, setEditing] = useState(false);
+export function ContactDetailActions({ contact }: { contact: Contact }) {
   const [confirming, setConfirming] = useState(false);
   const deleted = Boolean(contact.deleted_at);
   const router = useRouter();
@@ -59,31 +50,18 @@ export function ContactDetailActions({
 
   return (
     <>
-      <div className="mb-4 flex justify-end gap-2">
-        <Button variant="secondary" onClick={() => setEditing(!editing)}>
-          {editing ? "Close editor" : "Edit details"}
+      <div className="flex items-center gap-2">
+        <Button size="sm" variant="secondary" href={`/contacts/${contact.id}/edit`}>
+          Edit details
         </Button>
-        <Button variant={deleted ? "secondary" : "danger"} onClick={() => setConfirming(true)}>
+        <Button
+          size="sm"
+          variant={deleted ? "secondary" : "danger"}
+          onClick={() => setConfirming(true)}
+        >
           {deleted ? "Restore contact" : "Delete contact"}
         </Button>
       </div>
-
-      {editing ? (
-        <Card className="mb-4">
-          <CardHeader
-            title="Contact details"
-            description="Changes are saved to this contact only."
-          />
-          <CardBody className="border-t border-hairline pt-4">
-            <ContactForm
-              stages={stages}
-              contact={contact}
-              mode="edit"
-              onCancel={() => setEditing(false)}
-            />
-          </CardBody>
-        </Card>
-      ) : null}
 
       <ConfirmDialog
         open={confirming}

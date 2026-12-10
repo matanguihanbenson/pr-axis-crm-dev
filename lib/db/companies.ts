@@ -1,0 +1,157 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
+import type { Company } from "./types";
+import { query, type Result } from "./result";
+
+export async function listCompanies(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { includeArchived?: boolean; search?: string } = {},
+): Promise<Result<Company[]>> {
+  return query<Company[]>(() => {
+    let request = supabase
+      .from("companies")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .order("name", { ascending: true });
+    if (!options.includeArchived) request = request.is("archived_at", null);
+    if (options.search?.trim()) {
+      request = request.ilike("name", `%${options.search.trim().replace(/[%_,]/g, (m) => `\\${m}`)}%`);
+    }
+    return request;
+  });
+}
+
+export type NewCompany = {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  website?: string | null;
+  notes?: string | null;
+};
+
+/**
+ * A same-named company is offered back rather than refused: two real businesses
+ * can share a name, and the caller can either use the existing row or rename.
+ */
+export async function createCompany(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: NewCompany,
+): Promise<Result<{ company: Company; existing: boolean }>> {
+  const { data, error } = await supabase
+    .from("companies")
+    .insert({
+      tenant_id: tenantId,
+      name: input.name,
+      phone: input.phone ?? null,
+      email: input.email ?? null,
+      website: input.website ?? null,
+      notes: input.notes ?? null,
+    })
+    .select("*")
+    .single<Company>();
+
+  if (!error && data) return { ok: true, data: { company: data, existing: false } };
+
+  if (error?.code === "23505") {
+    const found = await query<Company | null>(() =>
+      supabase
+        .from("companies")
+        .select("*")
+        .eq("tenant_id", tenantId)
+        .ilike("name", input.name.trim())
+        .maybeSingle<Company>(),
+    );
+    if (!found.ok) return found;
+    if (found.data) return { ok: true, data: { company: found.data, existing: true } };
+  }
+
+  return {
+    ok: false,
+    error: new AppError("CRM_PIPELINE_SAVE_FAILED", {
+      detail: { table: "companies", code: error?.code, message: error?.message },
+    }),
+  };
+}
+
+export async function getCompany(
+  supabase: SupabaseClient,
+  tenantId: string,
+  companyId: string,
+): Promise<Result<Company | null>> {
+  return query<Company | null>(() =>
+    supabase
+      .from("companies")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .eq("id", companyId)
+      .maybeSingle<Company>(),
+  );
+}
+
+export async function updateCompany(
+  supabase: SupabaseClient,
+  tenantId: string,
+  companyId: string,
+  patch: Partial<NewCompany>,
+): Promise<Result<Company>> {
+  return query<Company>(() =>
+    supabase
+      .from("companies")
+      .update({ ...patch, updated_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId)
+      .eq("id", companyId)
+      .select("*")
+      .single<Company>(),
+  );
+}
+
+export async function setCompanyArchived(
+  supabase: SupabaseClient,
+  tenantId: string,
+  companyId: string,
+  archived: boolean,
+): Promise<Result<Company>> {
+  return query<Company>(() =>
+    supabase
+      .from("companies")
+      .update({ archived_at: archived ? new Date().toISOString() : null })
+      .eq("tenant_id", tenantId)
+      .eq("id", companyId)
+      .select("*")
+      .single<Company>(),
+  );
+}
+
+export async function deleteCompany(
+  supabase: SupabaseClient,
+  tenantId: string,
+  companyId: string,
+): Promise<Result<null>> {
+  return query<null>(async () => {
+    const { error } = await supabase
+      .from("companies")
+      .delete()
+      .eq("tenant_id", tenantId)
+      .eq("id", companyId)
+      .not("archived_at", "is", null);
+    return { data: null, error };
+  });
+}
+
+export async function setContactCompany(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  companyId: string | null,
+): Promise<Result<null>> {
+  return query<null>(async () => {
+    const { error } = await supabase
+      .from("contacts")
+      .update({ company_id: companyId })
+      .eq("tenant_id", tenantId)
+      .eq("id", contactId);
+    return { data: null, error };
+  });
+}

@@ -62,7 +62,7 @@ export function BusinessSwitcher({
             {...trigger}
             type="button"
             aria-label={active ? `Business, ${active.businessName}. Switch business` : "Choose a business"}
-            className="flex size-8 items-center justify-center rounded-control border border-hairline hover:bg-surface aria-expanded:bg-surface"
+            className="flex size-8 touch-target items-center justify-center rounded-control border border-hairline hover:bg-surface aria-expanded:bg-surface"
           >
             <Icon icon={Store} size="sm" color="secondary" />
           </button>
@@ -71,7 +71,7 @@ export function BusinessSwitcher({
             {...trigger}
             type="button"
             aria-label={active ? `Business, ${active.businessName}. Switch business` : "Choose a business"}
-            className="flex w-full items-center gap-2 rounded-control border border-hairline px-2 py-1.5 text-left hover:bg-surface aria-expanded:bg-surface"
+            className="flex w-full touch-target items-center gap-2 rounded-control border border-hairline px-2 py-1.5 text-left hover:bg-surface aria-expanded:bg-surface"
           >
             <Icon icon={Store} size="sm" color="secondary" />
             <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink">

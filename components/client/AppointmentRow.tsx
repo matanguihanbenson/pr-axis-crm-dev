@@ -49,12 +49,12 @@ export function AppointmentRow({
         <div className="min-w-0">
           <p className="truncate text-sm text-ink">{name}</p>
           {appointment.starts_at ? (
-            <p className="text-[11px] text-muted">
+            <p className="text-[0.6875rem] text-muted">
               {formatDateTime(appointment.starts_at, timeZone)}
             </p>
           ) : null}
           {appointment.meeting_method ? (
-            <p className="text-[11px] text-muted">{appointment.meeting_method.label}</p>
+            <p className="text-[0.6875rem] text-muted">{appointment.meeting_method.label}</p>
           ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1">

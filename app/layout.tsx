@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { CSSProperties } from "react";
 import { AstryxRoot } from "@/components/shared/AstryxRoot";
+import { FocusModality } from "@/components/shared/FocusModality";
 import { ToastProvider } from "@/components/shared/ToastProvider";
 import { defaultMode, defaultTheme, themes, themeVariables } from "@/lib/themes";
 import "./globals.css";
@@ -45,6 +46,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={sans.variable} style={rootStyle}>
       <body className="min-h-dvh bg-bg text-ink antialiased">
+        <FocusModality />
         <AstryxRoot>
           <ToastProvider>{children}</ToastProvider>
         </AstryxRoot>

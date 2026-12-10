@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { CreateClientForm } from "@/components/admin/clients/provision/CreateClientForm";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -17,16 +16,15 @@ export default async function NewClientPage() {
 
   return (
     <>
-      <Breadcrumbs
-        items={[
+      <PageHeader
+        title="Add client"
+        description="Create the tenant, then send the client their onboarding link."
+        backHref="/admin/clients"
+        breadcrumbs={[
           { label: "Admin", href: "/admin" },
           { label: "Clients", href: "/admin/clients" },
           { label: "Add client" },
         ]}
-      />
-      <PageHeader
-        title="Add client"
-        description="Create the tenant, then send the client their onboarding link."
         info={
           <InfoPopover
             title="Adding a client"
@@ -35,7 +33,7 @@ export default async function NewClientPage() {
           />
         }
         actions={
-          <Button href="/admin/clients" variant="secondary">
+          <Button size="sm" href="/admin/clients" variant="secondary">
             Cancel
           </Button>
         }

@@ -3,9 +3,16 @@ import { BreadcrumbItem, Breadcrumbs as AstryxBreadcrumbs } from "@astryxdesign/
 export type Crumb = { label: string; href?: string };
 
 /** One breadcrumb trail. The last crumb is the current page, never a link. */
-export function Breadcrumbs({ items }: { items: Crumb[] }) {
+export function Breadcrumbs({
+  items,
+  hasMargin = true,
+}: {
+  items: Crumb[];
+  /** Off when the trail shares a row with a button, where its own gap would push it out of line. */
+  hasMargin?: boolean;
+}) {
   return (
-    <div className="mb-2">
+    <div className={hasMargin ? "mb-2" : undefined}>
       <AstryxBreadcrumbs label="Breadcrumb" variant="supporting" separator="/">
         {items.map((item, index) => {
           const last = index === items.length - 1;

@@ -51,6 +51,7 @@ export type Tenant = {
   brand_color: string | null;
   theme: TenantTheme;
   mode: TenantMode;
+  currency_code: string | null;
   timezone: string | null;
   status: TenantStatus;
   plan: TenantPlan;
@@ -97,6 +98,7 @@ export type Contact = {
   email: string | null;
   source: LeadSource;
   stage: string;
+  company_id: string | null;
   tags: string[];
   custom_fields: Record<string, unknown>;
   last_activity_at: string | null;
@@ -115,12 +117,90 @@ export type Contact = {
 export type PipelineStage = {
   id: string;
   tenant_id: string;
+  pipeline_id: string;
   name: string;
   position: number;
   is_won: boolean;
   is_lost: boolean;
+  color: string | null;
   created_at: string;
   updated_at: string;
+};
+
+export type Pipeline = {
+  id: string;
+  tenant_id: string;
+  name: string;
+  position: number;
+  is_default: boolean;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Company = {
+  id: string;
+  tenant_id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  website: string | null;
+  notes: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Opportunity = {
+  next_action: string | null;
+  action_due: string | null;
+  action_owner: string | null;
+  last_follow_up_outcome: string | null;
+  id: string;
+  tenant_id: string;
+  pipeline_id: string;
+  stage_id: string;
+  contact_id: string;
+  title: string;
+  value_amount: number | null;
+  value_currency_code: string | null;
+  value_original_amount: number | null;
+  value_original_currency: string | null;
+  value_exchange_rate: number | null;
+  value_rate_source: string | null;
+  value_converted_at: string | null;
+  tags: string[];
+  expected_close_date: string | null;
+  notes: string | null;
+  position: number;
+  closed_at: string | null;
+  archived_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type OpportunityContact = Pick<
+  Contact,
+  | "id"
+  | "name"
+  | "phone"
+  | "email"
+  | "source"
+  | "last_activity_at"
+  | "replied"
+  | "booked"
+  | "no_show"
+  | "job_done"
+  | "review_left"
+  | "deleted_at"
+> & {
+  company: Pick<Company, "id" | "name" | "archived_at"> | null;
+};
+
+export type OpportunityCard = Opportunity & {
+  contact: OpportunityContact;
+  message_count: number;
+  next_appointment: string | null;
 };
 
 export type Message = {

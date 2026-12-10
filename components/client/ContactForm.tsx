@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/Input";
@@ -25,20 +26,23 @@ const SOURCES = [
 export function ContactForm({
   stages,
   contact,
-  mode = "create",
+  companyName = "",
   onCancel,
 }: {
   stages: PipelineStage[];
   contact?: Contact;
-  mode?: "create" | "edit";
+  companyName?: string;
   onCancel?: () => void;
 }) {
-  const action = mode === "create" ? createContactAction : updateContactAction;
+  // A passed contact is the only thing that makes this an edit, so the mode
+  // cannot disagree with the fields that are prefilled.
+  const action = contact ? updateContactAction : createContactAction;
   const [state, formAction, pending] = useActionState<ContactFormState, FormData>(
     action,
     EMPTY_CONTACT_STATE,
   );
   const toast = useToast();
+  const router = useRouter();
   const [name, setName] = useState(contact?.name ?? "");
   const settled = useRef(state);
 
@@ -48,11 +52,14 @@ export function ContactForm({
     if (state === settled.current) return;
     settled.current = state;
     if (state.error) {
-      toast.show(toastFailed(mode === "create" ? "add the contact" : "update the contact", state.error));
+      toast.show(toastFailed(contact ? "update the contact" : "add the contact", state.error));
       return;
     }
-    if (mode === "edit") toast.show(TOAST_COPY.contactUpdated(name === "" ? (contact?.name ?? "") : name));
-  }, [state, mode, name, contact?.name, toast]);
+    if (contact) {
+      toast.show(TOAST_COPY.contactUpdated(name === "" ? contact.name : name));
+      router.push(`/contacts/${contact.id}`);
+    }
+  }, [state, name, contact, toast, router]);
 
   const fieldError = (key: string) => state.fields[key];
 
@@ -107,6 +114,15 @@ export function ContactForm({
           defaultValue={contact?.stage ?? stages[0]?.name ?? "New"}
           error={fieldError("stage")}
         />
+        <Input
+          label="Company"
+          id="companyName"
+          name="companyName"
+          defaultValue={companyName}
+          placeholder="Business name, or leave blank"
+          hint="A business of the same name is reused rather than duplicated."
+          error={fieldError("companyName")}
+        />
       </div>
 
       <Textarea
@@ -131,7 +147,7 @@ export function ContactForm({
           </Button>
         ) : null}
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Saving" : mode === "create" ? "Add contact" : "Save changes"}
+          {pending ? "Saving" : contact ? "Save changes" : "Add contact"}
         </Button>
       </div>
     </form>

@@ -58,7 +58,7 @@ export function ConnectionsCard({
         ) : null}
         {result.notice ? <p className="text-xs text-ok">{result.notice}</p> : null}
         {result.url ? (
-          <p className="break-all font-mono text-[11px] text-muted">{result.url}</p>
+          <p className="break-all font-mono text-[0.6875rem] text-muted">{result.url}</p>
         ) : null}
 
         <ul className="divide-y divide-hairline">

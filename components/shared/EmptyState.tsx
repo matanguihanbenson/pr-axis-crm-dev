@@ -7,11 +7,18 @@ export function EmptyState({
   title,
   description,
   action,
+  headingLevel = 3,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
   action?: ReactNode;
+  /**
+   * The heading this state sits under. A card body under a card title uses 3;
+   * a state that is its own section of the page uses 2, so the page never
+   * jumps from `h1` to `h3`.
+   */
+  headingLevel?: 2 | 3;
 }) {
   return (
     <AstryxEmptyState
@@ -19,7 +26,7 @@ export function EmptyState({
       title={title}
       description={description}
       actions={action}
-      headingLevel={3}
+      headingLevel={headingLevel}
     />
   );
 }

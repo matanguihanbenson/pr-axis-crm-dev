@@ -121,12 +121,12 @@ export function OptimisticSwitch({
         />
         <SavedCheck on={on} saved={saved} pending={pending} />
       </span>
-      {caption ? <span className="text-[10px] text-muted">{caption}</span> : null}
+      {caption ? <span className="text-[0.625rem] text-muted">{caption}</span> : null}
       {disabled && disabledReason ? (
-        <p className="max-w-64 text-right text-[11px] text-muted">{disabledReason}</p>
+        <p className="max-w-64 text-right text-[0.6875rem] text-muted">{disabledReason}</p>
       ) : null}
       {error ? (
-        <p role="alert" className="max-w-64 text-right text-[11px] text-danger">
+        <p role="alert" className="max-w-64 text-right text-[0.6875rem] text-danger">
           {error}
         </p>
       ) : null}

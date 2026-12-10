@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
 import {
   Table,
@@ -37,6 +37,14 @@ const OWN_FRAME: CSSProperties = {
 
 export type TableParams = Record<string, string | string[] | undefined>;
 
+/** A row inside the table that names a group of the rows under it. */
+export type DataTableGroup<T> = {
+  by: (row: T) => string;
+  /** The order the groups read in; the first occurrence when it is missing. */
+  order?: string[];
+  render: (key: string, rows: T[]) => ReactNode;
+};
+
 export function parseSort(
   params: { sort?: string; dir?: string },
   fallback: SortState,
@@ -72,7 +80,7 @@ function sortHref(
  * One table for the app. Sorting is a URL state so the table stays a server
  * component: a client table cannot receive the render functions the columns
  * need. Keeps the header on desktop and stacks each row into a labeled card
- * below `md` so nothing needs horizontal scrolling.
+ * below `xl`, so a window too narrow for the columns loses none of them.
  *
  * `rowHref` makes the whole row open a page. The click and the Enter key are
  * handled by RowNavigator around the table, because a server component cannot
@@ -89,6 +97,7 @@ export function DataTable<T>({
   select = false,
   rowHref,
   rowLabel,
+  group,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -100,6 +109,7 @@ export function DataTable<T>({
   select?: boolean;
   rowHref?: (row: T) => string;
   rowLabel?: (row: T) => string;
+  group?: DataTableGroup<T>;
 }) {
   if (rows.length === 0) return <>{empty}</>;
 
@@ -114,11 +124,48 @@ export function DataTable<T>({
           return left > right ? factor : -factor;
         })
       : rows;
+  const span = columns.length + (select ? 1 : 0);
+  const buckets = group
+    ? (group.order ?? [...new Set(sorted.map(group.by))])
+        .map((key) => ({ key, rows: sorted.filter((row) => group.by(row) === key) }))
+        .filter((bucket) => bucket.rows.length > 0)
+    : null;
+
+  const renderRow = (row: T) => {
+    const href = rowHref?.(row);
+    return (
+      <TableRow
+        key={getRowKey(row)}
+        data-row-href={href}
+        tabIndex={href ? 0 : undefined}
+        className={cn("block xl:table-row", href && "cursor-pointer")}
+      >
+        {select ? (
+          <TableCell className="flex items-start justify-between gap-4 xl:table-cell xl:w-10">
+            <span className="shrink-0 text-xs text-muted xl:hidden">Select</span>
+            <SelectRowCheckbox id={getRowKey(row)} label={rowLabel?.(row) ?? getRowKey(row)} />
+          </TableCell>
+        ) : null}
+        {columns.map((column) => (
+          <TableCell
+            key={column.key}
+            className={cn(
+              "flex items-start justify-between gap-4 xl:table-cell",
+              column.className,
+            )}
+          >
+            <span className="shrink-0 text-xs text-muted xl:hidden">{column.header}</span>
+            <span className="min-w-0 text-right xl:text-left">{column.render(row)}</span>
+          </TableCell>
+        ))}
+      </TableRow>
+    );
+  };
 
   return (
     <div className="overflow-hidden rounded-card border border-hairline" style={OWN_FRAME}>
       <Table density="compact" dividers="rows" hasHover className="text-left">
-        <TableHeader className="hidden md:table-header-group">
+        <TableHeader className="hidden xl:table-header-group">
           <TableRow isHeaderRow>
             {select ? (
               <TableHeaderCell scope="col" className="w-10">
@@ -172,36 +219,18 @@ export function DataTable<T>({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {sorted.map((row) => {
-            const href = rowHref?.(row);
-            return (
-              <TableRow
-                key={getRowKey(row)}
-                data-row-href={href}
-                tabIndex={href ? 0 : undefined}
-                className={cn("block md:table-row", href && "cursor-pointer")}
-              >
-                {select ? (
-                  <TableCell className="flex items-start justify-between gap-4 md:table-cell md:w-10">
-                    <span className="shrink-0 text-xs text-muted md:hidden">Select</span>
-                    <SelectRowCheckbox id={getRowKey(row)} label={rowLabel?.(row) ?? getRowKey(row)} />
-                  </TableCell>
-                ) : null}
-                {columns.map((column) => (
-                  <TableCell
-                    key={column.key}
-                    className={cn(
-                      "flex items-start justify-between gap-4 md:table-cell",
-                      column.className,
-                    )}
-                  >
-                    <span className="shrink-0 text-xs text-muted md:hidden">{column.header}</span>
-                    <span className="min-w-0 text-right md:text-left">{column.render(row)}</span>
-                  </TableCell>
-                ))}
-              </TableRow>
-            );
-          })}
+          {buckets
+            ? buckets.map((bucket) => (
+                <Fragment key={bucket.key}>
+                  <TableRow className="block bg-surface xl:table-row">
+                    <TableCell colSpan={span} className="block xl:table-cell">
+                      {group?.render(bucket.key, bucket.rows)}
+                    </TableCell>
+                  </TableRow>
+                  {bucket.rows.map(renderRow)}
+                </Fragment>
+              ))
+            : sorted.map(renderRow)}
         </TableBody>
       </Table>
     </div>

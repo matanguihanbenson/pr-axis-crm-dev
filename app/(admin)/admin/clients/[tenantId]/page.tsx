@@ -18,8 +18,8 @@ import { StatusActions } from "@/components/admin/clients/StatusActions";
 import { TenantHealthCard } from "@/components/admin/clients/TenantHealthCard";
 import { TenantOverviewCard } from "@/components/admin/clients/TenantOverviewCard";
 import { TenantStatusCard } from "@/components/admin/clients/TenantStatusCard";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorBox } from "@/components/shared/ErrorBox";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { getAdminSession } from "@/lib/auth/session";
 import { STATUS_LABEL, statusTone } from "@/lib/clients/status";
@@ -71,8 +71,10 @@ export default async function AdminClientDetailPage({
   if (!detail.data) {
     return (
       <>
-        <Breadcrumbs
-          items={[{ label: "Admin", href: "/admin" }, { label: "Clients", href: "/admin/clients" }]}
+        <PageHeader
+          title="Client not found"
+          backHref="/admin/clients"
+          breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Clients", href: "/admin/clients" }]}
         />
         <ErrorBox
           error={{ code: "CRM_TENANT_NOT_FOUND" }}
@@ -101,6 +103,7 @@ export default async function AdminClientDetailPage({
     notes,
     onboarding,
     messageCopy,
+    review,
   } = detail.data;
   const services = parseServices(tenant.services);
   const enabled = new Map(modules.map((row) => [row.module_id, row.enabled]));
@@ -134,12 +137,23 @@ export default async function AdminClientDetailPage({
 
   return (
     <>
-      <Breadcrumbs
-        items={[
+      <PageHeader
+        title={tenant.business_name}
+        description={`${PLAN_LABEL[tenant.plan]} · ${PROVIDER_LABEL[tenant.provider]} · Created ${formatDate(tenant.created_at)}`}
+        badges={<Badge tone={statusTone(tenant.status)}>{STATUS_LABEL[tenant.status]}</Badge>}
+        backHref="/admin/clients"
+        breadcrumbs={[
           { label: "Admin", href: "/admin" },
           { label: "Clients", href: "/admin/clients" },
           { label: tenant.business_name },
         ]}
+        actions={
+          <StatusActions
+            tenantId={tenant.id}
+            tenantName={tenant.business_name}
+            status={tenant.status}
+          />
+        }
       />
 
       {tenant.workflows_paused ? (
@@ -147,23 +161,6 @@ export default async function AdminClientDetailPage({
           Workflows paused
         </div>
       ) : null}
-
-      <header className="mb-6 flex flex-wrap items-start justify-between gap-4 border-b border-hairline pb-5">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-ink">{tenant.business_name}</h1>
-            <Badge tone={statusTone(tenant.status)}>{STATUS_LABEL[tenant.status]}</Badge>
-          </div>
-          <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted">
-            <span>{PLAN_LABEL[tenant.plan]}</span>
-            <span aria-hidden="true">·</span>
-            <span>{PROVIDER_LABEL[tenant.provider]}</span>
-            <span aria-hidden="true">·</span>
-            <span>Created {formatDate(tenant.created_at)}</span>
-          </p>
-        </div>
-        <StatusActions tenantId={tenant.id} tenantName={tenant.business_name} status={tenant.status} />
-      </header>
 
       <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
         <div className="space-y-4 lg:col-span-2">
@@ -203,6 +200,8 @@ export default async function AdminClientDetailPage({
                 tenantName={tenant.business_name}
                 status={tenant.status}
                 reviewLink={onboarding.reviewLink}
+                autoActivated={review.autoActivated}
+                reviewed={review.reviewed}
               />
               <PreviewCard
                 tenantId={tenant.id}

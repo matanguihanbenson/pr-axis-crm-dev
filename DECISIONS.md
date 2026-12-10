@@ -2830,9 +2830,1641 @@ Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files
 Copy flags: none.
 Source: `lib/booking-ics.ts`; `app/(admin)/admin/system/actions.ts`; `components/admin/system/BackfillLinksButton.tsx`; D-216
 
+ID: D-222
+Date: 2026-12-07
+Area: Calendar month view, layout and day cells at wide and phone widths
+Problem: The month view stacked the grid and the Upcoming bookings card, so a wide screen left the right half of the page empty while the day cells were short and the status dots sat directly under the day number instead of at the foot of the cell. The day number was also the smallest text in the grid. The first version of the two-column fix was then looked at in the browser at 1440, 1280, 1024, 768 and 390 and had five defects. The month card's own `p-5` padding beat the `p-2` override, so phone cells were 35.6px wide and the dot row plus its `+n` wrapped onto two lines. The split started at `lg`, which inside the app's 225px sidebar left the bookings card about 150px wide at 1024, truncating names and pushing each badge onto a third line. At 1280 the name "Alexandra Montgomery-Fitzgerald" still truncated. The legend wrapped to two lines on a phone, leaving "Cancelled" alone. And below `lg` the bookings list sat after a month grid more than a screen tall, with the month arrows above the list but pointing at a grid far below them.
+Fix: The two-column grid starts at `xl` and the calendar spans two of its three columns (`xl:grid-cols-3`, calendar `xl:col-span-2`); below `xl` it is one column. Inside that single column the Upcoming bookings card comes first below `lg` (`order-1 lg:order-2`) and the calendar first from `lg` (`order-2 lg:order-1`). The month card body is now `flush` with its own inner padding (`p-1.5 md:p-3`) so the padding applies, the grid gap is `gap-1 md:gap-1.5`, day cells are `p-1 md:p-2` at `min-h-20 md:min-h-24`, and the day number is `text-sm md:text-base` in a medium weight. The dot row keeps its default no-wrap, with `size-1 md:size-1.5` dots and a `shrink-0` count so it stays on one line in a 41px cell, and is bottom-aligned by the cell's own `justify-between` rather than a second `mt-auto`. The legend gap is `gap-x-1.5 md:gap-x-4`. An upcoming row is now the name on its own line with the time and badge together on the next, instead of name and badge fighting for one line. The month title and arrows moved from the page into `AppointmentMonth` as a `monthNav` prop and sit with the legend inside the calendar card, above the grid, so on a phone they come after the bookings card and directly above the grid.
+Why: The two columns put the bookings a client checks next to the grid they are read from, and starting at `xl` is the first width where the app's sidebar leaves the right column wide enough to read a booking row without truncating a name. `order-1` puts the next bookings first on a phone, where the six-week grid is more than a screen tall and would otherwise bury them. `flush` with inner padding is the only way to set the card's padding, because `CardBody`'s `p-5` wins over a `p-*` class passed beside it. Keeping the dots on one line, with smaller dots and a fixed count, keeps them inside a 41px cell instead of wrapping the count under them. Putting the month arrows and the legend inside the calendar card keeps the control beside what it changes and gives both columns the same top edge.
+Alternatives considered: Keeping the split at `lg` (rejected: at 1024 the right column was about 150px and no booking row fit); an even `grid-cols-2` split (rejected: the seven day columns need the width more than a five-row list does); `overflow-hidden` or a smaller dot count on phones (rejected: both drop a booking's status rather than fitting it); letting upcoming names wrap to two lines at 1280 (rejected: the row is already two lines and a three-line row in a five-row list is taller than the grid beside it); leaving the month arrows outside the component (rejected: on a phone, `order-1` on the bookings card would leave the arrows above that card and separated from the grid they change); keeping the arrows and legend outside the card (rejected on review: the bookings card then started 69px above the calendar card, because the arrows only occupy the left column).
+Status: built - pending riv
+Outcome: Layout and sizing only; no copy, route, field, query or behaviour changed. Checked in the dev browser against a throwaway tenant with five December bookings, one day carrying five of them, and a long contact name. At 1440 the calendar is 749px and the bookings card 366px, both cards start at the same top edge (141), cells are 98x96 and the dot row 36.5x10. At 1280 the calendar is 642px and the card 313px; every upcoming name fits on one line, the long one included. At 1024 and 768 it is one column; at 768 the bookings card is first (top 210), then the calendar card (654) holding the month arrows, legend and grid. At 390 cells are 41.3x80, the dot row with `+2` is 30.5x10 on one line, the legend is one line inside the card, the bookings card is first and no element in the grid overflows. Clicking a day still opens its panel. `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. The fixture tenant, its login and its rows were deleted after the check.
+Copy flags: none.
+Source: `components/client/AppointmentMonth.tsx`; `app/(client)/calendar/page.tsx`
+
+ID: D-223
+Date: 2026-12-08
+Area: Sidenav notification badges, shared mechanism, client counts and admin counts
+Problem: No sidenav carried a count at HEAD. `ShellNavItem` exposed only href, label, icon and exact, the client `AppShell` attached no count and the admin shell attached none, so a client saw no signal that a contact, a booking or a reply was waiting, and an admin had to open Clients to find work. The badge spec also assumed two data sources that do not exist at HEAD: it defines the Support badge as tickets with an unread admin reply and the Reviews badge as new reviews awaiting a reply, but the schema has no ticket read marker and no reviews table, so neither count can be computed without inventing a column or a collection.
+Fix: Astryx 0.7.17 ships `Badge` (`@astryxdesign/core/Badge`, props `label`, `variant`, `icon`), so no second badge component was written. `ShellNavItem` gained an optional `badge?: number`, and `WorkspaceShell` renders the existing `components/ui/Badge` through `SideNavItem.endContent`, sets the link's accessible name to `${label}, ${count}`, and keeps the badge itself inside an `aria-hidden` span. The collapsed rail has no room for the label, so a non-zero count overlays a dot on the item icon instead. `lib/db/nav-badges.ts` returns the contacts, messages and booking counts, scoped by tenant and by the module that owns each link, with one failing count returning zero for that link alone. `lib/db/admin-nav-badges.ts` returns clients (tenants in `ready_for_review` plus distinct tenants whose open ticket's last visible message is the client's) and system (health events with no `resolved_at`). Both load once per page load in the client and admin layouts, never in a page. `supabase/migrations/20261208000000_tenant_nav_seen.sql` adds `tenant_nav_seen` with RLS mirroring `tenant_members`, and the Contacts and Booking pages write their own marker through `lib/db/nav-seen.ts`. The Support and Reviews badges are omitted and recorded under Gaps.
+Why: A badge is only useful when it counts something real, and the spec forbids inventing a collection or a field for one. The three client counts that do have data cover the same kind of event the two blocked badges would have described. Astryx Badge is the documented component for counts and the project already wraps it, so a second badge would duplicate it. A per-tenant marker is the decided v1 behaviour: one member opening the page clears the badge for the business.
+Alternatives considered: Counting Support as tickets whose last visible message is the admin's (rejected: without a read state that counts every ticket the client has already seen, and it would clear on a reply, not on opening the ticket); counting Support against the new seen marker (rejected: the spec fixes the Support badge to the ticketing definition and forbids redefining it); a second index on (`tenant_id`, `link`) beside the unique constraint (rejected: the constraint's index is the same index); a new `NavBadge` component (rejected: Astryx Badge exists); leaving the dashboard's replies-waiting query in place and copying it into the badge loader (rejected by the DRY rule, so `countRepliesWaiting` is exported from `lib/db/dashboard.ts` and both callers use it); passing only `tenantId` to `getClientNavBadges` and re-reading the module list inside it (rejected: the client layout already holds the enabled modules, and a second read per page load is the duplicate the platform rules forbid).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0. `npm run test:all` exit 0, 23/23 test files. Against a throwaway dev tenant, 14 count checks passed: one unanswered contact showed 1 on Contacts and 1 on Messages, a second new contact raised Contacts to 2 without moving Messages, a real booking showed 1 on Booking while a test booking and a cancelled booking showed nothing, a seen marker cleared Contacts and Booking without touching Messages, an empty module list returned zero for all three, a tenant in `ready_for_review` raised Clients by one, an open ticket whose last visible message was the client's raised it by another, an admin reply removed that one, an unresolved health event raised System by one, and resolving it returned System to its baseline. In the dev browser the client sidenav showed Contacts 2, Messages 2 and Booking 1, with a zero count rendering no pill at all; opening Contacts cleared only that badge on the next navigation; a count of 100 rendered `99+` while the accessible name kept `100`, and 99 rendered `99`; the collapsed rail showed a dot on exactly the three badged links and none on the others; at 390 the nav showed the numbers. The Support and Reviews badges were not built. The fixture tenant, its login, its contacts, its appointments and its markers were deleted after the run.
+Copy flags: the accessible name is `${label}, ${count}`. The spec's example is "Messages, 3 unread"; "unread" does not describe the admin Clients count, which adds approvals to tickets awaiting a reply, so the shared component states the bare count and the number is still announced once, from the link, with the badge hidden from assistive technology.
+Source: `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `components/client/ClientAppFrame.tsx`; `components/admin/AdminShell.tsx`; `app/(client)/layout.tsx`; `app/(admin)/admin/layout.tsx`; `app/(client)/contacts/page.tsx`; `app/(client)/booking/page.tsx`; `app/preview/[slug]/page.tsx`; `lib/db/nav-badges.ts`; `lib/db/admin-nav-badges.ts`; `lib/db/nav-seen.ts`; `lib/db/dashboard.ts`; `supabase/migrations/20261208000000_tenant_nav_seen.sql`; `components/ui/Badge.tsx`; `@astryxdesign/core` 0.7.17 `Badge` and `SideNavItem.endContent`; sidenav badges spec provided in the session on 8 December 2026 (not in the repo)
+
+ID: D-224
+Date: 2026-12-08
+Area: Sidenav badges, one read wrapper instead of three
+Problem: `lib/db/nav-badges.ts` carried a private `countRows` wrapper, and `lib/db/admin-nav-badges.ts` carried `countRows` and `readRows`, all three doing the same job: run a Supabase read, log a failure with a label, and hand the caller a fallback so the sidenav still renders. A fix to one copy would have left the others behind, which is the duplication the repo forbids.
+Fix: `lib/db/result.ts` now exports `readOrNull(label, run)`, which returns `{ data, count }` or `null` and logs a failure under the caller's label. Both loaders call it directly and the three private wrappers are deleted. The seen-marker read uses it as well, so `nav-badges.ts` no longer imports `query` and has one failure path instead of two.
+Why: one failure contract for every badge read. The helper sits beside `query` in the file that already owns the data-access result shapes, and each caller keeps its own fallback (0 for a count, an empty array for rows), so the helper does not need to know which one a caller wants.
+Alternatives considered: a badge-specific helper in `nav-badges.ts` imported by the admin loader (rejected: the admin face would depend on a client badge module); two helpers, one for counts and one for rows (rejected: both are the same read with a different fallback, and the caller already knows its fallback); returning an `AppError` result and zeroing in each caller (rejected: every caller would repeat the same unwrap and log).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Re-ran the badge fixture against a throwaway dev tenant: contacts 1, messages 1 and booking 1 with a test booking excluded; the contacts and booking markers cleared those two and left messages at 1; admin Clients went from 1 to 2 for a review tenant and to 3 with an unanswered ticket. The fixture and its rows were deleted after the run.
+Copy flags: none.
+Source: `lib/db/result.ts`; `lib/db/nav-badges.ts`; `lib/db/admin-nav-badges.ts`; D-223
+
+ID: D-225
+Date: 2026-12-08
+Area: Admin sidenav Clients badge, bounded ticket read
+Problem: The Clients count read every visible message of every open ticket on each admin page load, oldest first, and reduced it to the last author per ticket in memory. The badge only needs the newest visible message of each open ticket, so one long thread made a sidenav count read grow with the whole thread history.
+Fix: The open-ticket read now embeds `support_ticket_messages(author_role)`, filters the embed to `is_internal = false`, orders it by `created_at` descending and cuts it to one row per parent with `limit(1, { referencedTable: "support_ticket_messages" })`. PostgREST applies that limit per parent ticket, so the read is one row per open ticket whatever the thread length, and the reduction is unchanged: a ticket counts when its single returned message is the client's.
+Why: The badge depends only on the direction of the last visible message, and the per-parent limit states exactly that in one request. A ticket with no visible message still returns an empty embed, which still leaves the turn with the admin, the same result as the old undefined-author path.
+Alternatives considered: paging the flat thread read until every ticket is covered (rejected: one long thread still consumes the page budget and the bound depends on the data shape); one `.limit(1)` query per open ticket (rejected: the query count then grows with the number of open tickets); a SQL function or view returning the last message per ticket (rejected: PostgREST already has an exact per-parent limit, and a badge is not a reason to add a schema object); a time window on messages (rejected: it changes what the badge counts by dropping tickets whose last client message is older).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Fixture against a throwaway dev tenant: a 30-message thread whose last visible message is the client's, with a newer internal note on top, plus a thread the admin answered last; the read returned one message per ticket ([1,1]), Clients rose by exactly one for the review tenant and the waiting ticket, the internal note did not flip the direction, and the answered thread stayed out of the count. Re-ran the same checks against the final query shape after the unused `id` column was dropped: counts unchanged, one row per ticket. The fixture and its rows were deleted after the run.
+Copy flags: none.
+Source: `lib/db/admin-nav-badges.ts`; `@supabase/postgrest-js` 2.119.2 `limit(count, { referencedTable })`; D-223; D-224
+
+ID: D-226
+Date: 2026-12-08
+Area: Sidenav badges, second review, simplification
+Problem: The badge change still carried avoidable weight. `markNavLinkSeen` resolved the session and built a second Supabase client although both calling pages already held the tenant and the client. Each shell translated its counts with an if-chain. The client loader mapped every read through `.then` to a count before it knew the fallback, and `countOpenHealthEvents` wrapped one read in a function used once. The open-ticket reduction returned early on an empty list that the Set already handles. A single-use `badgeLabel` existed only for the 99+ cap, the per-item `compact` was recomputed for every link, and "collapsed and not the drawer" was written four times in `WorkspaceShell`.
+Fix: `markNavLinkSeen(supabase, tenantId, link)` takes the page's own client and tenant, so two imports, two guards and one client construction per Contacts or Booking render are gone. `AppShell` and `AdminShell` each build one href to count object and read `counts[href] ?? 0`. `getClientNavBadges` passes its three reads straight into `Promise.all` and states each fallback once at the return. `getAdminNavBadges` runs the health-event read where it is used, and the ticket reduction no longer has an empty-list early return. The 99+ cap is inline, the rail's `compact` is computed once, and one `useCompactRail` hook now defines "collapsed and not the drawer" for the header, both footers and the link list.
+Why: Each cut removes either a fact the code already had or a branch that cannot change the result, and none of them changes what a badge counts or when it clears.
+Alternatives considered: exposing the session's Supabase client so the layout can reuse it (rejected: the session is a shared type used across pages, and a client object in it risks reaching a client component); moving the null branch out of the layouts (rejected: it is the same guard the admin theme path already uses); dropping the `aria-hidden` span around the badge (rejected: the shared `components/ui/Badge` does not forward props, and the count must not be announced twice).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Fixture against a throwaway dev tenant: client counts loaded as 1/1/1; the marker write through the new signature cleared contacts and booking and left messages at 1; an empty module list returned zeros; admin Clients rose by one for the review tenant. The fixture and its rows were deleted after the run. The rail and the shells were not re-opened in a browser after these edits; the rendering changes were the lookup, the hoisted constant and the inlined cap.
+Copy flags: none.
+Source: `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `components/admin/AdminShell.tsx`; `lib/db/nav-badges.ts`; `lib/db/admin-nav-badges.ts`; `lib/db/nav-seen.ts`; `app/(client)/contacts/page.tsx`; `app/(client)/booking/page.tsx`; D-223; D-224; D-225
+
+ID: D-227
+Date: 2026-12-08
+Area: Contact details page, layout and hierarchy
+Problem: The page opened with a plain `PageHeader` that put the name, the phone and the email in one muted sentence, moved every status badge into the header's action slot, and then dropped a detached, right-aligned Edit and Delete row between the header and the content. Under it, a one-column "Details" card pushed each label to the left edge and its value to the right, and a two-column "History" card rendered a bare dot beside two lines of text. Nothing identified the person visually, the contact details were not actionable, and the history read as a flat log.
+Fix: The page now opens with a toolbar that pairs the back link with Edit details and Delete contact, then a profile card: an Astryx `Avatar` carrying the contact's initial, the name as the page heading with the existing info popover, the phone and email as `tel:` and `mailto:` links (or the existing "No phone" and "No email" text), and the stage, source, Replied and Deleted badges. Below it the grid keeps details at one column and history at two. The details card stacks each label above its value on hairline-separated rows, and owns only Source, Last activity and Added because phone and email belong to the header. History entries carry a per-kind icon (message, booking, automation) in a circle joined by a hairline rail, switch to the danger tone when the entry failed, and use a `<time>` element.
+Why: Identity comes first, the contact actions sit where the person is, and the history reads as a sequence rather than a list. Keeping each fact in one place follows the rule that a card owns its own facts.
+Alternatives considered: keeping `PageHeader` and adding the profile card under it (rejected: two competing headers); keeping phone and email in both the header and Details (rejected: one fact twice on one screen); adding Call and Email buttons (rejected: new labels with no approved copy, and the linked values already act); grouping the timeline by day (rejected for this pass: a date heading per day would add copy the code does not have today).
+Status: superseded by D-229
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. No query, route, field, action or toast changed; the screen reads the same `getContact`, `listStages` and `getContactTimeline` data. The page was not opened in a browser after the change, so the design itself is unverified.
+Copy flags: none. Every visible string already existed: "Details", "History", "Notes", "Source", "Last activity", "Added", "Replied", "Deleted", "No phone", "No email", "Back to contacts", "Edit details", "Delete contact", the history description and the empty state.
+Source: `app/(client)/contacts/[id]/page.tsx`; `components/client/ContactDetailActions.tsx`; `components/ui/Card.tsx`; `@astryxdesign/core` 0.7.17 `Avatar`
+
+ID: D-228
+Date: 2026-12-08
+Area: `CardHeader` spacing, all cards
+Problem: `CardHeader` used `px-5 pt-4` with `items-start`, so the title block had 16px above it and none below. Every card whose body sits behind a `border-t` divider (Details, History, Booking settings, Profile, Password, provider setup, Registry and others) drew that line straight under the description, and any action in the header aligned with the top of the text block instead of its middle. The header read as content stuck to the bottom of its band.
+Fix: `CardHeader` is now `flex flex-wrap items-center justify-between gap-3 px-5 py-4`, with the title row given `min-w-0` so a long title wraps instead of pushing the info icon out. Equal top and bottom padding centers a one-line title in the header band and leaves 16px between the description and the divider; `items-center` puts a header action on the text block's middle line.
+Why: One shared header fixes every card at once, rather than patching each call site, and none of the ~50 call sites pass a `className`, so the change lands uniformly.
+Alternatives considered: patching each bordered body with extra top padding (rejected: the gap belongs to the header, and call sites would drift); giving the header a fixed `min-h` band (rejected: a title plus description needs to grow, and a fixed height would clip or leave uneven space); changing `CardBody`'s default padding too (rejected for this pass: it would shift 17 cards that have no divider, and the complaint was about the header, not the body).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Two headers were considered and left alone: `ModulesExplorer`'s category tab bar uses `items-end` so the tab underline meets its border, and `ActionPanel`'s panel header has no divider under its text. Neither was changed.
+Copy flags: none, no string changed.
+Source: `components/ui/Card.tsx`
+
+ID: D-229
+Date: 2026-12-08
+Area: Contact edit surface
+Problem: Editing a contact opened an editor card inside the contact page, under the page toolbar and above the profile card. The page had to reload the pipeline stages it never showed, the editor pushed the profile and history down whenever it opened, and there was no breadcrumb or Back control, so the only way out was the "Close editor" button.
+Fix: Editing moved to its own route, `/contacts/[id]/edit`, a server page that reads the same `getContact` and `listStages` and renders the existing `ContactForm` in edit mode. The page opens with a Back button to the contact and a `Breadcrumbs` trail (Contacts, the contact's name, Edit details), then `PageHeader` with "Edit details" and the existing "Changes are saved to this contact only." line, then the form in a `max-w-2xl` card. `ContactDetailActions` no longer holds editor state or renders the form: "Edit details" is a `Button href` to the new route, and the component now only owns delete, restore and the confirm dialog. `ContactForm` navigates back to `/contacts/[id]` after a confirmed edit save, so the toast fires from the app-level provider and survives the route change.
+Why: A record edit is its own task, not an expansion of the record view. A route gives it a URL, breadcrumbs, a Back control and a place to land after saving.
+Alternatives considered: keeping the inline editor and adding a dialog (rejected: a modal over a record hides the facts the user is editing); opening the editor in a query param on the same page (rejected: still no breadcrumb or Back control, and it keeps the stages read on the detail page); a client wrapper that owns the post-save redirect (rejected: `ContactForm` is the only edit surface, so the redirect belongs with the save it follows).
+Supersedes: D-227, for the inline editor and the `listStages` read it described. The profile header, details card and icon timeline from D-227 stay.
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. The detail page now reads one fewer query, since the stage list belongs to the edit page. No action, validation, toast or delete behaviour changed. Neither page was opened in a browser after the change.
+Copy flags: none. "Back", "Contacts", "Edit details" and "Changes are saved to this contact only." all existed in the code before this change.
+Source: `app/(client)/contacts/[id]/edit/page.tsx`; `components/client/ContactDetailActions.tsx`; `components/client/ContactForm.tsx`; `app/(client)/contacts/[id]/page.tsx`; `components/shared/Breadcrumbs.tsx`
+
+ID: D-230
+Date: 2026-12-08
+Area: Modals, one frame for content and confirm dialogs
+Problem: The delete contact confirm looked unlike every other modal. It already used `ConfirmDialog`, which already used the shared `Modal`, but it passed no content, and `Modal` only renders the body block and the hairline that introduces it when content exists. The panel therefore collapsed to header, divider and footer: the warning sat in the header above the footer's divider with no body region, at 400px, while every content modal shows title and description, a divider, a padded body and a second divider above its buttons.
+Fix: `ConfirmDialog` now passes its message as body content (a `text-sm text-ink` paragraph, then any children) instead of `Modal`'s header description. Every confirm now renders the same frame as every other modal: title and close in the header, hairline, padded body holding the message and any field, hairline, footer with Cancel and the confirm button. The width stays 400px because a confirm is a short dialog, not a form.
+Why: One shell, one frame. A confirm was the only modal shape that skipped the body, which is why it read as a system alert; now a change to `Modal` reaches all 25-odd confirms, and a change to `ConfirmDialog` reaches all of them at once.
+Alternatives considered: leaving the message in the header and forcing `Modal` to draw a body divider anyway (rejected: it puts two hairlines with nothing between them); widening confirms to 560px (rejected: width is a per-dialog choice, and the frame was the inconsistency); building a separate confirm shell (rejected: that is the duplication the shared `Modal` exists to prevent).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Audit: `components/shared/Modal.tsx` is the only file that imports `@astryxdesign/core/Dialog`, and every confirm in the app goes through `ConfirmDialog`, so all modals now share one frame. One dialog-shaped surface stays outside it: the booking detail drawer in `components/booking/BookingForm.tsx` is a native `<dialog>` opened with `showModal()` as a full-height side sheet on the public booking page, recorded in D-188, and is not turned into a centered modal. The dialogs were not opened in a browser after the change.
+Copy flags: none, no string changed.
+Source: `components/shared/ConfirmDialog.tsx`; `components/shared/Modal.tsx`; `rules.md` section 14
+
+ID: D-231
+Date: 2026-12-08
+Area: Back and breadcrumb bars
+Problem: On pages whose top row holds a Back button and a breadcrumb trail, the trail sat high against the button instead of on its centre line. `Breadcrumbs` carries its own `mb-2` for standalone use, and in a `flex items-center` row that margin counts toward the crumb block's height, so the block is 8px taller at the bottom and centering lifts its text 4px. Each page also rebuilt the same row by hand, so a spacing change had to be repeated.
+Fix: `Breadcrumbs` takes `hasMargin`, default on, which drops the `mb-2` when the trail shares a row with a button. A new `components/shared/BackBreadcrumbs.tsx` owns the whole row: a secondary small Back button to the given href and the trail beside it, both on `mb-4 flex flex-wrap items-center gap-3`. The contact edit page and both admin module pages now render `BackBreadcrumbs` instead of assembling the row, and drop the imports they no longer need. Standalone trails (guide, clients list, client detail, deleted records, audit log, add client) keep the default margin and are untouched.
+Why: The offset was a margin inside a centered row, not a padding or alignment problem. Removing it at the source and giving the row one owner means every Back and breadcrumb bar lines up and changes in one file.
+Alternatives considered: a negative margin on the trail inside the row (rejected: cancels the symptom and leaves the cause); switching the row to `items-start` (rejected: that aligns the two to the top, which is the complaint); adding top padding to the trail (rejected: tunes one page against one margin value).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Every page that pairs a Back button with a trail now goes through `BackBreadcrumbs`; no other page builds that row. No copy or route changed. The bars were not opened in a browser after the change.
+Copy flags: none, "Back" was already the label on all three pages.
+Source: `components/shared/Breadcrumbs.tsx`; `components/shared/BackBreadcrumbs.tsx`; `app/(client)/contacts/[id]/edit/page.tsx`; `app/(admin)/admin/system/modules/[moduleId]/page.tsx`; `app/(admin)/admin/clients/[tenantId]/modules/[moduleId]/page.tsx`
+
+ID: D-232
+Date: 2026-12-08
+Area: Contact edit page, layout
+Problem: The edit page put a single `max-w-2xl` card on a wide screen, so roughly a third of the content area was empty to the right of it, and the page carried one heading, one card and one form, with nothing telling the user who they were editing or where the saved values came from. It read as a generic form page.
+Fix: The page is now a two-column screen. The form sits in a card spanning two of three columns, titled "Contact details". The third column holds the contact's identity card, then a "Details" card with the facts the form does not carry (Last activity, Added) and any tags. Both cards are read-only context; Source, stage, name, phone, email and notes stay only in the form, so no editable value is restated. Two shared components came out of it: `components/client/ContactIdentityCard.tsx` (avatar, name, contact links, status badges, info popover) replaces the identical block that lived inline on the record page, and `components/shared/FactList.tsx` replaces two copies of the label-above-value rows. The record page now renders both, so the label, hairline and spacing rules exist once.
+Why: A record edit benefits from the same identity anchor as the record view, and a two-column grid uses the width instead of leaving it empty. Sharing the identity and fact blocks keeps the two pages in step.
+Alternatives considered: widening the form card and stretching the fields (rejected: five fields across 1200px read worse than two columns); an inline editor on the record page again (rejected in D-229); adding the contact history to the rail (rejected for this pass: it adds a timeline read to a save screen and the user asked for layout, not more data).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. No query, action, validation or route changed. Duplication removed: the identity block and the fact rows each exist once now. The page was not opened in a browser after the change.
+Copy flags: none. "Contact details", "Details", "Last activity", "Added", "No phone", "No email", "Replied", "Deleted" and "Changes are saved to this contact only." all existed before this change.
+Source: `app/(client)/contacts/[id]/edit/page.tsx`; `components/client/ContactIdentityCard.tsx`; `components/shared/FactList.tsx`; `app/(client)/contacts/[id]/page.tsx`
+
+ID: D-233
+Date: 2026-12-08
+Area: Contact edit page, simplification review
+Problem: D-232 introduced the shared blocks but left four things overbuilt. The tag chip row, with its own empty check and separator rule, was copied verbatim into both the record and edit pages. `FactList` accepted `ReactNode` values although both callers pass strings, and worked out its first and last padding from an index compared against `rows.length`. The edit page's rail carried `lg:col-start-3 lg:row-start-1` although auto-placement already puts it in the third column beside a two-column card. `ContactForm` had a `mode` prop fully determined by whether a contact was passed, so "edit" without a contact and "create" with one were representable, and the save effect re-checked `if (contact)` inside its edit branch.
+Fix: `components/shared/TagList.tsx` owns the tag row and renders nothing when there are no tags; both pages call it. `FactList` takes `Array<[string, string]>` and uses `first:pt-0 last:border-b-0 last:pb-0` instead of index arithmetic. The rail is `space-y-4` only. `ContactForm` drops `mode`: the action, the submit label, the failure wording and the post-save redirect all branch on `contact`, and `ContactCreatePanel` and the edit page call it without one.
+Why: Four copies of one behaviour become one each, and every state that cannot occur is removed rather than carried. A create with a contact and an edit without one had no caller and no meaning; making `contact` the only signal means the form cannot disagree with the fields it prefills. Tailwind's `first:` and `last:` variants state the padding rule where the row is written, and the grid places the rail without being told.
+Alternatives considered: keeping tags as a third `FactList` row (rejected: a fact is one value and tags are a wrapping set, and the row would need a new "Tags" label); keeping `ReactNode` values for a future caller (rejected: no caller needs one, and an unused type is the overbuild under review); keeping `mode` so a create could be prefilled from an existing contact (rejected: no duplicate-contact flow exists, and it would need its own action); leaving the explicit rail placement as a guard against a third grid child (rejected: the grid has two children, and a class protecting a hypothetical is the same overbuild).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Layout, copy, queries, actions, validation and routes are unchanged. Duplication removed: the tag row, two copies to one. Shared utility created: `components/shared/TagList.tsx`. Neither page was opened in a browser after the change.
+Copy flags: none.
+Source: `components/shared/FactList.tsx`; `components/shared/TagList.tsx`; `components/client/ContactForm.tsx`; `components/client/ContactCreatePanel.tsx`; `app/(client)/contacts/[id]/page.tsx`; `app/(client)/contacts/[id]/edit/page.tsx`; D-232
+
+ID: D-234
+Date: 2026-12-08
+Area: Messages badge and dashboard "Replies waiting", count filter
+Problem: Both numbers came from `countRepliesWaiting`, which counted contacts that were not deleted, had `replied = false` and were created in the last seven days, and nothing else. The Messages page lists threads built from `messages` rows, so an unreplied contact with no message at all raised the badge and the card while the inbox said "No messages yet". One such row existed on the dev database: a `form` lead created 2026-12-04 with `replied = false` and zero message rows, which produced badge 1, card 1 and an empty inbox.
+Fix: The count now selects `id, messages!inner(id)`, so a contact counts only when at least one message row points at it. The seven-day window, tenant scope, deleted filter and `replied` filter are unchanged, and both callers still share the one function, so the badge and the card cannot drift apart.
+Why: The badge labels a link to the inbox, and the card describes replies waiting on conversations, so both must require a conversation to exist. Filtering inside the server count keeps it a count rather than a set of fetched rows.
+Alternatives considered: counting `messages` rows directly (rejected: a contact with three messages would count three, and the card counts waiting replies, not messages); setting `replied` when a contact has no messages (rejected: it rewrites a status the record displays in order to fix a badge); listing waiting contacts in the inbox instead (rejected: the inbox is the message list, and the user asked for the counts to match it); a first query for contacts plus a second for messages intersected in code (rejected: it counts fetched rows and breaks the server-count rule).
+Status: built - pending riv
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Against the dev database the new query returns 0 for the only tenant, which matches its empty inbox where the old query returned 1. The positive case was not exercised: the dev database holds no message rows at all, so nothing here shows a contact with a message counting 1. Not viewed in a browser.
+Copy flags: none.
+Source: `lib/db/dashboard.ts`; `lib/db/nav-badges.ts`; `lib/db/messages.ts`; `app/(client)/messages/page.tsx`; D-223
+
+ID: D-235
+Date: 2026-12-08
+Area: Form leads, message rows and the `replied` flag, diagnosis
+Problem: A contact tagged `source: "form"` showed as waiting with an empty inbox. Tracing every writer found that (a) no code inserts a `form_submissions` row or turns one into a contact, (b) `messages` is only ever written outbound, and (c) nothing in the app, the SQL functions or the write-back sets `contacts.replied`, so the flag stays at its default `false` for the life of the contact.
+Finding: `messages` has three writers: `app/api/n8n/log/route.ts` after a send, which hardcodes `direction: "outbound"` and needs `leadId`, `channel`, `body` and a status other than `skipped`; `createOutboundMessage` in `lib/db/messages.ts`, which no app code calls today (tests only); and the admin resend (`createResentMessage`) plus test sends (`createTestMessage`, `contact_id: null`, so no thread). There is no inbound route for SMS or email, so an actual reply from a lead is never stored. `contacts.replied` is only read, never written: it is not in `ContactPatch` callers, not in any migration function, and not a field on the contact form. `forms` and `form_submissions` exist in `20261127000000_initial_schema.sql` and are wired into module table lists, export, reset and deleted records, but nothing writes them. The only writers of `source: "form"` are `createPublicBooking` in `lib/db/booking.ts` (the public booking page, hardcoded) and the client's own contact form where the source is picked by hand; the first fires only `triggerBookingCreated`, the second fires `triggerNewInquiry`.
+Evidence: In the dev database the single unreplied contact was created 2026-12-04 07:09:17 and its first appointment 07:09:18, so it came from the public booking page rather than an inquiry form. A `CRM_WORKFLOW_FAILED` health event is recorded at 07:09:25, `workflow_runs` is empty and `messages` is empty, so the confirmation trigger reached n8n and the workflow failed before any write-back. Even a successful send would not have set `replied`: a send is not a reply.
+Why it matters: The "Replies waiting" number cannot clear by itself. D-234 made the count require a message, which stops an empty inbox from disagreeing with the badge, but once a send exists the contact stays waiting forever because nothing ever records the lead's reply. The form intake path the spec describes (a submission creates or matches a contact and triggers the instant reply) is also absent, so a genuine form lead cannot be created except by hand.
+Status: finding - pending riv
+Outcome: No code, query, schema or copy changed. Every statement above was read from the repository, and the user's contact, appointments, modules, runs and health events were read from the dev database. `npm run typecheck` and `npm run test:all` were not rerun because the working tree did not change.
+Copy flags: none.
+Source: `app/api/n8n/log/route.ts`; `lib/db/messages.ts`; `lib/db/contacts.ts`; `lib/db/booking.ts`; `app/(client)/contacts/actions.ts`; `app/booking/[slug]/actions.ts`; `app/api/webhooks/telephony/route.ts`; `supabase/migrations/20261127000000_initial_schema.sql`; `pr-axis-crm-platform-spec.md` §4, §14.1, §14.2; D-234
+
+ID: D-236
+Date: 2026-12-08
+Area: PasswordInput, eye toggle outline
+Problem: The show and hide control sits inside the field's InputGroup, but it rendered as a bare ghost icon with no edge of its own, so it read as a loose glyph floating at the end of the input instead of a control in the field.
+Fix: `PasswordInput` in `components/ui/Input.tsx` now gives its icon `Button` the app's control radius and a hairline border (`rounded-control border border-hairline`). Nothing else changed: the same button, the same `Eye`/`EyeOff` icons, and the same accessible names.
+Why: The border comes from the one shared component, so every password field gets the same outlined toggle without a per-page change. `--hairline` is the palette's border token, so the outline matches every other bordered control and stays correct in each theme.
+Alternatives considered: A border only on the field's suffix addon wrapper (rejected: that border would duplicate the field's own edge and the toggle would still read as unpressed); a filled button (rejected: a send-adjacent control should not compete with the primary action); a per-call `className` from each form (rejected: the one-implementation rule keeps the toggle's look in `PasswordInput`).
+Status: superseded by D-237
+Outcome: `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Not viewed in a browser: no password field was opened, so the outline, its radius next to the field edge, and the error and hint layout were not seen.
+Copy flags: none.
+Source: `components/ui/Input.tsx`; `rules.md` §8; D-186
+
+ID: D-237
+Date: 2026-12-08
+Area: PasswordInput, eye toggle inset in the field
+Problem: D-236 gave the eye toggle its own bordered box, but the toggle is a suffix member of `InputGroup`, so the box sat beside the field as a second 36px control: the field's right edge ended where the button began, the button's hairline (white at 9%) was lighter than the field's border (white at 22%), and the button's radius class left a rounded left edge against a square field edge. It read as an attachment, not as part of the field.
+Fix: The toggle in `PasswordInput` (`components/ui/Input.tsx`) is now positioned inside the field: the group is `relative`, the icon `Button` is `absolute inset-y-0 right-0 z-10` with no border or radius of its own, and the `TextInput` control gets `rounded-r-control pr-10` so the field keeps its right corners and its text stops before the icon. The field's own border now wraps the toggle, and the button's square left corners are gone because it no longer draws a box.
+Why: The toggle belongs to the field, so the field's border should be the only edge around it. Insets avoid the seam that two adjacent borders create and let the button take the field's height, so it stays square at every size. `pr-10` reserves the icon's 36px plus a 4px gap, so typed text never runs under it.
+Alternatives considered: Matching the button's border to the field with `border-strong` and square left corners (rejected: the field's right border still draws a divider at the icon, and the border color would not follow the field's focus state); removing the button border and leaving it after the field (rejected: it stays outside the field's edge, which is what D-236 was reacting to); a custom absolute input control outside Astryx `InputGroup` (rejected: `InputGroup` already provides the label, hint, status and focus context, and a second field shape would drift).
+Status: built - pending riv
+Outcome: On the dev sign-in page the field is 415px wide with its right edge at x=502 and the 36px toggle spans x=466 to x=502 inside it, the field's right radius is 8px, the control's right padding is 40px, and the toggle has no border of its own. Clicking it switched the input from `password` to `text`, changed the accessible name to `Hide password` and set `aria-pressed` to true; a second click restored the hidden state. `npm run typecheck` exit 0. Other password fields were not opened, and light mode and the error and hint layouts were not viewed.
+Copy flags: none.
+Source: `components/ui/Input.tsx`; `rules.md` §8; D-186; D-236
+
+ID: D-238
+Date: 2026-12-08
+Area: Login page, auth shell label
+Problem: The sign-in page carried a muted "CRM platform" line under the right-hand mark panel on desktop, and the same line above the form's bottom edge on small screens. Riv asked for it to be removed from the login page.
+Fix: Removed both lines from `components/auth/AuthShell.tsx`, together with the hairline rules that existed only to head them: the `lg:hidden` bottom block in the form column and the `absolute inset-x-12 bottom-12` footer in the mark panel. The mark panel keeps its rings and centered mark.
+Why: The shell is shared by every auth screen, so removing the label in the one component keeps the sign-in and reset pages consistent instead of leaving the line on a second auth page. The two dividers had no content left, so keeping them would have drawn a rule with nothing under it.
+Alternatives considered: Hiding the line only on the login page (rejected: the shell is the one implementation of the auth frame, and the label would then survive on reset password); leaving the dividers in place (rejected: an empty rule reads as a missing section).
+Status: built - pending riv
+Outcome: The sign-in page no longer contains the text "CRM platform", and the mark panel ends at its rings without the footer rule. `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Viewed at 1100px wide; the phone layout was not re-opened after the change.
+Copy flags: `CRM platform` is copy from the auth shell, removed on riv's request; no spec file was edited.
+Source: `components/auth/AuthShell.tsx`; `components/auth/LoginForm.tsx`; `components/auth/ResetPasswordForm.tsx`
+
+ID: D-239
+Date: 2026-12-08
+Area: Login page, layout and form treatment
+Problem: Riv called the sign-in page generic, boring and uninteresting. It was a centered 1024px card divided into two halves: a form column and a right panel holding two faint concentric circles around a small mark, with a bordered card inside an already framed page. The form was a plain heading plus fields, the mark was a small repeated icon, and the button gave no sign that a sign-in was running, so a slow attempt could be submitted twice.
+Fix: Rebuilt `components/auth/AuthShell.tsx` as a full-height split with no outer card. The brand field is raised, carries the wordmark at its top left, and holds one oversized aperture glyph, cropped by the bottom and right edges, in the hairline color. The form panel is a surface column of 496px with a left hairline, its own wordmark on small screens, and a 384px form column centered vertically. This replaces the rings-only mark panel that D-238 described; D-238's removal of the `CRM platform` label stands. `LoginForm` now sets the heading at `text-3xl`, opens the spacing between the header and the fields to 32px against 20px between fields, moves the link and status text to `text-sm` with 10px padding, and passes `isLoading` on submit. Added an `isLoading` prop to the shared `components/ui/Button.tsx`, forwarding to the Astryx spinner and disabling the control while the action runs; `LoginForm` reads the pending flag returned by `useActionState` for the active mode.
+Why: The spec's login is a single calm page with the mark, email, password, the button and the forgot link, and no marketing copy, so the character had to come from composition and type rather than added content. The wordmark at one corner and the cropped glyph at the opposite corner give the page one deliberate axis and keep the empty space purposeful. The narrower form column keeps labels and fields in a readable measure, and the larger heading gives the page a clear entry point without adding words. The pending flag closes a real UX gap on a network-bound action: the button cannot be pressed twice and its spinner shows the attempt is running.
+Alternatives considered: Keeping the centered card and restyling its contents (rejected: the card-in-a-page was the template look riv objected to); adding a product line or feature list to the brand panel (rejected: the spec forbids marketing copy on the login screen and the repo forbids invented copy); a second decorative element beside the glyph (rejected: one memorable element, the rest quiet); a custom submit button with a local pending state (rejected: `useActionState` already exposes it, and the shared button is the one button implementation).
+Status: superseded by D-242
+Outcome: Viewed on the dev sign-in page at 1100px and at 390px. At 1100 the form column sits at x=660 to 1044, the wordmark at 48,48, and the glyph is cropped at the bottom and right of the 604px brand field; at 390 the wordmark sits above the form and the fields span the column. The forgot-password mode was opened: it shows `Reset your password`, one email field, `Back to sign in` and `Send reset link` in the same frame. The show and hide toggle still switched the field to text and back. `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Not viewed: a 1440px viewport (the preview panel clipped the capture at 1100px), a failed sign-in and its error box, the Turnstile panel, and the loading spinner during a real submit.
+Copy flags: none. Every visible string already existed: `pr-axis`, `Sign in`, the description line, `Email`, `Password`, `Forgot password?`, `Reset your password`, the reset description, `Back to sign in` and `Send reset link`.
+Source: `components/auth/AuthShell.tsx`; `components/auth/LoginForm.tsx`; `components/ui/Button.tsx`; `pr-axis-crm-platform-spec.md` §5; D-238
+
+ID: D-240
+Date: 2026-12-08
+Area: PasswordInput, every field in light and dark mode, with errors
+Problem: After D-237 moved the eye toggle inside the field, only the sign-in field had been viewed. The other nine sites (three change-password fields, two reset-password fields, the tenant credential value, the Turnstile secret, the n8n write-back key, the Resend key, and the Google and Meta client secrets) still needed checking in the default and light modes, with a field error showing.
+Fix: No layout change was needed. Every site measures the same: the field's right edge sits 4px beyond the 32px toggle at `md` and 4px beyond the 36px toggle at `lg`, the field keeps an 8px right radius, and the toggle draws no border. One defect was found away from the component and fixed: `applyTheme` in `lib/themes.ts` now sets `colorScheme` on the app's theme root on every client-side mode change. Before, only the document element was repainted, so the app root kept the old mode and Astryx's `light-dark()` tokens inside it resolved to dark-mode values.
+Why: Astryx resolves `light-dark()` at the element that owns the color scheme. After switching to light in the app, the field's status text was still `#FFB2B8` (the dark-mode error text) on a light error fill, which is about 1.3:1; with the root repainted it resolves to `#7B0210`, which reads on that fill. The server-rendered theme already set the root's scheme, so only a live switch was wrong.
+Alternatives considered: Setting the scheme on the document element only (rejected: that is what already happened, and the app root's tokens kept the stale mode); forcing a reload after a mode change (rejected: the switcher is meant to apply at once, and a reload hides the bug rather than fixing it); setting a status text color on each error message (rejected: the cause is the mode token, not the message, and it would leave every other Astryx component on the wrong mode too).
+Status: built - pending riv
+Outcome: Checked on a production build with a temporary `praxis_admin` user. Sign-in: toggle 36x36 inside the 415px field, 40px text padding, no border. Change password: three `md` fields, toggle 32x32 inside each 361px field, no border, radius 0 8 8 0 on the toggle against 8px on the field; submitted invalid values and the two field errors appeared with the toggle still inside the field, in dark and in light. Reproduced the light-mode defect before the fix (`#FFB2B8` status text) and confirmed `#7B0210` after it. Tenant credential: form opened with Replace, toggle inside a 671px field, submitted without a value to show `Enter the credential value.` in light. Turnstile secret, n8n write-back key, Google client secret and Meta client secret: toggle inside each 32px field in light, including the saved `Saved, ending ...` placeholder and hint layouts. Reset password: recovery link opened the update page, both fields show the toggle inside, and a mismatch submission showed the error. `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Not checked: the Resend key field, because this tenant has a saved key and shows the masked `Replace` state. The dev server's admin pages repeatedly stalled at the `loading.tsx` skeleton; a production build showed the same stall, so the unhydrated segment was revealed in the DOM for the screenshots, and the client-only interactions above still ran. The temporary admin and its profile were deleted; the audit rows its two appearance changes wrote remain, because `audit_log` has no DELETE grant and is append-only.
+Copy flags: none. The error copy shown in the checks is existing form copy.
+Source: `components/ui/Input.tsx`; `lib/themes.ts`; `app/(admin)/admin/account/password/PasswordForm.tsx`; `components/admin/clients/CredentialsCard.tsx`; `components/admin/system/TurnstileSection.tsx`; `components/admin/system/SecretKeySection.tsx`; `components/admin/system/ProviderAppsSection.tsx`; `components/auth/ResetPasswordForm.tsx`; D-186; D-237
+
+
+ID: D-241
+Date: 2026-12-08
+Area: Field errors, repeated wording, finding
+Finding: A rejected field shows the same sentence twice, sometimes three times. On the change-password form, `Use at least 8 characters.` appears in the Astryx status row under the field, again as the form-level `<p role="alert">` beside the button, and again in the toast. `The new passwords do not match.` repeats the same way on the reset-password form, and `Enter the credential value.` repeats in the tenant credential form. Each component renders its field errors and also `state.error`, which is the first issue's message, and the forms' effects toast the same string.
+Why it matters: The repetition adds noise to the one moment a person needs one clear instruction, and a screen reader announces the same message from more than one live region. It is pre-existing behaviour, not caused by the eye-toggle work, so it is recorded rather than changed under this task.
+Status: finding - pending riv
+Outcome: No code changed. Seen while checking the password fields in light mode.
+Copy flags: none.
+Source: `app/(admin)/admin/account/password/PasswordForm.tsx`; `components/auth/ResetPasswordForm.tsx`; `components/admin/clients/CredentialsCard.tsx`; `lib/forms/states`; D-240
+
+ID: D-242
+Date: 2026-12-08
+Area: Login page, compact layout
+Problem: D-239's full-height split reserved a whole 604px brand field for one cropped glyph and centered the 496px form column inside the viewport. On a 1100×800 screen the card was 384×471 with 164px of empty page above and below, and the brand field was empty except for the wordmark and one corner. Riv called it too much wasted space.
+Fix: `components/auth/AuthShell.tsx` is now one centered, content-sized card: `max-w-sm` (384px), `rounded-card border border-hairline bg-surface`, with 24px padding at the smallest width and 32px above `sm`. The wordmark sits at the top of the card. One oversized aperture glyph is clipped by the bottom-right corner of the viewport as a decorative watermark; it takes no layout space and sits behind the card. The form treatment from D-239 stays: `text-3xl` heading, 32px between the header and fields, 20px between fields, and the pending spinner on submit.
+Why: A 384px card is the width of the content it holds, so the page no longer reserves a column it does not fill. The card is centered at its natural height, and the watermark gives the page its mark without an empty panel. The spec's login is the mark, email, password, the button and the forgot link with no marketing copy, so the space has to come from the layout and nothing needs to be added to fill it.
+Alternatives considered: Keeping the split and filling the brand field with copy or a feature list (rejected: the spec forbids marketing copy on the login screen and the repo forbids invented copy); a narrow fixed brand rail (rejected: it still reserves width on every screen and reads as the same empty panel, smaller); a full-bleed form with no card (rejected: the form needs one clear surface against the page, and the login is the only screen without the app shell); moving the card to the top of the page to cut the top margin (rejected: it unbalances the page and the remaining space just moves below the card).
+Status: built - pending riv
+Outcome: At 1100×800 the card is 384×471 at x=358, y=164.5, so it is centered in both directions and the page holds no reserved column; the watermark's visible quarter sits in the bottom-right corner behind and clear of the card. At 451×591 the card is 384px wide with 33.5px side margins and 455px tall. Viewing the sign-in page in the preview at 451px wide, and measuring at 1100px: the preview panel's capture is narrower than an emulated 1100px viewport, so the desktop screenshot could only be taken of the left slice, and the 1100px result is from measurements rather than a full picture. `npm run typecheck` exit 0; `npm run test:all` exit 0, 23/23 test files. Not viewed after this change: the reset-password page, which shares the shell, and a 1440px viewport.
+Copy flags: none. The visible strings are unchanged.
+Source: `components/auth/AuthShell.tsx`; `components/auth/LoginForm.tsx`; `pr-axis-crm-platform-spec.md` §5; D-238; D-239
+
+ID: D-243
+Date: 2026-12-08
+Area: Self-serve sign-up (Target 1)
+Problem: The repo had no sign-up page and no public tenant creation. An Auth user created by Supabase already gets a profiles row from the database trigger and ten default tenant_modules rows from seed_tenant_defaults.
+Fix: `app/signup/page.tsx`, `app/signup/actions.ts` and `lib/db/signup.ts` added the flow. One server action created the Auth user, filled the trigger's profile row with role client_admin and the tenant, wrote the owner membership through `linkMembership`, deleted the seeded tenant_modules rows so no module was on before approval, and wrote one `tenant.created` audit row. It signed in on the server and redirected to onboarding. A later failure deleted the tenant and the Auth user. The route lives at `app/signup`, not in a `(public)` group: no public route group exists at HEAD.
+Why: The Auth trigger and the module seed are real schema behaviour, so filling the profile and clearing the seed were the only ways to satisfy one owner and no pre-approval modules.
+Alternatives considered: Reusing `createTenantWithOnboarding` (rejected: it requires contact name, phone, plan and provider); creating the tenant before the Auth user (rejected: an orphan tenant on an Auth failure).
+Status: superseded by D-249
+Outcome: A fresh email created one Auth user, one client_admin profile, one tenant in onboarding and one owner membership; the duplicate email showed `An account with this email already exists. Sign in instead.` and created nothing. The module delete was added after that run. This entry is superseded because sign-up no longer asks for a business name and the email is now proven by a code before the stepper (D-249).
+Copy flags: `Create your account`, `Start with your email, a password, and your business name.`, `Create account` and `Already have an account? Sign in.` had no spec source.
+Source: `app/signup`; `lib/db/signup.ts`; D-185; D-243 noted the absent `pr-axis-crm-onboarding-standalone-spec.md` and `pr-axis-crm-self-serve-refactor-spec.md`
+
+ID: D-244
+Date: 2026-12-08
+Area: Onboarding stepper (Target 2)
+Problem: The repo had no /onboarding route; the form lived on the retired subdomain, and this spec moved it to the app. Step 1 required a niche picker that was deferred (D-213) and is absent.
+Fix: `app/onboarding/page.tsx` resolved the tenant from the signed-in owner; `app/onboarding/[slug]/page.tsx` showed the code entry and then the stepper. Five steps, progress bar, Back, Continue, Save and continue later and Submit onboarding were built in `components/onboarding/OnboardingStepper.tsx`, with schemas and copy in `lib/onboarding-flow.ts`. Each step wrote an onboarding_progress row; submit wrote the answers to the tenant, set ready_for_review, marked the invite used and wrote an audit row when an owner exists. The invited path proves the code once, then carries an encrypted, httpOnly `onboarding_access` cookie; a cookie grant wins over a session. Codes are hashed, expire in seven days and lock for 15 minutes after three wrong tries.
+Why: The backend's saveStep merges answers and the review flow reads the same rows, so writing through it keeps one record. The niche picker was not built because inventing a catalogue would be the work D-213 deferred.
+Alternatives considered: A route segment per step (rejected: one page and one progress bar); API routes (rejected: the repo's mutations are server actions); a new lockout table (rejected: onboarding_invites already has failed_attempts and locked_until).
+Status: superseded by D-249
+Outcome: All steps completed in order; saving and reloading resumed at the next step; submitting set ready_for_review. The invited path accepted the right code and showed the wrong-code and lock messages. This entry is superseded because the step order, skippable hours and email-code gate changed (D-249).
+Copy flags: `Saved. You can close this page and come back any time.` had no spec source.
+Source: `app/onboarding`; `components/onboarding/OnboardingStepper.tsx`; `lib/onboarding-flow.ts`; `lib/onboarding-access.ts`; `lib/db/onboarding.ts`; D-213
+
+ID: D-245
+Date: 2026-12-08
+Area: Invited link origin (Target 3)
+Problem: `lib/onboarding.ts` built every onboarding link on `ONBOARDING_ORIGIN`, defaulting to https://onboarding.pr-axisdev.com, so the admin's copy and every invite email pointed at the subdomain this spec retires.
+Fix: `onboardingLink` now returns `{APP_ORIGIN}/onboarding/{slug}`, the same APP_ORIGIN the booking link and the review link already use. `ONBOARDING_ORIGIN` is deleted rather than left unused. `onboardingEntryLink` is the self-serve entry. The admin onboarding card reads the new link through the unchanged `getOnboardingState`, and the review link is unchanged.
+Why: One origin constant already exists and is configured per environment; a second origin is the only reason the subdomain appeared in code.
+Alternatives considered: Keeping the constant and pointing it at the app (rejected: a second name for one origin, and a grep for the constant would never reach zero); rewriting the stored invite links (rejected: links are generated from the current origin, never stored).
+Status: built - pending riv
+Outcome: The admin card on a fresh invited tenant showed `http://localhost:3000/onboarding/<slug>`, and opening it showed the code entry for that business. `grep -rF "onboarding.pr-axisdev.com"` over app, components, lib, supabase, docs, rules.md and AGENTS.md returned zero; `ONBOARDING_ORIGIN` returned zero.
+Copy flags: none.
+Source: `lib/onboarding.ts`; `lib/db/onboarding.ts`; D-245
+
+ID: D-246
+Date: 2026-12-08
+Area: Approval branching (Target 4), verification only
+Problem: The spec asks approval to verify an existing owner instead of creating a duplicate. At HEAD, `approveTenant` already calls `linkOwnerAccount`, which looks the owner's email up in profiles, proves the Auth user, sends the membership notice, and links the existing user; it creates a login only when none exists.
+Fix: No code changed. The branch, the ready_for_review check, modules-before-status, the status flip, the invite close and the single audit row were read in `lib/db/onboarding.ts` and left as they were.
+Why: Rewriting a path that already does what the spec asks would be a second implementation of the one owner-link behaviour the repo already shares with the repair action.
+Status: finding - pending riv (code already met the target at HEAD)
+Outcome: Approval was attempted from the admin on the self-serve test tenant. It failed with `CRM_EMAIL_SEND_FAILED: Resend rejected an email` because this dev environment has no working platform email sender, and the tenant stayed ready_for_review with no status change, which is the fail-closed order the spec requires. Because the notice must go out before the link, the success path (no duplicate user, modules on, active, audit row) could not be exercised without an email provider. G-6 is therefore not run, not passed; the negative case `CRM_TENANT_NOT_READY_FOR_REVIEW` was not re-run either.
+Copy flags: none.
+Source: `lib/db/onboarding.ts`; D-186; D-243; D-244
+
+ID: D-247
+Date: 2026-12-08
+Area: Pre-approval app gating and trial clock (Target 6)
+Problem: A signed-in owner's membership was usable before approval, so the client app could render a tenant that was still in onboarding. The schema has no trial column.
+Fix: `app/(client)/layout.tsx` checks the tenant status after the session resolves and renders `components/client/PendingReview.tsx` with a link back to /onboarding for onboarding and ready_for_review, before any modules, badges or page data load. The trial starts at the tenant's `created_at`, which the sign-up insert sets; there is no dedicated trial field and none is invented.
+Why: The layout is the one gate every client page passes through, so the check cannot be skipped by a direct URL. Using the creation time keeps the clock honest without a column or a product rule this spec does not own.
+Alternatives considered: Blocking in each page (rejected: a second gate that can drift); adding a trial_start column (rejected: this spec says propose, not apply, and the creation time already answers it).
+Status: built - pending riv
+Outcome: With a self-serve owner signed in and the tenant ready_for_review, /dashboard showed the waiting state and no client data. The active path was not reached because approval could not complete without email (D-246).
+Copy flags: `is waiting for review`, `We'll review your onboarding and get you live shortly. You can open your onboarding to check or change what you sent.` and `Go to onboarding` have no spec source and are flagged.
+Source: `app/(client)/layout.tsx`; `components/client/PendingReview.tsx`; `lib/db/signup.ts`; D-243
+
+ID: D-248
+Date: 2026-12-08
+Area: Subdomain removal (Target 5)
+Problem: The only references to the onboarding subdomain in this repo were the constant and the two strings built from it.
+Fix: With D-245 the constant and its strings are gone. No code, comment, test or doc in app, components, lib, supabase, docs, rules.md or AGENTS.md names the subdomain. The workspace specs were not edited; the product owner marks the retired spec.
+Why: The spec makes the repo grep the proof, and leaving a stale constant would keep the old hostname reachable in a future edit.
+Alternatives considered: Leaving the constant for the ops checklist (rejected: the gate is a zero-result grep, and the app origin is already configured).
+Status: built - pending riv
+Outcome: `grep -rF "onboarding.pr-axisdev.com"` returned zero matches; `ONBOARDING_ORIGIN` returned zero. Typecheck and the test suite pass; the suite's provisioning test had to stop importing the notifications module through the data layer, which is why the notification now lives in the action (D-244).
+Copy flags: none.
+Source: `lib/onboarding.ts`; `app/signup`; `app/onboarding`; `AGENTS.md`; `rules.md`; D-245
+
+ID: D-249
+Date: 2026-12-08
+Area: Verified sign-up and the five-step onboarding order (supersedes D-243 and D-244)
+Problem: Sign-up asked for a business name before the stepper, started a session with no proof the email belonged to the person, and the first step mixed logo, branding, address, timezone and hours into one screen. The user asked for account creation with only email, password and confirm password; an emailed code through the platform Resend sender before the stepper; and one small group per step, with opening hours optional and skippable.
+Fix: `components/auth/SignUpForm.tsx` and `app/signup/actions.ts` take email, password and confirm password only, with a matching-password Zod refinement and the shared `PasswordInput` on both fields. `lib/db/signup.ts` creates the Auth user, profile, tenant in onboarding with a placeholder name from the email's local part, owner membership and audit row. `sendSignupVerificationCode` issues the six-digit code in `onboarding_invites` and sends it through `sendPlatformMessage`, the platform Resend sender from System settings. The code is hashed for comparison, encrypted for resend, expires in seven days and locks for 15 minutes after three wrong tries. `/onboarding/verify` verifies it; a used invite row is the marker that unlocks `/onboarding`, because onboarding_progress only accepts step names. The stepper is business (logo optional, business name, address, client URL), hours (timezone and seven days, with Set these later), contact, services, brand (color and message name). A skipped hours step saves a completed row with `businessHours: null` and `skipped: true`, so submit accepts it. The booking page shows "Set your opening hours first." when `business_hours` is null, with a link back to onboarding while the tenant can still edit.
+Why: The code proves the address before any business data is collected, and the invite row is the only existing storage for a hashed, expiring code without inventing a table or column. One group per step keeps each screen small; skippable hours keeps the stepper short and moves the consequence to the booking page.
+Alternatives considered: Adding an `email_verified_at` column or a verification table (rejected: the invite table already holds hashed codes with expiry, attempts and lock); the Auth confirmation link (rejected: the user asked for the Resend code and the stepper gate); requiring hours (rejected: the user asked for skippable with a configure-later label); auto-approving on submit (not built; approval remains, see D-246).
+Status: built - pending riv
+Outcome: Resend had rejected the previous test address and accepted `matanguihanmarkbenson@gmail.com`, so the earlier failure was the test-mode recipient restriction. Sign-up reached `/onboarding/verify`, the invite had `sent_at` and no send error was logged, the code verified, and the stepper walked business, skipped hours, contact, one service and brand before submitting. The tenant ended `ready_for_review` with `business_hours: null`, five progress rows, one owner membership and the values from every step; `/dashboard` showed the waiting state. Typecheck is 0 and `npm run test:all` passes 23/23. The logo upload was not exercised; the `tenant-logos` bucket migration is still unapplied.
+Copy flags: `Verify your email`, `One code, then we will set up your business. This keeps someone else from using your email.`, `We sent a six-digit code to`, `Verify email`, `Send a new code`, `Set these later`, the hours-later note and `Set your opening hours first.` have no spec source and are flagged.
+Source: `app/signup`; `app/onboarding/verify`; `components/onboarding/SignupVerifyForm.tsx`; `components/onboarding/OnboardingStepper.tsx`; `lib/onboarding-flow.ts`; `lib/db/signup.ts`; `lib/db/onboarding.ts`; `app/(client)/booking/page.tsx`; `supabase/migrations/20261208000200_onboarding_step_keys.sql`; D-243; D-244; D-246
+
+
+ID: D-250
+Date: 2026-12-08
+Area: Auto-activation on the self-serve submit path (Target 1)
+Problem: A tenant that signed up itself, proved its email and owns the tenant still waited for an admin before its app and booking page opened, although nothing in that path needed a human.
+Fix: `submitOnboarding` now takes the entry path from `OnboardingAccess.mode` and auto-activates only when all of these hold: the path is the signed-in session, a `tenant_members` owner row and a matching `client_admin` profile row are linked, the required steps validate, the slug is free, and the emailed code was verified (a used invite is the marker). On that branch it enables the plan's template modules, flips the status to active, sends the existing `MEMBERSHIP_NOTICE` (subject `Your <business> CRM is ready`) through `sendPlatformMessage`, and writes one `tenant.auto_activated` audit row naming the entry path. A failed notice or audit row flips the status back to onboarding and turns the plan modules off. `app/onboarding/actions.ts` passes the mode and returns `activated`. The invited code path and every failed condition are unchanged: ready_for_review plus the existing `client_submitted` admin notification.
+Why: The session path is the only path where the signed-in owner proves the account and the tenant. A code grant can be held by someone signed in to another business, so that path must never activate.
+Conflicts recorded: the spec names `/api/onboarding/[slug]/submit`, which does not exist in this repo; the submit is a server action and the entry path comes from `resolveOnboardingAccess`. The spec lists hours among the required fields, but the approved in-app onboarding flow makes hours optional and skippable, so hours stays optional. The spec's email-confirmed condition is read from the verified-code marker, not `auth.users.email_confirmed_at`, because sign-up creates the user with `email_confirm: true` (D-249), so the Supabase flag is always true and would gate nothing.
+Alternatives considered: Inferring the path from the tenant row (rejected: a code-granted owner would then auto-activate); writing the audit row before the notice (rejected: the append-only log kept a success row after a rollback, proven by the first runtime run); waiting for approval (rejected: the spec's whole purpose).
+Status: built - pending riv
+Outcome: A temporary runtime script against the dev database passed four checks. Verified session submit became active with exactly the template modules on and the four add-ons off, one ready notice and one auto_activated row and no onboarding_submitted row. An unverified email stayed ready_for_review with no notice. A code-path submit stayed ready_for_review. A rejected notice rolled back to onboarding with no module on and no success audit row, then the script deleted every tenant, user and audit row it created. Typecheck is 0 and `npm run test:all` passes 23/23. Not run: the browser walk of the stepper submit.
+Copy flags: none; the notice reuses the approved `MEMBERSHIP_NOTICE` copy.
+Source: `lib/db/onboarding.ts`; `app/onboarding/actions.ts`; `lib/onboarding-access.ts`; `lib/db/tenant-plan.ts`; D-247; D-249
+
+ID: D-251
+Date: 2026-12-08
+Area: No waiting screen on the self-serve path (Target 2)
+Problem: The waiting screen was the only thing a self-serve submit reached, even when the tenant was already active.
+Fix: No change to `components/client/PendingReview.tsx` or to the status check in `app/(client)/layout.tsx`. Activation flips the status to active, so the layout opens the app, `/onboarding` finds no onboarding access and redirects to `/dashboard`, and the stepper's submit result carries `activated` so the client is sent to `/dashboard` instead of the done screen. Invited tenants and self-serve tenants that failed a condition still see `PendingReview` with its link back to `/onboarding`.
+Why: The status check is the one gate every client page passes through; deleting it would expose a tenant that is not active. Keeping it and changing the status is the smallest change that satisfies the target.
+Alternatives considered: A per-path flag in the layout (rejected: a second gate that can drift).
+Status: built - pending riv
+Outcome: The runtime script proved both statuses; the browser redirect itself was not visually confirmed because the dev stepper was not driven in this session.
+Copy flags: none.
+Source: `components/onboarding/OnboardingStepper.tsx`; `app/(client)/layout.tsx`; `app/onboarding/page.tsx`; D-250
+
+ID: D-252
+Date: 2026-12-08
+Area: Admin review as an override, queue and badge (Target 3), stopped
+Problem: Target 3 needs a way to say an auto-activated tenant has been reviewed. The code supports neither mechanism the spec allows. `audit_log` records actions, not page views, and opening the client details page writes no row. `approveTenant` is the only review action and refuses any status except ready_for_review, so it cannot clear an active tenant. Pause and request changes do exist, but using them as the reviewed marker would conflate a corrective action with a review.
+Fix: No code changed: no queue filter, no reviewed flag, no status value, no badge count change. `lib/db/admin-nav-badges.ts` still counts ready_for_review tenants plus tickets whose last visible message is the client's. The existing `client_submitted` admin notification is still sent for an auto-activation, so an admin does see it until the queue is built.
+Why: The spec forbids inventing a review flag or a status value, and Appendix A3 leaves the marking to the product owner. Guessing would change what the Clients badge means for every tenant.
+Alternatives considered: Deriving reviewed from an absence of admin audit rows after activation (rejected: it silently clears on an unrelated edit and never clears otherwise); a `reviewed_at` column (rejected: §7 forbids new columns without approval).
+Status: blocked - pending product owner (Appendix A3)
+Outcome: Not run; nothing was built for this target.
+Copy flags: none.
+Source: `app/(admin)/admin/clients/page.tsx`; `lib/db/admin-nav-badges.ts`; `lib/db/onboarding.ts`; `lib/db/audit.ts`; pr-axis-crm-auto-activation-spec.md §6 Target 3, Appendix A3
+
+ID: D-253
+Date: 2026-12-08
+Area: Trial start at activation (Target 4), stopped
+Problem: The trial start is the tenant's `created_at` (D-247). Moving it to the activation moment needs somewhere to store a second timestamp, and the schema has no trial column.
+Fix: No code changed. The spec's §7 allows no new column except the review-queue column, and that permission is only for Target 3, so the agent does not add a `trial_ends_at` or `trial_started_at` column.
+Why: Adding a column is a schema change the spec reserves to the product owner, and inventing one would also invent a trial-end rule Target 6 depends on.
+Alternatives considered: Reusing `created_at` (rejected: it is the sign-up moment, which is the behaviour this target changes); a `system_settings` key (rejected: tenant state belongs on the tenant row, and the spec forbids inventing storage).
+Status: blocked - pending product owner (new column permission)
+Outcome: Not run; nothing was built for this target.
+Copy flags: none.
+Source: `supabase/migrations/20261127000000_initial_schema.sql`; `lib/db/signup.ts`; D-247; pr-axis-crm-auto-activation-spec.md §7
+
+ID: D-254
+Date: 2026-12-08
+Area: Payment-confirmed activation (Target 5), stopped
+Problem: There is no payment path at HEAD to confirm. Billing is manual invoicing in `lib/db/invoices.ts`; there is no Stripe dependency, no checkout, no webhook, no subscription state, and `planModuleIds()` has no price. D-204 approved the Stripe package but no caller exists.
+Fix: No code changed and no new notification types were added. `lib/db/notifications.ts` still has `client_submitted`, `workflow_failed` and `tenant_health_down` only.
+Why: The spec says the agent verifies what confirmation means and does not invent the signal. A `payment_not_confirmed` alert with nothing that can confirm a payment cannot be exercised by any gate.
+Status: blocked - pending product owner
+Outcome: Not run; nothing was built for this target.
+Copy flags: none.
+Source: `lib/db/invoices.ts`; `lib/db/notifications.ts`; `lib/modules.ts`; pr-axis-crm-self-serve-restructure-spec.md
+
+ID: D-255
+Date: 2026-12-08
+Area: Trial end locks and locked-module modal (Target 6), stopped
+Problem: This target depends on a trial end and a pay action, and neither exists: there is no trial field (D-253) and no payment path (D-254). It also needs a locked niche module to open a modal, but a module that is off returns 404 on its routes, so the modal has no route to stand on without a new lock state.
+Fix: No code changed. No lock state, pay modal, day-8 notice or quiet banner was added.
+Why: Building a lock state over a trial that cannot end would ship dead UI, and a new lock state is a module-gating change this spec does not authorize.
+Status: blocked - pending product owner
+Outcome: Not run; nothing was built for this target.
+Copy flags: none.
+Source: `lib/modules.ts`; `components/client/AppShell.tsx`; `lib/auth/session.ts`; D-253; D-254
+
+ID: D-256
+Date: 2026-12-08
+Area: Self-serve sign-up rate limit and the auto-activation gate
+Problem: `signUpAction` had no throttle: the only rate limits in the repo were the sign-in lockout, the per-instance `createRateLimiter` guards and the onboarding code lock. The draft auto-activation spec claims sign-up is limited to 5 per email and 20 per IP per 15 minutes with a 15-minute lock, and since a self-serve sign-up can now auto-activate on submit (D-250), an unthrottled action could create unlimited Auth users, tenants and owner memberships, each able to auto-activate.
+Fix: `app/signup/actions.ts` now resolves the client IP with the trusted-header rule (`lib/auth/client-ip.ts`), reads the attempt state, refuses a locked email or IP with `Too many sign-up attempts. Try again in 15 minutes.` and logs `CRM_RATE_LIMITED` with `surface: "signup"` and the reason, then counts the attempt and only after that calls `createSelfServeTenant`. A store read or write failure refuses the sign-up (fails closed) and logs the new `CRM_SIGNUP_ATTEMPT_STORE_FAILED`, so no unthrottled sign-up can reach tenant creation or auto-activation. `lib/auth/signup-rate-limit.ts` reuses the durable `login_attempts` table and its atomic `record_login_attempt` transaction through `lib/auth/login-attempts.ts`, prefixing keys with `signup:` so sign-in failures never spend a sign-up quota and the sign-in CAPTCHA and lockout never see sign-up rows. `tests/signup-rate-limit.test.mjs` exercises the email gate, the IP gate and the key namespace against the dev database.
+Why: The claimed 15-minute lock has to survive a redeploy and several instances, so an in-process counter cannot satisfy it; the existing attempt store already holds the exact 15-minute window and the 5 and 20 thresholds. Counting before tenant creation is the only ordering that makes the limit a gate on auto-activation rather than a report after it.
+Alternatives considered: A new `signup_attempts` table (rejected: the auto-activation spec word 7 allows no new table, and the login store already does this job); a `kind` column on `login_attempts` (rejected: a new column with the same prohibition); a `createRateLimiter` burst guard (rejected: it resets on a redeploy and is per instance, so it is not the lock the spec claims); failing open on a store error (rejected: a sign-up that can auto-activate must not run unchecked); naming the rows on the plain email and IP (rejected: it would lock sign-in and sign-up together and let a sign-in failure block a sign-up).
+Status: built - pending riv
+Outcome: `npx tsc --noEmit` exited 0. `npm run test:signup-rate-limit` passed 3 of 3: five attempts for one email locked the sixth and the action returned the lock message with no Auth user and no tenant created; twenty attempts from one IP locked a twenty-first from a fresh email; five sign-in failures on the plain email left the sign-up count at 0. Both locked requests logged one `CRM_RATE_LIMITED` with `surface: "signup"` and reason `email` or `ip`. The store-failure branch was code-reviewed, not forced in dev. Fixtures were removed by the test.
+Copy flags: `Too many sign-up attempts. Try again in 15 minutes.` and `Sign-up is unavailable right now. Try again in a few minutes.` have no spec source and are flagged; the second is the fail-closed store-error message.
+Source: `app/signup/actions.ts`; `lib/auth/signup-rate-limit.ts`; `lib/auth/login-attempts.ts`; `lib/auth/client-ip.ts`; `lib/errors/codes.ts`; `tests/signup-rate-limit.test.mjs`; D-249; D-250; the draft auto-activation spec (not in the repo)
+
+ID: D-257
+Date: 2026-12-08
+Area: Self-serve verification no longer leaves the invited grant (fixes D-250 in practice)
+Problem: A real browser sign-up on 8 December 2026 verified its code, completed all five steps and submitted, but landed on the "We'll review it" notice instead of the app. The sign-up verify action set the `onboarding_access` grant, and `resolveOnboardingAccess` deliberately prefers that grant with mode `code`. Auto-activation requires mode `session` (D-250), so every self-serve sign-up was read as an invited code path and none could activate.
+Fix: `app/onboarding/verify/actions.ts` now calls `clearOnboardingGrant()` after the code verifies instead of `setOnboardingGrant(...)`. The sign-up page and its actions resolve through `resolveSessionOnboardingAccess`, which needs the session, not the grant; clearing also removes a stale grant from another business. The invited `/onboarding/[slug]` path is unchanged.
+Why: The grant exists for an invited client with no login. The self-serve owner already has a session and a linked membership, and D-250 says the code path must never activate; leaving the grant made the two indistinguishable.
+Alternatives considered: Letting auto-activation trust a code grant (rejected: it reopens the exact hole D-250 closed); keeping the grant and passing a separate flag from the verify redirect (rejected: a second source of truth for the entry path, when the session already answers it).
+Status: built - pending riv
+Outcome: Re-ran the browser walk end to end. Verify reached `/onboarding` with no grant, submit redirected to `/dashboard`, the dashboard rendered its real cards with no waiting screen, and the audit log holds one `tenant.auto_activated` row with `entryPath: "session"`, `ownerLinked: true`, `emailVerified: true`. `npx tsc --noEmit` exits 0; `npm run test:all` passes 24/24 files.
+Copy flags: none.
+Source: `app/onboarding/verify/actions.ts`; `lib/onboarding-session.ts`; `lib/onboarding-access.ts`; `app/onboarding/page.tsx`; D-250; D-256
+
+ID: D-258
+Date: 2026-12-08
+Area: Booking page bookable after self-serve activation
+Problem: After activation the public booking page at `/booking/benson-bike-repair` rendered "This business is not taking bookings online right now." The `booking_page` module was on, but `booking_meeting_methods` was the empty default and no onboarding step collects a meeting method, so every self-serve tenant's page fell to the D-195 fallback and could never take a booking.
+Fix: `lib/booking.ts` exports `defaultBookingMeetingMethods()`, which returns the catalog's `phone` method with no details. `submitOnboarding` includes it in the activation update only when the tenant is activating and `meetingMethodsFrom(tenant.booking_meeting_methods)` is empty; the client can change it in Settings, Booking afterwards. The shared catalog stays the one source of the method label, and no column, table or new copy is added.
+Why: The stepper already requires a business phone, so the phone method is the one way to meet that can be offered without asking for anything new, and the page's own fallback already tells visitors to call that number. Leaving zero methods makes the module's public page permanently useless for self-serve tenants.
+Alternatives considered: Adding a meeting-choice step to onboarding (rejected: new UI and copy not in the approved five-step flow); defaulting to in person (rejected: the address is optional on the business step); leaving the fallback as the expected state (rejected: the target says the booking page opens, and a page that refuses every booking does not meet it).
+Status: built - pending riv
+Outcome: Re-ran the browser walk. After activation, `/booking/benson-bike-repair` showed the business, the 30-minute duration, the timezone selector and a December 2026 calendar; selecting December 9 listed 16 slots from 9:00 AM to 4:30 PM. `npx tsc --noEmit` exits 0; `npm run test:all` passes 24/24 files.
+Finding, not fixed: the tenant's stored `booking_link` still reads `http://localhost:3000/booking/matanguihanmarkbenson`, the slug generated at creation, because the stepper changed the client URL to `benson-bike-repair`. The old URL returns 404. AGENTS.md forbids any automated path from overwriting a stored booking link, so the code was left alone; riv needs to decide whether a slug change during onboarding should regenerate a link that still equals the generated one. Until then a self-serve client who changes their URL is shown a dead link in Settings.
+Copy flags: none; the seeded label is the existing `Phone call` catalog entry.
+Source: `lib/booking.ts`; `lib/db/onboarding.ts`; `components/booking/BookingForm.tsx`; `app/booking/[slug]/page.tsx`; `lib/db/booking.ts`; D-195; D-250; D-257
+
+ID: D-259
+Date: 2026-12-08
+Area: Auto-activation review: entry branch, rollback, audit detail, submit state
+Problem: The auto-activation change carried surface it did not need. `submitOnboarding` built a nullable `Result<boolean>` (`auto`), re-tested `actorId` and `auto.ok` to derive `activating`, and then cast `actorId as string` twice. `SubmitState` carried a `done` field no caller reads. The `tenant.auto_activated` audit detail repeated `ownerLinked: true` and `emailVerified: true`, which are true for every row that can exist, because the branch only runs when both checks pass.
+Fix: The entry branch is now a plain `let activating = false` set from one `autoActivationReady` call inside the session guard, with one `const ownerId = activating ? actorId : null` that replaces both casts and the third `activating` test. The modules, notice and audit steps run on `ownerId`; the status, meeting-method seed and the `!activating` submit-audit branch still read `activating`. `SubmitState` is `{ error, activated }` and every return drops `done`. The auto-activation audit row keeps only `{ entryPath }`, which is the field D-250 requires. `rollBackActivation` and the notice-before-audit order are unchanged.
+Why: Each removed piece either restated a condition the same function had just established or was read by no caller, so the behaviour is identical with one source for the branch decision.
+Alternatives considered: Keeping `done` for a future caller (rejected: the stepper drives its own state and no component reads it); keeping the two booleans in the audit detail (rejected: a constant in an append-only row adds no evidence); folding `autoActivationReady` into `submitOnboarding` (rejected: the linked-owner plus verified-email rule is the one readable statement of the activation condition).
+Status: built - pending riv
+Outcome: `npx tsc --noEmit` exits 0; `npm run test:all` passes 24/24 files. The refactor was not re-walked in a browser; the branch computes the same boolean from the same two checks, and the last end-to-end walk (D-257) recorded the activation path it preserves.
+Copy flags: none.
+Source: `lib/db/onboarding.ts`; `app/onboarding/actions.ts`; `components/onboarding/OnboardingStepper.tsx`; D-250; D-257
+
+ID: D-260
+Date: 2026-12-08
+Area: Review marker for auto-activated clients, and the Clients badge count
+Problem: A tenant that activates itself through onboarding is `active` with no admin approval, so it never appears in the Clients badge and nothing records that an admin looked at it. Deriving review from the absence of admin audit rows was rejected in D-252 because it silently clears on unrelated edits.
+Decision: The existing append-only audit log holds an explicit `tenant.reviewed` row, written only by `markTenantReviewed` for a client that is `active` and has a `tenant.auto_activated` row. No new status, column, or table. The Review card shows a `Mark reviewed` button for that state, `Reviewed.` once the marker exists, and the History tab labels the row `Marked reviewed`.
+Badge: `countClientsNeedingAdmin` now sums three terms instead of two. Ready-for-review tenants and client-waiting tickets are unchanged; the new term is active, non-deleted tenants that have `tenant.auto_activated` and lack `tenant.reviewed`. Paused and offboarded clients drop out until resumed, and the existing double count for a tenant in two states is kept. `listReviewMarkers` reads both actions together and pages past the response cap so the set cannot be silently truncated.
+Idempotency: a second call after the row exists returns success without writing another row, so a double click cannot duplicate the marker. A failed audit write returns the error and leaves the state unreviewed.
+Status: superseded by D-261 (badge read only)
+Outcome: `npx tsc --noEmit` exits 0; `npm run test:all` passes 24/24 files. The button and badge were not exercised in a browser or against the dev database in this session.
+Copy flags: new copy not in the toast or platform specs: button `Mark reviewed`, inline `Reviewed.`, toast title `Marked reviewed` and message `<business> was marked reviewed.`, audit label `Marked reviewed`. These need riv's approval or replacement.
+Source: `lib/db/client-review.ts`; `lib/db/clients.ts`; `lib/db/admin-nav-badges.ts`; `app/(admin)/admin/clients/actions.ts`; `app/(admin)/admin/clients/[tenantId]/page.tsx`; `components/admin/clients/onboarding/ReviewCard.tsx`; `lib/clients/audit-label.ts`; `lib/toast.ts`; D-252; D-256; D-257; D-258
+
+ID: D-261
+Date: 2026-12-08
+Area: Review-marker review: badge read, marker read and write, Review card
+Problem: D-260's badge read collected every `tenant.auto_activated` and `tenant.reviewed` row into two sets, then queried the active ones, with a paging loop and two sort keys to stay under the response cap. That is a set difference in application code for a count, and a page loop for a set that grows by at most one row per self-serve client. The Review card also printed `Reviewed.` after the button had already disappeared and the toast had confirmed the write.
+Fix: `listReviewMarkers` is deleted. `countActiveMarkers` runs one embedded head count per action (`tenants!inner(status, deleted_at)`) and `countUnreviewedAutoActivated` subtracts the two, clamped at zero. This is exact because a review row exists only for an auto-activated client, at most one per client, and the write path enforces both. The `Reviewed.` paragraph is removed; the button disappearing plus the toast plus the History row carry the state. `getTenantReviewState`, the Zod id check, the idempotent early return and the separate pending transition stay unchanged.
+Why: The count belongs in the query, not in a fetched set, and the paging existed only to feed that set. Removing it drops a public helper, a row type and the loop without changing the badge number.
+Verification: A read-only probe against the dev database returned identical results from both shapes, active activation markers 1 and active review markers 0, plus 1 unreviewed active tenant from the old set approach.
+Status: built - pending riv
+Outcome: `npx tsc --noEmit` exits 0; `npm run test:all` passes 24/24 files. The Review card button was not clicked in a browser.
+Copy flags: unchanged from D-260: `Mark reviewed`, the toast `Marked reviewed` / `<business> was marked reviewed.`, and the audit label `Marked reviewed` still need riv's approval.
+Source: `lib/db/client-review.ts`; `lib/db/admin-nav-badges.ts`; `components/admin/clients/onboarding/ReviewCard.tsx`; D-260
+
+ID: D-262
+Date: 2026-12-08
+Area: Review marker exercised against the dev database
+Problem: D-260 and D-261 were typechecked only. The marker write, its audit label, the badge drop and the badge return had not been run against real data.
+Method: A temporary harness bundled the real `getTenantReviewState`, `markTenantReviewed`, `getAdminNavBadges` and `auditActionLabel` with esbuild (`server-only` stubbed) and called them with the service-role client. The target was the existing auto-activated walk fixture `benson-bike-repair` (active, no review row). The actor was the one `praxis_admin` profile. Because every app role is denied DELETE on `audit_log`, the row was removed with a direct owner connection.
+Result: The badge read 2 before the call, 1 after it, and 2 again after the row was removed. The write returned ok and produced exactly one `tenant.reviewed` row for the tenant, with the admin as actor, `target_type` tenant, a matching target id, empty detail, and the label `Marked reviewed`. A second call returned ok and left one row. The clear deleted one row; the tenant stayed `active` with its previous `updated_at`; the review rows across all tenants ended at 0 (none existed before).
+Finding: `.env.local` holds a full `DATABASE_URL` line of 121 characters, but the password contains `#`, so Node's env-file parser loads only the first 53 characters and drops the host. Any script that trusts `process.env.DATABASE_URL` cannot connect; reading the line intact works. This is a tooling defect in the env file, not app code, and the app does not read `DATABASE_URL`.
+Status: built - pending riv
+Outcome: exercised against the dev database; no test data left. `npx tsc --noEmit` and `npm run test:all` were last green before this harness and no app file changed for it.
+Copy flags: none new.
+Source: `lib/db/client-review.ts`; `lib/db/admin-nav-badges.ts`; `lib/clients/audit-label.ts`; D-260; D-261
+
+ID: D-263
+Date: 2026-12-08
+Area: Corner radius, app tokens and Astryx radius ladder
+Problem: The app ran two corner sizes, `--radius-card: 12px` and `--radius-control: 8px`, while the Astryx components underneath drew from their own ladder (`--radius-inner: 4px`, `--radius-element: 8px`, `--radius-container: 12px`, `--radius-page: 28px`). Cards, dialogs, popovers and menus therefore read as noticeably rounded, and the app and Astryx radii had to be kept in step by hand.
+Decision: One small corner everywhere. `--radius-card` and `--radius-control` now point at the design system's sm step, Astryx's `--radius-inner` (4px), instead of their own larger values, and an unlayered `:root` rule collapses `--radius-element`, `--radius-container` and `--radius-page` onto the same value, so `--radius-chat` follows. The rule is unlayered so it outranks Astryx's layered declarations on `:root`; it does not need `!important` and does not edit the package's CSS. `--radius-full` is untouched: status dots, avatars, progress bars and pills stay round because a 4px circle is not a circle.
+Status: built - pending riv
+Outcome: The dev server compiled the stylesheet with both overrides present, and the browser computed `--radius-card`, `--radius-control`, `--radius-container` and `--radius-element` at `4px` and no element rendering a radius at any other value on `/login`: the auth card 4px, its control span 4px, the Astryx text input wrapper 4px and the Astryx button 4px. Pages behind sign-in, dialogs, popovers and the data tables were not opened, so their look is unverified.
+Copy flags: none.
+Source: `app/globals.css`
+
+ID: D-264
+Date: 2026-12-08
+Area: Sidebar link text size and inner padding, both faces
+Problem: Every rail link read at the app's label size (14px) and sat on 4px of inline padding, so the icon and label crowded the row's edge and the link list competed with the page content for attention.
+Decision: One rule in `app/globals.css`, not a per-item prop or a per-page style. The links render at `--font-size-sm` (12px) instead of the inherited 14px, and the row takes `--spacing-2` (8px) of padding-inline instead of the size variant's 4px. The row keeps `min-height: var(--size-element-sm)` (28px), so the rail's width, its row count and the rail's own position do not move. The admin and the client face need one change because both render `WorkspaceShell`, which passes `size="sm"` to every `SideNavItem`; the client face only supplies different links.
+Selector: `.astryx-side-nav a.astryx-side-nav-item[data-size="sm"]`. `astryx-side-nav-item` is the package's stable target class and `data-size` is its reflected prop, so the rule does not depend on StyleX's hashed atom classes. It is unlayered, so it outranks the layered StyleX declarations without `!important` and without editing `node_modules`. A collapsed rail renders the same class on an icon-only link; 8px of inline padding inside it still clears the 16px icon.
+Status: built - pending riv
+Outcome: The dev server compiled the rule into the app stylesheet beside the other unlayered Astryx overrides. A browser probe built a row from the package's real `sm` atom class set and read back 12px font, 8px padding-inline and the unchanged 28px min-height. The rail itself was not opened: `/dashboard` redirected to `/login` and no session was available, so the signed-in sidebar was not seen.
+Copy flags: none.
+Source: `app/globals.css`; `components/shared/WorkspaceShell.tsx`; `components/admin/AdminShell.tsx`; `components/client/AppShell.tsx`; D-263
+
+ID: D-265
+Date: 2026-12-08
+Area: Rail link icon and label vertical alignment, measured
+Problem: After D-264 the rail's links looked slightly off-center vertically, so the layout needed to be measured rather than adjusted by eye.
+Method: A node row was rebuilt in the browser from the package's real `sm` atom class set plus the expanded label span, an icon at the `sm` icon size (16px, `width: var(--_icon-width, 1rem)`) and a zero-height baseline strut, then measured with `getBoundingClientRect` and canvas `actualBoundingBox` metrics.
+Finding: Nothing is off-center. The row is 28px, the label's line box is 17.14px (`--text-label-leading` 1.4286 at 12px) and the icon box is 16px; label box center and icon center both land on the row center within 0.01px. What varies is the ink: flex centering centers the line box, which always reserves descender space, so a label with no descenders (`Dashboard`, `Clients`, `Contacts`) has its glyphs about 1.6px above the row center while a label with one (`Messages`, `Support`) sits on it. The icon stays put, so rows without a descender read as riding slightly high, and the 16px icon against a 12px label makes the difference more visible than it was at 14px. Descender rows measured 0.08px off center.
+Decision: No layout change. Both boxes are centered and the remaining difference is glyph ink, not position.
+Option not built, needs riv: trimming the label's line box to its cap height with `text-box: trim-both cap alphabetic` on the label span makes every row's caps and baseline identical whatever descenders it has, so all links read the same as the icon. Browsers without the property ignore it and keep today's centering, so it needs no separate fallback, but it is Baseline Newly Available rather than Widely Available, which the guidance rules leave to riv.
+Status: finding - pending riv
+Outcome: measured in the browser against the dev server's compiled stylesheet; no file other than this entry changed.
+Copy flags: none.
+Source: `app/globals.css`; `node_modules/@astryxdesign/core/dist/NavItem/navItemStyles.stylex.js`; `node_modules/@astryxdesign/core/dist/Icon/IconSize.stylex.js`; D-264
+
+ID: D-266
+Date: 2026-12-08
+Area: Rail footer width, profile row contents, one footer for both faces
+Problem: The dark-mode switch and the profile row sat 12px in from each edge of the links above them, because the footer block added its own `px-3` inside a SideNav footer that already carries the same inline padding as the link list. The client footer showed only the email address with a downward chevron, and the admin footer had the name but its own separate markup, so the two faces drifted.
+Decision: One `RailFooter` replaces `AccountFooter` and `DefaultFooter`; the faces differ only in the account items they pass. The footer's own `px-3` is gone, so the block spans the SideNav footer's content width, which is the link list's width: both containers carry `padding-inline: var(--spacing-2)` (the `xf314gf` atom), so the switch and the profile pill now share the rows' left and right edges. The profile trigger reads name in `text-xs font-medium` over email in `text-[11px]` muted, and ends in Lucide `ChevronsUpDown` instead of `ChevronDown`.
+Name source: the client face had no name to show, so `ClientAppFrame` and the client `AppShell` now take an optional `name` and both callers pass `session.data.profile.full_name`. `WorkspaceShell` still falls back to the email local part when a profile has no name, so the row never renders empty. `AccountTrigger`'s avatar is now always decorative (`alt=""`): the trigger carries the accessible label and the visible name text repeated it.
+Behaviour change to note: the client menu used to open above the trigger (`placement="above"`, `alignment="start"`, width 220) and the admin's opened beside the rail (`end`/`end`, width 240). One footer means one placement, and the admin's side placement was kept for both.
+Status: built - pending riv
+Outcome: `npx tsc --noEmit` exits 0. The footer was not seen in a browser: `/dashboard` redirects to `/login` and no session was available in this environment, so the width match and the new profile row are typechecked but unverified visually.
+Copy flags: none new; the name and email are the signed-in user's own values.
+Source: `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `components/client/ClientAppFrame.tsx`; `app/(client)/layout.tsx`; `app/preview/[slug]/page.tsx`; D-264
+
+ID: D-267
+Date: 2026-12-08
+Area: Rail label vertical alignment, the trim option from D-265 applied
+Problem: Flex centering centers the label's line box, which always reserves descender space, so at 12px the rows whose label has no descender read about 1.5px above the row center while the rows with one read level, and the icon sits on the center in both cases.
+Decision: The label span takes `text-box: trim-both cap alphabetic`. The line box then runs from the cap height to the baseline, so centering it centers the caps and puts every label's baseline in the same place whatever descenders it has. The row keeps `min-height` 28px and its own padding, so nothing about the rail's size moves. Selector: `.astryx-side-nav a.astryx-side-nav-item[data-size="sm"] > span:first-of-type:not(.astryx-icon)`. The label is the row's first span; the icon is an svg for our Lucide components (or a `span.astryx-icon` for registry icons, which the selector excludes) and the badge is a later span. A collapsed rail's link has no label span, so the rule does not match there.
+Support: `text-box` is Baseline Newly Available, not Widely Available. A browser without it ignores the declaration and keeps D-265's centering, so the previous behaviour is the fallback and nothing breaks. riv asked for this option, which is the approval the guidance rules require.
+Status: built - pending riv
+Outcome: Measured in the browser on a row rebuilt from the package's real `sm` atom classes, for `Dashboard`, `Messages`, `Contacts` and `Support`. The label box is 8.45px (the cap height) and its center sits on the row center within 0.01px; the cap top measures 4.23px above the row center and the baseline 4.22px below for all four labels, so a label with descenders and one without now share a cap line and a baseline. The row still measures 28px, and the icon center still sits on the row center. `overflow: hidden` on the label did not clip the descenders: a 4x screenshot showed the `g` in `Messages` and the `pp` in `Support` painted in full.
+Not verified: the signed-in rail itself, because `/dashboard` redirects to `/login` and this environment has no session; the four rows above stand in for it.
+Copy flags: none.
+Source: `app/globals.css`; D-264; D-265
+
+ID: D-268
+Date: 2026-12-08
+Area: Rail label crop caused by D-267's trimmed label box
+Problem: D-267 trims the label's line box to the cap height and the baseline, but Astryx keeps `overflow: hidden` on that same span for its ellipsis. Glyph ink still reaches a little above the caps and below the baseline, so the trim clipped the top and bottom of every rail label.
+Decision: The label rule from D-267 also takes `padding-block: var(--spacing-1)` (4px). Padding is clipped at the padding box, not the content box, so the ink sits inside the clip again, and the padding is symmetric, so the content box (cap top to baseline) keeps the same center and the caps stay on the cap/baseline line D-267 set. The row keeps its 28px `min-height`, since a 16.45px label is well inside it.
+Status: built - pending riv
+Outcome: Measured on rows rebuilt with the package's real `sm` atom classes after a reload: the label's border box is 16.45px with 4px/4px block padding and an 8.45px content box, the row still measures 28px, and glyph ink bounds land at 2.45px to 14.45px from the span's top, inside the 16.45px padding box for `Dashboard`, `Messages`, `Contacts`, `Support` and `Tidy`. The four labels were also checked in a 4x screenshot with no clipped ascenders or descenders.
+Not verified: the signed-in rail itself, because `/dashboard` redirects to `/login` and this environment has no session; the rebuilt rows stand in for it.
+Copy flags: none.
+Source: `app/globals.css`; D-267
+
+ID: D-269
+Date: 2026-12-09
+Area: Pipeline model, migration, and the contacts.stage mirror
+Problem: A card was the contact row, stage was a plain name on the contact, one implicit board existed, and the extra_pipeline module gated nothing. A deal could not carry a title, value, tags or dates, and repeat business collapsed into one card.
+Decision: One additive migration adds `pipelines`, `companies` and `opportunities`, `pipeline_stages.pipeline_id`, `contacts.company_id`, and `tenants.currency_code`. Each existing tenant gets one default pipeline named Contacts holding its current stages unchanged, and every non-deleted contact becomes one opportunity titled with the contact's name in the stage whose name matched; an unmatched stage lands in the first stage and is counted in a NOTICE. The default pipeline is created by the `tenants_00_seed_pipeline` trigger, not by `seed_tenant_defaults`, because the historical module_features migration redefines that function (and the test suite re-applies it). `pipeline_stages_default_pipeline` fills an unassigned stage onto the default pipeline and skips a seed duplicate. `contacts.stage` stays a mirror written by `sync_contact_stage` on every opportunity move, archive, stage rename and default change; the contact form's stage field moves the contact's most recent default-pipeline card instead of writing the column. Structure writes are Owner-only because the roles and permissions spec is not in this repo; the build records that dependency rather than inventing a permission system.
+Status: built - pending riv
+Outcome: Migration applied to dev. Verified by query: 20 tenants each have one default pipeline with five stages, no stage is orphaned, every live contact has exactly one opportunity, every opportunity's stage name equals the contact's mirrored stage, and no duplicate stage names exist. A fresh tenant created through the service client got one default pipeline, five stages and the module set. `npx tsc --noEmit` exit 0; `npm run build` exit 0.
+Not verified: the visual board against a signed-in session, because no session is available in this environment.
+Copy flags: none.
+Source: `supabase/migrations/20261209000000_pipeline_opportunities.sql` through `20261209000600_stage_seed_skip_duplicate.sql`; `lib/db/pipeline.ts`; `lib/db/opportunities.ts`; `lib/db/companies.ts`; D-264; D-267
+
+ID: D-270
+Date: 2026-12-09
+Area: Pipeline page board, list, archived view, create and filters
+Problem: The Pipeline page had one board of contacts with no Create, search, filters, list, archive, opportunity detail, or company on the card, and it wrote contacts.stage directly through a single drop action.
+Decision: The page reads the selected pipeline from the URL, with Board, List and Archived tabs and URL-backed search, source, tag, stage and activity filters. A create/edit dialog covers title, contact (existing or inline new), company (pick, inline new, or none), optional value with currency and a one-time exchange rate, tags, expected close date, stage and notes. Quick add opens the same dialog at a stage. Cards show title, company and person, tags with overflow, converted value, source, phone, contact flags, the expected close or next real appointment or last activity, and a message count. A stage change happens by drag on desktop or from the dialog's stage field, so no card is stuck on mobile. Archived opportunities restore from the Archived tab, and permanent delete is offered only there. Value conversion is one helper (`lib/pipeline-value.ts`): the converted amount and the original snapshot are stored at save, no later rate changes it, and a missing rate keeps the original out of totals.
+Status: built - pending riv
+Outcome: `npx tsc --noEmit` exit 0 and `npm run build` exit 0 after the change. No signed-in browser session was available, so the board, dialog and filters were not exercised visually. Toast copy for opportunity actions is not in the toast spec §6 and was written as the general fallback; it is flagged for approval.
+Copy flags: opportunity create, update, move, archive, restore and delete toasts, and the new Pipeline info popover, have no spec line and need riv's approval.
+Source: `app/(client)/pipeline/page.tsx`; `app/(client)/pipeline/actions.ts`; `components/client/PipelineView.tsx`; `components/client/OpportunityDialog.tsx`; `components/client/PipelineBoard.tsx`; `lib/db/opportunities.ts`; `lib/pipeline-value.ts`; D-269
+
+ID: D-271
+Date: 2026-12-09
+Area: Pipeline and stage management, the pipeline limit, and currency
+Problem: createStage, updateStage and deleteStage existed but no surface called them, the extra_pipeline module described a second board without gating anything, and no tenant currency existed.
+Decision: Manage pipelines on the Pipeline page owns the tenant currency, pipeline create, rename, make default, archive, restore and delete, and stage add, rename, won/lost marking and delete with a destination stage. The limit is enforced by a database trigger: one live pipeline without extra_pipeline, six with it, archived pipelines excluded until restored, and an unassigned or archived non-default pipeline becomes read-only through the existing module gate rather than being hidden. The default pipeline cannot be archived or deleted, and making another pipeline default rewrites the contacts.stage mirror in the same database function. The registry name and copy now state up to five additional pipelines, six in all. delete_pipeline removes cards, then stages, then the pipeline, and a tenant cascade is allowed past the default guard.
+Status: built - pending riv
+Outcome: The limit, stage-delete and default functions are applied to dev. `npx tsc --noEmit` exit 0. The management dialog was not opened in a browser (no signed-in session), so its layout and the six-pipeline refusal are unverified live.
+Not verified: the read-only state of extra pipelines when extra_pipeline is turned off is not rendered as a banner; the page still only lists live pipelines, and the server refuses structure writes. Recorded as a gap.
+Copy flags: the management dialog and its toasts have no spec line beyond the limit copy in §10.2 and need approval.
+Source: `app/(client)/pipeline/actions.ts`; `components/client/ManagePipelinesDialog.tsx`; `supabase/migrations/20261209000100_create_pipeline.sql`, `20261209000200_pipeline_delete_order.sql`, `20261209000500_default_pipeline_tenant_delete.sql`, `20261209000600_stage_seed_skip_duplicate.sql`; `lib/modules.ts`; D-269
+
+ID: D-272
+Date: 2026-12-09
+Area: Contact company and opportunities, preview, and lifecycle
+Problem: A contact had no company, the contact detail showed no deals, and the read-only previews rendered the old contact board.
+Decision: A contact carries one optional company, created, picked or unlinked inline on the contact detail and in the contact form, and every card for that person updates at once because the company is reached through the contact. The contact detail lists the person's opportunities with their pipeline, stage and value and links back to the board. Both read-only previews render the default pipeline's cards. A contact soft-delete hides its cards through the existing deleted filter; archiving a card never touches the contact or company; a company with contacts is archived, never deleted.
+Status: built - pending riv
+Outcome: `npx tsc --noEmit` exit 0 and `npm run build` exit 0. The contact detail and preview were not opened in a browser after the change (no signed-in session). Company duplicate names reuse the existing row, as decided for this build.
+Not verified: archived companies remain in the contact company picker via `includeArchived` when they should be hidden; the detail picker filters archived rows but the contact form does not. Recorded as a gap.
+Copy flags: none new except button labels.
+Source: `components/client/ContactCompanyCard.tsx`; `app/(client)/contacts/[id]/page.tsx`; `components/client/ContactForm.tsx`; `app/(client)/contacts/actions.ts`; `lib/db/preview.ts`; `app/preview/[slug]/page.tsx`; D-269
+
+ID: D-273
+Date: 2026-12-09
+Area: Filter bars, pipeline table, field focus styling
+Problem: Filter bars on Pipeline, Contacts, Support and both audit logs waited for an Apply or Filter submit, the pipeline list used a one-off table instead of the shared DataTable, the Create and Manage pipelines buttons differed in variant, info popovers used a question mark badge, and every focused field drew an accent line.
+Decision: Filters write to the URL as the choice changes through one shared `useFilterUrl` hook, and text search uses `useDeferredValue` so typing stays ahead of the navigation; the Apply and Filter buttons are gone. The pipeline list renders the shared DataTable with URL sorting like Contacts. Create and Manage pipelines are the same secondary button with an icon. InfoPopover draws a compact info icon. Focused fields draw no accent border or outline, as requested.
+Status: built - pending riv
+Outcome: `npx tsc --noEmit` exit 0 and `npm run build` exit 0. No signed-in session was available, so none of the changed bars, the table or the focus styling was seen in a browser; the filter behavior and Astryx table layout are unverified visually.
+Not verified: the focus override assumes Astryx's `.astryx-field` wrapper, which the stylesheet already targeted before this change; if a control renders outside that wrapper it keeps its own indicator. Removing the indicator is a keyboard accessibility tradeoff the owner asked for and should be revisited if keyboard use matters.
+Copy flags: none.
+Source: `components/shared/useFilterUrl.ts`; `components/shared/LiveSearchField.tsx`; `components/client/ContactFilters.tsx`; `components/client/SupportFilters.tsx`; `components/admin/TenantAuditFilters.tsx`; `components/client/PipelineView.tsx`; `app/globals.css`
+
+ID: D-274
+Date: 2026-12-09
+Area: Field focus styling scope
+Problem: D-273 removed the focus outline on every input, select and textarea in the app, which also stripped the focus cue from native controls on admin and login pages where no Astryx field wrapper exists.
+Decision: The no-accent-line rule now applies only inside `.astryx-field`, the Astryx wrapper the design calls for. Native controls keep their own focus indicator. Astryx fields draw a neutral 2px outline on `:focus-visible` only, so keyboard focus stays visible without the accent (blue) line and a pointer click leaves no ring.
+Status: superseded by D-275
+Outcome: `npm run build` exit 0. Browser check on a throwaway dev tenant (no test3 tenant exists in this database) found the first version drew no outline: it used `var(--ink)`, which is not a token, so the browser dropped the shorthand and fell back to the wrapper's `outline: none`. Changed to `var(--text)`, then measured in Chromium: an Astryx Select trigger and text input show `outline: 2px solid rgba(228,230,233,0.45)` at 2px offset with a hairline border (accent #7FA5EA nowhere on the field), the opportunity dialog's title input and notes textarea show the same outline with 16 to 20px of padding to the scrollport, so it is not clipped, and a native admin time input (`Monday opens` on the client edit form) shows `outline: 2px solid #7FA5EA`, its own indicator. Throwaway tenant and user removed after the check; `npm run build` exit 0 afterwards.
+Not verified: a pointer click leaves no ring was not measured directly; it follows from `:focus-visible` and was observed only through keyboard focus. The admin login page itself was not used; the admin check was a native field on an authenticated admin client page.
+Copy flags: none.
+Source: `app/globals.css`; D-273
+
+ID: D-275
+Date: 2026-12-09
+Area: Focus styling selector, review of D-274
+Problem: D-274 put `:not(#app#app)` on both the border and the outline rule, and drew the neutral ring on any Astryx field, including fields that are not text or choice controls.
+Decision: The two-id weight stays only on the border rule, because Astryx paints the wrapper border in a StyleX `:focus-within` atom with two ids; Astryx sets no outline on the wrapper, so the ring rule uses a plain selector. The ring is limited to a wrapper holding a text-like input, a textarea or a combobox, so checkbox, radio and file fields draw none.
+Status: built - pending riv
+Outcome: Browser check on a throwaway dev tenant: with keyboard modality active, the pipeline source Select and its wrapper matched `:focus-visible`, the wrapper showed `outline: 2px solid rgba(228,230,233,0.45)` at 2px offset and a hairline border, and the theme accent `#7FA5EA` was absent. The dialog title input showed the same ring with 16px above and 20px left of the scrollport, so it is not clipped. `npm run build` exit 0. Throwaway tenant and user removed.
+Not verified: the ring exclusion for checkbox, radio and file fields was not exercised because none of those appear inside an `.astryx-field` on the pages checked; the exclusions are defensive. A pointer click leaving no ring was not measured directly.
+Copy flags: none.
+Source: `app/globals.css`; D-274
+
+ID: D-276
+Date: 2026-12-09
+Area: Live filter fields, audit log filters and pagination
+Problem: The per-client audit log changed the actor or a date without resetting `page`, so a filter set from page 2 could show an empty page. The shared live search field adopted the URL value on every echo of its own push, which could overwrite text typed while the server caught up, and a deferred push still in flight could write a filter back after Clear. The system audit log had no clear path, so its tab and filter retention were untested.
+Decision: The field pushes only when the deferred value has caught up with the visible value, and adopts `initial` only when it differs from the last value the field itself pushed, so a URL echo cannot clobber typing and an external Clear wins. Actor, from and to reset `page`, like the action search already did. Pagination and the system tab keep their existing URL parameters.
+Status: built - pending riv
+Outcome: Browser check on a throwaway admin tenant with 30 audit rows. The per-client log's Next link kept `from`, setting From dropped `page`, setting Actor kept `from` and dropped `page`, typing `dele` then `ted` ended at `action=deleted` with the field still showing `deleted`, and Clear returned to the bare URL with an empty action field, Actor back to Everyone and both dates empty. In the system audit log, typing `contact` kept `tab=audit-log`, switching to Settings and pressing Back restored `tab=audit-log&action=contact` with `contact` still in the field. `npx tsc --noEmit` and `npm run build` exit 0. Throwaway tenant, rows, users and the temporary fixture script removed.
+Not verified: the narrow race of clicking Clear while a deferred push is still pending was not forced; the guard is code-level. The two actor options both labelled with the same profile name in the picker are a pre-existing labelling issue, not changed here.
+Copy flags: none.
+Source: `components/shared/LiveSearchField.tsx`; `components/admin/TenantAuditFilters.tsx`; D-273
+
+ID: D-277
+Date: 2026-12-09
+Area: Field focus cue, pointer versus keyboard
+Problem: The neutral ring drew on a simple click. Chromium reports a clicked text field as `:focus-visible`, so the previous selector could not tell a mouse click from keyboard focus.
+Decision: A root-level `FocusModality` client component records the last input method (`pointerdown` or touch sets pointer; Tab and arrow keys set keyboard) on `document.documentElement`, and the ring selector requires the keyboard flag. The border stays hairline on any focus, and native controls are untouched.
+Status: built - pending riv
+Outcome: Browser check on the login fields: clicking Email left `outline-style: none` with the pointer flag and a hairline border; pressing Tab moved to Password, set the keyboard flag, and drew the neutral 2px outline there. `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the reported caret left near the center of an input after blur did not reproduce. After typing, clicking the heading moved focus to BODY, `selectionStart` was null, `scrollLeft` stayed 0 and the field drew no outline; a screenshot showed no caret. The field type where it happens (text, number, date or select) is unknown.
+Copy flags: none.
+Source: `components/shared/FocusModality.tsx`; `app/layout.tsx`; `app/globals.css`; D-275
+
+ID: D-278
+Date: 2026-12-09
+Area: core CRM
+Context: Phase 1 manual opportunity follow-up workflow.
+Decision: Store one current action, assignee and calendar due date per opportunity, retaining its latest completion outcome. Check the opportunity version on updates.
+Alternatives considered: Contact-level follow-up would conflate separate opportunities for one person.
+Why: Rescheduling and completion must preserve pipeline stage and other opportunities.
+Status: agent's call — pending riv
+Outcome: Local implementation. Migration and two-tenant verification await dev project confirmation. Follow-up form and toast copy pending review.
+Source: Phase 1 request in this chat; D-025; lib/db/follow-up.ts; supabase/migrations/20261209000700_opportunity_follow_up.sql
+
+ID: D-279
+Date: 2026-12-09
+Area: core CRM
+Context: Dev acceptance of D-278 on the project confirmed by riv.
+Decision: Record the Phase 1 dev workflow and tenant isolation checks as passed.
+Alternatives considered: The earlier mocked check alone could not verify database policies or the UI.
+Why: A real client session needs to see the same opportunity action across contact, pipeline and dashboard after a refresh.
+Status: verified in dev
+Outcome: Applied 20261209000700 in a single transaction. Two temporary tenant owners verified cross-tenant read and update isolation, the tenant-scoped assignee list and rejection of an outside assignee. A browser using the production build created, rescheduled and completed a follow-up, read the saved outcome and dashboard groups, and verified that the sibling opportunity and stages were preserved. Both fixture users and tenants were removed.
+Source: D-278; 9 Dec 2026 dev acceptance run; supabase/migrations/20261209000700_opportunity_follow_up.sql
+
+ID: D-280
+Date: 2026-12-09
+Area: onboarding
+Context: Phase 2 appointment template requested after D-279.
+Decision: Add an optional appointment template to the shared business onboarding step. Activation applies core CRM, booking and calendar once through a service-only transaction. Appointment messaging is off.
+Alternatives considered: Renaming existing seeded stages could overwrite customization. Retain New, Contacted, Booked, Won and Lost.
+Why: Both onboarding paths use the shared activation helper, and a durable marker protects later choices from reapproval.
+Status: agent's call — pending riv
+Outcome: Migration 20261209000800 applied in dev. Integration test verifies onboarding save and submit, template module set, booking/contact creation, duplicate-slot refusal and preservation of hours, timezone, services, custom link, renamed stage and disabled module on retry. Self-serve activation redirects to existing booking setup. Template copy pending review.
+Verification: Production build and typecheck passed. Browser verified the Astryx template selection, onboarding save and reload against the production build. Anonymous and authenticated roles cannot execute the template function; service_role can. Audit reported zero vulnerabilities; Astryx Doctor reported 22 pass, 3 warnings, 0 failures. Test tenants were removed. Live email-based self-serve activation and the complete public booking browser form were not exercised in this session.
+Source: User Phase 2 request; D-278, D-279; tests/appointment-template.test.mjs
+
+ID: D-281
+Date: 2026-12-09
+Area: App shell, page header for both faces
+Problem: Each page drew its own title block in the content column: a 20px title, a description under it, and on detail pages a separate Back button and trail row that scrolled away. Nothing marked where the page started beside the sidebar, and the two faces built the same block by hand in 31 places.
+Decision: One bar in the shell owns the page title. `PageHeader` is now a compact, full bleed, sticky bar at the top of the content column: an optional row with the Back button and the breadcrumb trail, then the title with its info icon, status badges and actions, and the description under it in 12px. It takes `backHref`, `breadcrumbs`, `badges` and `actions`, so a page no longer builds a Back row or a crumb row itself. `WorkspaceShell` moves the content padding from the AppShell slot to an inner wrapper (`px-6 pb-6`), because a sticky bar inside a padded scroll area cannot reach the top edge and would leave a 24px strip where content shows above it. Both faces use the same shell, so admin and client get the bar from one change. On riv's request the bar was then tightened: `py-1.5` and `mb-4` on the bar, `mb-1` under the trail row, a `text-base leading-6` title instead of `text-lg`, and a `leading-4` description with no top margin.
+  Alternatives considered: A title registry keyed by path made every dynamic detail title generic and split the copy from the page. A portal from each page into the shell left the bar empty until hydration.
+Why: The bar is one component, so all pages stay in step, detail pages keep their Back button and trail visible, and the title reads as part of the shell rather than the page body.
+Status: agent's call — pending riv
+Outcome: Typecheck and production build exit 0. Browser check on a throwaway tenant: `/contacts` drew the bar at `top: 0`, spanning the content column from the sidebar edge to the window edge, with a 1px hairline under it and the title and description inside. `/contacts/[id]` drew the Back button (`/contacts`) and the trail `Contacts / name` on one row at 12px, the name as the title, and Edit details and Delete contact on the right. Scrolling the content area left the bar at `top: 0`. The throwaway tenant, contact and two users were removed. After the compaction, typecheck and production build exit 0 again; the smaller spacing was not measured in a browser.
+Not verified: the admin face was not opened in a browser this session; it uses the same `WorkspaceShell` and `PageHeader`. The screenshots came from a panel whose tab reports `visibilityState: hidden`, so React never revealed the streamed page and the block was measured after moving the streamed markup into place by hand. Long titles that wrap, and the phone layout, were not looked at.
+Copy flags: no page copy changed. The Back button label is the one new string; it is not in a spec.
+Source: `components/shared/PageHeader.tsx`; `components/shared/WorkspaceShell.tsx`; `components/client/ContactIdentityCard.tsx`; `components/client/MessagesWorkspace.tsx`; 31 page files; D-273, D-280
+
+ID: D-282
+Date: 2026-12-09
+Area: App shell, page bar utilities
+Problem: The page bar had no way to reach notifications or settings from where the user is. Unread counts existed only as sidebar badges, so a user on another screen could not see them, and settings was reachable only from the rail. The app has no notifications screen to link to.
+Fix: Added `components/shared/HeaderUtilities.tsx`: a bell that opens a `Popover` of the non-zero counts already read for the sidebar badges (client: new contacts, unread messages, new bookings; admin: clients needing attention, open system issues), each row a link to its screen, plus a settings icon button. The counts come from `getClientNavBadges` / `getAdminNavBadges` through the faces, not a second query, and `HeaderUtilitiesProvider` sits around the page content in `WorkspaceShell`, so `PageHeader` draws the cluster at the far right of its actions row on every page with no page change. The bell shows a dot when the total is above zero; its label reads the total. The settings button opens `/settings` on the client face and `/admin/system?tab=settings` on the admin face. Zero-count rows are hidden, and the panel says `No unread items.` when all are zero.
+Why: One bar and one reader, so the bell and the sidebar never disagree, and the utilities follow the face without a prop on 31 pages. The panel reuses the shared `Popover`, `Button` and `Badge`, so no new behaviour was written.
+Alternatives considered: A link to a new notifications page (rejected: the page does not exist and the request was for an icon). A second count query for the bell (rejected: the counts are already read for the sidebar). Passing the cluster into every page's `actions` (rejected: it would repeat in 31 files).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the bell, its panel and the settings button were not opened in a browser. Their position at the far right of the bar, the dot, the wrapped layout on a phone and the panel placement were not looked at.
+Copy flags: new strings not in a spec: `Notifications`, `No unread items.`, `New contacts`, `Unread messages`, `New bookings`, `Clients needing attention`, `Open system issues`, and the `Settings` label. Riv should approve or replace them.
+Source: `components/shared/HeaderUtilities.tsx`; `components/shared/WorkspaceShell.tsx`; `components/shared/PageHeader.tsx`; `components/client/AppShell.tsx`; `components/admin/AdminShell.tsx`; D-281
+
+ID: D-283
+Date: 2026-12-09
+Area: App shell, rail footer account menu
+Problem: The rail footer opened a short menu of account links, and the rail also carried Support and Settings as top-level links while the light/dark switch sat loose in the footer and the theme picker sat inside Settings and admin System settings. The appearance controls were split across screens, and the footer had no place for the profile, the help and support links, or the theme choice.
+Fix: The rail footer now opens one account panel in the shared `Popover`, with the avatar, name and email and a Close button at the top, then a divider, then the face's account links, then a `Preferences` section that holds the light/dark switch and the four theme choices as two-by-two buttons, then a divider, then Help, Support, Settings and Sign out. `Popover` accepts a function for its panel so the panel can close itself. `WorkspaceShell` takes `helpHref` and `supportHref` and hands both to the footer. The client face passes `/support/guides` and `/support`, and both faces use the existing `settingsHref`. The client sidebar no longer lists Support or Settings; both are reached from the panel. `ThemePicker` is removed from the client Settings page and the admin System settings tab, and the file is deleted, so the theme choice lives only in the account panel and follows the existing `AppearanceProvider` save and rollback. The admin keeps Profile, Change password and Two-factor in the panel. The client has no profile screen, so the client panel lists no Profile row.
+Why: One place owns the account and the appearance, and the rail carries only screens. The panel reuses the `Popover`, the `Switch`, the theme registry and the existing save path, so a theme change behaves the same as before.
+Alternatives considered: A second popover just for themes (rejected: the request was one panel). Keeping the theme picker on the Settings pages as well (rejected: the request moves it to the panel). A dropdown of theme names (rejected: four swatch buttons show every choice in one click and need no new select behaviour).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the panel was not opened in a browser. Its placement above the footer, the theme buttons, the close button, the narrow rail and the phone drawer were not looked at.
+Copy flags: new strings not in a spec: `Account menu`, `Close`, `Preferences`, `Help`, `Signing out...`, and the `Profile` label in the admin panel. Riv should approve or replace them.
+Source: `components/shared/WorkspaceShell.tsx`; `components/shared/Popover.tsx`; `components/client/AppShell.tsx`; `components/admin/AdminShell.tsx`; `app/(client)/settings/page.tsx`; `components/admin/system/SettingsPanel.tsx`; D-282
+
+ID: D-284
+Date: 2026-12-09
+Area: App shell, rail footer account panel placement
+Problem: The account panel opened below its trigger, and the trigger is the last row of the rail, so the panel had to clamp upward to stay on screen. It covered the profile block and sat where the clamp put it, not where the user expected it.
+Fix: `Popover` takes an optional `placement` of `bottom` or `top`; `bottom` keeps the old behaviour and is the default, so every other popover is unchanged. `top` puts the panel's bottom edge one gap above the trigger's top edge, then applies the same viewport clamp. The rail footer passes `placement="top"`, so the panel opens above the profile block and leaves the trigger visible.
+Why: The panel belongs to the block it opens from, so it opens on the block's side with room. The change is one option on the one shared popover, not a second panel or a position measured in the footer.
+Alternatives considered: A fixed `max-height` and scroll on the panel (rejected: it would still cover the trigger). Re-positioning inside the footer (rejected: the popover already portals to the body and clamps to the viewport).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the panel was not opened in a browser. Its position above the footer, in the narrow rail and in the phone drawer, and its fit on a short viewport, were not looked at.
+Copy flags: none, no new copy.
+Source: `components/shared/Popover.tsx`; `components/shared/WorkspaceShell.tsx`; D-283
+
+ID: D-285
+Date: 2026-12-09
+Area: App shell, theme choice in the account panel
+Problem: The theme choice was four bordered buttons in a two-by-two grid, which read as a group of toggles inside a panel that also holds a switch, not as a field. Riv asked for a select input with the stacked arrows on its right.
+Fix: The four theme buttons are replaced by one native `<select>` with `appearance-none`, the panel's field border and radius, the current theme as its value, and a muted Lucide `ChevronsUpDown` at its right edge. The list holds every theme in `themeIds` with its `themeLabels` name. `setTheme` still saves through `AppearanceProvider`, and the control is disabled for a reader or while a save is pending. A native select was chosen over the shared `Select`, which renders Astryx `Selector`: that opens its own listbox in the body, so a click on an option counts as a click outside the account panel and closes the panel. The active theme swatch is gone with the buttons, because a native option shows text only.
+Why: One field-shaped control names the current theme and saves in one action, and it needs no new dropdown behaviour inside a popover.
+Alternatives considered: The shared `Select` (rejected: its listbox closes the account panel on the same click). Keeping the grid and only adding the icon (rejected: that is not a select). A theme list inside the panel that opens on click (rejected: a second collapsible region inside the panel for four choices).
+Status: superseded by D-286
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the select was not opened in a browser. Its field styling, the chevron position, the option list in light and dark mode, and the disabled state were not looked at.
+Copy flags: the new accessible name `Theme` is not in a spec. Riv should approve or replace it.
+Source: `components/shared/WorkspaceShell.tsx`; `components/shared/Popover.tsx`; `lib/themes.ts`; D-283
+
+ID: D-286
+Date: 2026-12-09
+Area: App shell, account panel controls and footer width
+Problem: The theme choice was a native `<select>` while every other field in the app is an Astryx control, so it looked and behaved differently. Clicking it drew the browser's blue focus ring. The Preferences block was taller than the rest of the panel. The profile block stopped short of the rail edges because the SideNav footer carries the link list's inline padding.
+Fix: The theme choice now uses the shared `Select` (Astryx `Selector`) with the new `variant="ghost"` passthrough, so it is a borderless list row with the accent chevron and no input ring. `Popover` now ignores a mousedown inside any element that carries the native `popover` attribute, because an Astryx layer mounts in the top layer and can sit outside the panel in the DOM while it belongs to a control inside the panel; without that, the option list closed the panel before the option's own click ran. The Preferences section uses tighter padding (`px-2 pt-1.5 pb-1`) and no blank row above the switch, and the theme row sits 2px under the switch. The footer block pulls back by the footer's inline padding token (`-mx-[var(--spacing-2)]`), so the top divider and the profile row span the full rail width, with `px-3` inside the row to keep the avatar and text aligned; the collapsed rail uses the same pull with a centered row.
+Why: One select implementation for every choice in the app, a panel that does not change size when the theme list opens, and a footer that fills its rail. The layer rule is in the one shared popover, so a later Astryx control inside a panel does not need its own fix.
+Alternatives considered: Keeping the native select (rejected: riv asked for the Astryx component). A second popover for themes (rejected: it has the same outside-click problem and adds a layer). Removing the ring with a shadow override on the Astryx wrapper (rejected: it also removes the keyboard focus sign for no reason, and `ghost` has no border to fight). Hard-coding a pixel pull for the footer (rejected: the padding is a token).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the panel was not opened in a browser. The ghost theme row, its list in light and dark mode, the panel staying open on a choice, the tighter Preferences block and the full-width footer were not looked at.
+Copy flags: none, no new copy; the `Theme` accessible name from D-285 is kept.
+Source: `components/shared/WorkspaceShell.tsx`; `components/ui/Input.tsx`; `components/shared/Popover.tsx`; D-285
+
+ID: D-287
+Date: 2026-12-09
+Area: App shell, Preferences block in the account panel
+Problem: The Preferences heading and the Dark mode label read larger than the panel's other labels, and the block did not line up with the rows above and below it. The Astryx label and trigger tokens size their text at the 16px field label size with a heavier weight, while the panel rows are 14px normal weight. The heading and the switch label also sat on the panel's 8px edge, but the row labels sit on a 16px inset behind their icons.
+Fix: The Preferences section scopes the Astryx type tokens to its own box, so `--text-label-size` is the 14px `sm` token and the two weight tokens resolve to normal. The section heading and both control rows take `px-2` inside the panel's `p-2`, which puts every label on the same 16px inset as the account and help rows. (D-288 later moved the switch label into its own row so it can carry the same icon and label as the other rows.)
+Why: The section now reads as part of the same list instead of a second, larger style, and one inset lines up every label in the panel.
+Alternatives considered: A Tailwind size class on the Astryx controls (rejected: StyleX sets the label size with a stronger selector, so the class would not win). Replacing the switch label with plain text beside a hidden-label switch (rejected: the visible text would no longer name the control). Editing the global type tokens (rejected: it would change every field in the app).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the panel was not opened in a browser. The label sizes, the 16px inset on every row, and the switch and theme rows in light and dark mode were not looked at.
+Copy flags: none, no new copy.
+Source: `components/shared/WorkspaceShell.tsx`; D-286
+
+ID: D-288
+Date: 2026-12-09
+Area: App shell, rail footer hover width and Preferences rows
+Problem: Hovering the profile block highlighted only the width of its text and left a gap on the right, while the highlight reached past the rail on the left. `Popover` wraps its trigger in a `relative inline-flex` span, so the trigger button's `w-full` resolved against a shrink-to-fit parent and the button took its content width. The block's own 8px edge pull then shifted that narrow highlight past the rail's edge. Separately, the Preferences section had no row labels for the theme list and no icons on either control, so it did not read like the rows above it, and the two rows had no space between them.
+Fix: The account popover passes `className="relative flex w-full"` for its trigger wrapper, so the profile button spans the rail and its hover fill matches the rail's edges. The Preferences block now has two rows shaped like `PanelRow`: a 16px muted icon (Moon for Dark mode, Palette for Themes), a 14px label, and the control at the end. The switch keeps its accessible name through the sr-only Astryx label (`isCompact`), and the theme `Select` keeps its hidden `Themes` label for the combobox. A `gap-1` stack separates the two rows, and the trigger pulls back with `-mr-2` so its value sits on the row's right edge. (D-289 later gives the trigger its border back.)
+Why: One trigger width rule in the shared popover fixes every footer in both faces, and the rows now show the same icon, label and control order as Help, Support and Settings.
+Alternatives considered: Zeroing the SideNav footer's inline padding with a child selector (rejected: the drawer renders the footer through `MobileNav`, where the same selector can hit a different box). A second wrapper width class on the button alone (rejected: the shrink-to-fit parent still decides the used width).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the panel was not opened in a browser. The hover width, the row icons and labels, the row spacing, and the theme value's right edge were not looked at.
+Copy flags: the visible row label `Themes` is new and not in a spec. Riv should approve or replace it. It replaces the accessible-only `Theme` name from D-285.
+Source: `components/shared/WorkspaceShell.tsx`; `components/shared/Popover.tsx`; D-287
+
+ID: D-289
+Date: 2026-12-09
+Area: App shell, account panel profile header and theme field
+Problem: The close button in the profile header had no edge of its own, so it read as loose text, and it sat above the middle of the two-line name block. The theme choice was the only field in the app with no border, so it did not read as a select input inside the panel.
+Fix: The close button takes the panel's hairline border and the header row now centers its items, which puts the button on the middle of the name and email block. The theme choice drops the `ghost` variant for the default bordered field presentation, which draws the Astryx hairline border in both themes and keeps the app's focus rule (no accent border, neutral keyboard outline from `app/globals.css`). The row's `-my-1` pull is removed because a bordered field needs its full height.
+Why: The header controls read as controls, and the one input in the panel looks like every other input in the app instead of a special case.
+Alternatives considered: Adding a border to the ghost trigger with an important utility (rejected: it fights the variant's own `borderWidth: 0` and leaves two border owners). A wrapper box around the ghost trigger (rejected: a second field chrome beside the Astryx field's own).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: the panel was not opened in a browser. The close button border and centering, and the bordered theme field in light and dark mode, were not looked at. The theme row is taller than before.
+Copy flags: none, no new copy.
+Source: `components/shared/WorkspaceShell.tsx`; `app/globals.css`; D-288
+
+ID: D-290
+Date: 2026-12-09
+Area: Page header action buttons
+Problem: Header actions mixed sizes. Most pages used the default 32px button, while the calendar and booking headers used the 28px one and the bell and settings buttons are 28px, so the row read uneven and sat heavy beside the title and description.
+Fix: Every button that a page puts in `PageHeader` `actions` now asks for `size="sm"` (28px): Support (Browse guides, New ticket), Contact detail (Edit details, Delete or Restore), Admin Clients (Add client), Admin Add client (Cancel), client status actions (Send onboarding link, Open tenant account, Approve, Resume, Pause). The header action row already centers its items, so the 28px buttons, the bell and the settings button now share one center line. A review pass found no header action button left at the default size, and removed the redundant `ml-auto` wrapper in `ContactDetailActions`, because `PageHeader` already places its actions at the end of the row.
+Why: One button size in the header reads as one row, and the page title keeps the visual weight.
+Alternatives considered: A CSS rule that shrinks all buttons inside the header (rejected: it would fight the Astryx size styles and would also catch switches and pickers in the same row).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0.
+Not verified: no page header was looked at in a browser. The 28px height and the shared center line were not seen.
+Copy flags: none, no new copy.
+Source: `components/shared/PageHeader.tsx`; `app/(client)/support/page.tsx`; `components/client/ContactDetailActions.tsx`; `components/admin/clients/StatusActions.tsx`; `components/admin/clients/onboarding/ApproveTenantButton.tsx`; `app/(admin)/admin/clients/page.tsx`; `app/(admin)/admin/clients/new/page.tsx`; D-282
+
+ID: D-291
+Date: 2026-12-09
+Area: Page bar notification panel and one notifications screen per face
+Problem: The bell panel was a block of padding with a small "Notifications" line and a short list under it. It had no header of its own, the empty state was one left-aligned sentence with no room around it, and there was no way to see more than the unread rows. D-282 recorded that the app had no notifications screen, so the panel could not offer one.
+Fix: The panel now has three bands. A header with `Notifications` at 14px semibold, a hairline, a body, a hairline, and a footer link `See all notifications`. The empty body is `min-h-40` and centers a muted `BellOff` disc over `No unread items.`; a full body scrolls at `max-h-80`. The panel is 320px wide, `p-0`, and `overflow-hidden` so the footer link's hover fill stops at the rounded edge. Both faces now build their rows through `lib/notifications.ts` (`clientNotifications`, `adminNotifications`, `unreadNotifications`) instead of an inline array in each shell, and each shell passes its own `notificationsHref`. New screens `/notifications` and `/admin/notifications` read the same badge loaders and render the shared `NotificationsList` (a `Card` of rows, or the shared `EmptyState`), so the bell and the screen cannot disagree. A footer link closes the panel before it navigates.
+Why: The panel matches the shape a user expects from a notification menu: a named header, one quiet area for the message, and a way out to the full list. One row builder and one list component keep the counts and labels in one place.
+Alternatives considered: A separate notifications table or read state (rejected: the current badge readers already compute every count, and a new table is not in the spec). Hiding the footer (rejected by riv's answer, which chose a real screen). A second list component for each face (rejected: the rows differ only in their data).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0; both new routes build. No table, field or query added.
+Not verified: the panel and both screens were not opened in a browser. The empty state's centering, the footer hover, the scroll cap and the panel width were not seen. The two new routes were not visited.
+Copy flags: `See all notifications` comes from riv's request. New and not in a spec: the two page descriptions, the two empty-state descriptions, the two info-popover bodies, and `No unread items.` reused from the old panel. They need riv's approval.
+Source: `components/shared/HeaderUtilities.tsx`; `components/shared/NotificationsList.tsx`; `lib/notifications.ts`; `app/(client)/notifications/page.tsx`; `app/(admin)/admin/notifications/page.tsx`; `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `components/admin/AdminShell.tsx`; D-282
+
+ID: D-292
+Date: 2026-12-09
+Area: Notifications inbox, both faces
+Problem: The notifications screen was one narrow card of three aggregate rows under a page title. It had no tabs, no search, no filters, no grouping and no place to read a row in full, so it did not read as the inbox the bell opens.
+Fix: `components/shared/NotificationsInbox.tsx` replaces `NotificationsList` (deleted) on both screens. The screen is now one framed two-pane panel. A tab strip runs across the top: All, Decisions, Email, Notifications, Snoozed, Done and Archived, with an accent underline on the active tab. The left pane (340px on wide screens) holds a hidden-label search field with a search icon, a two-column row of Kind and Source selects, an Unread only checkbox on its own row, a `Waiting for you` group label and the rows. Each row shows a kind icon, the label, its open count, one detail sentence and a kind badge with the source. The right pane shows the intro headline and description over a featured card for the first visible row: dotted hairline canvas, kind icon, open count, the label and detail, a primary button that opens the source screen, and a footer line with the kind and source. A small skeleton preview fills the card's right edge on wide screens. Each tab, filter, search term and the checkbox narrow the list, and an empty result shows the shared `EmptyState` in both panes. Rows gained `kind`, `source`, `detail` and an optional `status` in `lib/notifications.ts`; the bell reads only the old fields and is unchanged.
+Why: The screen now matches the inbox the bell promises: choose a view, narrow it, scan the rows, read one in full. One shared component keeps both faces in step.
+Alternatives considered: Keeping the list card and adding a filter bar above it (rejected: no detail pane, and the tab strip is the shape that makes the screen read as an inbox). A per-event table (rejected: the badge loaders return counts, not events, and no read or snooze store exists at HEAD, so the Snoozed, Done and Archived tabs legitimately show their empty state).
+Status: agent's call, pending riv (the one-line intro over a featured right card is superseded by D-293; the tab strip, filters and row list stand)
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0, and both notification routes build. A temporary no-auth route rendered the component at 1280px for a visual check; two defects were seen and fixed there. The Kind and Source fields truncated their values in the 340px pane, so the checkbox moved to its own row and the two selects share a two-column row. The tab strip showed a 1px vertical scrollbar from an underline that sat past its box, so the underline sits at `bottom-0` and the strip clips vertical overflow. After the fixes the dark panel matched the requested layout. The temporary route and its screenshots were deleted.
+Not verified: both real routes require sign-in and no test3 credentials were available, so the inbox inside the app shell was not opened, in either face or either theme. Every interaction (tabs, Kind and Source, the search, Unread only) was not tried: the browser tab never hydrated in this session (no React fiber on `/login` either), and the dev HMR socket kept failing. The light theme was not seen.
+Copy flags: New and not in a spec: `Waiting for you`; `Nothing here.`; `Nothing in this view.`; `This count clears when the work is done.`; `Change the tab, the filters or the search to see other rows.`; both pane intros; the three detail sentences; the `open` count suffix; and the kind names Decision, Email and Notification. They need riv's approval.
+Source: `components/shared/NotificationsInbox.tsx`; `lib/notifications.ts`; `app/(client)/notifications/page.tsx`; `app/(admin)/admin/notifications/page.tsx`; D-291
+
+ID: D-293
+Date: 2026-12-09
+Area: Notifications inbox right pane and row actions
+Problem: The right pane printed an intro line and a featured card that repeated the first row's label, detail and button, so the pane read as a second copy of the list, not as a reading area. The rows had no actions of their own: a person could only open the source screen, with no way to mark a row read, snooze it or archive it. The panel was also shorter than the screen and left a large gap under it.
+Fix: The right pane is now a centered empty state only (BellOff disc, `No notification open.`, a line that points to the list on the left). The intro line and the dotted featured card are removed, and `NotificationsInbox` no longer takes `title` or `description`. The panel's grid takes `lg:min-h-[calc(100vh-9rem)]`, and the left pane's scroll cap matches it, so the panel fills the content area. Each row now ends with an ellipsis button that opens the shared `Popover` at the row's end with four icon actions: Open (a link to the row's screen), `Mark as read` or `Mark as unread` (one item that flips), `Snooze` and `Move to archive`. The button sits outside the row's link, so it cannot navigate by accident. Unread rows keep the accent dot and the open count; a read row says `Read`. Snoozed and archived rows leave the open view and appear under their tab, and the list group label follows the tab. Read and status overrides live in component state; no read marker or status column exists at HEAD, so they end with the page view.
+Why: The left list is the inbox and the right side stays quiet until a row has its own detail view. The row actions cover the four things a person does with a notification, and the taller panel uses the screen.
+Alternatives considered: Keeping the featured card behind a selected row (rejected by riv's request to treat it as an empty state). A read/snooze table or column (rejected for this pass: not in the spec, so the actions stay local and the gap is flagged). A row-level dropdown styled without the shared popover (rejected: one popover implementation only).
+Status: agent's call, pending riv (the row click opens the detail in place per D-295; the ellipsis menu, actions and right pane stand)
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0; both notification routes build. A temporary no-auth route was rendered for a visual check. The row layout with the ellipsis, the unread dot and the new empty state were seen at narrow width (the browser panel is 460px wide, so the right pane was forced to display in the page's DOM for that shot). The temporary route was deleted.
+Not verified: the action popover and every action were not clicked: the browser tab never hydrated in this session, so no React event ran. The wide two-pane layout inside the app shell was not seen, in either face or either theme. No `test3` credentials were available for the real routes. Read, snooze and archive do not survive a reload.
+Copy flags: New and not in a spec: `No notification open.`; the sentence under it; `Read`; `Open`; `Mark as read`; `Mark as unread`; `Snooze`; `Move to archive`; `Actions for ...`; and the `Snoozed`, `Done` and `Archived` group labels. They need riv's approval. The intro and featured copy from D-292 are gone.
+Source: `components/shared/NotificationsInbox.tsx`; `components/shared/Popover.tsx`; `app/(client)/notifications/page.tsx`; `app/(admin)/admin/notifications/page.tsx`; D-292
+
+ID: D-294
+Date: 2026-12-09
+Area: Notifications inbox rows
+Problem: The inbox listed three aggregate counters (`New contacts`, `Unread messages`, `New bookings`), each with a count, so it named the screens rather than the notifications. A `Waiting for you` label sat above them.
+Fix: New `lib/db/notification-feed.ts` loads the real rows and turns each into a `NotificationItem` (`lib/notifications.ts`): the client feed reads the newest contacts, unread `inbox_messages` and non-test, non-cancelled `appointments`; the admin feed reads `tenants` with status `ready_for_review` and open `health_events`. Each source is cut to 8 rows and the feed to 20, newest first. The component now takes `NotificationItem[]` and shows the row's own title, detail, kind, source and server-formatted time; the count, the `Waiting for you` label and the `Read` text are gone, and an unread row keeps only the accent dot. The time moved from the title line to the meta line after a first render showed long titles cut short. Read, snooze and archive still live in component state. The bell keeps its per-screen counts: support tickets and unreviewed auto-activations are in that count but cannot be named as rows here, so the feed is a recent list, not a second count.
+Why: A notifications screen lists the notifications themselves. One loader keeps the row shape in one place, and every row is a real record, not invented data.
+Alternatives considered: Turning each count into that many synthetic rows (rejected: invented records). Reading every event table for a complete feed (rejected for this pass: the bell count stays the full total, and the feed is capped at 20).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0; both notification routes build. A temporary no-auth page rendered three sample rows at 1000px: full titles, time on the meta line, unread dots and the ellipsis were seen, and the group label was gone. The temporary page was deleted. A TypeScript cache (`tsconfig.tsbuildinfo`) had to be removed after an earlier file overwrite.
+Not verified: the real routes were not opened and no live feed rows were seen, because no `test3` credentials were available. The popover actions and the read, snooze and archive state were not clicked (the browser tab does not run React events in this session). The wide layout inside the shell, the light theme, and the dates in a tenant's own timezone were not checked. The feed does not survive a reload.
+Copy flags: New and not in a spec: `New contact: {name}`, `New booking: {title}`, `Starts {time}.`, `Client ready for review: {business name}`, `System issue: {code}`, `New message`, `No message text.`, `No email or phone yet.`, both empty-state lines and both info-popover bodies. They need riv's approval. The `Waiting for you` group label and the `Read` text are removed.
+Source: `lib/db/notification-feed.ts`; `lib/notifications.ts`; `components/shared/NotificationsInbox.tsx`; `app/(client)/notifications/page.tsx`; `app/(admin)/admin/notifications/page.tsx`; D-292; D-293
+
+ID: D-295
+Date: 2026-12-09
+Area: Notifications inbox detail pane
+Problem: A click on a notification row left the page for its screen, so the right pane stayed empty and the row actions existed only in the ellipsis menu. The inbox had no detail view of its own.
+Fix: A row is now a button that selects the item, and the right pane renders its detail: kind icon, kind badge, source and time, the title with its unread dot, the full text (the message body when the row carries one, otherwise the row's detail) and one bottom action bar. The bar holds Open (the only action that leaves the page, through `Button href`), Mark as read or Mark as unread, Snooze and Move to archive, each with its icon. The ellipsis menu keeps the same actions, and its `Open` now selects the row in place instead of navigating. Snooze and archive clear the selection because the row leaves the open view. The selected row takes the surface fill. On a narrow screen the detail shows below the list instead of beside it. The detail repeats no summary line under the body, and the row badge and time no longer wrap.
+Why: An inbox reads in place. The detail is where a person reads the whole notification and acts on it, and the row menu is the shortcut.
+Alternatives considered: Opening the screen in a modal (rejected: the right pane exists for this). Keeping the row as a link and adding a separate select control (rejected: two targets on one row). Leaving the actions only in the menu (rejected by riv's request for the buttons at the bottom).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0; both notification routes build. A temporary no-auth page with three sample rows was rendered and the selected message was seen in the right pane at 1000px (the two columns were forced because the browser panel reports a 460px viewport), and the stacked detail was seen at narrow width. The detail's header, body and four action buttons rendered. The temporary page was deleted.
+Not verified: no row was clicked, because the browser tab does not run React events in this session, so the selection, read, snooze and archive paths were not exercised. The real screens, live data, the light theme and the true wide layout inside the app shell were not seen. No `test3` credentials were available.
+Copy flags: none new. The empty-state line loses its second sentence.
+Source: `components/shared/NotificationsInbox.tsx`; `lib/notifications.ts`; `lib/db/notification-feed.ts`; D-293; D-294
+
+ID: D-296
+Date: 2026-12-09
+Area: Notifications inbox read state and booking detail
+Problem: Opening a notification left it marked unread, so the dot and `Mark as read` stayed after it had been read. A booking row's detail was one sentence (`Starts ...`) with no contact, duration, status, meeting method or notes, so an admin or a client could not see the booking from the inbox.
+Fix: One `open` helper now selects the item and clears its unread mark; the row click and the menu's Open both call it, so opening a notification reads it. The booking query in `lib/db/notification-feed.ts` now selects `contacts(name, email, phone)`, `ends_at`, `booking_date`, `status`, `meeting_method` and `notes`, and the item carries `fields`: Contact, Email, Phone, Date, Time, Duration, Status, How you meet, Meeting details and Notes, each pushed only when it has a value. `NotificationItem` gained `fields`, and the detail renders them as a two-column labeled list. Times use the tenant's timezone (`notificationDay`, `notificationClock`, plus the existing `notificationTime`), and a date-only booking shows its date with `All day`. Status is capitalized and `no_show` reads `No show`. The detail paragraph now appears only for a message body; otherwise the fields carry the detail.
+Why: Reading the notification is the read action, with no second click. A booking is many facts, so the detail lists the facts instead of hiding them in one sentence.
+Alternatives considered: Marking read only through the explicit action (rejected by riv's request). A single long sentence with every booking fact (rejected: hard to scan). Sending the detail to the Calendar screen only (rejected: the pane exists to read it here).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` and `npm run build` exit 0; both notification routes build. A temporary no-auth page with a booking that carries every field was rendered and selected: the two-column detail and the four bottom actions were seen. The temporary page was deleted.
+Not verified: no row was clicked, because the browser tab does not run React events in this session, so the read-on-open change was not exercised. Real rows, the tenant-timezone conversion, the all-day branch, the light theme and the true wide layout inside the app shell were not seen. No `test3` credentials were available.
+Copy flags: New and not in a spec: the field labels Contact, Email, Phone, Date, Time, Duration, Status, How you meet, Meeting details and Notes; `All day`; `Not set`; the duration wording (`30 minutes`, `1 hour 30 minutes`); and the capitalized status words. They need riv's approval.
+Source: `components/shared/NotificationsInbox.tsx`; `lib/notifications.ts`; `lib/db/notification-feed.ts`; `app/(client)/notifications/page.tsx`; D-295
+
+ID: D-297
+Date: 2026-12-09
+Area: Notification read state, bell count and inbox tab counts
+Problem: The read, snooze and archive marks in the inbox lived only in component state, so a page reload made every row unread again. The bell in the page bar showed a dot, not a count. The inbox tabs showed no unread number, so a tab with unread rows looked the same as an empty one.
+Fix: Added `public.notification_reads` (one row per user and item: `status`, `read_at`, `tenant_id`), with RLS so only the owner reads and writes a row, and a tenant row must also match `app_current_tenant_id()`. `lib/db/notification-state.ts` reads the signed-in user's rows and merges them into the feed, so a reload shows the same marks, and it writes one whole row per change. `lib/notifications/actions.ts` is the one save action for both faces: the scope chooses the client or admin session, and the payload is Zod validated. The inbox moves at once, rolls back on a failure and shows a toast; opening a row saves it as read. Pages pass `scope` and the merged items. The bell now shows the number, `99+` above that, and the All, Decisions, Email and Notifications tabs show their unread counts (open rows only).
+Why: A read mark is the user's own state, not a change to the contact, message or booking, so it lives in its own table and never rewrites a business row. One action keeps the two faces from drifting apart.
+Alternatives considered: A jsonb column on `profiles` (rejected: it mixes notification state into identity data and has no per-row RLS); a cookie of read ids (rejected: about 4 KB limit and per-browser, not per-user); reading a marker timestamp like the nav badges (rejected: one row can be newer than a marker without being read).
+Status: agent's call, pending riv
+Outcome: The migration was applied to the dev database and checked by query: the table exists, `relrowsecurity` is true, and the policy `notification_reads_own` is present. `npx tsc --noEmit` exit 0. `npm run build` exit 0, with `ƒ /notifications` and `ƒ /admin/notifications`; the dev server was restarted clean after the build, and `/login` answers 200. A temporary no-auth page rendered the inbox and the bell: All 3, Decisions 1, Email 1, Notifications 1, and the bell showed 6. The temporary page was deleted.
+Not verified: no signed-in `test3` session was available, so the real `/notifications` and `/admin/notifications` rows, the save action, the reload after a read, the rollback toast and light-theme colors were not exercised. The bell count still comes from the sidebar badge counts, so reading an inbox row does not lower it; a message stays unread on the Messages screen until it is read there. Production build measurement, RLS from a signed-in client session, and a database migration history update were not run.
+Copy flags: New and not in a spec: the toast titles `Notification marked as read.`, `Notification marked as unread.`, `Notification snoozed.`, `Notification moved to the archive.`, the toast title `Not saved` and both save-failure sentences. The `notification_reads` table and its migration are not in the spec and need riv's approval.
+Source: `supabase/migrations/20261209001000_notification_reads.sql`; `lib/db/notification-state.ts`; `lib/notifications/actions.ts`; `components/shared/NotificationsInbox.tsx`; `components/shared/HeaderUtilities.tsx`; `app/(client)/notifications/page.tsx`; `app/(admin)/admin/notifications/page.tsx`; D-295; D-296
+
+ID: D-298
+Date: 2026-12-09
+Area: Shared header bell count and panel
+Problem: The bell showed no number and its panel stayed empty, because its rows were the sidebar badge aggregates (`New contacts`, `Unread messages`, `New bookings`) and only rows with a count above zero were drawn. A tenant with no unseen contact or booking, and no unread message, got a bell with no badge and an empty panel, even while the inbox held rows. The number in the badge was 10px and relied on padding, which left it off center.
+Fix: The bell now lists the real unread inbox rows from `getClientNotificationFeed` / `getAdminNotificationFeed`, minus the signed-in user's saved read state. Both layouts load the feed and the state once per request and pass `notifications` through `AppShell` and `AdminShell`; `bellNotifications` builds the list. The panel row shows the title, the detail and the server-formatted time, and links to the row's screen. The badge is a 16 by 16 grid (`place-items-center`), text 9px with `leading-none` and `tabular-nums`, so the number sits centered both ways, and it shows `99+` above 99. The inbox tab counts use the same badge style and cap.
+Why: The bell and the inbox must show the same rows, so reading a row lowers the number and the panel never says `No unread items.` while the inbox has rows.
+Alternatives considered: Keep the badge aggregates and add numbers on top (rejected: the panel stays empty and the two screens disagree); fetch the feed in the bell component on the client (rejected: a second request per page, and the session is server-only); cut the panel to the newest five rows (rejected: the badge would then undercount the rest).
+Status: agent's call, pending riv. Supersedes the bell data source in D-291 and in D-297's outcome note; the sidebar link badges keep their own counts.
+Outcome: `npx tsc --noEmit` exit 0 and `npm run build` exit 0, with both notification routes. A temporary page rendered the bell with three rows: the badge read 3 at 9px in a 16 by 16 box and the panel listed the booking, the message and the contact with their details and times. The temporary page was deleted and the dev server was restarted clean.
+Not verified: the real signed-in header was not seen (no `test3` credentials), so the feed-to-bell path, the rollback after a failed read, and the light theme were not exercised. The count comes from the twenty-row feed, so it cannot exceed 20 today; `99+` is the display cap only. Every page now loads the feed and the state, which adds three reads for a client page and two for an admin page; the cost was not measured.
+Copy flags: None new. The panel body copy is unchanged.
+Source: `lib/notifications.ts`; `components/shared/HeaderUtilities.tsx`; `components/shared/WorkspaceShell.tsx`; `components/shared/NotificationsInbox.tsx`; `components/client/AppShell.tsx`; `components/client/ClientAppFrame.tsx`; `components/admin/AdminShell.tsx`; `app/(client)/layout.tsx`; `app/(admin)/admin/layout.tsx`; `app/preview/[slug]/page.tsx`; D-291; D-297
+
+ID: D-299
+Date: 2026-12-09
+Area: Unread badge alignment and rem sizing
+Problem: The number inside the inbox tab badge sat low in its circle, so it looked off center. The bell badge sat high on the bell and the two badges did not match. Separately, 111 arbitrary values in 50 `.tsx` files and three rules in `app/globals.css` were written in pixels, so text and small fixed sizes did not scale with the reader's root font size.
+Fix: `components/shared/CountBadge.tsx` is now the one count circle, used by the bell and the inbox tabs. The number sits in its own inner span and that span moves up 1px (`translate-y-[-0.0625rem]`); the first attempt moved the circle itself, which left the number looking just as low (corrected below). The bell badge moves down 2px (`-top-1` instead of `-top-1.5`). Every arbitrary pixel length in `app/`, `components/` and `lib/` was converted to the same length in rem (1px = 0.0625rem): `text-[11px]` became `text-[0.6875rem]`, `max-w-[640px]` became `max-w-[40rem]`, and so on. The CSS body font is `0.875rem` instead of `14px`, and the focus outlines are `0.125rem`. At the default 16px root every value renders at its old size, so no layout changes.
+Why: The circle is the same in both places, so the two counts should sit the same. Rem follows the reader's root font size, while a pixel holds one fixed size on every screen and every zoom level.
+Alternatives considered: Rewriting the font scale to new sizes (rejected: changes the design the user asked to keep); a visual nudge left in pixels only for the badges (rejected: keeps the exact problem the user raised).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` exit 0 and `npm run build` exit 0. A temporary page rendered the bell and the inbox after the change: the bell showed 3 in a 16px circle moved down, and the All, Decisions, Email and Notifications tabs showed 3, 1, 1 and 1 with the numbers centered. The rest of that page looked the same as before the rem conversion. The temporary page was deleted and the dev server restarted clean.
+Correction: The first nudge moved the whole tab badge, so the number inside the circle did not move relative to it and still looked low. The second attempt fixed the cause: the digit now has its own span and only that text moves, in one shared `CountBadge`. The 3x zoom check showed the digit above the circle's center; at 1x it reads centered, and the change was kept at 1px.
+Not verified: the real signed-in header, other screens at phone and tablet widths, and a changed browser root font size were not seen. The rem conversion is mechanical and kept every computed value at a 16px root, but only the notifications surfaces were checked visually. Values that are not lengths, such as `px-3` padding or `-mb-px` hairlines, were left alone.
+Copy flags: None.
+Source: `components/shared/NotificationsInbox.tsx`; `components/shared/HeaderUtilities.tsx`; `app/globals.css`; 50 `.tsx` files under `app/`, `components/` and `lib/`; D-297; D-298
+
+ID: D-300
+Date: 2026-12-09
+Area: Shared header bell refresh and row links
+Problem: Reading a notification on `/notifications` or `/admin/notifications` left the header bell count unchanged until a full page load, because the bell list is server data loaded once by the layout and the save action never asked for it again. A click on a bell row also went to the row's own screen (the contact, the message), not to the notification itself, so the reader could not see the notification detail from the bell.
+Fix: `NotificationsInbox` calls `router.refresh()` after the save action confirms, so the layout reloads the feed and the read state and the bell count drops. Bell rows now link to `${notificationsHref}?n=<id>` instead of the row's own screen; both notification pages read `searchParams.n` and pass it as `initialItemId` to the inbox, which selects that row and marks it read once on mount. The inbox `Open` button and the detail still open the row's own screen.
+Why: The bell must agree with the page under it at once, and a bell row is a notification, so it should open the notification. Pixels were not used; the change adds no styles.
+Alternatives considered: A client context that subtracts the read id from the bell list (rejected: a second copy of the read state, and it drifts after snooze and archive); `revalidatePath` in the action (rejected: the action does not know which face called it, and a refresh of the current route is enough); a separate detail route per notification (rejected: the inbox already has the detail pane, and a route would fetch the feed twice).
+Status: agent's call, pending riv
+Outcome: `npx tsc --noEmit` exit 0 and `npm run build` exit 0, with `ƒ /notifications` and `ƒ /admin/notifications`. A temporary no-auth page with `initialItemId` opened the inbox on that row: the detail heading read `New message` and its tab count dropped from 2 to 1. With the bell open, the row links read `/notifications?n=contact-1`, `/notifications?n=message-1` and the footer `/notifications`. The temporary page was deleted and the dev server restarted clean.
+Follow-up: The deep-link effect first used a `useRef` guard, then an `openedLinkId` state guard; both are gone. The effect now depends on `initialItemId` alone, with a hooks-rule disable comment that says why: the feed is on screen at first render, and a feed refresh must not re-open the linked row or override the row the reader picks after arrival. That is one dependency instead of four and one less piece of state. The bell link keeps a fallback to `item.href` when no `notificationsHref` is supplied, because the provider type leaves it optional.
+Verification: The repo has no ESLint config and no lint script (Next 16 removed `next lint`), so `npm run typecheck` and `npm run build` are the gates that ran; both exit 0. A temporary page with a read item as `initialItemId` opened its detail, `New message`; a click on the other row opened `New contact: Maria Lopez`, and typing in the search box after that kept the contact open, so the effect does not re-open the linked row on a re-render. The same page with an unread linked item redirected to `/login`, because the save action has no session outside the app. That page was deleted.
+Not verified: the refresh path was not seen in the real signed-in app (no `test3` credentials), so the bell count after a read and after a snooze or archive is confirmed by build and code only. The unauthenticated temporary page redirected to `/login` when the save action ran, which is the expected auth gate and was not counted as a pass.
+Copy flags: None new.
+Source: `components/shared/NotificationsInbox.tsx`; `components/shared/HeaderUtilities.tsx`; `app/(client)/notifications/page.tsx`; `app/(admin)/admin/notifications/page.tsx`; D-297; D-298
+
+ID: D-301
+Date: 2026-12-09
+Area: Shared header bell visibility
+Problem: After D-300 made a read lower the bell count, reading the last unread row removed the bell from the shared header. `HeaderUtilities` drew the bell only while the unread list had rows, so a face with nothing unread showed the settings button alone. The fault was hidden before, because the count never fell until D-300.
+Fix: The bell now shows when the face has an inbox link (`notificationsHref`) or at least one unread row, and hides only when the header has neither the bell nor the settings button. With nothing unread it draws no badge, and its panel shows the existing `No unread items.` body and the `See all notifications` link.
+Why: A control must not vanish because its data reached zero. The bell is the way to the inbox, and the inbox still holds the read rows.
+Alternatives considered: Hide the bell at zero and rely on the sidebar link (rejected: the user reported the missing notification, and the inbox would lose its header entry); show a dot at zero (rejected: a dot reads as unread).
+Status: agent's call, pending riv
+Outcome: `npm run typecheck` exit 0 and `npm run build` exit 0, with `ƒ /notifications` and `ƒ /admin/notifications`. A temporary page with an empty unread list drew the bell with no badge, and its panel read `Notifications`, `No unread items.` and `See all notifications`. The same page with one row drew the badge `1` and the label `Notifications, 1 unread`. The temporary page was deleted and the dev server restarted clean.
+Not verified: the real signed-in header after reading the last row was not seen (no `test3` credentials).
+Copy flags: None new.
+Source: `components/shared/HeaderUtilities.tsx`; D-298; D-300
+
+ID: D-302
+Date: 2026-12-09
+Area: Client bookings and inbox
+Decision: Keep booking navigation in PageHeader and the booking identity below it. Apply status, customer, meeting method, booking type and scheduled-date filters before pagination and carry them through detail navigation. Keep the owner editor and staff overview in one modal. Messages defaults to the team feed with per-user unread receipts.
+Why: Returning from a booking should restore the filtered list. Reading a message is personal to the reader.
+Status: agent's call, pending riv
+Outcome: Build and typecheck passed, and 21 booking regression checks passed. Dev browser verified combined filters including a date-only appointment, back navigation, empty results, notes, mobile detail width, draft preservation, staff access, team sending and marking a message read. The final inbox empty-state assertion matched both the heading and its live-region announcement.
+Copy flags: New inbox, booking filters, and detail labels pending review.
+Source: User booking and messages layout requests; components/client/BookingFilters.tsx; components/client/MessagesWorkspace.tsx; app/(client)/booking/details/[id]/page.tsx
+
+ID: D-303
+Date: 2026-12-09
+Area: Client bookings
+Decision: Show all booking filters and the customer search label on initial load. Use the booking identity as the detail page heading and retain navigation in the shared header.
+Why: Users can see the available filters immediately and the detail page has a single primary heading.
+Status: requested by riv
+Source: Booking layout follow-up in this chat; D-302.
+
+ID: D-304
+Date: 2026-12-09
+Area: Client bookings
+Decision: Group duration and booking limits in one Overview strip and show longer details in full-width rows. Pair capacity limits and window controls in the shared editor with a full-width slot selector.
+Why: The owner browser check showed unused space beside the selector and mixed field label sizes.
+Status: agent's call, pending riv
+Outcome: Owner browser checks passed at 1280px and 390px, including draft retention and a saved limit and meeting method after reload. Production build and 27 booking tests passed. Astryx doctor found three warnings and zero failures. npm audit found zero vulnerabilities.
+Source: Owner booking settings layout request in this chat; D-302, D-303.
+
+ID: D-305
+Date: 2026-12-09
+Area: Client bookings
+Decision: Remove booking type from the booking list filters. Ignore the old kind query parameter when reading filters and building navigation links.
+Why: The owner requested removal of the filter. Bookmarked URLs should not apply an invisible restriction.
+Status: requested by riv
+Source: Current booking filter request. Revises the booking type portion of D-302 and D-303.
+
+ID: D-306
+Date: 2026-12-09
+Area: Client bookings
+Decision: Place the five visible booking filters inside the list header. Use the available card width to lay out the fields and put Clear filters beside the title and result count.
+Why: The list and its controls share one heading and take up less vertical space.
+Status: requested by riv
+Source: Booking list header request in this chat; D-302, D-303, D-305.
+
+ID: D-307
+Date: 2026-12-10
+Area: Client contacts
+Decision: Open contact records on Overview. Show the earliest dated action from an open opportunity there, including overdue actions. Activity shows existing contact history newest first. Bookings uses the booking_page module gate, including direct tab links.
+Why: Staff can see their next action immediately, and tenants receive the booking workflow only when enabled. The record and admin client detail pages reuse the same Astryx navigation component.
+Status: agent's call, pending riv
+Source: Contact redesign request; D-278, D-279, D-280, D-302.
+Outcome: Production build, typecheck and ten follow-up and booking regression tests passed. Verified in Edge on a disposable dev tenant that the earliest follow-up appeared, Activity showed the appointment, Bookings excluded a sibling contact's appointment, the mobile list fit at 390px, and the booking detail link opened. Disabling booking hid the tab and blocked its direct URL. Fixtures removed. Astryx Doctor reported zero failures and three warnings. npm audit reported zero vulnerabilities.
+Limitations: Activity displays 50 events per page using the existing merged history reader. The reader still loads each enabled source before pagination. Full platform QA was not rerun.
+
+ID: D-308
+Date: 2026-12-10
+Area: Contact activity
+Decision: Page enabled activity sources together in Postgres under the caller's RLS policies. Order newest first by full-precision event time, UUID and source, and use exclusive cursors in both directions. Return at most 50 rows and use one internal lookahead row to determine whether more exist.
+Why: Loading entire histories consumed memory and made a busy contact slower with age. Offset positions would also shift after a new event arrived.
+Outcome: Applied the migration to the confirmed dev project. In authenticated owner sessions, 126 same-timestamp events sharing UUIDs across sources paged 50/50/26. A newer insert between requests introduced no skips or repeats, reverse navigation reproduced both prior pages, and a second tenant saw zero rows. Four focused database tests passed.
+Status: agent's call, pending riv
+Source: Contact Activity paging request; D-307. Migration 20261210000000_contact_activity_page.sql.
+Verification: Edge owner session confirmed Next, Previous, refreshing a cursor URL and returning to the newest page after an insert. Dev database regressions also verified exact final-page boundaries and disabled source filters. Production build and TypeScript passed. npm audit found zero vulnerabilities. Astryx Doctor reported zero failures and four warnings. Full platform QA was not rerun.
+ID: D-309
+Date: 2026-12-10
+Area: Agent workflow
+Decision: Add one `agents/` folder at the repo root, with `tasks.md`, `status.md`, `archive.md`, `specs/` and nine agent rule files in `rules/`. Each agent owns distinct files so two agents can work in one repo at the same time. `AGENTS.md` gains one block that points every agent at `agents/tasks.md` and `agents/status.md`. Install the Cloudflare security-audit skill for the Claude Code harness, and keep its reports in a gitignored `audit/` folder.
+Why: The repo already had `rules.md`, `AGENTS.md` and this file, but no task list, no per-agent file ownership and no record of which agent is working. One shared file per concern lets a spec agent, a UI agent and a security agent run without editing each other's files. Audit reports name defects that are not fixed yet, so they stay out of git until they are closed.
+Status: riv approved, 2026-12-10
+Outcome: `agents/README.md`, `agents/tasks.md`, `agents/status.md`, `agents/archive.md`, `agents/specs/README.md` and nine files in `agents/rules/` created. `/audit/` added to `.gitignore` and confirmed ignored. The skill is installed at `~/.claude/skills/security-audit`. No app code changed. No task was run: the first audit and the px sweep are open tasks T-002 and T-003.
+Source: Agent workflow request in this chat, 10 Dec 2026; https://github.com/cloudflare/security-audit-skill; `rules.md` §3 and §15.
+ID: D-310
+Date: 2026-12-10
+Area: Agent workflow
+Decision: Name this chat the main coding chat, titled `pr-axis-crm-build`, in one new section of `agents/README.md`, and state the rule there: all code changes for the agent workflow happen in this chat, the nine agents in `agents/rules/` are helpers that run in their own chats and never take over this one, a helper reads files only, so anything a helper needs is written in `agents/tasks.md`, `agents/specs/` or `DECISIONS.md`, this chat reads those files before it writes code each turn, and the result goes back to `agents/status.md` and `DECISIONS.md`.
+Why: A helper cannot see this chat's talk, so a rule that lives only in talk is invisible to the helper and gets lost. Writing it in the README and this file makes the split durable and readable by every chat, and it names the files a helper must read before it works.
+Status: agent's call, pending riv
+Outcome: Added the `Main coding chat` section at the end of `agents/README.md`. No app code changed. T-002 and T-003 were not run. `audit/`, `agents/specs/` and `agents/reports/` were not changed.
+Source: Owner's request in this chat, 10 Dec 2026; D-309; `agents/README.md`.
+ID: D-314
+Date: 2026-12-10
+Area: Public booking, tenant status (SEC-001, T-018)
+Problem: Two status rules disagreed. `getPublicBookingTenant` refused only `offboarded`, so an `onboarding`, `ready_for_review` or `paused` tenant had a live booking page, while the `public_tenants` view exposed only `active` tenants. `createPublicBooking` repeated only the booking feature check, so a direct call wrote a contact and an appointment for a closed account, and the booking workflow could start.
+Fix: Added `isBookingOpen` in `lib/booking.ts`, one predicate that returns true only for `active`. `getPublicBookingTenant` reads `status`, drops the `offboarded` filter, and returns null when the predicate is false, before the feature check. `createPublicBooking` reads `tenants.status` for its tenant id and refuses with `CRM_BOOKING_SAVE_FAILED`, reason `unavailable`, before any contact or appointment write. The page shows one neutral sentence, `Booking is not available for this account.`, with no services and no calendar; a read error still returns not found. The booking action, the month read and the queue actions return the same sentence for a closed page, and the action maps `unavailable` to it.
+Why: One rule in one place. The rule is the tenant lifecycle, not the booking module switch, so the page, the write and the public view cannot drift apart again. The neutral sentence gives no reason and does not confirm that an account exists.
+Trigger: `seed_tenant_defaults` turns the `booking_page` module on for every new tenant, and the registry default for `booking_form` is on, so a new tenant starts with the page switched on. No migration change: the status gate runs first, so the module alone cannot make bookings live for an unapproved tenant. If riv wants the module off until approval, that is a small follow-up in the trigger and the Add client defaults, and it is not needed for this finding.
+Status: riv approved, 2026-12-10
+Outcome: `tests/booking-open.test.mjs` added: the predicate is closed for `onboarding`, `ready_for_review`, `paused`, `offboarded` and an unknown status, and open for `active`; a public booking page resolves only for an active tenant; a booking write for an onboarding tenant is refused with `unavailable` and leaves no contact and no appointment. With the two guards removed the two database tests failed and the predicate test passed; with the guards back, 3 pass, 0 fail. `tests/module-features.test.mjs` now creates its tenants as `active`, and passes 8/8. `npm run test:rls` passes. `npm run typecheck` exit 0. `npm run build` exit 0, with `ƒ /booking/[slug]`. In the browser, an onboarding tenant shows only the neutral sentence on `/booking/<slug>` with no calendar, and an active tenant shows the calendar and the time picker. The probe tenants were deleted and no temporary file was kept.
+Source: SEC-001 in `audit/run-1`, read only and not copied into a tracked file; owner's rule in this chat, 10 Dec 2026; `lib/booking.ts`; `lib/db/booking.ts`; `app/booking/[slug]/page.tsx`; `app/booking/[slug]/actions.ts`; `tests/booking-open.test.mjs`.
+
+ID: D-311
+Date: 2026-12-10
+Area: ui
+Context: UI consistency task T-001, 10 Dec 2026
+Decision: One written UI standard lives in `agents/specs/ui-consistency.md`, and the UI agent works from it in six phases: inventory, tokens and units, component states, responsiveness, accessibility, proof. Consistency means the same feel and the same styling of every part, not the same layout, so a page may keep its own layout. `lib/themes.ts` is the only file that defines a colour, `app/globals.css` maps the tokens, the radii and the focus ring, and `components/ui/` and `components/shared/` hold the one implementation of each part. `rem` serves size, spacing, type and breakpoints, and `px` stays only for a true 1 px hairline. Every part carries default, hover, focus, active, disabled, loading, empty and error, and every UI claim names the pages and widths that were looked at.
+Alternatives considered: Judge each page by taste (rejected: a rule that lives in taste cannot be checked, and the UI agent would restyle pages it does not own); a written list of allowed utility classes (rejected: it goes stale against the tokens and repeats `app/globals.css`).
+Why: The repo fixes colour, radius, type and spacing in tokens, but nothing stated how a page is judged against them, so two UI passes could reach different verdicts on the same page. One standard names the files that win, the units, the eight states, the width range and the proof a pass needs. Evidence: `agents/rules/ui.md` (job, source of truth, audit list), `rules.md` §6, §8, §11 and §17, and the tokens in `lib/themes.ts` and `app/globals.css`.
+Status: riv approved, 2026-12-10
+Outcome: `agents/specs/ui-consistency.md` written, with six UI phases as T-005 to T-010. One spec file per open README phase written as T-011 to T-017. No app code changed and no page restyled. `npm run typecheck` and `npm run build` pass. The standard needs riv's ratification through a direct decision before a UI pass treats it as final.
+Source: Task T-001 and T-004 in this chat, 10 Dec 2026; `agents/rules/ui.md`; `rules.md` §6, §8, §11, §17
+
+ID: D-312
+Date: 2026-12-10
+Area: Admin access
+Context: Admin actions spec §4.1.7; README blocker 10; owner decision in this chat, 10 Dec 2026
+Decision: Remove "Open tenant account". The admin face never signs in as a client, never opens a read-only tenant view, and never reads a tenant's contacts, messages or bookings. Support runs on a call with the client's consent. The admin face keeps the tenant name, plan, status, usage counts, errors and health only.
+Alternatives considered: Keep the action with a reason, a banner, a 60 minute expiry and an audit row, as the admin actions spec §4.1.7 describes (rejected: an admin who can read a client's data is a privacy risk even when the view is read-only and every entry is audited, and consent on a call covers support without a second data path); a read-only view with masked fields (rejected: masked client content is still client content, and the mask would need a rule per field).
+Why: Client content is the client's, and one signed-in path that can read it widens the exposure of every tenant to one compromised admin login. Removing the path keeps tenant isolation as the only rule a reader has to trust. Evidence: `pr-axis-crm-admin-actions-spec.md` §4.1.7 and §4.12, README blocker 10, `app/(admin)/admin/clients/actions.ts` (the `admin.accessed_tenant` audit write and the magic link), `components/admin/clients/OpenTenantAccountButton.tsx`, `rules.md` §5.
+Status: riv approved, 2026-12-10
+Outcome: Recorded in README blocker 10, `agents/specs/phase-7-admin-health.md`, and a `## Change` section at the end of `pr-axis-crm-admin-actions-spec.md`. The control and the server action still exist in app code and are removed by task T-018. No app code changed in this session.
+Source: Owner's decision in this chat, 10 Dec 2026; `pr-axis-crm-admin-actions-spec.md` §4.1.7; README blocker 10
+
+ID: D-313
+Date: 2026-12-10
+Area: Public booking, tenant status (SEC-001, T-018)
+Decision: A public booking is open for `active`, `onboarding` and `ready_for_review`, and closed for `paused`, `offboarded` and any status not on that list. `isBookingOpen` in `lib/booking.ts` holds the allow list, and the page lookup, the booking write and the booking, month and queue actions call it. The neutral page sentence and the server-side refusal stay as built. This replaces the stricter rule in D-314, which opened bookings only for `active`; the D-311 entry is kept as written.
+Why: The owner decided that a client who has not been approved yet may still take bookings, because onboarding work needs a live page. Paused and offboarded accounts must not. An allow list keeps a status added later closed until someone decides that it should take bookings.
+Alternatives considered: Keep the D-311 rule and block every unapproved status (rejected by the owner: it stops onboarding clients from booking); block only `offboarded` (rejected: a paused account must not keep taking bookings).
+Status: riv approved, 2026-12-10
+Outcome: `tests/booking-open.test.mjs` proves the predicate is open for `active`, `onboarding` and `ready_for_review` and closed for `paused`, `offboarded` and an unknown status. Its page test asserts a page for each open status and no page for each closed one, and its write test books against a paused tenant, expects `unavailable`, and asserts no contact and no appointment. 3 pass, 0 fail. `npm run test:rls` passes. `npm run typecheck` exit 0. `npm run build` exit 0, with `ƒ /booking/[slug]`.
+Note: The `public_tenants` view still exposes only `active` tenants. It is a separate read for anonymous tenant lookup and the booking page does not use it. Making it match this rule is a one-line view change and a migration, and it was not changed in this turn.
+Source: Owner's decision in this chat, 10 Dec 2026; SEC-001 in `audit/run-1`; D-311; `lib/booking.ts`; `tests/booking-open.test.mjs`.
+
+ID: D-315
+Date: 2026-12-10
+Area: Public booking, tenant status (SEC-001, T-018)
+Context: Owner's decision in this chat, 10 Dec 2026; D-313; D-314; `supabase/migrations/20261127000000_initial_schema.sql` line 563
+Decision: The `public_tenants` view lists the same three statuses as the booking rule: `active`, `onboarding` and `ready_for_review`, and it leaves out `paused`, `offboarded` and any status not on that list. The view keeps the same seven columns and the same owner. Only its `where` filter changes, so the anonymous lookup and the booking page now agree.
+Alternatives considered: Keep the view at `active` only and let the two rules differ (rejected by the owner: a page that opens for an onboarding client while its public row is hidden is a disagreement a reader cannot explain); drop the view and read `tenants` from the server (rejected: the view is the one narrow read the public surface is allowed to have, and the change would be larger than the filter).
+Why: One rule should have one source. The booking page, the booking write and the public view now read the same list, so a status added later stays closed in all three until someone adds it.
+Status: riv approved, 2026-12-10
+Outcome: New migration `supabase/migrations/20261210000100_public_tenants_booking_statuses.sql` replaces the view with the three status filter, and it does not drop a table or change a policy on any other object. Applied to the dev database on 10 Dec 2026, then run a second time as a no-op (both runs ok). A probe created one tenant in each status and read the view: before the migration only `active` was listed; after it, `active`, `onboarding` and `ready_for_review` are listed and `paused` and `offboarded` are not. The probe tenants were deleted. The view filter read back as `WHERE (status = ANY (ARRAY['active','onboarding','ready_for_review'])) AND deleted_at IS NULL`. Columns stay `id, slug, business_name, logo_url, brand_color, timezone, booking_link`. `npm run test:rls` pass, `npm run typecheck` exit 0, `npm run build` exit 0. An unknown status is not covered by the probe because `tenants_status_check` allows only the five named statuses; the allow list in the view closes it by construction.
+Note: `anon` holds no SELECT on the view in the dev database, because `revoke all on all tables in schema public from anon` in the initial schema follows the grant on line 570. That was true before this migration and it is unchanged. The booking page reads `tenants` with the service role, so the app is not affected. Also, the dev database has no `supabase_migrations.schema_migrations` table, so a later `supabase db push` would try every migration again; the migration is written to be safe to run again.
+Source: Owner's decision in this chat, 10 Dec 2026; D-313; D-314; `supabase/migrations/20261210000100_public_tenants_booking_statuses.sql`; `lib/booking.ts`.
+
+ID: D-316
+Date: 2026-12-10
+Area: Theme, type size (UI-003, T-022)
+Problem: Tailwind's `text-xs` utility resolved to 10 px on every page. Astryx declares `--text-xs: var(--font-size-xs)` in its Tailwind theme and `--font-size-xs` is 0.625rem, so every page description, card description, helper line and table sub-line rendered at 10 px, below the small step the UI standard names.
+Fix: One line in the `@theme` block of `app/globals.css` sets `--text-xs: 0.75rem`, so the compiled `text-xs` utility paints 12 px. No page changed, and no page carries a size of its own. Astryx's own `--font-size-xs` keeps its 10 px value, so no design system part moves.
+Why: The UI standard (D-311) names `text-xs` as the small step beside the 0.875rem body, and one token change moves every page instead of a per-page size. The token had to be set in `@theme` because Tailwind inlines the Astryx theme value at build time, which is why a `:root` override changed the variable but not the utility.
+Status: pending riv, the owner must approve that the small step is 12 px on every page and that `text-xs` and `text-sm` now both read 12 px until `text-sm` gets its own review.
+Outcome: Measured in the browser: the dashboard page description computes to 12 px at 1440 and at 390. `npm run typecheck` exit 0, `npm run build` exit 0, `npm run test:rls` pass. Screenshots in `agents/reports/ui-audit-1/fix-1/`.
+Source: UI audit 1, finding UI-003; task T-022; `agents/specs/ui-consistency.md` section 3.2; D-311; `app/globals.css`; `node_modules/@astryxdesign/core/src/tailwind-theme.css` line 226.
+
+ID: D-317
+Date: 2026-12-10
+Area: App shell, layout and landmarks (UI-001, UI-004, T-020, T-023)
+Problem: The content column had no maximum width, so at 2560 px it was 2299 px wide and the admin Clients table 2234 px, with cards stretched into empty bands. The shell also rendered no `main` landmark on any page, so a screen reader had no page body to jump to.
+Fix: The one content wrapper in `components/shared/WorkspaceShell.tsx` is now `<main className="mx-auto w-full max-w-[90rem] px-6 pb-6">`. Every page on both faces gets the centered 90rem measure and one `main` landmark from that single element. Pages outside the shell already carried their own `main` (the auth shell, the onboarding stepper, the public booking page, the client preview and the pending review screen), so every route now has exactly one.
+Why: One wrapper is the only place a shell-wide width can live, and a page that needs a different measure then needs a decision, not a class. The page header uses a negative margin against this wrapper, so the sticky bar follows the same centered column.
+Status: pending riv, the owner must approve the 90rem maximum content width and that the page bar now stops at the column edge on a screen wider than about 1700 px.
+Outcome: Measured in the browser: `/dashboard` and `/admin/clients` at 2560 px hold a 1440 px content column, centered, with no horizontal page scroll; the admin Clients table frame is 1392 px instead of 2234 px. `document.querySelectorAll("main").length` is 1 on `/dashboard`, `/contacts`, `/pipeline`, `/calendar`, `/settings` and `/admin/clients`. Screenshots: `dashboard-2560.png`, `admin-clients-2560.png`.
+Source: UI audit 1, findings UI-001 and UI-004; tasks T-020 and T-023; `agents/specs/ui-consistency.md` sections 3.6 and 3.7; D-311; `components/shared/WorkspaceShell.tsx`.
+
+ID: D-318
+Date: 2026-12-10
+Area: Shared table, responsive layout (UI-002, T-021)
+Problem: `DataTable` switched from the stacked layout to real columns at 768 px, but its frame is `overflow-hidden` and a table needs about 1017 px for the admin Clients columns. Between 768 and about 1300 px, Plan, Modules, Phone, Provider, Heartbeat and Health were clipped, with 162 clipped elements at 768.
+Fix: The stack point moves from `md` (48rem) to `xl` (80rem), so every table is a labeled row below 1280 px and real columns from 1280 px. Astryx's own table scroller already carries `role="group"`, `aria-label="Table"`, `tabindex="0"` and a horizontal scroll, so a table that still needs more width than the window has a keyboard stop and a scroll, and no second scroller was added.
+Why: The standard says tables stay on the stacked layout from 768 to 1024 px, and a 50 px sideways scroll on a 1000 px tall table is not a usable way to read a row. Moving the shared stack point fixes every table at once, and the admin Clients table needs no page change.
+Status: pending riv, the owner must approve that every table is a card-style row list below 1280 px, including at 1024 and 1152 px where a table could partly fit.
+Outcome: Measured in the browser on `/admin/clients`: at 768 and at 1024 the header is hidden, the table width equals the frame width and 0 elements sit past the frame edge; the columns read as labeled rows. At 1280 it is a real table again (1017 px in a 956 px frame, 61 px of scroll on the Astryx group) and at 1440 it fits (1114 px in a 1116 px frame). Screenshots: `admin-clients-768.png`.
+Source: UI audit 1, finding UI-002; task T-021; `agents/specs/ui-consistency.md` section 3.6; D-311; `components/shared/DataTable.tsx`.
+
+ID: D-319
+Date: 2026-12-10
+Area: Shared controls, touch targets (UI-005, T-024)
+Problem: Interactive targets were under 44 by 44 CSS px on phone widths: the bell and the settings button at 28 by 28, the info "?" at 16 by 16, the rail's rows at 28 px tall, the Board, List and Archived tabs at 21 px tall, Today at 25 px tall, and two page-built text buttons at 16 px tall.
+Fix: One rule in `app/globals.css` gives a 2.75rem box below 48rem to every shared Astryx button that is not inside a field, to the side nav rows, and to a new `.touch-target` utility that the shared small controls carry (the bell, the info button, the business switcher, the shared view switcher, and the two "enter the details" text buttons in the connections card). The icon and the label keep their size, so a bar or a row grows its hit box only.
+Why: One rule at the token layer covers every page, and a class the shared parts carry means a page never writes its own size. Astryx's own coarse-pointer band is a pseudo-element, which a browser does not report as a box and which a mouse cannot use, so the real box is set instead.
+Status: pending riv, the owner must approve that the page bar, the rail rows and small text buttons grow to 44 px at phone widths, and that Astryx fields stay at their 32 px height until a field height decision is made.
+Outcome: Measured in the browser at 390 and at 768: the bell, the settings link and the info button are 44 by 44, rail rows are 44 tall, the pipeline switcher links are 44 tall, and `/settings` reports 0 visible controls under 44 in either axis. `/contacts` still reports the Astryx field controls at 32 px overall and the checkbox at 24 px, unchanged and listed under Gaps below. Screenshots: `settings-390.png`, `contacts-390.png`, `pipeline-390.png`.
+Source: UI audit 1, finding UI-005; task T-024; `agents/specs/ui-consistency.md` section 3.7; `rules.md` section 12; D-311; `app/globals.css`.
+
+ID: D-320
+Date: 2026-12-10
+Area: Shared controls, one switcher (UI-005, T-024)
+Problem: The calendar's Month and Week switch and the pipeline's Board, List and Archived switch were the same control written twice, in two files, with the same classes and a different four pixel gap. A touch fix or a look change had to be made twice, and one of the two would have drifted.
+Fix: `components/shared/ViewSwitcher.tsx` is now the one link switcher: a bordered row of link chips where the current view is the raised chip, with the same `gap-1` in both places. Each page builds its own hrefs and passes the items, so the switch still survives a refresh and can be shared.
+Why: One implementation per behaviour, and one place for the switcher's size. The calendar keeps its accessible name `Calendar view`, the pipeline keeps `Pipeline views`.
+Status: pending riv, the owner must approve that the calendar switch gains the same 4 px gap the pipeline switch had, so the two read as one control.
+Outcome: Both pages render the shared switcher at 1280 and at 390, the current view still carries `aria-current="page"`, and both chips sets are 44 px tall at phone widths. Screenshots: `pipeline-1280.png`, `calendar-1280.png`, `pipeline-390.png`.
+Source: UI audit 1, finding UI-005; task T-024; `rules.md` section 3; D-311; `components/shared/ViewSwitcher.tsx`.
+
+ID: D-321
+Date: 2026-12-10
+Area: Shared controls, field height (UI-025, T-026)
+Problem: Astryx fields were 32 px tall on every width, so a text field, a select and a text area were under the 44 px a thumb needs on a phone. The first attempt set the height on the control inside the field, which left a 44 px input inside a 32 px border, and it was reverted.
+Fix: Below 48rem, `.astryx-text-input` and `.astryx-selector` take `min-height: 2.75rem`, and `.astryx-checkbox-input` takes the same minimum on its row. The bordered box grows and the control inside it stays centered, so the border, the text and the corner keep one height and nothing spills out. The checkbox keeps its 24 px square and only its row grows. Above 48rem nothing changes.
+Why: The owner asked for 44 px fields on phones, the same as the buttons, so a phone user can tap a field easily. Growing the box rather than the control is the only shape that keeps the border and the control at one height, which is the defect the first attempt hit.
+Status: riv approved, 2026-12-10, the owner asked for 44 px fields on phones in this chat.
+Outcome: Measured at 390 in a real headless Edge: 3 of 3 field boxes on `/contacts`, 9 of 9 on `/settings` and 6 of 6 on `/pipeline` are 44 px tall, the control inside each is 20 px and centered, and no control sits outside its box. A tap 5 px inside the top edge of the search box, outside the control, focuses the input, so the whole box takes a tap. The checkbox row is 44 px tall and 126 px wide with its square still 24 by 24. Desktop heights are unchanged at 1280. Screenshots: `agents/reports/ui-audit-1/fix-2/contacts-390-fields.png` and `settings-390-fields.png`. `npm run typecheck` exit 0, `npm run build` exit 0, `npm run test:rls` pass.
+Source: Owner's answer in this chat, 10 Dec 2026; UI audit 1, finding UI-005; task T-026; D-319; `app/globals.css`.
+
+ID: D-322
+Date: 2026-12-10
+Area: Public booking, rate limit (SEC-002, T-019)
+Problem: The only public booking limit was a `Map` in one Node process (`lib/utils/rate-limit.ts`), so it reset on every deploy and two instances each kept their own count. A flood could write contacts, hold booking slots and start an n8n confirmation that spends the client's own SMS or email credit.
+Fix: New migration `20261210000200_booking_rate_limit.sql` adds `public.booking_attempts` (`ip`, `tenant_id`, `attempted_at`), RLS on with no policy and service role only, plus `record_booking_attempt(p_ip, p_tenant_id, p_window_seconds, p_limit)`. The function takes a per key advisory lock, counts the window and inserts one row in the same transaction, so two instances cannot both take the last attempt, and a refusal writes no row. `lib/db/booking-attempts.ts` calls it with the same budget as before, 10 attempts per hour, and `createBookingAction` checks it after the tenant resolves and before any contact or appointment write. The in process limiter stays as a burst guard. A store failure refuses the booking with the new `CRM_BOOKING_ATTEMPT_STORE_FAILED` and a health event.
+Why: The rule already required 10 submissions per IP per hour, and the old code only approximated it per process. A durable count is the only shape a deploy and a second instance both respect. Failing closed keeps an unchecked write from spending the client's credit when the store is unhealthy.
+Status: riv approved, 2026-12-10
+Outcome: Migration applied to the dev database twice with no error on the second run. `tests/booking-rate-limit.test.mjs` passes 3 of 3: ten attempts from one address are allowed and the eleventh is refused; 20 parallel attempts take exactly ten and write ten rows; and a booking whose budget is spent returns `Too many booking attempts. Try again in an hour.` with no contact and no appointment. `tests/booking-open.test.mjs` still passes 3 of 3.
+Source: Owner's instruction in this chat, 10 Dec 2026; SEC-002 in `audit/run-1`, read only and not copied into a tracked file; `app/booking/[slug]/actions.ts`; `lib/db/booking-attempts.ts`; `supabase/migrations/20261210000200_booking_rate_limit.sql`; `tests/booking-rate-limit.test.mjs`.
+
+ID: D-323
+Date: 2026-12-10
+Area: Telephony webhook, tenant existence (SEC-003, T-027)
+Problem: The route answered 404 with `No tenant owns that number or slug.` when no tenant matched, before any signature check, so a caller could test whether a number or slug belongs to a tenant. The throttle key was the caller supplied slug or number alone, so changing it bought a fresh budget.
+Fix: An unknown tenant now returns the same 401 body as a failed signature, `The call could not be verified.`, and logs `CRM_TENANT_NOT_FOUND` with stage `telephony-webhook-tenant-lookup` and the supplied identifier so the admin sees the real cause. The throttle key is the client address plus the supplied identifier, using `resolveClientIp`.
+Why: One reply for every refusal tells a caller nothing about which tenants exist. The admin keeps the detail through the health event, which is the pattern the route already used.
+Status: riv approved, 2026-12-10
+Outcome: `tests/telephony-webhook.test.mjs` passes 18 of 18. The new test posts an unknown slug and an unknown number and asserts both answer 401 with the generic body, and that one tenant-less health row records both lookups. The throttle test still rejects the 61st request for one key.
+Source: Owner's instruction in this chat, 10 Dec 2026; SEC-003 in `audit/run-1`; `app/api/webhooks/telephony/route.ts`; `tests/telephony-webhook.test.mjs`.
+
+ID: D-324
+Date: 2026-12-10
+Area: Admin sessions (SEC-004, T-028)
+Problem: `revoke_user_session(p_session_id)` deleted any session id in `auth.sessions`. An admin proved a member belongs to a tenant and could then pass a session id from another user, including their own account, so a hand-made request signed out an unrelated user.
+Fix: Migration `20261210000300_revoke_session_by_user.sql` drops the one argument function and creates `revoke_user_session(p_user_id, p_session_id)`, which deletes only the row that matches both. `revokeClientSession` passes the `userId` it already holds.
+Why: A revoke is a statement about one member's session, so the member id is part of the identity of the action. A mismatched pair now reports zero rows and leaves the session in place.
+Status: riv approved, 2026-12-10
+Outcome: Migration applied to dev twice. `tests/session-revoke-binding.test.mjs` passes 1 of 1: a session id from user B is left alone when user A is named (0 rows), and the same session is deleted when B is named (1 row).
+Source: Owner's instruction in this chat, 10 Dec 2026; SEC-004 in `audit/run-1`; `supabase/migrations/20261210000300_revoke_session_by_user.sql`; `app/(admin)/admin/clients/actions.ts`; `tests/session-revoke-binding.test.mjs`.
+
+ID: D-325
+Date: 2026-12-10
+Area: n8n write-back (SEC-005, T-029)
+Problem: `POST /api/n8n/log` checked the shared key and that the tenant exists, then wrote a message and a run with `contact_id: payload.leadId` without checking the contact belongs to that tenant. With the key, a row in tenant A could reference a contact of tenant B.
+Fix: Before the first insert, the route reads the contact with `.eq("id", payload.leadId).eq("tenant_id", payload.tenantId).is("deleted_at", null)` and answers 404 `CRM_CONTACT_NOT_FOUND` when it does not match. A read failure answers 500 `CRM_WORKFLOW_FAILED` instead of writing.
+Why: The key is shared by every tenant, so the tenant in the request is the only thing that can bound the id. A refused id writes no message, no run and no health row about a contact the tenant does not own.
+Status: riv approved, 2026-12-10
+Outcome: `tests/n8n-writeback-contact.test.mjs` passes 2 of 2: a contact id from tenant B is refused for tenant A with no message and no run, and the tenant's own contact is recorded once in each table.
+Source: Owner's instruction in this chat, 10 Dec 2026; SEC-005 in `audit/run-1`; `app/api/n8n/log/route.ts`; `tests/n8n-writeback-contact.test.mjs`.
+
+ID: D-326
+Date: 2026-12-10
+Area: Support tickets, search (SEC-006, T-030)
+Problem: `listTenantTickets` put the raw `q` value into `builder.or(\`title.ilike.%${search}%,ticket_number.eq.${number}\`)`. PostgREST reads a comma or a parenthesis inside `or()` as filter syntax, so a value such as `1,x` added a condition or failed the list with the ticket error box.
+Fix: The `or()` string is gone. The search is a title `ilike` read and, when the value contains a number, a `ticket_number` equality read, merged in memory and sorted by `updated_at`. One shared `lib/utils/postgrest.ts` now holds `escapeLikePattern` and `escapeOrValue`; the ticket search uses the first, and `lib/db/contacts.ts` uses the second in place of its private copy, with no change to what it escapes.
+Why: No user text reaches a filter expression that parses syntax. Two exact reads keep the same rows and cannot be turned into a second condition. One escaping helper per filter shape removes the duplicate.
+Status: riv approved, 2026-12-10
+Outcome: `tests/ticket-search.test.mjs` passes 3 of 3: `1,x` finds only the ticket whose title carries it, parentheses and a bare percent stay text, and a plain search still works. The first version of the fix, which escaped the comma inside `or()`, failed this test against the dev database, which shows the `or()` string was the unsafe part.
+Source: Owner's instruction in this chat, 10 Dec 2026; SEC-006 in `audit/run-1`; `lib/db/tickets.ts`; `lib/utils/postgrest.ts`; `lib/db/contacts.ts`; `tests/ticket-search.test.mjs`.
+
+ID: D-327
+Date: 2026-12-10
+Area: Security headers (SEC-007, T-031)
+Problem: `next.config.ts` served `script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com`, so the policy could not stop an injected inline script. No injection point was found, so this was a control that promised more than it did.
+Fix: `lib/security/csp.ts` builds the policy with a per-request nonce. `proxy.ts` makes a fresh nonce for every request, sets it as `x-nonce` and in the request `Content-Security-Policy` header so Next.js stamps its own inline scripts, and sets the same policy on every response it returns. `script-src` is `'self' 'nonce-...' https://challenges.cloudflare.com`, with `'unsafe-eval'` in development only. `style-src` keeps `'unsafe-inline'`, recorded in this entry as the remaining exception. The static CSP header in `next.config.ts` is removed.
+Why: A nonce is the platform way to allow the framework's bootstrap scripts without allowing every inline script. Setting it in the proxy is the only place a per-request value can be made in this app.
+Status: riv approved, 2026-12-10
+Outcome: `tests/csp-nonce.test.mjs` passes 4 of 4: script-src carries the nonce and no `'unsafe-inline'`, eval is dev only, style-src keeps its exception, a request through the proxy is answered with a nonce policy, and `next.config.ts` no longer sets a policy. The app was not loaded in a browser after the change, so the rendered page with the new policy is unverified in this session.
+Note: A nonce policy needs the proxy to run on every page, which it does; static assets are excluded by the matcher and need no policy.
+Source: Owner's instruction in this chat, 10 Dec 2026; SEC-007 in `audit/run-1`; `lib/security/csp.ts`; `proxy.ts`; `next.config.ts`; `tests/csp-nonce.test.mjs`.
+
+ID: D-328
+Date: 2026-12-10
+Area: Support tickets, row policy (SEC-008, T-032)
+Problem: `support_tickets_tenant_update` constrained only the status value and the table update grant let a client change `assigned_to`, `created_by`, `ticket_number`, `description`, `priority`, `rating` and the timestamps of their own tenant's tickets from the browser.
+Fix: Migration `20261210000400_ticket_status_rpc.sql` drops the update policy and revokes `update` on `support_tickets` from `authenticated`. `set_client_ticket_status(p_ticket_id, p_status)` is security definer, scoped to `app_current_tenant_id()`, accepts only `Open`, `Resolved` and `Closed`, and writes `status`, `resolved_at` and `closed_at` itself. `lib/db/tickets.ts` calls the function, so the reply reopen and the status action keep their behaviour.
+Why: The client owns three moves on a ticket, not the record. The grant is the boundary the browser cannot cross, and one function is the only way those three moves can be written.
+Status: riv approved, 2026-12-10
+Outcome: Migration applied to dev twice. `tests/ticket-update-policy.test.mjs` passes 3 of 3: a direct update of `description` is refused and the stored text is unchanged, the function moves the status and writes `closed_at` while the description stays, and `In progress` is refused. `setTicketStatusAction` and the reply reopen were not clicked through in a browser in this session.
+Source: Owner's instruction in this chat, 10 Dec 2026; SEC-008 in `audit/run-1`; `supabase/migrations/20261210000400_ticket_status_rpc.sql`; `lib/db/tickets.ts`; `tests/ticket-update-policy.test.mjs`.
+
+ID: D-347
+Date: 2026-12-10
+Area: Page header, utility buttons (UI-018, T-039)
+Problem: On a phone the bell and the settings button dropped to a second row under the description, left aligned, while from 1024 up they sat at the top right. The order of the header controls changed with the width.
+Fix: In `PageHeader` the title block takes the free space and the trailing group holds the actions and the utilities at the right edge at every width. On a phone the group wraps inside itself, so the actions drop under the utilities and the title keeps its room. The desktop arrangement is unchanged.
+Why: A control that moves with the width makes a person look for it twice. The utilities belong to the page bar, so they stay in its trailing group.
+Status: pending riv. The owner must approve the header rule for every page.
+Outcome: At 390 on `/dashboard` the bell and settings sit on the title row at the right edge, and the same at 768, 1280 and 1440. Screenshots: `agents/reports/ui-audit-1/fix-3/dashboard-390.png` to `dashboard-1440.png`.
+Source: UI audit 1, finding UI-018; task T-039; `components/shared/PageHeader.tsx`.
+
+ID: D-348
+Date: 2026-12-10
+Area: Dashboard order and the Follow-ups card (UI-007, UI-021, T-028)
+Problem: The Follow-ups card came before the four counts, its info button sat on its own row in the card body, and its empty state was a bare sentence with a link.
+Fix: The counts come first and the queue follows them. The info button moves to the card header, and the empty state is the shared `EmptyState` with an icon, a title, a description and an Open pipeline button. The rows keep their group headings and gain a right-aligned next action and due date.
+Why: The first screen should answer the first question, which is how the business stands today. One empty state and one info place keep the dashboard like every other screen.
+Status: pending riv. The owner must approve the new order of the dashboard blocks.
+Outcome: At 1440 the counts start at 349 and the Follow-ups card at 467, so the counts are first. The info button is inside the card header. The three getting-started rows show Open at the right edge, 13 px from the row edge, which answers UI-021. Screenshots: `dashboard-390.png`, `dashboard-1440.png`.
+Source: UI audit 1, findings UI-007 and UI-021; task T-028; `app/(client)/dashboard/page.tsx`.
+
+ID: D-349
+Date: 2026-12-10
+Area: One stat part for counts (UI-010, T-031)
+Problem: The module cards on `/admin/system` used an uppercase micro-label strip at 10 px (FEATURES, ACTIVE, INACTIVE, TENANTS). No other screen had that part.
+Fix: `Stat` in `components/ui/Card.tsx` is the one small number with its label: a sentence case label at the small type step and the number under it. The module cards use it.
+Why: One part for one job. A count reads the same on the dashboard, on a client card and on a module card.
+Status: pending riv. The owner must approve the label style for counts.
+Outcome: At 1440 the module card label measures 12 px with no uppercase transform. Screenshot: `agents/reports/ui-audit-1/fix-3/admin-system-1440.png`.
+Source: UI audit 1, finding UI-010; task T-031; `components/ui/Card.tsx`, `components/admin/system/ModuleSummaryCard.tsx`.
+
+ID: D-350
+Date: 2026-12-10
+Area: Audit log frame (UI-011, T-032)
+Problem: The audit log was a bare `text-lg` heading and a flush table, while every other table screen put its title and filters in a card.
+Fix: The log sits in a card with its title, its description and its info button in the card header, and its two search fields in the card body. The table keeps the shared `DataTable` frame and density.
+Why: A screen that looks different for no reason makes a reader think it behaves differently.
+Status: pending riv. The owner must approve the audit log layout.
+Outcome: At 1440 the heading is inside a card and both search fields show their label. Screenshot: `agents/reports/ui-audit-1/fix-3/admin-audit-log-1440.png`.
+Source: UI audit 1, finding UI-011; task T-032; `components/admin/system/AuditLogPanel.tsx`.
+
+ID: D-343
+Date: 2026-12-10
+Area: Search field labels (UI-009, T-030)
+Problem: The search fields on `/contacts`, `/admin/clients` and the audit log hid their label, so only the placeholder named the field. A placeholder disappears as soon as a person types.
+Fix: Those three fields show their label: Search contacts, Search clients, Action and Tenant id. The shared `SearchField` keeps its hidden default for a field that already has a visible group label.
+Why: A field needs a name that stays after the first key press.
+Status: pending riv. The owner must approve a visible label on the three toolbars.
+Outcome: At 390 the contacts search shows a 20 px label above the field, and at 1440 the clients search and both audit fields do the same. Screenshots: `contacts-390.png`, `admin-clients-1440.png`, `admin-audit-log-1440.png`.
+Source: UI audit 1, finding UI-009; task T-030; `components/shared/SearchField.tsx` and its three callers.
+
+ID: D-344
+Date: 2026-12-10
+Area: Empty states and heading order (UI-012, UI-014, UI-020, T-033, T-035, T-041)
+Problem: Two empty states on one page looked different, because one was a bare sentence in a card. On `/pipeline` the page went from `h1` to the empty state's `h3` and then to the `h2` stage titles. The public booking notice was a one-off centered box.
+Fix: `EmptyState` takes a `headingLevel` prop, default 3 for a card body, and 2 where the state is its own section of the page. The calendar Upcoming card, the public booking notice and the pipeline, contacts, support and calendar empty states use the shared part.
+Why: One empty state for one job, and a heading order a screen reader can follow.
+Status: pending riv. The owner must approve the shared empty state on the calendar and the public booking page.
+Outcome: At 390 the calendar Upcoming card shows the icon, title and description. The public page reads `h1` business name then `h2` Not taking bookings online. On `/pipeline` at 1440 the order is `h1`, then `h2`, then `h3`. Screenshots: `calendar-390.png`, `public-booking-1440.png`, `pipeline-1440.png`.
+Source: UI audit 1, findings UI-012, UI-014 and UI-020; tasks T-033, T-035 and T-041; `components/shared/EmptyState.tsx`.
+
+ID: D-345
+Date: 2026-12-10
+Area: Pipeline filters on a phone (UI-015, T-036)
+Problem: At 390 the four filter selects filled the first 370 px, so the board started below the fold, and the Create and Manage pipelines buttons wrapped to a second row that started 87 px in.
+Fix: Below 48rem the filter card shows the search field and one Filters button, and the four selects appear when it is pressed. The action row is left aligned when it wraps and trailing from `sm` up.
+Why: A phone should show the board first and the filters on request. A wrapped row should start at the same edge as everything above it.
+Status: pending riv. The owner must approve a collapsed filter panel on phones.
+Outcome: At 390 the filter card is 86 px tall instead of 314, the Filters button sits beside the search field, and Create starts at 24 px, the same edge as the card. At 1440 all four selects show and the Filters button is hidden. Screenshots: `pipeline-390.png`, `pipeline-1440.png`.
+Source: UI audit 1, finding UI-015; task T-036; `components/client/PipelineView.tsx`.
+
+ID: D-329
+Date: 2026-12-10
+Area: One warning part (UI-017, T-038)
+Problem: `/booking` showed a one-off amber box with a bold line and a body line, with no action, while errors used `ErrorBox`.
+Fix: `Notice` in `components/shared/ErrorBox.tsx` is the one warning: the same frame as `ErrorBox`, a title, a body and one action. The booking page uses it and offers Open onboarding or Open settings, whichever applies.
+Why: A warning that looks like nothing else is read as decoration. One part with one action tells the reader what to do next.
+Status: pending riv. The owner must approve the warning part and its action.
+Outcome: At 1440 the booking page shows the notice with its title, body and button. Screenshot: `agents/reports/ui-audit-1/fix-3/booking-1440.png`.
+Source: UI audit 1, finding UI-017; task T-038; `components/shared/ErrorBox.tsx`, `app/(client)/booking/page.tsx`.
+
+ID: D-330
+Date: 2026-12-10
+Area: Small alignments (UI-013, UI-019, UI-022, T-034, T-040, T-043)
+Problem: The contacts checkbox sat 8 px above the baseline of the select beside it. The calendar legend items sat 6 px apart at 12 px type. Each provider on `/settings` showed a Not connected badge and then Not connected yet. under it.
+Fix: The checkbox wrapper drops its bottom padding, so the row ends on the same line as the select. The legend keeps a 12 px gap between items and still wraps. The provider line under the badge appears only when it adds something: the account label, a locked reason, or a reconnect request.
+Why: A row that ends on one line reads as one row, and a badge that already says Not connected does not need a sentence that says it again.
+Status: pending riv. The owner must approve the smaller gaps and the removed line.
+Outcome: At 390 the checkbox row and the last select both end at 450. On `/settings` at 390 the text Not connected yet. appears 0 times and the badge 4 times. Screenshots: `contacts-390.png`, `settings-390.png`, `calendar-390.png`.
+Source: UI audit 1, findings UI-013, UI-019 and UI-022; tasks T-034, T-040 and T-043; `components/client/ContactFilters.tsx`, `components/client/AppointmentMonth.tsx`, `components/shared/ConnectionsSection.tsx`.
+
+ID: D-331
+Date: 2026-12-10
+Area: Security, deep audit run 2
+Problem: Run 1 was a read of the source. The owner asked for a deep audit with a threat model and live tests, against the goal that the app be hard to hack, and named DDoS, changing records and injection.
+Fix: Wrote the threat model first, then probed the dev database with two real client accounts and the local production build: 130 isolation checks (33 tenant tables with read, update and delete attempts on a disposable clone of the other tenant's row, 36 database functions called with the other tenant's ids, 8 write-escalation attempts, 4 author-spoofing attempts), webhook refusal, header and CSP checks, dependency audit, and an availability measurement of the public booking page. Report in `audit/run-2/`.
+Why: A finding is a claim about behaviour, and behaviour is only proven by trying it. The threat model names what a breach costs, so the owner can rank a fix by cost, not by count.
+Status: pending riv. The three medium fixes change a hosting setting and two rules, so they need the owner's decision, not only a code change.
+Outcome: 7 findings, 0 critical, 0 high, 3 medium (session cookie readable by script with a 400-day life; public booking page unthrottled and uncached, measured 18 times slower at 30 concurrent requests; email lockout usable to keep a named user out), 4 low. 130 of 130 isolation checks passed and tenant B's rows were unchanged, so cross-tenant read, change and delete held everywhere tested. All eight run-1 findings re-proven closed. Injection held: no raw SQL, no dangerouslySetInnerHTML, no or() filter from user text. Not tested: a hosted deployment, a valid signed webhook, Supabase Auth settings, backups and restore, and load above 30 concurrent requests. Tasks T-045 to T-047 opened. `npm run typecheck` and `npm run build` exit 0; `npm run test:rls` passes.
+Source: Owner's instruction in the standing security audit chat, 10 Dec 2026; `audit/run-2/threat-model.md`; `audit/run-2/2026-12-10-deep-audit.md`; `audit/run-2/findings.json`; `audit/run-2/isolation-results.json`; `audit/run-2/rpc-results.json`; `audit/run-2/write-escalation-results.json`.
+
+---
+
+ID: D-346
+Date: 2026-12-10
+Area: Leads, contacts, companies and the pipeline flow
+Context: Owner request in this chat, 10 Dec 2026; `agents/specs/leads-companies.md`
+Decision: A lead and a contact are two states of one person row, split by `contacts.lifecycle` in (`lead`, `later`, `won`, `lost`). The Leads page shows every person who came in, the Contacts page shows only the people whose work is won, and the Pipeline board shows a card for an open lead only. Six rules hold: (1) one record, two views, never a copy; (2) a won lead is never deleted, it keeps its `won_at` and its source; (3) a lead closes as Lost with a reason, or as Later with a revisit date, and Later comes back by itself on that date; (4) the phone and the email are checked against existing people and companies at intake and at the win, and an existing record is offered instead of a second one; (5) every open lead has a next step on its card, a due date is optional because a client may keep a lead for the future, a lead with no date is kept and shows under "No date", the Leads link carries a count of the open leads due today or earlier, and a Later lead must name its revisit date, which is the date that count uses; (6) the source is set at intake, never changes, and works as a column plus a filter from the tenant's own `lead_sources` rows, so a new source needs no code. The stage lives on the card only. Winning and losing go through `win_lead` and `close_lead`, which remove the card in the same transaction that records the state.
+Alternatives considered: a separate `leads` table with a contact created on a win (rejected: it copies the name, the phone and the conversation, and the owner's problem is a list that mixes two things, not a missing table); keeping `contacts.stage` as a mirror of the card (rejected: the same fact in two places needed a trigger to stay equal); keeping Lost and Later as pipeline stages (rejected: a closed lead would stay on the board, and a stage carries no reason, no revisit date and no history); a fixed source list in code (rejected by rule 6, a new source would need a deploy).
+Why: A client cannot tell a customer from a caller when both sit in one list, and the app made a contact for every inquiry. One person row with a lifecycle gives the client two lists that never disagree, keeps one conversation per person, and makes the win the only moment that creates a customer. The reason, the date and the next step are placed where the record that outlives the card can keep them.
+Status: riv approved, 2026-12-10
+Outcome: Written as `agents/specs/leads-companies.md`. It covers 8 pages, 2 intake surfaces, 6 removals and 22 tasks (T-045 to T-066). No app code, no migration, no schema and no copy changed in this session. The owner answered the three open questions on 10 Dec 2026 and this entry carries the answers: the six lost reasons stand, a win may name no company through the checkbox "This person is an individual", and the due date is optional while the Later date is required. The first day backfill sets the next step "Review this lead" with no due date, so no existing lead is late on day one. The owner's answers refine this rule before any build, so they amend D-313 and no new entry is added.
+Source: Owner request in this chat, 10 Dec 2026; `lib/db/contacts.ts`; `lib/db/opportunities.ts`; `lib/db/companies.ts`; `lib/db/booking.ts`; `app/(client)/contacts/`; `app/(client)/pipeline/`; `supabase/migrations/20261127000000_initial_schema.sql` and `20261209000000_pipeline_opportunities.sql`; D-312; D-235
+
+---
+
+ID: D-332
+Date: 2026-12-10
+Area: Security, public booking page read limit (SEC-102, T-046)
+Problem: The public booking page answered any GET with no limit and no cache. Each render reads the tenant, the feature flags and every live booking, and the audit measured 30 concurrent requests taking 5.2 to 9.2 s each.
+Fix: A new table `booking_page_views` and function `record_booking_page_view` hold 30 reads per address per slug per minute in the database, called from `proxy.ts` before the page renders. The 31st read answers 429 with the standard rate-limit message. The plain page document carries `Cache-Control: public, max-age=0, s-maxage=30, stale-while-revalidate=30`; the `?test=1` variant and RSC data reads stay uncached. A store failure refuses the page.
+Why: A read limit that lives in one process resets on every deploy. The page render is the expensive part, so the refusal must come before it.
+Status: pending riv. The owner must approve three values: 30 reads per address per slug per minute, a 30 second shared cache on the plain document only, and a refusal when the store fails. The owner must also add the CDN cache and the WAF rate rule for `/booking/*` in the hosting settings; the app cannot set those.
+Outcome: `tests/booking-page-limit.test.mjs` passes 4 of 4: thirty reads allowed and the thirty-first refused, the budget kept per address and per slug, the proxy answering the thirty-first GET with 429 and a short cache header on the rest, and a POST, a test-mode read and an RSC read taking no shared cache header. With the guard disabled the same test fails 1 of 4.
+Source: `audit/run-2/2026-12-10-deep-audit.md` finding SEC-102; owner's instruction 10 Dec 2026; `proxy.ts`; `lib/db/booking-page-views.ts`; `supabase/migrations/20261210000500_booking_page_limit.sql`.
+
+---
+
+ID: D-333
+Date: 2026-12-10
+Area: Security, Turnstile missing key (SEC-104, T-067)
+Problem: `verifyTurnstile` returned true when the site key or the secret key was missing, so a rotated or mistyped key pair removed the bot defense and left no record.
+Fix: A missing pair now refuses the attempt. `reportTurnstileConfiguration` writes one `CRM_CONFIG_MISSING` health event per process, at server start through `instrumentation.ts` and on the first attempt that finds the pair still missing. The sign-in keeps its existing plain CAPTCHA message.
+Why: A security control that turns itself off without a trace is not a control. The audit proposed fail-open with a record; the owner chose fail-closed.
+Status: riv approved, 2026-12-10. The owner chose a refusal over the audit's fail-open suggestion.
+Outcome: `tests/turnstile-missing-key.test.mjs` passes 4 of 4: no key in production, one report per process with one health row naming both missing variables, a refused verification, and a sign-in refused before Supabase Auth is called. With fail-open restored the same test fails 2 of 4.
+Source: `audit/run-2/2026-12-10-deep-audit.md` finding SEC-104; owner's instruction 10 Dec 2026; `lib/auth/turnstile.ts`; `instrumentation.ts`.
+
+---
+
+ID: D-334
+Date: 2026-12-10
+Area: Security, admin health routes answer a refusal (SEC-105, T-068)
+Problem: Both admin health routes answered an anonymous request with 500 `CRM_WORKFLOW_FAILED` and wrote a false `_read_failed` line, because the guard's redirect was caught as an error. `tenant-health` answered a missing `tenantId` with 400 before any auth check.
+Fix: A new non-redirecting `requireAdminRequest` throws `CRM_UNAUTHORIZED`. `adminHealthResponse` runs the guard first and answers 403 for a refusal, with no health row and no `_read_failed` line. The `tenantId` check runs after the guard and answers 400 only to an admin.
+Why: The auth boundary must report a refusal, not a workflow failure, or a real n8n incident is hidden among false ones and a stranger can fill the health view.
+Status: riv approved, 2026-12-10. The owner prescribed a refusal and no health row.
+Outcome: `tests/admin-health-refusal.test.mjs` passes 2 of 2: module-health with no session answers 403 and writes no health row or failure line, and tenant-health answers 403 with and without `tenantId`. With the refusal mapped back to 500 the same test fails 2 of 2. The admin 200 path was not tested, because the test used no admin session.
+Source: `audit/run-2/2026-12-10-deep-audit.md` finding SEC-105; owner's instruction 10 Dec 2026; `lib/auth/admin-context.ts`; `lib/health/admin-route.ts`; `app/api/admin/tenant-health/route.ts`.
+
+---
+
+ID: D-335
+Date: 2026-12-10
+Area: Security, booking page edge cache (round 3)
+Problem: The public booking page sent a 30 second shared cache header, but a response that carries a session cookie or an admin test flag could be shared by mistake, and the owner's hosting is now Cloudflare in front of Vercel.
+Fix: The plain page document sends `Cache-Control: public, max-age=0, s-maxage=15, stale-while-revalidate=45`, so it is fresh for 15 seconds and stale for at most 45 more. No cache header is sent for a POST, an RSC data read, a request with an `sb-` session cookie, or `?test=1`. A measured response carried no Set-Cookie.
+Why: A shared cache saves the database read for a repeat view, but a signed-in or test response must never reach another visitor. A 60 second ceiling keeps a booking status change short enough to be tolerable.
+Status: pending riv. The owner must approve the values 15 seconds fresh and 45 seconds stale, a 60 second longest stale page, and the rule that a session cookie or test flag blocks the shared header.
+Outcome: `tests/booking-page-limit.test.mjs` passes 4 of 4 and the local production server returned the exact header on a plain page, `private, no-cache, no-store` with a session cookie, and 30 answers of 200 then 429 for one address.
+Source: Owner's round 3 instruction 10 Dec 2026; `proxy.ts`; `tests/booking-page-limit.test.mjs`.
+
+---
+
+ID: D-336
+Date: 2026-12-10
+Area: Security, booking page flood visibility (round 3)
+Problem: The durable page limit refused a request with 429 and left no record, so the owner could not tell a flood from silence.
+Fix: A refused page read writes one `CRM_RATE_LIMITED` health event with `detail.scope = booking_page` and the slug, address, window, limit and used count. The event merges by code, so one row counts every refusal in its `occurrences` number. No dashboard was added.
+Why: The owner needs one number to look at, and the health view already exists. One merged row keeps a flood from filling the table.
+Status: pending riv. The owner must approve the health row as the counter and accept that no new screen is built.
+Outcome: `tests/booking-page-limit.test.mjs` asserts one row with `occurrences` 1 after the refusal, and the local server measurement produced one row with the expected detail and one `[CRM_RATE_LIMITED]` log line.
+Source: Owner's round 3 instruction 10 Dec 2026; `proxy.ts`; `lib/errors/log.ts`; `tests/booking-page-limit.test.mjs`.
+
+---
+
+ID: D-337
+Date: 2026-12-10
+Area: Data, database connection mode (round 3)
+Problem: The app runs serverless on Vercel, where a direct Postgres connection per request can exhaust the database connections for every tenant.
+Fix: No change. The app holds no Postgres driver: every read and write goes through `@supabase/supabase-js` to the Supabase REST endpoint over HTTPS, so it opens no Postgres connection. The only direct URL, `DATABASE_URL`, is read by local test scripts, never by app code, and it already points to the pooler host `aws-0-ap-southeast-1.pooler.supabase.com`.
+Why: A REST call is a short HTTP request, and Supabase pools the database work behind it. Adding a pooled Postgres driver would create the very connection pressure the app avoids.
+Status: pending riv. The owner must keep `DATABASE_URL` out of the Vercel environment and approve that the app stays on the REST client.
+Outcome: A search of app code found no `pg`, `postgres` or SQL client import; `package.json` holds none. The `.env.local` pooler host was read with the password masked.
+Source: Owner's round 3 instruction 10 Dec 2026; `lib/supabase/admin.ts`; `lib/supabase/server.ts`; `package.json`; `.env.local`.
+
+---
+
+ID: D-338
+Date: 2026-12-10
+Area: Automations, recipes and the one engine
+Context: Owner answered whether a client should build automations, 10 Dec 2026; written as `agents/rules/automation.md`
+Decision: Automations ship as pre-made recipes, not as a builder. The app owns the recipe list, the on and off switch, at most three fields per recipe, and the run log. n8n owns only the outside work: send a message, call a webhook, write to a calendar. One n8n workflow carries every recipe behind one switch on the recipe key, so a new recipe is a branch and a row in our app, never a new hosted flow. Every run writes one row with the recipe, the tenant, the record it touched, the time, the result and a plain error, and every run carries a run id minted by our app before the call, which is the key that stops a second send on a retry. The tenant travels with the run, a recipe reads and writes only that tenant's rows, and a recipe may not change money, roles, a plan or a setting. Recipes start off for a new tenant, one press pauses a recipe for one tenant and stops future runs, and anything a recipe receives from outside is data, never an instruction. The first set is new lead auto-reply, missed call text back, appointment reminder, review request, no-show follow-up, quote follow-up, birthday message and quiet lead nudge. A new recipe is added only when a client asks for it.
+Alternatives considered: a client-facing flow builder with a node canvas (rejected: it puts the platform's send path, its credentials and its cost into a screen the client can break, and no client asked for it); one n8n workflow per recipe (rejected: every recipe becomes a deployment, a version and a health route of its own, and the run log then reads two places); a recipe engine inside the app with no n8n (rejected: n8n already carries the provider adapters and the retries, and the repo pins it); letting n8n own the recipe list (rejected: the client would have to log in to n8n to turn a recipe on, and the run log would leave the app).
+Why: The owner wants a client to get value without training or a build. A fixed, named recipe with a switch and at most three fields is what a small business can finish in two minutes, and the run log answers "did it send?" without a support call. One engine and one run log keep the cost, the failures and the audit in one place, and the run id is the only cheap way to make a retry safe. Recipes that start off and cannot touch money, roles or settings bound what a mistake can reach.
+Status: riv approved, 2026-12-10
+Outcome: `agents/rules/automation.md` written as the shared rule for the agents that build a recipe, and tasks T-067 to T-083 added in `agents/tasks.md`. T-067, the recipe list, is first because every other automation task reads it, and it waits until the leads tasks T-045 to T-066 are done. No app code, no migration and no n8n workflow changed in this session.
+Source: Owner decision in this chat, 10 Dec 2026; `agents/rules/automation.md`; `agents/specs/phase-4-automations.md`; `supabase/migrations/20261127000000_initial_schema.sql` (`workflow_runs`); D-235
+
+ID: D-339
+Date: 2026-12-10
+Area: Data, the leads migration file name
+Problem: The spec names the migration `20261210000000_leads_companies.sql`, but the stamp `20261210000000` already belongs to `20261210000000_contact_activity_page.sql`, so the named file would share a stamp with a file that sorts before it.
+Decision: The migration is `20261210000600_leads_companies.sql`, after the last applied stamp `20261210000500`.
+Alternatives considered: keep the named stamp and accept the collision (rejected: a fresh install would have two files with one stamp and an order that depends on the rest of the name).
+Why: The migrations are applied in filename order on a fresh database, and a second run must follow every file it depends on.
+Status: riv approved, 2026-12-10
+Outcome: The file exists and was applied twice to the dev project.
+Source: `agents/specs/leads-companies.md` section 4; `supabase/migrations/`.
+
+---
+
+ID: D-340
+Date: 2026-12-10
+Area: Data, backfill of a won-stage card with weak evidence
+Problem: The spec step 8 says a card in a won stage is handled by step 6 through the `booked` flag or "is moved here the same way", which can read as moved to lost. A won-stage card whose person has no real appointment, `booked`, `job_done` or `review_left` would then become a lost lead.
+Decision: Such a person becomes `won`, with `won_at` set to the card `closed_at`, then its `updated_at`, then the person's `created_at`, and the card is deleted.
+Alternatives considered: move the person to `lost` with the reason Other (rejected: the client had marked the work won, and calling it lost would rewrite that history); leave the card (rejected: the new trigger refuses a card in a won stage).
+Why: The won column is the record that the work was won, and a customer must not stay on the board.
+Status: riv approved, 2026-12-10
+Outcome: Dev had no such card: the one won-stage card belonged to a contact with `booked` true, so step 6 removed it. The run ended with 68 won and 2 cards, as counted.
+Source: `agents/specs/leads-companies.md` section 4 step 8; `supabase/migrations/20261210000600_leads_companies.sql`; dev counts 10 Dec 2026.
+
+---
+
+ID: D-341
+Date: 2026-12-10
+Area: Data, lead sources for a later tenant
+Problem: The spec seeds `lead_sources` for every tenant at migration time and does not say what a tenant created afterwards gets. `contacts.source` defaults to `manual` and now references the source list, so a tenant with no source rows cannot store a lead.
+Decision: A trigger `tenants_02_seed_lead_sources` inserts the same eight sources for each new tenant, `on conflict do nothing`.
+Alternatives considered: seed in the application when a tenant is provisioned (rejected: the database rule must hold for every writer, including the admin import); no trigger and let the first write fail (rejected: a missing source list would stop intake).
+Why: A new tenant must start with the same list as a migrated tenant, or its first lead has no source to name.
+Status: riv approved, 2026-12-10
+Outcome: 30 existing tenants carry 8 rows each (240), and each QA tenant created by the tests starts with 8 rows.
+Source: `agents/specs/leads-companies.md` sections 3.1 and 4 step 2; `supabase/migrations/20261210000600_leads_companies.sql`.
+
+---
+
+ID: D-342
+Date: 2026-12-10
+Area: Data, the old follow-up completeness check
+Problem: The old check `opportunity_action_complete` allowed next step, due date and owner only all together or all empty. The spec step 7 writes the next step alone and step 10 only makes it not null, so the backfill would fail and the owner's answer (an optional due date) could not hold.
+Decision: Drop `opportunity_action_complete`. `next_action` becomes not null; `action_due` and `action_owner` stay optional.
+Alternatives considered: keep the check and write a placeholder due date (rejected: it would mark every existing lead due on day one, the wall of red the spec forbids).
+Why: The next step is the only required field of the three, and the due date is optional on purpose.
+Status: riv approved, 2026-12-10
+Outcome: Both remaining cards were backfilled with `Review this lead` and no due date.
+Source: `agents/specs/leads-companies.md` sections 3.3 and 4 steps 7 and 10; `supabase/migrations/20261209000700_opportunity_follow_up.sql`; `supabase/migrations/20261210000600_leads_companies.sql`.
+
+ID: D-351
+Date: 2026-12-10
+Area: Data, the one lead writer and the duplicate race
+Problem: The spec puts `createLead` in `lib/db/contacts.ts` and asks for a duplicate check before the insert. A check and an insert in two calls are two transactions, so two intakes of the same person at the same moment can both pass the check and write two rows.
+Decision: `createLead` calls one database function, `create_lead`, which takes an advisory lock per phone and per email in a fixed order, runs `lead_duplicate_match`, writes the contact and the first card, and returns the existing person when a match exists. `createLead` remains the one app writer and every intake path calls it.
+Alternatives considered: a unique index on phone and email (rejected: a person can share a phone, and the old data was not proven unique); a check and insert in app code (rejected: it does not hold at the same moment).
+Why: The race is a data rule, and the database is the only place that can hold it for two requests from two instances.
+Status: riv approved, 2026-12-10
+Outcome: `tests/lead-writer.test.mjs` sends two intakes with one phone at the same moment and finds one created person and one row. The function was applied twice to dev with no change.
+Source: `agents/specs/leads-companies.md` sections 3.5, 5.2 and 7; `supabase/migrations/20261210000700_create_lead.sql`; `lib/db/contacts.ts`.
+
+---
+
+ID: D-352
+Date: 2026-12-10
+Area: Data and security, public intake without a session
+Problem: `lead_duplicate_match` and `create_lead` read `app_current_tenant_id()`, which comes from the session. The public booking page and the telephony webhook run with the service role and have no session, so the tenant check would refuse every booking and every missed call.
+Decision: A caller with no session (service role only, because anon cannot execute these functions) names the tenant. An authenticated caller still must name their own tenant, or the call is refused with `CRM_UNAUTHORIZED`.
+Alternatives considered: create a session for the booking visitor (rejected: a public visitor is not a tenant user); drop the tenant check (rejected: an authenticated caller could then write to another tenant).
+Why: The tenant check has to tell a server call from a browser call, and the service-role key never reaches the browser.
+Status: riv approved, 2026-12-10
+Outcome: The service-role intake test passes, and an authenticated client calling `close_lead` on another tenant still gets `CRM_UNAUTHORIZED` in `tests/leads-migration.test.mjs`.
+Source: `agents/specs/leads-companies.md` sections 2.10, 3.5 and 5.2; `supabase/migrations/20261210000700_create_lead.sql`; `lib/db/booking.ts`; `app/api/webhooks/telephony/route.ts`.
+
+---
+
+ID: D-353
+Date: 2026-12-10
+Area: Data, the source each intake writes
+Problem: The spec names the sources but not the key each intake uses, and the app still sends the old keys `webchat` and `missed_call`, which are no longer in `lead_sources`.
+Decision: The writer maps the old input keys to the new list (`webchat` to `social`, `missed_call` to `phone`). The public booking page writes `booking`, the telephony webhook writes `phone`, and a manual add or a quick add keeps the posted source or `manual`.
+Alternatives considered: refuse an old key (rejected: the current forms still send it, and the migration already mapped the stored rows); keep `form` for the booking page (rejected: the spec separates the booking page from the website form as two sources).
+Why: One mapping in the writer keeps the stored source in the tenant's own list, and no screen needs to know the old name.
+Status: riv approved, 2026-12-10
+Outcome: The dev booking path wrote one lead with source `booking`, and a `webchat` input is stored as `social`.
+Source: `agents/specs/leads-companies.md` sections 1, 2.10 and 3.1; `supabase/migrations/20261210000600_leads_companies.sql`; `lib/db/contacts.ts`.
+
+ID: D-354
+Date: 2026-12-10
+Area: UI, the Leads Open tab groups
+Problem: The spec names the four Open tab groups and their order, but not what a group with no rows does.
+Decision: A group with no rows is not rendered, so the first visible group is the first one that holds a lead.
+Alternatives considered: show every group header with a zero count (rejected: an empty heading row takes space and reads as a warning on a quiet day).
+Why: A quiet group is not news, and the list stays short.
+Status: riv approved, 2026-12-10
+Outcome: With the dev tenant's two leads, both with no date, the Open tab shows one header, "No date", with a count of 2.
+Source: `agents/specs/leads-companies.md` section 2.1; `app/(client)/leads/page.tsx`.
+
+---
+
+ID: D-355
+Date: 2026-12-10
+Area: UI, the lead page actions
+Problem: Section 2.3 puts Mark won, Mark lost, Set later and Edit in the page header, and Move forward, Move back and Pick up now in the state card, but the dialogs and the writers are T-050, T-051 and T-052, and no task owns an edit form for a lead.
+Decision: T-048 ships the page without those seven actions. The page shows every fact it reads, and each button arrives with the panel or the writer that gives it one job.
+Alternatives considered: show the buttons and do nothing on a press (rejected: a dead control teaches the client that the button is broken); build the dialogs here (rejected: T-050, T-051 and T-052 own them, and a second copy of a dialog is the defect the shared parts exist to remove).
+Why: A button that changes a lead must end in the confirmation the spec names, and that confirmation belongs to the task that builds it. The page is useful as a read without them.
+Status: pending riv
+Outcome: `/leads/[id]` renders the person, next step and state cards, the notes card and the activity tabs at 390, 768, 1024, 1280 and 1440. The header carries the state badge and no actions.
+Source: `agents/specs/leads-companies.md` section 2.3; `agents/tasks.md` T-050 to T-052; `app/(client)/leads/[id]/page.tsx`.
+
+---
+
+ID: D-356
+Date: 2026-12-10
+Area: UI, the company on the lead person card
+Problem: Section 2.3 says the company on the person card is a link when it is set, but the company page `/companies/[id]` is T-058.
+Decision: The company name is plain text on the person card until T-058 ships the page, then it becomes a link.
+Alternatives considered: link to a route that does not exist (rejected: a 404 is worse than a plain name, and the name still carries the fact).
+Why: The page must not send the client to a missing screen. The company name alone answers the question the card asks.
+Status: pending riv
+Outcome: The dev lead has no company, so the card reads "No company". The link has not been seen in a browser.
+Source: `agents/specs/leads-companies.md` section 2.3; `agents/tasks.md` T-058; `app/(client)/leads/[id]/page.tsx`.
+
+---
+
+ID: D-357
+Date: 2026-12-10
+Area: auth, the capability that saves a lead note
+Problem: Section 5.1 has `lib/auth/roles.ts` add `leads.write` and `companies.write`, but no task owns that change, and T-048 needs a capability to save a lead note.
+Decision: The note action checks `contacts.write`, which `client_admin` and `client_user` both hold, because a lead is a `contacts` row until the work is won. `leads.write` arrives with the task that adds the Lead capabilities, and the check moves then.
+Alternatives considered: add `leads.write` in this task (rejected: a page task would add a capability before the role table's own change, and every later gate would read two names for one idea); check no capability and rely on RLS (rejected: the server checks the capability on every mutation).
+Why: One capability name is better than two for the same person and the same row, and the existing name already covers every writer that touches a lead today.
+Status: pending riv
+Outcome: The note saves on a dev lead as the client owner, the toast "Note saved" shows, the text survives a reload, and the note was cleared back to empty. A note over 2000 characters is refused with `CRM_VALIDATION_FAILED`.
+Source: `agents/specs/leads-companies.md` sections 2.3 and 5.1; `lib/auth/roles.ts`; `app/(client)/leads/actions.ts`.
+
+---
+
+ID: D-358
+Date: 2026-12-10
+Area: errors, the page failure code and its words
+Problem: The client text "An automation did not run. We have been notified and are fixing it. Your leads are not lost." was the `messageUser` of `CRM_WORKFLOW_FAILED`, which was also the default fallback of `query` in `lib/db/result.ts` and of `toAppError`. Every failed read on every client route, the route error boundary and the client layout's session branch therefore showed an automation claim for a page that could not load.
+Decision: Two codes with one job each. `CRM_DATA_FAILED` is the new default for a failed database read or write, with the client text "That did not go through. Try again." `CRM_PAGE_LOAD_FAILED` is for a page that cannot render, with the client text "This page did not load." The automation words are removed from every client message; `CRM_WORKFLOW_FAILED` and `CRM_WORKFLOW_TIMEOUT` keep their technical detail for the admin and the workflow log only.
+Alternatives considered: keep one code and edit its text (rejected: a read is not an automation, so one text cannot be true for both); make every read pass its own code (rejected: 252 call sites, and the default would stay wrong for the next one).
+Why: A client message must be true at the moment it is shown. A page failure and a failed action are different facts and must read differently.
+Status: riv approved, 2026-12-10
+Outcome: The words "We have been notified and are fixing it" no longer appear anywhere in the catalog. A forced failed read on `/leads` and `/contacts` shows "This part of the page did not load." and a forced page crash shows "This page did not load."
+Source: `lib/errors/codes.ts`, `lib/errors/index.ts`, `lib/db/result.ts`; `agents/specs/leads-companies.md` section 2.
+
+---
+
+ID: D-359
+Date: 2026-12-10
+Area: errors, the reference and the log claim
+Problem: The app had no way for a client to quote a failure, and no page error wrote a log row, so any sentence about logging or notifying would have been a claim with nothing behind it.
+Decision: `logHealthEvent` returns the id of the open health event it wrote. A page turns the last six characters of that id into an uppercase reference, and the page says "The error was logged." only when the insert returned an id. A null id shows no reference and no log claim, only the Support line.
+Alternatives considered: a new reference column (rejected: the health event id already identifies the row, and a new column needs a migration for no new fact); a random reference per page view (rejected: it would not point at the log row).
+Why: The reference must find the row, and the log claim must match what the database did.
+Status: riv approved, 2026-12-10
+Outcome: A forced page crash wrote one open health event, showed "Reference 35DBDF. The error was logged.", and the row with that id exists. A second failure with the same code and tenant reuses the one open row, so the reference stays stable.
+Source: `lib/errors/log.ts`, `lib/errors/page.ts`, `lib/errors/copy.ts`; `tests/page-errors.test.mjs`.
+
+---
+
+ID: D-360
+Date: 2026-12-10
+Area: UI, a failed panel and the page level error
+Problem: The Leads, Contacts and lead pages returned one error box for the whole page as soon as any read failed, and a thrown render error replaced the page with the automation text. The route group had an error boundary, but its copy was the wrong copy.
+Decision: A read failure belongs to its panel: the toolbar, the tab row, the table and the footer each render their own small error, and every part that loaded still renders. A thrown render error goes to the route boundary, which keeps the shell and the navigation and replaces the page content with "This page did not load.", Try again and one Support link. The client layout's session branch is the only place with no shell, because nothing can render without a session. The admin boundary shows the same words plus the code, the thrown message and the digest.
+Alternatives considered: a boundary around every panel (deferred: the reads are the failures this app sees, and one boundary per panel adds a client boundary to every page for a case the route boundary already handles); a retry that reloads the page (rejected: Try again re-runs the server render, so the reader keeps their place).
+Why: The page must not disappear because one query failed, and a page that really cannot render must say so in plain words instead of borrowing an automation sentence.
+Status: riv approved, 2026-12-10
+Outcome: A forced failure of the source read on `/leads` left the tab row, both lead rows, the group header and the footer on screen, and a forced failure of the contact read on `/contacts` left the search, the filters and the Add contact panel on screen. Both showed a reference and Try again. Checked at 390 and 1280.
+Source: `app/(client)/leads/page.tsx`, `app/(client)/contacts/page.tsx`, `app/(client)/error.tsx`, `app/(admin)/error.tsx`, `app/(client)/layout.tsx`, `components/shared/PageError.tsx`.
+
+---
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
+
+- The automation entry is D-338. It was renumbered from D-314 on 10 Dec 2026, because D-314 was already used by the SEC-001 entry. No other field in either entry changed.
+- The page header utilities entry (UI-018) is D-347. It was D-322, then D-339 for one edit, and is renumbered on 10 Dec 2026, because D-322 and then D-339 were already used by other entries. No other field changed.
+- The dashboard order entry (UI-007, UI-021) is D-348. It was D-323, then D-340 for one edit, and is renumbered on 10 Dec 2026, because D-323 and then D-340 were already used by other entries. No other field changed.
+- The one stat part entry (UI-010) is D-349. It was D-324, then D-341 for one edit, and is renumbered on 10 Dec 2026, because D-324 and then D-341 were already used by other entries. No other field changed.
+- The audit log frame entry (UI-011) is D-350. It was D-325, then D-342 for one edit, and is renumbered on 10 Dec 2026, because D-325 and then D-342 were already used by other entries. No other field changed.
+- The search field labels entry (UI-009) is D-343. It was D-326 and is renumbered on 10 Dec 2026, because D-326 was already used by the SEC-006 entry. No other field changed.
+- The empty states and heading order entry (UI-012, UI-014, UI-020) is D-344. It was D-327 and is renumbered on 10 Dec 2026, because D-327 was already used by the SEC-007 entry. No other field changed.
+- The pipeline filters on a phone entry (UI-015) is D-345. It was D-328 and is renumbered on 10 Dec 2026, because D-328 was already used by the SEC-008 entry. No other field changed.
+- The leads, contacts and companies entry is D-346. It was D-313 and is renumbered on 10 Dec 2026, because D-313 was already used by the SEC-001 entry. No other field changed.
+
+- `agents/reports/ui-audit-1-fix-1.md` said the login form does not submit from a real click or from Enter, and that the shared `Button` may be at fault. That is wrong. A real mouse click and a real Enter key both sign in and land on `/dashboard` in a headless Edge driven through the DevTools protocol, and Settings, Save settings, sends its POST and shows its success toast from a real click. The round 1 observation came from the browser panel being hidden, which drops pointer and key input, from a click that landed before the form hydrated on a cold dev compile, and from a key dispatch that sent `rawKeyDown` instead of `keyDown`. No app code changed for it. `tests/form-submit.test.mjs` now guards the shared `Button`'s submit type.
+
+- UI audit 1, finding UI-006, says a 32 by 32 `Open navigation` button renders 24 px past the window edge at 768, 1024 and 1440. That is not what the app does now. At 390 the shell shows one drawer trigger at the right edge, 44 by 44 and inside the window. At 768, 1024, 1280 and 1440 there is no `Open navigation` button in the page at all, both on a fresh load and after a resize from 390. The audit reading may have come from a stale mobile state in that browser session. No code changed for it.
+
+- UI audit 1, finding UI-008, says the info button is a lone row in the card body on `/settings` and `/contacts`. That is not what the app does. At 1440 every card info button on `/settings` sits in its card header, and at 390 the Add a contact card has its info button in the header beside its action. No code changed for it.
+
+- UI audit 1, finding UI-016, says the Support toolbar does not follow the grid used on Contacts and Clients. It does: search takes the free width and the Status select keeps its field width, in the one row, at 390 and at 1440. The 1178 px search field in the audit came from the width before the 90rem content column (D-317). No code changed for it.
+
+- UI audit 1, finding UI-021, could not confirm the right end of the three getting started rows. It does render: each row ends with Open or Done, 13 px from the row edge at 1440. No defect, and no code changed for it.
+
+- The SEC-001 entry in this file was renumbered from D-311 to D-314, because the id D-311 was used twice; the UI standard entry keeps D-311. D-313 replaces that entry's booking rule. Source: owner's correction in this chat, 10 Dec 2026; D-311; D-313.
 
 - `pr-axis-crm-admin-actions-spec.md` line 289 quotes the banner as "Test mode. This booking will not create a real appointment." and in the next sentence says the test booking creates an appointment that appears in the Calendar with a "Test" badge. The banner copy no longer matches what the page does; the code now says the booking will appear on the Calendar with a Test badge and that no workflow runs and nothing is sent (D-219). Riv should replace the quoted banner sentence in line 289.
 
@@ -2868,3 +4500,8 @@ One line per thing that could not be sourced from the repo. Where the agent look
 - Meta Tech Provider registration, the n8n workflow import, and an end-to-end automation run have no evidence in the repo; each lives in an external portal or VM.
 - The membership spec's gate 1 (live migration match plus a re-run no-op) could not run on this machine for the connection reason above; the migration exists and typechecks but is not proven applied.
 - The decisions file spec §3 says the refactor created "no lib/email/resend.ts". At HEAD the file exists, added later by `084ee99`. The original correction was accurate for its commit; the spec sentence no longer describes HEAD (see D-016 and Corrections).
+- The sidenav badges spec was provided in the build session on 8 December 2026 and is not in the repo, so its section numbers cannot be checked against a stored file.
+- The auto-activation spec of 8 December 2026 is not in the repo, so its rate-limit claim (5 per email and 20 per IP per 15 minutes with a 15-minute lock) and its section numbers cannot be checked against a stored file. D-256 treats the claim as the requirement.
+- The client Support badge has no data at HEAD: `support_tickets` and `support_ticket_messages` carry no read marker, so "an unread admin reply" cannot be counted. The code would need a per-ticket read marker, such as `support_ticket_reads` (`ticket_id`, `user_id`, `last_read_at`) or `support_tickets.client_read_at`. The Support link therefore shows no badge.
+- No reviews table exists at HEAD (no migration creates one), so the Reviews badge was omitted. The code would need a `reviews` table with at least `tenant_id`, `created_at` and a replied marker.
+- Astryx fields stay 32 px tall on phone widths, and its checkbox 24 by 24, after the UI audit 1 fix round. D-319 sets the app's own controls to 44 px and leaves the design system field height alone, because a `min-height` on the inner control leaves a 44 px input inside a 32 px border; a correct change sets the field height in `components/ui/Input.tsx` and needs riv's decision on the field size. No evidence in the repo for the Astryx field's own coarse-pointer band on a real phone: the audit measured a desktop pointer.

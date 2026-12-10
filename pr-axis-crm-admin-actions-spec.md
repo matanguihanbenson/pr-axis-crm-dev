@@ -707,3 +707,20 @@ No open decisions remain. Both were resolved by riv on 28 Nov 2026.
 A support ticket system, resolved, yes. Riv said to build a comprehensive and detailed support ticketing system. It is a separate spec, pr-axis-crm-support-ticketing-spec.md (a Support page in the client app, a Support page with a queue in the admin app, a Support tickets section on the Client Details page, ticket numbers PR-1000 and up, statuses Open, In progress, Waiting on client, Resolved, Closed, priorities Low, Normal, High, Urgent, eight categories, internal notes, attachments, assignment, auto-close after 7 days with no reply, and two new admin notification types). In v1, the support trail was the Admin notes card, the "Message the client" action, and the audit log. With the ticketing system built, the ticket thread is the support trail, and the Admin notes card stays for private admin notes about the tenant (not about a ticket).
 
 Soft delete, resolved, yes. A single record delete (a contact, a note, an appointment, a form) is a soft delete in v1: it sets a deleted_at timestamp, the record is hidden, and it can be restored. The privacy delete ("Delete a customer's data", §4.4.5) and the reset all (§4.4.6) are hard deletes, because the law requires the data to be gone, and because a reset is a deliberate wipe. The soft-delete design is in §5 (the deleted_at columns) and the restore action is §4.4.8. The toast Undo for a deleted note or contact now works by clearing deleted_at (restoring the record), not by re-creating it.
+
+## Change, 10 Dec 2026
+
+Riv removed the "Open tenant account" action. This section wins over §4.1.7, the Access list in
+§4.12, the access lines in §8, the build order in §9 and the gate wording in §10 that name it.
+
+- §4.1.7 is withdrawn. No admin action signs in as a client, opens a read-only tenant view, or
+  reads a tenant's contacts, messages or bookings.
+- The admin face shows the tenant name, plan, status, usage counts, errors and health only. No
+  client content.
+- Support runs on a call with the client's consent.
+- The Access group keeps its other six actions, so §4.12 and §9 read six Access actions, not
+  seven, and the confirm, toast and audit row that §4.1.7 describes are dropped with it.
+- Any QA gate line that names the reason field, the banner or the 60 minute expiry for that
+  action is dropped.
+- The reason is recorded as D-312 in `DECISIONS.md`.
+- The control and the server action still exist in app code. Task T-018 removes them.

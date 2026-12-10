@@ -30,6 +30,22 @@ function startOfToday(): Date {
 }
 
 /**
+ * New contacts from the last week that nobody has replied to yet and that have
+ * at least one message, so this count cannot disagree with the Messages inbox
+ * it labels. A contact with no messages has no thread there.
+ */
+export function countRepliesWaiting(supabase: SupabaseClient, tenantId: string) {
+  const weekAgo = new Date(startOfToday().getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
+  return supabase
+    .from("contacts")
+    .select("id, messages!inner(id)", { count: "exact", head: true })
+    .eq("tenant_id", tenantId)
+    .is("deleted_at", null)
+    .eq("replied", false)
+    .gte("created_at", weekAgo);
+}
+
+/**
  * Every dashboard number is a real count from this tenant's rows. No cached
  * tenant data, no sample figures.
  */
@@ -63,15 +79,7 @@ export function getDashboardSnapshot(
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
         .gte("created_at", todayIso),
-      instantReplyOn
-        ? supabase
-            .from("contacts")
-            .select("id", { count: "exact", head: true })
-            .eq("tenant_id", tenantId)
-            .is("deleted_at", null)
-            .eq("replied", false)
-            .gte("created_at", weekAgo)
-        : Promise.resolve(null),
+      instantReplyOn ? countRepliesWaiting(supabase, tenantId) : Promise.resolve(null),
       appointmentOn
         ? supabase
             .from("appointments")

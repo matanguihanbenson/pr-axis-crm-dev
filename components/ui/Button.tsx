@@ -31,10 +31,12 @@ export type ButtonProps = Omit<
   icon?: React.ReactNode;
   /** A square button that holds only its icon; `aria-label` supplies its name. */
   iconOnly?: boolean;
+  /** Shows the spinner and blocks interaction while the action runs. */
+  isLoading?: boolean;
 };
 
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { className, variant = "secondary", size = "md", children, disabled, iconOnly, ...props },
+  { className, variant = "secondary", size = "md", children, disabled, iconOnly, isLoading, ...props },
   ref,
 ) {
   const accessibleName =
@@ -51,6 +53,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(function 
       variant={VARIANTS[variant]}
       size={size}
       isDisabled={disabled}
+      isLoading={isLoading}
       isIconOnly={iconOnly}
       className={className}
       {...props}

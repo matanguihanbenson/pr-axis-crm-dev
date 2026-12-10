@@ -6,16 +6,20 @@ export const ERROR_CODES = [
   "CRM_LOGIN_INVITE_FAILED",
   "CRM_LOGIN_LOCKED_OUT",
   "CRM_LOGIN_ATTEMPT_STORE_FAILED",
+  "CRM_SIGNUP_ATTEMPT_STORE_FAILED",
   "CRM_PASSWORD_RESET_FAILED",
   "CRM_CALENDAR_DISCONNECTED",
   "CRM_STRIPE_DISCONNECTED",
   "CRM_WORKFLOW_FAILED",
   "CRM_WORKFLOW_TIMEOUT",
+  "CRM_DATA_FAILED",
+  "CRM_PAGE_LOAD_FAILED",
   "CRM_AUDIT_WRITE_FAILED",
   "CRM_APPEARANCE_SAVE_FAILED",
   "CRM_APPOINTMENT_UPDATE_FAILED",
   "CRM_APPOINTMENT_READ_FAILED",
   "CRM_BOOKING_SAVE_FAILED",
+  "CRM_BOOKING_ATTEMPT_STORE_FAILED",
   "CRM_BOOKING_LINK_BACKFILL_FAILED",
   "CRM_BUSINESS_SWITCH_FAILED",
   "CRM_SETTINGS_SAVE_FAILED",
@@ -44,6 +48,7 @@ export const ERROR_CODES = [
   "CRM_GUIDE_CATEGORY_REQUIRED",
   "CRM_CONTACT_NOT_FOUND",
   "CRM_CONTACT_SAVE_FAILED",
+  "CRM_PIPELINE_SAVE_FAILED",
   "CRM_MERGE_SAME_CONTACT",
   "CRM_IMPORT_TOO_LARGE",
   "CRM_IMPORT_INVALID",
@@ -128,6 +133,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageAdmin:
       "The login attempt store could not be read or written, so the sign-in continued without completing that rate-limit check. Check the login_attempts table, its service-role grant and the database connection; apply supabase/migrations/20261130000000_login_attempts.sql if the table is missing.",
   },
+  CRM_SIGNUP_ATTEMPT_STORE_FAILED: {
+    severity: "error",
+    messageUser: null,
+    messageAdmin:
+      "The sign-up attempt store could not be read or written, so the sign-up was refused before it created any account. Check the login_attempts table, its service-role grant and the database connection; apply supabase/migrations/20261130000000_login_attempts.sql if the table is missing.",
+  },
   CRM_PASSWORD_RESET_FAILED: {
     severity: "error",
     messageUser:
@@ -181,14 +192,25 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     severity: "error",
     messageUser: null,
     messageAdmin:
-      "A provider refresh failed or the provider revoked access. The connection is marked needs_reconnect and the owner was notified. Reconnect it in Settings, Connections.",
+      "A provider refresh failed or the provider revoked access. The connection is marked needs_reconnect. Reconnect it in Settings, Connections.",
   },
   CRM_WORKFLOW_FAILED: {
     severity: "error",
-    messageUser:
-      "An automation did not run. We have been notified and are fixing it. Your leads are not lost.",
+    messageUser: "That action did not complete. Try it again.",
     messageAdmin:
       "An n8n workflow execution failed. Inspect the workflow name, the execution id and the failing node.",
+  },
+  CRM_DATA_FAILED: {
+    severity: "error",
+    messageUser: "That did not go through. Try again.",
+    messageAdmin:
+      "A database read or write failed. The code, the statement and the database detail are in the detail and the health event.",
+  },
+  CRM_PAGE_LOAD_FAILED: {
+    severity: "error",
+    messageUser: "This page did not load.",
+    messageAdmin:
+      "A page could not render. The error message, the digest and the time are in the detail and the health event, which the reference names.",
   },
   CRM_AUDIT_WRITE_FAILED: {
     severity: "critical",
@@ -230,6 +252,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageAdmin:
       "A public booking read or write failed. Check the tenant slug, the contacts and appointments inserts, and the service-role access.",
   },
+  CRM_BOOKING_ATTEMPT_STORE_FAILED: {
+    severity: "error",
+    messageUser: "The booking could not be saved. Try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The public booking attempt store could not be read or written, so the booking was refused. Check the booking_attempts table, the record_booking_attempt function and the service-role grant; apply supabase/migrations/20261210000200_booking_rate_limit.sql if either is missing.",
+  },
   CRM_BUSINESS_SWITCH_FAILED: {
     severity: "error",
     messageUser:
@@ -253,8 +281,7 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
   },
   CRM_WORKFLOW_TIMEOUT: {
     severity: "error",
-    messageUser:
-      "An automation took too long and stopped. We have been notified and are fixing it.",
+    messageUser: "That took too long and stopped. Try it again.",
     messageAdmin: "An n8n workflow did not complete in time. Inspect the execution and the trigger.",
   },
   CRM_TENANT_NOT_FOUND: {
@@ -357,6 +384,13 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "The contact could not be saved. Check the name and phone, then try again. If it keeps happening, contact pr-axis.",
     messageAdmin:
       "A contacts write failed. Check the contact fields, the tenant id and the contacts policy; nothing was saved.",
+  },
+  CRM_PIPELINE_SAVE_FAILED: {
+    severity: "error",
+    messageUser:
+      "The change to your pipeline was not saved. Reload the page and try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "A pipelines, pipeline_stages, companies or opportunities write failed. Check the row's tenant id, the referenced pipeline and stage, and the policy on the table; nothing was saved.",
   },
   CRM_MERGE_SAME_CONTACT: {
     severity: "warning",

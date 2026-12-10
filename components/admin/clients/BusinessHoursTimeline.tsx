@@ -53,7 +53,7 @@ export function BusinessHoursTimeline({ hours }: { hours: BusinessHours }) {
           {HOUR_MARKS.map((mark, index) => (
             <span
               key={`${mark.at}-${mark.label}`}
-              className={`absolute top-0 text-[10px] text-muted ${tickLabel(index)}`}
+              className={`absolute top-0 text-[0.625rem] text-muted ${tickLabel(index)}`}
               style={{ left: `${(mark.at / 24) * 100}%` }}
             >
               {mark.label}

@@ -185,7 +185,7 @@ export function ClientPreview({
                           className="rounded-control border border-hairline bg-raised p-2.5"
                         >
                           <p className="text-sm font-medium text-ink">{contact.name}</p>
-                          <p className="mt-0.5 text-[11px] text-muted">{contact.phone}</p>
+                          <p className="mt-0.5 text-[0.6875rem] text-muted">{contact.phone}</p>
                         </div>
                       ),
                     )}
@@ -213,7 +213,7 @@ export function ClientPreview({
                     </div>
                     <p className="mt-0.5 truncate text-sm text-muted">{thread.body}</p>
                   </div>
-                  <span className="shrink-0 text-[11px] text-muted">{thread.status}</span>
+                  <span className="shrink-0 text-[0.6875rem] text-muted">{thread.status}</span>
                 </li>
               ))}
             </ul>

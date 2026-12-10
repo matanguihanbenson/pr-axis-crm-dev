@@ -16,6 +16,7 @@ import {
   type BookingSettings,
   type MeetingMethod,
 } from "@/lib/booking";
+import { recordBookingAttempt } from "@/lib/db/booking-attempts";
 import {
   createPublicBooking,
   getPublicBookingTenant,
@@ -79,8 +80,9 @@ export type QueueInput = z.input<typeof queueSchema>;
 export type QueueResult = { error: string | null; state: BookingQueueState | null };
 
 /**
- * Public forms are limited per address. A shared store is needed before the
- * booking page takes real traffic.
+ * A burst guard for one process only. The 10 per hour budget is enforced by the
+ * durable booking_attempts store in the action; this limiter only stops a
+ * flood from reaching the database on every request.
  */
 const rateLimited = createRateLimiter(10, 60 * 60 * 1000);
 const queueEnterLimited = createRateLimiter(10, 60 * 1000);
@@ -131,7 +133,7 @@ async function liveDays(
       error: await failAction(tenant.error, { module: "booking" }, "The booking page could not be loaded. Try again."),
     };
   }
-  if (!tenant.data) return { ok: false, error: "This booking page does not exist." };
+  if (!tenant.data) return { ok: false, error: "Booking is not available for this account." };
 
   const timeZone = tenant.data.timezone || "UTC";
   const settings = bookingSettingsFrom(tenant.data);
@@ -210,6 +212,20 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     tenantId = live.tenantId;
     const { days, timeZone, settings, businessName } = live;
 
+    // The durable count survives a deploy and covers every instance. A store
+    // failure refuses the booking, because an unchecked write can spend the
+    // client's SMS or email credit.
+    const attempt = await recordBookingAttempt(address, tenantId);
+    if (!attempt.ok) {
+      return {
+        error: await failAction(attempt.error, { tenantId, module: "booking" }),
+        when: null,
+      };
+    }
+    if (!attempt.data.allowed) {
+      return { error: "Too many booking attempts. Try again in an hour.", when: null };
+    }
+
     const day = days.find((entry) => entry.date === values.date);
     if (!day) return { error: "That date is no longer available. Choose another date.", when: null };
 
@@ -274,6 +290,9 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       }
       if (reason === "day_full") {
         return { error: fullDayMessage(day.longLabel), when: null };
+      }
+      if (reason === "unavailable") {
+        return { error: "Booking is not available for this account.", when: null };
       }
       return { error: await failAction(booking.error, { tenantId, module: "booking" }), when: null };
     }
@@ -343,7 +362,7 @@ async function queueCall(
       state: null,
     };
   }
-  if (!tenant.data) return { error: "This booking page does not exist.", state: null };
+  if (!tenant.data) return { error: "Booking is not available for this account.", state: null };
 
   const settings = bookingSettingsFrom(tenant.data);
   if (requiresQueue && (settings.maxPerHour === null || settings.maxPerHour <= 1)) {

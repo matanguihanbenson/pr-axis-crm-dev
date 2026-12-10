@@ -150,7 +150,7 @@ export default async function AdminDashboardPage({
               {events.data.map((event) => (
                 <li key={event.id} className="px-5 py-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[11px] text-danger">{event.code}</span>
+                    <span className="font-mono text-[0.6875rem] text-danger">{event.code}</span>
                     <Badge tone={event.severity === "critical" ? "danger" : "warn"}>{event.severity}</Badge>
                     <span className="text-xs text-muted">{event.occurrences} times</span>
                     <span className="text-xs text-muted">last {formatRelative(event.last_seen_at)}</span>
@@ -163,7 +163,7 @@ export default async function AdminDashboardPage({
                   </div>
                   <p className="mt-1 text-sm text-ink">{event.message}</p>
                   {event.workflow ? (
-                    <p className="text-[11px] text-muted">Workflow: {event.workflow}</p>
+                    <p className="text-[0.6875rem] text-muted">Workflow: {event.workflow}</p>
                   ) : null}
                 </li>
               ))}

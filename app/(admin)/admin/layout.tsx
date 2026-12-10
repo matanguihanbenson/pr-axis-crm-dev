@@ -3,6 +3,10 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { AppearanceProvider } from "@/components/shared/AppearanceProvider";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { getAdminSession } from "@/lib/auth/session";
+import { EMPTY_ADMIN_NAV_BADGES, getAdminNavBadges } from "@/lib/db/admin-nav-badges";
+import { getAdminNotificationFeed } from "@/lib/db/notification-feed";
+import { applyNotificationStates, getNotificationStates } from "@/lib/db/notification-state";
+import { bellNotifications, type AppNotification } from "@/lib/notifications";
 import { getAdminTheme } from "@/lib/db/theme";
 import { defaultMode, defaultTheme, themeVariables } from "@/lib/themes";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -23,7 +27,17 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   }
 
   const supabase = await getServerSupabase();
-  const appearance = supabase ? await getAdminTheme(supabase, session.data.userId) : null;
+  // Loaded once here so no admin page loads its own badge count.
+  const [appearance, badges, notifications] = supabase
+    ? await Promise.all([
+        getAdminTheme(supabase, session.data.userId),
+        getAdminNavBadges(supabase),
+        Promise.all([
+          getAdminNotificationFeed(supabase),
+          getNotificationStates(supabase, session.data.userId),
+        ]).then(([feed, states]) => bellNotifications(applyNotificationStates(feed, states))),
+      ])
+    : [null, EMPTY_ADMIN_NAV_BADGES, [] as AppNotification[]];
   const theme = appearance?.ok ? appearance.data.theme : defaultTheme;
   const mode = appearance?.ok ? appearance.data.mode : defaultMode;
 
@@ -39,6 +53,8 @@ export default async function AdminLayout({ children }: { children: ReactNode })
         <AdminShell
           name={session.data.profile.full_name ?? undefined}
           email={session.data.email}
+          badges={badges}
+          notifications={notifications}
         >
           {children}
         </AdminShell>

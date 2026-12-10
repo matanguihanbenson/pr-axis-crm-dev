@@ -25,7 +25,7 @@ export function RunChartLegend({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap items-center gap-3 text-[11px]", className)}>
+    <div className={cn("flex flex-wrap items-center gap-3 text-[0.6875rem]", className)}>
       {LINES.map((line) => (
         <span key={line.key} className={`inline-flex items-center gap-1.5 ${line.className}`}>
           <span aria-hidden="true" className="h-0 w-4 border-t border-dashed border-current" />
@@ -75,11 +75,11 @@ export function RunLineChart({
   if (count === 0) {
     return (
       <div className="min-w-0">
-        <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
+        <div className="flex items-center justify-between gap-2 text-[0.625rem] text-muted">
           <span>Runs</span>
           <span>No runs</span>
         </div>
-        <div className="mt-1 flex h-[68px] items-center justify-center rounded-control border border-dashed border-hairline text-[10px] text-muted">
+        <div className="mt-1 flex h-[4.25rem] items-center justify-center rounded-control border border-dashed border-hairline text-[0.625rem] text-muted">
           No runs in this window
         </div>
       </div>
@@ -104,7 +104,7 @@ export function RunLineChart({
 
   return (
     <div className="min-w-0">
-      <div className="flex items-center justify-between gap-2 text-[10px] text-muted">
+      <div className="flex items-center justify-between gap-2 text-[0.625rem] text-muted">
         <span>Runs</span>
         <span className="tabular-nums">
           {series.total === 0 ? "No runs" : `${series.total} total`}
@@ -191,8 +191,8 @@ export function RunLineChart({
             className="pointer-events-none absolute bottom-full z-20 mb-2 w-44 -translate-x-1/2 rounded-control border border-hairline bg-raised p-2 shadow-lg"
             style={{ left: `${tooltipLeft}%` }}
           >
-            <p className="text-[10px] font-semibold text-ink">{hovered.label}</p>
-            <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-[10px]">
+            <p className="text-[0.625rem] font-semibold text-ink">{hovered.label}</p>
+            <dl className="mt-1 grid grid-cols-[1fr_auto] gap-x-3 gap-y-0.5 text-[0.625rem]">
               <dt className="text-muted">Total runs</dt>
               <dd className="text-right font-semibold tabular-nums text-ink">
                 {total}
@@ -216,7 +216,7 @@ export function RunLineChart({
         ) : null}
       </div>
 
-      <div className="relative mt-0.5 h-3 text-[9px] text-muted">
+      <div className="relative mt-0.5 h-3 text-[0.5625rem] text-muted">
         {ticks.map((index) => {
           const bucket = buckets[index];
           if (!bucket) return null;

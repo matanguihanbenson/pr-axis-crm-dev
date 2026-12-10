@@ -14,7 +14,7 @@ export async function logHealthEvent(
   admin: SupabaseClient | null,
   error: AppError,
   context: { tenantId?: string | null; module?: string | null; workflow?: string | null } = {},
-): Promise<void> {
+): Promise<string | null> {
   const payload = {
     tenant_id: context.tenantId ?? null,
     code: error.code,
@@ -29,7 +29,7 @@ export async function logHealthEvent(
 
   console.error(`[${error.code}] ${error.message}`, error.detail);
 
-  if (!admin) return;
+  if (!admin) return null;
 
   try {
     // A tenant-less failure must only merge with another tenant-less row; a
@@ -58,13 +58,22 @@ export async function logHealthEvent(
           detail: payload.detail,
         })
         .eq("id", open.id as string);
-      return;
+      return open.id as string;
     }
 
-    await admin.from("health_events").insert(payload);
+    // The id comes back so a page can quote it. A failed insert reports null,
+    // and only that null stops the page from saying the error was logged.
+    const { data, error: insertError } = await admin
+      .from("health_events")
+      .insert(payload)
+      .select("id")
+      .single();
+    if (insertError || !data) return null;
+    return data.id as string;
   } catch (cause) {
     // Logging must never take down the request that raised the error.
     console.error("[health_event_write_failed]", toAppError(cause).message);
+    return null;
   }
 }
 

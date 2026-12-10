@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { createCompany, setContactCompany } from "@/lib/db/companies";
 import {
-  createContact,
+  createLead,
   setContactDeleted,
   updateContact,
 } from "@/lib/db/contacts";
@@ -16,6 +17,23 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { contactInputSchema, firstIssue } from "@/lib/utils/validation";
 import type { ContactFormState } from "@/lib/forms/states";
+
+/** A typed company name is linked to the contact, and reused when it exists. */
+async function applyCompany(
+  supabase: NonNullable<Awaited<ReturnType<typeof getServerSupabase>>>,
+  tenantId: string,
+  contactId: string,
+  companyName: string | null,
+): Promise<void> {
+  if (companyName === null) {
+    await setContactCompany(supabase, tenantId, contactId, null);
+    return;
+  }
+  const company = await createCompany(supabase, tenantId, { name: companyName });
+  if (company.ok) {
+    await setContactCompany(supabase, tenantId, contactId, company.data.company.id);
+  }
+}
 
 async function context() {
   const session = await getClientSession();
@@ -51,6 +69,7 @@ export async function createContactAction(
       source: formData.get("source"),
       stage: formData.get("stage"),
       notes: formData.get("notes"),
+      companyName: formData.get("companyName"),
     });
 
     if (!parsed.success) {
@@ -62,35 +81,48 @@ export async function createContactAction(
       return { error: firstIssue(parsed.error), fields };
     }
 
-    const result = await createContact(supabase, session.tenant.id, {
+    const result = await createLead(supabase, session.tenant.id, {
       name: parsed.data.name,
       phone: parsed.data.phone,
       email: parsed.data.email,
       source: parsed.data.source,
-      stage: parsed.data.stage,
       notes: parsed.data.notes,
     });
 
     if (!result.ok) {
       await failAction(result.error, { tenantId: session.tenant.id, module: "contacts" });
       return {
-        error: "The contact could not be saved. Check the name and phone, then try again.",
+        error: "The lead could not be saved. Check the name and phone, then try again.",
         fields: {},
       };
+    }
+
+    if (!result.data.created) {
+      return {
+        error:
+          "This person is already on your list. Open the record and add a note, so the history stays in one place.",
+        fields: {},
+      };
+    }
+
+    const contact = result.data.contact;
+    if (parsed.data.companyName !== null) {
+      await applyCompany(supabase, session.tenant.id, contact.id, parsed.data.companyName);
     }
 
     // Only inbound sources start an automation. A person the client typed in,
     // or an imported list, must never receive an instant reply.
     const admin = getAdminSupabase();
-    if (admin && parsed.data.source === "form") {
-      await triggerNewInquiry(admin, session.tenant.id, result.data.id);
-    } else if (admin && parsed.data.source === "webchat") {
-      await triggerNewContact(admin, session.tenant.id, result.data.id);
+    if (admin && contact.source === "form") {
+      await triggerNewInquiry(admin, session.tenant.id, contact.id);
+    } else if (admin && String(contact.source) === "social") {
+      await triggerNewContact(admin, session.tenant.id, contact.id);
     }
 
     revalidatePath("/contacts");
     revalidatePath("/dashboard");
-    redirect(`/contacts/${result.data.id}`);
+    revalidatePath("/pipeline");
+    redirect(`/contacts/${contact.id}`);
   } catch (cause) {
     return {
       error: await contactCatch(
@@ -118,6 +150,7 @@ export async function updateContactAction(
       source: formData.get("source"),
       stage: formData.get("stage"),
       notes: formData.get("notes"),
+      companyName: formData.get("companyName"),
     });
 
     if (!parsed.success) {
@@ -138,8 +171,13 @@ export async function updateContactAction(
       return { error: "The contact could not be updated. Check the fields and try again.", fields: {} };
     }
 
+    if (formData.has("companyName")) {
+      await applyCompany(supabase, session.tenant.id, contactId, parsed.data.companyName);
+    }
+
     revalidatePath("/contacts");
     revalidatePath(`/contacts/${contactId}`);
+    revalidatePath("/pipeline");
     return { error: null, fields: {} };
   } catch (cause) {
     return {

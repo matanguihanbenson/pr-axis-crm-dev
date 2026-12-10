@@ -243,13 +243,64 @@ test("the contact timeline merges messages, bookings and runs in time order", as
     "missed_call",
   ]);
   assert.equal(timeline.ok, true, String(timeline.error));
-  assert.equal(timeline.data.length, 3);
+  assert.equal(timeline.data.items.length, 3);
   assert.deepEqual(
-    timeline.data.map((item) => item.kind).sort(),
+    timeline.data.items.map((item) => item.kind).sort(),
     ["appointment", "message", "workflow"],
   );
-  const times = timeline.data.map((item) => new Date(item.at).getTime());
-  assert.deepEqual(times, [...times].sort((a, b) => a - b), "the timeline is oldest first");
+  const times = timeline.data.items.map((item) => new Date(item.at).getTime());
+  assert.deepEqual(times, [...times].sort((a, b) => b - a), "the timeline is newest first");
+});
+
+test("contact activity pages tied events in both directions across a concurrent insert", async () => {
+  const contact = await addContact(tenantA.id, { phone: null });
+  const common = { tenant_id: tenantA.id, contact_id: contact.id };
+  const ids = Array.from({ length: 42 }, () => crypto.randomUUID()).sort().reverse();
+  const at = "2026-12-10T12:00:00.123456Z";
+  const fixtures = [
+    ["messages", { body: "Contacted", channel: "sms", direction: "outbound", sent_at: at }],
+    ["appointments", { title: "Visit", starts_at: at, ends_at: "2026-12-10T13:00:00Z" }],
+    ["workflow_runs", { workflow: "pr-axis-missed-call", status: "ok", event: "missed-call", created_at: at }],
+  ];
+  for (const [table, fields] of fixtures) {
+    const { error } = await service.from(table).insert(ids.map(id => ({ ...common, ...fields, id })));
+    assert.equal(error, null, error?.message);
+  }
+  const enabled = ["instant_reply", "appointment", "missed_call"];
+  const read = async (cursor, newer = false) => {
+    const result = await getContactTimeline(clientA, tenantA.id, contact.id, enabled, cursor, newer);
+    assert.equal(result.ok, true, String(result.error));
+    return result.data;
+  };
+  const keys = page => page.items.map(item => item.kind + "-" + item.id);
+  const first = await read();
+  assert.equal(first.previous, undefined);
+  assert.equal(first.items.length, 50);
+  const { error } = await service.from("messages").insert({
+    ...common, body: "Just arrived", channel: "sms", direction: "inbound", sent_at: "2026-12-10T12:00:00.123457Z",
+  });
+  assert.equal(error, null, error?.message);
+  const second = await read(first.next);
+  const third = await read(second.next);
+  assert.deepEqual([second.items.length, third.items.length], [50, 26]);
+  assert.equal(third.next, undefined);
+  const expected = ids.flatMap(id => ["workflow", "message", "appointment"].map(kind => kind + "-" + id));
+  assert.deepEqual([...keys(first), ...keys(second), ...keys(third)], expected);
+  assert.deepEqual(keys(await read(third.previous, true)), keys(second));
+  assert.deepEqual(keys(await read(second.previous, true)), keys(first));
+  assert.equal((await read()).items[0].description, "Just arrived");
+  const gated = await getContactTimeline(clientA, tenantA.id, contact.id, ["appointment"]);
+  assert.equal(gated.ok, true);
+  assert.equal(gated.data.items.length, 42);
+  assert.ok(gated.data.items.every(item => item.kind === "appointment"));
+  // With exactly 50 older events, the last page must have no Next link.
+  const edge = second.items[second.items.length - 25];
+  const last = await read(edge);
+  assert.equal(last.items.length, 50);
+  assert.equal(last.next, undefined);
+  const otherTenant = await getContactTimeline(clientB, tenantA.id, contact.id, enabled);
+  assert.equal(otherTenant.ok, true);
+  assert.deepEqual(otherTenant.data.items, []);
 });
 
 test("a pipeline move uses this client's own stages and rejects any other", async () => {
@@ -549,7 +600,7 @@ test("a deleted appointment leaves the calendar, the contact history and today's
     "booking_page",
   ]);
   assert.equal(timelineBefore.ok, true, String(timelineBefore.error));
-  assert.equal(timelineBefore.data.filter((item) => item.kind === "appointment").length, 1);
+  assert.equal(timelineBefore.data.items.filter((item) => item.kind === "appointment").length, 1);
 
   const deleted = await service
     .from("appointments")
@@ -580,7 +631,7 @@ test("a deleted appointment leaves the calendar, the contact history and today's
   ]);
   assert.equal(timelineAfter.ok, true, String(timelineAfter.error));
   assert.equal(
-    timelineAfter.data.filter((item) => item.kind === "appointment").length,
+    timelineAfter.data.items.filter((item) => item.kind === "appointment").length,
     0,
     "a deleted appointment leaves the contact history",
   );

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DeletedRecordsCard } from "@/components/admin/clients/DeletedRecordsCard";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
@@ -32,18 +31,16 @@ export default async function DeletedRecordsPage({
 
   return (
     <>
-      <Breadcrumbs
-        items={[
+      <PageHeader
+        title="Deleted records"
+        description={`Soft-deleted records for ${tenant.data.business_name}. Restoring a record brings it back with all its data.`}
+        backHref={`/admin/clients/${tenantId}?tab=actions`}
+        breadcrumbs={[
           { label: "Admin", href: "/admin" },
           { label: "Clients", href: "/admin/clients" },
           { label: tenant.data.business_name, href: `/admin/clients/${tenantId}` },
           { label: "Deleted records" },
         ]}
-      />
-
-      <PageHeader
-        title="Deleted records"
-        description={`Soft-deleted records for ${tenant.data.business_name}. Restoring a record brings it back with all its data.`}
         actions={
           <Link
             href={`/admin/clients/${tenantId}?tab=actions`}

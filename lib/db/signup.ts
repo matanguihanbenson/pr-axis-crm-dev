@@ -1,0 +1,211 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
+import type { Tenant } from "@/lib/db/types";
+import { bookingPageLink } from "@/lib/onboarding";
+import { recordAudit } from "./audit";
+import { linkMembership } from "./membership";
+import { query, type Result } from "./result";
+
+export type SignUpInput = {
+  email: string;
+  password: string;
+};
+
+export type SignUpResult = { userId: string; tenant: Tenant };
+
+const SLUG_ATTEMPTS = 50;
+
+/** Lowercase, ASCII, single hyphens: the same shape the tenant slug checks use. */
+export function slugFromBusinessName(name: string): string {
+  const slug = name
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60)
+    .replace(/-+$/g, "");
+  return slug || "client";
+}
+
+/**
+ * Before the business step there is no business name yet, so the workspace
+ * starts from the email's local part and the first step replaces it.
+ */
+export function placeholderBusinessName(email: string): string {
+  const local = email.split("@")[0] ?? "client";
+  const words = local.replace(/[._-]+/g, " ").trim();
+  return (words || "client").slice(0, 120);
+}
+
+/** The first free `name`, `name-2`, `name-3`, ... at or before SLUG_ATTEMPTS. */
+export async function availableSlug(
+  admin: SupabaseClient,
+  businessName: string,
+): Promise<Result<string>> {
+  const base = slugFromBusinessName(businessName);
+  const taken = await query<Array<{ slug: string }>>(() =>
+    admin.from("tenants").select("slug").like("slug", `${base}%`),
+  );
+  if (!taken.ok) return taken;
+
+  const used = new Set(taken.data.map((row) => row.slug));
+  let candidate = base;
+  let suffix = 2;
+  while (used.has(candidate) && suffix <= SLUG_ATTEMPTS) {
+    candidate = `${base}-${suffix}`;
+    suffix += 1;
+  }
+  if (used.has(candidate)) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        detail: {
+          field: "businessName",
+          reason: "Too many clients share that name. Change the business name and try again.",
+        },
+      }),
+    };
+  }
+  return { ok: true, data: candidate };
+}
+
+export async function slugIsAvailable(
+  admin: SupabaseClient,
+  slug: string,
+  tenantId: string,
+): Promise<Result<boolean>> {
+  const rows = await query<Array<{ id: string }>>(() =>
+    admin.from("tenants").select("id").eq("slug", slug),
+  );
+  if (!rows.ok) return rows;
+  return { ok: true, data: rows.data.every((row) => row.id === tenantId) };
+}
+
+/**
+ * One sign-up makes one Auth user, one profile, one tenant and one owner
+ * membership. A failure after the Auth user exists deletes it, so a retry with
+ * the same email is not told the account exists when nothing else was made.
+ */
+export async function createSelfServeTenant(
+  admin: SupabaseClient,
+  input: SignUpInput,
+): Promise<Result<SignUpResult>> {
+  const created = await admin.auth.admin.createUser({
+    email: input.email,
+    password: input.password,
+    // The app's own six-digit code proves the email before the stepper. The
+    // Auth record is confirmed so the session started below works; the code
+    // is what unlocks onboarding. See D-249.
+    email_confirm: true,
+  });
+  if (created.error || !created.data.user) {
+    if (
+      created.error &&
+      /already|exists|registered/i.test(`${created.error.message} ${created.error.code ?? ""}`)
+    ) {
+      return {
+        ok: false,
+        error: new AppError("CRM_VALIDATION_FAILED", {
+          detail: {
+            field: "email",
+            reason: "An account with this email already exists. Sign in instead.",
+          },
+        }),
+      };
+    }
+    return {
+      ok: false,
+      error: new AppError("CRM_LOGIN_INVITE_FAILED", {
+        detail: {
+          email: input.email,
+          reason: created.error?.message ?? "Supabase created no user for the sign-up.",
+        },
+      }),
+    };
+  }
+
+  const userId = created.data.user.id;
+
+  const rollback = async (tenantId: string | null) => {
+    if (tenantId) await admin.from("tenants").delete().eq("id", tenantId);
+    await admin.auth.admin.deleteUser(userId).catch(() => undefined);
+  };
+
+  const businessName = placeholderBusinessName(input.email);
+  const slug = await availableSlug(admin, businessName);
+  if (!slug.ok) {
+    await rollback(null);
+    return slug;
+  }
+
+  const tenant = await query<Tenant>(() =>
+    admin
+      .from("tenants")
+      .insert({
+        business_name: businessName,
+        slug: slug.data,
+        contact_email: input.email,
+        booking_link: bookingPageLink(slug.data),
+        status: "onboarding",
+      })
+      .select("*")
+      .single<Tenant>(),
+  );
+  if (!tenant.ok) {
+    await rollback(null);
+    return tenant;
+  }
+
+  // Auth creates the profile row through its own trigger, so this fills the
+  // row rather than assuming it is absent.
+  const profile = await query<null>(async () => {
+    const { error } = await admin.from("profiles").upsert(
+      {
+        id: userId,
+        email: input.email,
+        tenant_id: tenant.data.id,
+        role: "client_admin",
+      },
+      { onConflict: "id" },
+    );
+    return { data: null, error };
+  });
+  if (!profile.ok) {
+    await rollback(tenant.data.id);
+    return profile;
+  }
+
+  // The schema seeds a new tenant with the default modules. A sign-up enables
+  // none of them; approval turns on the plan's set.
+  await admin.from("tenant_modules").delete().eq("tenant_id", tenant.data.id);
+
+  const membership = await linkMembership(admin, {
+    tenantId: tenant.data.id,
+    userId,
+    role: "client_admin",
+  });
+  if (!membership.ok) {
+    await rollback(tenant.data.id);
+    return membership;
+  }
+
+  const audited = await recordAudit({
+    tenantId: tenant.data.id,
+    actorId: userId,
+    actorRole: "client_admin",
+    action: "tenant.created",
+    targetType: "tenant",
+    targetId: tenant.data.id,
+    detail: { source: "signup", slug: tenant.data.slug },
+  });
+  if (!audited.ok) {
+    await rollback(tenant.data.id);
+    return { ok: false, error: audited.error };
+  }
+
+  return { ok: true, data: { userId, tenant: tenant.data } };
+}
+

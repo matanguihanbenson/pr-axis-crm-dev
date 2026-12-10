@@ -1,4 +1,10 @@
 import type { Appointment, AppointmentStatus } from "@/lib/db/types";
+import { formatDate, formatDateTime } from "@/lib/utils/format";
+
+export function appointmentWhen(appointment: Pick<Appointment,"starts_at"|"booking_date">, timeZone?:string) {
+  if (appointment.starts_at) return formatDateTime(appointment.starts_at,timeZone);
+  return appointment.booking_date ? formatDate(appointment.booking_date,"UTC") : "Not scheduled";
+}
 
 export type AppointmentStatusTone = "neutral" | "ok" | "warn" | "danger";
 

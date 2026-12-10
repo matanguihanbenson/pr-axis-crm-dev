@@ -1,0 +1,138 @@
+import { afterAll, beforeAll, mock, test } from "bun:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
+import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
+
+/**
+ * SEC-002. The 10 per hour public booking budget is durable: it survives a
+ * redeploy and two instances share it. A store failure refuses the booking.
+ */
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const databaseUrl = databaseUrlFromEnv();
+
+if (!url || !serviceKey || !databaseUrl) {
+  console.log("SKIP booking rate-limit gates: Supabase environment is not set.");
+  process.exit(0);
+}
+
+process.env.NODE_ENV = "test";
+
+mock.module("server-only", () => ({}));
+
+let currentIp = "203.0.113.10";
+mock.module("next/headers", () => ({
+  cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }),
+  headers: async () => {
+    const headers = new Headers();
+    headers.set("x-vercel-forwarded-for", currentIp);
+    return headers;
+  },
+}));
+
+const { BOOKING_LIMIT, recordBookingAttempt } = await import("@/lib/db/booking-attempts");
+const { createBookingAction } = await import("@/app/booking/[slug]/actions");
+
+const db = connectDatabase(databaseUrl);
+const service = createClient(url, serviceKey, { auth: { persistSession: false } });
+const stamp = Date.now();
+const created = [];
+
+async function makeTenant(label) {
+  const { data, error } = await service
+    .from("tenants")
+    .insert({
+      slug: `booking-rate-${label}-${stamp}`,
+      business_name: `Booking rate ${label}`,
+      status: "active",
+      timezone: "UTC",
+      booking_meeting_methods: [{ id: "phone", label: "Phone call", details: "" }],
+    })
+    .select("id, slug")
+    .single();
+  assert.equal(error, null, String(error));
+  created.push(data.id);
+  return data;
+}
+
+async function bookingInput(tenant, date) {
+  return {
+    slug: tenant.slug,
+    date,
+    start: null,
+    name: "Rate Limit Lead",
+    phone: "+15555550123",
+    email: `booking-rate-${stamp}@example.com`,
+    meeting: "phone",
+    isTest: false,
+  };
+}
+
+beforeAll(async () => {
+  const migration = readFileSync(
+    "supabase/migrations/20261210000200_booking_rate_limit.sql",
+    "utf8",
+  );
+  await db.unsafe(migration);
+  await db.unsafe(migration);
+  await db`delete from public.booking_attempts where tenant_id in (
+    select id from public.tenants where slug like ${`booking-rate-${stamp}%`}
+  )`;
+});
+
+afterAll(async () => {
+  if (created.length > 0) {
+    await service.from("booking_attempts").delete().in("tenant_id", created);
+    await service.from("appointments").delete().in("tenant_id", created);
+    await service.from("contacts").delete().in("tenant_id", created);
+    await service.from("tenants").delete().in("id", created);
+  }
+  await db.close();
+});
+
+test("the durable counter allows ten attempts and refuses the eleventh", async () => {
+  const tenant = await makeTenant("limit");
+  for (let index = 0; index < BOOKING_LIMIT; index += 1) {
+    const attempt = await recordBookingAttempt("198.18.10.1", tenant.id);
+    assert.equal(attempt.ok, true, attempt.ok ? "" : attempt.error.message);
+    assert.equal(attempt.data.allowed, true, `attempt ${index + 1} fits the budget`);
+  }
+
+  const refused = await recordBookingAttempt("198.18.10.1", tenant.id);
+  assert.equal(refused.ok, true);
+  assert.equal(refused.data.allowed, false);
+  assert.equal(refused.data.count, BOOKING_LIMIT);
+});
+
+test("twenty simultaneous attempts take exactly ten, as two instances would", async () => {
+  const tenant = await makeTenant("race");
+  const results = await Promise.all(
+    Array.from({ length: 20 }, () => recordBookingAttempt("198.18.11.1", tenant.id)),
+  );
+
+  const allowed = results.filter((result) => result.ok && result.data.allowed);
+  assert.equal(allowed.length, BOOKING_LIMIT);
+
+  const rows = await db`select count(*)::int as count from public.booking_attempts
+    where tenant_id = ${tenant.id} and ip = '198.18.11.1'`;
+  assert.equal(rows[0].count, BOOKING_LIMIT, "a refusal writes no row");
+});
+
+test("a booking whose budget is already spent is refused and writes no contact", async () => {
+  const tenant = await makeTenant("action");
+  for (let index = 0; index < BOOKING_LIMIT; index += 1) {
+    const seeded = await recordBookingAttempt("198.18.12.1", tenant.id);
+    assert.equal(seeded.data.allowed, true);
+  }
+
+  currentIp = "198.18.12.1";
+  const result = await createBookingAction(await bookingInput(tenant, "2027-03-01"));
+
+  assert.equal(result.error, "Too many booking attempts. Try again in an hour.");
+  const contacts = await service.from("contacts").select("id").eq("tenant_id", tenant.id);
+  assert.equal(contacts.data?.length, 0, "a refused booking creates no contact");
+  const appointments = await service.from("appointments").select("id").eq("tenant_id", tenant.id);
+  assert.equal(appointments.data?.length, 0, "a refused booking creates no appointment");
+});

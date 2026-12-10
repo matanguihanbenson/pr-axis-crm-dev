@@ -140,15 +140,17 @@ export function ConnectionsSection({
                       <Badge tone={status.tone}>{status.label}</Badge>
                       {item.registryStatus === "beta" ? <Badge tone="warn">Beta</Badge> : null}
                     </div>
-                    <p className="mt-1 text-xs text-muted">
-                      {connected && item.accountLabel
-                        ? `Connected as ${item.accountLabel}`
-                        : locked
-                          ? (item.statusMessage ?? "This integration is not available yet.")
-                          : item.connectionStatus === "needs_reconnect"
-                            ? "Reconnect to keep this working."
-                            : "Not connected yet."}
-                    </p>
+                    {/* The badge already says Not connected, so the line under
+                        it only appears when it adds something. */}
+                    {connected && item.accountLabel ? (
+                      <p className="mt-1 text-xs text-muted">Connected as {item.accountLabel}</p>
+                    ) : locked ? (
+                      <p className="mt-1 text-xs text-muted">
+                        {item.statusMessage ?? "This integration is not available yet."}
+                      </p>
+                    ) : item.connectionStatus === "needs_reconnect" ? (
+                      <p className="mt-1 text-xs text-muted">Reconnect to keep this working.</p>
+                    ) : null}
                   </div>
 
                   {canWrite && !locked ? (
@@ -186,7 +188,7 @@ export function ConnectionsSection({
                   <div>
                     <button
                       type="button"
-                      className="text-xs text-ink underline underline-offset-2"
+                      className="touch-target text-xs text-ink underline underline-offset-2"
                       onClick={() => {
                         setOpenManual(openManual === item.id ? null : item.id);
                         setFields({});
@@ -221,7 +223,7 @@ export function ConnectionsSection({
                               href={field.helpUrl}
                               target="_blank"
                               rel="noreferrer"
-                              className="text-xs text-ink underline underline-offset-2"
+                              className="touch-target text-xs text-ink underline underline-offset-2"
                             >
                               Where do I get this?
                             </a>

@@ -4,23 +4,31 @@ import { AppearanceProvider } from "@/components/shared/AppearanceProvider";
 import { buildNav } from "@/lib/modules";
 import { defaultMode, defaultTheme, themeVariables } from "@/lib/themes";
 import type { Business } from "@/lib/db/membership";
+import type { ClientNavBadges } from "@/lib/db/nav-badges";
 import type { Tenant } from "@/lib/db/types";
+import type { AppNotification } from "@/lib/notifications";
 
 /** The client app's branded frame, with the navigation built from the tenant's modules. */
 export function ClientAppFrame({
   tenant,
   businesses,
   email,
+  name,
   enabledModuleIds,
   enabledFeatureKeys,
+  badges,
+  notifications,
   canWrite,
   children,
 }: {
   tenant: Tenant;
   businesses: Business[];
   email: string;
+  name?: string;
   enabledModuleIds: readonly string[];
   enabledFeatureKeys?: readonly string[];
+  badges: ClientNavBadges;
+  notifications: AppNotification[];
   canWrite: boolean;
   children: ReactNode;
 }) {
@@ -51,6 +59,9 @@ export function ClientAppFrame({
           businessName={tenant.business_name}
           businesses={businesses}
           email={email}
+          name={name}
+          badges={badges}
+          notifications={notifications}
         >
           {children}
         </AppShell>

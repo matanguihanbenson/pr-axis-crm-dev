@@ -49,7 +49,7 @@ async function createTenant(label) {
   const slug = `module-features-${label}-${stamp}`;
   const created = await service
     .from("tenants")
-    .insert({ slug, business_name: `Module features ${label}` })
+    .insert({ slug, business_name: `Module features ${label}`, status: "active" })
     .select("id, slug")
     .single();
   assert.equal(created.error, null, String(created.error));

@@ -44,7 +44,7 @@ export default async function ProviderSetupPage() {
               </li>
               <li>
                 Add the authorized redirect URI{" "}
-                <span className="font-mono text-[11px]">{base}/api/oauth/google/callback</span>.
+                <span className="font-mono text-[0.6875rem]">{base}/api/oauth/google/callback</span>.
               </li>
               <li>
                 Copy the client id (not a secret) and the client secret into System, Settings,
@@ -69,7 +69,7 @@ export default async function ProviderSetupPage() {
               <li>Add the Facebook Login and WhatsApp products.</li>
               <li>
                 In Facebook Login, Settings, add the redirect URI{" "}
-                <span className="font-mono text-[11px]">{base}/api/oauth/meta/callback</span>.
+                <span className="font-mono text-[0.6875rem]">{base}/api/oauth/meta/callback</span>.
               </li>
               <li>
                 Create a Facebook Login for Business configuration for WhatsApp Embedded Signup,

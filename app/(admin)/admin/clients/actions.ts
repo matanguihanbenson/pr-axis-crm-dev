@@ -21,6 +21,7 @@ import {
 } from "@/lib/db/admin-contacts";
 import type { ContactMergeInfo } from "@/lib/contact-import";
 import { recordAuditOrThrow } from "@/lib/db/audit";
+import { markTenantReviewed } from "@/lib/db/client-review";
 import { restoreDeletedTenantRecord } from "@/lib/db/deleted-records";
 import { DELETED_RECORD_TYPES, type DeletedRecordType } from "@/lib/deleted-records";
 import { resetTenantIntegration, type IntegrationId } from "@/lib/db/integrations";
@@ -859,6 +860,33 @@ export async function approveClient(tenantId: string): Promise<{ error: string |
   }
 }
 
+export async function markClientReviewed(tenantId: string): Promise<{ error: string | null }> {
+  const parsed = z.string().uuid().safeParse(tenantId);
+  if (!parsed.success) return { error: "That client id is not valid." };
+
+  try {
+    const { session } = await requireAdminContext();
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const result = await markTenantReviewed(admin, parsed.data, {
+      actorId: session.userId,
+      actorRole: session.profile.role,
+    });
+    if (!result.ok) return { error: describeError(result.error) };
+
+    revalidateClient(parsed.data);
+    return { error: null };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof AppError
+          ? describeError(cause)
+          : "The client was not marked reviewed.",
+    };
+  }
+}
+
 export async function repairClientOwner(
   tenantId: string,
 ): Promise<{ error: string | null; notice: string | null }> {
@@ -1519,7 +1547,10 @@ export async function revokeClientSession(
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
-    const { data, error } = await admin.rpc("revoke_user_session", { p_session_id: sessionId });
+    const { data, error } = await admin.rpc("revoke_user_session", {
+      p_user_id: userId,
+      p_session_id: sessionId,
+    });
     if (error) return { error: `The session could not be revoked. ${error.message}` };
     if (typeof data === "number" && data === 0) {
       return { error: new AppError("CRM_SESSION_NOT_FOUND").message };

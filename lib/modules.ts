@@ -391,13 +391,14 @@ export const MODULES: readonly ModuleDefinition[] = [
   },
   {
     id: "extra_pipeline",
-    name: "Second pipeline",
-    description: "A second board with its own stages, sharing the same contacts and history.",
+    name: "Additional pipelines",
+    description:
+      "Up to five more boards, each with its own stages, up to six in all. Contacts and history stay shared.",
     category: "core",
     defaultEnabled: false,
     alwaysOn: false,
     routes: [],
-    tables: ["pipeline_stages"],
+    tables: ["pipeline_stages", "pipelines", "opportunities"],
     workflows: [],
     dependsOn: ["core_crm"],
     features: [],

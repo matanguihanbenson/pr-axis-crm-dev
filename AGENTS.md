@@ -121,6 +121,15 @@ Next.js 16.4.5, React 19.3.1, TypeScript (latest stable), Tailwind CSS 4.3.5, Su
 - Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project.
 - Do not duplicate, do not invent a table, field, component, route, or endpoint that is not in the spec, do not disable RLS, do not use a gradient, a glow, an emoji icon, a stock photo, a fake stat, or lorem ipsum.
 
+## Agent workflow, the `agents/` folder
+
+- Read `agents/tasks.md` and `agents/status.md` before you start a task. The rules for each agent are in `agents/rules/`.
+- One agent works one task at a time. Take your own task line in `agents/status.md` before you edit a file, and set it back to `done` when you finish.
+- Write your result in `agents/status.md` and tick your task in `agents/tasks.md` when you are done, and add your `DECISIONS.md` entry as §15 says.
+- Do not touch a file that another agent owns. Ownership is listed in `agents/README.md` and in `agents/rules/<agent>.md`.
+- An agent rule file is the detail for that agent only. It never overrides `rules.md` or the platform spec.
+- Nothing in `audit/` is committed. It holds security reports on defects that are not fixed yet.
+
 <!-- ASTRYX:START -->
 Astryx v0.7.17 · 174 components
 CLI: run every command as `npx astryx <cmd>` (shown below as `astryx ...`).

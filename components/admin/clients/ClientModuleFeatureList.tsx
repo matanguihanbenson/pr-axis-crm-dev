@@ -49,7 +49,7 @@ export function ClientModuleFeatureList({
           placeholder="Search features"
           className="min-w-56 flex-1"
         />
-        <span className="text-[11px] tabular-nums text-muted" aria-live="polite">
+        <span className="text-[0.6875rem] tabular-nums text-muted" aria-live="polite">
           {visible.length} of {features.length} features
         </span>
       </div>

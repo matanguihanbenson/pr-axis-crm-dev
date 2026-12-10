@@ -225,6 +225,12 @@ afterAll(async () => {
     .is("tenant_id", null)
     .eq("code", "CRM_RATE_LIMITED")
     .like("detail->>identifier", `%${stamp}%`);
+  await service
+    .from("health_events")
+    .delete()
+    .is("tenant_id", null)
+    .eq("code", "CRM_TENANT_NOT_FOUND")
+    .gte("first_seen_at", startedAt);
   await service.from("tenants").delete().in("id", created);
 });
 
@@ -555,6 +561,37 @@ test("an undecryptable credential is rejected and the event names the decryption
   const [event] = await healthEvents(unreadableCredential.id, "CRM_CONFIG_MISSING");
   assert.equal(event.detail.reason, "credential_unreadable");
   assert.match(event.message, /could not be decrypted/);
+});
+
+test("an unknown slug and an unknown number answer like a failed signature, not 404", async () => {
+  const unknownSlug = await post({
+    From: "+15550002011",
+    To: "+15550000000",
+    CallStatus: "no-answer",
+    tenant: `telephony-qa-${stamp}-missing-slug`,
+  });
+  const unknownNumber = await post({
+    From: "+15550002012",
+    To: `+1999${String(stamp).slice(-7)}`,
+    CallStatus: "no-answer",
+  });
+
+  for (const response of [unknownSlug, unknownNumber]) {
+    assert.equal(response.status, 401);
+    assert.equal(response.body.code, "CRM_UNAUTHORIZED");
+    assert.equal(response.body.message, "The call could not be verified.");
+  }
+
+  // Both lookups share one open tenant-less row, so the newest detail wins.
+  const events = await service
+    .from("health_events")
+    .select("code, occurrences, detail")
+    .is("tenant_id", null)
+    .eq("code", "CRM_TENANT_NOT_FOUND")
+    .like("detail->>stage", "telephony-webhook-tenant-lookup");
+  assert.equal(events.error, null, String(events.error));
+  assert.equal((events.data ?? []).length, 1, "the real cause is logged for the admin");
+  assert.ok(events.data[0].occurrences >= 2, "both unknown lookups are counted");
 });
 
 test("the throttle rejects the 61st request for one identifier and spares another", async () => {

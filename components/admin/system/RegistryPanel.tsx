@@ -43,7 +43,7 @@ function Row({ provider }: { provider: Provider }) {
               <p className="text-sm text-ink">{provider.name}</p>
               <Badge tone={TONE[provider.status]}>{provider.status.replace("_", " ")}</Badge>
             </div>
-            <p className="mt-1 font-mono text-[11px] text-muted">
+            <p className="mt-1 font-mono text-[0.6875rem] text-muted">
               {provider.id} · {provider.category} · {provider.authMethods.join(", ")}
             </p>
           </div>

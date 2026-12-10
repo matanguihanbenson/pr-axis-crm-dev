@@ -251,7 +251,7 @@ export async function replyAction(formData: FormData): Promise<{ error: string |
   // A reply to a Resolved or Closed ticket reopens it (spec §5).
   const status = existing.data.ticket.status;
   if (status === "Resolved" || status === "Closed") {
-    await setTenantTicketStatus(supabase, tenantId, ticketId, "Open");
+    await setTenantTicketStatus(supabase, ticketId, "Open");
     await addSystemEntry(ticketId, "Status changed to Open by the client.");
   }
 
@@ -322,7 +322,7 @@ export async function setTicketStatusAction(
     };
   }
 
-  const updated = await setTenantTicketStatus(supabase, tenantId, ticketId, next);
+  const updated = await setTenantTicketStatus(supabase, ticketId, next);
   if (!updated.ok) return { error: await failAction(updated.error, { tenantId, module: "support" }) };
 
   await addSystemEntry(ticketId, `Status changed to ${next} by the client.`);

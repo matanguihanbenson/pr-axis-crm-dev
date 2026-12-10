@@ -20,6 +20,10 @@ export const contactInputSchema = z.object({
   notes: z
     .union([z.string().trim().max(2000, "Notes are too long."), z.literal("")])
     .transform((value) => (value === "" ? null : value)),
+  companyName: z
+    .union([z.string().trim().max(120, "Company name is too long."), z.literal("")])
+    .optional()
+    .transform((value) => (value ? value : null)),
 });
 
 export type ContactInput = z.infer<typeof contactInputSchema>;

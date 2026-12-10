@@ -21,7 +21,7 @@ This repository is at the start of the build (spec section 16). What is in place
 | 2 | Contacts list, detail, create, edit, soft-delete, restore, history, pipeline board, dashboard | Done |
 | 3 | Module registry, tenant module state, navigation from enabled modules, admin toggles | Done |
 | 4 | Automation modules, provider sends, n8n trigger/webhook API, provisioning script | Partly: write-back endpoint and provider adapters done, triggers pending |
-| 5 | Booking page, reviews, reporting | Reviews and dashboard done, public booking page pending |
+| 5 | Booking page, reviews, reporting | Reviews and dashboard done, public booking page built in code and still needs a dev run |
 | 6 | Payment link | Not started |
 | 7 | Admin clients, health, modules, audit, system, provisioning | Clients list and detail built to the Clients page spec, other admin screens done, provisioning form built (its n8n and test-lead steps are manual) |
 | 8 | Info popovers, error taxonomy, empty and loading states | In place on every screen built so far |
@@ -84,16 +84,20 @@ These are reported rather than invented around, per spec rule 3.
    and replaces `update_tenant_settings` so the admin can edit any tenant and set both. It also
    creates `tenant_notes` (admin-only RLS) and the `tenant_credential_labels` function, which
    returns credential labels and never the encrypted value.
-9. **The Clients list Phone column still shows the contact phone.** The sending number has its
-   own column (`tenants.phone_number`, item 3) and appears on the client detail; the list was
-   built before that column existed and keeps showing `tenants.contact_phone`.
-10. **"Open tenant account" has no defined mechanism in either spec.** It is implemented as a
-    Supabase sign-in link for that tenant's owner, created with the service role after the
-    `admin.accessed_tenant` audit row. It needs the project's Site URL to be the app URL, and it
-    replaces the admin's own session in that browser. Review before relying on it.
-11. **The public booking page does not exist yet**, so the theme feature cannot apply a
-    tenant's theme and mode to it. The theme spec's booking gate stays open until the booking
-    page from platform spec section 7 is built. No placeholder route was invented.
+9. **The Clients list Phone column shows the contact phone, not the sending number.** Riv
+   decided on 10 Dec 2026 to keep a phone column, because the phone matters in a CRM. The
+   column must show `tenants.phone_number` (item 3). Below the `md` breakpoint the phone becomes
+   a small line under the client name instead of a separate column. Open until the list is
+   changed (task T-019).
+10. **"Open tenant account" is removed by decision D-312.** The admin face never signs in as a
+    client, never opens a read-only tenant view, and never reads a tenant's contacts, messages
+    or bookings. It shows the tenant name, plan, status, usage counts, errors and health only.
+    Support runs on a call with the client's consent. The control and the server action still
+    exist in app code and are removed by task T-018.
+11. **The public booking page is built**, at `app/booking/[slug]`. This blocker is closed. The
+    theme feature can apply a tenant's theme and mode to the booking page, so the theme spec's
+    booking gate can run (task T-017). The capacity rule and the module gate still need a dev
+    run (task T-013).
 
 ## Versions actually installed
 

@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Boxes } from "lucide-react";
+import { Boxes } from "lucide-react";
 import { PlatformControls } from "@/components/admin/system/PlatformControls";
 import {
   SystemModuleFeatureList,
   type SystemFeatureItem,
 } from "@/components/admin/system/SystemModuleFeatureList";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -37,7 +35,7 @@ export async function generateMetadata({
 function Metric({ label, value }: { label: string; value: number | string }) {
   return (
     <div>
-      <dt className="text-[10px] uppercase tracking-wide text-muted">{label}</dt>
+      <dt className="text-[0.625rem] uppercase tracking-wide text-muted">{label}</dt>
       <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">{value}</dd>
     </div>
   );
@@ -110,26 +108,14 @@ export default async function SystemModulePage({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Button
-          href="/admin/system"
-          variant="secondary"
-          size="sm"
-          icon={<ArrowLeft className="size-4" aria-hidden />}
-        >
-          Back
-        </Button>
-        <Breadcrumbs
-          items={[
-            { label: "Modules", href: "/admin/system" },
-            { label: module.name },
-          ]}
-        />
-      </div>
-
       <PageHeader
         title={module.name}
         description={module.description}
+        backHref="/admin/system"
+        breadcrumbs={[
+          { label: "Modules", href: "/admin/system" },
+          { label: module.name },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge>{moduleCategoryLabel(module.category)}</Badge>

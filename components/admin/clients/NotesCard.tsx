@@ -66,7 +66,7 @@ export function NotesCard({ tenantId, notes }: { tenantId: string; notes: Tenant
             {notes.map((note) => (
               <li key={note.id} className="rounded-control border border-hairline bg-bg px-3 py-2.5">
                 <p className="whitespace-pre-wrap text-sm text-ink">{note.body}</p>
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[0.6875rem] text-muted">
                   <span>
                     {note.author ?? "pr-axis admin"} · {formatRelative(note.created_at)}
                   </span>

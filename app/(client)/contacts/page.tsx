@@ -5,16 +5,20 @@ import { ContactCreatePanel } from "@/components/client/ContactCreatePanel";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
-import { Checkbox, Input, Select } from "@/components/ui/Input";
+import { ContactFilters } from "@/components/client/ContactFilters";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
+import { PageError, PanelError } from "@/components/shared/PageError";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { countContacts, listContacts } from "@/lib/db/contacts";
+import { markNavLinkSeen } from "@/lib/db/nav-seen";
+import { AppError } from "@/lib/errors";
+import { logPageFailure } from "@/lib/errors/page";
 import { listStages } from "@/lib/db/pipeline";
 import type { Contact, LeadSource } from "@/lib/db/types";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -41,7 +45,15 @@ export default async function ContactsPage({
   searchParams: Promise<SearchParams>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError
+        ? session.error
+        : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "contacts" },
+    );
+    return <PageError failure={failure} />;
+  }
 
   const { tenant, role } = session.data;
   await requireFeatureEnabled(tenant.id, "core_crm", "contacts");
@@ -49,6 +61,7 @@ export default async function ContactsPage({
   if (!supabase) {
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
   }
+  await markNavLinkSeen(supabase, tenant.id, "contacts");
 
   const params = await searchParams;
   const tenantId = tenant.id;
@@ -71,11 +84,37 @@ export default async function ContactsPage({
     listStages(supabase, tenantId),
   ]);
 
-  if (!contacts.ok) return <ErrorBox error={contacts.error} />;
-  if (!total.ok) return <ErrorBox error={total.error} />;
-  if (!stages.ok) return <ErrorBox error={stages.error} />;
+  // One failed read keeps its own small error and the rest of the page renders.
+  const filtersPanel = stages.ok ? (
+    <>
+      <ContactFilters
+        stages={stages.data.map((stage) => stage.name)}
+        sources={["form", "webchat", "missed_call", "email", "manual", "import"].map(
+          (source) => ({ value: source, label: sourceLabel(source) }),
+        )}
+        initial={{
+          q: params.q ?? "",
+          stage: params.stage ?? "",
+          source: params.source ?? "",
+          showDeleted,
+        }}
+      />
+      <div className="mb-4">
+        <ContactCreatePanel stages={stages.data} />
+      </div>
+    </>
+  ) : (
+    <div className="mb-4">
+      <PanelError
+        failure={await logPageFailure(stages.error, {
+          tenantId: tenant.id,
+          module: "contacts",
+        })}
+      />
+    </div>
+  );
 
-  const pageCount = Math.max(1, Math.ceil(total.data / PAGE_SIZE));
+  const pageCount = total.ok ? Math.max(1, Math.ceil(total.data / PAGE_SIZE)) : 1;
   const pageHref = (target: number) => {
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(params)) {
@@ -137,8 +176,6 @@ export default async function ContactsPage({
     },
   ];
 
-  const activeStageNames = stages.data.map((stage) => stage.name);
-
   return (
     <>
       <PageHeader
@@ -147,78 +184,61 @@ export default async function ContactsPage({
         info={<InfoPopover title={coreInfo.title} label="Contacts" body={coreInfo.body} />}
       />
 
-      <Card className="mb-4">
-        <CardBody className="p-4">
-          <form className="flex flex-wrap items-end gap-3" method="get">
-            <Input
-              label="Search"
-              name="q"
-              defaultValue={params.q ?? ""}
-              placeholder="Name, phone, or email"
-              className="min-w-40 flex-1"
+      {filtersPanel}
+
+      {contacts.ok ? (
+        <DataTable
+          columns={columns}
+          rows={contacts.data}
+          getRowKey={(row) => row.id}
+          sort={parseSort(params, { key: "activity", direction: "desc" })}
+          sortBasePath="/contacts"
+          sortParams={params}
+          empty={
+            <EmptyState
+              headingLevel={2}
+              icon={showDeleted ? ArchiveRestore : Users}
+              title={showDeleted ? "No deleted contacts" : "No contacts yet"}
+              description={
+                showDeleted
+                  ? "Deleted contacts stay here for 30 days and can be restored from their record."
+                  : "Add the first person you talked to today, or wait for an inquiry to arrive from your form or booking page."
+              }
             />
-            <Select
-              label="Stage"
-              name="stage"
-              defaultValue={params.stage ?? ""}
-              options={[
-                { value: "", label: "All stages" },
-                ...activeStageNames.map((name) => ({ value: name, label: name })),
-              ]}
-              className="w-40"
+          }
+        />
+      ) : (
+        <PanelError
+          failure={await logPageFailure(contacts.error, {
+            tenantId: tenant.id,
+            module: "contacts",
+          })}
+        />
+      )}
+
+      {contacts.ok ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+          {total.ok ? (
+            <>
+              <p>
+                {total.data === 0
+                  ? "No contacts"
+                  : `Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, total.data)} of ${total.data}`}
+              </p>
+              <Pagination page={page} pages={pageCount} href={pageHref} />
+            </>
+          ) : (
+            <PanelError
+              failure={await logPageFailure(total.error, {
+                tenantId: tenant.id,
+                module: "contacts",
+              })}
             />
-            <Select
-              label="Source"
-              name="source"
-              defaultValue={params.source ?? ""}
-              options={[
-                { value: "", label: "All sources" },
-                ...["form", "webchat", "missed_call", "email", "manual", "import"].map(
-                  (source) => ({ value: source, label: sourceLabel(source) }),
-                ),
-              ]}
-              className="w-40"
-            />
-            <Checkbox label="Show deleted" name="deleted" defaultChecked={showDeleted} />
-            <Button type="submit">Filter</Button>
-          </form>
-        </CardBody>
-      </Card>
+          )}
+        </div>
+      ) : null}
 
-      <div className="mb-4">
-        <ContactCreatePanel stages={stages.data} />
-      </div>
-
-      <DataTable
-        columns={columns}
-        rows={contacts.data}
-        getRowKey={(row) => row.id}
-        sort={parseSort(params, { key: "activity", direction: "desc" })}
-        sortBasePath="/contacts"
-        sortParams={params}
-        empty={
-          <EmptyState
-            icon={showDeleted ? ArchiveRestore : Users}
-            title={showDeleted ? "No deleted contacts" : "No contacts yet"}
-            description={
-              showDeleted
-                ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                : "Add the first person you talked to today, or wait for an inquiry to arrive from your form or booking page."
-            }
-          />
-        }
-      />
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-        <p>
-          {total.data === 0
-            ? "No contacts"
-            : `Showing ${(page - 1) * PAGE_SIZE + 1}–${Math.min(page * PAGE_SIZE, total.data)} of ${total.data}`}
-        </p>
-        <Pagination page={page} pages={pageCount} href={pageHref} />
-      </div>
-
-      {showDeleted && contacts.data.length > 0 ? (
+      {showDeleted && contacts.ok && contacts.data.length > 0 ? (
         <p className="mt-3 text-xs text-muted">
           Open a deleted contact to restore it. Deleted contacts keep their history.
         </p>

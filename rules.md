@@ -101,7 +101,7 @@ Comments are a source of confusion when they restate the code, describe a workar
 - American English throughout.
 - Never invent copy. Every label, heading, and message comes from the spec, the brand document, or a source riv approved. If copy is missing, flag it, do not write your own.
 - Every feature has an info button (a small circle with a "?" inside it) that opens a popover explaining it in plain language. One implementation: `components/shared/InfoPopover.tsx`. The copy lives in that module's `info.ts`.
-- Every password field has a show and hide control: an eye icon at the end of the field that reveals what was typed and switches back to hidden, so a person can check the value before submitting it. One implementation: `PasswordInput` in `components/ui/Input.tsx`, built on Astryx `InputGroup` with an icon `Button` as its suffix. No page builds its own password field or its own toggle.
+- Every password field has a show and hide control: an eye icon inside the field's trailing edge that reveals what was typed and switches back to hidden, so a person can check the value before submitting it. One implementation: `PasswordInput` in `components/ui/Input.tsx`, built on Astryx `InputGroup` with an icon `Button` as its suffix. No page builds its own password field or its own toggle.
 
 ## 9. Errors, detailed, never vague
 
@@ -239,6 +239,7 @@ The close control is a bordered 32px control with the control radius, vertically
 `DECISIONS.md` at the repo root is the record of why the system is the way it is. It is not a second spec and never overrides one; where it and a spec disagree, the spec wins and the disagreement is recorded under Corrections.
 
 - Read `DECISIONS.md` in full before every build, alongside this file and `AGENTS.md`. The build report names every entry ID the build relied on. A build that contradicts an entry without saying so is a defect.
+- Before you add an entry, read the file and take the next free id after the highest one. Run `npm run check:decisions` before you finish a turn that touches `DECISIONS.md`; it fails on a duplicate id or a disordered id.
 - After every session, update `DECISIONS.md` with that session's decisions, findings and fixes in the entry schema, before reporting done. The update is part of the work, not an afterthought, and the build report lists the entry IDs added or superseded.
 - Every entry carries a source. An entry with no source is not written; an unsourceable finding is a Gaps line, not an entry.
 - The agent never marks its own call as ratified by riv. Its own calls stay `agent's call — pending riv` until riv ratifies them through an approved spec or a direct decision, and the status is updated then.

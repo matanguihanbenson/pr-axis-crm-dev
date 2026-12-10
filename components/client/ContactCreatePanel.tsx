@@ -31,7 +31,7 @@ export function ContactCreatePanel({ stages }: { stages: PipelineStage[] }) {
       />
       {open ? (
         <CardBody className="border-t border-hairline pt-4">
-          <ContactForm stages={stages} mode="create" onCancel={() => setOpen(false)} />
+          <ContactForm stages={stages} onCancel={() => setOpen(false)} />
         </CardBody>
       ) : null}
     </Card>

@@ -138,7 +138,7 @@ export function N8nConnectionSection({
             {WORKFLOWS.map((workflow) => (
               <li key={workflow.path} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="text-ink">{workflow.name}</span>
-                <span className="font-mono text-[11px] text-muted">{workflow.path}</span>
+                <span className="font-mono text-[0.6875rem] text-muted">{workflow.path}</span>
               </li>
             ))}
           </ul>

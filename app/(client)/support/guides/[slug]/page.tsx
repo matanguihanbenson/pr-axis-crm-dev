@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { GuideViewRecorder } from "@/components/client/guides/GuideViewRecorder";
 import { GuideVoteCard } from "@/components/client/guides/GuideVoteCard";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { GuideMarkdown } from "@/components/shared/GuideMarkdown";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -47,8 +47,11 @@ export default async function GuidePage({
         sessionId={query.session ?? null}
       />
 
-      <Breadcrumbs
-        items={[
+      <PageHeader
+        title={guide.title}
+        description={`Updated ${formatDate(guide.updated_at)}`}
+        backHref="/support/guides"
+        breadcrumbs={[
           { label: "Help centre", href: "/support/guides" },
           {
             label: guide.category,
@@ -56,15 +59,8 @@ export default async function GuidePage({
           },
           { label: guide.title },
         ]}
+        badges={<Badge tone="neutral">{guide.category}</Badge>}
       />
-
-      <header className="mb-6 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge tone="neutral">{guide.category}</Badge>
-          <span className="text-xs text-muted">Updated {formatDate(guide.updated_at)}</span>
-        </div>
-        <h1 className="text-xl font-semibold text-ink">{guide.title}</h1>
-      </header>
 
       {hasBody ? (
         <article className="mb-6 max-w-3xl">

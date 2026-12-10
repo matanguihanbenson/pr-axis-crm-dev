@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TicketCategory, TicketPriority, TicketStatus } from "@/lib/tickets";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 
 export type TicketAttachment = {
@@ -48,6 +49,21 @@ const MESSAGE_COLUMNS =
   "id, ticket_id, author_id, author_role, body, attachments, is_internal, created_at";
 
 /** The tenant filter is written here as well as in RLS, so a wrong id cannot leak. */
+function ticketQuery(supabase: SupabaseClient, tenantId: string, status?: TicketStatus) {
+  const builder = supabase
+    .from("support_tickets")
+    .select(TICKET_COLUMNS)
+    .eq("tenant_id", tenantId)
+    .order("updated_at", { ascending: false });
+
+  return status ? builder.eq("status", status) : builder;
+}
+
+/**
+ * The tenant filter is written here as well as in RLS, so a wrong id cannot
+ * leak. A search is two exact reads, a title match and a ticket number match,
+ * merged in memory: no user text ever enters an or() string.
+ */
 export async function listTenantTickets(
   supabase: SupabaseClient,
   tenantId: string,
@@ -55,24 +71,42 @@ export async function listTenantTickets(
 ): Promise<Result<SupportTicket[]>> {
   const search = filters.search?.trim();
 
-  return query<SupportTicket[]>(() => {
-    let builder = supabase
-      .from("support_tickets")
-      .select(TICKET_COLUMNS)
-      .eq("tenant_id", tenantId)
-      .order("updated_at", { ascending: false });
+  if (!search) {
+    return query<SupportTicket[]>(
+      () => ticketQuery(supabase, tenantId, filters.status).returns<SupportTicket[]>(),
+      "CRM_TICKET_NOT_FOUND",
+    );
+  }
 
-    if (filters.status) builder = builder.eq("status", filters.status);
-    if (search) {
-      const number = Number.parseInt(search.replace(/\D/g, ""), 10);
-      builder =
-        Number.isFinite(number) && number > 0
-          ? builder.or(`title.ilike.%${search}%,ticket_number.eq.${number}`)
-          : builder.ilike("title", `%${search}%`);
-    }
+  const term = escapeLikePattern(search);
+  const titles = await query<SupportTicket[]>(
+    () =>
+      ticketQuery(supabase, tenantId, filters.status)
+        .ilike("title", `%${term}%`)
+        .returns<SupportTicket[]>(),
+    "CRM_TICKET_NOT_FOUND",
+  );
+  if (!titles.ok) return titles;
 
-    return builder.returns<SupportTicket[]>();
-  }, "CRM_TICKET_NOT_FOUND");
+  const number = Number.parseInt(search.replace(/\D/g, ""), 10);
+  if (!Number.isFinite(number) || number <= 0) return titles;
+
+  const byNumber = await query<SupportTicket[]>(
+    () =>
+      ticketQuery(supabase, tenantId, filters.status)
+        .eq("ticket_number", number)
+        .returns<SupportTicket[]>(),
+    "CRM_TICKET_NOT_FOUND",
+  );
+  if (!byNumber.ok) return byNumber;
+
+  const seen = new Set(titles.data.map((ticket) => ticket.id));
+  return {
+    ok: true,
+    data: [...titles.data, ...byNumber.data.filter((ticket) => !seen.has(ticket.id))].sort(
+      (left, right) => right.updated_at.localeCompare(left.updated_at),
+    ),
+  };
 }
 
 /**
@@ -201,25 +235,20 @@ export async function addTicketSystemEntry(
   );
 }
 
-/** A client may move a ticket to Open, Resolved or Closed only (RLS enforces the same set). */
+/**
+ * A client may move a ticket to Open, Resolved or Closed only. The function
+ * owns the status column and its timestamps, and the table update grant is
+ * revoked, so no other column can move from the browser.
+ */
 export async function setTenantTicketStatus(
   supabase: SupabaseClient,
-  tenantId: string,
   ticketId: string,
   status: "Open" | "Resolved" | "Closed",
 ): Promise<Result<SupportTicket | null>> {
   return query<SupportTicket | null>(
     () =>
       supabase
-        .from("support_tickets")
-        .update({
-          status,
-          resolved_at: status === "Resolved" ? new Date().toISOString() : null,
-          closed_at: status === "Closed" ? new Date().toISOString() : null,
-        })
-        .eq("id", ticketId)
-        .eq("tenant_id", tenantId)
-        .select(TICKET_COLUMNS)
+        .rpc("set_client_ticket_status", { p_ticket_id: ticketId, p_status: status })
         .maybeSingle<SupportTicket>(),
     "CRM_TICKET_NOT_FOUND",
   );

@@ -4,7 +4,6 @@ import {
   CalendarDays,
   Columns3,
   LayoutDashboard,
-  LifeBuoy,
   MessageSquare,
   Settings,
   Star,
@@ -13,8 +12,10 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { WorkspaceShell } from "@/components/shared/WorkspaceShell";
+import type { ClientNavBadges } from "@/lib/db/nav-badges";
 import type { Business } from "@/lib/db/membership";
 import type { NavIcon, ModuleRoute } from "@/lib/modules";
+import { CLIENT_NOTIFICATIONS_HREF, type AppNotification } from "@/lib/notifications";
 import { BusinessSwitcher } from "./BusinessSwitcher";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
@@ -33,25 +34,36 @@ export function AppShell({
   businessName,
   businesses,
   email,
+  name,
+  badges,
+  notifications,
   children,
 }: {
   nav: ModuleRoute[];
   businessName: string;
   businesses: Business[];
   email: string;
+  name?: string;
+  badges: ClientNavBadges;
+  notifications: AppNotification[];
   children: ReactNode;
 }) {
-  const items = [
-    ...nav.map((route) => ({
+  const counts: Record<string, number> = {
+    "/contacts": badges.contacts,
+    "/messages": badges.messages,
+    "/booking": badges.booking,
+  };
+
+  // Support and Settings are not modules. They live in the account panel at the
+  // bottom of the rail, so they stay out of the link list.
+  const items = nav
+    .filter((route) => route.href !== "/settings" && route.href !== "/support")
+    .map((route) => ({
       href: route.href,
       label: route.label,
       icon: ICONS[route.icon],
-    })),
-    // Support is not a module, so it is always in the sidebar.
-    { href: "/support", label: "Support", icon: LifeBuoy },
-  ];
-  const settings = items.filter((item) => item.href === "/settings");
-  const main = items.filter((item) => item.href !== "/settings");
+      badge: counts[route.href] ?? 0,
+    }));
 
   return (
     <WorkspaceShell
@@ -59,11 +71,14 @@ export function AppShell({
       context={businessName}
       contextSlot={(isCollapsed) => <BusinessSwitcher businesses={businesses} isCollapsed={isCollapsed} />}
       navLabel="Main"
-      sections={[
-        { title: "Main", items: main },
-        ...(settings.length > 0 ? [{ title: "Account", items: settings }] : []),
-      ]}
+      sections={[{ title: "Main", items }]}
       email={email}
+      name={name}
+      settingsHref="/settings"
+      helpHref="/support/guides"
+      supportHref="/support"
+      notifications={notifications}
+      notificationsHref={CLIENT_NOTIFICATIONS_HREF}
     >
       {children}
     </WorkspaceShell>

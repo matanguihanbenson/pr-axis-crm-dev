@@ -1,15 +1,19 @@
-/** Onboarding origins and links, one place (onboarding spec section 6). */
+/** Onboarding links, one place (onboarding spec section 6). */
 
 import { DAYS, type BusinessHours, type DayHours } from "./onboarding-fields";
+import { STEP_LABEL } from "./onboarding-flow";
 
-export const ONBOARDING_ORIGIN =
-  process.env.ONBOARDING_ORIGIN ?? "https://onboarding.pr-axisdev.com";
-
-/** The admin app. A review link opens the tenant preview on this origin. */
+/** The admin app. The onboarding stepper, the review link and the booking page share it. */
 export const APP_ORIGIN = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
 
+/** The invited path's link; the stepper lives at /onboarding on the app origin. */
 export function onboardingLink(slug: string): string {
-  return `${ONBOARDING_ORIGIN}/${slug}`;
+  return `${APP_ORIGIN.replace(/\/+$/, "")}/onboarding/${slug}`;
+}
+
+/** The self-serve entry; the tenant resolves from the signed-in session. */
+export function onboardingEntryLink(): string {
+  return `${APP_ORIGIN.replace(/\/+$/, "")}/onboarding`;
 }
 
 export function reviewLink(slug: string, reviewToken: string): string {
@@ -39,10 +43,11 @@ export const ONBOARDING_STATUS_LABEL = {
 
 /** The four steps, in order, as the details page names them (section 4.2). */
 export const ONBOARDING_STEP_LABEL = {
-  business: "Business details",
-  branding: "Branding",
-  contact: "Contact info",
-  services: "Services and message copy",
+  business: STEP_LABEL.business,
+  hours: STEP_LABEL.hours,
+  contact: STEP_LABEL.contact,
+  services: STEP_LABEL.services,
+  brand: STEP_LABEL.brand,
 } as const;
 
 /** One label for the details page, from the tenant status and the invite state. */

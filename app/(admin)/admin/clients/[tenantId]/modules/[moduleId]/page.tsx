@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Boxes } from "lucide-react";
+import { Boxes } from "lucide-react";
 import {
   ClientModuleFeatureList,
   type ClientFeatureItem,
@@ -8,12 +8,10 @@ import {
 import { BookingCapacityForm } from "@/components/admin/clients/BookingCapacityForm";
 import { ModuleToggle } from "@/components/admin/clients/ModuleToggle";
 import { RestoreFeaturesButton } from "@/components/admin/clients/RestoreFeaturesButton";
-import { Breadcrumbs } from "@/components/shared/Breadcrumbs";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { getAdminSession } from "@/lib/auth/session";
 import { listTenantModuleFeatures } from "@/lib/db/module-features";
@@ -46,7 +44,7 @@ const MODULE_OFF_NOTE = "This module is off. Turn it on to change its features."
 function Metric({ label, value }: { label: string; value: number | string }) {
   return (
     <div>
-      <dt className="text-[10px] uppercase tracking-wide text-muted">{label}</dt>
+      <dt className="text-[0.625rem] uppercase tracking-wide text-muted">{label}</dt>
       <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">{value}</dd>
     </div>
   );
@@ -130,28 +128,16 @@ export default async function ModuleSettingsPage({
 
   return (
     <>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <Button
-          href={`/admin/clients/${tenantId}?tab=modules`}
-          variant="secondary"
-          size="sm"
-          icon={<ArrowLeft className="size-4" aria-hidden />}
-        >
-          Back
-        </Button>
-        <Breadcrumbs
-          items={[
-            { label: "Clients", href: "/admin/clients" },
-            { label: tenantRecord.business_name, href: `/admin/clients/${tenantId}` },
-            { label: "Modules", href: `/admin/clients/${tenantId}?tab=modules` },
-            { label: module.name },
-          ]}
-        />
-      </div>
-
       <PageHeader
         title={module.name}
         description={module.description}
+        backHref={`/admin/clients/${tenantId}?tab=modules`}
+        breadcrumbs={[
+          { label: "Clients", href: "/admin/clients" },
+          { label: tenantRecord.business_name, href: `/admin/clients/${tenantId}` },
+          { label: "Modules", href: `/admin/clients/${tenantId}?tab=modules` },
+          { label: module.name },
+        ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Badge>{moduleCategoryLabel(module.category)}</Badge>

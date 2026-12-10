@@ -8,6 +8,7 @@ import {
   type MessageCopy,
   type OnboardingState,
 } from "./onboarding";
+import { getTenantReviewState, type TenantReviewState } from "./client-review";
 import { listTenantNotes, type TenantNoteWithAuthor } from "./notes";
 import { query, type Result } from "./result";
 import { getTenantById } from "./tenants";
@@ -257,6 +258,7 @@ export type ClientDetail = {
   notes: TenantNoteWithAuthor[];
   onboarding: OnboardingState;
   messageCopy: MessageCopy;
+  review: TenantReviewState;
 };
 
 async function actorNames(
@@ -284,7 +286,7 @@ export async function getTenantDetail(
   if (!tenant.ok) return tenant;
   if (!tenant.data) return { ok: true, data: null };
 
-  const [modules, credentials, health, errors, audit, notes, onboarding, messageCopy] =
+  const [modules, credentials, health, errors, audit, notes, onboarding, messageCopy, review] =
     await Promise.all([
       query<TenantModuleRow[]>(() =>
         supabase
@@ -303,6 +305,7 @@ export async function getTenantDetail(
       listTenantNotes(supabase, tenantId),
       getOnboardingState(supabase, tenant.data),
       getMessageCopy(supabase, tenantId),
+      getTenantReviewState(supabase, tenantId),
     ]);
 
   if (!modules.ok) return modules;
@@ -313,6 +316,7 @@ export async function getTenantDetail(
   if (!notes.ok) return notes;
   if (!onboarding.ok) return onboarding;
   if (!messageCopy.ok) return messageCopy;
+  if (!review.ok) return review;
 
   const record = health.data.find((row) => row.tenant_id === tenantId);
   const shape = {
@@ -351,6 +355,7 @@ export async function getTenantDetail(
       })),
       onboarding: onboarding.data,
       messageCopy: messageCopy.data,
+      review: review.data,
     },
   };
 }

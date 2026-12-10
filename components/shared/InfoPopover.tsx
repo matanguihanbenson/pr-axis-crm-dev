@@ -1,8 +1,9 @@
 "use client";
 
+import { Info } from "lucide-react";
 import { Popover } from "./Popover";
 
-/** The one info button in the app: a circled question mark that opens a popover. */
+/** The one info button in the app: a compact info icon that opens a popover. */
 export function InfoPopover({
   title,
   body,
@@ -27,9 +28,9 @@ export function InfoPopover({
           aria-expanded={isOpen}
           aria-haspopup="dialog"
           onClick={toggle}
-          className="flex h-4 w-4 items-center justify-center rounded-full border border-hairline text-[10px] font-semibold leading-none text-muted transition-colors hover:border-muted hover:text-ink"
+          className="inline-flex size-4 shrink-0 touch-target items-center justify-center text-muted transition-colors hover:text-ink"
         >
-          ?
+          <Info className="size-3.5" aria-hidden />
         </button>
       )}
     >

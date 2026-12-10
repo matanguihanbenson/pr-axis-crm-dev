@@ -11,6 +11,8 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { WorkspaceShell, type ShellNavItem } from "@/components/shared/WorkspaceShell";
+import type { AdminNavBadges } from "@/lib/db/admin-nav-badges";
+import { ADMIN_NOTIFICATIONS_HREF, type AppNotification } from "@/lib/notifications";
 
 // One array. Adding a screen means adding one object here.
 // Workflows and Reports join this list when their pages land (build spec §6, §7).
@@ -39,21 +41,39 @@ const ACCOUNT_MENU = [
 export function AdminShell({
   name,
   email,
+  badges,
+  notifications,
   children,
 }: {
   name?: string;
   email: string;
+  badges: AdminNavBadges;
+  notifications: AppNotification[];
   children: ReactNode;
 }) {
+  const counts: Record<string, number> = {
+    "/admin/clients": badges.clients,
+    "/admin/system": badges.system,
+  };
+
   return (
     <WorkspaceShell
       home="/admin"
       context="Admin"
       navLabel="Admin"
-      sections={[{ title: "Admin", items: LINKS, isHeaderHidden: true }]}
+      sections={[
+        {
+          title: "Admin",
+          items: LINKS.map((link) => ({ ...link, badge: counts[link.href] ?? 0 })),
+          isHeaderHidden: true,
+        },
+      ]}
       email={email}
       name={name}
       accountMenu={ACCOUNT_MENU}
+      settingsHref="/admin/system?tab=settings"
+      notifications={notifications}
+      notificationsHref={ADMIN_NOTIFICATIONS_HREF}
     >
       {children}
     </WorkspaceShell>

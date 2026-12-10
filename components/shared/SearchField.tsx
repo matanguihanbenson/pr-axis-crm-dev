@@ -9,17 +9,19 @@ export function SearchField({
   onChange,
   placeholder,
   className,
+  showLabel = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder: string;
   className?: string;
+  showLabel?: boolean;
 }) {
   return (
     <Input
       label={label}
-      isLabelHidden
+      isLabelHidden={!showLabel}
       startIcon={<Search className="size-4" aria-hidden />}
       hasClear
       value={value}

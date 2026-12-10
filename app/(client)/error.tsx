@@ -1,9 +1,15 @@
 "use client";
 
-import { Button } from "@/components/ui/Button";
-import { ErrorBox } from "@/components/shared/ErrorBox";
-import { toAppError } from "@/lib/errors";
+import { useEffect, useState } from "react";
+import { PageError } from "@/components/shared/PageError";
+import type { PageFailure } from "@/lib/errors/copy";
+import { logPageCrashAction } from "@/lib/errors/page-actions";
 
+/**
+ * The route boundary. The client layout stays around it, so the shell and the
+ * navigation survive a page that cannot render. The reference appears only
+ * after the health event write answers.
+ */
 export default function ClientError({
   error,
   reset,
@@ -11,17 +17,25 @@ export default function ClientError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  const appError = toAppError(error);
+  const [failure, setFailure] = useState<PageFailure | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    logPageCrashAction({ message: error.message, digest: error.digest })
+      .catch(() => null)
+      .then((next) => {
+        if (live && next) setFailure(next);
+      });
+    return () => {
+      live = false;
+    };
+  }, [error.message, error.digest]);
 
   return (
     <div className="mx-auto max-w-xl py-10">
-      <ErrorBox
-        error={appError}
-        action={
-          <Button variant="secondary" size="sm" onClick={reset}>
-            Try again
-          </Button>
-        }
+      <PageError
+        failure={failure ?? { reference: null, logged: false }}
+        onReset={reset}
       />
     </div>
   );

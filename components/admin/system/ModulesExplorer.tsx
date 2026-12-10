@@ -144,7 +144,7 @@ export function ModulesExplorer({
               </button>
             ))}
           </div>
-          <span role="status" className="text-[11px] text-muted">
+          <span role="status" className="text-[0.6875rem] text-muted">
             {loading
               ? "Refreshing runs"
               : `Refreshes every ${LIVE_REFRESH_MS / 1000} seconds`}
@@ -182,7 +182,7 @@ export function ModulesExplorer({
             placeholder="Search modules"
             className="w-52"
           />
-          <span className="text-[11px] tabular-nums text-muted" aria-live="polite">
+          <span className="text-[0.6875rem] tabular-nums text-muted" aria-live="polite">
             {visibleModules.length} shown
           </span>
           <RunChartLegend slowLabel="Slow (60s+)" />

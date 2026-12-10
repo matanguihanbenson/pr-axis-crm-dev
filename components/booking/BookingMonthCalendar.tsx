@@ -71,7 +71,7 @@ export function BookingMonthCalendar({
 
       <div className="grid grid-cols-7 gap-1 text-center">
         {WEEKDAY_LABELS.map((label) => (
-          <span key={label} className="text-[11px] uppercase text-muted">
+          <span key={label} className="text-[0.6875rem] uppercase text-muted">
             {label}
           </span>
         ))}

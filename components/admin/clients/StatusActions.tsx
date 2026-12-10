@@ -30,7 +30,7 @@ export function StatusActions({
     <div className="flex flex-col items-end gap-2">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {status === "onboarding" ? (
-          <Button variant="secondary" href={`/admin/clients/${tenantId}?tab=onboarding`}>
+          <Button size="sm" variant="secondary" href={`/admin/clients/${tenantId}?tab=onboarding`}>
             Send onboarding link
           </Button>
         ) : null}
@@ -47,7 +47,7 @@ export function StatusActions({
           <OpenTenantAccountButton
             tenantId={tenantId}
             trigger={({ onClick, disabled }) => (
-              <Button variant="secondary" onClick={onClick} disabled={disabled}>
+              <Button size="sm" variant="secondary" onClick={onClick} disabled={disabled}>
                 Open tenant account
               </Button>
             )}
@@ -62,6 +62,7 @@ export function StatusActions({
 
         {status === "offboarded" ? null : status === "paused" ? (
           <Button
+            size="sm"
             variant="secondary"
             onClick={() => setPending({ status: "active", label: "Resume" })}
           >
@@ -69,6 +70,7 @@ export function StatusActions({
           </Button>
         ) : (
           <Button
+            size="sm"
             variant="secondary"
             onClick={() => setPending({ status: "paused", label: "Pause" })}
           >

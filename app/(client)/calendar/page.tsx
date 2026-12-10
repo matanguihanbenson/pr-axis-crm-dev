@@ -7,6 +7,7 @@ import { CopyButton } from "@/components/shared/CopyButton";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Button } from "@/components/ui/Button";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
@@ -25,7 +26,6 @@ import {
   todayKey,
   weekRange,
 } from "@/lib/utils/calendar-week";
-import { cn } from "@/lib/utils/cn";
 import { formatMonth } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Calendar" };
@@ -92,21 +92,13 @@ export default async function CalendarPage({
   const monthHref = (value: string) => `/calendar?view=month&month=${value}`;
 
   const viewToggle = (
-    <div className="flex items-center rounded-control border border-hairline p-0.5">
-      {(["month", "week"] as const).map((value) => (
-        <Link
-          key={value}
-          href={value === "month" ? monthHref(month) : "/calendar?view=week"}
-          aria-current={view === value ? "page" : undefined}
-          className={cn(
-            "rounded-control px-2.5 py-1 text-xs",
-            view === value ? "bg-raised text-ink" : "text-muted hover:text-ink",
-          )}
-        >
-          {value === "month" ? "Month" : "Week"}
-        </Link>
-      ))}
-    </div>
+    <ViewSwitcher
+      label="Calendar view"
+      items={[
+        { value: "month", label: "Month", href: monthHref(month), isActive: view === "month" },
+        { value: "week", label: "Week", href: "/calendar?view=week", isActive: view === "week" },
+      ]}
+    />
   );
 
   return (
@@ -157,39 +149,38 @@ export default async function CalendarPage({
           timeZone={timeZone}
         />
       ) : (
-        <>
-          <div className="mb-4 flex items-center gap-2">
-            <Button
-              size="sm"
-              href={monthHref(shiftMonth(month, -1))}
-              aria-label="Previous month"
-              iconOnly
-              icon={<ChevronLeft className="size-4" aria-hidden />}
-            />
-            <h2 className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">
-              {formatMonth(month)}
-            </h2>
-            <Button
-              size="sm"
-              href={monthHref(shiftMonth(month, 1))}
-              aria-label="Next month"
-              iconOnly
-              icon={<ChevronRight className="size-4" aria-hidden />}
-            />
-          </div>
-
-          <AppointmentMonth
-            month={month}
-            appointments={appointments.data}
-            upcoming={upcoming}
-            names={names}
-            timeZone={timeZone}
-            initialOpenDay={openDay}
-            bookingHref={bookingHref}
-            bookingLink={tenant.booking_link}
-            weekHref="/calendar?view=week"
-          />
-        </>
+        <AppointmentMonth
+          month={month}
+          monthNav={
+            <div className="mb-3 flex items-center gap-2">
+              <Button
+                size="sm"
+                href={monthHref(shiftMonth(month, -1))}
+                aria-label="Previous month"
+                iconOnly
+                icon={<ChevronLeft className="size-4" aria-hidden />}
+              />
+              <h2 className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">
+                {formatMonth(month)}
+              </h2>
+              <Button
+                size="sm"
+                href={monthHref(shiftMonth(month, 1))}
+                aria-label="Next month"
+                iconOnly
+                icon={<ChevronRight className="size-4" aria-hidden />}
+              />
+            </div>
+          }
+          appointments={appointments.data}
+          upcoming={upcoming}
+          names={names}
+          timeZone={timeZone}
+          initialOpenDay={openDay}
+          bookingHref={bookingHref}
+          bookingLink={tenant.booking_link}
+          weekHref="/calendar?view=week"
+        />
       )}
     </>
   );

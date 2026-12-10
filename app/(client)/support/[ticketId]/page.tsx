@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { TicketThread } from "@/components/client/tickets/TicketThread";
 import { ErrorBox } from "@/components/shared/ErrorBox";
+import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { getClientSession } from "@/lib/auth/session";
 import { getTenantTicket } from "@/lib/db/tickets";
@@ -56,26 +56,21 @@ export default async function TicketPage({
 
   return (
     <>
-      <Link
-        href="/support"
-        className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-ink"
-      >
-        <ArrowLeft className="size-4" aria-hidden />
-        Support
-      </Link>
-
-      <header className="mb-6 space-y-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted">PR-{ticket.ticket_number}</span>
-          <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status}</Badge>
-          <Badge tone={ticketPriorityTone(ticket.priority)}>{ticket.priority}</Badge>
-        </div>
-        <h1 className="text-xl font-semibold text-ink">{ticket.title}</h1>
-        <p className="text-xs text-muted">
-          {ticket.category} · Opened {formatDateTime(ticket.created_at)} · Response target{" "}
-          {RESPONSE_TARGET[ticket.priority]}
-        </p>
-      </header>
+      <PageHeader
+        title={ticket.title}
+        description={`${ticket.category} · Opened ${formatDateTime(ticket.created_at)} · Response target ${RESPONSE_TARGET[ticket.priority]}`}
+        backHref="/support"
+        breadcrumbs={[
+          { label: "Support", href: "/support" },
+          { label: `PR-${ticket.ticket_number}` },
+        ]}
+        badges={
+          <>
+            <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status}</Badge>
+            <Badge tone={ticketPriorityTone(ticket.priority)}>{ticket.priority}</Badge>
+          </>
+        }
+      />
 
       <TicketThread
         ticketId={ticket.id}

@@ -123,6 +123,7 @@ export function PasswordInput({
       description={hint}
       status={fieldStatus(error)}
       size={props.size}
+      className="relative"
     >
       <TextInput
         {...props}
@@ -132,6 +133,7 @@ export function PasswordInput({
         type={revealed ? "text" : "password"}
         value={value ?? typed}
         htmlName={name}
+        controlClassName="rounded-r-control pr-10"
         onChange={(next, event) => {
           if (value === undefined) setTyped(next);
           onChange?.(event);
@@ -144,6 +146,7 @@ export function PasswordInput({
         iconOnly
         aria-label={revealed ? "Hide password" : "Show password"}
         aria-pressed={revealed}
+        className="absolute inset-y-0 right-0 z-10"
         icon={revealed ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
         onClick={() => setRevealed((current) => !current)}
       />
@@ -230,6 +233,7 @@ export function Select({
   value,
   defaultValue = "",
   size,
+  variant,
   disabled,
   required,
   onChange,
@@ -240,6 +244,8 @@ export function Select({
   value?: string;
   defaultValue?: string;
   size?: "sm" | "md" | "lg";
+  /** `input` is the bordered field; `ghost` is borderless, for a toolbar. */
+  variant?: "input" | "secondary" | "ghost";
   disabled?: boolean;
   required?: boolean;
   onChange?: (value: string) => void;
@@ -254,6 +260,7 @@ export function Select({
       options={options}
       value={value ?? chosen}
       size={size}
+      variant={variant}
       isDisabled={disabled}
       isRequired={required}
       htmlName={name}

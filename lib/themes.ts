@@ -189,6 +189,10 @@ export function applyTheme(theme: ThemeId, mode: ModeId): void {
 
   root.setAttribute("data-theme", theme);
   root.setAttribute("data-mode", mode);
+  // Astryx resolves its light-dark() tokens from the element's own color
+  // scheme. The server sets it on the root at render, but a client-side switch
+  // has to repaint it here or those tokens stay on the old mode's values.
+  root.style.colorScheme = mode;
   applyVariables(root, variables);
 
   // Overlays such as select menus, menus and tooltips render at the document

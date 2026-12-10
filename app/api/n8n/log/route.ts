@@ -64,6 +64,31 @@ export async function POST(request: Request) {
     );
   }
 
+  // The key is shared by every tenant, so a write-back must not be able to
+  // point a row at another tenant's contact.
+  if (payload.leadId) {
+    const { data: contact, error: contactError } = await admin
+      .from("contacts")
+      .select("id")
+      .eq("id", payload.leadId)
+      .eq("tenant_id", payload.tenantId)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (contactError) {
+      return NextResponse.json(
+        { ok: false, code: "CRM_WORKFLOW_FAILED", message: contactError.message },
+        { status: 500 },
+      );
+    }
+    if (!contact) {
+      return NextResponse.json(
+        { ok: false, code: "CRM_CONTACT_NOT_FOUND", message: "That contact does not exist in this tenant." },
+        { status: 404 },
+      );
+    }
+  }
+
   if (payload.channel && payload.body && payload.leadId && payload.status !== "skipped") {
     const { error } = await admin.from("messages").insert({
       tenant_id: payload.tenantId,

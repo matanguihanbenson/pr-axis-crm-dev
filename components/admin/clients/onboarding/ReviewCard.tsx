@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { requestClientChanges } from "@/app/(admin)/admin/clients/actions";
+import { markClientReviewed, requestClientChanges } from "@/app/(admin)/admin/clients/actions";
 import { ApproveTenantButton } from "@/components/admin/clients/onboarding/ApproveTenantButton";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { CopyButton } from "@/components/shared/CopyButton";
@@ -19,17 +19,22 @@ export function ReviewCard({
   tenantName,
   status,
   reviewLink,
+  autoActivated,
+  reviewed,
 }: {
   tenantId: string;
   tenantName: string;
   status: TenantStatus;
   reviewLink: string;
+  autoActivated: boolean;
+  reviewed: boolean;
 }) {
   const router = useRouter();
   const [changesOpen, setChangesOpen] = useState(false);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [reviewPending, startReview] = useTransition();
   const toast = useToast();
 
   const ready = status === "ready_for_review";
@@ -71,6 +76,26 @@ export function ReviewCard({
 
         <div className="space-y-2 border-t border-hairline pt-4">
           <div className="flex flex-wrap items-center gap-2">
+            {status === "active" && autoActivated && !reviewed ? (
+              <Button
+                disabled={reviewPending}
+                onClick={() => {
+                  setError(null);
+                  startReview(async () => {
+                    const result = await markClientReviewed(tenantId);
+                    if (result.error) {
+                      setError(result.error);
+                      toast.show(toastFailed("mark the client reviewed", result.error));
+                      return;
+                    }
+                    toast.show(TOAST_COPY.clientReviewed(tenantName));
+                    router.refresh();
+                  });
+                }}
+              >
+                Mark reviewed
+              </Button>
+            ) : null}
             <ApproveTenantButton tenantId={tenantId} tenantName={tenantName} disabled={!ready} />
             <Button
               variant="secondary"
@@ -83,7 +108,7 @@ export function ReviewCard({
               Request changes
             </Button>
           </div>
-          {ready ? null : (
+          {ready || autoActivated ? null : (
             <p className="text-xs text-muted">The client has not submitted onboarding yet.</p>
           )}
           {error ? (
