@@ -72,13 +72,11 @@ export const TOPICS: readonly HelpTopic[] = [
     id: "contacts-companies",
     title: "Contacts and companies",
     summary: "People who became customers, and the company behind each one.",
-    comingSoon: true,
   },
   {
     id: "pipeline",
     title: "Pipeline",
     summary: "The columns, the cards, and what a won lead creates.",
-    comingSoon: true,
   },
   {
     id: "inbox-messages",
@@ -912,6 +910,392 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Automations",
     ],
     routes: ["/leads", "/pipeline"],
+  },
+
+  {
+    topic: "contacts-companies",
+    slug: "what-a-contact-is",
+    section: "The list",
+    title: "What a contact is",
+    answer:
+      "A lead is a person who came in. A contact is that person after the work is won. An opportunity is one deal on the **Pipeline**, linked to one person, and it never replaces the person.",
+    stepsTitle: "The three words",
+    steps: [
+      {
+        text: "A **lead** is a person who came in: from your form, a booking, a call, a message, or a hand entry.",
+        see: "The row on **Leads**.",
+      },
+      {
+        text: "A **contact** is the same person after the work is won.",
+        see: "The row on **Contacts**, with the date the person became a contact.",
+      },
+      {
+        text: "An **opportunity** is one deal on the **Pipeline**, linked to a person. The deal shows the stage, the value and the next step.",
+      },
+      {
+        text: "One person has one record. **Contacts** never shows a lead, and **Leads** never shows a contact.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the same person appears on **Leads** and on **Contacts**, one of the two is a stale row. Tell pr-axis support, because a person must have one record.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/the-contact-page]] to see every block on the person's record.",
+    related: ["contacts-companies/the-contact-page", "contacts-companies/how-a-person-gets-on-the-list"],
+    notBuilt:
+      "Winning a lead does not create a contact in the app yet. Moving a card to **Won** changes the stage only, so the person stays on **Leads** until pr-axis ships the won flow.",
+    source:
+      "agents/specs/leads-companies.md section 0; app/(client)/contacts/page.tsx; app/(client)/leads/page.tsx; components/client/PipelineView.tsx",
+    labels: ["Leads", "Contacts", "Pipeline", "Contact", "Won"],
+    routes: ["/leads", "/contacts", "/pipeline"],
+  },
+
+  {
+    topic: "contacts-companies",
+    slug: "how-a-person-gets-on-the-list",
+    section: "Add one",
+    title: "How a person gets on the list",
+    answer:
+      "A person gets on **Contacts** when their work is won. Importing a list is in the admin app only, and there is no button to add a contact by hand.",
+    stepsTitle: "The ways in",
+    steps: [
+      {
+        text: "Win the lead on the **Pipeline**. The lead becomes a contact in the same step.",
+        see: "The person on **Contacts**, with the date the person became a contact.",
+      },
+      {
+        text: "Ask pr-axis to import a list. The import is in the admin app, not in your pages.",
+        see: "The people on **Contacts** when the import is finished.",
+      },
+      {
+        text: "There is no add contact button on **Contacts**. The page holds only people whose work is won.",
+        see: "The page description: **The people you work with, and the company behind each one.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Contacts** is empty, read **No contacts yet** and **Win a lead on the Pipeline page, and the person appears here.** Then press **Go to the Pipeline**.",
+      "If a person is missing after an import, ask pr-axis for the skipped rows. A skipped row is not on your list.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/the-contact-page]] to see what the new record holds.",
+    related: ["contacts-companies/what-a-contact-is", "contacts-companies/the-contact-page"],
+    notBuilt:
+      "Moving a card to **Won** does not create a contact yet, and the admin import is not open to clients. Only pr-axis can put a list on **Contacts** today.",
+    source:
+      "app/(client)/contacts/page.tsx; components/client/PipelineView.tsx; agents/specs/leads-companies.md step 7",
+    labels: [
+      "Contacts",
+      "Pipeline",
+      "Won",
+      "No contacts yet",
+      "Win a lead on the Pipeline page, and the person appears here.",
+      "Go to the Pipeline",
+      "The people you work with, and the company behind each one.",
+    ],
+    routes: ["/contacts", "/pipeline"],
+  },
+
+  {
+    topic: "contacts-companies",
+    slug: "the-contact-page",
+    section: "The record",
+    title: "The contact page",
+    answer:
+      "The contact page shows who the person is, the company behind them, every deal they are on, and what to do next. **Overview** is the tab that answers all of it in one screen.",
+    steps: [
+      {
+        text: "Open **Contacts** and pick a name.",
+        see: "The page bar with the name, the **Contact** badge, the phone, the email, and the source.",
+      },
+      {
+        text: "Read **Next follow-up**.",
+        see: "The next step, its deal, the due date and the owner, or **No follow-up scheduled.**",
+      },
+      {
+        text: "Read **Company**.",
+        see: "The company name, or **No company**.",
+      },
+      {
+        text: "Read **Opportunities**.",
+        see: "Each deal with its pipeline and stage, the value or **No value**, and the follow-up fields.",
+      },
+      {
+        text: "Read **Details**.",
+        see: "Where the person came in, the day they were won, **Last activity**, **Added**, tags and notes, and **See the lead history**.",
+      },
+      {
+        text: "Open **Activity** for the history, and **Bookings** when booking is part of your plan.",
+        see: "The messages, appointments and runs, newest first.",
+      },
+      {
+        text: "To change the person, press **Edit details**.",
+        see: "**Contact details** with **Name**, **Phone**, **Email**, **Company** and **Notes**, and **Save changes**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If one block shows a short error, press **Try again**. The rest of the page stays.",
+      "If a deal is missing, clear the board filters, or open **Pipeline** and search the deal title.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/company-and-person]] to set the company, or [[pipeline/what-the-board-shows]] to move the deal.",
+    related: ["contacts-companies/company-and-person", "pipeline/what-the-board-shows"],
+    notBuilt:
+      "There is no **Companies** page yet, so a company shows only on a person and on a card. Editing the company name for every person at once is not in the app.",
+    source:
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactOverview.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactDetailActions.tsx; components/client/ContactForm.tsx",
+    labels: [
+      "Contacts",
+      "Contact",
+      "Overview",
+      "Activity",
+      "Bookings",
+      "Next follow-up",
+      "No follow-up scheduled.",
+      "Company",
+      "No company",
+      "Opportunities",
+      "No value",
+      "Details",
+      "Last activity",
+      "Added",
+      "See the lead history",
+      "Try again",
+      "Edit details",
+      "Contact details",
+      "Name",
+      "Phone",
+      "Email",
+      "Notes",
+      "Save changes",
+    ],
+    routes: ["/contacts", "/contacts/[id]", "/contacts/[id]/edit", "/pipeline"],
+  },
+
+  {
+    topic: "contacts-companies",
+    slug: "company-and-person",
+    section: "Company",
+    title: "Company and person",
+    answer:
+      "The person holds the name, the phone, the email, the source, the tags and the notes. The company holds the business name and the people under it. A person belongs to at most one company.",
+    steps: [
+      {
+        text: "Open the contact and find **Company**.",
+        see: "The company name, or **No company**.",
+      },
+      {
+        text: "Press **Edit**.",
+        see: "**Company**, **Or a new company**, and **Save company**. The **Edit** button becomes **Close**.",
+      },
+      {
+        text: "Pick a company in **Company**, or type a name in **Or a new company**.",
+        see: "**A company of the same name is reused.**",
+      },
+      {
+        text: "Press **Save company**.",
+        see: "**Company saved**, and **The contact and its cards show this company.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the save fails, read the line and press **Save company** again. A company that fails leaves the person unchanged.",
+      "To take the person off a company, pick **No company** and press **Save company**. The toast says **The company was unlinked.**",
+    ],
+    whatHappensNext:
+      "Read [[pipeline/what-the-board-shows]] to see the company on a card.",
+    related: ["pipeline/what-the-board-shows", "contacts-companies/the-contact-page"],
+    notBuilt:
+      "There is no **Companies** page and no way to rename a company for every person at once. A name typed on one record links or makes a company for that person only; other people keep the old name. Only the admin app can change a company for all of them.",
+    source:
+      "components/client/ContactCompanyCard.tsx; app/(client)/contacts/actions.ts; agents/specs/leads-companies.md step 4",
+    labels: [
+      "Company",
+      "No company",
+      "Edit",
+      "Or a new company",
+      "Save company",
+      "A company of the same name is reused.",
+      "Company saved",
+      "The contact and its cards show this company.",
+      "The company was unlinked.",
+      "Close",
+      "Companies",
+    ],
+    routes: ["/contacts", "/contacts/[id]", "/contacts/[id]/edit"],
+  },
+
+  {
+    topic: "pipeline",
+    slug: "what-the-board-shows",
+    section: "The board",
+    title: "What the board shows",
+    answer:
+      "**Pipeline** is a board of deals. Each column is a stage, and each card is one deal linked to one person. A lead moves by its stage, not by a second record.",
+    steps: [
+      {
+        text: "Open **Pipeline**.",
+        see: "The board, the pipeline name, and the **Board** and **List** views.",
+      },
+      {
+        text: "Find a lead that came in. It has one card, in the first stage.",
+        see: "The deal title, the person, the company, the next step and its date, the source, and the value.",
+      },
+      {
+        text: "Move the card by dragging it to another column, or open it and pick the stage there.",
+        see: "**Stage changed**, and the card in its new column.",
+      },
+      {
+        text: "Press **List** to read the same cards as rows.",
+        see: "One row per deal, with **Opportunity**, **Company**, **Contact**, **Stage**, **Value**, **Expected close**, **Last activity** and **Created**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a card is missing, clear the filters. Each filter starts at **Any source**, **Any tag**, **Any activity** and **Any stage**, and **Clear all** brings the board back.",
+      "If the board is empty, read [[pipeline/the-empty-board]].",
+    ],
+    whatHappensNext:
+      "Read [[pipeline/the-columns-and-stages]] for the column names and their order.",
+    related: ["pipeline/the-columns-and-stages", "pipeline/the-empty-board"],
+    source:
+      "app/(client)/pipeline/page.tsx; components/client/PipelineView.tsx; agents/specs/leads-companies.md step 3",
+    labels: [
+      "Pipeline",
+      "Board",
+      "List",
+      "Stage changed",
+      "Opportunity",
+      "Company",
+      "Contact",
+      "Stage",
+      "Value",
+      "Expected close",
+      "Last activity",
+      "Created",
+      "Any source",
+      "Any tag",
+      "Any activity",
+      "Any stage",
+      "Clear all",
+    ],
+    routes: ["/pipeline", "/leads"],
+  },
+
+  {
+    topic: "pipeline",
+    slug: "the-columns-and-stages",
+    section: "The board",
+    title: "The columns and the stages",
+    answer:
+      "Every column is a stage in your own process. The default stages are New, Contacted, Booked, Won and Lost, in that order from left to right.",
+    stepsTitle: "What each column shows",
+    steps: [
+      {
+        text: "Read the stage name at the top of a column.",
+        see: "The name, the number of cards, and the total value or **No value**.",
+      },
+      {
+        text: "The default board runs New, Contacted, Booked, Won and Lost.",
+      },
+      {
+        text: "An admin can add, rename or mark a stage in **Manage pipelines**.",
+        see: "**Stage name**, and the **Won** and **Lost** marks on a stage.",
+      },
+      {
+        text: "A column with no card in it says **No cards in this stage.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If your columns have other names, your business uses its own stages. Read them left to right, because the same order is the process.",
+      "If a stage is missing, ask an admin to open **Manage pipelines**.",
+    ],
+    whatHappensNext:
+      "Read [[pipeline/won-and-lost]] to learn what the last two columns mean.",
+    related: ["pipeline/won-and-lost", "pipeline/what-the-board-shows"],
+    source:
+      "components/client/PipelineView.tsx; components/client/ManagePipelinesDialog.tsx; supabase/migrations/20261209000000_pipeline_opportunities.sql",
+    labels: [
+      "No value",
+      "Manage pipelines",
+      "Stage name",
+      "Won",
+      "Lost",
+      "No cards in this stage.",
+    ],
+    routes: ["/pipeline"],
+  },
+
+  {
+    topic: "pipeline",
+    slug: "won-and-lost",
+    section: "The board",
+    title: "Won and Lost",
+    answer:
+      "**Won** means the work is agreed. **Lost** means it will not happen. Both are stages, and a card in either column stays a card until the app does more.",
+    steps: [
+      {
+        text: "Drag the card into the **Won** column, or open the card and pick that stage.",
+        see: "**Stage changed**, and the card in the **Won** column.",
+      },
+      {
+        text: "Drag the card into the **Lost** column the same way.",
+        see: "The card in the **Lost** column.",
+      },
+      {
+        text: "The stage is the whole change the app makes today.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the move fails, the card returns to its column and the app shows **Not saved** with **Retry**.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/how-a-person-gets-on-the-list]] for what a won lead must create.",
+    related: ["contacts-companies/how-a-person-gets-on-the-list", "pipeline/the-columns-and-stages"],
+    notBuilt:
+      "Moving a card into **Won** does not create a contact yet, and there is no dialog for a lost reason or a revisit date. Only pr-axis ships that part.",
+    source:
+      "components/client/PipelineView.tsx; app/(client)/pipeline/actions.ts; agents/specs/leads-companies.md steps 4 to 6",
+    labels: ["Won", "Lost", "Stage changed", "Not saved", "Retry"],
+    routes: ["/pipeline"],
+  },
+
+  {
+    topic: "pipeline",
+    slug: "the-empty-board",
+    section: "The board",
+    title: "The empty board",
+    answer:
+      "An empty board is a board with no card in this pipeline. The app says **No leads on the board** and gives one way out.",
+    steps: [
+      {
+        text: "Read the message in the middle of the page.",
+        see: "**No leads on the board**.",
+      },
+      {
+        text: "Read the line below it.",
+        see: "**A lead appears here when it comes in. Add one from the Leads page.**",
+      },
+      {
+        text: "Press **Open Leads**.",
+        see: "The **Leads** page, where **Add lead** puts a person on the list.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If you know a card exists, a filter is hiding it. Press **Clear all** above the board.",
+      "If the board is empty and **Leads** is empty, no person has come in yet. Add one by hand, or share your form.",
+    ],
+    whatHappensNext:
+      "Read [[pipeline/what-the-board-shows]] once the first card is there.",
+    related: ["pipeline/what-the-board-shows", "leads/add-a-lead-by-hand"],
+    source:
+      "components/client/PipelineView.tsx; agents/specs/leads-companies.md step 2",
+    labels: [
+      "No leads on the board",
+      "A lead appears here when it comes in. Add one from the Leads page.",
+      "Open Leads",
+      "Leads",
+      "Add lead",
+      "Clear all",
+    ],
+    routes: ["/pipeline", "/leads"],
   },
 ] as const;
 
