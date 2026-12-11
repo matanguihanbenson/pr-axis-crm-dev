@@ -191,6 +191,23 @@ export function NotificationsInbox({
     return inTab && inKind && inSource && inUnread && text.includes(query.trim().toLowerCase());
   });
 
+  // The same event can arrive several times in one minute. One row with a count
+  // reads as one problem; a row per copy reads as a broken list.
+  const groups = useMemo(() => {
+    const map = new Map<string, NotificationItem[]>();
+    for (const item of visible) {
+      const key = `${item.kind}|${item.label}|${item.detail}|${item.source}|${item.time ?? ""}`;
+      const list = map.get(key);
+      if (list) list.push(item);
+      else map.set(key, [item]);
+    }
+    return [...map.values()];
+  }, [visible]);
+
+  const selectedGroup = selected
+    ? (groups.find((group) => group.some((entry) => entry.id === selected.id)) ?? [selected])
+    : null;
+
   return (
     <div className="overflow-hidden rounded-card border border-hairline bg-bg">
       {/* Seven filters wrap to as many rows as the width needs, so no label is
@@ -281,7 +298,9 @@ export function NotificationsInbox({
             </div>
           ) : (
             <ul>
-              {visible.map((item) => {
+              {groups.map((group) => {
+                const item = group[0]!;
+                const copies = group.length;
                 const Icon = KIND_ICON[item.kind];
                 const unread = isUnread(item);
                 const active = item.id === selectedId;
@@ -310,6 +329,7 @@ export function NotificationsInbox({
                           <span className="min-w-0 truncate text-sm font-semibold text-ink">
                             {item.label}
                           </span>
+                          {copies > 1 ? <CountBadge count={copies} /> : null}
                         </span>
                         <span className="mt-0.5 line-clamp-2 block text-xs text-muted">
                           {item.detail}
@@ -455,6 +475,20 @@ export function NotificationsInbox({
                 ) : null}
                 {!selected.body && !selected.fields?.length ? (
                   <p className="text-sm leading-6 whitespace-pre-line text-ink">{selected.detail}</p>
+                ) : null}
+                {selectedGroup && selectedGroup.length > 1 ? (
+                  <div className="min-w-0">
+                    <p className="text-[0.6875rem] font-medium text-muted">
+                      {`All ${selectedGroup.length} in this minute`}
+                    </p>
+                    <ul className="mt-1 space-y-0.5 text-xs text-muted">
+                      {selectedGroup.map((entry) => (
+                        <li key={entry.id} className="truncate">
+                          {entry.time ?? "No time"}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ) : null}
               </div>
 

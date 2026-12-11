@@ -219,3 +219,23 @@ confusion, not breakage. Nothing here is fixed yet. Captures are in
 - UI-042, admin clients, 320 and 1024. The row checkbox and the "..." menu now sit on the
   client name line, not in bands of their own. At 320 the checkbox is at x 33 on the name
   band and the menu at x 269; at 1024 the checkbox, the name and the menu share one line.
+### Fixed on 11 Dec 2026, second round
+
+- UI-035, both notification screens. Rows with the same kind, label, detail, source and
+  time are one row with a count badge, and the detail pane lists every copy in that minute.
+  Seen at 390: "System issue: CRM_RATE_LIMITED" and "System issue: CRM_UNAUTHORIZED" each
+  read once with a badge of 3, and the newest time is on the row.
+- UI-037, calendar. The not-connected line keeps "Connect your calendar to sync bookings."
+  and its Connect button; the duplicate inline link is gone. The button won because a
+  sentence that ends in a button reads better than one with a trailing link. Seen at 1024.
+- UI-040, System. The five window buttons now sit under a visible "Run window" label, and
+  the group keeps its aria-label. Seen at 390.
+- UI-041, System settings. "Settings" is the title; "Provider apps" is now a small section
+  label at 12 px instead of a second 17 px heading. Seen at 390.
+- UI-043, System providers. Remove moved out of the name line into its own action row under
+  a divider, and a confirm names the provider it will remove. Seen at 390 for the layout;
+  the confirm did not open in the headless run, so its text is unverified.
+- UI-038, Leads tab strip. Not fixed. The bare chevron is Astryx's own tab scroll arrow,
+  marked `aria-hidden` and out of the tab order, not a tab. It cannot be named from this
+  repo, and turning overflow off in the shared `DetailTabs` would change four pages two
+  other chats hold tonight. Left as it is, with this note.

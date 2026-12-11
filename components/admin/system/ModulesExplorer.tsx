@@ -123,6 +123,7 @@ export function ModulesExplorer({
           {modules.length} modules
         </span>
         <div className="ml-auto flex flex-col items-end gap-1">
+          <span className="text-[0.6875rem] font-medium text-muted">Run window</span>
           <div
             role="group"
             aria-label="Run time window"
@@ -153,27 +154,29 @@ export function ModulesExplorer({
       </div>
 
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3 border-b border-hairline pb-2">
-        <TabList
-          value={category}
-          onChange={(value) => setCategory(value as CategoryTab)}
-          role="tablist"
-          aria-label="Module categories"
-          hasDivider={false}
-        >
-          <Tab
-            value={ALL_CATEGORIES}
-            label="All"
-            panelId="module-category-panel"
-          />
-          {MODULE_CATEGORIES.map((option) => (
+        <div className="min-w-0 max-md:w-full max-md:[&_.astryx-tab-strip]:w-full max-md:[&_.astryx-tab-strip]:flex-wrap max-md:[&_.astryx-tab]:min-h-11">
+          <TabList
+            value={category}
+            onChange={(value) => setCategory(value as CategoryTab)}
+            role="tablist"
+            aria-label="Module categories"
+            hasDivider={false}
+          >
             <Tab
-              key={option}
-              value={option}
-              label={moduleCategoryLabel(option)}
+              value={ALL_CATEGORIES}
+              label="All"
               panelId="module-category-panel"
             />
-          ))}
-        </TabList>
+            {MODULE_CATEGORIES.map((option) => (
+              <Tab
+                key={option}
+                value={option}
+                label={moduleCategoryLabel(option)}
+                panelId="module-category-panel"
+              />
+            ))}
+          </TabList>
+        </div>
         <div className="flex flex-wrap items-center gap-3">
           <SearchField
             label="Search modules"

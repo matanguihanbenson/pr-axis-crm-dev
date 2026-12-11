@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import type { Provider } from "@/lib/providers/registry";
 
@@ -32,6 +33,7 @@ function Row({ provider }: { provider: Provider }) {
   );
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
 
   return (
     <li className="py-4 first:pt-0 last:pb-0">
@@ -47,23 +49,6 @@ function Row({ provider }: { provider: Provider }) {
               {provider.id} · {provider.category} · {provider.authMethods.join(", ")}
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            type="button"
-            disabled={removing}
-            onClick={() => {
-              setRemoving(true);
-              setRemoveError(null);
-              void removeProviderRow(provider.id)
-                .then((result) => {
-                  if (result.error) setRemoveError(result.error);
-                })
-                .finally(() => setRemoving(false));
-            }}
-          >
-            {removing ? "Removing" : "Remove"}
-          </Button>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -94,12 +79,40 @@ function Row({ provider }: { provider: Provider }) {
         {state.notice ? <p className="text-xs text-ok">{state.notice}</p> : null}
         {removeError ? <p className="text-xs text-danger">{removeError}</p> : null}
 
-        <div className="flex justify-end">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+          <Button
+            size="sm"
+            variant="ghost"
+            type="button"
+            disabled={removing}
+            onClick={() => setConfirming(true)}
+          >
+            {removing ? "Removing" : "Remove"}
+          </Button>
           <Button type="submit" size="sm" variant="secondary" disabled={pending}>
             {pending ? "Saving" : "Save row"}
           </Button>
         </div>
       </form>
+
+      <ConfirmDialog
+        open={confirming}
+        title="Remove this integration?"
+        description={`Remove ${provider.name} from the registry? Its adapter file stays, so the same slug can be added again.`}
+        confirmLabel="Remove"
+        destructive
+        onClose={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          setRemoving(true);
+          setRemoveError(null);
+          void removeProviderRow(provider.id)
+            .then((result) => {
+              if (result.error) setRemoveError(result.error);
+            })
+            .finally(() => setRemoving(false));
+        }}
+      />
     </li>
   );
 }

@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppointmentMonth } from "@/components/client/AppointmentMonth";
 import { AppointmentWeek } from "@/components/client/AppointmentWeek";
 import { CopyButton } from "@/components/shared/CopyButton";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
@@ -38,12 +38,12 @@ export default async function CalendarPage({
   searchParams: Promise<{ view?: string; month?: string; day?: string }>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
-  const { tenant, role } = session.data;
+  const { tenant } = session.data;
   const supabase = await getServerSupabase();
   if (!supabase) {
-    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+    return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
 
   const tenantId = tenant.id;
@@ -60,8 +60,9 @@ export default async function CalendarPage({
     listContacts(supabase, tenantId),
   ]);
 
-  if (!appointments.ok) return <ErrorBox error={appointments.error} />;
-  if (!contacts.ok) return <ErrorBox error={contacts.error} />;
+  if (!appointments.ok)
+    return <ClientPageFailure error={appointments.error} tenantId={tenantId} module="appointment" />;
+  if (!contacts.ok) return <ClientPageFailure error={contacts.error} tenantId={tenantId} />;
 
   const names = new Map(contacts.data.map((contact) => [contact.id, contact.name]));
 
@@ -83,7 +84,8 @@ export default async function CalendarPage({
     if (upcomingAppointments(pool, todayKey(), UPCOMING_LIMIT).length < UPCOMING_LIMIT) {
       const next = monthRange(shiftMonth(month, 1));
       const extra = await listAppointments(supabase, tenantId, { from: next.from, to: next.to });
-      if (!extra.ok) return <ErrorBox error={extra.error} />;
+      if (!extra.ok)
+        return <ClientPageFailure error={extra.error} tenantId={tenantId} module="appointment" />;
       pool = [...pool, ...extra.data];
     }
     upcoming = upcomingAppointments(pool, todayKey(), UPCOMING_LIMIT);
@@ -125,9 +127,6 @@ export default async function CalendarPage({
       {calendarTokens === null ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
           <span>Connect your calendar to sync bookings.</span>
-          <Link href="/settings" className="text-ink underline underline-offset-2">
-            Open Settings, Connections
-          </Link>
           <Button size="sm" href="/settings">
             Connect
           </Button>

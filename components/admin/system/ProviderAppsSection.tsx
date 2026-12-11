@@ -136,7 +136,7 @@ export function ProviderAppsSection({
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <h2 className="text-lg font-medium text-ink">Provider apps</h2>
+        <h2 className="text-sm font-semibold text-ink">Provider apps</h2>
       </div>
       <p className="max-w-2xl text-sm text-muted">
         One app per provider family, created once in the provider&apos;s console. The Connect
