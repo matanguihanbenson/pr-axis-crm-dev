@@ -29,20 +29,25 @@ export type LeadActionTarget = {
   lifecycle: string;
 };
 
-type Dialog = "won" | "lost" | "later" | "edit" | null;
+export type LeadCloseDialog = "won" | "lost" | "later";
+type Dialog = LeadCloseDialog | "edit" | null;
 
 /** The four lead actions, for one lead or for the rows selected on the list. */
 export function LeadActions({
   leads,
   onDone,
+  initialDialog,
+  onDismiss,
 }: {
   leads: LeadActionTarget[];
   onDone?: () => void;
+  initialDialog?: LeadCloseDialog;
+  onDismiss?: () => void;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const toast = useToast();
-  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialog, setDialog] = useState<Dialog>(initialDialog ?? null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -91,10 +96,12 @@ export function LeadActions({
     setDialog(null);
     setError(null);
     setFields({});
+    onDismiss?.();
   }
 
   function finish(closeDialog = true) {
     if (closeDialog) setDialog(null);
+    if (closeDialog) onDismiss?.();
     onDone?.();
     // A closed lead leaves this page, so its tab opens; the list refreshes in
     // place and keeps its tab and search.
@@ -230,7 +237,7 @@ export function LeadActions({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2">
+      {!initialDialog && <div className="flex flex-wrap items-center gap-2">
         {count > 0 ? (
           <>
             <Button size="sm" variant="secondary" onClick={() => openDialog("won")}>
@@ -254,7 +261,7 @@ export function LeadActions({
             Edit
           </Button>
         ) : null}
-      </div>
+      </div>}
 
       <Modal
         open={dialog === "won"}

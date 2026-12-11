@@ -20,22 +20,18 @@ type CardStats = {
 export async function listOpportunityCards(
   supabase: SupabaseClient,
   pipelineId: string,
-  options: { archived?: boolean } = {},
+  options: { openLeadsOnly?: boolean } = {},
 ): Promise<Result<OpportunityCard[]>> {
   const opportunities = await query<CardRow[]>(() => {
-    let request = supabase
+    let cards = supabase
       .from("opportunities")
       .select(CARD_SELECT)
       .eq("pipeline_id", pipelineId)
-      .is("contact.deleted_at", null)
+      .is("contact.deleted_at", null);
+    if (options.openLeadsOnly) cards = cards.eq("contact.lifecycle", "lead").is("closed_at", null);
+    return cards
       .order("position", { ascending: true })
       .order("created_at", { ascending: true });
-
-    request = options.archived
-      ? request.not("archived_at", "is", null)
-      : request.is("archived_at", null);
-
-    return request;
   });
   if (!opportunities.ok) return opportunities;
   if (opportunities.data.length === 0) return { ok: true, data: [] };

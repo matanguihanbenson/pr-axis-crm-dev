@@ -4,7 +4,8 @@ import Link from "next/link";
 import { FollowUpEditor } from "./FollowUpEditor";
 import { useRouter } from "next/navigation";
 import { useState, type DragEvent } from "react";
-import { Columns3, MessageSquare, Plus, Settings2 } from "lucide-react";
+import { Columns3, Ellipsis, MessageSquare, Plus, Settings2 } from "lucide-react";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Input";
@@ -18,7 +19,8 @@ import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation
 import { useToast } from "@/components/shared/useToast";
 import { OpportunityDialog, type ContactOption } from "./OpportunityDialog";
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
-import { moveOpportunityAction, setOpportunityArchivedAction } from "@/app/(client)/pipeline/actions";
+import { LeadActions, type LeadCloseDialog } from "./LeadActions";
+import { moveOpportunityAction } from "@/app/(client)/pipeline/actions";
 import type { Company, OpportunityCard, Pipeline, PipelineStage } from "@/lib/db/types";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
@@ -68,6 +70,7 @@ export function PipelineView({
   companies,
   currency,
   canManage,
+  canClose,
   tab,
   filters,
   stageTotals,
@@ -88,7 +91,8 @@ export function PipelineView({
   companies: Company[];
   currency: string | null;
   canManage: boolean;
-  tab: "board" | "list" | "archived";
+  canClose: boolean;
+  tab: "board" | "list";
   filters: PipelineFilters;
   stageTotals: Record<string, number>;
   maxPipelines: number;
@@ -103,12 +107,14 @@ export function PipelineView({
   const [createOpen, setCreateOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [editing, setEditing] = useState<OpportunityCard | null>(null);
+  const [closing, setClosing] = useState<{ card: OpportunityCard; dialog: LeadCloseDialog } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   // A phone shows the search field and one Filters button, so the board starts
   // near the top of the screen instead of below four selects.
   const [showFilters, setShowFilters] = useState(false);
   const push = useFilterUrl();
+  const openStages = stages.filter(stage => !stage.is_won && !stage.is_lost);
 
   const {
     value: boardCards,
@@ -132,6 +138,11 @@ export function PipelineView({
     if (!card || !stage) return;
     setDragging(null);
     setTarget(null);
+    if (stage.is_won || stage.is_lost) {
+      if (canClose) setClosing({ card, dialog: stage.is_won ? "won" : "lost" });
+      return;
+    }
+    if (card.stage_id === stageId) return;
     mutate(
       boardCards.map((row) => (row.id === id ? { ...row, stage_id: stageId } : row)),
       { id, stageId, title: card.title, stage: stage.name },
@@ -256,7 +267,6 @@ export function PipelineView({
           items={([
             { value: "board", label: "Board" },
             { value: "list", label: "List" },
-            { value: "archived", label: "Archived" },
           ] as const).map(({ value, label }) => {
             const next = new URLSearchParams(params.toString());
             if (value === "board") next.delete("tab");
@@ -329,18 +339,16 @@ export function PipelineView({
               onChange={(value) => push({ activity: value }, { resetPage: true })}
               className="w-40"
             />
-            {tab !== "archived" ? (
-              <Select
-                label="Stage"
-                value={filters.stage}
-                options={[
-                  { value: "", label: "Any stage" },
-                  ...stages.map((stage) => ({ value: stage.id, label: stage.name })),
-                ]}
-                onChange={(value) => push({ stage: value }, { resetPage: true })}
-                className="w-36"
-              />
-            ) : null}
+            <Select
+              label="Stage"
+              value={filters.stage}
+              options={[
+                { value: "", label: "Any stage" },
+                ...stages.map((stage) => ({ value: stage.id, label: stage.name })),
+              ]}
+              onChange={(value) => push({ stage: value }, { resetPage: true })}
+              className="w-36"
+            />
           </div>
 
           {activeFilters.map((filter) => (
@@ -369,17 +377,42 @@ export function PipelineView({
           <EmptyState
             headingLevel={2}
             icon={Columns3}
-            title="No opportunities here"
-            description="Create one, or clear the filters, and it appears in the stage you choose."
+            title="No leads on the board"
+            description="A lead appears here when it comes in. Add one from the Leads page."
             action={
-              <Button variant="primary" onClick={() => setCreateOpen(true)}>
-                Create opportunity
+              <Button href="/leads" variant="primary">
+                Open Leads
               </Button>
             }
           />
         ) : (
           <div className={cn("hidden gap-3 md:flex", isPending && "opacity-70")}>
             {stages.map((stage) => {
+              if (stage.is_won || stage.is_lost) {
+                return (
+                  <section
+                    key={stage.id}
+                    aria-label={stage.name}
+                    onDragOver={(event) => {
+                      if (!dragging || !canClose) return;
+                      event.preventDefault();
+                      setTarget(stage.id);
+                    }}
+                    onDragLeave={() => setTarget(current => current === stage.id ? null : current)}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      if (dragging && canClose) move(dragging, stage.id);
+                    }}
+                    className={cn(
+                      "min-w-0 flex-1 rounded-card border border-dashed p-3",
+                      target === stage.id ? "border-accent" : "border-hairline",
+                    )}
+                  >
+                    <h2 className="text-xs font-medium text-ink">{stage.name}</h2>
+                    <p className="mt-1 text-xs text-muted">Drop here to close</p>
+                  </section>
+                );
+              }
               const column = boardCards
                 .filter((card) => card.stage_id === stage.id)
                 .sort((a, b) => a.position - b.position);
@@ -433,6 +466,7 @@ export function PipelineView({
                           key={card.id}
                           card={card}
                           onOpen={() => setEditing(card)}
+                          onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
                           drag={{
                             onStart: () => setDragging(card.id),
                             onEnd: () => setDragging(null),
@@ -448,9 +482,9 @@ export function PipelineView({
         )
       ) : null}
 
-      {tab === "board" ? (
+      {tab === "board" && boardCards.length > 0 ? (
         <div className="space-y-5 md:hidden">
-          {stages.map((stage) => {
+          {openStages.map((stage) => {
             const column = boardCards
               .filter((card) => card.stage_id === stage.id)
               .sort((a, b) => a.position - b.position);
@@ -467,7 +501,12 @@ export function PipelineView({
                 ) : (
                   <div className="space-y-2">
                     {column.map((card) => (
-                      <Card key={card.id} card={card} onOpen={() => setEditing(card)} />
+                      <Card
+                        key={card.id}
+                        card={card}
+                        onOpen={() => setEditing(card)}
+                        onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
+                      />
                     ))}
                   </div>
                 )}
@@ -496,49 +535,6 @@ export function PipelineView({
         />
       ) : null}
 
-      {tab === "archived" ? (
-        boardCards.length === 0 ? (
-          <EmptyState
-            headingLevel={2}
-            icon={Columns3}
-            title="Nothing archived"
-            description="Archived opportunities leave the board and wait here until they are restored."
-          />
-        ) : (
-          <ul className="space-y-2">
-            {boardCards.map((card) => (
-              <li
-                key={card.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-hairline bg-surface px-3 py-2"
-              >
-                <div className="min-w-0">
-                  <button type="button" onClick={() => setEditing(card)} className="text-left text-sm text-ink hover:underline">
-                    {card.title}
-                  </button>
-                  <p className="text-[0.6875rem] text-muted">
-                    {stages.find((stage) => stage.id === card.stage_id)?.name ?? "Stage removed"} ·
-                    archived {card.archived_at ? formatDate(card.archived_at) : ""}
-                  </p>
-                </div>
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    const result = await setOpportunityArchivedAction(card.id, false);
-                    if (result.error) toast.show(toastNotSaved(() => setOpportunityArchivedAction(card.id, false)));
-                    else {
-                      toast.success("Opportunity restored", `${card.title} is back on the board.`);
-                      router.refresh();
-                    }
-                  }}
-                >
-                  Restore
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )
-      ) : null}
-
       <OpportunityDialog
         open={createOpen}
         onClose={() => {
@@ -546,7 +542,7 @@ export function PipelineView({
           setCreateStage(null);
         }}
         pipelineId={pipeline.id}
-        stages={stages}
+        stages={openStages}
         currency={currency}
         contacts={contacts}
         companies={companies}
@@ -557,16 +553,33 @@ export function PipelineView({
         open={editing !== null}
         onClose={() => setEditing(null)}
         pipelineId={pipeline.id}
-        stages={stages}
+        stages={openStages}
         currency={currency}
         contacts={contacts}
         companies={companies}
         key={editing?.id ?? "edit"}
         opportunity={editing}
-        followUp={editing && !editing.archived_at && cards.filter(card => card.id === editing.id).map(card =>
+        followUp={editing && cards.filter(card => card.id === editing.id).map(card =>
           <FollowUpEditor key={card.updated_at} opportunity={card} members={members} userId={userId} />
         )}
       />
+
+      {closing && (
+        <LeadActions
+          initialDialog={closing.dialog}
+          onDismiss={() => setClosing(null)}
+          leads={[{
+            id: closing.card.contact.id,
+            name: closing.card.contact.name,
+            phone: closing.card.contact.phone,
+            email: closing.card.contact.email,
+            companyId: closing.card.contact.company?.id ?? null,
+            companyName: closing.card.contact.company?.name ?? null,
+            notes: null,
+            lifecycle: "lead",
+          }]}
+        />
+      )}
 
       <ManagePipelinesDialog
         open={manageOpen}
@@ -584,10 +597,12 @@ export function PipelineView({
 function Card({
   card,
   onOpen,
+  onCloseLead,
   drag,
 }: {
   card: OpportunityCard;
   onOpen: () => void;
+  onCloseLead?: (dialog: LeadCloseDialog) => void;
   drag?: { onStart: () => void; onEnd: () => void };
 }) {
   const shownTags = card.tags.slice(0, 3);
@@ -612,9 +627,25 @@ function Card({
         drag && "cursor-grab active:cursor-grabbing",
       )}
     >
-      <button type="button" onClick={onOpen} className="block w-full text-left text-sm font-medium text-ink hover:underline">
-        {card.title}
-      </button>
+      <header className="flex items-start gap-2">
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left text-sm font-medium text-ink hover:underline">
+          {card.title}
+        </button>
+        {onCloseLead && (
+          <DropdownMenu
+            items={[
+              { id: "won", label: "Mark won", onClick: () => onCloseLead("won") },
+              { id: "lost", label: "Mark lost", onClick: () => onCloseLead("lost") },
+              { id: "later", label: "Set later", onClick: () => onCloseLead("later") },
+            ]}
+            renderTrigger={trigger => (
+              <button {...trigger} type="button" aria-label={`Actions for ${card.title}`} className="touch-target rounded-control text-muted hover:text-ink">
+                <Ellipsis aria-hidden className="size-4" />
+              </button>
+            )}
+          />
+        )}
+      </header>
       <p className="mt-0.5 truncate text-[0.6875rem] text-muted">
         {card.next_action && `${card.next_action} · ${card.action_due}`}
       </p>

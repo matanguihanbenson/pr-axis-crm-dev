@@ -63,7 +63,7 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [x] T-049 Add lead panel on the Leads page, replacing the Contacts create panel (ui)
 - [x] T-050 Won dialog and its call to `win_lead` (ui). Shipped through T-145.
 - [x] T-051 Lost and Later dialogs, with a required reason and a required revisit date, and the revisit pickup on the Leads and Pipeline pages (ui). Dialogs shipped through T-145 and both routes call the pickup reader.
-- [ ] T-052 Pipeline board, open leads only, Won and Lost drop dialogs, no cards in closed columns, Set later in the card menu (ui)
+- [x] T-052 Pipeline board, open leads only, Won and Lost drop dialogs, no cards in closed columns, Set later in the card menu (ui). Verified in dev, D-382. Push blocked by clean-base typecheck.
 - [ ] T-053 Require the next step on every card, keep the due date optional, and show "No next step" and "No date" in their own tones (ui)
 - [ ] T-054 Leads due count that a visit does not clear (ui). Sidebar Leads and Companies links are shipped.
 - [x] T-055 Contacts page as the customer list, no create panel, no stage, no source, and the contact-since column (ui)

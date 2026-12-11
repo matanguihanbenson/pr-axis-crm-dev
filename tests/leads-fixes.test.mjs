@@ -179,6 +179,21 @@ test("CR-01 the pipeline list and the card move read no archived column", async 
   assert.equal(queue.ok, true, String(queue.error));
 });
 
+test("the board reader ignores a Later lead even when a card still exists", async () => {
+  const lead = await makeLead("board-open");
+  const laterId = await addLater("2099-01-02", "board-later");
+  const insert = await service.from("opportunities").insert({
+    tenant_id: tenant, contact_id: laterId, pipeline_id: pipeline,
+    stage_id: stages[0].id, title: "Deferred QA card", next_action: "Check in",
+  });
+  assert.equal(insert.error, null, insert.error?.message);
+
+  const board = await listOpportunityCards(client, pipeline, { openLeadsOnly: true });
+  assert.equal(board.ok, true, String(board.error));
+  assert.ok(board.data.some(card => card.contact_id === lead.id));
+  assert.ok(board.data.every(card => card.contact_id !== laterId));
+});
+
 test("HI-01 the admin import writes through the one lead writer", async () => {
   const report = await importTenantContactRows(
     tenant,

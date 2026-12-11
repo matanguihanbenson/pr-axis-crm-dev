@@ -4670,6 +4670,16 @@ Why: The task list should show the remaining work and preserve the outstanding s
 Status: agent's call - pending riv
 Source: Owner's reconciliation request; T-145 and T-147.
 
+ID: D-382
+Date: 2026-12-12
+Area: Pipeline board, T-052
+Decision: Read only open leads on the client Pipeline. Keep Won and Lost as empty close targets. Reuse LeadActions for both drops and card-menu actions, with Set later available on mobile and desktop.
+Why: Changing a stage must not bypass the lead lifecycle prompts or clear a card before a successful write.
+Status: agent's call - pending riv
+Outcome: The working-tree production build and TypeScript passed. 28 focused tests passed in dev. Edge with a dev owner verified open-only cards, a normal move, cancel without a write, Won, Lost with a reason, and mobile Set later with a saved date. Astryx Doctor reported zero failures and three warnings. npm audit reported one existing moderate css-what finding. Full platform QA was not rerun.
+Release: A clean snapshot failed typecheck on missing AdminFailure and mail modules, wider modal props, and Contacts types. The same failures reproduced on the original 27425e5 base. Publish after the missing prerequisite batches are reconciled.
+Source: T-052, Leads and Companies spec 2.4, D-381.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

@@ -23,7 +23,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Pipeline" };
 
-type Tab = "board" | "list" | "archived";
+type Tab = "board" | "list";
 
 const NEEDS_ATTENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -47,7 +47,7 @@ export default async function PipelinePage({
     const value = query[key];
     return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
   };
-  const tab: Tab = single("tab") === "list" ? "list" : single("tab") === "archived" ? "archived" : "board";
+  const tab: Tab = single("tab") === "list" ? "list" : "board";
   const filters = {
     q: single("q"),
     source: single("source"),
@@ -90,14 +90,15 @@ export default async function PipelinePage({
 
   const [stages, cards, allStages] = await Promise.all([
     listStagesForPipeline(supabase, pipeline.id),
-    listOpportunityCards(supabase, pipeline.id, { archived: tab === "archived" }),
+    listOpportunityCards(supabase, pipeline.id, { openLeadsOnly: true }),
     listStagesForPipelines(supabase, live.map((row) => row.id)),
   ]);
   if (!stages.ok) return <ErrorBox error={stages.error} showCode={role === "praxis_admin"} />;
   if (!cards.ok) return <ErrorBox error={cards.error} showCode={role === "praxis_admin"} />;
   if (!allStages.ok) return <ErrorBox error={allStages.error} showCode={role === "praxis_admin"} />;
 
-  const filtered = cards.data.filter((card) => matches(card, filters));
+  const closeStages = new Set(stages.data.filter(stage => stage.is_won || stage.is_lost).map(stage => stage.id));
+  const filtered = cards.data.filter((card) => !closeStages.has(card.stage_id) && matches(card, filters));
   const allTags = [...new Set(cards.data.flatMap((card) => card.tags))].sort((a, b) =>
     a.localeCompare(b),
   );
@@ -145,6 +146,7 @@ export default async function PipelinePage({
         companies={companies.data.filter((company) => company.archived_at === null)}
         currency={tenantCurrency}
         canManage={can(role, "settings.write")}
+        canClose={can(role, "contacts.write")}
         tab={tab}
         filters={filters}
         stageTotals={stageTotals}

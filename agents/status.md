@@ -2,6 +2,8 @@
 
 One line per agent. An agent writes only its own line.
 
+- pipeline-board: done with T-052 implementation and dev verification, 12 Dec 2026. Production build, 28 focused tests and Edge owner workflow passed. D-382. Push pending repair of clean-checkout prerequisites.
+
 - help-tree connector: done with T-150 implementation and browser verification, 12 Dec 2026. Help checker, production build and the four viewport checks passed. D-380.
 
 - help-tree fix: done with T-149 implementation and browser verification, 12 Dec 2026. Help, typecheck and production build passed. D-379.
