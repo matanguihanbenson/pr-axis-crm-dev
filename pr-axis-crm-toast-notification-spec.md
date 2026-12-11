@@ -30,7 +30,7 @@ DRY (rules.md §3): before writing a new function, component, or route, search t
 
 Comments (rules.md §1 and §2): a comment explains WHY, not WHAT. Never restate the code. No file-header summaries, no commented-out code, no TODO without an owner and a condition. A comment must be updated or deleted in the same change as the code it describes. Find the root cause first. A timing workaround (setTimeout(..., 0), a forced re-render, an artificial delay) is allowed only when the cause is in a third-party library or a browser quirk, and its comment must state the root cause, why this workaround was chosen, what the proper fix would be, and when to revisit it. Never copy a workaround to another component.
 
-Do not push or deploy. Riv pushes to main manually. Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project. Do not touch the onboarding repo. The onboarding copy of this system is built separately, in its own repo, from this same spec.
+Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand. Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project. Do not touch the onboarding repo. The onboarding copy of this system is built separately, in its own repo, from this same spec.
 
 Update the standing rules from this spec. After building the toast system, update AGENTS.md and rules.md at the repo root from this spec: add the toast rules to both files, and change nothing else in them. The toast rules in rules.md are §13. The toast rules in AGENTS.md are the "Toasts" section. If the spec and the rules files disagree after the update, the spec wins and the rules files must be corrected to match.
 
@@ -289,7 +289,7 @@ Do not add an action button to a toast that §6 does not list one for. Do NOT pu
 
 Do not change anything else in AGENTS.md or rules.md when updating them from this spec. Do NOT rewrite the rules files, do NOT renumber their sections, do NOT change their other sections. Do this instead: add the toast rules (§13 in rules.md, the "Toasts" section in AGENTS.md) and change nothing else.
 
-Do not push or deploy. Riv pushes to main manually.
+Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand.
 
 ## 13. Open decisions for riv (not the agent's)
 

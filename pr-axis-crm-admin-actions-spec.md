@@ -30,7 +30,7 @@ DRY (rules.md §3): before writing a new function, component, or route, search t
 
 Comments (rules.md §1 and §2): a comment explains WHY, not WHAT. Never restate the code. No file-header summaries, no commented-out code, no TODO without an owner and a condition. A comment must be updated or deleted in the same change as the code it describes. Find the root cause first. A timing workaround (setTimeout(..., 0), a forced re-render, an artificial delay) is allowed only when the cause is in a third-party library or a browser quirk, and its comment must state the root cause, why this workaround was chosen, what the proper fix would be, and when to revisit it. Never copy a workaround to another component.
 
-Do not push or deploy. Riv pushes to main manually. Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project. Do not touch the onboarding repo.
+Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand. Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project. Do not touch the onboarding repo.
 
 Report progress at the end of each build phase (§9): what was built, what was tested, what failed. Report QA as pass/fail per gate (§10). If any gate fails, say which one and why, and do not claim the work is done.
 
@@ -698,7 +698,7 @@ Do not import without validating first. Do NOT write a CSV import that inserts r
 
 Do not add an action button to a toast that §4 does not list one for. Do this instead: only the "Duplicate tenant setup" toast has a View button, per §4.4.7. No other toast in this spec has an action button.
 
-Do not push or deploy. Riv pushes to main manually.
+Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand.
 
 ## 12. Open decisions for riv (not the agent's)
 

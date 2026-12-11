@@ -16,7 +16,7 @@ No em-dashes in any user-facing copy. Use commas or periods. American English th
 
 Never invent copy. Every label, heading, and message comes from the product spec, the brand document, or a source riv approved. If copy is missing, flag it, do not write your own.
 
-Do not push or deploy. Riv pushes to main manually. Do not touch the private app repo, DNS, Cloudflare, Name.com, or any Vercel setting outside the repo being built.
+Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand. Do not touch the private app repo, DNS, Cloudflare, Name.com, or any Vercel setting outside the repo being built.
 
 Report progress at the end of each build phase: what was built, what was tested, what failed. Report QA as pass/fail per gate (§7). If any gate fails, say which one and why, and do not claim the work is done.
 
@@ -166,4 +166,4 @@ Do not skip the legacy scan, and do not apply a fix that was not approved. Run t
 
 Do not claim the guidance is installed if the install failed. Flag it and stop. Do not write web code until riv says how to proceed.
 
-Do not push or deploy. Riv pushes to main manually.
+Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand.
