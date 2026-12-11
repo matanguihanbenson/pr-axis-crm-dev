@@ -4698,6 +4698,15 @@ Outcome: Edge found a contact by email beyond the first 1,000 contacts, searched
 Dependencies: flag-icons 7.8.0 and libphonenumber-js 1.13.18, pinned.
 Source: Owner's phone, country code and opportunity selector request; D-382.
 
+ID: D-385
+Date: 2026-12-12
+Area: Opportunity pickers and Pipeline card layout, T-153 and T-154
+Decision: Use the Astryx small dropdown trigger and rows with a trailing caret. Keep the identifier alongside the option name, the full-width New contact action in its own footer, and the new contact phone on its own row. Put card source, phone, message count, status and activity in a labeled icon row.
+Why: Keep the important card text visible while freeing space for varying column widths. Shorter rows make the directory easier to scan and the phone row prevents the opportunity modal from scrolling horizontally.
+Status: requested by riv
+Outcome: Working-tree production build and TypeScript passed. Edge verified the caret alignment, 28px option rows, a full-width footer, a stacked phone field without modal overflow, and card icon hover, keyboard focus and phone link at 390, 768 and 1440px. Corrected an incorrectly staged opportunity dialog in D-384 without rolling back independent changes. npm audit reported one existing moderate finding. Full platform QA was not rerun. Push remains blocked by D-382.
+Source: Owner's compact dropdown and Pipeline card requests; D-382 and D-384.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

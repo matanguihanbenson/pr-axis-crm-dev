@@ -2,6 +2,8 @@
 
 One line per agent. An agent writes only its own line.
 
+- opportunity picker layout: done with T-153 and T-154, 12 Dec 2026. Production build, TypeScript and Edge layout at three widths passed. D-385. Push pending the existing clean-checkout prerequisite fixes.
+
 - form-picker updates: done with T-152, 12 Dec 2026. Production build, opportunity insert regression and dev Edge test with 1,001 contacts passed. D-384. Push pending the existing clean-checkout prerequisite fixes.
 
 - shared-header alignment: done with T-151, 12 Dec 2026. Verified in Edge at four widths. Production build, TypeScript and Help checker passed. D-383. Push pending the clean-checkout prerequisite fixes.

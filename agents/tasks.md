@@ -6,6 +6,9 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-154 Replace Pipeline card metadata badges and text with labeled icons (ui). Verified in Edge, D-385.
+- [x] T-153 Compact opportunity dropdown contents and put new contact phone on its own row (ui). Verified in Edge, D-385.
+
 - [x] T-152 Add searchable calling codes and searchable opportunity contact and company pickers (ui). Verified in Edge on dev, D-384.
 
 - [x] T-151 Center shared header content and use the compact shared height in Help (ui). Verified in Edge, D-383.

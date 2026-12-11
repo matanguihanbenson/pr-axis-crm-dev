@@ -18,8 +18,8 @@ import {
   createContactInlineAction,
   createOpportunityAction,
   deleteOpportunityAction,
-  setContactCompanyAction,
   setOpportunityArchivedAction,
+  setContactCompanyAction,
   searchOpportunityContacts,
   searchOpportunityCompanies,
   updateOpportunityAction,
@@ -99,11 +99,11 @@ export function OpportunityDialog({
     currencyCode.trim().toUpperCase() !== currency.toUpperCase();
   const converted =
     needsRate && amount != null && rate != null && amount > 0 && rate > 0
-    if (!contactChoice) return;
       ? amount * rate
       : null;
 
   async function submit() {
+    if (!contactChoice) return;
     setPending(true);
     setError(null);
     try {
@@ -112,12 +112,12 @@ export function OpportunityDialog({
       if (contactChoice.id === NEW_CONTACT.id) {
         const created = await createContactInlineAction(newContactName, newContactPhone);
         if (created.error || !created.contact) {
-        contactName = created.contact.name;
-        setContactChoice({ id: contactId, label: created.contact.name, company: null });
           setError(created.error ?? "The contact could not be saved. Check the name and phone.");
           return;
         }
         contactId = created.contact.id;
+        contactName = created.contact.name;
+        setContactChoice({ id: contactId, label: created.contact.name, company: null });
       }
 
       let linkedCompany = company?.id ?? "";
@@ -227,8 +227,12 @@ export function OpportunityDialog({
             placeholder="Select contact"
             value={contactChoice}
             load={searchOpportunityContacts}
+            onSelect={option => {
+              setContactChoice(option);
+              setCompany(option.company);
+            }}
             footer={close => (
-              <Button variant="ghost" icon={<UserPlus aria-hidden />} type="button" onClick={() => {
+              <Button variant="ghost" size="sm" className="w-full justify-start" icon={<UserPlus className="size-4" aria-hidden />} type="button" onClick={() => {
                 setContactChoice(NEW_CONTACT);
                 setCompany(null);
                 close();
@@ -236,10 +240,6 @@ export function OpportunityDialog({
                 New contact
               </Button>
             )}
-            onSelect={option => {
-              setContactChoice(option);
-              setCompany(option.company);
-            }}
           />
           <SearchablePicker
             label="Company"
@@ -253,22 +253,22 @@ export function OpportunityDialog({
         </div>
 
         {contactChoice?.id === NEW_CONTACT.id ? (
-          <div className="grid gap-4 sm:grid-cols-2">
-            <PhoneInput
+          <section className="grid min-w-0 gap-3">
+            <Input
               label="New contact name"
               value={newContactName}
               onChange={(event) => setNewContactName(event.target.value)}
               placeholder="Full name"
               required
             />
-            <Input
+            <PhoneInput
               label="New contact phone"
               value={newContactPhone}
               onChange={setNewContactPhone}
               placeholder="+1 555 010 2030"
               required
             />
-          </div>
+          </section>
         ) : null}
 
         <Input

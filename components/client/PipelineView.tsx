@@ -4,8 +4,13 @@ import Link from "next/link";
 import { FollowUpEditor } from "./FollowUpEditor";
 import { useRouter } from "next/navigation";
 import { useState, type DragEvent } from "react";
-import { Columns3, Ellipsis, MessageSquare, Plus, Settings2 } from "lucide-react";
+import {
+  CalendarCheck, CalendarDays, CalendarX, CircleCheck, Clock3, Columns3, Ellipsis,
+  Globe, Mail, MessageSquare, PencilLine, Phone, PhoneMissed, Plus, Reply,
+  Settings2, Star, Tag, Upload, type LucideIcon,
+} from "lucide-react";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { Tooltip } from "@astryxdesign/core/Tooltip";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Input";
@@ -44,12 +49,21 @@ const SOURCES = [
   { value: "import", label: "Imported" },
 ];
 
-const FLAGS: Array<[keyof Pick<OpportunityCard["contact"], "replied" | "booked" | "no_show" | "job_done" | "review_left">, string, "ok" | "warn" | "danger"]> = [
-  ["replied", "Replied", "ok"],
-  ["booked", "Booked", "ok"],
-  ["no_show", "No-show", "danger"],
-  ["job_done", "Job done", "ok"],
-  ["review_left", "Review left", "ok"],
+const SOURCE_ICONS: Partial<Record<string, LucideIcon>> = {
+  manual: PencilLine,
+  form: Globe,
+  webchat: MessageSquare,
+  missed_call: PhoneMissed,
+  email: Mail,
+  import: Upload,
+};
+
+const FLAGS: Array<[keyof Pick<OpportunityCard["contact"], "replied" | "booked" | "no_show" | "job_done" | "review_left">, string, LucideIcon]> = [
+  ["replied", "Replied", Reply],
+  ["booked", "Booked", CalendarCheck],
+  ["no_show", "No-show", CalendarX],
+  ["job_done", "Job done", CircleCheck],
+  ["review_left", "Review left", Star],
 ];
 
 function withParam(current: URLSearchParams, key: string, value: string | null) {
@@ -600,10 +614,16 @@ function Card({
   const shownTags = card.tags.slice(0, 3);
   const extraTags = card.tags.length - shownTags.length;
   const date = card.expected_close_date
-    ? formatDate(card.expected_close_date)
+    ? { icon: CalendarDays, label: `Expected close: ${formatDate(card.expected_close_date)}` }
     : card.next_appointment
-      ? formatDate(card.next_appointment)
-      : formatRelative(card.contact.last_activity_at);
+      ? { icon: CalendarDays, label: `Next appointment: ${formatDate(card.next_appointment)}` }
+      : card.contact.last_activity_at
+        ? { icon: Clock3, label: `Last activity: ${formatRelative(card.contact.last_activity_at)}` }
+        : null;
+  const identity = [
+    card.contact.company?.name,
+    card.contact.name === card.title ? null : card.contact.name,
+  ].filter(Boolean).join(" · ");
 
   return (
     <article
@@ -639,11 +659,9 @@ function Card({
         )}
       </header>
       <p className="mt-0.5 truncate text-[0.6875rem] text-muted">
-        {card.next_action && `${card.next_action} · ${card.action_due}`}
+        {card.next_action && [card.next_action, card.action_due && formatDate(card.action_due, "UTC")].filter(Boolean).join(" · ")}
       </p>
-      <p className="mt-0.5 truncate text-[0.6875rem] text-muted">
-        {card.contact.company ? `${card.contact.company.name} · ${card.contact.name}` : card.contact.name}
-      </p>
+      {identity && <p className="mt-0.5 truncate text-[0.6875rem] text-muted">{identity}</p>}
 
       {shownTags.length > 0 ? (
         <div className="mt-1.5 flex flex-wrap gap-1">
@@ -660,28 +678,53 @@ function Card({
         </p>
       ) : null}
 
-      <div className="mt-1.5 flex flex-wrap items-center gap-1">
-        <Badge>{sourceLabel(card.contact.source)}</Badge>
-        {FLAGS.filter(([flag]) => card.contact[flag]).map(([flag, label, tone]) => (
-          <Badge key={flag} tone={tone}>
-            {label}
-          </Badge>
+      <footer className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2 text-muted">
+        {card.contact.phone && (
+          <Tooltip content={card.contact.phone}>
+            <a
+              href={`tel:${card.contact.phone}`}
+              aria-label={`Call ${card.contact.name} at ${card.contact.phone}`}
+              draggable={false}
+              className="touch-target inline-flex size-6 items-center justify-center rounded-control hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-accent"
+            >
+              <Phone className="size-3.5" aria-hidden />
+            </a>
+          </Tooltip>
+        )}
+        <CardMetadataIcon icon={SOURCE_ICONS[card.contact.source] ?? Tag} label={`Source: ${sourceLabel(card.contact.source)}`} />
+        {card.message_count > 0 && (
+          <CardMetadataIcon
+            icon={MessageSquare}
+            label={`${card.message_count} ${card.message_count === 1 ? "message" : "messages"}`}
+            count={card.message_count}
+          />
+        )}
+        {FLAGS.filter(([flag]) => card.contact[flag]).map(([flag, label, icon]) => (
+          <CardMetadataIcon key={flag} icon={icon} label={label} className={flag === "no_show" ? "text-danger" : "text-ok"} />
         ))}
-      </div>
-
-      {card.contact.phone ? (
-        <p className="mt-1 truncate text-[0.6875rem] text-muted">{card.contact.phone}</p>
-      ) : null}
-
-      <div className="mt-1 flex items-center justify-between gap-2 text-[0.6875rem] text-muted">
-        <span>{date}</span>
-        {card.message_count > 0 ? (
-          <span className="inline-flex items-center gap-1">
-            <MessageSquare className="size-3" aria-hidden />
-            {card.message_count}
-          </span>
-        ) : null}
-      </div>
+        {date && <CardMetadataIcon {...date} />}
+      </footer>
     </article>
+  );
+}
+
+function CardMetadataIcon({ icon: Icon, label, count, className }: {
+  icon: LucideIcon;
+  label: string;
+  count?: number;
+  className?: string;
+}) {
+  return (
+    <Tooltip content={label}>
+      <span
+        role="img"
+        aria-label={label}
+        tabIndex={0}
+        className={cn("inline-flex min-h-6 items-center gap-1 rounded-control px-1 text-xs tabular-nums focus-visible:outline-2 focus-visible:outline-accent", className)}
+      >
+        <Icon className="size-3.5" aria-hidden />
+        {count != null && <span aria-hidden>{count}</span>}
+      </span>
+    </Tooltip>
   );
 }

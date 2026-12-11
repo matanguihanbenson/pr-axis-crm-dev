@@ -9,6 +9,7 @@ export function SearchField({
   onChange,
   placeholder,
   className,
+  size,
   showLabel = false,
 }: {
   label: string;
@@ -16,6 +17,7 @@ export function SearchField({
   onChange: (value: string) => void;
   placeholder: string;
   className?: string;
+  size?: "sm" | "md" | "lg";
   showLabel?: boolean;
 }) {
   return (
@@ -28,6 +30,7 @@ export function SearchField({
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
       className={className}
+      size={size}
     />
   );
 }

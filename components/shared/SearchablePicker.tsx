@@ -2,8 +2,6 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
-import { ChevronDown } from "lucide-react";
-import { Button } from "@/components/ui/Button";
 import { SearchField } from "./SearchField";
 
 type Option = { id: string; label: string; description?: string };
@@ -59,16 +57,19 @@ export function SearchablePicker<T extends Option>({
       <DropdownMenu
         isMenuOpen={open}
         onOpenChange={changeOpen}
-        renderTrigger={trigger => (
-          <Button {...trigger} type="button" aria-label={`${label}: ${display}`} className="w-full justify-between">
-            <span className="min-w-0 truncate">{display}</span>
-            <ChevronDown aria-hidden className="size-4 shrink-0" />
-          </Button>
-        )}
+        button={{
+          label: display,
+          "aria-label": `${label}: ${display}`,
+          type: "button",
+          size: "sm",
+          width: "100%",
+          className: "justify-between",
+        }}
         header={
           <SearchField
             label={`Search ${label.toLowerCase()}`}
             placeholder={`Search ${label.toLowerCase()}`}
+            size="sm"
             value={search}
             onChange={next => setSearch(next.slice(0, 120))}
           />
@@ -76,7 +77,11 @@ export function SearchablePicker<T extends Option>({
         items={rows.length ? rows.map(row => ({
           id: row.id || "none",
           label: row.label,
-          description: row.description,
+          endContent: row.description && (
+            <span className="max-w-24 truncate text-xs text-muted" title={row.description}>
+              {row.description}
+            </span>
+          ),
           onClick: () => onSelect(row),
         })) : [{
           id: "lookup-status",
@@ -84,7 +89,7 @@ export function SearchablePicker<T extends Option>({
           isDisabled: true,
         }]}
         footer={footer && (
-          <section className="border-t border-hairline pt-2">
+          <section className="border-t border-hairline pt-1">
             {footer(() => changeOpen(false))}
           </section>
         )}
