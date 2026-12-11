@@ -4662,6 +4662,14 @@ Status: requested by riv
 Outcome: Edge on dev confirmed the elbow meets the article line and disappears on collapse at 320, 390, 768 and 1440. Keyboard and article links passed. Help checker, TypeScript and production build passed. Astryx Doctor reported three warnings and zero failures. npm audit reported one existing moderate finding. Full platform QA was not rerun. Commit awaits the preceding uncommitted decision entries.
 Source: Owner's expanded-subtopic screenshot and request; D-379.
 
+ID: D-381
+Date: 2026-12-12
+Area: Leads task reconciliation
+Decision: Close T-050, T-051 and T-057 using the shipped lead actions, revisit pickup on both routes and Companies list. Leave the due-count portion of T-054 open.
+Why: The task list should show the remaining work and preserve the outstanding sidebar count.
+Status: agent's call - pending riv
+Source: Owner's reconciliation request; T-145 and T-147.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

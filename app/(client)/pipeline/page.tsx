@@ -10,6 +10,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { listCompanies } from "@/lib/db/companies";
 import { listContacts } from "@/lib/db/contacts";
+import { pickUpLaterLeads } from "@/lib/db/leads";
 import { listOpportunityCards } from "@/lib/db/opportunities";
 import {
   getTenantCurrency,
@@ -56,6 +57,7 @@ export default async function PipelinePage({
   };
 
   const tenantId = tenant.id;
+  await pickUpLaterLeads(supabase, tenantId);
   const [members,pipelines, allPipelines, contacts, companies, currency, enabledModules] = await Promise.all([
     followUpAssignees(supabase),
     listPipelines(supabase, tenantId),

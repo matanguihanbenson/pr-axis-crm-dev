@@ -61,14 +61,14 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [x] T-047 Leads page `/leads` with its tabs, filters, columns and states, including the "Needs attention" and "No date" groups and the "No date" filter (ui)
 - [x] T-048 Lead page `/leads/[id]` with the person, next step and state cards and the activity tabs (ui)
 - [x] T-049 Add lead panel on the Leads page, replacing the Contacts create panel (ui)
-- [ ] T-050 Won dialog and its call to `win_lead` (ui)
-- [ ] T-051 Lost and Later dialogs, with a required reason and a required revisit date, and the revisit pickup on the Leads and Pipeline pages (ui)
+- [x] T-050 Won dialog and its call to `win_lead` (ui). Shipped through T-145.
+- [x] T-051 Lost and Later dialogs, with a required reason and a required revisit date, and the revisit pickup on the Leads and Pipeline pages (ui). Dialogs shipped through T-145 and both routes call the pickup reader.
 - [ ] T-052 Pipeline board, open leads only, Won and Lost drop dialogs, no cards in closed columns, Set later in the card menu (ui)
 - [ ] T-053 Require the next step on every card, keep the due date optional, and show "No next step" and "No date" in their own tones (ui)
-- [ ] T-054 Sidebar Leads and Companies links, and the Leads due count that a visit does not clear (ui)
+- [ ] T-054 Leads due count that a visit does not clear (ui). Sidebar Leads and Companies links are shipped.
 - [x] T-055 Contacts page as the customer list, no create panel, no stage, no source, and the contact-since column (ui)
 - [x] T-056 Contact page and edit form without the stage and source fields, with the lead history fact (ui)
-- [ ] T-057 Companies list page `/companies` (ui)
+- [x] T-057 Companies list page `/companies` (ui). Shipped through T-147.
 - [x] T-058 Company page `/companies/[id]` with its details, people and activity (ui). Activity verified in dev, D-378. Commit pending earlier decision entries.
 - [ ] T-059 Dashboard wording and counts, new leads, contacts and the source chart from `lead_sources` (ui)
 - [ ] T-060 R1 Remove `contacts.stage`, its index and the `sync_contact_stage` mirror trigger (data)
