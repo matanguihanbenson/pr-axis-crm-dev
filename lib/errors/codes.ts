@@ -32,6 +32,31 @@ export const ERROR_CODES = [
   "CRM_CONNECTION_NEEDS_RECONNECT",
   "CRM_TENANT_NOT_FOUND",
   "CRM_RATE_LIMITED",
+  "CRM_PAYLOAD_TOO_LARGE",
+  "CRM_REQUEST_TIMEOUT",
+  "CRM_MAIL_FAILED",
+  "CRM_MAIL_OVER_PLAN",
+  "CRM_MAIL_PAUSED",
+  "CRM_MAIL_LIMIT_FAILED",
+  "CRM_MAIL_SPEND_WARNING",
+  "CRM_MAIL_REPLY_REFUSED",
+  "CRM_MAIL_QUARANTINE_STRANGER",
+  "CRM_MAIL_QUARANTINE_AUTO",
+  "CRM_MAIL_QUARANTINE_TOKEN_UNKNOWN",
+  "CRM_MAIL_QUARANTINE_TOKEN_USED",
+  "CRM_MAIL_QUARANTINE_TOKEN_INVALID",
+  "CRM_MAIL_QUARANTINE_TOKEN_EXPIRED",
+  "CRM_MAIL_QUARANTINE_TENANT_UNKNOWN",
+  "CRM_MAIL_QUARANTINE_UNKNOWN",
+  "CRM_MAIL_SEND_FAILED",
+  "CRM_MAIL_DOMAIN_INVALID",
+  "CRM_MAIL_DOMAIN_FREE",
+  "CRM_MAIL_DOMAIN_OURS",
+  "CRM_MAIL_DOMAIN_CHECKING",
+  "CRM_MAIL_DOMAIN_CHECK_FAILED",
+  "CRM_MAIL_DOMAIN_NOT_VERIFIED",
+  "CRM_MAIL_DOMAIN_NOT_CONFIGURED",
+  "CRM_MAIL_DOMAIN_SAVE_FAILED",
   "CRM_VALIDATION_FAILED",
   "CRM_UNAUTHORIZED",
   "CRM_CONFIG_MISSING",
@@ -91,7 +116,7 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
   CRM_SMS_PROVIDER_DOWN: {
     severity: "critical",
     messageUser:
-      "Texts could not be sent right now because the messaging service is not responding. Your messages are queued and will send when it is back.",
+      "Texts are not sending right now. This message was not sent. Try again in a few minutes.",
     messageAdmin:
       "The telephony provider did not respond. Check the provider status page and the n8n send node.",
   },
@@ -125,7 +150,7 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     severity: "warning",
     messageUser: null,
     messageAdmin:
-      "A sign-in was blocked because the email or IP reached the 15-minute failed-attempt limit. The detail names the reason, email and IP. The blocked attempt did not reach Supabase Auth.",
+      "A sign-in was blocked because this email on this address reached the 15-minute failed-attempt limit (reason pair), or this address reached 20 failures across emails (reason ip). The detail names the reason, email and IP. One address no longer locks an email on its own. The blocked attempt did not reach Supabase Auth.",
   },
   CRM_LOGIN_ATTEMPT_STORE_FAILED: {
     severity: "error",
@@ -293,6 +318,171 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     severity: "warning",
     messageUser: "You are doing that too quickly. Wait a moment and try again.",
     messageAdmin: "A rate limit was hit. Inspect the limiter counters and the caller.",
+  },
+  CRM_PAYLOAD_TOO_LARGE: {
+    severity: "warning",
+    messageUser: "That request was too large and was not processed.",
+    messageAdmin:
+      "A request body passed its route size cap, so the guard refused it before parsing. Check the caller and the route's maxBytes.",
+  },
+  CRM_REQUEST_TIMEOUT: {
+    severity: "warning",
+    messageUser: "That took too long and was stopped.",
+    messageAdmin:
+      "A request body did not finish inside the route time limit, so the guard stopped the read. Check the caller's network and the route's timeoutMs.",
+  },
+  CRM_MAIL_FAILED: {
+    severity: "error",
+    messageUser: null,
+    messageAdmin:
+      "An inbound mail could not be recorded. The detail names the stage and the provider message id. Check the mail_messages table, its service-role grant and the tenant slug. The route answered the provider without a 500, so the provider may retry.",
+  },
+  CRM_MAIL_OVER_PLAN: {
+    severity: "warning",
+    messageUser:
+      "This business has reached its sending limit. Nothing was sent. Raise the plan to send more.",
+    messageAdmin:
+      "A mail send was refused by a cap: the plan day, the tenant minute, the tenant day or the global day. The detail names the cap and the counts. Nothing was sent and no cost was written.",
+  },
+  CRM_MAIL_PAUSED: {
+    severity: "warning",
+    messageUser:
+      "Sending is paused for this business. Nothing was sent. Turn it back on, then run it again.",
+    messageAdmin:
+      "A mail send was refused because the tenant pause or the global pause is on. The detail names which switch. Turn it off in Admin actions, Pause all workflows for the tenant, or in system_settings, mail_global_paused, for the whole system.",
+  },
+  CRM_MAIL_LIMIT_FAILED: {
+    severity: "error",
+    messageUser:
+      "We could not check the sending limit. Nothing was sent. Try again in a minute.",
+    messageAdmin:
+      "The send reservation could not be read or written, so the send was refused. Check the mail_send_ledger table, the reserve_mail_send function and the mail_* settings in system_settings; a missing limit refuses every send on purpose.",
+  },
+  CRM_MAIL_SPEND_WARNING: {
+    severity: "warning",
+    messageUser: null,
+    messageAdmin:
+      "A business passed its daily sending warning share. The detail names the used count, the plan limit, the share and the cost estimate. One event is written per tenant per day; check the volume before the bill arrives.",
+  },
+  CRM_MAIL_REPLY_REFUSED: {
+    severity: "warning",
+    messageUser:
+      "This reply was not sent because we could not confirm the address it would go to. Nothing was sent.",
+    messageAdmin:
+      "A reply was refused because the thread has no stored verified sender, or an inbound reply carried a token we did not mint or one already used. The detail names the reason. Nothing was sent and no address from a body, a subject, a name or a form was used.",
+  },
+  CRM_MAIL_QUARANTINE_STRANGER: {
+    severity: "warning",
+    messageUser:
+      "This message came from someone who is not a contact. We did not forward it. Open it to check if it is real.",
+    messageAdmin:
+      "An inbound message passed the mail check but its sender is not a contact of the tenant, so it is quarantined and not forwarded. Mark it as spam or as wanted to close it.",
+  },
+  CRM_MAIL_QUARANTINE_AUTO: {
+    severity: "info",
+    messageUser:
+      "This message looks like an automatic reply. We did not forward it.",
+    messageAdmin:
+      "An inbound message carried an auto-submitted header, so it is quarantined and not forwarded. This stops a mail loop between two automatic systems.",
+  },
+  CRM_MAIL_QUARANTINE_TOKEN_UNKNOWN: {
+    severity: "warning",
+    messageUser:
+      "The reply address in this message is not one we sent. We did not forward it.",
+    messageAdmin:
+      "An inbound message used a reply token that matches no row in mail_reply_tokens. It may be a forged address or a deleted token. The message is stored as refused and not forwarded.",
+  },
+  CRM_MAIL_QUARANTINE_TOKEN_USED: {
+    severity: "warning",
+    messageUser:
+      "This reply address was already used. We did not forward the message.",
+    messageAdmin:
+      "An inbound message used a reply token whose used_at is already set. A token is single use; the message is stored as refused and not forwarded.",
+  },
+  CRM_MAIL_QUARANTINE_TOKEN_INVALID: {
+    severity: "warning",
+    messageUser:
+      "The reply address in this message is not one we can check. We did not forward it.",
+    messageAdmin:
+      "The local part of an inbound reply address is not a 32-character hex token. The message is stored as refused and not forwarded.",
+  },
+  CRM_MAIL_QUARANTINE_TOKEN_EXPIRED: {
+    severity: "info",
+    messageUser:
+      "This reply address has expired. We did not forward the message. The customer can send a new one.",
+    messageAdmin:
+      "An inbound message used a reply token past its expires_at, 30 days after it was minted. The message is stored as refused and not forwarded. Mint a new reply to give the customer a working address.",
+  },
+  CRM_MAIL_QUARANTINE_TENANT_UNKNOWN: {
+    severity: "warning",
+    messageUser:
+      "This reply belongs to a business that no longer exists. We did not forward it.",
+    messageAdmin:
+      "A valid reply token named a tenant that is missing or deleted, so the message is stored as refused and not forwarded. Check the tenant row and the token owner.",
+  },
+  CRM_MAIL_QUARANTINE_UNKNOWN: {
+    severity: "warning",
+    messageUser:
+      "We could not check this message. We did not forward it. Open it to decide.",
+    messageAdmin:
+      "A quarantined or refused row has a refusal_reason outside the known list. The row is shown with this fallback so a defect does not hide the message. Check the inbound route and the reason it wrote.",
+  },
+  CRM_MAIL_SEND_FAILED: {
+    severity: "error",
+    messageUser: "The message did not send, so please try again in a minute.",
+    messageAdmin:
+      "A mail message did not leave the app. The detail names the provider, the provider reason, the HTTP status when there was one and the message key. The reservation was released, so the send cost nothing. Check the provider key in System, Settings, Platform email, and the provider's status.",
+  },
+  CRM_MAIL_DOMAIN_INVALID: {
+    severity: "info",
+    messageUser:
+      "That is not a domain. Use the part after the @ in your business email, for example yourbusiness.com.",
+    messageAdmin:
+      "A sending domain failed the shape check. A bare domain, a website address and an email address are accepted, but the value must have a dot, valid labels and an ASCII name.",
+  },
+  CRM_MAIL_DOMAIN_FREE: {
+    severity: "info",
+    messageUser:
+      "A free mailbox such as gmail.com cannot be verified. Use the domain of your business email or website.",
+    messageAdmin:
+      "A client tried to add a free mailbox as its sending domain. The owner of a free mailbox cannot add a DNS record, so the domain can never be verified.",
+  },
+  CRM_MAIL_DOMAIN_OURS: {
+    severity: "info",
+    messageUser: "That is our own mail domain. Use your own domain.",
+    messageAdmin:
+      "A client tried to add the platform's reply domain or a parent of it as its own sending domain.",
+  },
+  CRM_MAIL_DOMAIN_CHECKING: {
+    severity: "info",
+    messageUser: "A check is already running for this domain. Wait a moment, then look again.",
+    messageAdmin:
+      "A second domain check arrived while a fresh check was running. The claim function refused it, so only one DNS read runs per tenant.",
+  },
+  CRM_MAIL_DOMAIN_CHECK_FAILED: {
+    severity: "warning",
+    messageUser: "We could not read the domain records. Nothing changed. Try again in a minute.",
+    messageAdmin:
+      "The DNS read for a sending domain failed. The row is stored as failed with the error, and the domain is not verified. Check the resolver and the network, then press check again.",
+  },
+  CRM_MAIL_DOMAIN_NOT_VERIFIED: {
+    severity: "info",
+    messageUser:
+      "This domain is not verified yet, so it cannot send mail. It can still receive. Add the records below, then check again.",
+    messageAdmin:
+      "A sending domain is missing at least one of its SPF, DKIM or DMARC records. The check names the missing records. The shared platform domain stays live.",
+  },
+  CRM_MAIL_DOMAIN_NOT_CONFIGURED: {
+    severity: "error",
+    messageUser: "The domain check is not set up yet. Contact support.",
+    messageAdmin:
+      "The platform DKIM public key or selector is missing from system_settings. Set mail_dkim_selector and mail_dkim_public_key from the sending provider before a client can add a domain.",
+  },
+  CRM_MAIL_DOMAIN_SAVE_FAILED: {
+    severity: "error",
+    messageUser: "We could not save the domain. Try again in a minute.",
+    messageAdmin:
+      "The sending domain row could not be written. Check the database connection and the row constraint, then try again.",
   },
   CRM_VALIDATION_FAILED: {
     severity: "info",

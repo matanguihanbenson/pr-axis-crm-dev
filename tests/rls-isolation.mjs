@@ -94,6 +94,81 @@ async function createContact(tenantId, label) {
   return data;
 }
 
+async function createMail(tenantId, label) {
+  const { data, error } = await service
+    .from("mail_messages")
+    .insert({
+      tenant_id: tenantId,
+      tenant_code: `isolation-qa-${stamp}-${label}`,
+      address: `isolation-qa-${stamp}-${label}@mail.example.com`,
+      sender: `sender-${label}@example.com`,
+      subject: `Isolation mail ${label}`,
+      body_text: `Body ${label}`,
+      thread_key: `thread-${stamp}-${label}`,
+      provider_message_id: `mail-isolation-${stamp}-${label}`,
+      state: "quarantined",
+    })
+    .select("id, tenant_id")
+    .single();
+  if (error) throw new Error(`create mail ${label}: ${error.message}`);
+  return data;
+}
+
+async function createLedger(tenantId, label) {
+  const { data, error } = await service
+    .from("mail_send_ledger")
+    .insert({ tenant_id: tenantId, cost_micros: 100 + (label === "a" ? 1 : 2) })
+    .select("id, tenant_id")
+    .single();
+  if (error) throw new Error(`create ledger ${label}: ${error.message}`);
+  return data;
+}
+
+async function createSender(tenantId, label) {
+  const { data, error } = await service
+    .from("mail_thread_senders")
+    .insert({
+      tenant_id: tenantId,
+      thread_key: `thread-${stamp}-${label}`,
+      address: `sender-${label}-${stamp}@example.com`,
+      mail_check: { spf: "pass", dkim: "pass", dmarc: "pass" },
+    })
+    .select("id, tenant_id, address")
+    .single();
+  if (error) throw new Error(`create sender ${label}: ${error.message}`);
+  return data;
+}
+
+async function createOutbox(tenantId, label) {
+  const { data, error } = await service
+    .from("mail_outbox")
+    .insert({
+      tenant_id: tenantId,
+      message_key: `isolation-outbox-${stamp}-${label}`,
+      reason: "test",
+      state: "sent",
+    })
+    .select("id, tenant_id")
+    .single();
+  if (error) throw new Error(`create outbox ${label}: ${error.message}`);
+  return data;
+}
+
+async function createDomain(tenantId, label) {
+  const { data, error } = await service
+    .from("mail_sending_domains")
+    .insert({
+      tenant_id: tenantId,
+      domain: `isolation-domain-${stamp}-${label}.example`,
+      dkim_selector: "pr-axis",
+      dkim_public_key: "MIIBfake",
+    })
+    .select("id, tenant_id")
+    .single();
+  if (error) throw new Error(`create domain ${label}: ${error.message}`);
+  return data;
+}
+
 async function createCompany(tenantId, label) {
   const { data, error } = await service
     .from("companies")
@@ -117,6 +192,10 @@ async function signIn(email) {
 }
 
 async function cleanup() {
+  await service
+    .from("mail_messages")
+    .delete()
+    .like("provider_message_id", `mail-isolation-${stamp}-%`);
   for (const tenantId of tenants) {
     await service.from("contacts").delete().eq("tenant_id", tenantId);
     await service.from("tenant_module_features").delete().eq("tenant_id", tenantId);
@@ -146,6 +225,37 @@ try {
   const contactB = await createContact(tenantB, "b");
   const companyA = await createCompany(tenantA, "a");
   const companyB = await createCompany(tenantB, "b");
+  const mailA = await createMail(tenantA, "a");
+  const mailB = await createMail(tenantB, "b");
+  const ledgerA = await createLedger(tenantA, "a");
+  const ledgerB = await createLedger(tenantB, "b");
+  const senderA = await createSender(tenantA, "a");
+  const senderB = await createSender(tenantB, "b");
+  const outboxA = await createOutbox(tenantA, "a");
+  const outboxB = await createOutbox(tenantB, "b");
+  const domainA = await createDomain(tenantA, "a");
+  const domainB = await createDomain(tenantB, "b");
+  const tokenA = await service
+    .from("mail_reply_tokens")
+    .insert({ tenant_id: tenantA, thread_key: `thread-${stamp}-a`, token_hash: `hash-${stamp}-a` })
+    .select("id")
+    .single();
+  if (tokenA.error) throw new Error(`create reply token: ${tokenA.error.message}`);
+  const orphanMail = await service
+    .from("mail_messages")
+    .insert({
+      tenant_id: null,
+      tenant_code: `isolation-qa-${stamp}-ghost`,
+      address: `isolation-qa-${stamp}-ghost@mail.example.com`,
+      sender: "stranger@example.com",
+      subject: "Guessed code",
+      body_text: "No tenant",
+      provider_message_id: `mail-isolation-${stamp}-orphan`,
+      state: "failed",
+    })
+    .select("id")
+    .single();
+  if (orphanMail.error) throw new Error(`create orphan mail: ${orphanMail.error.message}`);
 
   clientA = await signIn(ownerA.email);
   clientB = await signIn(ownerB.email);
@@ -216,6 +326,216 @@ try {
     "tenant B's contact is unchanged after the cross-tenant attempts",
     stillThere.data?.name === contactB.name,
     stillThere.error?.message,
+  );
+
+  const ownMailA = await clientA
+    .from("mail_messages")
+    .select("id, subject")
+    .eq("id", mailA.id)
+    .maybeSingle();
+  check(
+    "the fixture works: tenant A reads its own mail row",
+    ownMailA.data?.id === mailA.id,
+    ownMailA.error?.message,
+  );
+
+  const ownMailB = await clientB
+    .from("mail_messages")
+    .select("id")
+    .eq("id", mailB.id)
+    .maybeSingle();
+  check(
+    "the fixture works: tenant B reads its own mail row",
+    ownMailB.data?.id === mailB.id,
+    ownMailB.error?.message,
+  );
+
+  const leakedMail = await clientA
+    .from("mail_messages")
+    .select("id")
+    .eq("id", mailB.id);
+  check(
+    "tenant A cannot select tenant B's mail row",
+    (leakedMail.data?.length ?? 0) === 0,
+    leakedMail.error?.message ?? `rows returned: ${leakedMail.data?.length ?? 0}`,
+  );
+
+  const listedMail = await clientA
+    .from("mail_messages")
+    .select("id")
+    .eq("tenant_id", tenantB);
+  check(
+    "tenant A cannot list tenant B's mail by tenant id",
+    (listedMail.data?.length ?? 0) === 0,
+    listedMail.error?.message ?? `rows returned: ${listedMail.data?.length ?? 0}`,
+  );
+
+  const updatedMail = await clientA
+    .from("mail_messages")
+    .update({ state: "forwarded" })
+    .eq("id", mailB.id)
+    .select("id");
+  check(
+    "tenant A cannot change tenant B's mail state",
+    (updatedMail.data?.length ?? 0) === 0,
+    updatedMail.error?.message ?? `rows changed: ${updatedMail.data?.length ?? 0}`,
+  );
+
+  const orphanRead = await clientA
+    .from("mail_messages")
+    .select("id")
+    .eq("id", orphanMail.data.id);
+  check(
+    "a client cannot read mail with no tenant",
+    (orphanRead.data?.length ?? 0) === 0,
+    orphanRead.error?.message ?? `rows returned: ${orphanRead.data?.length ?? 0}`,
+  );
+
+  const ownLedgerA = await clientA
+    .from("mail_send_ledger")
+    .select("id, cost_micros")
+    .eq("id", ledgerA.id)
+    .maybeSingle();
+  check(
+    "the fixture works: tenant A reads its own send counter",
+    ownLedgerA.data?.id === ledgerA.id,
+    ownLedgerA.error?.message,
+  );
+
+  const leakedLedger = await clientA
+    .from("mail_send_ledger")
+    .select("id")
+    .eq("id", ledgerB.id);
+  check(
+    "tenant A cannot read tenant B's send counter",
+    (leakedLedger.data?.length ?? 0) === 0,
+    leakedLedger.error?.message ?? `rows returned: ${leakedLedger.data?.length ?? 0}`,
+  );
+
+  const forgedLedger = await clientA
+    .from("mail_send_ledger")
+    .insert({ tenant_id: tenantA, cost_micros: 1 })
+    .select("id");
+  check(
+    "a client cannot write the send counter",
+    (forgedLedger.data?.length ?? 0) === 0,
+    forgedLedger.error?.message ?? `rows returned: ${forgedLedger.data?.length ?? 0}`,
+  );
+
+  const ownSenderA = await clientA
+    .from("mail_thread_senders")
+    .select("id, address")
+    .eq("id", senderA.id)
+    .maybeSingle();
+  check(
+    "the fixture works: tenant A reads its own verified sender",
+    ownSenderA.data?.id === senderA.id,
+    ownSenderA.error?.message,
+  );
+
+  const leakedSender = await clientA
+    .from("mail_thread_senders")
+    .select("id")
+    .eq("id", senderB.id);
+  check(
+    "tenant A cannot read tenant B's verified sender",
+    (leakedSender.data?.length ?? 0) === 0,
+    leakedSender.error?.message ?? `rows returned: ${leakedSender.data?.length ?? 0}`,
+  );
+
+  const ownOutboxA = await clientA
+    .from("mail_outbox")
+    .select("id, state")
+    .eq("id", outboxA.id)
+    .maybeSingle();
+  check(
+    "the fixture works: tenant A reads its own sent mail record",
+    ownOutboxA.data?.id === outboxA.id,
+    ownOutboxA.error?.message,
+  );
+
+  const leakedOutbox = await clientA
+    .from("mail_outbox")
+    .select("id")
+    .eq("id", outboxB.id);
+  check(
+    "tenant A cannot read tenant B's sent mail record",
+    (leakedOutbox.data?.length ?? 0) === 0,
+    leakedOutbox.error?.message ?? `rows returned: ${leakedOutbox.data?.length ?? 0}`,
+  );
+
+  const forgedOutbox = await clientA
+    .from("mail_outbox")
+    .insert({ tenant_id: tenantA, message_key: `forged-${stamp}`, reason: "test" })
+    .select("id");
+  check(
+    "a client cannot write a sent mail record",
+    (forgedOutbox.data?.length ?? 0) === 0,
+    forgedOutbox.error?.message ?? `rows returned: ${forgedOutbox.data?.length ?? 0}`,
+  );
+
+  const ownDomainA = await clientA
+    .from("mail_sending_domains")
+    .select("id, domain, state")
+    .eq("id", domainA.id)
+    .maybeSingle();
+  check(
+    "the fixture works: tenant A reads its own sending domain",
+    ownDomainA.data?.id === domainA.id,
+    ownDomainA.error?.message,
+  );
+
+  const leakedDomain = await clientA
+    .from("mail_sending_domains")
+    .select("id")
+    .eq("id", domainB.id);
+  check(
+    "tenant A cannot read tenant B's sending domain",
+    (leakedDomain.data?.length ?? 0) === 0,
+    leakedDomain.error?.message ?? `rows returned: ${leakedDomain.data?.length ?? 0}`,
+  );
+
+  const forgedDomain = await clientA
+    .from("mail_sending_domains")
+    .insert({
+      tenant_id: tenantA,
+      domain: `forged-${stamp}.example`,
+      dkim_selector: "pr-axis",
+      dkim_public_key: "MIIBfake",
+    })
+    .select("id");
+  check(
+    "a client cannot write a sending domain",
+    (forgedDomain.data?.length ?? 0) === 0,
+    forgedDomain.error?.message ?? `rows returned: ${forgedDomain.data?.length ?? 0}`,
+  );
+
+  const changedDomain = await clientA
+    .from("mail_sending_domains")
+    .update({ state: "verified" })
+    .eq("id", domainB.id)
+    .select("id");
+  check(
+    "tenant A cannot change tenant B's sending domain",
+    (changedDomain.data?.length ?? 0) === 0,
+    changedDomain.error?.message ?? `rows changed: ${changedDomain.data?.length ?? 0}`,
+  );
+
+  const tokenRead = await clientA.from("mail_reply_tokens").select("id");
+  check(
+    "a client cannot read reply tokens",
+    (tokenRead.data?.length ?? 0) === 0,
+    tokenRead.error?.message ?? `rows returned: ${tokenRead.data?.length ?? 0}`,
+  );
+
+  const forgedSender = await clientA
+    .from("mail_thread_senders")
+    .insert({ tenant_id: tenantA, thread_key: "forged", address: "x@example.com" })
+    .select("id");
+  check(
+    "a client cannot write a verified sender",
+    (forgedSender.data?.length ?? 0) === 0,
+    forgedSender.error?.message ?? `rows returned: ${forgedSender.data?.length ?? 0}`,
   );
 
   const ownSources = await clientA

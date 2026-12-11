@@ -17,7 +17,7 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [ ] T-009 UI phase E, fix the accessibility items in `agents/specs/ui-consistency.md` section 3.7 (ui)
 - [ ] T-010 UI phase F, walk the pages and widths in the UI standard and report what was seen and what was not (ui)
 - [ ] T-011 Phase 1, apply the migrations to a dev Supabase project and run `tests/rls-isolation.mjs` (data)
-- [ ] T-012 Phase 4, add the missing n8n trigger calls and prove one run end to end per provider (data)
+- [ ] T-012 Phase 4, add the missing n8n trigger calls and prove one run end to end per provider (data). Read `agents/specs/phase-4-automations.md` section "The sender, and whose name goes out" for the send path
 - [ ] T-013 Phase 5, prove the public booking page, the capacity rule and the module gate on a dev tenant (data)
 - [ ] T-014 Phase 6, build the Stripe Payment Link for one invoice (data)
 - [ ] T-015 Phase 7, close the open admin items, the Clients phone column and the provisioning steps (data)
@@ -56,30 +56,30 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [x] T-046 One lead writer, `createLead` with the phone and email duplicate check, wired to the manual add, the quick add, the booking page and the telephony webhook (data)
 - [x] T-047 Leads page `/leads` with its tabs, filters, columns and states, including the "Needs attention" and "No date" groups and the "No date" filter (ui)
 - [x] T-048 Lead page `/leads/[id]` with the person, next step and state cards and the activity tabs (ui)
-- [ ] T-049 Add lead panel on the Leads page, replacing the Contacts create panel (ui)
+- [x] T-049 Add lead panel on the Leads page, replacing the Contacts create panel (ui)
 - [ ] T-050 Won dialog and its call to `win_lead` (ui)
 - [ ] T-051 Lost and Later dialogs, with a required reason and a required revisit date, and the revisit pickup on the Leads and Pipeline pages (ui)
 - [ ] T-052 Pipeline board, open leads only, Won and Lost drop dialogs, no cards in closed columns, Set later in the card menu (ui)
 - [ ] T-053 Require the next step on every card, keep the due date optional, and show "No next step" and "No date" in their own tones (ui)
 - [ ] T-054 Sidebar Leads and Companies links, and the Leads due count that a visit does not clear (ui)
-- [ ] T-055 Contacts page as the customer list, no create panel, no stage, no source, and the contact-since column (ui)
-- [ ] T-056 Contact page and edit form without the stage and source fields, with the lead history fact (ui)
+- [x] T-055 Contacts page as the customer list, no create panel, no stage, no source, and the contact-since column (ui)
+- [x] T-056 Contact page and edit form without the stage and source fields, with the lead history fact (ui)
 - [ ] T-057 Companies list page `/companies` (ui)
 - [ ] T-058 Company page `/companies/[id]` with its details, people and activity (ui)
 - [ ] T-059 Dashboard wording and counts, new leads, contacts and the source chart from `lead_sources` (ui)
 - [ ] T-060 R1 Remove `contacts.stage`, its index and the `sync_contact_stage` mirror trigger (data)
 - [ ] T-061 R2 Remove the stage write path, `requireStage`, `moveContactToStage`, `moveContactStageAction` and the stage field on the contact form (data)
-- [ ] T-062 R3 Remove the Archived tab, `setOpportunityArchived`, `deleteOpportunity` and their server actions (data)
+- [x] T-062 R3 Remove the Archived tab, `setOpportunityArchived`, `deleteOpportunity` and their server actions (data)
 - [ ] T-063 R4 Remove the Stage and Source columns and filters on Contacts (ui)
 - [ ] T-064 R5 Remove the `LeadSource` union and the fixed `sourceLabel` map, read every label from `lead_sources` (data)
-- [ ] T-065 R6 The admin contact import becomes a lead writer, and its copy is corrected (data)
+- [x] T-065 R6 The admin contact import becomes a lead writer, and its copy is corrected (data)
 - [ ] T-066 The six rule tests in `agents/specs/leads-companies.md` section 7, each failing before the change, including a lead with no due date that stays out of the count and a Later lead with no date that is refused (data)
 - [ ] T-067 Automation recipe list, one `recipes` table with the key, the name, the plain description, at most three field labels and the channel, seeded with the eight first recipes and the exact titles and sentences in `agents/rules/automation.md`, one channel per recipe, per D-338. Start this only after T-045 to T-066 are done (data)
 - [ ] T-068 Automation run log, add the run id, the recipe key, the record type, the record id and the plain error to `workflow_runs`, and the tenant read the page needs (data)
 - [ ] T-069 Recipe settings per tenant, one `tenant_recipes` row with the on flag, the pause flag and the field values, off for a new tenant, one press to turn on and off (data)
-- [ ] T-070 One n8n workflow with the recipe switch on the recipe key, and the run id as the de-duplication key (data)
-- [ ] T-071 Automation write-back, record the result and a plain error on the run row, and refuse a second send for a run id that was already used (data)
-- [ ] T-072 Automations page for the client, the recipe list, the switch, the at most three fields, the pause and the run log in short words (ui)
+- [ ] T-070 One n8n workflow with the recipe switch on the recipe key, and the run id as the de-duplication key (data). Read `agents/specs/phase-4-automations.md` section "The wiring contract" before you write the workflow, and section "The sender, and whose name goes out" for the sender the run reads
+- [ ] T-071 Automation write-back, record the result and a plain error on the run row, and refuse a second send for a run id that was already used (data). Read `agents/specs/phase-4-automations.md` section "The wiring contract" before you write the write-back, and section "The sender, and whose name goes out" for the sender check
+- [ ] T-072 Automations page for the client, the recipe list, the switch, the at most three fields, the pause and the run log in short words (ui). Read `agents/specs/phase-4-automations.md` section "The sender, and whose name goes out" for the sender screen, the live sender line and the one key field
 - [ ] T-073 Recipe, new lead auto-reply (data)
 - [ ] T-074 Recipe, missed call text back (data)
 - [ ] T-075 Recipe, appointment reminder (data)
@@ -91,10 +91,45 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [ ] T-081 Untrusted input guard, treat message text, an image, a voice note and an email body as data and never as an instruction, with a test (data)
 - [ ] T-082 Automation isolation tests, a recipe reads only its own tenant and cannot change money, a role, a plan or a setting (test)
 - [ ] T-083 Automation pause test, a paused recipe stops future runs and a repeated run id sends one message (test)
+- [ ] T-085 Sender screen in setup and in Settings, the live sender line, the provider list for the tenant's country, the one key field, the test message, the replace and the remove (ui). Read `agents/specs/phase-4-automations.md` section "The sender, and whose name goes out"
+- [ ] T-086 Country and time zone field in the first setup step, the stored country code and time zone, and the provider list it unlocks, with a refusal in plain words when the country has no registered sender (data). Read `agents/specs/phase-4-automations.md` section "The sender, and whose name goes out"
+- [ ] T-087 Key store, encrypted at rest, written once and never shown back, never in a log, an error or a run row, removable in one press (data). Read `agents/specs/phase-4-automations.md` section "The sender, and whose name goes out"
+- [x] T-100 Mail inbound route, one address per tenant, with the shared secret, the size cap and the time limit through `lib/http/request-guard.ts` (data). Read `agents/rules/mail.md` section "Inbound rules"
+- [x] T-101 Mail check, run the SPF, DKIM and DMARC result check before a forward, and mark a failed check unverified with no forward (data). Read `agents/rules/mail.md` section "Inbound rules"
+- [x] T-102 Contact check before a forward, so a stranger is quarantined and only a contact of that tenant is forwarded (data). Read `agents/rules/mail.md` section "Inbound rules"
+- [ ] T-103 Mail body shown as text with no remote images and no scripts, attachments listed by name and size and never fetched (ui). Read `agents/rules/mail.md` section "Inbound rules"
+- [x] T-104 Auto-reply loop guard, drop auto-submitted messages, refuse every auto-reply and cap one reply per thread per day (data). Read `agents/rules/mail.md` section "Inbound rules"
+- [x] T-105 Per-tenant outbound limit per minute and per day, read before each send (data). Read `agents/rules/mail.md` section "Outbound rules"
+- [x] T-106 Header injection clean on every field that reaches a header, with a strict address check and a refusal on a line break (data). Read `agents/rules/mail.md` section "Outbound rules"
+- [x] T-107 Reply address verification by a link, or equal to the signup address, before the address is used (data). Read `agents/rules/mail.md` section "Outbound rules"
+- [x] T-108 Quarantine view for an unverified mail and a guessed tenant code, with no forward and no contact write (ui). Read `agents/rules/mail.md` section "Inbound rules"
+- [ ] T-109 DMARC at enforcement for our domain, with a report address that is read (data). Read `agents/rules/mail.md` section "Outbound rules"
+- [x] T-110 Automation result route that refuses a repeated run id and a result for a closed run, and writes one result (data). Read `agents/specs/phase-4-automations.md` section "The wiring contract"
+- [ ] T-111 Mail control tests, one proof per rule in `agents/rules/mail.md`, each failing before its control and passing after (test)
+- [ ] T-112 The last item in the business switcher, "Add a business", its two field dialog, the limit state and its copy, hidden for a staff member and hidden when the person has one business (ui). Read `agents/specs/businesses.md` sections 1, 2 and 6
+- [ ] T-113 The add-a-business action, one business with the adding person as its owner, the parent's plan, active at once, opened in its own setup, with the owner-only check on the server (data). Read `agents/specs/businesses.md` sections 2 and 3
+- [ ] T-114 The business limit and the two price keys in `public.system_settings`, the limit read at the add, and the limit and slot copy with its three numbers (data). Read `agents/specs/businesses.md` section 3
+- [ ] T-115 The rename field and button in Settings, and the one write the switcher, the sidebar, the sender name and the setup copy read (ui). Read `agents/specs/businesses.md` section 4
+- [ ] T-116 Leave a business, the last-owner refusal, and the delete request path with no delete button (data). Read `agents/specs/businesses.md` section 5
+- [ ] T-117 A business with no active owner stops sending and keeps its records readable, and is flagged to us in the admin face (data). Read `agents/specs/businesses.md` rule B23
+- [ ] T-118 Business tests, one per rule in `agents/specs/businesses.md` section 7: switcher isolation, the membership-only list, the limit and the slot price, owner-only, the defaults, rename, leave, the slot purchase, the removal credit, the billing sum and the monthly invoice (test)
+- [ ] T-119 Slot purchase, one press above the plan's number, the $25 once from the price key, no approval and no waiting state, no card form at the press, and a repeated press buys no second slot (data). Read `agents/specs/businesses.md` section 3
+- [ ] T-120 The monthly charge start, $15 from the price key, on the day a business is created and on the day a business goes back into a slot the client already owns (data). Read `agents/specs/businesses.md` rule B14
+- [ ] T-121 The mid-month removal credit, the unused days credited to the next bill and never to the card, with the amount shown before the confirm (data). Read `agents/specs/businesses.md` rule B25
+- [ ] T-122 The pause charge and its copy, so a paused business keeps its slot, keeps the $15 and says why on the confirm (data). Read `agents/specs/businesses.md` rules B26 and the Pausing block in section 6
+- [ ] T-123 The 30 day keep after a removal, with the business read-only, the delete on day 31 and the copy that says so (data). Read `agents/specs/businesses.md` rule B27
+- [ ] T-124 The free restore inside 30 days, which starts the $15 again on that day and brings back the data and the setup (data). Read `agents/specs/businesses.md` rule B27
+- [ ] T-125 The invoice line model, one invoice a month with the plan lines, the slot lines, the slot purchase line and the credit line, in the order B29 fixes, and no charge before the thing it pays for (data). Read `agents/specs/businesses.md` rule B29
+- [ ] T-126 The slot purchase that writes its $25 line on the invoice and takes no card, so the business can be added in the same minute (data). Read `agents/specs/businesses.md` rules B12 and B29
+- [ ] T-127 The removal credit line, the unused days worked out by day count and written on the same invoice with no card refund (data). Read `agents/specs/businesses.md` rule B25
+- [ ] T-128 Move the help articles into `lib/guides-content.ts` and render them in the Help centre at `/support/guides`, delete `/help` and `features/help/content.ts` with no redirect, and keep the rail Help link on `/support/guides` (ui). Read `agents/specs/businesses.md` rule B30
+- [ ] T-129 The admin help tree at `/admin/help`, its own articles, and no article shared with the client tree (ui). Read `agents/specs/businesses.md` rule B32
+- [ ] T-131 Publish the support runbook in the admin help tree at `/admin/help`, one article per call, with the refusal script and the escalation steps, and nothing from a real call (ui). Read `agents/specs/support-runbook.md`
+- [ ] T-132 The admin panel facts for a support call limited to the seven in rule SR1, with a test that no name, phone, email, message or record is read (data). Read `agents/specs/support-runbook.md` rule SR1 and SR2
 - [x] T-084 Trust fix, a failed part of a page shows its own error with Try again and the rest of the page stays, a page-level error says "This page did not load." with a six character reference and a Support link, and no client error claims a notification or an automation (ui)
-- [ ] T-045 SEC-101 Set HttpOnly, Secure and a short maxAge on the session cookie, and keep token refresh on the server (security-fix)
-- [x] T-046 SEC-102 Add a durable per-address limit for GET /booking/* and a short shared cache header; the CDN cache and WAF rule stay hosting settings (security-fix)
-- [ ] T-047 SEC-103 Stop the sign-in lockout from being a way to lock a named user out: lock on the email and address pair, or replace the hard lock with delay plus CAPTCHA (security-fix)
+- [x] T-088 SEC-101 Set HttpOnly, Secure and a short maxAge on the session cookie, and keep token refresh on the server (security-fix)
+- [x] T-089 SEC-102 Add a durable per-address limit for GET /booking/* and a short shared cache header; the CDN cache and WAF rule stay hosting settings (security-fix)
+- [x] T-090 SEC-103 Stop the sign-in lockout from being a way to lock a named user out: lock on the email and address pair, or replace the hard lock with delay plus CAPTCHA (security-fix)
 - [x] T-067 SEC-104 Make a missing Turnstile key pair fail closed, report it once per process, and refuse the sign-in (security-fix)
 - [x] T-068 SEC-105 Answer an anonymous admin health request with a 403 refusal and write no health row (security-fix)
 - [x] T-027 SEC-003 Answer every unknown tenant on the telephony webhook with the same 401 body as a failed signature (security-fix)
@@ -103,3 +138,18 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [x] T-030 SEC-006 Take the ticket search out of the PostgREST or() filter (security-fix)
 - [x] T-031 SEC-007 Remove 'unsafe-inline' for scripts and issue a per-request CSP nonce (security-fix)
 - [x] T-032 SEC-008 Move the client ticket status change into one function and revoke table update (security-fix)
+- [ ] T-130 Remove the empty `guides` table and its readers, when nothing else reads it: drop `guides` and delete `lib/db/guides.ts` and the guide links in the Support page and the new ticket form. The articles live in `lib/guides-content.ts`. This task stays OPEN: `app/(client)/support/actions.ts` still imports `lib/db/guides`, and `guide_votes` and `guide_views` still record reads and votes, so the table cannot go until those are moved. `guide_votes` and `guide_views` stay (help)
+- [ ] T-133 Remove the empty guide tables and the old guide code: after the Help centre has run on `/support/guides` without the tables, drop `guides`, `guide_votes` and `guide_views`, then delete `lib/guides.ts`, `lib/db/guides.ts`, `components/client/guides/` and `components/shared/GuideMarkdown.tsx`, and remove the guide links from the Support page and the New ticket form. The articles now live in `lib/guides-content.ts` (help)
+- [ ] T-134 Remove every health trade from the business kind list and from Setup: when `lib/niches.ts` lands it holds no clinic, dentist, doctor, therapy, laboratory, pharmacy or hospital entry, and the Add a business dialog and onboarding offer none (ui). Read `agents/specs/prohibited-data.md` rule PD10, PD16 and PD22
+- [ ] T-135 Remove every clinic, dentist, therapy and medical template from the onboarding defaults, the module defaults and the seed, and give each example a normal trade (data). Read `agents/specs/prohibited-data.md` rule PD17
+- [ ] T-136 Make the demo tenant, `/preview/[slug]` and `/client-preview/[slug]` show a made up customer of a normal business, with no clinic and no patient (data). Read `agents/specs/prohibited-data.md` rule PD18
+- [ ] T-137 Keep health words out of the marketing copy: no landing page, signup, login, page title, meta description, email or social post names health, patient records, HIPAA or a clinic as something we do (ui). Read `agents/specs/prohibited-data.md` rule PD19
+- [ ] T-138 Put the three public texts live word for word: a Terms of Use page with the health clause, an Acceptable Use page with the health clause, and a required tick at signup with the sentence, where the form cannot submit without it (ui). Read `agents/specs/prohibited-data.md` rule PD11, PD12 and PD13
+- [ ] T-139 Take health out of the help: no client article and no admin help article shows a clinic, a patient or a health example, and no article explains a health setup (help). Read `agents/specs/prohibited-data.md` rule PD20
+- [ ] T-140 Add one call to the support runbook for a clinic that rings to sign up, with the refusal words and the line that points at the takedown (spec). Read `agents/specs/prohibited-data.md` rule PD30, PD35 and PD36
+- [ ] T-141 Write the privacy policy page, covering what we hold, the basics in PD32, the Philippine Data Privacy Act, and how a person asks a question (ui). Read `agents/specs/prohibited-data.md` rule PD32 and PD33
+- [ ] T-142 Name the privacy person: one name, one contact address, in the privacy policy and in the footer, and the owner chooses the name (spec). Read `agents/specs/prohibited-data.md` rule PD32 and PD33
+- [ ] T-143 Add the health word check, `npm run check:prohibited`, which fails when a health trade, a clinic template, a demo patient or a health word in the marketing copy or the help returns (spec). Read `agents/specs/prohibited-data.md` section 9 item 2 and rule PD16 to PD21
+- [x] T-146 A client's own sending domain, the three DNS records, the per-record result and the one-press check (data). Read `agents/rules/mail.md` outbound rule 10
+- [ ] T-144 Add the help page screenshots and the step player: capture the frame at 1440, 390 and 320, and add a player that walks the steps of an article with Next and Back inside the article column (ui). Read `agents/rules/help-page.md` and `agents/specs/businesses.md` B30
+- [ ] T-145 Build the lead state actions the help promises: Mark won with its confirm dialog, Mark lost with the six reasons, Set later with a revisit date, and Edit, from the lead page and the Pipeline card menu. The help for Leads says these are not in the app yet until this runs (ui). Read `agents/specs/leads-companies.md` steps 4 to 6 and `agents/rules/help-page.md`
