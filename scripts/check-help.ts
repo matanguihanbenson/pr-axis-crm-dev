@@ -180,8 +180,29 @@ function readIfPresent(file: string): string {
 const helpFrame = readIfPresent("features/help/components/HelpFrame.tsx");
 if (!helpFrame) {
   problems.push("the help frame is missing: features/help/components/HelpFrame.tsx");
-} else if (!helpFrame.includes("grid-cols-[18rem_minmax(0,1fr)]")) {
-  problems.push("the help frame no longer holds the tree beside the article in two columns");
+} else {
+  if (!helpFrame.includes("18rem_1px_minmax(0,1fr)")) {
+    problems.push("the help frame no longer holds the tree beside the article in two columns");
+  }
+  // One hairline separates the columns at a width where they sit side by side.
+  // A stacked layout gets no vertical line, because it points at nothing.
+  if (!helpFrame.includes("bg-hairline")) {
+    problems.push("the help columns have no separator at a wide width");
+  }
+  if (!helpFrame.includes('className="hidden min-[56.25rem]:block')) {
+    problems.push("the help separator is drawn at a width where the columns stack");
+  }
+  if (!helpFrame.includes("min-h-[calc(100dvh")) {
+    problems.push("the help columns do not fill the space under the page bar");
+  }
+  // The sticky box is the grid item, because a nav inside a content-height grid
+  // item has nothing to travel in. Its own scroll keeps the last topic reachable.
+  if (!helpFrame.includes("min-[56.25rem]:sticky") || !helpFrame.includes("top-[var(--help-bar)]")) {
+    problems.push("the help tree is not sticky under the page bar");
+  }
+  if (!helpFrame.includes("overflow-y-auto") || !helpFrame.includes("max-h-[calc(100dvh")) {
+    problems.push("the help tree has no scroll of its own, so its last topic can be out of reach");
+  }
 }
 
 const helpPanel = readIfPresent("features/help/components/HelpPanel.tsx");
@@ -274,7 +295,18 @@ if (!helpTree) {
   if (!helpTree.includes("aria-current={holdsActive")) {
     problems.push("the topic that holds the article has no screen reader mark");
   }
+  // A section with one article owns no second level. Its single article is one
+  // row, so the reader does not press a label that only repeats itself.
+  if (!helpTree.includes("section.articles.length === 1")) {
+    problems.push("a section with one article keeps a second level");
+  }
+  // A branch that closes above the reader takes its height away, so the pressed
+  // row must be put back on the same screen line.
+  if (!helpTree.includes("scrollParent") || !helpTree.includes("scrollTop +=")) {
+    problems.push("closing a branch above the reader moves the scroll");
+  }
 }
+
 
 // `/help` was removed. Any app link or address that still names it is dead.
 for (const file of appSource.split("\n")) {

@@ -81,6 +81,16 @@ not add a second sticky bar. A jump to an anchor on a help page carries
 - The sticky offset is the page bar's own height. `HelpFrame` sets
   `--help-bar` once from 56.25rem, the shared bar takes it as a minimum height,
   and the tree uses it as the offset. Never write the number twice.
+- The sticky box is the grid item that holds the panel, not the `nav` inside
+  it. A `nav` inside a grid item that is only as tall as its content has no
+  room to travel, so it never sticks. The column takes
+  `max-h-[calc(100dvh-var(--help-bar)-1.5rem)]` and `overflow-y-auto`, so a
+  tree taller than the screen scrolls inside its own space and its last topic
+  is always reachable.
+- One hairline separates the columns: a real 1 px grid column between them, the
+  same `border-hairline` colour as the app, running from under the page bar to
+  the bottom of the content area. It is hidden below 56.25rem, where the
+  columns stack and a vertical line points at nothing.
 - Right: the article, at a reading measure of `68ch`.
 - Under 56.25rem there is one column. The left side is a panel behind a Topics
   button, the search is the first thing in the panel, and a picked link closes
@@ -93,11 +103,16 @@ topic is flush left, a section one step in, an article one step further, and
 the vertical line sits on the section's step, with a short tick from the line
 to the middle of the first line of each article label. A row is 44 px tall on a
 phone, which is the press target, and 32 px from 56.25rem up, with no gap
-between rows. A topic opens and closes on its own, with the same minus and plus
+between rows. A section that holds one article owns no second level: its single
+article is one row that opens it, so the reader never presses a label that only
+repeats the article title. A section with two or more articles keeps its open
+and close. A topic opens and closes on its own, with the same minus and plus
 in a real button as a section. The topic that holds the article being read
 opens on arrival. The landing page starts with every topic open. The open
 topics and sections are kept in the browser, so a reader who comes back finds
-the same branches. The tick meets the first line even when the label wraps to
+the same branches. The tick starts on the line and ends at the text, with no
+gap at the join, and it meets the middle of the first line even when the label
+wraps to
 two lines, and the vertical line runs unbroken to the last article of the
 section.
 The open mark is a minus and the closed mark is a plus, inside a real button
@@ -106,6 +121,13 @@ only, with `aria-current="page"`; it carries no border, bar or background. The
 topic that holds it is marked by colour only, with `aria-current="true"` on its
 button, and it shows no dot. A topic with no article does not appear in the
 tree.
+
+A row the reader presses stays on the same screen line when its branch opens or
+closes. The height a closed branch takes away is given back to the scroll
+before the browser paints, so the tree does not jump under the pointer. At the
+very end of the tree's own scroll the browser clamps the offset, and there the
+pressed row moves by the space that is left.
+
 
 There is one `main` on the page and it holds the article. The tree is a
 navigation labelled Help, and it holds the search, so one Tab into the

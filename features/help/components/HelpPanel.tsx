@@ -41,7 +41,7 @@ export function HelpPanel() {
       >
         <nav
           aria-label="Help"
-          className="min-[56.25rem]:sticky min-[56.25rem]:top-[var(--help-bar)]"
+          className="min-[56.25rem]:h-full"
         >
           <HelpSearch entries={HELP_SEARCH_ENTRIES} onNavigate={closePanel} />
           <div className="mt-4">
