@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { CheckboxList, CheckboxListItem } from "@astryxdesign/core/CheckboxList";
 import { RadioList, RadioListItem } from "@astryxdesign/core/RadioList";
 import { useRouter } from "next/navigation";
@@ -305,12 +306,11 @@ export function CreateClientForm({
               error={fields.contactEmail}
               required
             />
-            <Input
+            <PhoneInput
               label={field("contactPhone").label}
-              type="tel"
               placeholder={field("contactPhone").placeholder ?? undefined}
               value={contactPhone}
-              onChange={(event) => setContactPhone(event.target.value)}
+              onChange={phoneValue => setContactPhone(phoneValue)}
               error={fields.contactPhone}
               required
             />
@@ -362,11 +362,10 @@ export function CreateClientForm({
               ))}
             </RadioList>
             {phoneMode === "existing" ? (
-              <Input
+              <PhoneInput
                 label="Current business number"
-                type="tel"
                 value={phoneNumber}
-                onChange={(event) => setPhoneNumber(event.target.value)}
+                onChange={phoneValue => setPhoneNumber(phoneValue)}
                 error={fields.phoneNumber}
                 placeholder="(555) 123-4567"
                 required

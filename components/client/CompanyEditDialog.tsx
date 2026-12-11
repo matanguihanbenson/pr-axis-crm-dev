@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
@@ -108,12 +109,12 @@ export function CompanyEditDialog({
             }}
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input
+            <PhoneInput
               label="Phone"
               value={form.phone}
               maxLength={40}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, phone: event.target.value }))
+              onChange={(phone) =>
+                setForm((current) => ({ ...current, phone }))
               }
             />
             <Input

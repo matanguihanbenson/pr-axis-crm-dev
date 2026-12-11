@@ -8,8 +8,6 @@ import { parseSort } from "@/components/shared/DataTable";
 import { can } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
-import { listCompanies } from "@/lib/db/companies";
-import { listContacts } from "@/lib/db/contacts";
 import { pickUpLaterLeads } from "@/lib/db/leads";
 import { listOpportunityCards } from "@/lib/db/opportunities";
 import {
@@ -58,20 +56,16 @@ export default async function PipelinePage({
 
   const tenantId = tenant.id;
   await pickUpLaterLeads(supabase, tenantId);
-  const [members,pipelines, allPipelines, contacts, companies, currency, enabledModules] = await Promise.all([
+  const [members,pipelines, allPipelines, currency, enabledModules] = await Promise.all([
     followUpAssignees(supabase),
     listPipelines(supabase, tenantId),
     listPipelines(supabase, tenantId, { includeArchived: true }),
-    listContacts(supabase, tenantId),
-    listCompanies(supabase, tenantId, { includeArchived: true }),
     getTenantCurrency(supabase, tenantId),
     getEnabledModuleIds(tenantId),
   ]);
 
   if (!pipelines.ok) return <ErrorBox error={pipelines.error} showCode={role === "praxis_admin"} />;
   if (!allPipelines.ok) return <ErrorBox error={allPipelines.error} showCode={role === "praxis_admin"} />;
-  if (!contacts.ok) return <ErrorBox error={contacts.error} showCode={role === "praxis_admin"} />;
-  if (!companies.ok) return <ErrorBox error={companies.error} showCode={role === "praxis_admin"} />;
 
   const live = pipelines.data;
   const pipeline =
@@ -137,13 +131,6 @@ export default async function PipelinePage({
         pipeline={pipeline}
         stages={stages.data}
         cards={filtered}
-        contacts={contacts.data.map((contact) => ({
-          id: contact.id,
-          name: contact.name,
-          phone: contact.phone,
-          company_id: contact.company_id,
-        }))}
-        companies={companies.data.filter((company) => company.archived_at === null)}
         currency={tenantCurrency}
         canManage={can(role, "settings.write")}
         canClose={can(role, "contacts.write")}

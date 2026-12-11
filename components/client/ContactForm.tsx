@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/useToast";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
@@ -79,14 +80,12 @@ export function ContactForm({
           placeholder="Full name"
           error={fieldError("name")}
         />
-        <Input
+        <PhoneInput
           label="Phone"
           id="phone"
           name="phone"
           required
           defaultValue={contact?.phone ?? ""}
-          placeholder="+1 555 010 2030"
-          hint="Include the country code, e.g. +1 for the US."
           error={fieldError("phone")}
         />
         <Input

@@ -76,6 +76,7 @@ export function ContactCompanyCard({
         <div className="mt-2 space-y-2 border-t border-hairline pt-2">
           <Select
             label="Company"
+            hasSearch
             options={[
               { value: "", label: "No company" },
               ...companies.map((row) => ({ value: row.id, label: row.name })),

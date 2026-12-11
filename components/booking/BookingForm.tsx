@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { CheckCircle2, Loader2, X } from "lucide-react";
 import {
@@ -736,17 +737,7 @@ export function BookingForm({
                       className="w-full rounded-control border border-hairline bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent"
                     />
                   </label>
-                  <label className="block space-y-1">
-                    <span className="text-xs font-medium text-muted">Phone</span>
-                    <input
-                      name="phone"
-                      required
-                      type="tel"
-                      autoComplete="tel"
-                      placeholder="+1 555 010 2030"
-                      className="w-full rounded-control border border-hairline bg-raised px-3 py-2 text-sm text-ink outline-none focus-visible:border-accent"
-                    />
-                  </label>
+                  <PhoneInput label="Phone" name="phone" required />
                   <label className="block space-y-1">
                     <span className="text-xs font-medium text-muted">Email</span>
                     <input

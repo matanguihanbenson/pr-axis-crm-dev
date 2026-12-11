@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { DateInput } from "@astryxdesign/core/DateInput";
@@ -407,11 +408,11 @@ export function LeadActions({
               maxLength={120}
               required
             />
-            <Input
+            <PhoneInput
               label="Phone"
               value={edit.phone}
-              onChange={(event) => {
-                setEdit((current) => ({ ...current, phone: event.target.value }));
+              onChange={phoneValue => {
+                setEdit((current) => ({ ...current, phone: phoneValue }));
                 setFields((current) => ({ ...current, phone: "" }));
               }}
               error={fields.phone}

@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { UserPlus } from "lucide-react";
+import { SearchablePicker } from "@/components/shared/SearchablePicker";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useRouter } from "next/navigation";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
@@ -17,20 +20,18 @@ import {
   deleteOpportunityAction,
   setContactCompanyAction,
   setOpportunityArchivedAction,
+  searchOpportunityContacts,
+  searchOpportunityCompanies,
   updateOpportunityAction,
 } from "@/app/(client)/pipeline/actions";
-import type { Company, OpportunityCard, PipelineStage } from "@/lib/db/types";
+import type { OpportunityCard, PipelineStage } from "@/lib/db/types";
 import { formatMoney } from "@/lib/utils/money";
 import { toastFailed } from "@/lib/toast";
 
-export type ContactOption = {
-  id: string;
-  name: string;
-  phone: string | null;
-  company_id: string | null;
-};
-
-const NEW_CONTACT = "__new";
+type CompanyChoice = { id: string; label: string };
+type ContactChoice = { id: string; label: string; description?: string; company: CompanyChoice | null };
+const NEW_CONTACT: ContactChoice = { id: "__new", label: "New contact", company: null };
+const NO_COMPANY: CompanyChoice = { id: "", label: "No company" };
 
 /**
  * One form for a new card and an edited one, so the fields cannot drift. A
@@ -42,8 +43,6 @@ export function OpportunityDialog({
   pipelineId,
   stages,
   currency,
-  contacts,
-  companies,
   opportunity,
   initialStageId,
   followUp,
@@ -53,8 +52,6 @@ export function OpportunityDialog({
   pipelineId: string;
   stages: PipelineStage[];
   currency: string | null;
-  contacts: ContactOption[];
-  companies: Company[];
   opportunity?: OpportunityCard | null;
   initialStageId?: string;
   followUp?: React.ReactNode;
@@ -68,14 +65,14 @@ export function OpportunityDialog({
   const [stageId, setStageId] = useState(
     opportunity?.stage_id ?? initialStageId ?? stages[0]?.id ?? "",
   );
-  const [contactChoice, setContactChoice] = useState(
-    opportunity?.contact_id ?? contacts[0]?.id ?? NEW_CONTACT,
-  );
+  const [contactChoice, setContactChoice] = useState<ContactChoice | null>(opportunity ? {
+    id: opportunity.contact_id,
+    label: opportunity.contact.name,
+    company: opportunity.contact.company && { id: opportunity.contact.company.id, label: opportunity.contact.company.name },
+  } : null);
   const [newContactName, setNewContactName] = useState("");
   const [newContactPhone, setNewContactPhone] = useState("");
-  const [companyId, setCompanyId] = useState(
-    opportunity?.contact.company?.id ?? contacts[0]?.company_id ?? "",
-  );
+  const [company, setCompany] = useState<CompanyChoice | null>(contactChoice?.company ?? null);
   const [newCompanyName, setNewCompanyName] = useState("");
   const [amount, setAmount] = useState<number | null>(
     opportunity?.value_original_amount ?? null,
@@ -96,13 +93,13 @@ export function OpportunityDialog({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const chosenContact = contacts.find((contact) => contact.id === contactChoice);
   const needsRate =
     currency !== null &&
     currencyCode.trim().length === 3 &&
     currencyCode.trim().toUpperCase() !== currency.toUpperCase();
   const converted =
     needsRate && amount != null && rate != null && amount > 0 && rate > 0
+    if (!contactChoice) return;
       ? amount * rate
       : null;
 
@@ -110,17 +107,20 @@ export function OpportunityDialog({
     setPending(true);
     setError(null);
     try {
-      let contactId = contactChoice;
-      if (contactChoice === NEW_CONTACT) {
+      let contactId = contactChoice.id;
+      let contactName = contactChoice.label;
+      if (contactChoice.id === NEW_CONTACT.id) {
         const created = await createContactInlineAction(newContactName, newContactPhone);
         if (created.error || !created.contact) {
+        contactName = created.contact.name;
+        setContactChoice({ id: contactId, label: created.contact.name, company: null });
           setError(created.error ?? "The contact could not be saved. Check the name and phone.");
           return;
         }
         contactId = created.contact.id;
       }
 
-      let linkedCompany = companyId;
+      let linkedCompany = company?.id ?? "";
       if (newCompanyName.trim()) {
         const company = await createCompanyAction({ name: newCompanyName });
         if (company.error || !company.company) {
@@ -168,7 +168,7 @@ export function OpportunityDialog({
 
       toast.success(
         editing ? "Opportunity updated" : "Opportunity created",
-        editing ? `${title} was updated.` : `${title} was added to ${chosenContact?.name ?? "the board"}.`,
+        editing ? `${title} was updated.` : `${title} was added to ${contactName}.`,
       );
       router.refresh();
       onClose();
@@ -190,7 +190,7 @@ export function OpportunityDialog({
           <Button variant="ghost" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={submit} disabled={pending || !title.trim() || !stageId}>
+          <Button variant="primary" onClick={submit} disabled={pending || !title.trim() || !stageId || !contactChoice}>
             {pending ? "Saving" : editing ? "Save changes" : "Create opportunity"}
           </Button>
         </>
@@ -222,37 +222,39 @@ export function OpportunityDialog({
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select
+          <SearchablePicker
             label="Contact"
-            options={[
-              ...contacts.map((contact) => ({
-                value: contact.id,
-                label: contact.phone ? `${contact.name}, ${contact.phone}` : contact.name,
-              })),
-              { value: NEW_CONTACT, label: "New contact" },
-            ]}
+            placeholder="Select contact"
             value={contactChoice}
-            onChange={(value) => {
-              setContactChoice(value);
-              const next = contacts.find((contact) => contact.id === value);
-              if (next) setCompanyId(next.company_id ?? "");
+            load={searchOpportunityContacts}
+            footer={close => (
+              <Button variant="ghost" icon={<UserPlus aria-hidden />} type="button" onClick={() => {
+                setContactChoice(NEW_CONTACT);
+                setCompany(null);
+                close();
+              }}>
+                New contact
+              </Button>
+            )}
+            onSelect={option => {
+              setContactChoice(option);
+              setCompany(option.company);
             }}
           />
-          <Select
+          <SearchablePicker
             label="Company"
-            options={[
-              { value: "", label: "No company" },
-              ...companies.map((company) => ({ value: company.id, label: company.name })),
-            ]}
-            value={newCompanyName.trim() ? "" : companyId}
-            onChange={setCompanyId}
+            placeholder="No company"
+            value={newCompanyName.trim() ? null : company}
+            load={searchOpportunityCompanies}
+            emptyOption={NO_COMPANY}
+            onSelect={setCompany}
             hint="Changing this links the company to the contact."
           />
         </div>
 
-        {contactChoice === NEW_CONTACT ? (
+        {contactChoice?.id === NEW_CONTACT.id ? (
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input
+            <PhoneInput
               label="New contact name"
               value={newContactName}
               onChange={(event) => setNewContactName(event.target.value)}
@@ -262,7 +264,7 @@ export function OpportunityDialog({
             <Input
               label="New contact phone"
               value={newContactPhone}
-              onChange={(event) => setNewContactPhone(event.target.value)}
+              onChange={setNewContactPhone}
               placeholder="+1 555 010 2030"
               required
             />

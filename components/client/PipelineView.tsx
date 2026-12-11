@@ -17,11 +17,11 @@ import { useFilterUrl } from "@/components/shared/useFilterUrl";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import { useToast } from "@/components/shared/useToast";
-import { OpportunityDialog, type ContactOption } from "./OpportunityDialog";
+import { OpportunityDialog } from "./OpportunityDialog";
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
 import { moveOpportunityAction } from "@/app/(client)/pipeline/actions";
-import type { Company, OpportunityCard, Pipeline, PipelineStage } from "@/lib/db/types";
+import type { OpportunityCard, Pipeline, PipelineStage } from "@/lib/db/types";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 import { cn } from "@/lib/utils/cn";
@@ -66,8 +66,6 @@ export function PipelineView({
   pipeline,
   stages,
   cards,
-  contacts,
-  companies,
   currency,
   canManage,
   canClose,
@@ -87,8 +85,6 @@ export function PipelineView({
   pipeline: Pipeline;
   stages: PipelineStage[];
   cards: OpportunityCard[];
-  contacts: ContactOption[];
-  companies: Company[];
   currency: string | null;
   canManage: boolean;
   canClose: boolean;
@@ -544,8 +540,6 @@ export function PipelineView({
         pipelineId={pipeline.id}
         stages={openStages}
         currency={currency}
-        contacts={contacts}
-        companies={companies}
         initialStageId={createStage ?? undefined}
       />
 
@@ -555,8 +549,6 @@ export function PipelineView({
         pipelineId={pipeline.id}
         stages={openStages}
         currency={currency}
-        contacts={contacts}
-        companies={companies}
         key={editing?.id ?? "edit"}
         opportunity={editing}
         followUp={editing && cards.filter(card => card.id === editing.id).map(card =>

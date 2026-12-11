@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
@@ -109,11 +110,11 @@ export function AddPersonDialog() {
             required
           />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input
+            <PhoneInput
               label="Phone"
               value={phone}
-              onChange={(event) => {
-                setPhone(event.target.value);
+              onChange={phoneValue => {
+                setPhone(phoneValue);
                 if (fields.phone) setFields((current) => ({ ...current, phone: undefined }));
               }}
               error={fields.phone}

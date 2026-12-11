@@ -5,6 +5,7 @@
 @import "@astryxdesign/core/reset.css";
 @import "@astryxdesign/core/astryx.css";
 @import "@astryxdesign/core/tailwind-theme.css";
+@import "flag-icons/css/flag-icons.min.css" layer(components);
 @import "tailwindcss/utilities.css" layer(utilities);
 
 /*

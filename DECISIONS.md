@@ -4689,6 +4689,15 @@ Status: requested by riv
 Outcome: Edge verified Help landing, Help article and Contacts at 390, 900, 1024 and 1440. All three were 56px at 1024 and 1440. At 900 the Help landing wrapped to 71px and its sticky offset followed. Production build, TypeScript and Help checker passed. Astryx Doctor reported three warnings and zero failures. npm audit reported one existing moderate finding. Full platform QA was not rerun. Push remains blocked by the clean-checkout failures recorded in D-382.
 Source: Owner's shared header alignment request; D-281 and D-382.
 
+ID: D-384
+Date: 2026-12-12
+Area: Phone fields and opportunity pickers, T-152
+Decision: Use one shared phone control with an Astryx country selector, flag, calling code and internal search. New numbers start at Philippines +63 and stored international numbers determine the initial selection. Keep the full value under the existing form name. Use one searchable Astryx dropdown for opportunity contacts and companies, with 50 tenant-scoped matches per request and a fixed New contact footer.
+Why: Staff can find a country or an existing record by name or code without loading their whole directory into Pipeline.
+Outcome: Edge found a contact by email beyond the first 1,000 contacts, searched companies, opened New contact from an empty result list, selected +44 and saved the normalized phone. An existing +1 phone kept its full form value. Fixed an existing opportunity insert failure by supplying the same initial next step as lead intake. Its dev regression, production build and TypeScript passed. Astryx Doctor reported zero failures and three warnings. npm audit reported one existing moderate finding. Full platform QA was not rerun. Push remains blocked by D-382.
+Dependencies: flag-icons 7.8.0 and libphonenumber-js 1.13.18, pinned.
+Source: Owner's phone, country code and opportunity selector request; D-382.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

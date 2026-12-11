@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
@@ -120,11 +121,11 @@ export function AddLeadDialog({ sources }: { sources: { value: string; label: st
               maxLength={120}
               required
             />
-            <Input
+            <PhoneInput
               label="Phone"
               value={phone}
-              onChange={(event) => {
-                setPhone(event.target.value);
+              onChange={phoneValue => {
+                setPhone(phoneValue);
                 if (fields.phone) setFields((current) => ({ ...current, phone: undefined }));
               }}
               error={fields.phone}

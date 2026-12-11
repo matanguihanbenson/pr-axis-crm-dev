@@ -237,6 +237,7 @@ export function Select({
   disabled,
   required,
   onChange,
+  hasSearch,
 }: FieldShell & {
   id?: string;
   name?: string;
@@ -249,6 +250,7 @@ export function Select({
   disabled?: boolean;
   required?: boolean;
   onChange?: (value: string) => void;
+  hasSearch?: boolean;
 }) {
   const [chosen, setChosen] = useState(defaultValue);
 
@@ -258,6 +260,7 @@ export function Select({
       label={label}
       isLabelHidden={isLabelHidden}
       options={options}
+      hasSearch={hasSearch}
       value={value ?? chosen}
       size={size}
       variant={variant}

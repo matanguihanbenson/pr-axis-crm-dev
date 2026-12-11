@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -159,8 +160,8 @@ export function SupportGroup({
       <div className="space-y-3">
         <Input label="Contact name" value={form.contactName} onChange={(e) => set("contactName", e.target.value)} />
         <Input label="Contact email" type="email" value={form.contactEmail} onChange={(e) => set("contactEmail", e.target.value)} />
-        <Input label="Contact phone" value={form.contactPhone} onChange={(e) => set("contactPhone", e.target.value)} />
-        <Input label="Business phone" value={form.businessPhone} onChange={(e) => set("businessPhone", e.target.value)} />
+        <PhoneInput label="Contact phone" value={form.contactPhone} onChange={phoneValue => set("contactPhone", phoneValue)} />
+        <PhoneInput label="Business phone" value={form.businessPhone} onChange={phoneValue => set("businessPhone", phoneValue)} />
       </div>
     ) },
     { title: "Services", content: (

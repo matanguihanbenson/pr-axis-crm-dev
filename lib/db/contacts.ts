@@ -68,6 +68,22 @@ export async function listContacts(
   }, CONTACT_FALLBACK);
 }
 
+export function listContactChoices(supabase: SupabaseClient, tenantId: string, search: string) {
+  type Choice = Pick<Contact, "id" | "name" | "phone" | "email"> & {
+    company: { id: string; name: string } | null;
+  };
+  return query<Choice[]>(() => applyContactFilters(
+    supabase.from("contacts")
+      .select("id,name,phone,email,company:companies(id,name)")
+      .eq("tenant_id", tenantId)
+      .order("name")
+      .order("id")
+      .limit(50)
+      .returns<Choice[]>(),
+    { search },
+  ));
+}
+
 export async function listContactTags(
   supabase: SupabaseClient,
   tenantId: string,

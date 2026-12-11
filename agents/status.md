@@ -2,6 +2,8 @@
 
 One line per agent. An agent writes only its own line.
 
+- form-picker updates: done with T-152, 12 Dec 2026. Production build, opportunity insert regression and dev Edge test with 1,001 contacts passed. D-384. Push pending the existing clean-checkout prerequisite fixes.
+
 - shared-header alignment: done with T-151, 12 Dec 2026. Verified in Edge at four widths. Production build, TypeScript and Help checker passed. D-383. Push pending the clean-checkout prerequisite fixes.
 
 - pipeline-board: done with T-052 implementation and dev verification, 12 Dec 2026. Production build, 28 focused tests and Edge owner workflow passed. D-382. Push pending repair of clean-checkout prerequisites.

@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useActionState, useEffect, useState } from "react";
 import { saveTenantSettings } from "@/app/(admin)/admin/clients/actions";
 import { TenantDetailsView } from "@/components/admin/clients/TenantDetailsView";
@@ -144,7 +145,7 @@ export function TenantOverviewCard({
                   defaultValue={tenant.business_address ?? ""}
                   error={state.fields.businessAddress}
                 />
-                <Input
+                <PhoneInput
                   label="Business phone"
                   id="businessPhone"
                   name="businessPhone"
@@ -174,7 +175,7 @@ export function TenantOverviewCard({
                   defaultValue={tenant.contact_email ?? ""}
                   error={state.fields.contactEmail}
                 />
-                <Input
+                <PhoneInput
                   label="Contact phone"
                   id="contactPhone"
                   name="contactPhone"
@@ -206,7 +207,7 @@ export function TenantOverviewCard({
                   defaultValue={tenant.notify_email ?? ""}
                   error={state.fields.notifyEmail}
                 />
-                <Input
+                <PhoneInput
                   label="Notify phone"
                   id="notifyPhone"
                   name="notifyPhone"

@@ -135,6 +135,7 @@ export async function createOpportunity(
         pipeline_id: input.pipelineId,
         stage_id: input.stageId,
         contact_id: input.contactId,
+        next_action: "Review this lead",
         title: input.title,
         tags: input.tags ?? [],
         expected_close_date: input.expectedCloseDate ?? null,

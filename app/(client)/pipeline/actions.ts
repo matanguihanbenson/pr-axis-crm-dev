@@ -28,8 +28,8 @@ export async function saveFollowUp(id: string, version: string, input: unknown) 
 }
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { createCompany, setContactCompany, updateCompany } from "@/lib/db/companies";
-import { createLead } from "@/lib/db/contacts";
+import { createCompany, listCompanyChoices, setContactCompany, updateCompany } from "@/lib/db/companies";
+import { createLead, listContactChoices } from "@/lib/db/contacts";
 import {
   createOpportunity,
   deleteOpportunity,
@@ -80,6 +80,39 @@ async function context() {
   if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
   return { session: session.data, supabase };
 }
+const choiceSearch = z.string().trim().max(120);
+
+export async function searchOpportunityContacts(input: string) {
+  try {
+    const search = choiceSearch.parse(input);
+    const { session, supabase } = await context();
+    await requireFeatureEnabled(session.tenant.id, "core_crm", "pipeline");
+    const result = await listContactChoices(supabase, session.tenant.id, search);
+    if (!result.ok) throw result.error;
+    return { options: result.data.map(row => ({
+      id: row.id,
+      label: row.name,
+      description: row.phone ?? row.email ?? undefined,
+      company: row.company && { id: row.company.id, label: row.company.name },
+    })) };
+  } catch (cause) {
+    return { error: await caught(cause, "pipeline", "Contacts could not load. Reopen the list and try again.") };
+  }
+}
+
+export async function searchOpportunityCompanies(input: string) {
+  try {
+    const search = choiceSearch.parse(input);
+    const { session, supabase } = await context();
+    await requireFeatureEnabled(session.tenant.id, "core_crm", "pipeline");
+    const result = await listCompanyChoices(supabase, session.tenant.id, search);
+    if (!result.ok) throw result.error;
+    return { options: result.data.map(row => ({ id: row.id, label: row.name })) };
+  } catch (cause) {
+    return { error: await caught(cause, "pipeline", "Companies could not load. Reopen the list and try again.") };
+  }
+}
+
 
 /**
  * Structure is Owner-only until the roles and permissions spec ships

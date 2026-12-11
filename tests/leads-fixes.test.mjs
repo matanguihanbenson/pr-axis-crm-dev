@@ -32,7 +32,7 @@ const {
   listLeads,
   pickUpLaterLeads,
 } = await import("@/lib/db/leads");
-const { listOpportunityCards } = await import("@/lib/db/opportunities");
+const { createOpportunity, listOpportunityCards } = await import("@/lib/db/opportunities");
 const { followUpQueue } = await import("@/lib/db/follow-up");
 const { listStages, moveContactToStage } = await import("@/lib/db/pipeline");
 const { importTenantContactRows } = await import("@/lib/db/admin-contacts");
@@ -177,6 +177,18 @@ test("CR-01 the pipeline list and the card move read no archived column", async 
 
   const queue = await followUpQueue(service, tenant, 0);
   assert.equal(queue.ok, true, String(queue.error));
+});
+
+test("a new opportunity has the same initial next step as lead intake", async () => {
+  const contact = await makeLead("opportunity-next-step");
+  const result = await createOpportunity(client, tenant, {
+    pipelineId: pipeline,
+    stageId: stages[0].id,
+    contactId: contact.id,
+    title: "Second opportunity",
+  }, null);
+  assert.equal(result.ok, true, String(result.error));
+  assert.equal(result.data.next_action, "Review this lead");
 });
 
 test("the board reader ignores a Later lead even when a card still exists", async () => {

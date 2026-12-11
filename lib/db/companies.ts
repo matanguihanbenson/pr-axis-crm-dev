@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import type { Company } from "./types";
 import { query, type Result } from "./result";
 
@@ -79,6 +80,17 @@ export async function listCompanyPeople(
       .is("deleted_at", null)
       .order("name", { ascending: true }),
   );
+}
+
+export function listCompanyChoices(supabase: SupabaseClient, tenantId: string, search: string) {
+  return query<Pick<Company, "id" | "name">[]>(() => supabase.from("companies")
+    .select("id,name")
+    .eq("tenant_id", tenantId)
+    .is("archived_at", null)
+    .ilike("name", `%${escapeLikePattern(search)}%`)
+    .order("name")
+    .order("id")
+    .limit(50));
 }
 
 export type NewCompany = {

@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, X } from "lucide-react";
@@ -389,11 +390,10 @@ export function OnboardingStepper({
 
         {step === "contact" ? (
           <>
-            <Input
+            <PhoneInput
               label="Business phone"
-              type="tel"
               value={contact.businessPhone}
-              onChange={(event) => setContact({ ...contact, businessPhone: event.target.value })}
+              onChange={phoneValue => setContact({ ...contact, businessPhone: phoneValue })}
               error={fields.businessPhone}
               required
               size="lg"

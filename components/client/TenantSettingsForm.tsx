@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useActionState, useEffect } from "react";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
@@ -75,7 +76,7 @@ export function TenantSettingsForm({
               defaultValue={tenant.contact_email ?? ""}
               error={fieldError("contactEmail")}
             />
-            <Input
+            <PhoneInput
               label="Contact phone"
               id="contactPhone"
               name="contactPhone"
@@ -115,7 +116,7 @@ export function TenantSettingsForm({
               defaultValue={tenant.notify_email ?? ""}
               error={fieldError("notifyEmail")}
             />
-            <Input
+            <PhoneInput
               label="Alert phone"
               id="notifyPhone"
               name="notifyPhone"
