@@ -2,6 +2,8 @@
 
 One line per agent. An agent writes only its own line.
 
+- help-tree fix: done with T-149 implementation and browser verification, 12 Dec 2026. Help, typecheck and production build passed. D-379.
+
 - pr-axis-crm-build: done with T-058 implementation and dev verification, 12 Dec 2026. Six Companies tests, four contact-history tests, production build, TypeScript and decision check passed. D-378.
 
 - spec: done, wrote `agents/specs/ui-consistency.md` and one spec per open phase: `phase-1-schema-rls.md`, `phase-4-automations.md`, `phase-5-booking-reviews-reporting.md`, `phase-6-payment-link.md`, `phase-7-admin-health.md`, `phase-9-security-qa.md`, `theme.md`. T-001 and T-004 ticked. Second pass, 10 Dec 2026: D-311 approved by riv, D-312 records the removal of "Open tenant account", README blockers 9, 10 and 11 corrected, `phase-6-payment-link.md` rewritten around the `payment_links` table, `phase-7-admin-health.md` and `pr-axis-crm-admin-actions-spec.md` updated. Tasks T-018 and T-019 added. Third pass, 10 Dec 2026: `agents/specs/leads-companies.md` written from the owner's leads and companies request, with tasks T-045 to T-066 and D-346, now approved by riv with the optional due date and the required Later date. No app code changed. Fourth pass, 10 Dec 2026: `agents/rules/automation.md` and D-338 written for the pre-made recipe approach, with tasks T-067 to T-083, which wait for the leads tasks T-045 to T-066. Fifth pass, 10 Dec 2026: the duplicate decision ids are renumbered in `DECISIONS.md` and recorded under Corrections, `scripts/check-decisions.mjs` plus `npm run check:decisions` now fail a duplicate or a missing id, and the rule to take the next free id is in `agents/README.md` and `rules.md` section 15.

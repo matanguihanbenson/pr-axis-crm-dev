@@ -100,15 +100,10 @@ not add a second sticky bar. A jump to an anchor on a help page carries
 The tree has one row rhythm and one indent step, so a fully closed tree reads
 as a short list and a closed branch adds no height. One step is 0.75rem: a
 topic is flush left, a section one step in, an article one step further. The
-line runs on the section's step for the whole topic, from the first section row
-to the last, and never under a topic. Every row hangs off it with a mark whose
-left edge is the line's right edge, so the join has no gap and every mark
-starts at the same x. An article row carries a tick, and so does a single
-article row. A section that opens and closes carries no tick: its minus or plus
-sits on that same x, so the toggles and the ticks form one column down the
-tree. Only the drawn mark moves; the press target of a toggle stays 44 px on a
-phone. A section with no articles keeps a tick on that x, so the column never
-breaks and no hole is left. A row is 44 px tall on a
+section toggle sits at the subtopic level with its minus or plus and no connector.
+Its expanded articles have their own inset vertical line, with a tick meeting
+each title. Single-article and empty subtopics have short ticks on the outer
+line, which runs only alongside those rows. A row is 44 px tall on a
 phone, which is the press target, and 32 px from 56.25rem up, with no gap
 between rows. A section that holds one article owns no second level: its single
 article is one row that opens it, so the reader never presses a label that only
@@ -235,6 +230,11 @@ later assistant. It is written with the article and updated with it.
 - The article opens at `/support/guides/<topic>/<article>` at 320, 390, 768 and
   1440 with no horizontal scroll, and the tree and the search work with the
   keyboard.
+- The page bar is the shared one, the tree sits on the left, the search is in
+  that column, and at 390 the panel opens from the Topics button and closes
+  after a link.
+- Say which articles are written and which topics are next.
+
 ## Pictures and the step player
 
 A picture under an article is a real screenshot from the signed-in app, taken
@@ -260,11 +260,6 @@ the folder, and say so. Do not ship a placeholder picture.
 when a step has a picture but no sentence, when a step misses one of the two
 widths, when a file is not named by its step and width, or when a picture has no
 alt text.
-
-- The page bar is the shared one, the tree sits on the left, the search is in
-  that column, and at 390 the panel opens from the Topics button and closes
-  after a link.
-- Say which articles are written and which topics are next.
 
 ## How to record the result
 

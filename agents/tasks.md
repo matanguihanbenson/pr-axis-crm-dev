@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-149 Separate Help sidebar subtopic and article connector lines (help). Browser and build verified, D-379.
+
 - [x] T-001 Write the UI consistency spec into `agents/specs/ui-consistency.md` (spec)
 - [ ] T-002 List every px value in the app that should be rem. Report the list, do not restyle a page yet (ui)
 - [ ] T-003 Run the first full security audit of this repository and write the report to `audit/` (security-audit)

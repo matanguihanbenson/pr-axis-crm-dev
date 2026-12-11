@@ -376,20 +376,18 @@ if (!helpTree) {
   if (!helpTree.includes("scrollParent") || !helpTree.includes("scrollTop +=")) {
     problems.push("closing a branch above the reader moves the scroll");
   }
-  // The line runs on the section's step, under the sections, and every row
-  // hangs off it with a tick that starts at the same x.
   if (
-    !helpTree.includes("data-help-line") ||
+    !helpTree.includes('data-help-line="section"') ||
+    !helpTree.includes('data-help-line="article"') ||
     !helpTree.includes("border-l border-hairline") ||
     !helpTree.includes("data-help-tick")
   ) {
-    problems.push("the tree line is not at the section step with a tick on every row");
+    problems.push("the tree must give leaf subtopics and nested articles separate connector lines");
   }
   if (!helpTree.includes("section.articles.length === 0")) {
     problems.push("a section with no articles leaves a hole instead of a tick on the line");
   }
-  // A section toggle sits where its tick used to be, so the toggles and the
-  // ticks form one column. Only an article row and an empty section keep a tick.
+  // Only article links and empty subtopics draw ticks.
   if ((helpTree.match(/data-help-tick/g) ?? []).length !== 2) {
     problems.push("a section toggle draws a tick; the toggle must take the tick's place");
   }
@@ -404,10 +402,10 @@ if (articlePage) {
     problems.push("Related prints twice: it stayed at the foot of the article");
   }
   if (!articlePage.includes("rel=\"prev\"") || !articlePage.includes("rel=\"next\"")) {
+    problems.push("the article has no Previous and Next row");
+  }
   if (!articlePage.includes("HelpStepPlayer")) {
     problems.push("the article page does not show the step player");
-  }
-    problems.push("the article has no Previous and Next row");
   }
 }
 
@@ -429,6 +427,8 @@ for (const article of ARTICLES) {
       problems.push(`${articleHref(article)}: Recommended topics names a topic that is not in the tree`);
     }
   }
+}
+
 // The article's own topic comes first, then the topics its Related entries
 // point into, then the next topics in the tree.
 for (const article of ARTICLES) {
@@ -436,8 +436,6 @@ for (const article of ARTICLES) {
   if (picks[0]?.id !== article.topic) {
     problems.push(`${articleHref(article)}: Recommended topics does not start with the article's own topic`);
   }
-}
-
 }
 
 // Every article but the first has Previous, and every article but the last has

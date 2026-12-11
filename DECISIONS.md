@@ -4644,6 +4644,15 @@ Outcome: Six Companies tests and four related contact-history tests passed again
 Source: T-058; leads-companies spec sections 2.8 and 5; D-308; D-375.
 Build: Production build, TypeScript and decision check passed. Full platform QA was not rerun. D-376 and D-377 are present only in the working tree, so the batch cannot include D-378 by itself without creating gaps in the committed decision log.
 
+ID: D-379
+Date: 2026-12-12
+Area: Help sidebar, T-149
+Decision: Draw outer connectors only beside leaf subtopics and an inset connector inside each expanded article list. This supersedes the connector geometry in D-373 and D-374. Single-article subtopics keep their direct links.
+Why: A toggle needs clear space around its plus or minus, and an article's line should identify its own subtopic.
+Status: requested by riv
+Outcome: Help checker, TypeScript and production build passed. Edge on a disposable dev tenant verified separate lines, flush ticks, keyboard toggling, article navigation and no horizontal overflow at 320, 390, 768 and 1440. npm audit reported one existing moderate dependency finding. Full platform QA was not rerun. Commit awaits the preceding uncommitted decision entries.
+Source: Owner's Help sidebar request and Leads screenshot; D-373 and D-374.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
