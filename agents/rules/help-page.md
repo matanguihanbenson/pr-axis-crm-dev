@@ -99,9 +99,13 @@ not add a second sticky bar. A jump to an anchor on a help page carries
 
 The tree has one row rhythm and one indent step, so a fully closed tree reads
 as a short list and a closed branch adds no height. One step is 0.75rem: a
-topic is flush left, a section one step in, an article one step further, and
-the vertical line sits on the section's step, with a short tick from the line
-to the middle of the first line of each article label. A row is 44 px tall on a
+topic is flush left, a section one step in, an article one step further. The
+line runs on the section's step for the whole topic, from the first section row
+to the last, and never under a topic. Every row hangs off it with a tick whose
+left edge is the line's right edge, so the join has no gap and every tick
+starts at the same x: a section row, a single-article row, an article row and a
+section row that holds no articles. A section with no articles draws its row
+and its tick on the line, so the column never breaks and no hole is left. A row is 44 px tall on a
 phone, which is the press target, and 32 px from 56.25rem up, with no gap
 between rows. A section that holds one article owns no second level: its single
 article is one row that opens it, so the reader never presses a label that only
@@ -110,11 +114,8 @@ and close. A topic opens and closes on its own, with the same minus and plus
 in a real button as a section. The topic that holds the article being read
 opens on arrival. The landing page starts with every topic open. The open
 topics and sections are kept in the browser, so a reader who comes back finds
-the same branches. The tick starts on the line and ends at the text, with no
-gap at the join, and it meets the middle of the first line even when the label
-wraps to
-two lines, and the vertical line runs unbroken to the last article of the
-section.
+the same branches. A tick meets the middle of the first line even when the
+label wraps to two lines.
 The open mark is a minus and the closed mark is a plus, inside a real button
 whose name a screen reader can read. The current article is marked by weight
 only, with `aria-current="page"`; it carries no border, bar or background. The
@@ -151,10 +152,23 @@ change needs two edits, the structure is wrong.
    screen in bold. Say what the reader sees after the step when it helps.
 5. If this does not work.
 6. What happens next.
-7. Related, with the two or three articles the reader most likely needs next,
-   chosen by the job the reader is finishing and not by topic neighbours. An
-   article with no honest relation gets no list.
-8. A hidden source line: `Source: <spec file> <section>; <code file>`.
+7. A Previous and Next row under the article, naming the article, in the tree's
+   own article order. The first article has no Previous and the last has no
+   Next, and the row never leaves an empty half. A link is 44 px tall on a
+   phone.
+8. Related lives in the right rail, not at the foot of the article: the two or
+   three articles the reader most likely needs next, chosen by the job the
+   reader is finishing and not by topic neighbours. An article with no honest
+   relation gets no list. It prints once.
+9. Recommended topics sits under Related in the rail and is computed from the
+   tree, never by hand: the article's own topic first, then the topics its
+   Related entries point into, then the next topics in tree order.
+10. A hidden source line: `Source: <spec file> <section>; <code file>`.
+
+The right rail sticks under the page bar and scrolls inside its own height,
+the same way the tree does. One 1 px hairline separates it from the article,
+and at a width under 80rem the rail drops under the article and the hairline
+is not drawn, because a vertical line between stacked blocks points at nothing.
 
 A sentence that refers to another article uses `[[topic/article]]`, and the
 reader sees that article's own title as a link. Never write "see the Setup

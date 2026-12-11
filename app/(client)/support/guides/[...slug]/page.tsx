@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Notice } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { HelpFrame } from "@/features/help/components/HelpFrame";
+import { HelpRail } from "@/features/help/components/HelpRail";
 import { HelpText } from "@/features/help/components/HelpText";
 import {
   articleHref,
+  articleNeighbours,
   firstArticleHref,
   getArticle,
   getTopic,
-  relatedArticles,
 } from "@/lib/guides-content";
 
 export async function generateMetadata({
@@ -44,7 +45,7 @@ export default async function HelpArticlePage({
   const topic = article ? getTopic(article.topic) : undefined;
   if (!article || !topic) notFound();
 
-  const related = relatedArticles(article);
+  const { previous, next } = articleNeighbours(article);
 
   return (
     <HelpFrame
@@ -58,6 +59,7 @@ export default async function HelpArticlePage({
           className="min-[56.25rem]:min-h-[var(--help-bar)]"
         />
       }
+      rail={<HelpRail article={article} />}
     >
       <article className="max-w-[68ch]">
         <p className="text-xs font-medium tracking-wide text-muted uppercase">{topic.title}</p>
@@ -131,25 +133,32 @@ export default async function HelpArticlePage({
         </p>
       </section>
 
-      {related.length > 0 ? (
-        <section className="mt-6" aria-labelledby="help-related">
-          <h2 id="help-related" className="text-sm font-semibold text-ink">
-            Related
-          </h2>
-          <ul className="mt-2 divide-y divide-hairline border-y border-hairline">
-            {related.map((item) => (
-              <li key={articleHref(item)}>
-                <Link
-                  href={articleHref(item)}
-                  className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm text-ink hover:text-accent"
-                >
-                  <span>{item.title}</span>
-                  <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {previous || next ? (
+        <nav
+          aria-label="Article order"
+          className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4"
+        >
+          {previous ? (
+            <Link
+              href={articleHref(previous)}
+              rel="prev"
+              className="flex min-h-11 min-w-0 items-center gap-1 text-sm text-ink hover:text-accent"
+            >
+              <ChevronLeft className="size-4 shrink-0 text-muted" aria-hidden />
+              <span className="min-w-0">Previous: {previous.title}</span>
+            </Link>
+          ) : null}
+          {next ? (
+            <Link
+              href={articleHref(next)}
+              rel="next"
+              className="ml-auto flex min-h-11 min-w-0 items-center gap-1 text-right text-sm text-ink hover:text-accent"
+            >
+              <span className="min-w-0">Next: {next.title}</span>
+              <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+            </Link>
+          ) : null}
+        </nav>
       ) : null}
 
       <p hidden data-help-source={article.source}>

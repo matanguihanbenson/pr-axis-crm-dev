@@ -1337,6 +1337,61 @@ export function relatedArticles(article: HelpArticle): HelpArticle[] {
   });
 }
 
+/** Every article in the tree's own order: topic, then section, then article. */
+export function articleOrder(): HelpArticle[] {
+  return buildHelpTree().flatMap((topic) =>
+    topic.sections.flatMap((section) =>
+      section.articles.flatMap((entry) => {
+        const article = getArticleByPath(entry.href.slice("/support/guides/".length));
+        return article ? [article] : [];
+      }),
+    ),
+  );
+}
+
+/** The article before and after this one in the tree, so the reader can walk it. */
+export function articleNeighbours(article: HelpArticle): {
+  previous?: HelpArticle;
+  next?: HelpArticle;
+} {
+  const order = articleOrder();
+  const at = order.findIndex(
+    (entry) => entry.topic === article.topic && entry.slug === article.slug,
+  );
+  if (at < 0) return {};
+  return {
+    previous: at > 0 ? order[at - 1] : undefined,
+    next: at < order.length - 1 ? order[at + 1] : undefined,
+  };
+}
+
+/**
+ * Topics to read next, picked from the tree so nothing goes stale: the
+ * article's own topic, then the topics its Related entries point into, then
+ * the next topic in the tree.
+ */
+export function recommendedTopics(article: HelpArticle, limit = 3): HelpTopic[] {
+  const tree = buildHelpTree().filter((topic) => topic.sections.length > 0);
+  const ids = tree.map((topic) => topic.id);
+  const picks: string[] = [];
+  const add = (id: string | undefined) => {
+    if (!id || id === article.topic || picks.includes(id) || !ids.includes(id)) return;
+    picks.push(id);
+  };
+
+  add(article.topic);
+  for (const path of article.related) add(getArticleByPath(path)?.topic);
+  const at = ids.indexOf(article.topic);
+  for (let step = 1; step <= ids.length && picks.length < limit; step += 1) {
+    add(ids[(at + step) % ids.length]);
+  }
+
+  return picks.slice(0, limit).flatMap((id) => {
+    const topic = TOPICS.find((entry) => entry.id === id);
+    return topic ? [topic] : [];
+  });
+}
+
 export function firstArticleHref(topicId: string): string | null {
   const first = ARTICLES.find((article) => article.topic === topicId);
   return first ? articleHref(first) : null;

@@ -1,6 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
-import { ARTICLES, TOPICS, articleHref } from "../lib/guides-content";
+import {
+  ARTICLES,
+  TOPICS,
+  articleHref,
+  articleNeighbours,
+  articleOrder,
+  firstArticleHref,
+  recommendedTopics,
+} from "../lib/guides-content";
 
 /**
  * The help page must not go stale. This check fails when an article names a
@@ -304,6 +312,70 @@ if (!helpTree) {
   // row must be put back on the same screen line.
   if (!helpTree.includes("scrollParent") || !helpTree.includes("scrollTop +=")) {
     problems.push("closing a branch above the reader moves the scroll");
+  }
+  // The line runs on the section's step, under the sections, and every row
+  // hangs off it with a tick that starts at the same x.
+  if (
+    !helpTree.includes("data-help-line") ||
+    !helpTree.includes("border-l border-hairline") ||
+    !helpTree.includes("data-help-tick")
+  ) {
+    problems.push("the tree line is not at the section step with a tick on every row");
+  }
+  if (!helpTree.includes("section.articles.length === 0")) {
+    problems.push("a section with no articles leaves a hole instead of a tick on the line");
+  }
+}
+
+// The right rail: sticky, and it holds Related once.
+if (articlePage) {
+  if (!articlePage.includes("HelpRail")) {
+    problems.push("the help article has no right rail");
+  }
+  if (articlePage.includes('aria-labelledby="help-related"')) {
+    problems.push("Related prints twice: it stayed at the foot of the article");
+  }
+  if (!articlePage.includes("rel=\"prev\"") || !articlePage.includes("rel=\"next\"")) {
+    problems.push("the article has no Previous and Next row");
+  }
+}
+
+const helpRail = readIfPresent("features/help/components/HelpRail.tsx");
+if (!helpRail) {
+  problems.push("the help rail is missing: features/help/components/HelpRail.tsx");
+} else if (!helpRail.includes("Recommended topics")) {
+  problems.push("the help rail has no Recommended topics section");
+}
+
+// Recommended topics come from the tree, and every article gets some.
+for (const article of ARTICLES) {
+  const picks = recommendedTopics(article);
+  if (picks.length === 0) {
+    problems.push(`${articleHref(article)}: Recommended topics is empty`);
+  }
+  for (const topic of picks) {
+    if (!TOPICS.some((entry) => entry.id === topic.id) || !firstArticleHref(topic.id)) {
+      problems.push(`${articleHref(article)}: Recommended topics names a topic that is not in the tree`);
+    }
+  }
+}
+
+// Every article but the first has Previous, and every article but the last has
+// Next, because the order is the tree's own order.
+const order = articleOrder();
+for (const [index, article] of order.entries()) {
+  const { previous, next } = articleNeighbours(article);
+  if (index > 0 && !previous) {
+    problems.push(`${articleHref(article)}: a middle article has no Previous`);
+  }
+  if (index < order.length - 1 && !next) {
+    problems.push(`${articleHref(article)}: a middle article has no Next`);
+  }
+  if (index === 0 && previous) {
+    problems.push("the first article has a Previous link");
+  }
+  if (index === order.length - 1 && next) {
+    problems.push("the last article has a Next link");
   }
 }
 

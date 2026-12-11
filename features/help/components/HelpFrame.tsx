@@ -4,24 +4,28 @@ import { HelpPanel } from "./HelpPanel";
 /**
  * The help frame. The page bar is passed in, so every help page uses the same
  * shared header as the rest of the client area. Below it, the search and the
- * tree hold the left column and the article takes the rest. Under 56.25rem the
- * left column is a panel behind the Topics button, and a picked link closes it.
+ * tree hold the left column, the article sits in the middle, and an optional
+ * rail holds the related reading. Under 56.25rem the left column is a panel
+ * behind the Topics button; under 80rem the rail drops under the article and
+ * its separator is not drawn.
  */
 export function HelpFrame({
   header,
+  rail,
   children,
 }: {
   header: ReactNode;
+  rail?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="min-[56.25rem]:[--help-bar:4.75rem]">
       {header}
 
-      {/* The columns stretch to the row height, which gives the sticky tree the
-          travel it needs, and the fixed minimum keeps the separator on screen
-          when the article is short. */}
-      <div className="min-[56.25rem]:grid min-[56.25rem]:min-h-[calc(100dvh-var(--help-bar)-1.5rem)] min-[56.25rem]:grid-cols-[18rem_1px_minmax(0,1fr)] min-[56.25rem]:gap-x-5">
+      {/* The columns stretch to the row height, which gives the sticky side its
+          travel, and the fixed minimum keeps the separators on screen when the
+          article is short. */}
+      <div className="min-[56.25rem]:grid min-[56.25rem]:min-h-[calc(100dvh-var(--help-bar)-1.5rem)] min-[56.25rem]:grid-cols-[18rem_1px_minmax(0,1fr)] min-[56.25rem]:gap-x-5 min-[80rem]:grid-cols-[18rem_1px_minmax(0,1fr)_1px_17rem]">
         {/* The sticky box is the grid item itself. A sticky element inside a
             grid item that is only as tall as its content has nothing to travel
             in, which is why the nav alone never stuck. Its own scroll keeps the
@@ -40,6 +44,19 @@ export function HelpFrame({
         />
 
         <div className="min-w-0">{children}</div>
+
+        {rail ? (
+          <>
+            <div
+              aria-hidden
+              data-help-rail-separator
+              className="hidden min-[80rem]:block min-[80rem]:bg-hairline"
+            />
+            <div className="mt-8 min-w-0 min-[80rem]:mt-0 min-[80rem]:sticky min-[80rem]:top-[var(--help-bar)] min-[80rem]:max-h-[calc(100dvh-var(--help-bar)-1.5rem)] min-[80rem]:self-start min-[80rem]:overflow-y-auto">
+              {rail}
+            </div>
+          </>
+        ) : null}
       </div>
     </div>
   );

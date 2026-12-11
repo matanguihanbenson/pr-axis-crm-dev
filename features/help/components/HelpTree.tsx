@@ -13,49 +13,18 @@ const OPEN_SECTIONS_KEY = "pr-axis.help.open-sections";
 // One row rhythm for the whole tree: a phone row is a full press target, and a
 // wider screen keeps the same rhythm with no gap between rows.
 const ROW =
-  "flex min-h-11 w-full items-center gap-2 rounded-control px-1 py-3 text-left text-sm min-[56.25rem]:min-h-8 min-[56.25rem]:py-1.5";
+  "flex min-h-11 w-full items-center gap-2 rounded-control py-3 text-left text-sm min-[56.25rem]:min-h-8 min-[56.25rem]:py-1.5";
 
-// One indent step for the tree. A section starts one step in, an article one
-// step further, and the vertical line sits on the section's step.
+// One indent step for the tree. A section starts one step in from the topic,
+// an article one step further, and the vertical line runs on the section's
+// step for the whole topic.
 const STEP = "ml-3";
 
-type ArticleLink = HelpTreeTopic["sections"][number]["articles"][number];
+// Every tick starts on the line: the section row's tick is one step long, the
+// article row's tick starts at the same x and stops short of its label.
+const TICK = "mt-2 h-px w-3 shrink-0 bg-hairline";
 
-/** One article row. A row under a section carries the tick from the line. */
-function ArticleRow({
-  article,
-  id,
-  isActive,
-  indented,
-  onNavigate,
-}: {
-  article: ArticleLink;
-  id: string;
-  isActive: boolean;
-  indented: boolean;
-  onNavigate?: () => void;
-}) {
-  return (
-    <Link
-      href={article.href}
-      onClick={onNavigate}
-      aria-current={isActive ? "page" : undefined}
-      data-help-row={id}
-      className={cn(
-        "flex min-h-11 items-start gap-1.5 rounded-control py-3 pr-1.5 text-sm min-[56.25rem]:min-h-8 min-[56.25rem]:py-1.5",
-        indented ? "pl-3" : "pl-1",
-        isActive ? "font-semibold text-ink" : "text-muted hover:bg-surface hover:text-ink",
-      )}
-    >
-      {indented ? (
-        <span aria-hidden className="-ml-3 mt-2 h-px w-3 shrink-0 bg-hairline" />
-      ) : (
-        <span aria-hidden className="size-4 shrink-0" />
-      )}
-      <span className="min-w-0">{article.title}</span>
-    </Link>
-  );
-}
+type ArticleLink = HelpTreeTopic["sections"][number]["articles"][number];
 
 function sectionId(topicId: string, title: string): string {
   return `${topicId}:${title}`;
@@ -190,6 +159,32 @@ export function HelpTree({
     });
   };
 
+  function ArticleRow({ article, id, level }: { article: ArticleLink; id: string; level: "section" | "article" }) {
+    const isActive = article.href === pathname;
+    const deeper = level === "article";
+    return (
+      <Link
+        href={article.href}
+        onClick={onNavigate}
+        aria-current={isActive ? "page" : undefined}
+        data-help-row={id}
+        className={cn(
+          "flex min-h-11 items-start gap-1.5 rounded-control py-3 pr-1.5 text-sm min-[56.25rem]:min-h-8 min-[56.25rem]:py-1.5",
+          deeper ? "pl-9" : "pl-3 pr-1",
+          isActive ? "font-semibold text-ink" : "text-muted hover:bg-surface hover:text-ink",
+        )}
+      >
+        <span
+          aria-hidden
+          data-help-tick
+          className={cn(TICK, deeper ? "-ml-9" : "-ml-3")}
+        />
+        {deeper ? null : <span aria-hidden className="size-4 shrink-0" />}
+        <span className="min-w-0">{article.title}</span>
+      </Link>
+    );
+  }
+
   return (
     <ul>
       {topics.map((topic) => {
@@ -206,7 +201,7 @@ export function HelpTree({
               aria-controls={`help-topic-${domId(topic.id)}`}
               aria-current={holdsActive ? "true" : undefined}
               onClick={(event) => toggleTopic(topic.id, event.currentTarget.getBoundingClientRect().top)}
-              className={cn(ROW, "font-semibold hover:bg-surface")}
+              className={cn(ROW, "px-1 font-semibold hover:bg-surface")}
             >
               <span
                 aria-hidden
@@ -220,23 +215,33 @@ export function HelpTree({
             </button>
 
             <div id={`help-topic-${domId(topic.id)}`} hidden={!isTopicOpen}>
-              <ul className={STEP}>
+              {/* The line runs on the section's step for every section, open or
+                  closed, so a closed branch never breaks the column. */}
+              <ul data-help-line className={cn(STEP, "border-l border-hairline")}>
                 {topic.sections.map((section) => {
                   const id = sectionId(topic.id, section.title);
                   const isOpen = openSections.includes(id);
                   const holdsActiveSection = id === place.section;
                   const only = section.articles.length === 1 ? section.articles[0] : null;
 
+                  if (section.articles.length === 0) {
+                    return (
+                      <li key={id}>
+                        <div
+                          data-help-row={domId(id)}
+                          className={cn(ROW, "pl-3 pr-1 text-muted")}
+                        >
+                          <span aria-hidden data-help-tick className={cn(TICK, "-ml-3")} />
+                          <span className="min-w-0">{section.title}</span>
+                        </div>
+                      </li>
+                    );
+                  }
+
                   return (
                     <li key={id}>
                       {only ? (
-                        <ArticleRow
-                          article={only}
-                          id={domId(id)}
-                          isActive={only.href === pathname}
-                          indented={false}
-                          onNavigate={onNavigate}
-                        />
+                        <ArticleRow article={only} id={domId(id)} level="section" />
                       ) : (
                         <>
                           <button
@@ -248,8 +253,13 @@ export function HelpTree({
                             onClick={(event) =>
                               toggleSection(id, event.currentTarget.getBoundingClientRect().top)
                             }
-                            className={cn(ROW, "hover:bg-surface")}
+                            className={cn(ROW, "pl-3 pr-1 hover:bg-surface")}
                           >
+                            <span
+                              aria-hidden
+                              data-help-tick
+                              className={cn(TICK, "-ml-3")}
+                            />
                             <span
                               aria-hidden
                               className="flex size-4 shrink-0 items-center justify-center text-muted"
@@ -267,18 +277,13 @@ export function HelpTree({
                           </button>
 
                           {isOpen ? (
-                            <ul
-                              id={`help-section-${domId(id)}`}
-                              className="border-l border-hairline"
-                            >
+                            <ul id={`help-section-${domId(id)}`}>
                               {section.articles.map((article) => (
                                 <li key={article.href}>
                                   <ArticleRow
                                     article={article}
                                     id={domId(`${id}:${article.href}`)}
-                                    isActive={article.href === pathname}
-                                    indented
-                                    onNavigate={onNavigate}
+                                    level="article"
                                   />
                                 </li>
                               ))}
