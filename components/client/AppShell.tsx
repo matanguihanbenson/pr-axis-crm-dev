@@ -1,12 +1,14 @@
 "use client";
 
 import {
+  Building2,
   CalendarDays,
   Columns3,
   LayoutDashboard,
   MessageSquare,
   Settings,
   Star,
+  UserPlus,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -20,7 +22,9 @@ import { BusinessSwitcher } from "./BusinessSwitcher";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
+  leads: UserPlus,
   contacts: Users,
+  companies: Building2,
   pipeline: Columns3,
   messages: MessageSquare,
   calendar: CalendarDays,

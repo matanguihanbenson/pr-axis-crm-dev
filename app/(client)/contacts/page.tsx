@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArchiveRestore, Users } from "lucide-react";
-import { ContactCreatePanel } from "@/components/client/ContactCreatePanel";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardBody } from "@/components/ui/Card";
+import { AddPersonDialog } from "@/components/client/AddPersonDialog";
 import { ContactFilters } from "@/components/client/ContactFilters";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -15,22 +14,22 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
-import { countContacts, listContacts } from "@/lib/db/contacts";
+import { countContacts, listContacts, listContactTags } from "@/lib/db/contacts";
+import { listCompanies } from "@/lib/db/companies";
 import { markNavLinkSeen } from "@/lib/db/nav-seen";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
-import { listStages } from "@/lib/db/pipeline";
-import type { Contact, LeadSource } from "@/lib/db/types";
+import type { Contact } from "@/lib/db/types";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { formatRelative, sourceLabel, titleCase } from "@/lib/utils/format";
+import { formatDate, formatRelative } from "@/lib/utils/format";
 import { info as coreInfo } from "@/features/core_crm/info";
 
 export const metadata: Metadata = { title: "Contacts" };
 
 type SearchParams = {
   q?: string;
-  stage?: string;
-  source?: string;
+  company?: string;
+  tag?: string;
   deleted?: string;
   sort?: string;
   dir?: string;
@@ -65,53 +64,55 @@ export default async function ContactsPage({
 
   const params = await searchParams;
   const tenantId = tenant.id;
+  const timeZone = tenant.timezone ?? "Asia/Manila";
   const showDeleted = params.deleted === "on";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const filters = {
     search: params.q,
-    stage: params.stage,
-    source: params.source as LeadSource | undefined,
+    lifecycle: "won" as const,
+    companyId: params.company,
+    tag: params.tag,
     includeDeleted: showDeleted,
   };
 
-  const [contacts, total, stages] = await Promise.all([
+  const [contacts, total, companies, tags] = await Promise.all([
     listContacts(supabase, tenantId, {
       ...filters,
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     }),
     countContacts(supabase, tenantId, filters),
-    listStages(supabase, tenantId),
+    listCompanies(supabase, tenantId),
+    listContactTags(supabase, tenantId),
   ]);
 
+  const failedFilter = [companies, tags].find((result) => !result.ok);
   // One failed read keeps its own small error and the rest of the page renders.
-  const filtersPanel = stages.ok ? (
-    <>
+  const filtersPanel =
+    companies.ok && tags.ok ? (
       <ContactFilters
-        stages={stages.data.map((stage) => stage.name)}
-        sources={["form", "webchat", "missed_call", "email", "manual", "import"].map(
-          (source) => ({ value: source, label: sourceLabel(source) }),
-        )}
+        companies={companies.data.map((company) => ({ id: company.id, name: company.name }))}
+        tags={tags.data}
         initial={{
           q: params.q ?? "",
-          stage: params.stage ?? "",
-          source: params.source ?? "",
+          company: params.company ?? "",
+          tag: params.tag ?? "",
           showDeleted,
         }}
       />
+    ) : (
       <div className="mb-4">
-        <ContactCreatePanel stages={stages.data} />
+        <PanelError
+          failure={await logPageFailure(failedFilter && !failedFilter.ok ? failedFilter.error : new AppError("CRM_PAGE_LOAD_FAILED"), {
+            tenantId: tenant.id,
+            module: "contacts",
+          })}
+        />
       </div>
-    </>
-  ) : (
-    <div className="mb-4">
-      <PanelError
-        failure={await logPageFailure(stages.error, {
-          tenantId: tenant.id,
-          module: "contacts",
-        })}
-      />
-    </div>
+    );
+
+  const companyNames = new Map(
+    companies.ok ? companies.data.map((company) => [company.id, company.name]) : [],
   );
 
   const pageCount = total.ok ? Math.max(1, Math.ceil(total.data / PAGE_SIZE)) : 1;
@@ -150,21 +151,25 @@ export default async function ContactsPage({
       ),
     },
     {
+      key: "company",
+      header: "Company",
+      sortValue: (row) =>
+        (row.company_id ? companyNames.get(row.company_id) ?? "" : "").toLowerCase(),
+      render: (row) => (
+        <span className="text-muted">
+          {row.company_id ? companyNames.get(row.company_id) ?? "No company" : "No company"}
+        </span>
+      ),
+    },
+    {
       key: "phone",
       header: "Phone",
       render: (row) => <span className="text-muted">{row.phone ?? "None"}</span>,
     },
     {
-      key: "stage",
-      header: "Stage",
-      sortValue: (row) => row.stage,
-      render: (row) => <span className="text-muted">{row.stage}</span>,
-    },
-    {
-      key: "source",
-      header: "Source",
-      sortValue: (row) => row.source,
-      render: (row) => <span className="text-muted">{sourceLabel(row.source)}</span>,
+      key: "email",
+      header: "Email",
+      render: (row) => <span className="break-all text-muted">{row.email ?? "None"}</span>,
     },
     {
       key: "activity",
@@ -174,14 +179,21 @@ export default async function ContactsPage({
         <span className="text-muted">{formatRelative(row.last_activity_at)}</span>
       ),
     },
+    {
+      key: "since",
+      header: "Contact since",
+      sortValue: (row) => row.won_at ?? "",
+      render: (row) => <span className="text-muted">{formatDate(row.won_at, timeZone)}</span>,
+    },
   ];
 
   return (
     <>
       <PageHeader
         title="Contacts"
-        description="Everyone who has ever reached out, with the full history in one place."
+        description="The people you work with, and the company behind each one."
         info={<InfoPopover title={coreInfo.title} label="Contacts" body={coreInfo.body} />}
+        actions={<AddPersonDialog />}
       />
 
       {filtersPanel}
@@ -202,7 +214,12 @@ export default async function ContactsPage({
               description={
                 showDeleted
                   ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                  : "Add the first person you talked to today, or wait for an inquiry to arrive from your form or booking page."
+                  : "Win a lead on the Pipeline page, and the person appears here."
+              }
+              action={
+                showDeleted ? undefined : (
+                  <Button href="/pipeline">Go to the Pipeline</Button>
+                )
               }
             />
           }

@@ -22,6 +22,7 @@
     "test:leads-fixes": "bun --env-file=.env.local test --timeout 60000 tests/leads-fixes.test.mjs",
     "test:lead-page": "bun --env-file=.env.local test --timeout 60000 tests/lead-page.test.mjs",
     "test:lead-actions": "bun --env-file=.env.local test --timeout 60000 tests/lead-actions.test.mjs",
+    "test:companies": "bun --env-file=.env.local test --timeout 60000 tests/companies.test.mjs",
     "test:setup-checklist": "bun --env-file=.env.local test --timeout 60000 tests/setup-checklist.test.mjs",
     "test:page-errors": "bun --env-file=.env.local test --timeout 60000 tests/page-errors.test.mjs",
     "test:all": "bun --env-file=.env.local scripts/test-all.mjs",

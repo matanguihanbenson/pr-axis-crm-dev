@@ -603,6 +603,51 @@ try {
     leakedCompanyB.error?.message ?? `rows returned: ${leakedCompanyB.data?.length ?? 0}`,
   );
 
+  const changedCompany = await clientA
+    .from("companies")
+    .update({ name: "Isolation changed" })
+    .eq("id", companyB.id)
+    .select("id");
+  check(
+    "tenant A cannot change tenant B's company",
+    (changedCompany.data?.length ?? 0) === 0,
+    changedCompany.error?.message ?? `rows changed: ${changedCompany.data?.length ?? 0}`,
+  );
+
+  const ownPerson = await clientA
+    .from("contacts")
+    .insert({
+      tenant_id: tenantA,
+      name: `Isolation Person a ${stamp}`,
+      email: `isolation-person-a-${stamp}@example.com`,
+      source: "manual",
+      lifecycle: "won",
+      won_at: new Date().toISOString(),
+    })
+    .select("id");
+  check(
+    "tenant A can add a person to its own list",
+    (ownPerson.data?.length ?? 0) === 1,
+    ownPerson.error?.message ?? `rows returned: ${ownPerson.data?.length ?? 0}`,
+  );
+
+  const forgedPerson = await clientA
+    .from("contacts")
+    .insert({
+      tenant_id: tenantB,
+      name: `Isolation Person forged ${stamp}`,
+      email: `isolation-person-forged-${stamp}@example.com`,
+      source: "manual",
+      lifecycle: "won",
+      won_at: new Date().toISOString(),
+    })
+    .select("id");
+  check(
+    "tenant A cannot add a person to tenant B's list",
+    (forgedPerson.data?.length ?? 0) === 0,
+    forgedPerson.error?.message ?? `rows returned: ${forgedPerson.data?.length ?? 0}`,
+  );
+
   const { data: credentials, error: credentialsError } = await clientA
     .from("tenant_credentials")
     .select("id");

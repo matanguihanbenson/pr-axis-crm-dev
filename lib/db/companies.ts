@@ -22,6 +22,65 @@ export async function listCompanies(
   });
 }
 
+export type CompanyListRow = Company & { people_count: number };
+
+/** The list read. The people count comes from the database, not from fetched rows. */
+export async function listCompaniesWithCounts(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { search?: string; limit: number; offset: number },
+): Promise<Result<{ rows: CompanyListRow[]; total: number }>> {
+  return query<{ rows: CompanyListRow[]; total: number }>(async () => {
+    let request = supabase
+      .from("companies")
+      .select("*, contacts(count)", { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .is("archived_at", null)
+      .order("name", { ascending: true })
+      .range(options.offset, options.offset + options.limit - 1);
+    const search = options.search?.trim();
+    if (search) {
+      request = request.ilike("name", `%${search.replace(/[%_,]/g, (m) => `\\${m}`)}%`);
+    }
+    const { data, error, count } = await request;
+    if (error) return { data: null, error };
+    const rows = (data ?? []).map((row: Company & { contacts?: Array<{ count: number }> }) => ({
+      ...row,
+      contacts: undefined,
+      people_count: Number(row.contacts?.[0]?.count ?? 0),
+    }));
+    return { data: { rows, total: count ?? rows.length }, error: null };
+  });
+}
+
+export type CompanyPerson = {
+  id: string;
+  name: string;
+  lifecycle: string;
+  phone: string | null;
+  email: string | null;
+  won_at: string | null;
+  later_until: string | null;
+  lost_reason: string | null;
+};
+
+/** The people who hold one company, in name order. */
+export async function listCompanyPeople(
+  supabase: SupabaseClient,
+  tenantId: string,
+  companyId: string,
+): Promise<Result<CompanyPerson[]>> {
+  return query<CompanyPerson[]>(() =>
+    supabase
+      .from("contacts")
+      .select("id, name, lifecycle, phone, email, won_at, later_until, lost_reason")
+      .eq("tenant_id", tenantId)
+      .eq("company_id", companyId)
+      .is("deleted_at", null)
+      .order("name", { ascending: true }),
+  );
+}
+
 export type NewCompany = {
   name: string;
   phone?: string | null;

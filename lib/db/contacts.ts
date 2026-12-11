@@ -1,16 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MODULES } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
-import type { Contact, LeadSource } from "./types";
+import type { Contact } from "./types";
 import { mapSqlAuditFailure } from "./audit";
-import { moveContactToStage, requireStage } from "./pipeline";
 import { escapeOrValue } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 
 export type ContactFilters = {
   search?: string;
-  stage?: string;
-  source?: LeadSource;
+  lifecycle?: Contact["lifecycle"];
+  companyId?: string;
   tag?: string;
   includeDeleted?: boolean;
 };
@@ -30,8 +29,8 @@ type ContactFilterRequest = {
 function applyContactFilters<T>(request: T, filters: ContactFilters): T {
   let next = request as unknown as ContactFilterRequest;
   if (!filters.includeDeleted) next = next.is("deleted_at", null);
-  if (filters.stage) next = next.eq("stage", filters.stage);
-  if (filters.source) next = next.eq("source", filters.source);
+  if (filters.lifecycle) next = next.eq("lifecycle", filters.lifecycle);
+  if (filters.companyId) next = next.eq("company_id", filters.companyId);
   if (filters.tag) next = next.contains("tags", [filters.tag]);
   if (filters.search?.trim()) {
     const term = escapeOrValue(filters.search.trim());
@@ -67,6 +66,25 @@ export async function listContacts(
 
     return request;
   }, CONTACT_FALLBACK);
+}
+
+export async function listContactTags(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<string[]>> {
+  const rows = await query<Array<{ tags: string[] | null }>>(
+    () =>
+      supabase
+        .from("contacts")
+        .select("tags")
+        .eq("tenant_id", tenantId)
+        .is("deleted_at", null),
+    CONTACT_FALLBACK,
+  );
+  if (!rows.ok) return rows;
+  const tags = new Set<string>();
+  for (const row of rows.data) for (const tag of row.tags ?? []) tags.add(tag);
+  return { ok: true, data: [...tags].sort((a, b) => a.localeCompare(b)) };
 }
 
 export async function listContactNames(
@@ -181,6 +199,9 @@ function plainLeadReason(error: AppError): AppError {
   if (thrown.includes("CRM_UNAUTHORIZED")) {
     return new AppError("CRM_UNAUTHORIZED", { detail: error.detail });
   }
+  if (thrown.includes("the business has no default pipeline")) {
+    return new AppError("CRM_PIPELINE_SAVE_FAILED", { detail: error.detail });
+  }
   const marker = "CRM_VALIDATION_FAILED: ";
   const at = thrown.indexOf(marker);
   if (at >= 0) {
@@ -198,6 +219,84 @@ function plainLeadReason(error: AppError): AppError {
  * person. A match is returned, never written over, so the screen can offer the
  * existing record.
  */
+export type NewPerson = {
+  name: string;
+  phone: string | null;
+  email: string | null;
+};
+
+export type PersonIntake =
+  | { created: true; id: string; name: string }
+  | { created: false; duplicate: { id: string; name: string; lifecycle: string } };
+
+/** A person added by hand is a contact, so they start won and on no board. */
+export async function createPerson(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: NewPerson,
+): Promise<Result<PersonIntake>> {
+  const phone = input.phone?.trim() || null;
+  const email = input.email?.trim().toLowerCase() || null;
+
+  const findMatch = async (): Promise<Result<PersonIntake | null>> => {
+    if (!phone && !email) return { ok: true, data: null };
+    const filters = [
+      ...(phone ? [`phone.eq.${phone}`] : []),
+      ...(email ? [`email.ilike.${email}`] : []),
+    ];
+    return query<PersonIntake | null>(async () => {
+      const { data, error } = await supabase
+        .from("contacts")
+        .select("id, name, lifecycle")
+        .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
+        .or(filters.join(","))
+        .limit(1);
+      if (error) return { data: null, error };
+      const row = data?.[0];
+      return {
+        data: row ? { created: false, duplicate: row } : null,
+        error: null,
+      };
+    });
+  };
+
+  const existing = await findMatch();
+  if (!existing.ok) return existing;
+  if (existing.data) return { ok: true, data: existing.data };
+
+  const now = new Date().toISOString();
+  const { data, error } = await supabase
+    .from("contacts")
+    .insert({
+      tenant_id: tenantId,
+      name: input.name,
+      phone,
+      email,
+      source: "manual",
+      lifecycle: "won",
+      won_at: now,
+      last_activity_at: now,
+    })
+    .select("id, name")
+    .single<{ id: string; name: string }>();
+
+  if (!error && data) {
+    return { ok: true, data: { created: true, id: data.id, name: data.name } };
+  }
+  if (error?.code === "23505") {
+    const raced = await findMatch();
+    if (!raced.ok) return raced;
+    if (raced.data) return { ok: true, data: raced.data };
+  }
+  return {
+    ok: false,
+    error: new AppError("CRM_CONTACT_SAVE_FAILED", {
+      detail: { table: "contacts", code: error?.code, message: error?.message },
+    }),
+  };
+}
+
 export async function createLead(
   supabase: SupabaseClient,
   tenantId: string,
@@ -265,8 +364,6 @@ export type ContactPatch = Partial<
     | "name"
     | "phone"
     | "email"
-    | "source"
-    | "stage"
     | "tags"
     | "notes"
     | "replied"
@@ -281,34 +378,17 @@ export async function updateContact(
   contactId: string,
   patch: ContactPatch,
 ): Promise<Result<Contact>> {
-  // contacts.stage is a mirror of the contact's most recent card in the default
-  // pipeline, so a stage edit moves the card and lets the trigger write the
-  // mirror. Writing the column here would leave the card behind.
-  const { stage, ...fields } = patch;
-  if (stage !== undefined) {
-    const valid = await requireStage(supabase, tenantId, stage);
-    if (!valid.ok) return valid;
-  }
-
-  const updated = await query<Contact>(
+  return query<Contact>(
     () =>
       supabase
         .from("contacts")
-        .update({ ...fields, updated_at: new Date().toISOString() })
+        .update({ ...patch, updated_at: new Date().toISOString() })
         .eq("tenant_id", tenantId)
         .eq("id", contactId)
         .select("*")
         .single<Contact>(),
     CONTACT_SAVE_FAILED,
   );
-  if (!updated.ok) return updated;
-  if (stage === undefined) return updated;
-
-  const moved = await moveContactToStage(supabase, tenantId, contactId, stage);
-  if (!moved.ok) return moved;
-
-  const fresh = await getContact(supabase, tenantId, contactId);
-  return fresh.ok && fresh.data ? { ok: true, data: fresh.data } : updated;
 }
 
 export type TimelineItem = {
