@@ -117,7 +117,7 @@ Next.js 16.4.5, React 19.3.1, TypeScript (latest stable), Tailwind CSS 4.3.5, Su
 
 ## What NOT to do
 
-- Do not push or deploy. Riv pushes to `main` manually.
+- Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand.
 - Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project.
 - Do not duplicate, do not invent a table, field, component, route, or endpoint that is not in the spec, do not disable RLS, do not use a gradient, a glow, an emoji icon, a stock photo, a fake stat, or lorem ipsum.
 

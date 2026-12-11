@@ -6,7 +6,9 @@ One folder holds the agents that work on this repository. The rules for each age
 - `status.md` holds one line per agent: `idle`, `working on <task>`, or `done`.
 - `archive.md` holds finished tasks, newest first, with the date and the result.
 - `specs/` holds one spec file per phase. The `spec` agent writes them.
-- `rules/` holds one rule file per agent. Read your own rule before you start.
+- `rules/` holds one rule file per agent. Read your own rule before you start. `rules/decisions.md` is the shared append-only rule for `DECISIONS.md`; every chat reads it.
+- `rules/commits.md` is the commit and push rule for every chat. Read it before you end a batch: one commit for the files the batch changed, then a push, with no attribution footer.
+- `DECISIONS.md` is append only. Never write the whole file: one entry goes in with a targeted edit. `npm run check:decisions` fails if the file shrinks below its watermark in `agents/decisions-one.txt`, so a loss fails the check instead of passing.
 
 ## The loop
 

@@ -127,7 +127,7 @@ Comments are a source of confusion when they restate the code, describe a workar
 - Do not disable RLS on any table, for any reason, even temporarily.
 - Do not duplicate a component, function, or route that already exists. Reuse it or extract it.
 - Do not invent a table, field, component, route, or endpoint that is not in the spec. Flag it instead.
-- Do not push or deploy. Riv pushes to `main` manually.
+- Commit and push each batch as `agents/rules/commits.md` says: no attribution footer, and the author `mark.up1109@gmail.com`. Deploying stays with riv; he deploys `main` by hand.
 - Do not touch the private app repo, the company site repo, DNS, Cloudflare, Name.com, or any Vercel setting outside this platform's own project.
 
 ## 12. Modern web guidance, mandatory in this repo

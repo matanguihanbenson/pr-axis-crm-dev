@@ -4440,6 +4440,43 @@ Source: `app/(client)/leads/page.tsx`, `app/(client)/contacts/page.tsx`, `app/(c
 
 ---
 
+ID: D-361
+Date: 2026-12-11
+Area: help page, the title moves to the article, the tick meets the first line, and no dead cards
+Problem: The article title sat in the page bar and again in the article, so the page showed one name twice and had two h1 headings. The tick under the tree met each row at its bottom edge, so it read as an underline, not a branch. The landing page showed a card for every topic, and eight of those cards opened nothing. The sticky tree used a hard `6rem` offset, so a header change could leave a gap or an overlap. Separately, this file has lost the entries written on 11 Dec 2026, including D-396 and D-402, and now ends at D-360; this entry resumes the sequence and must not be read as the only record of that day.
+Decision: The page bar on an article says the section only, keeps the Back button, the trail and the utilities, and carries no h1. The article title is the h1, at the top of the right column, with the topic name as a small line above it, and one h1 on the page. The tick starts at the section's vertical line and meets the middle of the first line of the label, at any width and on a label that wraps. The vertical line runs to the last article of the section. The landing page lists only a topic that has an article, so the tree and the landing show the same topics. The help frame sets the bar height once as `--help-bar` from 56.25rem, the shared page bar takes that as its minimum height, and the sticky tree sits at that offset, so both read one number.
+Alternatives considered: the bar keeps the article name and the article drops its heading (rejected by the owner: the name belongs to the article, and the bar said it twice); the tick stays at the row edge (rejected: it does not point at the label); the landing keeps a card with no link and the words "Not written yet" (rejected by the owner: a card that opens nothing is a dead end); a hard offset with a comment (rejected: it breaks in silence on the next header change).
+Why: The reader sees the article name once, at the top of what they are reading, and the page bar says where they are. A branch that meets the first line reads as a branch, including on a phone where a name wraps to two lines.
+Status: pending riv
+Outcome: `components/shared/PageHeader.tsx` takes an optional `className`, the article page passes no title and renders the h1 in the article column, `HelpTree.tsx` draws the tick from the section line to the first line, `HelpFrame.tsx` sets `--help-bar` once, and the landing page maps only topics with an article. `check:help` fails when the article page bar names the article, when the article page has no h1, or when the landing prints "Not written yet". `lib/guides-content.ts` adds the Leads topic with five articles.
+Source: owner's review of 11 Dec 2026; `agents/rules/help-page.md`; `agents/specs/businesses.md` B30; `app/(client)/leads/page.tsx`; `components/client/AddLeadDialog.tsx`; `components/client/LeadFilters.tsx`; `lib/leads.ts`.
+
+---
+
+ID: D-362
+Date: 2026-12-11
+Area: docs, the commit and push rule for every chat
+Problem: Many chats work in one tree and no chat committed its own work. A chat replaced `DECISIONS.md` with a whole-file write and the 42 uncommitted entries were lost, because git cannot recover a change that was never committed.
+Decision: Every chat commits the files its batch changed when the batch ends and the checks pass, then pushes the current branch. One commit per batch, never `git add -A` or `git add .`, and the files are named. The message is one line under 72 characters that says what changed, then one or two sentences that say why, with no prefix, emoji or ticket id unless it is needed. No attribution footer of any kind. The author is `mark.up1109@gmail.com` with the name `matanguihanbenson`, set in this repo only. A push refused for credentials stops the batch and is reported in one line, with no force, no rebase and no rewrite of history another chat pushed. `DECISIONS.md` is committed on every change. A secret, a key, a `.env` file, a local credentials file, a build output, `.next` and anything git ignores are never committed.
+Alternatives considered: one commit per file edit (rejected: it floods the history and splits one change into parts that do not build alone); one commit at the end of a day (rejected: the loss happened inside a day, so a day is too long); `git add -A` (rejected: it takes another chat's half-finished files); a commit with no push (rejected: a commit on this machine is not safe until it is on GitHub).
+Why: A committed change can be recovered and an uncommitted change cannot. One rule for every chat keeps the author, the message shape and the history the same, so any chat can read what changed and why.
+Status: riv approved, 2026-12-11
+Outcome: `agents/rules/commits.md` written, and `agents/README.md` indexes it in one line. The repo already carries the owner's identity in the local git config (`matanguihanbenson`, `mark.up1109@gmail.com`), so no config value changed. No commit was made in this turn, by the owner's instruction; the first commit happens in the next batch that changes code.
+Source: owner's standing rule in this chat, 11 Dec 2026; `agents/rules/commits.md`; `agents/README.md`; D-001.
+
+---
+
+ID: D-363
+Date: 2026-12-11
+Area: docs, the record of the lost decisions
+Problem: A whole-file write replaced `DECISIONS.md` on the night of 11 December and left its first 30 lines. Entries D-363 to D-402 were written that night and every one of them was lost, because git never saw them. The code from those batches still stands and is tested, but the reasons behind it have no entry. Two chat summaries still hold parts of those subjects, so a search can find a sentence with no entry behind it.
+Decision: One entry records the loss and nothing is rebuilt. The lost range is D-363 to D-402, the file now ends at D-362, the code from those batches stands and is tested, and the new guard makes the same loss fail `npm run check:decisions` instead of passing. Numbering continues from D-363, so this entry takes D-363. A subject written that night may therefore appear twice across the record, once as a lost entry and once as a new entry written later, and that is better than two numbering schemes. The subjects known so far are listed in `agents/reports/decisions-lost.md`, one line each, and a subject that is not known says so and is never filled with a guess. From now on `DECISIONS.md` is append only: one entry at a time with a targeted edit, never a whole-file write, and the watermark in `agents/decisions-one.txt` makes the check fail when the highest id or the line count goes down.
+Alternatives considered: rebuild the lost entries from the chat summaries and the status lines (rejected: a rebuilt entry is a guess that later reads like a fact, and it would put words in the owner's mouth); leave the ids D-363 to D-402 unwritten forever and start at D-403 (rejected: two numbering schemes, and a later pointer to D-366 could land in a hole); edit the code that those batches shipped (rejected: the code works and is tested, and this is a record problem, not a code problem).
+Why: The owner needs a record he can trust. An entry that says a thing was written and lost is true and stays true. A guessed entry cannot be told apart from a real one later, and that is worse than an honest gap.
+Status: riv approved, 2026-12-11
+Outcome: `agents/reports/decisions-lost.md` lists the lost ids and the subject of each one that is known, and its update records the range as D-363 to D-402 and the file as ending at D-362. `agents/README.md` carries one line on the append-only rule and the shrink check. `npm run check:decisions` passes with D-363 as the highest id and the watermark moved to 363. No entry was rebuilt in this turn.
+Source: owner's instruction in this chat, 11 Dec 2026; `agents/reports/decisions-lost.md`; `scripts/check-decisions.mjs`; `agents/decisions-one.txt`; D-361.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
