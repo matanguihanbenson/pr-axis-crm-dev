@@ -1,4 +1,6 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { HelpPanel } from "./HelpPanel";
 
 /**
@@ -18,8 +20,25 @@ export function HelpFrame({
   rail?: ReactNode;
   children: ReactNode;
 }) {
+  const frameRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    const bar = frame?.querySelector("header");
+    if (!frame || !bar) return;
+
+    // A wrapped description makes the sticky sidebar's offset taller than the minimum.
+    const syncOffset = () => {
+      frame.style.setProperty("--help-bar", `${bar.getBoundingClientRect().height}px`);
+    };
+    syncOffset();
+    const observer = new ResizeObserver(syncOffset);
+    observer.observe(bar, { box: "border-box" });
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div className="min-[56.25rem]:[--help-bar:4.75rem]">
+    <div ref={frameRef} className="min-[56.25rem]:[--help-bar:var(--spacing-page-header)]">
       {header}
 
       {/* The columns stretch to the row height, which gives the sticky side its

@@ -57,7 +57,6 @@ export default async function HelpArticlePage({
             { label: "Help centre", href: "/support/guides" },
             { label: topic.title, href: `/support/guides#topic-${topic.id}` },
           ]}
-          className="min-[56.25rem]:min-h-[var(--help-bar)]"
         />
       }
       rail={<HelpRail article={article} />}

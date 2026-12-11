@@ -22,7 +22,6 @@ export default function HelpCentrePage() {
               body="Short articles for the job in front of you. Pick a topic on the left, or search for a word. Each article starts with its answer."
             />
           }
-          className="min-[56.25rem]:min-h-[var(--help-bar)]"
         />
       }
     >

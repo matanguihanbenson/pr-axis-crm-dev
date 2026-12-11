@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-151 Center shared header content and use the compact shared height in Help (ui). Verified in Edge, D-383.
+
 - [x] T-150 Connect the expanded Help subtopic's article line to its toggle (help). Build and browser verified, D-380.
 
 - [x] T-149 Separate Help sidebar subtopic and article connector lines (help). Browser and build verified, D-379.

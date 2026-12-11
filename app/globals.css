@@ -37,6 +37,7 @@
      every page description and helper line below a readable size. The app's
      small step is the 12px one, so it is set here once. */
   --text-xs: 0.75rem;
+  --spacing-page-header: 3.5rem;
 }
 
 /* Astryx surfaces (dialog, popover, dropdown, card, banner) draw their corners

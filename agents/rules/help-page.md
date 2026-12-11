@@ -78,9 +78,9 @@ not add a second sticky bar. A jump to an anchor on a help page carries
 
 - Left: the search above the tree, nothing else. It is 18rem wide from 56.25rem
   up and it stays put while the article scrolls.
-- The sticky offset is the page bar's own height. `HelpFrame` sets
-  `--help-bar` once from 56.25rem, the shared bar takes it as a minimum height,
-  and the tree uses it as the offset. Never write the number twice.
+- The sticky offset starts at the shared page header height token. `HelpFrame`
+  updates `--help-bar` to the rendered height when the title, description, or
+  breadcrumb wraps, so the sticky columns stay below the header.
 - The sticky box is the grid item that holds the panel, not the `nav` inside
   it. A `nav` inside a grid item that is only as tall as its content has no
   room to travel, so it never sticks. The column takes

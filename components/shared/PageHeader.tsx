@@ -34,33 +34,30 @@ export function PageHeader({
   /** Extra classes from the page that mounts the bar. */
   className?: string;
 }) {
-  const hasTrail = Boolean(backHref) || Boolean(breadcrumbs && breadcrumbs.length > 0);
+  const trail = backHref || breadcrumbs?.length ? (
+    <section className="flex min-w-0 flex-1 flex-wrap items-center gap-2" aria-label="Page navigation">
+      {backHref && (
+        <Button
+          href={backHref}
+          variant="secondary"
+          size="sm"
+          icon={<ArrowLeft className="size-4" aria-hidden />}
+        >
+          Back
+        </Button>
+      )}
+      {!!breadcrumbs?.length && <Breadcrumbs items={breadcrumbs} hasMargin={false} />}
+    </section>
+  ) : null;
 
   return (
     <header
-      className={`sticky top-0 z-20 -mx-6 mb-4 border-b border-hairline bg-bg px-6 py-1.5 ${title ? "" : "flex flex-wrap items-center justify-between gap-2"} ${className ?? ""}`}
+      className={`sticky top-0 z-20 -mx-6 mb-4 flex flex-col justify-center gap-1 border-b border-hairline bg-bg px-6 py-1.5 md:min-h-page-header ${className ?? ""}`}
     >
-      {hasTrail ? (
-        <div className="mb-1 flex flex-wrap items-center gap-2">
-          {backHref ? (
-            <Button
-              href={backHref}
-              variant="secondary"
-              size="sm"
-              icon={<ArrowLeft className="size-4" aria-hidden />}
-            >
-              Back
-            </Button>
-          ) : null}
-          {breadcrumbs && breadcrumbs.length > 0 ? (
-            <Breadcrumbs items={breadcrumbs} hasMargin={false} />
-          ) : null}
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-start md:justify-between md:gap-x-4 md:gap-y-1">
-        {title && (
-          <div className="min-w-0 flex-1">
+      {title && trail}
+      <div className={`flex items-center gap-2 md:gap-x-4 ${actions ? "flex-wrap md:flex-nowrap" : ""}`}>
+        {title ? (
+          <div className={`min-w-0 ${actions ? "w-full md:w-auto md:flex-1" : "flex-1"}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {/* A long name takes two lines at most, then an ellipsis, so it
                   cannot push the utilities off the right edge. */}
@@ -76,12 +73,10 @@ export function PageHeader({
               </p>
             ) : null}
           </div>
-        )}
-        {/* A phone has no room beside the name, so the actions sit under the
-            subtitle; from 768 they go back to the trailing edge. */}
+        ) : trail}
         <div
           data-page-header-actions
-          className="flex w-full flex-wrap items-center gap-2 md:ml-auto md:w-auto md:max-w-[60%] md:shrink-0 md:justify-end"
+          className={`ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2 ${actions ? "w-full md:w-auto md:max-w-[60%]" : ""}`}
         >
           {actions}
           <HeaderUtilities />

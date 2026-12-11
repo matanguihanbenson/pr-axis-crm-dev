@@ -4680,6 +4680,15 @@ Outcome: The working-tree production build and TypeScript passed. 28 focused tes
 Release: A clean snapshot failed typecheck on missing AdminFailure and mail modules, wider modal props, and Contacts types. The same failures reproduced on the original 27425e5 base. Publish after the missing prerequisite batches are reconciled.
 Source: T-052, Leads and Companies spec 2.4, D-381.
 
+ID: D-383
+Date: 2026-12-12
+Area: Shared page headers, T-151
+Decision: Center the title or navigation group and utilities in the shared header. Use a 3.5rem desktop minimum for all pages. Measure the rendered Help header for its sticky columns when text wraps.
+Why: Help had an extra height override, and titled pages aligned the utility row to the top instead of the content center.
+Status: requested by riv
+Outcome: Edge verified Help landing, Help article and Contacts at 390, 900, 1024 and 1440. All three were 56px at 1024 and 1440. At 900 the Help landing wrapped to 71px and its sticky offset followed. Production build, TypeScript and Help checker passed. Astryx Doctor reported three warnings and zero failures. npm audit reported one existing moderate finding. Full platform QA was not rerun. Push remains blocked by the clean-checkout failures recorded in D-382.
+Source: Owner's shared header alignment request; D-281 and D-382.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
