@@ -10,6 +10,15 @@ import type { HelpTreeTopic } from "@/lib/guides-content";
 const OPEN_TOPICS_KEY = "pr-axis.help.open-topics";
 const OPEN_SECTIONS_KEY = "pr-axis.help.open-sections";
 
+// One row rhythm for the whole tree: a phone row is a full press target, and a
+// wider screen keeps the same rhythm with no gap between rows.
+const ROW =
+  "flex min-h-11 w-full items-center gap-2 rounded-control px-1 py-3 text-left text-sm min-[56.25rem]:min-h-8 min-[56.25rem]:py-1.5";
+
+// One indent step for the tree. A section starts one step in, an article one
+// step further, and the vertical line sits on the section's step.
+const STEP = "ml-3";
+
 function sectionId(topicId: string, title: string): string {
   return `${topicId}:${title}`;
 }
@@ -52,9 +61,9 @@ function saveList(key: string, value: string[]) {
 
 /**
  * The reader's topic opens before hydration, so a direct link never lands on a
- * closed tree, and a topic the reader closed still marks its place. The open
- * topics and sections are kept in the browser, so a reader who comes back finds
- * the same branches, while the article's own topic is always open on arrival.
+ * closed tree. The open topics and sections are kept in the browser, so a
+ * reader who comes back finds the same branches, while the article's own topic
+ * is always open on arrival.
  */
 export function HelpTree({
   topics,
@@ -111,7 +120,7 @@ export function HelpTree({
   };
 
   return (
-    <ul className="space-y-4">
+    <ul>
       {topics.map((topic) => {
         if (topic.sections.length === 0) return null;
         const isTopicOpen = openTopics.includes(topic.id);
@@ -123,8 +132,9 @@ export function HelpTree({
               type="button"
               aria-expanded={isTopicOpen}
               aria-controls={`help-topic-${domId(topic.id)}`}
+              aria-current={holdsActive ? "true" : undefined}
               onClick={() => toggleTopic(topic.id)}
-              className="flex min-h-11 w-full items-center gap-2 rounded-control px-1 text-left text-sm font-semibold text-ink hover:bg-surface min-[56.25rem]:min-h-0 min-[56.25rem]:py-1.5"
+              className={cn(ROW, "font-semibold hover:bg-surface")}
             >
               <span
                 aria-hidden
@@ -132,17 +142,13 @@ export function HelpTree({
               >
                 {isTopicOpen ? <Minus className="size-3.5" /> : <Plus className="size-3.5" />}
               </span>
-              <span className="min-w-0 flex-1">{topic.title}</span>
-              {holdsActive && !isTopicOpen ? (
-                <>
-                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-accent" />
-                  <span className="sr-only">The article you are reading is in this topic</span>
-                </>
-              ) : null}
+              <span className={cn("min-w-0 flex-1", holdsActive ? "text-accent" : "text-ink")}>
+                {topic.title}
+              </span>
             </button>
 
-            <div id={`help-topic-${domId(topic.id)}`} hidden={!isTopicOpen} className="mt-1">
-              <ul>
+            <div id={`help-topic-${domId(topic.id)}`} hidden={!isTopicOpen}>
+              <ul className={STEP}>
                 {topic.sections.map((section) => {
                   const id = sectionId(topic.id, section.title);
                   const isOpen = openSections.includes(id);
@@ -154,8 +160,9 @@ export function HelpTree({
                         type="button"
                         aria-expanded={isOpen}
                         aria-controls={`help-section-${domId(id)}`}
+                        aria-current={holdsActiveSection ? "true" : undefined}
                         onClick={() => toggleSection(id)}
-                        className="flex min-h-11 w-full items-center gap-2 rounded-control px-1 text-left text-sm text-ink hover:bg-surface min-[56.25rem]:min-h-0 min-[56.25rem]:py-1.5"
+                        className={cn(ROW, "hover:bg-surface")}
                       >
                         <span
                           aria-hidden
@@ -166,23 +173,17 @@ export function HelpTree({
                         <span
                           className={cn(
                             "min-w-0 flex-1",
-                            holdsActiveSection && "font-semibold",
+                            holdsActiveSection ? "font-semibold text-ink" : "text-ink",
                           )}
                         >
                           {section.title}
                         </span>
-                        {holdsActiveSection && !isOpen ? (
-                          <span
-                            aria-hidden
-                            className="size-1.5 shrink-0 rounded-full bg-accent"
-                          />
-                        ) : null}
                       </button>
 
                       {isOpen ? (
                         <ul
                           id={`help-section-${domId(id)}`}
-                          className="mt-0.5 ml-2 border-l border-hairline pl-3"
+                          className="border-l border-hairline pl-3"
                         >
                           {section.articles.map((article) => {
                             const isActive = article.href === pathname;
@@ -193,7 +194,7 @@ export function HelpTree({
                                   onClick={onNavigate}
                                   aria-current={isActive ? "page" : undefined}
                                   className={cn(
-                                    "flex items-start gap-1.5 rounded-control py-3 pr-1.5 pl-3 text-sm min-[56.25rem]:py-1",
+                                    "flex min-h-11 items-start gap-1.5 rounded-control py-3 pr-1.5 pl-3 text-sm min-[56.25rem]:min-h-8 min-[56.25rem]:py-1.5",
                                     isActive
                                       ? "font-semibold text-ink"
                                       : "text-muted hover:bg-surface hover:text-ink",
@@ -203,12 +204,6 @@ export function HelpTree({
                                     aria-hidden
                                     className="-ml-3 mt-2 h-px w-3 shrink-0 bg-hairline"
                                   />
-                                  {isActive ? (
-                                    <span
-                                      aria-hidden
-                                      className="mt-[1rem] inline-block h-3 w-0.5 shrink-0 rounded-full bg-accent min-[56.25rem]:mt-[0.5rem]"
-                                    />
-                                  ) : null}
                                   <span className="min-w-0">{article.title}</span>
                                 </Link>
                               </li>

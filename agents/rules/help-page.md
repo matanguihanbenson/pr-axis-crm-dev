@@ -87,20 +87,25 @@ not add a second sticky bar. A jump to an anchor on a help page carries
   it. There is no sideways scroll at 320.
 - Sizes are in rem, and the layout holds from 320 to 2560.
 
-The tree has the owner's shape: the topic name on its own line, then each
-section under a vertical line, with a short tick from the line to the middle of
-the first line of each article label. A topic opens and closes on its own, with
-the same minus and plus in a real button as a section. The topic that holds the
-article being read opens on arrival, and shows a mark when the reader closed it.
-The landing page starts with every topic open. The open topics and sections are
-kept in the browser, so a reader who comes back finds the same branches. The tick meets the first line even when
-the label wraps to two lines, and the vertical line runs unbroken to the last
-article of the section.
+The tree has one row rhythm and one indent step, so a fully closed tree reads
+as a short list and a closed branch adds no height. One step is 0.75rem: a
+topic is flush left, a section one step in, an article one step further, and
+the vertical line sits on the section's step, with a short tick from the line
+to the middle of the first line of each article label. A row is 44 px tall on a
+phone, which is the press target, and 32 px from 56.25rem up, with no gap
+between rows. A topic opens and closes on its own, with the same minus and plus
+in a real button as a section. The topic that holds the article being read
+opens on arrival. The landing page starts with every topic open. The open
+topics and sections are kept in the browser, so a reader who comes back finds
+the same branches. The tick meets the first line even when the label wraps to
+two lines, and the vertical line runs unbroken to the last article of the
+section.
 The open mark is a minus and the closed mark is a plus, inside a real button
-whose name a screen reader can read. The section that holds the article being
-read opens on arrival. A closed section that holds it still shows a mark. The
-current article uses weight and a bar, not colour alone. A topic with no
-article does not appear in the tree.
+whose name a screen reader can read. The current article is marked by weight
+only, with `aria-current="page"`; it carries no border, bar or background. The
+topic that holds it is marked by colour only, with `aria-current="true"` on its
+button, and it shows no dot. A topic with no article does not appear in the
+tree.
 
 There is one `main` on the page and it holds the article. The tree is a
 navigation labelled Help, and it holds the search, so one Tab into the

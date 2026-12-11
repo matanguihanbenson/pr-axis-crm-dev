@@ -255,6 +255,25 @@ if (!helpTree) {
   if (!helpTree.includes("place.topic")) {
     problems.push("the help tree does not open the topic that holds the article");
   }
+  if (!/aria-current=\{isActive/.test(helpTree)) {
+    problems.push("the current article has no aria-current, so the mark is colour or weight alone");
+  }
+  // The current article is marked by weight only. A bar or a border on it turns
+  // the label into a boxed object, which the owner did not want.
+  if (/w-0\.5|border-l-accent|border-accent\b/.test(helpTree)) {
+    problems.push("the current article carries a bar or a border; weight alone must mark it");
+  }
+  // A closed topic must add no height. The old tree kept `space-y-4` between
+  // topics, and that gap stayed under a closed branch as a hole.
+  if (/space-y-[2-9]/.test(helpTree)) {
+    problems.push("a closed help topic keeps reserved height; the tree uses one row rhythm");
+  }
+  if (!/hidden=\{!isTopicOpen\}/.test(helpTree)) {
+    problems.push("a closed help topic keeps its items in the layout");
+  }
+  if (!helpTree.includes("aria-current={holdsActive")) {
+    problems.push("the topic that holds the article has no screen reader mark");
+  }
 }
 
 // `/help` was removed. Any app link or address that still names it is dead.
