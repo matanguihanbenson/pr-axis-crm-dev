@@ -2,6 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // The dev server's page scripts load only from an origin Next.js trusts.
+  // Both local names are trusted so the owner can open either one.
+  allowedDevOrigins: ["127.0.0.1", "localhost"],
   poweredByHeader: false,
   experimental: {
     // A visited page stays in this browser session's router cache briefly, so

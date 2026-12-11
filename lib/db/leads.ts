@@ -427,6 +427,17 @@ export async function closeLead(
   });
 }
 
+/** Puts a won, lost or later lead back on the Open tab. */
+export async function reopenLead(
+  supabase: SupabaseClient,
+  leadId: string,
+): Promise<Result<null>> {
+  return query<null>(async () => {
+    const { error } = await supabase.rpc("reopen_lead", { p_contact_id: leadId });
+    return { data: null, error };
+  });
+}
+
 export type LeadEdit = {
   name: string;
   phone: string;

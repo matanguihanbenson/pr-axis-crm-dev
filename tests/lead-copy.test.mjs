@@ -1,7 +1,9 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { importSummary } from "../lib/contact-import";
+import { readFileSync } from "node:fs";
 import { LEAD_EMPTY_COPY, leadEmptyKind, leadWonLine } from "../lib/leads";
+import { TOAST_COPY } from "../lib/toast";
 
 /** The owner's words for the won line, the empty lead list, and the import result. */
 
@@ -50,6 +52,25 @@ test("the empty lead list picks the owner's sentence", () => {
   assert.equal(leadEmptyKind({ tab: "later", searching: false, filtered: false, allCount: 3 }), "later");
   assert.equal(leadEmptyKind({ tab: "open", searching: false, filtered: false, allCount: 3 }), "view");
   assert.equal(leadEmptyKind({ tab: "open", searching: true, filtered: true, allCount: 3 }), "search");
+});
+
+test("the lead toast rows are in the spec with the copy the app shows", () => {
+  const spec = readFileSync(new URL("../pr-axis-crm-toast-notification-spec.md", import.meta.url), "utf8");
+  for (const row of [
+    "| Lead saved | success | Lead saved | [Name] was updated. | Check | (none) |",
+    "| Leads won | success | Leads won | [Count] leads are now contacts. | UserCheck | (none) |",
+    "| Leads marked lost | success | Leads marked lost | [Count] leads now show the same reason. | XCircle | (none) |",
+    "| Leads set for later | success | Leads set for later | [Count] leads come back on [date]. | CalendarCheck | (none) |",
+    "| Lead reopened | success | Lead reopened | The lead is back on the Open tab. | RotateCcw | (none) |",
+  ]) {
+    assert.ok(spec.includes(row), `the spec keeps the row: ${row}`);
+  }
+  assert.equal(TOAST_COPY.leadSaved("Aj").title, "Lead saved");
+  assert.equal(TOAST_COPY.leadSaved("Aj").message, "Aj was updated.");
+  assert.equal(TOAST_COPY.leadsWon(3).message, "3 leads are now contacts.");
+  assert.equal(TOAST_COPY.leadsLost(3).message, "3 leads now show the same reason.");
+  assert.equal(TOAST_COPY.leadsLater(3, "Dec 22").message, "3 leads come back on Dec 22.");
+  assert.equal(TOAST_COPY.leadReopened().message, "The lead is back on the Open tab.");
 });
 
 test("the import summary groups the reasons with counts", () => {

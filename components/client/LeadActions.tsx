@@ -10,6 +10,7 @@ import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import {
   loseLeadsAction,
+  reopenLeadsAction,
   setLeadsLaterAction,
   updateLeadAction,
   winLeadsAction,
@@ -56,9 +57,12 @@ export function LeadActions({
     notes: "",
   });
 
-  // A closed lead keeps Edit only: the state writers accept an open lead.
+  // The state writers accept an open lead, and reopen_lead accepts a closed or
+  // later lead. Each press therefore acts on the rows its writer can take.
   const open = leads.filter((lead) => lead.lifecycle === "lead");
+  const closed = leads.filter((lead) => lead.lifecycle !== "lead");
   const count = open.length;
+  const closedCount = closed.length;
   const one = leads.length === 1 ? leads[0] : null;
   const single = count === 1 ? open[0] : null;
 
@@ -174,6 +178,16 @@ export function LeadActions({
     });
   }
 
+  async function reopen() {
+    await run(async () => {
+      const result = await reopenLeadsAction(closed.map((lead) => lead.id));
+      if (result.error) return result;
+      toast.show(closedCount > 1 ? TOAST_COPY.leadsReopened(closedCount) : TOAST_COPY.leadReopened());
+      if (pathname === `/leads/${one?.id}`) router.refresh();
+      return result;
+    });
+  }
+
   async function saveEdit() {
     if (!one) return;
     setError(null);
@@ -229,6 +243,11 @@ export function LeadActions({
               Set later
             </Button>
           </>
+        ) : null}
+        {closedCount > 0 ? (
+          <Button size="sm" variant="secondary" onClick={reopen}>
+            {closedCount > 1 ? `Reopen ${closedCount}` : "Reopen"}
+          </Button>
         ) : null}
         {one ? (
           <Button size="sm" variant="secondary" onClick={() => openDialog("edit")}>

@@ -6,7 +6,7 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { createLead } from "@/lib/db/contacts";
-import { closeLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
+import { closeLead, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
 import { LEAD_LOST_REASONS, leadFieldErrors } from "@/lib/leads";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
@@ -246,6 +246,31 @@ export async function setLeadsLaterAction(
     }
   }
 
+  revalidatePath("/leads");
+  revalidatePath("/pipeline");
+  return { error: null };
+}
+
+/** Puts one or more won, lost or later leads back on the Open tab. */
+export async function reopenLeadsAction(ids: string[]): Promise<{ error: string | null }> {
+  const session = await getClientSession();
+  if (!session.ok) return { error: "Your session ended. Sign in and try again." };
+  const refusal = sessionRefusal(session.data.role);
+  if (refusal) return { error: refusal };
+
+  const supabase = await getServerSupabase();
+  if (!supabase) return { error: "The app is not configured. Contact pr-axis." };
+  const tenantId = session.data.tenant.id;
+
+  for (const id of ids) {
+    const result = await reopenLead(supabase, id);
+    if (!result.ok) {
+      await failAction(result.error, { tenantId, module: "leads" });
+      return { error: "The lead was not reopened. Nothing changed for it. Try again." };
+    }
+  }
+
+  for (const id of ids) revalidatePath(`/leads/${id}`);
   revalidatePath("/leads");
   revalidatePath("/pipeline");
   return { error: null };

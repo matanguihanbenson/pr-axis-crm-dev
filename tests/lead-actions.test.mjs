@@ -18,7 +18,7 @@ if (!url || !anonKey || !serviceKey) {
   console.log("SKIP lead actions test: Supabase environment is not set.");
 } else {
   const { createLead } = await import("@/lib/db/contacts");
-  const { closeLead, listLeads, updateLead, winLead } = await import("@/lib/db/leads");
+  const { closeLead, listLeads, reopenLead, updateLead, winLead } = await import("@/lib/db/leads");
   const { createCompany, setContactCompany } = await import("@/lib/db/companies");
   const { LEAD_EMPTY_COPY, leadFieldErrors } = await import("@/lib/leads");
 
@@ -144,6 +144,24 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(row.lifecycle, "lost");
     assert.equal(row.lost_reason, "Price");
     assert.ok(row.lost_at, "the lost time is stored");
+  });
+
+  test("a won lead reopens on the Open tab with a card", async () => {
+    const created = await lead("reopen");
+    const won = await winLead(client, created.contact.id, {
+      id: null,
+      name: `Reopen Co ${stamp}`,
+      phone: created.contact.phone,
+      email: created.contact.email,
+    });
+    assert.equal(won.ok, true, String(won.error));
+
+    const reopened = await reopenLead(client, created.contact.id);
+    assert.equal(reopened.ok, true, String(reopened.error));
+    const row = await person(created.contact.id);
+    assert.equal(row.lifecycle, "lead");
+    assert.equal(row.won_at, null);
+    assert.equal(await cardCount(created.contact.id), 1, "a card is back");
   });
 
   test("later moves the lead and it comes back on its date", async () => {

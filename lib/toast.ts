@@ -601,6 +601,18 @@ export const TOAST_COPY = {
     message: `${count} leads come back on ${date}.`,
     icon: CalendarCheck,
   }),
+  leadReopened: (): ToastInput => ({
+    type: "success",
+    title: "Lead reopened",
+    message: "The lead is back on the Open tab.",
+    icon: RotateCcw,
+  }),
+  leadsReopened: (count: number): ToastInput => ({
+    type: "success",
+    title: "Leads reopened",
+    message: `${count} leads are back on the Open tab.`,
+    icon: RotateCcw,
+  }),
   leadSaved: (name: string): ToastInput => ({
     type: "success",
     title: "Lead saved",

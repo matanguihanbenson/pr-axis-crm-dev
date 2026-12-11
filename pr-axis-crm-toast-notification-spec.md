@@ -165,11 +165,29 @@ The client app screens are in the platform spec §7 (Dashboard, Contacts, Pipeli
 | Contact updated | success | Contact updated | [Contact name] was updated. | Check | (none) |
 | Contact deleted | success | Contact deleted | [Contact name] was deleted. | Trash2 | Undo (restores the contact with the same data) |
 | Settings saved | success | Settings saved | Your settings were saved. | Check | (none) |
+| Business added | success | Business added | [Business name] is ready. Finish its setup to start sending. | Building2 | View (opens the new business) |
+| Business renamed | success | Name saved | (no message) | Check | (none) |
+| Slot added | success | Slot added | You can add one more business now. | CreditCard | (none) |
+| Business removed | success | Business removed | [Business name] is kept for 30 days. You can restore it free until then. | Archive | Undo (restores the business at no charge) |
+| Business restored | success | Business restored | [Business name] is back with its data. | Undo2 | (none) |
 | Theme changed | success | Theme changed | Theme set to [Theme] [Mode]. | Palette | (none) |
 | Message sent | success | Message sent | Sent to [Contact name]. | Send | (none) |
 | Appointment booked | success | Appointment booked | [Contact name] on [date] at [time]. | CalendarCheck | View (opens the appointment in the calendar) |
 | Appointment cancelled | success | Appointment cancelled | [Contact name] on [date] at [time]. | CalendarX | (none) |
+| Lead won, with a company | success | Won | [Name] is now a contact, and [Company] is in Companies. | UserCheck | (none) |
+| Lead won, no company | success | Won | [Name] is now a contact. | UserCheck | (none) |
+| Leads won | success | Leads won | [Count] leads are now contacts. | UserCheck | (none) |
+| Lead marked lost | success | Lead marked lost | The reason is on their record. | XCircle | (none) |
+| Leads marked lost | success | Leads marked lost | [Count] leads now show the same reason. | XCircle | (none) |
+| Set for later | success | Set for later | You will see this lead again on [date]. | CalendarCheck | (none) |
+| Leads set for later | success | Leads set for later | [Count] leads come back on [date]. | CalendarCheck | (none) |
+| Lead saved | success | Lead saved | [Name] was updated. | Check | (none) |
+| Lead reopened | success | Lead reopened | The lead is back on the Open tab. | RotateCcw | (none) |
+| Leads reopened | success | Leads reopened | [Count] leads are back on the Open tab. | RotateCcw | (none) |
 | Any action failed | error | Could not [action] | [detailed error message, with the error code where one exists] | XCircle | (none) |
+
+The message inside the Add a business dialog is not a toast. It is inline copy, and it is written in
+`agents/specs/businesses.md` section 6 with the numbers it shows read from settings.
 
 ### Onboarding subdomain
 
