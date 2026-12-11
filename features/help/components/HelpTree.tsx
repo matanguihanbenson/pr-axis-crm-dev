@@ -253,13 +253,8 @@ export function HelpTree({
                             onClick={(event) =>
                               toggleSection(id, event.currentTarget.getBoundingClientRect().top)
                             }
-                            className={cn(ROW, "pl-3 pr-1 hover:bg-surface")}
+                            className={cn(ROW, "pr-1 hover:bg-surface")}
                           >
-                            <span
-                              aria-hidden
-                              data-help-tick
-                              className={cn(TICK, "-ml-3")}
-                            />
                             <span
                               aria-hidden
                               className="flex size-4 shrink-0 items-center justify-center text-muted"

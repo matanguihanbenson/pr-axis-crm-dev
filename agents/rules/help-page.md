@@ -101,11 +101,14 @@ The tree has one row rhythm and one indent step, so a fully closed tree reads
 as a short list and a closed branch adds no height. One step is 0.75rem: a
 topic is flush left, a section one step in, an article one step further. The
 line runs on the section's step for the whole topic, from the first section row
-to the last, and never under a topic. Every row hangs off it with a tick whose
-left edge is the line's right edge, so the join has no gap and every tick
-starts at the same x: a section row, a single-article row, an article row and a
-section row that holds no articles. A section with no articles draws its row
-and its tick on the line, so the column never breaks and no hole is left. A row is 44 px tall on a
+to the last, and never under a topic. Every row hangs off it with a mark whose
+left edge is the line's right edge, so the join has no gap and every mark
+starts at the same x. An article row carries a tick, and so does a single
+article row. A section that opens and closes carries no tick: its minus or plus
+sits on that same x, so the toggles and the ticks form one column down the
+tree. Only the drawn mark moves; the press target of a toggle stays 44 px on a
+phone. A section with no articles keeps a tick on that x, so the column never
+breaks and no hole is left. A row is 44 px tall on a
 phone, which is the press target, and 32 px from 56.25rem up, with no gap
 between rows. A section that holds one article owns no second level: its single
 article is one row that opens it, so the reader never presses a label that only

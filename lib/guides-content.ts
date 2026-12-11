@@ -684,8 +684,6 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Read [[leads/add-a-lead-by-hand]] to put a person on the list yourself, and [[leads/tabs-filters-and-search]] to find one fast.",
     related: ["leads/add-a-lead-by-hand", "leads/tabs-filters-and-search"],
-    notBuilt:
-      "Mark won, Mark lost and Set later are not in the app yet. The tabs for **Won**, **Lost** and **Later** are there, but no button moves a person into those states today. pr-axis ships that part next.",
     source:
       "app/(client)/leads/page.tsx; lib/leads.ts; agents/specs/leads-companies.md section 0 and step 2",
     labels: [
@@ -776,7 +774,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "The tabs, the filters and the search",
     answer:
-      "A tab hides every person outside that state. A filter hides every person outside that value. The search looks at the name, the phone, and the email only.",
+      "A tab hides every person outside that state. A filter hides every person outside that value. The search looks at the name, the phone, the email, and the company.",
     stepsTitle: "What each one does",
     steps: [
       {
@@ -794,16 +792,16 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "**Due today**, **Overdue**, and **No date** are the values in the **Due** filter.",
       },
       {
-        text: "Type in **Search leads**, which takes a **Name, phone, or email**. The search reads the whole value, so a part of a name finds the person.",
+        text: "Type in **Search leads**, which takes a **Name, phone, email, or company**. A part of a name or a company finds the person.",
         see: "The rows that contain what you typed.",
       },
       {
-        text: "The search does not read the company name, the notes, or the source. Use the **Source** filter for the source, and the **Stage** filter for the stage.",
+        text: "The search does not read the notes or the source. Use the **Source** filter for the source, and the **Stage** filter for the stage.",
       },
     ],
     ifThisDoesNotWork: [
       "If the list is empty, read the words in the middle. **No leads in this view** means the tab or a filter hides the row, so press **All** or clear the filters.",
-      "**No lead matches that search** means no name, phone, or email holds what you typed. A company name is not searched.",
+      "**No lead matches that search** means no name, phone, email or company holds what you typed. Try a shorter word.",
       "**No leads yet** means no person has come in. When someone fills your form or calls, the person appears here.",
       "**Nothing is set for later**, **No won leads yet**, and **No lost leads yet** mean the tab is empty, not the list.",
     ],
@@ -814,7 +812,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "components/client/LeadFilters.tsx; app/(client)/leads/page.tsx; lib/leads.ts; lib/db/leads.ts",
     labels: [
       "Search leads",
-      "Name, phone, or email",
+      "Name, phone, email, or company",
+      "No lead matches that search. Try a name, a phone number, an email or a company.",
       "Filters",
       "Any source",
       "Any stage",
@@ -891,8 +890,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the row shows **No next step**, the card has no step to do. Write one on the **Pipeline** card so the lead is not forgotten.",
     ],
     whatHappensNext:
-      "The lead stays on **Open** until you work it. Read [[leads/tabs-filters-and-search]] to find the row again, and [[leads/add-a-lead-by-hand]] for a person who comes in by another way.",
-    related: ["leads/tabs-filters-and-search", "leads/add-a-lead-by-hand"],
+      "The lead stays on **Open** until you work it. Read [[leads/tabs-filters-and-search]] to find the row again, [[leads/win-a-lead]] when the person says yes, and [[leads/add-a-lead-by-hand]] for a person who comes in by another way.",
+    related: ["leads/tabs-filters-and-search", "leads/win-a-lead"],
     notBuilt:
       "**Reply to a new lead** is a recipe that sends a welcome message as soon as a lead comes in. The recipe and the **Automations** page are not in the app yet, and no message is sent when a lead arrives. Only pr-axis can turn the recipe on today.",
     source:
@@ -910,6 +909,62 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Automations",
     ],
     routes: ["/leads", "/pipeline"],
+  },
+
+  {
+    topic: "leads",
+    slug: "win-a-lead",
+    section: "Win it",
+    title: "Win a lead",
+    answer:
+      "Open the lead and press **Mark won**, then **Add to Contacts**. The person becomes a contact in the same step, and the **Won** tab keeps the day.",
+    steps: [
+      {
+        text: "Open **Leads** and open the person.",
+        see: "The action row with **Mark won**, **Mark lost**, **Set later** and **Edit**.",
+      },
+      {
+        text: "Press **Mark won**.",
+        see: "**Won. Add them to Contacts.** and **[Name] will move to Contacts.**",
+      },
+      {
+        text: "Press **Add to Contacts**.",
+        see: "The toast **Won** and **Name is now a contact.** When the person has a company, the toast adds that the company is in Companies.",
+      },
+      {
+        text: "Open **Contacts** to read the new record.",
+        see: "The person on **Contacts**, with the **Contact** badge and the day they were won.",
+      },
+      {
+        text: "Open the **Won** tab on **Leads**. The row reads **Won on Dec 11**.",
+        see: "The day only while the date is in this year. The year appears when the date is in another year.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the press does nothing, the lead may already be won, lost or set for later. Those leads show **Reopen** and **Edit** only.",
+      "If the person is not on **Contacts**, read the toast. A failed move says **Not saved** and offers **Retry**.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/the-contact-page]] to change the details, or [[leads/what-happens-to-a-new-lead]] for the next person who comes in.",
+    related: [
+      "contacts-companies/how-a-person-gets-on-the-list",
+      "contacts-companies/the-contact-page",
+    ],
+    source:
+      "components/client/LeadActions.tsx; lib/leads.ts leadWonShort and leadWonLine; lib/toast.ts; agents/specs/leads-companies.md step 5",
+    labels: [
+      "Mark won",
+      "Won. Add them to Contacts.",
+      "Add to Contacts",
+      "Won",
+      "Contacts",
+      "Won on",
+      "Reopen",
+      "Edit",
+      "Not saved",
+      "Retry",
+    ],
+    routes: ["/leads", "/contacts"],
   },
 
   {
@@ -943,7 +998,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[contacts-companies/the-contact-page]] to see every block on the person's record.",
     related: ["contacts-companies/the-contact-page", "contacts-companies/how-a-person-gets-on-the-list"],
     notBuilt:
-      "Winning a lead does not create a contact in the app yet. Moving a card to **Won** changes the stage only, so the person stays on **Leads** until pr-axis ships the won flow.",
+      "Moving a card to **Won** on the board changes the stage only and creates no contact. The lead's **Mark won** press is the one that moves the person to **Contacts**.",
     source:
       "agents/specs/leads-companies.md section 0; app/(client)/contacts/page.tsx; app/(client)/leads/page.tsx; components/client/PipelineView.tsx",
     labels: ["Leads", "Contacts", "Pipeline", "Contact", "Won"],
@@ -956,12 +1011,16 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Add one",
     title: "How a person gets on the list",
     answer:
-      "A person gets on **Contacts** when their work is won. Importing a list is in the admin app only, and there is no button to add a contact by hand.",
+      "A person gets on **Contacts** when you press **Mark won** on the lead and then **Add to Contacts**. Importing a list is in the admin app only, and there is no button to add a contact by hand.",
     stepsTitle: "The ways in",
     steps: [
       {
-        text: "Win the lead on the **Pipeline**. The lead becomes a contact in the same step.",
-        see: "The person on **Contacts**, with the date the person became a contact.",
+        text: "Open the lead on **Leads** and press **Mark won**.",
+        see: "**Won. Add them to Contacts.** and **[Name] will move to Contacts.**",
+      },
+      {
+        text: "Press **Add to Contacts**.",
+        see: "**Won**, and **Name is now a contact.**",
       },
       {
         text: "Ask pr-axis to import a list. The import is in the admin app, not in your pages.",
@@ -980,7 +1039,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[contacts-companies/the-contact-page]] to see what the new record holds.",
     related: ["contacts-companies/what-a-contact-is", "contacts-companies/the-contact-page"],
     notBuilt:
-      "Moving a card to **Won** does not create a contact yet, and the admin import is not open to clients. Only pr-axis can put a list on **Contacts** today.",
+      "The admin import is not open to clients. Only pr-axis can put a list on **Contacts** today.",
     source:
       "app/(client)/contacts/page.tsx; components/client/PipelineView.tsx; agents/specs/leads-companies.md step 7",
     labels: [
@@ -1229,31 +1288,43 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The board",
     title: "Won and Lost",
     answer:
-      "**Won** means the work is agreed. **Lost** means it will not happen. Both are stages, and a card in either column stays a card until the app does more.",
+      "**Won** and **Lost** are stages on the board, and a card in either column stays a card. The person becomes a contact when you press **Mark won** on the lead, not when you move the card.",
     steps: [
+      {
+        text: "Open the person on **Leads** and press **Mark won**.",
+        see: "**Won. Add them to Contacts.** and the person on **Contacts** after **Add to Contacts**.",
+      },
       {
         text: "Drag the card into the **Won** column, or open the card and pick that stage.",
         see: "**Stage changed**, and the card in the **Won** column.",
       },
       {
-        text: "Drag the card into the **Lost** column the same way.",
-        see: "The card in the **Lost** column.",
-      },
-      {
-        text: "The stage is the whole change the app makes today.",
+        text: "Use **Mark lost** for a reason, and **Set later** for a revisit date. The board has no dialog for either.",
+        see: "The reason and the date on the lead, under the **Lost** and **Later** tabs.",
       },
     ],
     ifThisDoesNotWork: [
       "If the move fails, the card returns to its column and the app shows **Not saved** with **Retry**.",
+      "If the card is in **Won** and the person is not on **Contacts**, the lead was not marked won. Open it on **Leads** and press **Mark won**.",
     ],
     whatHappensNext:
-      "Read [[contacts-companies/how-a-person-gets-on-the-list]] for what a won lead must create.",
-    related: ["contacts-companies/how-a-person-gets-on-the-list", "pipeline/the-columns-and-stages"],
+      "Read [[leads/win-a-lead]] for the step that moves the person, and [[contacts-companies/how-a-person-gets-on-the-list]] for every way in.",
+    related: ["leads/win-a-lead", "pipeline/the-columns-and-stages"],
     notBuilt:
-      "Moving a card into **Won** does not create a contact yet, and there is no dialog for a lost reason or a revisit date. Only pr-axis ships that part.",
+      "The board has no lost reason and no revisit date; those live on the lead page. Moving a card to **Won** creates no contact.",
     source:
-      "components/client/PipelineView.tsx; app/(client)/pipeline/actions.ts; agents/specs/leads-companies.md steps 4 to 6",
-    labels: ["Won", "Lost", "Stage changed", "Not saved", "Retry"],
+      "components/client/PipelineView.tsx; app/(client)/pipeline/actions.ts; components/client/LeadActions.tsx; agents/specs/leads-companies.md steps 4 to 6",
+    labels: [
+      "Won",
+      "Lost",
+      "Stage changed",
+      "Not saved",
+      "Retry",
+      "Mark won",
+      "Mark lost",
+      "Set later",
+      "Won. Add them to Contacts.",
+    ],
     routes: ["/pipeline"],
   },
 

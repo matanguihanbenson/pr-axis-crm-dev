@@ -325,6 +325,11 @@ if (!helpTree) {
   if (!helpTree.includes("section.articles.length === 0")) {
     problems.push("a section with no articles leaves a hole instead of a tick on the line");
   }
+  // A section toggle sits where its tick used to be, so the toggles and the
+  // ticks form one column. Only an article row and an empty section keep a tick.
+  if ((helpTree.match(/data-help-tick/g) ?? []).length !== 2) {
+    problems.push("a section toggle draws a tick; the toggle must take the tick's place");
+  }
 }
 
 // The right rail: sticky, and it holds Related once.
