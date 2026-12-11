@@ -563,6 +563,50 @@ export const TOAST_COPY = {
     message: `All contacts, messages, and appointments for ${businessName} were deleted.`,
     icon: Trash2,
   }),
+  leadWon: (name: string, companyName: string | null): ToastInput => ({
+    type: "success",
+    title: "Won",
+    message: companyName
+      ? `${name} is now a contact, and ${companyName} is in Companies.`
+      : `${name} is now a contact.`,
+    icon: UserCheck,
+  }),
+  leadsWon: (count: number): ToastInput => ({
+    type: "success",
+    title: "Leads won",
+    message: `${count} leads are now contacts.`,
+    icon: UserCheck,
+  }),
+  leadLost: (): ToastInput => ({
+    type: "success",
+    title: "Lead marked lost",
+    message: "The reason is on their record.",
+    icon: XCircle,
+  }),
+  leadsLost: (count: number): ToastInput => ({
+    type: "success",
+    title: "Leads marked lost",
+    message: `${count} leads now show the same reason.`,
+    icon: XCircle,
+  }),
+  leadLater: (date: string): ToastInput => ({
+    type: "success",
+    title: "Set for later",
+    message: `You will see this lead again on ${date}.`,
+    icon: CalendarCheck,
+  }),
+  leadsLater: (count: number, date: string): ToastInput => ({
+    type: "success",
+    title: "Leads set for later",
+    message: `${count} leads come back on ${date}.`,
+    icon: CalendarCheck,
+  }),
+  leadSaved: (name: string): ToastInput => ({
+    type: "success",
+    title: "Lead saved",
+    message: `${name} was updated.`,
+    icon: Check,
+  }),
 } as const;
 
 export function toastNotSaved(retry: () => void): ToastInput {

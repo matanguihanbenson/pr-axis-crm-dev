@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Inbox } from "lucide-react";
+import { LeadBulkActions } from "@/components/client/LeadBulkActions";
 import { LeadFilters } from "@/components/client/LeadFilters";
+import { SelectionProvider } from "@/components/shared/DataTableSelection";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { DetailTabs } from "@/components/shared/DetailTabs";
@@ -12,6 +14,7 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
@@ -21,6 +24,7 @@ import {
   leadTabCounts,
   listLeadSources,
   listLeads,
+  pickUpLaterLeads,
   type LeadRow,
 } from "@/lib/db/leads";
 import { AppError } from "@/lib/errors";
@@ -28,10 +32,13 @@ import { logPageFailure } from "@/lib/errors/page";
 import { listStages } from "@/lib/db/pipeline";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
+  LEAD_EMPTY_COPY,
   LEAD_GROUP_LABELS,
   LEAD_GROUP_ORDER,
   leadDueLabel,
+  leadEmptyKind,
   leadGroupKey,
+  leadWonShort,
   type LeadTab,
 } from "@/lib/leads";
 import { formatDate, formatRelative } from "@/lib/utils/format";
@@ -86,6 +93,7 @@ export default async function LeadsPage({
 
   const { tenant, role } = session.data;
   if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "leads");
 
   const supabase = await getServerSupabase();
   if (!supabase) {
@@ -96,6 +104,7 @@ export default async function LeadsPage({
   const tab = readTab(params.tab);
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
+  await pickUpLaterLeads(supabase, tenant.id);
 
   const [leads, counts, attention, sources, stages, members] = await Promise.all([
     listLeads(supabase, tenant.id, {
@@ -108,6 +117,8 @@ export default async function LeadsPage({
       due: readDue(params.due),
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
+      sort: params.sort,
+      dir: params.dir === "asc" ? "asc" : "desc",
     }),
     leadTabCounts(supabase, tenant.id),
     countLeadsNeedingAttention(supabase, tenant.id, today),
@@ -167,6 +178,14 @@ export default async function LeadsPage({
   );
   const attentionCount = attention.ok ? attention.data : 0;
 
+  const wonColumn: Column<LeadRow> = {
+    key: "won",
+    header: "Won",
+    render: (row) => (
+      <span className="text-muted">{leadWonShort(row.won_at, tenant.timezone ?? "UTC")}</span>
+    ),
+  };
+
   const columns: Column<LeadRow>[] = [
     {
       key: "name",
@@ -202,14 +221,19 @@ export default async function LeadsPage({
     {
       key: "stage",
       header: "Stage",
-      sortValue: (row) => row.stage_name ?? "",
-      render: (row) => <span className="text-muted">{row.stage_name ?? "None"}</span>,
+      render: (row) => (
+        <span className="text-muted">
+          {row.stage_name ?? (row.lifecycle === "lead" ? "None" : "Not on the board")}
+        </span>
+      ),
     },
     {
       key: "next",
       header: "Next step",
-      sortValue: (row) => row.action_due ?? "9999-12-31",
       render: (row) => {
+        if (row.lifecycle !== "lead") {
+          return <span className="text-muted">Not on the board</span>;
+        }
         const due = leadDueLabel(
           row.action_due,
           today,
@@ -227,10 +251,10 @@ export default async function LeadsPage({
         );
       },
     },
+    ...(tab === "won" ? [wonColumn] : []),
     {
       key: "owner",
       header: "Owner",
-      sortValue: (row) => (row.action_owner ? (ownerLabels.get(row.action_owner) ?? "") : ""),
       render: (row) => (
         <span className="text-muted">
           {row.action_owner ? (ownerLabels.get(row.action_owner) ?? "Unassigned") : "Unassigned"}
@@ -253,29 +277,14 @@ export default async function LeadsPage({
     },
   ];
 
-  const emptyCopy: Record<LeadTab, { title: string; description: string }> = {
-    open: {
-      title: "No open leads",
-      description:
-        "A lead appears here when someone comes in from your form, booking page, phone, text, or social message.",
-    },
-    later: {
-      title: "No later leads",
-      description: "A lead you set aside waits here until its revisit date.",
-    },
-    won: {
-      title: "No won leads",
-      description: "Win a lead on the Pipeline page, and the person appears here and on Contacts.",
-    },
-    lost: {
-      title: "No lost leads",
-      description: "A lost lead shows here with the reason it did not go ahead.",
-    },
-    all: {
-      title: "No leads yet",
-      description: "A lead appears here when someone comes in, with or without a due date.",
-    },
-  };
+  const empty = LEAD_EMPTY_COPY[
+    leadEmptyKind({
+      tab,
+      searching: Boolean(params.q?.trim()),
+      filtered: Boolean(params.source || params.stage || params.owner || params.due),
+      allCount: counts.ok ? counts.data.all : leads.ok ? leads.data.total : 0,
+    })
+  ];
 
   const pageCount = leads.ok ? Math.max(1, Math.ceil(leads.data.total / PAGE_SIZE)) : 1;
   const pageHref = (target: number) => {
@@ -308,11 +317,27 @@ export default async function LeadsPage({
         {tabsPanel}
 
         {leads.ok ? (
-          <DataTable
+          <SelectionProvider ids={leads.data.rows.map((row) => row.id)}>
+            <div className="space-y-3">
+              <LeadBulkActions
+                leads={leads.data.rows.map((row) => ({
+                  id: row.id,
+                  name: row.name,
+                  phone: row.phone,
+                  email: row.email,
+                  companyId: row.company_id,
+                  companyName: row.company_name,
+                  notes: row.notes,
+                  lifecycle: row.lifecycle,
+                }))}
+              />
+              <DataTable
             columns={columns}
             rows={leads.data.rows}
             getRowKey={(row) => row.id}
-            sort={parseSort(params, { key: "next", direction: "asc" })}
+            select
+            rowLabel={(row) => row.name}
+            sort={parseSort(params, { key: "came", direction: "desc" })}
             sortBasePath="/leads"
             sortParams={params}
             group={
@@ -340,11 +365,13 @@ export default async function LeadsPage({
               <EmptyState
                 headingLevel={2}
                 icon={Inbox}
-                title={emptyCopy[tab].title}
-                description={emptyCopy[tab].description}
+                title={empty.title}
+                description={empty.description}
               />
             }
-          />
+              />
+            </div>
+          </SelectionProvider>
         ) : (
           <PanelError
             failure={await logPageFailure(leads.error, {

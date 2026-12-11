@@ -4534,6 +4534,17 @@ Outcome: Files changed: `components/admin/system/RegistryPanel.tsx`, `components
 Copy flags: New copy awaiting riv: "Remove {provider name}?" and "It leaves the registry, so no client can connect it until you add it back. The adapter file stays, and the same slug works again."
 Source: UI-038 and UI-043 in `agents/reports/ui-check-2.md`; owner's request of 11 Dec 2026.
 
+ID: D-369
+Date: 2026-12-11
+Area: leads, the four actions and the search
+Problem: The Leads info text promised Mark won and the page had no such press. The search empty state named a company the search did not read. Mark won, Mark lost, Set later and Edit existed only as database functions.
+Decision: The Leads list gets a selection column and one action bar. A selected lead, or one row on its own page, gets Mark won, Mark lost, Set later and Edit. Mark won calls `win_lead` and keeps the person's company. Mark lost asks for one of the six reasons and a note only for Other, and stores the reason and the time. Set later asks for a revisit date and stores it. Edit saves the Add panel fields, never the source, with the same field sentences as the Add panel. A save with no change writes nothing. A selection of more than one lead gets the three state actions with the count in the title, the sentence and the button; Edit stays for one lead. The search reads the company name as well as the name, phone and email, so the empty sentence names a company that is searched. Toasts use the spec words for won, lost and later; the bulk and edit toasts follow the general rule and have no spec row yet.
+Alternatives considered: a row menu (rejected: the page already promises a press and a selection, and a menu adds a second place to find the same action); a bulk won that drops each company (rejected: it would lose a company the lead already has); Edit through the contacts form (rejected: a lead is not a contact and the form carries fields the lead does not have).
+Why: The page must do what it says. A lead moves only when its stored state changes, and the count in a bulk dialog tells the reader what the press will touch before they press it.
+Status: pending riv
+Outcome: `LeadActions` and `LeadBulkActions` built, `winLead`, `closeLead` and `updateLead` added to `lib/db/leads.ts`, `close_lead` takes a note for Other, the list shows the won date on the Won tab, and `tests/lead-actions.test.mjs` passes 7 of 7. `tests/lead-copy.test.mjs` passes 3 of 3. The setup checklist from the earlier batch is unchanged.
+Source: owner's request in this chat, 11 Dec 2026; `agents/specs/leads-companies.md` steps 4 to 6 and 2.3; T-145; `pr-axis-crm-toast-notification-spec.md`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

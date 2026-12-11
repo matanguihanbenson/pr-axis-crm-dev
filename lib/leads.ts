@@ -14,11 +14,6 @@ export const LEAD_GROUP_LABELS: Record<LeadGroupKey, string> = {
   later: "Later",
 };
 
-/** A date is due when it is today or earlier in the tenant's own time zone. */
-export function isDueTodayOrEarlier(due: string | null, today: string): boolean {
-  return due !== null && due <= today;
-}
-
 export function leadGroupKey(due: string | null, today: string): LeadGroupKey {
   if (due === null) return "none";
   if (due <= today) return "attention";
@@ -70,11 +65,118 @@ export function leadStateFacts(lead: LeadStateCard): Array<[string, string]> {
   return [];
 }
 
-/** The won sentence: when the lead was won and when it reached Contacts. */
-export function leadWonLine(wonAt: string | null): string {
-  return wonAt
-    ? `Won on ${formatDate(wonAt)} and added to Contacts.`
-    : "Won and added to Contacts.";
+/** The won sentence from spec 2.3: the year only when it is not this year. */
+export function leadWonLine(wonAt: string | null, timeZone = "UTC", now = new Date()): string {
+  if (!wonAt) return "Won. Added to Contacts.";
+  const year = (value: Date) =>
+    new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }).format(value);
+  const withYear = year(new Date(wonAt)) !== year(now);
+  const label = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(withYear ? { year: "numeric" } : {}),
+    timeZone,
+  }).format(new Date(wonAt));
+  return `Won on ${label}. Added to Contacts on ${label}.`;
+}
+
+/** The short won date on the list. The year appears only in another year. */
+export function leadWonShort(wonAt: string | null, timeZone = "UTC", now = new Date()): string {
+  if (!wonAt) return "";
+  const year = (value: Date) =>
+    new Intl.DateTimeFormat("en-US", { year: "numeric", timeZone }).format(value);
+  const label = new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    ...(year(new Date(wonAt)) !== year(now) ? { year: "numeric" } : {}),
+    timeZone,
+  }).format(new Date(wonAt));
+  return `Won on ${label}`;
+}
+
+export type LeadEmptyKind = "none" | "view" | "search" | "later" | "won" | "lost";
+
+/**
+ * The one set of words for a lead list with nothing to show. The owner gave the
+ * sentences; the short titles are the reason the sentence opens with.
+ */
+export const LEAD_EMPTY_COPY: Record<LeadEmptyKind, { title: string; description: string }> = {
+  none: {
+    title: "No leads yet",
+    description: "No leads yet. When someone fills your form or calls, they appear here.",
+  },
+  view: {
+    title: "No leads in this view",
+    description: "No leads in this view. Choose All to see every lead.",
+  },
+  search: {
+    title: "No lead matches that search",
+    description: "No lead matches that search. Try a name, a phone number, an email or a company.",
+  },
+  later: {
+    title: "Nothing is set for later",
+    description: "Nothing is set for later. A lead comes back here when you pick a date.",
+  },
+  won: {
+    title: "No won leads yet",
+    description: "No won leads yet. Move a lead to Won when they say yes.",
+  },
+  lost: {
+    title: "No lost leads yet",
+    description: "No lost leads yet. When you mark a lead lost, we keep the reason here.",
+  },
+};
+
+/** The reason the list is empty, in the order the reader is likely to look. */
+export function leadEmptyKind({
+  tab,
+  searching,
+  filtered,
+  allCount,
+}: {
+  tab: LeadTab;
+  searching: boolean;
+  filtered: boolean;
+  allCount: number;
+}): LeadEmptyKind {
+  if (searching) return "search";
+  if (allCount === 0) return "none";
+  if (tab === "later") return "later";
+  if (tab === "won") return "won";
+  if (tab === "lost") return "lost";
+  return "view";
+}
+
+export const LEAD_LOST_REASONS = [
+  "Price",
+  "No answer",
+  "Chose a competitor",
+  "Not ready",
+  "Out of area",
+  "Other",
+] as const;
+
+export type LeadLostReason = (typeof LEAD_LOST_REASONS)[number];
+
+export type LeadFieldErrors = Partial<Record<"name" | "phone" | "email", string>>;
+
+/** The one check for the Add panel and the Edit dialog, so the sentences match. */
+export function leadFieldErrors(fields: {
+  name: string;
+  phone: string;
+  email: string;
+}): LeadFieldErrors {
+  const errors: LeadFieldErrors = {};
+  if (!fields.name.trim()) errors.name = "Add a name for this lead.";
+  const digits = fields.phone.replace(/\D/g, "");
+  if (!fields.phone.trim()) errors.phone = "Add a phone number for this lead.";
+  else if (/[A-Za-z]/.test(fields.phone) || digits.length < 7) {
+    errors.phone = "Use digits only, with at least 7 digits.";
+  }
+  if (fields.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fields.email.trim())) {
+    errors.email = "Add a full email address, like name@example.com.";
+  }
+  return errors;
 }
 
 export type LeadDetailTab = "overview" | "activity" | "bookings";

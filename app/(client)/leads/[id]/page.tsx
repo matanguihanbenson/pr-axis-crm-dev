@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ContactActivity } from "@/components/client/ContactActivity";
 import { ContactBookings } from "@/components/client/ContactBookings";
+import { LeadActions } from "@/components/client/LeadActions";
 import { LeadNoteCard } from "@/components/client/LeadNoteCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -11,7 +12,9 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { DetailTabs } from "@/components/shared/DetailTabs";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { FactList } from "@/components/shared/FactList";
+import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import {
   getClientSession,
@@ -24,6 +27,8 @@ import { dateInZone } from "@/lib/booking";
 import { getContactTimeline, type ActivityCursor } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { getLead, listLeadSources } from "@/lib/db/leads";
+import { AppError } from "@/lib/errors";
+import { logPageFailure } from "@/lib/errors/page";
 import { featureKey } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
@@ -67,10 +72,19 @@ export default async function LeadDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError
+        ? session.error
+        : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "leads" },
+    );
+    return <PageError failure={failure} />;
+  }
 
   const { tenant, role } = session.data;
   if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "leads");
 
   const supabase = await getServerSupabase();
   if (!supabase) {
@@ -86,10 +100,46 @@ export default async function LeadDetailPage({
     getEnabledModuleIds(tenantId),
     getEnabledFeatureKeys(tenantId),
   ]);
-  const failed = [lead, sources, members].find((result) => !result.ok);
-  if (failed && !failed.ok) return <ErrorBox error={failed.error} />;
-  if (!lead.ok || !sources.ok || !members.ok) return null;
+  if (!lead.ok) {
+    const failure = await logPageFailure(lead.error, {
+      tenantId: tenant.id,
+      module: "leads",
+    });
+    return (
+      <>
+        <PageHeader
+          title="Lead"
+          backHref="/leads"
+          breadcrumbs={[{ label: "Leads", href: "/leads" }]}
+        />
+        <PanelError failure={failure} />
+      </>
+    );
+  }
   if (!lead.data) notFound();
+  const panelFailures: import("react").ReactNode[] = [];
+  if (!sources.ok) {
+    panelFailures.push(
+      <PanelError
+        key="sources"
+        failure={await logPageFailure(sources.error, {
+          tenantId: tenant.id,
+          module: "leads",
+        })}
+      />,
+    );
+  }
+  if (!members.ok) {
+    panelFailures.push(
+      <PanelError
+        key="members"
+        failure={await logPageFailure(members.error, {
+          tenantId: tenant.id,
+          module: "leads",
+        })}
+      />,
+    );
+  }
 
   const record = lead.data;
   const bookingEnabled = features.includes(featureKey("core_crm", "booking_page"));
@@ -105,11 +155,13 @@ export default async function LeadDetailPage({
     today,
     record.action_due ? formatDate(record.action_due) : "",
   );
-  const sourceLabel =
-    sources.data.find((row) => row.key === record.source)?.label ?? record.source;
-  const owner = record.action_owner
-    ? (members.data.find((member) => member.id === record.action_owner)?.label ?? "Unassigned")
-    : "Unassigned";
+  const sourceLabel = sources.ok
+    ? (sources.data.find((row) => row.key === record.source)?.label ?? record.source)
+    : record.source;
+  const owner =
+    record.action_owner && members.ok
+      ? (members.data.find((member) => member.id === record.action_owner)?.label ?? "Unassigned")
+      : "Unassigned";
 
   const basePath = `/leads/${id}`;
   let content;
@@ -152,7 +204,16 @@ export default async function LeadDetailPage({
           {!items.length && <Link href={`${basePath}?tab=activity`}>Newest activity</Link>}
         </nav>
       );
-    } else content = <ErrorBox error={timeline.error} />;
+    } else {
+      content = (
+        <PanelError
+          failure={await logPageFailure(timeline.error, {
+            tenantId: tenant.id,
+            module: "leads",
+          })}
+        />
+      );
+    }
   } else if (tab === "bookings") {
     const bookings = await filteredBookings(
       supabase,
@@ -165,7 +226,16 @@ export default async function LeadDetailPage({
     if (bookings.ok) {
       pages = Math.max(1, Math.ceil(bookings.data.total / BOOKING_PAGE_SIZE));
       content = <ContactBookings rows={bookings.data.rows} timeZone={timeZone} />;
-    } else content = <ErrorBox error={bookings.error} />;
+    } else {
+      content = (
+        <PanelError
+          failure={await logPageFailure(bookings.error, {
+            tenantId: tenant.id,
+            module: "leads",
+          })}
+        />
+      );
+    }
   } else {
     const stateRows = leadStateFacts(record);
     content = (
@@ -204,15 +274,21 @@ export default async function LeadDetailPage({
           <Card>
             <CardHeader title="Next step" />
             <CardBody className="space-y-3 border-t border-hairline">
-              <p className={record.next_action ? "text-sm text-ink" : "text-sm text-warn"}>
-                {record.next_action ?? "No next step"}
-              </p>
-              <FactList
-                rows={[
-                  ["Due", due.text],
-                  ["Owner", owner],
-                ]}
-              />
+              {record.lifecycle === "lead" ? (
+                <>
+                  <p className={record.next_action ? "text-sm text-ink" : "text-sm text-warn"}>
+                    {record.next_action ?? "No next step"}
+                  </p>
+                  <FactList
+                    rows={[
+                      ["Due", due.text],
+                      ["Owner", owner],
+                    ]}
+                  />
+                </>
+              ) : (
+                <p className="text-sm text-muted">Not on the board</p>
+              )}
             </CardBody>
           </Card>
 
@@ -221,7 +297,9 @@ export default async function LeadDetailPage({
             <CardBody className="space-y-3 border-t border-hairline">
               {record.lifecycle === "won" ? (
                 <>
-                  <p className="text-sm text-ink">{leadWonLine(record.won_at)}</p>
+                  <p className="text-sm text-ink">
+                    {leadWonLine(record.won_at, timeZone)}
+                  </p>
                   <Button
                     href={`/contacts/${record.id}`}
                     variant="secondary"
@@ -253,10 +331,27 @@ export default async function LeadDetailPage({
         backHref="/leads"
         breadcrumbs={[{ label: "Leads", href: "/leads" }, { label: record.name }]}
         badges={<Badge tone={badgeTone}>{leadStateLabel(record.lifecycle)}</Badge>}
+        actions={
+          <LeadActions
+            leads={[
+              {
+                id: record.id,
+                name: record.name,
+                phone: record.phone,
+                email: record.email,
+                companyId: record.company_id,
+                companyName: record.company_name,
+                notes: record.notes,
+                lifecycle: record.lifecycle,
+              },
+            ]}
+          />
+        }
       />
 
       <section aria-label={tabs.find((item) => item.value === tab)?.label} className="space-y-4">
         <DetailTabs active={tab} basePath={basePath} tabs={tabs} />
+        {panelFailures}
         {content}
         {activityLinks}
       </section>

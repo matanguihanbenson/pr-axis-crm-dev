@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
 mock.module("server-only", () => ({}));
 
 /**
- * T-047, the Leads page rules (D-313).
+ * T-047, the Leads page rules (D-346).
  *
  * A lead with no date is stored and shows in its own muted group, out of the
  * attention count. The attention count holds only leads due today or earlier.
@@ -128,6 +128,9 @@ if (!url || !anonKey || !serviceKey) {
   });
 
   test("the attention count holds only leads due today or earlier", async () => {
+    const start = await countLeadsNeedingAttention(service, tenant, today);
+    assert.equal(start.ok, true, String(start.error));
+    const before = start.ok ? start.data : -1;
     const overdue = await makeLead("overdue");
     const dueToday = await makeLead("today");
     const future = await makeLead("future");
@@ -139,7 +142,7 @@ if (!url || !anonKey || !serviceKey) {
 
     const count = await countLeadsNeedingAttention(service, tenant, today);
     assert.equal(count.ok, true, String(count.error));
-    assert.equal(count.ok ? count.data : -1, 2, "overdue and today only");
+    assert.equal(count.ok ? count.data : -1, before + 2, "overdue and today only");
   });
 
   test("a lead with no date is in its own group and out of attention", async () => {

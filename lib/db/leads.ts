@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
 import { escapeOrValue } from "@/lib/utils/postgrest";
+import { createCompany } from "./companies";
 import type { LeadTab } from "@/lib/leads";
 import { query, type Result } from "./result";
 
@@ -17,6 +19,8 @@ export type LeadListOptions = LeadFilters & {
   today: string;
   limit: number;
   offset: number;
+  sort?: string;
+  dir?: "asc" | "desc";
 };
 
 export type LeadRow = {
@@ -31,7 +35,9 @@ export type LeadRow = {
   lost_at: string | null;
   last_activity_at: string | null;
   created_at: string;
+  notes: string | null;
   company_name: string | null;
+  company_id: string | null;
   card_id: string | null;
   stage_id: string | null;
   stage_name: string | null;
@@ -109,7 +115,7 @@ export async function listLeads(
     let request = supabase
       .from("contacts")
       .select(
-        "id, name, phone, email, source, lifecycle, later_until, won_at, lost_at, last_activity_at, created_at, companies(name)",
+        "id, name, phone, email, source, lifecycle, later_until, won_at, lost_at, last_activity_at, created_at, notes, company_id, companies(name)",
         { count: "exact" },
       )
       .eq("tenant_id", tenantId)
@@ -123,12 +129,40 @@ export async function listLeads(
     if (ids.data) request = request.in("id", ids.data);
     if (options.search?.trim()) {
       const term = escapeOrValue(options.search.trim());
-      request = request.or(`name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`);
+      const companyMatches = await supabase
+        .from("companies")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .ilike("name", `%${options.search.trim()}%`);
+      const companyIds = (companyMatches.data ?? []).map((row: { id: string }) => row.id);
+      const companyFilter = companyIds.length > 0 ? `,company_id.in.(${companyIds.join(",")})` : "";
+      request = request.or(
+        `name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%${companyFilter}`,
+      );
     }
 
-    const response = await request
-      .order("created_at", { ascending: false })
-      .range(options.offset, options.offset + options.limit - 1);
+    // Only the person columns have a server order. The card columns are joined
+    // after the page is read, so they are not sortable.
+    const sortColumn =
+      options.sort === "name"
+        ? "name"
+        : options.sort === "source"
+          ? "source"
+          : options.sort === "activity"
+            ? "last_activity_at"
+            : options.sort === "came"
+              ? "created_at"
+              : null;
+    const ascending = options.dir
+      ? options.dir === "asc"
+      : options.tab === "later";
+    request = sortColumn
+      ? request.order(sortColumn, { ascending, nullsFirst: false })
+      : options.tab === "later"
+        ? request.order("later_until", { ascending: true, nullsFirst: false })
+        : request.order("created_at", { ascending: false });
+
+    const response = await request.range(options.offset, options.offset + options.limit - 1);
     return {
       data: { rows: (response.data ?? []) as unknown as ContactRow[], total: response.count ?? 0 },
       error: response.error,
@@ -179,6 +213,20 @@ export async function listLeads(
       total,
     },
   };
+}
+
+/**
+ * Moves every Later lead whose revisit date has passed back to Open with a new
+ * card. It runs on the Leads and Pipeline page load, so no scheduler is needed.
+ */
+export async function pickUpLaterLeads(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<void> {
+  const result = await query<number>(() => supabase.rpc("pick_up_later_leads"));
+  if (!result.ok) {
+    await logHealthEvent(supabase, result.error, { tenantId, module: "leads" });
+  }
 }
 
 /** One row per tab, counted by the database. */
@@ -232,8 +280,9 @@ export async function countLeadsNeedingAttention(
   return query<number>(async () => {
     const { count, error } = await supabase
       .from("opportunities")
-      .select("id, contacts!inner(deleted_at)", { count: "exact", head: true })
+      .select("id, contacts!inner(lifecycle, deleted_at)", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
+      .eq("contacts.lifecycle", "lead")
       .lte("action_due", today)
       .is("contacts.deleted_at", null);
     return { data: count, error };
@@ -337,6 +386,132 @@ export async function saveLeadNote(
     return { ok: false, error: new AppError("CRM_CONTACT_SAVE_FAILED") };
   }
   return { ok: true, data: saved.data.notes };
+}
+
+/** Marks one open lead won and returns the company that received it. */
+export async function winLead(
+  supabase: SupabaseClient,
+  leadId: string,
+  company: { id: string | null; name: string | null; phone: string | null; email: string | null },
+): Promise<Result<string | null>> {
+  return query<string | null>(async () => {
+    const { data, error } = await supabase.rpc("win_lead", {
+      p_contact_id: leadId,
+      p_company_id: company.id,
+      p_company_name: company.id ? null : company.name,
+      p_company_phone: company.phone,
+      p_company_email: company.email,
+    });
+    return { data: (data as string | null) ?? null, error };
+  });
+}
+
+/** Closes one open lead as lost or later. The note is kept with the reason. */
+export async function closeLead(
+  supabase: SupabaseClient,
+  leadId: string,
+  state: "lost" | "later",
+  reason: string | null,
+  laterUntil: string | null,
+  note: string | null,
+): Promise<Result<null>> {
+  return query<null>(async () => {
+    const { error } = await supabase.rpc("close_lead", {
+      p_contact_id: leadId,
+      p_state: state,
+      p_reason: reason,
+      p_later_until: laterUntil,
+      p_note: note,
+    });
+    return { data: null, error };
+  });
+}
+
+export type LeadEdit = {
+  name: string;
+  phone: string;
+  email: string;
+  company: string;
+  notes: string;
+};
+
+/**
+ * Saves the fields the Add panel collects. The source never changes. A phone or
+ * email that belongs to another person comes back beside that field.
+ */
+export async function updateLead(
+  supabase: SupabaseClient,
+  tenantId: string,
+  leadId: string,
+  input: LeadEdit,
+): Promise<Result<{ companyName: string | null }>> {
+  const phone = input.phone.trim();
+  const email = input.email.trim().toLowerCase();
+  const [samePhone, sameEmail] = await Promise.all([
+    query<string[]>(async () => {
+      const { data, error } = await supabase
+        .from("contacts")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .eq("phone", phone)
+        .neq("id", leadId)
+        .is("deleted_at", null);
+      return { data: (data ?? []).map((row: { id: string }) => row.id), error };
+    }),
+    email
+      ? query<string[]>(async () => {
+          const { data, error } = await supabase
+            .from("contacts")
+            .select("id")
+            .eq("tenant_id", tenantId)
+            .ilike("email", email)
+            .neq("id", leadId)
+            .is("deleted_at", null);
+          return { data: (data ?? []).map((row: { id: string }) => row.id), error };
+        })
+      : Promise.resolve({ ok: true, data: [] } as Result<string[]>),
+  ]);
+  if (!samePhone.ok) return samePhone;
+  if (!sameEmail.ok) return sameEmail;
+  if (samePhone.data.length > 0 || sameEmail.data.length > 0) {
+    const field = samePhone.data.length > 0 ? "phone" : "email";
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", { detail: { field } }),
+    };
+  }
+
+  let companyId: string | null = null;
+  let companyName: string | null = null;
+  const name = input.company.trim();
+  if (name) {
+    const company = await createCompany(supabase, tenantId, { name });
+    if (!company.ok) return company;
+    companyId = company.data.company.id;
+    companyName = company.data.company.name;
+  }
+
+  const saved = await query<{ id: string } | null>(async () => {
+    const { data, error } = await supabase
+      .from("contacts")
+      .update({
+        name: input.name.trim(),
+        phone,
+        email: email || null,
+        notes: input.notes.trim() || null,
+        company_id: companyId,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", leadId)
+      .is("deleted_at", null)
+      .select("id")
+      .maybeSingle();
+    return { data, error };
+  });
+  if (!saved.ok) return saved;
+  if (!saved.data) return { ok: false, error: new AppError("CRM_CONTACT_SAVE_FAILED") };
+  return { ok: true, data: { companyName } };
 }
 
 export async function listLeadSources(

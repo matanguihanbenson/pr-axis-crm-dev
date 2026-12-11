@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { AddLeadDialog } from "@/components/client/AddLeadDialog";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Input";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -34,7 +35,7 @@ export function LeadFilters({
           param="q"
           initial={initial.q}
           label="Search leads"
-          placeholder="Name, phone, or email"
+          placeholder="Name, phone, email, or company"
           showLabel
           className="min-w-40 flex-1"
         />
@@ -47,6 +48,7 @@ export function LeadFilters({
         >
           {showFilters ? "Hide filters" : "Filters"}
         </Button>
+        <AddLeadDialog sources={sources} />
         <div className={cn("contents", showFilters ? undefined : "hidden md:contents")}>
           <Select
             label="Source"

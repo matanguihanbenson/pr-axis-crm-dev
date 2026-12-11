@@ -41,7 +41,7 @@ export function LeadNoteCard({
 
   return (
     <Card>
-      <CardHeader title="Notes" description="One note, kept on this lead." />
+      <CardHeader title="Notes" />
       <CardBody className="space-y-3 border-t border-hairline">
         <Textarea
           label="Note"
