@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import { Activity, CircleCheck } from "lucide-react";
 import { ClearLockoutButton } from "@/components/admin/ClearLockoutButton";
 import { Badge } from "@/components/ui/Badge";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusDot } from "@/components/shared/StatusDot";
@@ -30,18 +30,18 @@ export default async function AdminDashboardPage({
 }) {
   const params = await searchParams;
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const [health, events] = await Promise.all([
     listTenantHealth(supabase),
     listHealthEvents(supabase, { openOnly: true }),
   ]);
 
-  if (!health.ok) return <ErrorBox error={health.error} showCode />;
-  if (!events.ok) return <ErrorBox error={events.error} showCode />;
+  if (!health.ok) return <AdminPageFailure error={health.error} />;
+  if (!events.ok) return <AdminPageFailure error={events.error} />;
 
   const columns: Column<TenantHealthRow>[] = [
     {
@@ -113,6 +113,13 @@ export default async function AdminDashboardPage({
           })}
         </CardBody>
       </Card>
+
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-sm font-semibold text-ink">Clients</h2>
+        <span className="text-xs text-muted">
+          {health.data.length} {health.data.length === 1 ? "client" : "clients"}
+        </span>
+      </div>
 
       <DataTable
         columns={columns}

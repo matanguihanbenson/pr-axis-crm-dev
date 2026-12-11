@@ -8,6 +8,7 @@ import {
   SearchX,
   TriangleAlert,
 } from "lucide-react";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { ClientRowActions } from "@/components/admin/clients/ClientRowActions";
 import { BulkActionsBar } from "@/components/admin/clients/BulkActionsBar";
 import { ClientsToolbar } from "@/components/admin/clients/ClientsToolbar";
@@ -16,7 +17,6 @@ import { RowNavigator } from "@/components/admin/clients/RowNavigator";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { SelectionProvider } from "@/components/shared/DataTableSelection";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusDot } from "@/components/shared/StatusDot";
@@ -76,10 +76,10 @@ export default async function AdminClientsPage({
 }) {
   const raw = await searchParams;
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const tab: ClientTab = raw.tab === "offboarded" ? "offboarded" : "clients";
   const sortKey = SORT_KEYS.includes((raw.sort ?? "") as ClientSortKey)
@@ -114,15 +114,7 @@ export default async function AdminClientsPage({
           description="Every client business on the platform."
           breadcrumbs={[{ label: "Admin", href: "/admin" }, { label: "Clients" }]}
         />
-        <ErrorBox
-          error={result.error}
-          showCode
-          action={
-            <Button href="/admin/clients" variant="secondary" size="sm">
-              Retry
-            </Button>
-          }
-        />
+        <AdminPageFailure error={result.error} />
       </>
     );
   }
@@ -234,7 +226,8 @@ export default async function AdminClientsPage({
     {
       key: "actions",
       header: "",
-      className: "w-12",
+      // Stacked, the menu sits in the client name band instead of a band of its own.
+      className: "w-12 max-xl:absolute max-xl:right-1 max-xl:top-1",
       render: (row) => (
         <ClientRowActions tenantId={row.id} name={row.business_name} status={row.status} tab={tab} />
       ),
@@ -388,7 +381,7 @@ export default async function AdminClientsPage({
                   >
                     {stat.value}
                   </span>
-                  <span className="mt-0.5 block truncate text-xs text-muted">{stat.label}</span>
+                  <span className="mt-0.5 block text-xs text-muted">{stat.label}</span>
                 </span>
                 <span
                   aria-hidden="true"

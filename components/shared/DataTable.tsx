@@ -138,23 +138,34 @@ export function DataTable<T>({
         key={getRowKey(row)}
         data-row-href={href}
         tabIndex={href ? 0 : undefined}
-        className={cn("block xl:table-row", href && "cursor-pointer")}
+        className={cn("block w-full max-xl:relative xl:table-row", href && "cursor-pointer")}
       >
         {select ? (
-          <TableCell className="flex items-start justify-between gap-4 xl:table-cell xl:w-10">
-            <span className="shrink-0 text-xs text-muted xl:hidden">Select</span>
+          <TableCell className="hidden box-border xl:table-cell xl:w-10">
             <SelectRowCheckbox id={getRowKey(row)} label={rowLabel?.(row) ?? getRowKey(row)} />
           </TableCell>
         ) : null}
-        {columns.map((column) => (
+        {columns.map((column, index) => (
           <TableCell
             key={column.key}
             className={cn(
-              "flex items-start justify-between gap-4 xl:table-cell",
+              "box-border flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4 xl:table-cell xl:flex-nowrap",
               column.className,
             )}
           >
-            <span className="shrink-0 text-xs text-muted xl:hidden">{column.header}</span>
+            {/* A stacked row keeps the checkbox on the name line, not in a band
+                of its own, so a reader knows which row it selects. */}
+            <span className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+              {select && index === 0 ? (
+                <span className="xl:hidden">
+                  <SelectRowCheckbox
+                    id={getRowKey(row)}
+                    label={rowLabel?.(row) ?? getRowKey(row)}
+                  />
+                </span>
+              ) : null}
+              <span className="text-xs text-muted xl:hidden">{column.header}</span>
+            </span>
             <span className="min-w-0 text-right xl:text-left">{column.render(row)}</span>
           </TableCell>
         ))}
@@ -164,7 +175,7 @@ export function DataTable<T>({
 
   return (
     <div className="overflow-hidden rounded-card border border-hairline" style={OWN_FRAME}>
-      <Table density="compact" dividers="rows" hasHover className="text-left">
+      <Table density="compact" dividers="rows" hasHover className="block w-full max-w-full text-left xl:table">
         <TableHeader className="hidden xl:table-header-group">
           <TableRow isHeaderRow>
             {select ? (

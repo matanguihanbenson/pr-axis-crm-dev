@@ -52,6 +52,8 @@ const TABS: { id: "all" | NotificationKind | NotificationStatus; label: string; 
 ];
 
 const KIND_TABS = new Set<string>(["decision", "email", "notice"]);
+const KIND_ROW = TABS.filter((item) => item.id === "all" || KIND_TABS.has(item.id));
+const STATE_ROW = TABS.filter((item) => item.id !== "all" && !KIND_TABS.has(item.id));
 
 /**
  * The two-pane inbox behind the bell. The left pane filters and lists the real
@@ -191,34 +193,53 @@ export function NotificationsInbox({
 
   return (
     <div className="overflow-hidden rounded-card border border-hairline bg-bg">
-      <div className="flex items-stretch gap-1 overflow-x-auto overflow-y-hidden border-b border-hairline px-2">
-        {TABS.map(({ id, label, icon: Icon }) => {
-          const count = unreadCounts[id] ?? 0;
-          return (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tab === id}
-            aria-label={count > 0 ? `${label}, ${count} unread` : undefined}
-            onClick={() => setTab(id)}
-            className={cn(
-              "relative inline-flex shrink-0 items-center gap-1.5 px-2.5 py-2.5 text-xs font-medium transition-colors",
-              tab === id ? "text-accent" : "text-muted hover:text-ink",
-            )}
+      {/* Seven filters wrap to as many rows as the width needs, so no label is
+          offscreen on a phone and the bar stays one row on a wide screen. */}
+      <div className="flex flex-wrap items-stretch gap-1 border-b border-hairline px-2">
+        {/* The seven filters are two questions: what kind, and what state. Each
+            group carries a name, so a screen reader says which it switches. */}
+        {[
+          { label: "Filter by kind", ids: KIND_ROW },
+          { label: "Filter by state", ids: STATE_ROW },
+        ].map((group) => (
+          <div
+            key={group.label}
+            role="group"
+            aria-label={group.label}
+            className="flex flex-wrap items-stretch gap-1"
           >
-            <Icon className="size-3.5" aria-hidden />
-            {label}
-            {count > 0 ? <CountBadge count={count} /> : null}
-            {tab === id ? (
-              <span aria-hidden className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent" />
-            ) : null}
-          </button>
-          );
-        })}
+            {group.ids.map(({ id, label, icon: Icon }) => {
+              const count = unreadCounts[id] ?? 0;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={tab === id}
+                  aria-label={count > 0 ? `${label}, ${count} unread` : undefined}
+                  onClick={() => setTab(id)}
+                  className={cn(
+                    "relative inline-flex min-h-11 shrink-0 items-center gap-1.5 px-2.5 py-2.5 text-xs font-medium transition-colors md:min-h-0",
+                    tab === id ? "text-accent" : "text-muted hover:text-ink",
+                  )}
+                >
+                  <Icon className="size-3.5" aria-hidden />
+                  {label}
+                  {count > 0 ? <CountBadge count={count} /> : null}
+                  {tab === id ? (
+                    <span
+                      aria-hidden
+                      className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-accent"
+                    />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        ))}
       </div>
 
-      <div className="grid lg:min-h-[calc(100vh-9rem)] lg:grid-cols-[340px_minmax(0,1fr)]">
-        <div className="border-b border-hairline lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:border-r lg:border-b-0">
+      <div className="grid lg:min-h-[calc(100vh-9rem)] lg:grid-cols-[21.25rem_minmax(0,1fr)]">
+        <div className="min-w-0 border-b border-hairline lg:max-h-[calc(100vh-9rem)] lg:overflow-y-auto lg:border-r lg:border-b-0">
           <div className="space-y-2 border-b border-hairline p-3">
             <Input
               label="Search notifications"
@@ -229,7 +250,9 @@ export function NotificationsInbox({
               startIcon={<Search className="size-3.5" aria-hidden />}
               onChange={(event) => setQuery(event.target.value)}
             />
-            <div className="grid grid-cols-2 gap-2">
+            {/* Two selects side by side need more width than a 320 px phone
+                has, so they stack there and sit in one row from 24rem up. */}
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <Select
                 label="Kind"
                 isLabelHidden
@@ -307,7 +330,7 @@ export function NotificationsInbox({
                       <Popover
                         label={`Actions for ${item.label}`}
                         align="end"
-                        width={208}
+                        width="13rem"
                         panelClassName="p-1"
                         trigger={({ ref, isOpen, toggle }) => (
                           <button

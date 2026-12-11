@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { BookingAppointments } from "@/components/client/BookingAppointments";
 import { BookingSettingsPanel } from "@/components/client/BookingSettingsPanel";
-import { ErrorBox, Notice } from "@/components/shared/ErrorBox";
+import { Notice } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { Button } from "@/components/ui/Button";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -28,13 +29,13 @@ export default async function ClientBookingPage({
   searchParams: Promise<Record<string,string | undefined>>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant, role } = session.data;
   await requireModuleEnabled(tenant.id, "booking_page");
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
   await markNavLinkSeen(supabase, tenant.id, "booking");
 
   const params = await searchParams;
@@ -45,13 +46,16 @@ export default async function ClientBookingPage({
   const result = await filteredBookings(supabase,tenant.id,filters,tenant.timezone ?? "Asia/Manila",page);
   if (!result.ok) {
     if(page>1 && result.error.detail.databaseCode==="PGRST103") redirect(pageHref(1));
-    return <ErrorBox error={result.error}/>;
+    return <ClientPageFailure error={result.error} tenantId={tenant.id} module="booking_page" />;
   }
   const {rows:listed,total}=result.data;
   const pages=Math.max(1,Math.ceil(total/BOOKING_PAGE_SIZE));
   if(page>pages)redirect(pageHref(pages));
   const canWrite = can(role, "settings.write");
   const settings = bookingSettingsFrom(tenant);
+  // The notice line and its button name the same screen.
+  const hoursScreen =
+    tenant.status === "onboarding" || tenant.status === "ready_for_review" ? "onboarding" : "settings";
 
   return (
     <>
@@ -82,20 +86,14 @@ export default async function ClientBookingPage({
               <Button
                 size="sm"
                 variant="secondary"
-                href={
-                  tenant.status === "onboarding" || tenant.status === "ready_for_review"
-                    ? "/onboarding"
-                    : "/settings"
-                }
+                href={`/${hoursScreen}`}
               >
-                {tenant.status === "onboarding" || tenant.status === "ready_for_review"
-                  ? "Open onboarding"
-                  : "Open settings"}
+                {`Open ${hoursScreen}`}
               </Button>
             }
           >
-            Your booking page cannot offer times until your opening hours are set. Add them in
-            onboarding before you take bookings.
+            Your booking page cannot offer times until your opening hours are set. Add them in{" "}
+            {hoursScreen} before you take bookings.
           </Notice>
         </div>
       ) : null}
