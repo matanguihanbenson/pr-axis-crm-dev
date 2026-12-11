@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { SetupChecklist } from "@/components/client/SetupChecklist";
+import { getSetupChecklist, type SetupChecklist as SetupChecklistData } from "@/lib/db/setup";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
@@ -20,7 +22,6 @@ import {
   type DashboardSnapshot,
   type DashboardStats,
 } from "@/lib/db/dashboard";
-import { getConnectionTokens } from "@/lib/db/connections";
 import type { Result } from "@/lib/db/result";
 import type { AppError } from "@/lib/errors";
 import { getModule, type ModuleId } from "@/lib/modules";
@@ -79,12 +80,12 @@ function SectionError({ error, showCode }: { error: AppError; showCode: boolean 
 
 async function DashboardSummary({
   stats,
-  tenantId,
+  setup: setupResult,
   enabled,
   showCode,
 }: {
   stats: Promise<Result<DashboardStats>>;
-  tenantId: string;
+  setup: Promise<Result<SetupChecklistData>>;
   enabled: string[];
   showCode: boolean;
 }) {
@@ -99,45 +100,10 @@ async function DashboardSummary({
 
   const data = result.data;
   const cards = CARD_COPY.filter((card) => !card.module || enabled.includes(card.module));
-  const onboarding = data.totalContacts === 0;
-  const calendarConnected =
-    onboarding &&
-    (await getConnectionTokens({ kind: "tenant", tenantId }, "google")) !== null;
-
+  const setup = await setupResult;
   return (
     <>
-      {onboarding ? (
-        <Card className="mb-6">
-          <CardHeader
-            title="Three steps to get started"
-            description="Once these are done, this checklist disappears."
-            action={
-              <InfoPopover
-                title="Getting started"
-                label="Getting started"
-                body="Add the people you already talk to, connect the calendar you book from, and read the messages the system sends on your behalf. You can change every message later."
-                align="end"
-              />
-            }
-          />
-          <CardBody className="space-y-3">
-            {[
-              { label: "Add your first contact", href: "/contacts", done: false },
-              { label: "Connect your calendar", href: "/settings", done: calendarConnected },
-              { label: "Review your message copy", href: "/settings", done: false },
-            ].map((step) => (
-              <Link
-                key={step.label}
-                href={step.href}
-                className="flex items-center justify-between rounded-control border border-hairline px-3 py-2.5 text-sm text-ink hover:bg-raised"
-              >
-                <span>{step.label}</span>
-                <span className="text-xs text-muted">{step.done ? "Done" : "Open"}</span>
-              </Link>
-            ))}
-          </CardBody>
-        </Card>
-      ) : null}
+      {setup.ok ? <SetupChecklist checklist={setup.data} /> : <SectionError error={setup.error} showCode={showCode} />}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map((card) => (
@@ -370,7 +336,7 @@ export default async function DashboardPage({searchParams}: {searchParams:Promis
       <Suspense fallback={<CardsSkeleton />}>
         <DashboardSummary
           stats={snapshot.stats}
-          tenantId={tenant.id}
+          setup={getSetupChecklist(supabase, tenant)}
           enabled={enabled}
           showCode={showCode}
         />

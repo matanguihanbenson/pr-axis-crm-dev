@@ -4,6 +4,8 @@ import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { Button } from "@/components/ui/Button";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { loadConnections } from "@/lib/db/connections";
@@ -71,6 +73,18 @@ export default async function SettingsPage({
           canWrite={can(role, "settings.write")}
           bookingEnabled={enabled.includes("booking_page")}
         />
+
+        <Card>
+          <CardHeader
+            title="Test message"
+            description="Send one email to your own address and check that your business name looks right."
+          />
+          <CardBody className="border-t border-hairline">
+            <Button href="/settings/test-message" variant="secondary">
+              Send a test message
+            </Button>
+          </CardBody>
+        </Card>
       </div>
 
       <p className="mt-6 text-xs text-muted">
