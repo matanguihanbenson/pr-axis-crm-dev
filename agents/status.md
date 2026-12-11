@@ -2,6 +2,8 @@
 
 One line per agent. An agent writes only its own line.
 
+- help-tree connector: done with T-150 implementation and browser verification, 12 Dec 2026. Help checker, production build and the four viewport checks passed. D-380.
+
 - help-tree fix: done with T-149 implementation and browser verification, 12 Dec 2026. Help, typecheck and production build passed. D-379.
 
 - pr-axis-crm-build: done with T-058 implementation and dev verification, 12 Dec 2026. Six Companies tests, four contact-history tests, production build, TypeScript and decision check passed. D-378.

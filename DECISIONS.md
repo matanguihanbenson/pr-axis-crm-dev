@@ -4653,6 +4653,15 @@ Status: requested by riv
 Outcome: Help checker, TypeScript and production build passed. Edge on a disposable dev tenant verified separate lines, flush ticks, keyboard toggling, article navigation and no horizontal overflow at 320, 390, 768 and 1440. npm audit reported one existing moderate dependency finding. Full platform QA was not rerun. Commit awaits the preceding uncommitted decision entries.
 Source: Owner's Help sidebar request and Leads screenshot; D-373 and D-374.
 
+ID: D-380
+Date: 2026-12-12
+Area: Help sidebar, T-150
+Decision: Extend the inset article line to a short elbow beside the expanded subtopic toggle. Render the elbow only while the subtopic is open.
+Why: The line should visibly connect the articles to the control that opened them.
+Status: requested by riv
+Outcome: Edge on dev confirmed the elbow meets the article line and disappears on collapse at 320, 390, 768 and 1440. Keyboard and article links passed. Help checker, TypeScript and production build passed. Astryx Doctor reported three warnings and zero failures. npm audit reported one existing moderate finding. Full platform QA was not rerun. Commit awaits the preceding uncommitted decision entries.
+Source: Owner's expanded-subtopic screenshot and request; D-379.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

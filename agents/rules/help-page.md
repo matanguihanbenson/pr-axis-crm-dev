@@ -100,8 +100,8 @@ not add a second sticky bar. A jump to an anchor on a help page carries
 The tree has one row rhythm and one indent step, so a fully closed tree reads
 as a short list and a closed branch adds no height. One step is 0.75rem: a
 topic is flush left, a section one step in, an article one step further. The
-section toggle sits at the subtopic level with its minus or plus and no connector.
-Its expanded articles have their own inset vertical line, with a tick meeting
+section toggle sits at the subtopic level. When expanded, a short elbow near
+its minus joins the articles' inset vertical line, with a tick meeting
 each title. Single-article and empty subtopics have short ticks on the outer
 line, which runs only alongside those rows. A row is 44 px tall on a
 phone, which is the press target, and 32 px from 56.25rem up, with no gap

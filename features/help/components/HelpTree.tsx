@@ -244,7 +244,7 @@ export function HelpTree({
                             onClick={(event) =>
                               toggleSection(id, event.currentTarget.getBoundingClientRect().top)
                             }
-                            className={cn(ROW, "items-center gap-2 pr-1 hover:bg-surface")}
+                            className={cn(ROW, "relative items-center gap-2 pr-1 hover:bg-surface")}
                           >
                             <span
                               aria-hidden
@@ -252,6 +252,14 @@ export function HelpTree({
                             >
                               {isOpen ? <Minus className="size-3.5" /> : <Plus className="size-3.5" />}
                             </span>
+                            {isOpen && (
+                              <span
+                                aria-hidden
+                                data-help-branch
+                                className={cn(
+                                  CONNECTOR,
+                                  "pointer-events-none absolute bottom-0 left-5 top-1/2 before:absolute before:right-0 before:top-0 before:w-1 before:border-t before:border-hairline",
+                                )}
                               />
                             )}
                             <span
