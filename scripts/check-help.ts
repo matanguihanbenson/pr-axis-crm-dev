@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import {
   ARTICLES,
@@ -174,6 +174,69 @@ function hasEmDash(text: string): boolean {
   return text.includes("\u2014");
 }
 
+// A picture under an article is a real screenshot from the app. The check fails
+// when an article names a file that is not there, when a step has no sentence to
+// pair with its picture, and when one width of the set is missing.
+let shotCount = 0;
+for (const article of ARTICLES) {
+  const path = `${article.topic}/${article.slug}`;
+  const where = `article "${path}"`;
+  if (!article.shots) continue;
+  const folder = `/help/${article.topic}/${article.slug}/`;
+  const widths = new Map<number, Set<number>>();
+
+  for (const shot of article.shots) {
+    shotCount += 1;
+    const step = article.steps[shot.step - 1];
+    if (!step) {
+      problems.push(`${where}: a screenshot names step ${shot.step}, which the article does not have`);
+    } else if (!step.text.trim()) {
+      problems.push(`${where}: step ${shot.step} has a picture but no sentence`);
+    }
+    if (!shot.alt.trim()) problems.push(`${where}: ${shot.src} has no alt text`);
+    if (shot.width !== 1440 && shot.width !== 390) {
+      problems.push(`${where}: ${shot.src} is taken at ${shot.width} px; the sets are 1440 and 390`);
+    }
+    if (!shot.src.startsWith(folder)) {
+      problems.push(`${where}: ${shot.src} is not in the article's own folder ${folder}`);
+    }
+    if (!shot.src.endsWith(`step-${shot.step}-${shot.width}.png`)) {
+      problems.push(`${where}: ${shot.src} is not named by its step and width`);
+    }
+    if (!existsSync(join("public", shot.src.replace(/^\//, "")))) {
+      problems.push(`${where}: the picture ${shot.src} does not exist`);
+    }
+    const steps = widths.get(shot.step) ?? new Set<number>();
+    steps.add(shot.width);
+    widths.set(shot.step, steps);
+  }
+
+  for (let step = 1; step <= article.steps.length; step += 1) {
+    const set = widths.get(step);
+    if (!set) {
+      problems.push(`${where}: step ${step} has no picture`);
+      continue;
+    }
+    for (const width of [1440, 390]) {
+      if (!set.has(width)) problems.push(`${where}: step ${step} has no picture at ${width} px`);
+    }
+  }
+}
+
+const stepPlayer = readIfPresent("features/help/components/HelpStepPlayer.tsx");
+if (!stepPlayer) {
+  problems.push("the step player is missing: features/help/components/HelpStepPlayer.tsx");
+} else {
+  if (!stepPlayer.includes("Screenshot taken at")) {
+    problems.push("the step player does not state the width of the picture in words");
+  }
+  if (!stepPlayer.includes("min-h-11")) {
+    problems.push("a step player control is smaller than 44 px on a phone");
+  }
+  if (!stepPlayer.includes("All the steps in words")) {
+    problems.push("the step player has no plain list of the steps");
+  }
+}
 // One frame and two columns. The pages bring the shared page bar, and the frame
 // holds the search and the tree beside the article. A change that drops either
 // half leaves the reader without the header or without the tree.
@@ -341,6 +404,9 @@ if (articlePage) {
     problems.push("Related prints twice: it stayed at the foot of the article");
   }
   if (!articlePage.includes("rel=\"prev\"") || !articlePage.includes("rel=\"next\"")) {
+  if (!articlePage.includes("HelpStepPlayer")) {
+    problems.push("the article page does not show the step player");
+  }
     problems.push("the article has no Previous and Next row");
   }
 }
@@ -363,6 +429,15 @@ for (const article of ARTICLES) {
       problems.push(`${articleHref(article)}: Recommended topics names a topic that is not in the tree`);
     }
   }
+// The article's own topic comes first, then the topics its Related entries
+// point into, then the next topics in the tree.
+for (const article of ARTICLES) {
+  const picks = recommendedTopics(article);
+  if (picks[0]?.id !== article.topic) {
+    problems.push(`${articleHref(article)}: Recommended topics does not start with the article's own topic`);
+  }
+}
+
 }
 
 // Every article but the first has Previous, and every article but the last has
@@ -399,7 +474,7 @@ if (problems.length > 0) {
 }
 
 process.stdout.write(
-  `check:help passed: ${ARTICLES.length} article(s), ${TOPICS.length} topic(s), ${routeCount} address(es), ${labelCount} label(s), ${linkCount} cross-link(s).\n`,
+  `check:help passed: ${ARTICLES.length} article(s), ${TOPICS.length} topic(s), ${routeCount} address(es), ${labelCount} label(s), ${linkCount} cross-link(s), ${shotCount} picture(s).\n`,
 );
 for (const article of ARTICLES) {
   process.stdout.write(`  ${articleHref(article)}\n`);

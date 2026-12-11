@@ -6,6 +6,7 @@ import { Notice } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { HelpFrame } from "@/features/help/components/HelpFrame";
 import { HelpRail } from "@/features/help/components/HelpRail";
+import { HelpStepPlayer } from "@/features/help/components/HelpStepPlayer";
 import { HelpText } from "@/features/help/components/HelpText";
 import {
   articleHref,
@@ -70,7 +71,9 @@ export default async function HelpArticlePage({
 
       {article.notBuilt ? (
         <div className="mt-4">
-          <Notice title="Not in the app yet">{article.notBuilt}</Notice>
+          <Notice title="Not in the app yet">
+            <HelpText text={article.notBuilt} />
+          </Notice>
         </div>
       ) : null}
 
@@ -103,6 +106,8 @@ export default async function HelpArticlePage({
         </ol>
       </section>
       ) : null}
+
+      {article.shots && article.shots.length > 0 ? <HelpStepPlayer article={article} /> : null}
 
       {article.ifThisDoesNotWork.length > 0 ? (
         <section className="mt-6" aria-labelledby="help-if-not">

@@ -37,6 +37,21 @@ export type HelpArticle = {
   labels: string[];
   /** App routes the article names. `npm run check:help` proves each one exists. */
   routes: string[];
+  /**
+   * Real screenshots from the signed-in app, one set per width. `npm run
+   * check:help` proves each named file exists and each step has a sentence.
+   */
+  shots?: HelpShot[];
+};
+
+export type HelpShot = {
+  /** The number of the step in `steps`, from 1. */
+  step: number;
+  /** The width the picture was taken at, in pixels. */
+  width: number;
+  /** The file under `public`, such as "/help/leads/win-a-lead/step-1-1440.png". */
+  src: string;
+  alt: string;
 };
 
 export type HelpTopic = {
@@ -933,7 +948,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open **Contacts** to read the new record.",
-        see: "The person on **Contacts**, with the **Contact** badge and the day they were won.",
+        see: "The person on **Contacts**, with the date they became a contact, under **Contact since**.",
       },
       {
         text: "Open the **Won** tab on **Leads**. The row reads **Won on Dec 11**.",
@@ -949,6 +964,68 @@ export const ARTICLES: readonly HelpArticle[] = [
     related: [
       "contacts-companies/how-a-person-gets-on-the-list",
       "contacts-companies/the-contact-page",
+    ],
+    shots: [
+      {
+        step: 1,
+        width: 1440,
+        src: "/help/leads/win-a-lead/step-1-1440.png",
+        alt: "The lead page with the Mark won, Mark lost, Set later and Edit presses in the action row.",
+      },
+      {
+        step: 1,
+        width: 390,
+        src: "/help/leads/win-a-lead/step-1-390.png",
+        alt: "The lead page on a phone, with the action row under the lead name.",
+      },
+      {
+        step: 2,
+        width: 1440,
+        src: "/help/leads/win-a-lead/step-2-1440.png",
+        alt: "The dialog Won. Add them to Contacts. with Cancel and Add to Contacts.",
+      },
+      {
+        step: 2,
+        width: 390,
+        src: "/help/leads/win-a-lead/step-2-390.png",
+        alt: "The same dialog on a phone, with the two presses at the foot.",
+      },
+      {
+        step: 3,
+        width: 1440,
+        src: "/help/leads/win-a-lead/step-3-1440.png",
+        alt: "The toast Won with the sentence QA Round Three is now a contact.",
+      },
+      {
+        step: 3,
+        width: 390,
+        src: "/help/leads/win-a-lead/step-3-390.png",
+        alt: "The same toast at the foot of a phone screen.",
+      },
+      {
+        step: 4,
+        width: 1440,
+        src: "/help/leads/win-a-lead/step-4-1440.png",
+        alt: "The Contacts list after the win, with the person on it and the Contact since column.",
+      },
+      {
+        step: 4,
+        width: 390,
+        src: "/help/leads/win-a-lead/step-4-390.png",
+        alt: "The Contacts list on a phone.",
+      },
+      {
+        step: 5,
+        width: 1440,
+        src: "/help/leads/win-a-lead/step-5-1440.png",
+        alt: "The Won tab on Leads with a row that reads Won on Dec 11.",
+      },
+      {
+        step: 5,
+        width: 390,
+        src: "/help/leads/win-a-lead/step-5-390.png",
+        alt: "The Won tab on a phone with the won day on the row.",
+      },
     ],
     source:
       "components/client/LeadActions.tsx; lib/leads.ts leadWonShort and leadWonLine; lib/toast.ts; agents/specs/leads-companies.md step 5",
@@ -1446,7 +1523,7 @@ export function recommendedTopics(article: HelpArticle, limit = 3): HelpTopic[] 
   const ids = tree.map((topic) => topic.id);
   const picks: string[] = [];
   const add = (id: string | undefined) => {
-    if (!id || id === article.topic || picks.includes(id) || !ids.includes(id)) return;
+    if (!id || picks.includes(id) || !ids.includes(id)) return;
     picks.push(id);
   };
 

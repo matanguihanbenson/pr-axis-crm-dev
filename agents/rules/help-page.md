@@ -235,6 +235,32 @@ later assistant. It is written with the article and updated with it.
 - The article opens at `/support/guides/<topic>/<article>` at 320, 390, 768 and
   1440 with no horizontal scroll, and the tree and the search work with the
   keyboard.
+## Pictures and the step player
+
+A picture under an article is a real screenshot from the signed-in app, taken
+on a production build at `localhost`. Never draw it, never mock it, and never
+paste a placeholder. If the capture tool is not available, write the plan, make
+the folder, and say so. Do not ship a placeholder picture.
+
+- One folder per article under `public/help/<topic>/<slug>/`, and one file per
+  step and width: `step-3-1440.png` and `step-3-390.png`.
+- Two widths, 1440 and 390, for every step. The player shows the set for the
+  width of the reader's screen.
+- The caption states the width in words, for example "Screenshot taken at 390
+  px wide." The image size alone never says it.
+- The player is `HelpStepPlayer` in `features/help/components/`. It shows the
+  picture, the step number, the step sentence, and Previous step and Next step.
+  A control is 44 px on a phone, and the reader can reach it with the keyboard.
+- The steps stay in a plain list under the player, so the article reads without
+  the control.
+- An article names its pictures in `shots` in `lib/guides-content.ts`: the step
+  number, the width, the file under `public` and the alt text.
+
+`npm run check:help` fails when an article names a picture that is not on disk,
+when a step has a picture but no sentence, when a step misses one of the two
+widths, when a file is not named by its step and width, or when a picture has no
+alt text.
+
 - The page bar is the shared one, the tree sits on the left, the search is in
   that column, and at 390 the panel opens from the Topics button and closes
   after a link.
