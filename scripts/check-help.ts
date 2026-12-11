@@ -1,0 +1,278 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join, sep } from "node:path";
+import { ARTICLES, TOPICS, articleHref } from "../lib/guides-content";
+
+/**
+ * The help page must not go stale. This check fails when an article names a
+ * route or a screen label that the app no longer has, when a link points at an
+ * article address that does not exist, and when the app still prints the old
+ * `/help` address. It reads the app source, so the same task that renames a
+ * route or a label fails here.
+ */
+
+const problems: string[] = [];
+
+function walk(directory: string): string[] {
+  const found: string[] = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      found.push(...walk(path));
+    } else {
+      found.push(path);
+    }
+  }
+  return found;
+}
+
+function toPosix(path: string): string {
+  return path.split(sep).join("/");
+}
+
+function routeFromPage(file: string): string {
+  const route = toPosix(file)
+    .replace(/^app/, "")
+    .replace(/\/page\.tsx$/, "")
+    .split("/")
+    .filter((segment) => !(segment.startsWith("(") && segment.endsWith(")")))
+    .join("/");
+  return route === "" ? "/" : route;
+}
+
+const pageRoutes = walk("app")
+  .filter((file) => toPosix(file).endsWith("/page.tsx"))
+  .map(routeFromPage);
+
+function routeExists(route: string): boolean {
+  const wanted = route.split("/").filter(Boolean);
+  return pageRoutes.some((pageRoute) => {
+    const actual = pageRoute.split("/").filter(Boolean);
+    const last = actual[actual.length - 1] ?? "";
+    const isCatchAll = last.startsWith("[...") && last.endsWith("]");
+
+    if (isCatchAll) {
+      if (wanted.length < actual.length) return false;
+      return actual.slice(0, -1).every((segment, index) =>
+        segment.startsWith("[") ? true : segment === wanted[index],
+      );
+    }
+
+    if (wanted.length !== actual.length) return false;
+    return actual.every((segment, index) =>
+      segment.startsWith("[") ? true : segment === wanted[index],
+    );
+  });
+}
+
+// The help copy lives in lib/guides-content.ts, so it is left out of the label
+// corpus: a label must exist somewhere the app actually renders it.
+const appSource = walk("app")
+  .concat(walk("components"), walk("features"))
+  .filter((file) => file.endsWith(".tsx") || file.endsWith(".ts"))
+  .map((file) => readFileSync(file, "utf8"))
+  .join("\n");
+const appLabels = walk("app")
+  .concat(walk("components"), walk("lib"))
+  .filter((file) => file.endsWith(".tsx") || (file.endsWith(".ts") && !file.endsWith("guides-content.ts")))
+  .map((file) => readFileSync(file, "utf8"))
+  .join("\n");
+
+function labelExists(label: string): boolean {
+  return appLabels.includes(label);
+}
+
+const seenPaths = new Set<string>();
+let routeCount = 0;
+let labelCount = 0;
+let linkCount = 0;
+
+for (const article of ARTICLES) {
+  const path = `${article.topic}/${article.slug}`;
+  const where = `article "${path}"`;
+  const href = articleHref(article);
+
+  if (seenPaths.has(path)) problems.push(`${where}: the address is used twice`);
+  seenPaths.add(path);
+
+  if (!TOPICS.some((topic) => topic.id === article.topic)) {
+    problems.push(`${where}: the topic "${article.topic}" is not in TOPICS`);
+  }
+  if (!article.title.trim()) problems.push(`${where}: no title`);
+  if (article.answer.trim().length < 20) problems.push(`${where}: the answer is missing or too short`);
+  if (article.steps.length === 0 && !article.notBuilt) {
+    problems.push(`${where}: no steps and no "not built" line, so the article gives no action`);
+  }
+  if (article.steps.length === 1) problems.push(`${where}: one step is not a sequence`);
+  if (!article.source.trim()) problems.push(`${where}: no source line`);
+  if (!article.whatHappensNext.trim()) problems.push(`${where}: no "What happens next" line`);
+
+  // The page the help page prints for this article must be a real page.
+  routeCount += 1;
+  if (!routeExists(href)) problems.push(`${where}: its own address ${href} is not in the app`);
+
+  for (const step of article.steps) {
+    if (!step.text.trim()) problems.push(`${where}: a step has no text`);
+    if (hasEmDash(step.text)) problems.push(`${where}: a step contains an em-dash`);
+  }
+
+  for (const line of [
+    article.answer,
+    ...article.steps.map((step) => `${step.text} ${step.see ?? ""}`),
+    ...article.ifThisDoesNotWork,
+    article.whatHappensNext,
+    article.notBuilt ?? "",
+  ]) {
+    if (hasEmDash(line)) problems.push(`${where}: an em-dash is in the copy`);
+    for (const link of linksIn(line)) {
+      linkCount += 1;
+      const target = ARTICLES.find((entry) => `${entry.topic}/${entry.slug}` === link);
+      if (!target) {
+        problems.push(`${where}: the link [[${link}]] does not exist`);
+      } else if (!routeExists(articleHref(target))) {
+        problems.push(`${where}: the link [[${link}]] points at ${articleHref(target)}, which is not a page`);
+      }
+    }
+  }
+
+  for (const route of article.routes) {
+    routeCount += 1;
+    if (!routeExists(route)) problems.push(`${where}: the route ${route} is not in the app`);
+  }
+
+  for (const label of article.labels) {
+    labelCount += 1;
+    if (!labelExists(label)) problems.push(`${where}: the label "${label}" is not in the app`);
+  }
+
+  for (const related of article.related) {
+    const target = ARTICLES.find((entry) => `${entry.topic}/${entry.slug}` === related);
+    if (!target) {
+      problems.push(`${where}: the related article "${related}" does not exist`);
+    } else if (!routeExists(articleHref(target))) {
+      problems.push(`${where}: the related article "${related}" points at a page that does not exist`);
+    }
+  }
+
+  if (article.related.length === 1) {
+    problems.push(`${where}: one related article reads as filler; use two or three, or none`);
+  }
+}
+
+function linksIn(text: string): string[] {
+  return Array.from(text.matchAll(/\[\[([^\]]+)\]\]/g), (match) => match[1] ?? "");
+}
+
+function hasEmDash(text: string): boolean {
+  return text.includes("\u2014");
+}
+
+// One frame and two columns. The pages bring the shared page bar, and the frame
+// holds the search and the tree beside the article. A change that drops either
+// half leaves the reader without the header or without the tree.
+function readIfPresent(file: string): string {
+  try {
+    return readFileSync(file, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+const helpFrame = readIfPresent("features/help/components/HelpFrame.tsx");
+if (!helpFrame) {
+  problems.push("the help frame is missing: features/help/components/HelpFrame.tsx");
+} else if (!helpFrame.includes("grid-cols-[18rem_minmax(0,1fr)]")) {
+  problems.push("the help frame no longer holds the tree beside the article in two columns");
+}
+
+const helpPanel = readIfPresent("features/help/components/HelpPanel.tsx");
+if (!helpPanel) {
+  problems.push("the help panel is missing: features/help/components/HelpPanel.tsx");
+} else {
+  if (!helpPanel.includes('aria-label="Help"')) {
+    problems.push("the help search and tree are not inside a navigation labelled Help");
+  }
+  if (!helpPanel.includes("aria-expanded")) {
+    problems.push("the Topics button on a phone has no aria-expanded state");
+  }
+  if (!helpPanel.includes("onNavigate") || !helpPanel.includes("HelpSearch")) {
+    problems.push("the search is no longer in the left column above the tree");
+  }
+}
+
+for (const page of [
+  "app/(client)/support/guides/page.tsx",
+  "app/(client)/support/guides/[...slug]/page.tsx",
+]) {
+  const source = readIfPresent(page);
+  if (!source) {
+    problems.push(`a help page is missing: ${page}`);
+    continue;
+  }
+  if (!source.includes("PageHeader")) {
+    problems.push(`a help page lost the shared header: ${page}`);
+  }
+  if (!source.includes("HelpFrame")) {
+    problems.push(`a help page is not in the help frame: ${page}`);
+  }
+}
+
+if (readIfPresent("features/help/components/HelpShell.tsx")) {
+  problems.push("the old help shell is back; the frame replaces it");
+}
+
+// One h1 on an article page, and it is the article title. A title in the page
+// bar would print the name twice and leave two h1 headings.
+const articlePage = readIfPresent("app/(client)/support/guides/[...slug]/page.tsx");
+if (articlePage) {
+  if (/<PageHeader[^>]*\stitle=/.test(articlePage)) {
+    problems.push("the article page bar names the article; the page bar takes the section only");
+  }
+  if (!articlePage.includes("<h1")) {
+    problems.push("the article page has no h1 for the article title");
+  }
+}
+
+const landingPage = readIfPresent("app/(client)/support/guides/page.tsx");
+if (landingPage && landingPage.includes("Not written yet")) {
+  problems.push("the landing page shows a topic with no article; a dead card must not appear");
+}
+if (landingPage && !landingPage.includes("scroll-mt")) {
+  problems.push("a topic jump on the landing page can land under the sticky page bar");
+}
+
+// A topic opens and closes on its own, the reader's topic opens on arrival, and
+// a topic the reader closed stays closed while they move between articles.
+const helpTree = readIfPresent("features/help/components/HelpTree.tsx");
+if (!helpTree) {
+  problems.push("the help tree is missing: features/help/components/HelpTree.tsx");
+} else {
+  if (!helpTree.includes("help-topic-")) {
+    problems.push("a help topic has no open and close button");
+  }
+  if (!helpTree.includes("OPEN_TOPICS_KEY")) {
+    problems.push("a closed help topic is not kept closed for the visit");
+  }
+  if (!helpTree.includes("place.topic")) {
+    problems.push("the help tree does not open the topic that holds the article");
+  }
+}
+
+// `/help` was removed. Any app link or address that still names it is dead.
+for (const file of appSource.split("\n")) {
+  if (/["'`]\/help(["'`/?#])/.test(file)) {
+    problems.push(`the app still names /help: ${file.trim().slice(0, 120)}`);
+  }
+}
+
+if (problems.length > 0) {
+  process.stdout.write(`check:help failed with ${problems.length} problem(s):\n`);
+  for (const problem of problems) process.stdout.write(`  ${problem}\n`);
+  process.exit(1);
+}
+
+process.stdout.write(
+  `check:help passed: ${ARTICLES.length} article(s), ${TOPICS.length} topic(s), ${routeCount} address(es), ${labelCount} label(s), ${linkCount} cross-link(s).\n`,
+);
+for (const article of ARTICLES) {
+  process.stdout.write(`  ${articleHref(article)}\n`);
+}

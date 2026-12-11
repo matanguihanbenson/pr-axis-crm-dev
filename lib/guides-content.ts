@@ -1,0 +1,981 @@
+/**
+ * The help page content. One file, so a change to a screen is one edit here.
+ * The source line at the bottom of each article names the spec section it came
+ * from, so the next change finds the article that must move.
+ *
+ * A reference to another article is written `[[topic/article]]`. The reader
+ * sees the article title as a link.
+ */
+
+export type HelpStep = {
+  text: string;
+  /** What the reader sees after the step. */
+  see?: string;
+};
+
+export type HelpArticle = {
+  /** The topic id, and the first segment of the article address. */
+  topic: string;
+  /** The last segment of the article address. */
+  slug: string;
+  /** The second level of the tree. */
+  section: string;
+  title: string;
+  /** The whole answer, in one or two sentences, before the steps. */
+  answer: string;
+  steps: HelpStep[];
+  /** "Steps" unless the article answers with facts. */
+  stepsTitle?: string;
+  ifThisDoesNotWork: string[];
+  whatHappensNext: string;
+  /** Article paths, such as "start-here/the-words-we-use". */
+  related: string[];
+  /** One line for a part that is in no screen yet. An article that stops here may have no steps. */
+  notBuilt?: string;
+  source: string;
+  /** Exact labels the article names. `npm run check:help` proves each one exists. */
+  labels: string[];
+  /** App routes the article names. `npm run check:help` proves each one exists. */
+  routes: string[];
+};
+
+export type HelpTopic = {
+  id: string;
+  title: string;
+  summary: string;
+  /** No article is written for this topic yet. The tree says so. */
+  comingSoon?: boolean;
+};
+
+export const TOPICS: readonly HelpTopic[] = [
+  {
+    id: "start-here",
+    title: "Start here",
+    summary: "What the app does, the words we use, and the first day.",
+  },
+  {
+    id: "setup",
+    title: "Setup",
+    summary: "Your time zone, your reply address, and the first messages.",
+  },
+  {
+    id: "businesses",
+    title: "Businesses",
+    summary: "One business or several, and what each one costs.",
+  },
+  {
+    id: "leads",
+    title: "Leads",
+    summary: "Where a lead comes from, and the next step for each one.",
+  },
+  {
+    id: "contacts-companies",
+    title: "Contacts and companies",
+    summary: "People who became customers, and the company behind each one.",
+    comingSoon: true,
+  },
+  {
+    id: "pipeline",
+    title: "Pipeline",
+    summary: "The columns, the cards, and what a won lead creates.",
+    comingSoon: true,
+  },
+  {
+    id: "inbox-messages",
+    title: "Inbox and messages",
+    summary: "What sends, when it sends, and what a customer sees.",
+    comingSoon: true,
+  },
+  {
+    id: "automations",
+    title: "Automations",
+    summary: "The eight recipes, the run log, and a failed run.",
+    comingSoon: true,
+  },
+  {
+    id: "booking",
+    title: "Booking",
+    summary: "The link, the page a customer sees, and paused businesses.",
+    comingSoon: true,
+  },
+  {
+    id: "account",
+    title: "Your account",
+    summary: "People and access, plan and bill, and signing in.",
+    comingSoon: true,
+  },
+  {
+    id: "if-something-is-wrong",
+    title: "If something is wrong",
+    summary: "The four failure reasons, and how to reach a person.",
+    comingSoon: true,
+  },
+] as const;
+
+export const ARTICLES: readonly HelpArticle[] = [
+  {
+    topic: "start-here",
+    slug: "what-this-app-does",
+    section: "The basics",
+    title: "What this app does",
+    answer:
+      "pr-axis CRM keeps the people who contact your business, the next step for each one, and the messages you send to them in one place. The menu on the left holds every part of the app.",
+    steps: [
+      {
+        text: "Open **Dashboard**. It shows four numbers for today: **New leads today**, **Replies waiting**, **Bookings today**, and **Jobs done this week**.",
+        see: "Your business name and a greeting at the top of the page.",
+      },
+      {
+        text: "Open **Leads**. This list holds every person who came in, with the **Next step** and the date it is due.",
+        see: "A name, a source, a stage, the next step, an owner, and the last activity for each person.",
+      },
+      {
+        text: "Open **Contacts**. This list holds the people who became your customers.",
+        see: "The name, the company, the phone, the email, and the date the person became a contact.",
+      },
+      {
+        text: "Open **Pipeline**. This board shows each lead in a column for its stage.",
+        see: "One column for each stage your business uses.",
+      },
+      {
+        text: "Open **Messages**. Texts, email, and team messages arrive here.",
+      },
+      {
+        text: "Open **Calendar** to see your visits. Open **Booking and Appointments** to see the visits customers make themselves.",
+      },
+      {
+        text: "Open **Reviews** to see who you asked for a review and who left one.",
+      },
+      {
+        text: "Open **Settings** to change your business details, your alert addresses, and your links.",
+        see: "Cards for **Business details**, **Notifications**, and **Links**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "A menu item can be missing. pr-axis turns each part on or off for your business. Ask pr-axis to turn that part on.",
+      "If a page does not load, it shows a short reference. Send the reference to pr-axis support.",
+    ],
+    whatHappensNext:
+      "Start on the **Dashboard**. Then open **Leads** for the person you must contact today.",
+    related: ["start-here/your-first-day", "setup/set-your-time-zone"],
+    source: "pr-axis-crm-platform-spec.md section 7, the client app screens; lib/modules.ts",
+    labels: [
+      "Dashboard",
+      "New leads today",
+      "Replies waiting",
+      "Bookings today",
+      "Jobs done this week",
+      "Leads",
+      "Next step",
+      "Contacts",
+      "Pipeline",
+      "Messages",
+      "Calendar",
+      "Booking and Appointments",
+      "Reviews",
+      "Settings",
+      "Business details",
+      "Notifications",
+      "Links",
+    ],
+    routes: [
+      "/dashboard",
+      "/leads",
+      "/contacts",
+      "/pipeline",
+      "/messages",
+      "/calendar",
+      "/booking",
+      "/reviews",
+      "/settings",
+    ],
+  },
+  {
+    topic: "start-here",
+    slug: "the-words-we-use",
+    section: "The words we use",
+    title: "The words we use",
+    answer:
+      "A lead is a person who came in. A contact is a person who became a customer. The pipeline is the board that shows the stage of each lead.",
+    steps: [
+      {
+        text: "A lead is one person who came in, from your form, your booking page, a call, a text, or a social message. The **Leads** page holds leads.",
+      },
+      {
+        text: "A contact is a person who became a customer. The **Contacts** page holds contacts only.",
+      },
+      {
+        text: "A stage is one column on the **Pipeline** board. Your business has its own stages, and a lead sits in one stage at a time.",
+      },
+      {
+        text: "A booking is a visit a customer picked on your booking page. Each booking goes to the **Calendar**.",
+      },
+      {
+        text: "A message is a text or an email that the app sent for you, or one that a customer sent back. The **Messages** page holds messages.",
+      },
+      {
+        text: "A business is one shop or company in your account. If you have more than one, the menu at the top of the left menu moves you between them.",
+      },
+      {
+        text: "A recipe is one automatic message with a trigger, such as a text back after a missed call.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a word on a screen is new, press the small info button beside the title. It explains that part in plain words.",
+      "If a page is not in the left menu, ask pr-axis to turn that part on for your business.",
+    ],
+    whatHappensNext: "Read [[start-here/your-first-day]] to see what to do first.",
+    related: ["start-here/what-this-app-does", "start-here/your-first-day"],
+    notBuilt:
+      "The Automations page is not in the app yet. There is no screen to turn a recipe on or off, and no run log.",
+    source: "agents/specs/businesses.md section 0, the words; agents/specs/leads-companies.md",
+    labels: ["Leads", "Contacts", "Pipeline", "Calendar", "Messages"],
+    routes: ["/leads", "/contacts", "/pipeline", "/calendar", "/messages"],
+  },
+  {
+    topic: "start-here",
+    slug: "your-first-day",
+    section: "Your first day",
+    title: "Your first day",
+    answer:
+      "On your first day, sign in, check the details of your business, and then work from the Dashboard and the Leads page. You can change every detail later.",
+    steps: [
+      {
+        text: "Open your sign-in link and sign in with the email address and password you chose.",
+        see: "The **Dashboard**, with the numbers for today.",
+      },
+      {
+        text: "If you have more than one business, open the menu at the top of the left menu and pick the business you want.",
+        see: "The business name on the left.",
+      },
+      {
+        text: "Read the **Setup** card on the Dashboard. It lists the first jobs for a new account.",
+        see: "Three rows with **Open** or **Done** at the right.",
+      },
+      {
+        text: "Open **Settings** and check **Business name**, **Contact email**, and **Alert email**. Press **Save settings** after a change.",
+        see: "A short confirmation when the save works.",
+      },
+      {
+        text: "Open **Leads**. A lead arrives from your form, your booking page, a call, a text, or a social message. Read [[setup/what-happens-to-a-new-lead]] to set the reply.",
+        see: "A name, a source, a stage, and a next step for each person.",
+      },
+      {
+        text: "Open **Messages** to read the texts and email the app recorded.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the sign-in link does not work, choose **Forgot password?** on the sign-in page. A new link goes to your email.",
+      "If a page shows an error, it gives a short reference. Send that reference to pr-axis support.",
+    ],
+    whatHappensNext:
+      "Open **Leads** every morning. The person at the top of the list has the nearest due date.",
+    related: ["setup/set-your-time-zone", "setup/what-happens-to-a-new-lead"],
+    notBuilt:
+      "Adding a lead by hand from the Leads page is coming. The Automations page, the four step setup list, and the item to add another business are not in the app yet. The Dashboard shows a three step start card instead. Only pr-axis can switch these on today.",
+    source:
+      "agents/specs/phase-4-automations.md MU1 to MU4 (the setup list, not built); app/(client)/dashboard/page.tsx",
+    labels: [
+      "Dashboard",
+      "Setup",
+      "Open",
+      "Done",
+      "Settings",
+      "Business name",
+      "Contact email",
+      "Alert email",
+      "Save settings",
+      "Leads",
+      "Messages",
+      "Forgot password?",
+    ],
+    routes: ["/dashboard", "/settings", "/leads", "/messages", "/login"],
+  },
+
+  {
+    topic: "setup",
+    slug: "set-your-time-zone",
+    section: "First steps",
+    title: "Set your time zone",
+    answer:
+      "Your time zone sets the clock for your business hours, your due dates, and the time a booking shows. Set it in onboarding, in the step called Opening hours.",
+    steps: [
+      {
+        text: "Open the onboarding page before you submit it.",
+        see: "The heading **Business details** and **Step 1 of 5**.",
+      },
+      {
+        text: "Press **Continue** until the heading reads **Opening hours**.",
+        see: "A **Timezone** field and a row for each day of the week.",
+      },
+      {
+        text: "Choose your zone in **Timezone**. The list starts with the United States zones, then the other zones.",
+        see: "The zone you chose.",
+      },
+      {
+        text: "Press **Continue** to save the step.",
+        see: "The heading changes to **Contact info**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If you already submitted onboarding, you cannot open it again. Ask pr-axis to change the time zone.",
+      "If the list has no zone for your area, choose the nearest city in the same zone. Ask pr-axis if you are not sure.",
+    ],
+    whatHappensNext:
+      "The **Calendar** and every due date now use this zone.",
+    related: ["setup/the-address-customers-answer", "setup/open-your-setup-again"],
+    notBuilt:
+      "The country field is not in the app yet. Only pr-axis can add it.",
+    source:
+      "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU7",
+    labels: ["Business details", "Opening hours", "Timezone", "Continue", "Contact info"],
+    routes: ["/onboarding", "/calendar"],
+  },
+  {
+    topic: "setup",
+    slug: "the-address-customers-answer",
+    section: "First steps",
+    title: "The address customers answer",
+    answer:
+      "The reply email is the address a customer's answer goes to. Set it in onboarding, in the step called Contact info.",
+    steps: [
+      {
+        text: "Open the onboarding page before you submit it.",
+        see: "The first step you have not finished.",
+      },
+      {
+        text: "Press **Continue** until the heading reads **Contact info**.",
+        see: "Fields for **Business phone**, **Reply email**, and **Owner name**.",
+      },
+      {
+        text: "Type the address in **Reply email**. Use an address you check every day.",
+      },
+      {
+        text: "Press **Continue** to save the step.",
+        see: "The heading changes to **Services**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "After your business is approved you cannot open onboarding again. Ask pr-axis to change the reply email.",
+      "If a customer says nobody answered, check this address and the **Alert email** in **Settings**.",
+    ],
+    whatHappensNext:
+      "A customer who answers one of your messages reaches this address.",
+    related: ["setup/send-a-test-message", "setup/what-happens-to-a-new-lead"],
+    notBuilt:
+      "The check that turns the address on is not in the app yet. Only pr-axis can turn it on today, so ask us to confirm the address.",
+    source:
+      "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU9, the address customers answer",
+    labels: ["Contact info", "Business phone", "Reply email", "Owner name", "Continue", "Services", "Settings", "Alert email"],
+    routes: ["/onboarding", "/settings"],
+  },
+  {
+    topic: "setup",
+    slug: "send-a-test-message",
+    section: "Messages",
+    title: "Send a test message",
+    answer:
+      "A test message shows you what a customer sees before a real message goes out. This step is not in the app yet.",
+    steps: [],
+    ifThisDoesNotWork: [
+      "Ask pr-axis to send you a test message. It goes to you, never to a customer.",
+    ],
+    whatHappensNext:
+      "When the sender screen is built, this page shows the steps and the test message stays on this page.",
+    related: ["setup/the-address-customers-answer", "setup/what-happens-to-a-new-lead"],
+    notBuilt:
+      "Sending a test message is not switched on yet. When it is, this page shows the steps. Only pr-axis can send it today.",
+    source:
+      "agents/specs/phase-4-automations.md MU9, your first test message; T-085",
+    labels: [],
+    routes: [],
+  },
+  {
+    topic: "setup",
+    slug: "what-happens-to-a-new-lead",
+    section: "Messages",
+    title: "What happens to a new lead",
+    answer:
+      "You can write the reply that a new lead gets in onboarding. Turning that reply on is not in the app yet.",
+    steps: [
+      {
+        text: "Open the onboarding page before you submit it.",
+        see: "The first step you have not finished.",
+      },
+      {
+        text: "Press **Continue** until the heading reads **Services**.",
+        see: "A list of services and two message fields.",
+      },
+      {
+        text: "Edit **Instant reply message**. Keep the words inside the braces, such as the business name. They fill in on their own.",
+      },
+      {
+        text: "Press **Continue** to save.",
+        see: "The heading changes to **Brand and messages**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the message field is empty, type the words you want. A short welcome works best.",
+      "If you submitted onboarding, ask pr-axis to change the message.",
+    ],
+    whatHappensNext:
+      "Ask pr-axis which replies are on for your business. You can read the words that go out on this page.",
+    related: ["setup/send-a-test-message", "start-here/your-first-day"],
+    notBuilt:
+      "Turning the reply on and off is not in the app yet. No page shows a switch or a run log. Only pr-axis can turn it on today.",
+    source:
+      "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU9",
+    labels: ["Services", "Instant reply message", "Continue", "Brand and messages"],
+    routes: ["/onboarding"],
+  },
+  {
+    topic: "setup",
+    slug: "open-your-setup-again",
+    section: "The list",
+    title: "Open your setup again",
+    answer:
+      "You can open onboarding and change a step until you submit it. After approval, the app has no page to open setup again.",
+    steps: [
+      {
+        text: "Open the onboarding page. It shows the first step you have not finished.",
+      },
+      {
+        text: "Press **Back** to reach an earlier step, or **Continue** to move forward.",
+      },
+      {
+        text: "Press **Save and continue later** to keep a step and stop.",
+        see: "Saved. You can close this page and come back any time.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page sends you to the Dashboard, your business is already approved. Ask pr-axis to change a setup detail.",
+    ],
+    whatHappensNext:
+      "Press **Submit onboarding** on the last step when every answer is right. pr-axis reviews the business before it opens.",
+    related: ["setup/set-your-time-zone", "setup/the-address-customers-answer"],
+    notBuilt:
+      "A setup list inside the app is coming. It is not here yet, so the app cannot reopen onboarding after approval. Only pr-axis can change a setup detail then.",
+    source:
+      "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU1 to MU4 (the setup list, not built)",
+    labels: ["Back", "Continue", "Save and continue later", "Submit onboarding"],
+    routes: ["/onboarding"],
+  },
+
+  {
+    topic: "businesses",
+    slug: "add-a-second-business",
+    section: "Add one",
+    title: "Add a second business",
+    answer:
+      "A second business opens empty, with its own setup, and you do not sign up again. Adding a business is not switched on yet. When it is, this page shows the steps.",
+    steps: [],
+    ifThisDoesNotWork: [
+      "Ask pr-axis to add the business for you today.",
+    ],
+    whatHappensNext:
+      "The new business has its own leads, customers, messages, and booking page. Your other business never sees them.",
+    related: ["businesses/how-many-businesses", "businesses/what-a-slot-costs"],
+    notBuilt:
+      "Adding a business is not switched on yet. When it is, this page shows the steps. Only pr-axis can add a business today. Ask us and we add it.",
+    source:
+      "billing-help-page.md, How do I add a second business?; agents/specs/businesses.md section 2; T-112 and T-113",
+    labels: [],
+    routes: [],
+  },
+  {
+    topic: "businesses",
+    slug: "how-many-businesses",
+    section: "Add one",
+    title: "How many businesses can I have?",
+    answer:
+      "Your plan includes a number of businesses: 1 on the entry plan, 3 on the next plan. If you need one more, you can add a slot in one press.",
+    stepsTitle: "The details",
+    steps: [
+      { text: "Your plan includes a number of businesses: 1 on the entry plan, 3 on the next plan." },
+      { text: "If you need one more, you can add a slot in one press." },
+      { text: "No message, no waiting." },
+    ],
+    ifThisDoesNotWork: [
+      "If you do not know your plan, ask pr-axis. The plan decides the number.",
+    ],
+    whatHappensNext: "Read [[businesses/what-a-slot-costs]] before you add a slot.",
+    related: ["businesses/what-a-slot-costs", "businesses/add-a-second-business"],
+    notBuilt:
+      "Buying a slot is not switched on yet. The number for your plan is the one that counts today. Only pr-axis can sell a slot today.",
+    source:
+      "billing-help-page.md, Does my plan limit how many businesses I can have?; agents/specs/businesses.md section 3; D-384",
+    labels: [],
+    routes: [],
+  },
+  {
+    topic: "businesses",
+    slug: "what-a-slot-costs",
+    section: "Add one",
+    title: "What a slot costs",
+    answer:
+      "A slot costs $25 once and stays yours. While a business uses it, you pay $15 a month.",
+    stepsTitle: "The details",
+    steps: [
+      { text: "A slot costs $25 once. It is yours to keep. It never expires." },
+      { text: "While a business uses the slot, you pay $15 a month." },
+      { text: "An empty slot costs nothing. You can hold it for as long as you like." },
+    ],
+    ifThisDoesNotWork: [
+      "If a charge does not look right, ask pr-axis for the bill and the days it covers.",
+    ],
+    whatHappensNext:
+      "The day the business is created. If you put a business into a slot you already own, the $15 starts again from that day.",
+    related: ["businesses/how-many-businesses", "businesses/what-a-removal-costs"],
+    notBuilt:
+      "Buying a slot is not in the app yet. No card is charged for a slot today. Only pr-axis can sell a slot today.",
+    source:
+      "billing-help-page.md, What does a slot cost? and When does the monthly payment start?; agents/specs/businesses.md section 3; D-384",
+    labels: [],
+    routes: [],
+  },
+  {
+    topic: "businesses",
+    slug: "pause-a-business",
+    section: "Pause or remove",
+    title: "Can I pause a business instead of removing it?",
+    answer:
+      "A paused business keeps all its data, but nothing sends and your booking page says it is not taking bookings.",
+    stepsTitle: "The details",
+    steps: [
+      { text: "A paused business keeps all its data: leads, customers, history." },
+      {
+        text: "While a business is paused, nothing sends and no recipe runs. Your booking page says \"not taking bookings right now\".",
+      },
+      { text: "A paused business still uses its slot. It still costs $15 a month." },
+      { text: "To stop paying, remove the business." },
+    ],
+    ifThisDoesNotWork: [
+      "If a booking page shows the paused message and you want bookings again, ask pr-axis to turn the pause off.",
+    ],
+    whatHappensNext: "Read [[businesses/remove-a-business]] if you want to stop the $15.",
+    related: ["businesses/remove-a-business", "businesses/what-a-removal-costs"],
+    notBuilt:
+      "The pause control is not in the app yet. Only pr-axis can pause or unpause a business today. Ask us and we do it.",
+    source:
+      "billing-help-page.md, Can I pause a business instead of removing it?; agents/specs/businesses.md section 5",
+    labels: [],
+    routes: [],
+  },
+  {
+    topic: "businesses",
+    slug: "remove-a-business",
+    section: "Pause or remove",
+    title: "What happens when I remove a business?",
+    answer:
+      "A removal stops the monthly payment that day. The data stays for 30 days, and you can restore it in that time.",
+    stepsTitle: "The details",
+    steps: [
+      { text: "The monthly payment stops on that day." },
+      { text: "We keep the business's data for 30 days." },
+      { text: "During those 30 days you can restore it at no charge. The slot is already yours." },
+      { text: "After 30 days, the data is deleted. This cannot be undone." },
+      {
+        text: "If you remove the last business on a slot, the $15 stops. The slot stays yours. You can use it again at any time.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "You made a mistake: yes, within 30 days. Choose Restore, and the business comes back as it was, with its data. No charge for the restore. The $15 starts again for the days it is back on.",
+      "If you cannot see Restore, ask pr-axis. The 30 days may be over.",
+    ],
+    whatHappensNext:
+      "The slot stays yours with no business in it, and it costs nothing until a business uses it again.",
+    related: ["businesses/what-a-removal-costs", "businesses/pause-a-business"],
+    notBuilt:
+      "Removing and restoring a business are not in the app yet. There is no delete button. Only pr-axis can remove or restore a business today.",
+    source:
+      "billing-help-page.md, What happens when I remove a business? and I made a mistake. Can I undo a removal?; agents/specs/businesses.md section 5; D-383",
+    labels: [],
+    routes: [],
+  },
+  {
+    topic: "businesses",
+    slug: "what-a-removal-costs",
+    section: "Pause or remove",
+    title: "What a removal costs in the middle of a month",
+    answer:
+      "You pay only for the days you used. The other days come off your next bill.",
+    stepsTitle: "The details",
+    steps: [
+      {
+        text: "Example: your billing day is the 1st. You remove the business on the 12th. You used 12 days. The other 18 days come off your next bill.",
+      },
+      {
+        text: "The app shows the amount before you confirm: \"You will be credited $9.00 on your next bill.\"",
+      },
+      {
+        text: "The credit goes on your next bill. No money goes back to your card, because no card was charged for days you will not use.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the credit is not on the next bill, ask pr-axis for the bill and the days it covers.",
+    ],
+    whatHappensNext: "Read [[businesses/remove-a-business]] for the 30 day window.",
+    related: ["businesses/remove-a-business", "businesses/what-a-slot-costs"],
+    notBuilt:
+      "Removing a business is not in the app yet, so the app shows no credit line today. Only pr-axis can remove a business today.",
+    source:
+      "billing-help-page.md, What happens if I remove a business in the middle of a month?; D-384",
+    labels: [],
+    routes: [],
+  },
+  {
+    topic: "businesses",
+    slug: "who-can-see-a-business",
+    section: "Who sees it",
+    title: "Who can see or add a business?",
+    answer:
+      "A business never shows another business's leads, customers, texts or history. Only the owner can add a business.",
+    stepsTitle: "The details",
+    steps: [
+      { text: "Each business is separate." },
+      {
+        text: "A business never shows the leads, customers, texts or history of another business, even when the same person owns both.",
+      },
+      { text: "When you add a person to one business, that person sees only that business." },
+      { text: "Only the person who owns the account can add a business. Adding a business changes what you pay." },
+    ],
+    ifThisDoesNotWork: [
+      "If a person can see a business they should not, ask pr-axis at once. That is a fault, not a setting.",
+    ],
+    whatHappensNext: "Read [[businesses/add-a-second-business]] to see where a second business starts.",
+    related: ["businesses/add-a-second-business", "businesses/pause-a-business"],
+    notBuilt:
+      "Adding a person to a business and adding a business are not in the app yet. Only pr-axis can add either one today.",
+    source:
+      "billing-help-page.md, Can someone else see my other businesses? and Who can add a business?; agents/specs/businesses.md section 5",
+    labels: [],
+    routes: [],
+  },
+
+  {
+    topic: "leads",
+    slug: "what-the-leads-page-shows",
+    section: "The list",
+    title: "What the Leads page shows",
+    answer:
+      "The Leads page is the list of people who came in. A lead is one person who came in and is not yet agreed work. A contact is a person who became a customer. A card on the Pipeline is one deal linked to one person.",
+    stepsTitle: "What each part shows",
+    steps: [
+      {
+        text: "Every person who fills your form, books, calls, sends a message, or is added by hand appears here, on one row.",
+        see: "The name, the **Source**, the **Stage**, the **Next step**, the **Owner**, the **Last activity**, and the date the person **Came in**.",
+      },
+      {
+        text: "The tabs at the top split the list by state: **Open**, **Later**, **Won**, **Lost**, and **All**. A number after each tab is the count in that state.",
+      },
+      {
+        text: "The **Open** tab groups the rows by due date: **Needs attention**, **No date**, **Later this week**, and **Later**.",
+      },
+      {
+        text: "A person becomes a **contact** when the work is won. The **Contacts** page holds contacts only, so it never shows a lead.",
+        see: "The name on the **Contacts** page, with the date the person became a contact.",
+      },
+      {
+        text: "A card on the **Pipeline** is one deal linked to one person. The deal is not a second person, and the person is not a second deal.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a person you expect is not on the list, open **All**. A filter or another tab can hide the row.",
+      "If the **Leads** page does not open at all, the page gives a short reference. Send that reference to pr-axis support.",
+    ],
+    whatHappensNext:
+      "Read [[leads/add-a-lead-by-hand]] to put a person on the list yourself, and [[leads/tabs-filters-and-search]] to find one fast.",
+    related: ["leads/add-a-lead-by-hand", "leads/tabs-filters-and-search"],
+    notBuilt:
+      "Mark won, Mark lost and Set later are not in the app yet. The tabs for **Won**, **Lost** and **Later** are there, but no button moves a person into those states today. pr-axis ships that part next.",
+    source:
+      "app/(client)/leads/page.tsx; lib/leads.ts; agents/specs/leads-companies.md section 0 and step 2",
+    labels: [
+      "Leads",
+      "Open",
+      "Later",
+      "Won",
+      "Lost",
+      "All",
+      "Needs attention",
+      "No date",
+      "Later this week",
+      "Source",
+      "Stage",
+      "Next step",
+      "Owner",
+      "Last activity",
+      "Came in",
+      "Contacts",
+      "Pipeline",
+    ],
+    routes: ["/leads", "/contacts", "/pipeline"],
+  },
+
+  {
+    topic: "leads",
+    slug: "add-a-lead-by-hand",
+    section: "Add one",
+    title: "Add a lead by hand",
+    answer:
+      "Use **Add lead** when a person calls, visits, or comes from a place the app cannot see. The new person appears on the **Leads** page, and on the **Pipeline** board in the first stage.",
+    steps: [
+      {
+        text: "Open **Leads** and press **Add lead**.",
+        see: "The panel **Add a lead**.",
+      },
+      {
+        text: "Type the **Name** and the **Phone**. Both are required.",
+        see: "A line under a field that needs a fix, with the words for that fix.",
+      },
+      {
+        text: "Type the **Email**, the **Company**, and the **Notes** if you have them. These are optional.",
+        see: "No line under a field that the app accepts.",
+      },
+      {
+        text: "Choose the **Source**. The list starts with the sources your business uses.",
+      },
+      {
+        text: "Press **Add lead**.",
+        see: "The message **Lead added**, and the new name on the list.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the panel says **This person is already on your list**, the app found the same phone or email. Press **Open the record** to read the person, or **Close** and add a note on their record. The app does not make a second record.",
+      "If the phone is refused, use digits only, with at least 7 digits.",
+      "If the email is refused, use a full address, like name@example.com.",
+      "If the panel says **Not saved**, the lead is not on the list. Read the line, fix the field, and press **Add lead** again.",
+    ],
+    whatHappensNext:
+      "The person is on the **Leads** page with the next step **Review this lead** and no due date, so the row sits under **No date**. The card is in the first stage of the **Pipeline**. Read [[leads/what-happens-to-a-new-lead]].",
+    related: ["leads/what-happens-to-a-new-lead", "leads/tabs-filters-and-search"],
+    source:
+      "components/client/AddLeadDialog.tsx; components/client/LeadFilters.tsx; app/(client)/leads/actions.ts; agents/specs/leads-companies.md step 1",
+    labels: [
+      "Add lead",
+      "Add a lead",
+      "Name",
+      "Phone",
+      "Email",
+      "Company",
+      "Notes",
+      "Source",
+      "Lead added",
+      "This person is already on your list",
+      "Open the record",
+      "Close",
+      "Not saved",
+      "No date",
+      "Leads",
+      "Pipeline",
+    ],
+    routes: ["/leads", "/pipeline"],
+  },
+
+  {
+    topic: "leads",
+    slug: "tabs-filters-and-search",
+    section: "The list",
+    title: "The tabs, the filters and the search",
+    answer:
+      "A tab hides every person outside that state. A filter hides every person outside that value. The search looks at the name, the phone, and the email only.",
+    stepsTitle: "What each one does",
+    steps: [
+      {
+        text: "**Open**, **Later**, **Won**, **Lost**, and **All** are the tabs. Each tab keeps one state and hides the others.",
+        see: "The count in brackets after each tab.",
+      },
+      {
+        text: "Below a wide screen, press **Filters** to show the four menus. Press it again to hide them.",
+      },
+      {
+        text: "**Source**, **Stage**, **Owner**, and **Due** are the filters. Each one starts at **Any source**, **Any stage**, **Any owner**, or **Any due date**.",
+        see: "The list shrinks with each choice, and the page starts again at page 1.",
+      },
+      {
+        text: "**Due today**, **Overdue**, and **No date** are the values in the **Due** filter.",
+      },
+      {
+        text: "Type in **Search leads**, which takes a **Name, phone, or email**. The search reads the whole value, so a part of a name finds the person.",
+        see: "The rows that contain what you typed.",
+      },
+      {
+        text: "The search does not read the company name, the notes, or the source. Use the **Source** filter for the source, and the **Stage** filter for the stage.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the list is empty, read the words in the middle. **No leads in this view** means the tab or a filter hides the row, so press **All** or clear the filters.",
+      "**No lead matches that search** means no name, phone, or email holds what you typed. A company name is not searched.",
+      "**No leads yet** means no person has come in. When someone fills your form or calls, the person appears here.",
+      "**Nothing is set for later**, **No won leads yet**, and **No lost leads yet** mean the tab is empty, not the list.",
+    ],
+    whatHappensNext:
+      "Clear a filter to bring the list back. The search keeps the words until you clear the box.",
+    related: ["leads/what-the-leads-page-shows", "leads/add-a-lead-by-hand"],
+    source:
+      "components/client/LeadFilters.tsx; app/(client)/leads/page.tsx; lib/leads.ts; lib/db/leads.ts",
+    labels: [
+      "Search leads",
+      "Name, phone, or email",
+      "Filters",
+      "Any source",
+      "Any stage",
+      "Any owner",
+      "Any due date",
+      "Due today",
+      "Overdue",
+      "No date",
+      "No leads yet",
+      "No leads in this view",
+      "No lead matches that search",
+      "Nothing is set for later",
+      "No won leads yet",
+      "No lost leads yet",
+      "Source",
+      "Stage",
+      "Owner",
+      "Due",
+      "All",
+    ],
+    routes: ["/leads"],
+  },
+
+  {
+    topic: "leads",
+    slug: "import-leads-from-a-file",
+    section: "Import",
+    title: "Import leads from a file",
+    answer:
+      "You cannot import a file into the app yet. To move a list from a spreadsheet or another CRM, ask pr-axis to import it for you.",
+    steps: [],
+    ifThisDoesNotWork: [
+      "A row is skipped when it has no name, when its email cannot be read, when the file holds the same email or phone as an earlier row, or when the person is already on your list.",
+      "If a person you expected is missing, ask pr-axis for the skipped rows. A skipped row is not on your list.",
+    ],
+    whatHappensNext:
+      "After an import, the summary is one sentence, for example: \"12 rows imported. 3 skipped: 2 had no name, 1 had a phone already on your list.\" The first number is the rows now on your list. The second number is the rows left out, and the reason for each group.",
+    related: ["leads/what-happens-to-a-new-lead", "leads/add-a-lead-by-hand"],
+    notBuilt:
+      "Importing your own file is not in the app yet. Only pr-axis can import a list for you today, and only pr-axis can send you the skipped rows.",
+    source:
+      "lib/contact-import.ts; components/admin/clients/admin-actions/ImportContactsDialog.tsx; agents/specs/leads-companies.md; agents/specs/admin-actions.md section 4.4.1",
+    labels: [],
+    routes: [],
+  },
+
+  {
+    topic: "leads",
+    slug: "what-happens-to-a-new-lead",
+    section: "After it arrives",
+    title: "What happens to a new lead",
+    answer:
+      "A new lead is one record with two views: a row on **Leads** and a card on the **Pipeline**. The app checks the phone and the email first, so the same person is not recorded twice.",
+    steps: [
+      {
+        text: "The person reaches you through your form, a booking, a call, a text, a social message, or an entry typed by hand.",
+        see: "One new row on **Leads**, with the **Source** that carried the person.",
+      },
+      {
+        text: "The app looks for the same phone or the same email on a lead or a contact you already have.",
+        see: "When it finds one, the dialog **This person is already on your list**, with the name and the state. No second record is made.",
+      },
+      {
+        text: "Read the new row on **Open**. It shows the next step **Review this lead** and no due date.",
+        see: "The row under **No date**, so the row is easy to find and is not late on day one.",
+      },
+      {
+        text: "Open the row to read the person and the deal. The **Source** is set when the lead arrives and does not change.",
+        see: "The **Overview** tab with the person, the **Next step**, and the state.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If no message went out when the lead arrived, the welcome recipe is off. Read the line below about **Reply to a new lead**.",
+      "If the row shows **No next step**, the card has no step to do. Write one on the **Pipeline** card so the lead is not forgotten.",
+    ],
+    whatHappensNext:
+      "The lead stays on **Open** until you work it. Read [[leads/tabs-filters-and-search]] to find the row again, and [[leads/add-a-lead-by-hand]] for a person who comes in by another way.",
+    related: ["leads/tabs-filters-and-search", "leads/add-a-lead-by-hand"],
+    notBuilt:
+      "**Reply to a new lead** is a recipe that sends a welcome message as soon as a lead comes in. The recipe and the **Automations** page are not in the app yet, and no message is sent when a lead arrives. Only pr-axis can turn the recipe on today.",
+    source:
+      "agents/specs/leads-companies.md step 1 and step 2; agents/specs/phase-4-automations.md, Reply to a new lead; lib/db/leads.ts",
+    labels: [
+      "Leads",
+      "Pipeline",
+      "Source",
+      "Open",
+      "No date",
+      "This person is already on your list",
+      "No next step",
+      "Next step",
+      "Overview",
+      "Automations",
+    ],
+    routes: ["/leads", "/pipeline"],
+  },
+] as const;
+
+export type HelpTreeArticle = { href: string; title: string };
+export type HelpTreeSection = { title: string; articles: HelpTreeArticle[] };
+export type HelpTreeTopic = {
+  id: string;
+  title: string;
+  comingSoon: boolean;
+  sections: HelpTreeSection[];
+};
+
+export function articlePath(article: HelpArticle): string {
+  return `${article.topic}/${article.slug}`;
+}
+
+export function articleHref(article: HelpArticle): string {
+  return `/support/guides/${articlePath(article)}`;
+}
+
+export function getTopic(topicId: string): HelpTopic | undefined {
+  return TOPICS.find((topic) => topic.id === topicId);
+}
+
+export function getArticle(topicId: string, slug: string): HelpArticle | undefined {
+  return ARTICLES.find((article) => article.topic === topicId && article.slug === slug);
+}
+
+export function getArticleByPath(path: string): HelpArticle | undefined {
+  const [topicId, slug] = path.split("/");
+  if (!topicId || !slug) return undefined;
+  return getArticle(topicId, slug);
+}
+
+export function relatedArticles(article: HelpArticle): HelpArticle[] {
+  return article.related.flatMap((path) => {
+    const found = getArticleByPath(path);
+    return found ? [found] : [];
+  });
+}
+
+export function firstArticleHref(topicId: string): string | null {
+  const first = ARTICLES.find((article) => article.topic === topicId);
+  return first ? articleHref(first) : null;
+}
+
+/** Topic order from TOPICS, section order and article order from ARTICLES. */
+export function buildHelpTree(): HelpTreeTopic[] {
+  return TOPICS.map((topic) => {
+    const sections: HelpTreeSection[] = [];
+    for (const article of ARTICLES) {
+      if (article.topic !== topic.id) continue;
+      let section = sections.find((entry) => entry.title === article.section);
+      if (!section) {
+        section = { title: article.section, articles: [] };
+        sections.push(section);
+      }
+      section.articles.push({ href: articleHref(article), title: article.title });
+    }
+    return {
+      id: topic.id,
+      title: topic.title,
+      comingSoon: Boolean(topic.comingSoon) && sections.length === 0,
+      sections,
+    };
+  });
+}

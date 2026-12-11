@@ -1,32 +1,51 @@
-import { GuidesBrowser } from "@/components/client/guides/GuidesBrowser";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Card, CardBody } from "@/components/ui/Card";
+import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { getClientSession } from "@/lib/auth/session";
-import { listPublishedGuides } from "@/lib/db/guides";
-import { getServerSupabase } from "@/lib/supabase/server";
+import { HelpFrame } from "@/features/help/components/HelpFrame";
+import { TOPICS, firstArticleHref } from "@/lib/guides-content";
 
-export const metadata = { title: "Help centre" };
+export const metadata: Metadata = { title: "Help centre" };
 
-export default async function HelpCentrePage() {
-  const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
-
-  const { role } = session.data;
-  const supabase = await getServerSupabase();
-  if (!supabase) {
-    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
-  }
-
-  const guides = await listPublishedGuides(supabase);
-  if (!guides.ok) return <ErrorBox error={guides.error} showCode={role === "praxis_admin"} />;
-
+export default function HelpCentrePage() {
   return (
-    <>
-      <PageHeader
-        title="Help centre"
-        description="Guides to help you use your CRM. If your answer is not here, submit a ticket."
-      />
-      <GuidesBrowser guides={guides.data} />
-    </>
+    <HelpFrame
+      header={
+        <PageHeader
+          title="Help centre"
+          description="Short answers for the job in front of you. Each article gives the answer first, then the steps."
+          info={
+            <InfoPopover
+              title="Help centre"
+              label="Help centre"
+              body="Short articles for the job in front of you. Pick a topic on the left, or search for a word. Each article starts with its answer."
+            />
+          }
+          className="min-[56.25rem]:min-h-[var(--help-bar)]"
+        />
+      }
+    >
+      <div className="max-w-[68ch]">
+        <ul className="grid gap-3 sm:grid-cols-2">
+          {TOPICS.filter((topic) => firstArticleHref(topic.id)).map((topic) => (
+            <li
+              key={topic.id}
+              id={`topic-${topic.id}`}
+              className="scroll-mt-24 min-[56.25rem]:scroll-mt-[var(--help-bar)]"
+            >
+              <Link href={firstArticleHref(topic.id) as string} className="block rounded-card">
+                <Card className="h-full">
+                  <CardBody className="space-y-1">
+                    <h2 className="text-sm font-semibold text-ink">{topic.title}</h2>
+                    <p className="text-xs text-muted">{topic.summary}</p>
+                  </CardBody>
+                </Card>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </HelpFrame>
   );
 }

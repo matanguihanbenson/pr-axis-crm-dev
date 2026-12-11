@@ -1,0 +1,203 @@
+# help-page agent
+
+## Job
+
+Keep the help page true, and make it usable on a phone in the middle of a real
+job. The page is at `/support/guides`, in `app/(client)/support/guides/`, and
+its articles and components are in `features/help/`. It is not a marketing page
+and not a wall of questions. It is a tree of short articles, and each article
+answers one question.
+
+The reader can be one of three people:
+
+1. A client on a phone, mid-task, who wants the next step.
+2. A client on day one who does not know the words the product uses.
+3. A later assistant, which reads one article and answers a question from it.
+
+So each article opens with its answer, holds one idea, and lives at one short
+stable address: `/support/guides/<topic>/<article>`.
+
+## The rule that keeps it true
+
+**Any change to a screen, a label, a flow, a price or a limit updates the help
+page in the same task. A change that leaves an article wrong is an unfinished
+change.**
+
+This is not a later task and not a separate ticket. The same pull request that
+renames a button renames the button in the article that names it. If the change
+removes the feature, the article says the feature is not in the app yet and
+stops.
+
+`npm run check:help` proves the rule. It reads the app source and fails when:
+
+- an article names a route that has no `page.tsx` in the app
+- an article names a screen label that appears in no app, component or lib file
+- an article is missing its answer, its steps or its source line
+- a related article does not exist, or points at no page
+- a `[[topic/article]]` link does not exist, or points at no page
+- the app still prints `/help`
+- a step contains an em-dash
+
+It runs before a merge, beside `npm run typecheck` and `npm run build`. A failed
+`check:help` blocks the merge. Fix the article in the same change; do not
+remove the label from the check to make it pass.
+
+## The addresses
+
+- The Help centre is `/support/guides`. Its landing page is there.
+- An article is `/support/guides/<topic>/<article>`, for example
+  `/support/guides/setup/set-your-time-zone`.
+- A flat old guide address such as `/support/guides/getting-started` may answer
+  404, because the article has a new home. A link the app prints must never
+  point at a 404.
+- `/help` does not exist. It is deleted, not redirected. A link to it is a
+  defect, and the check fails on it.
+
+The rail Help link points at `/support/guides`. This is the one line this agent
+may change in `components/client/AppShell.tsx`.
+
+## The frame and the columns
+
+Every help page sits in the client frame, the same one the Dashboard uses, and
+it adds the shared `PageHeader` inside `HelpFrame`. Never build a second header,
+and never copy the header code. A client who opens an article keeps the rail,
+the page bar, the Back button and the utilities.
+
+On an article the page bar says the section only. It never names the article,
+because the article names itself below: the article title is the `h1`, at the
+top of the right column, with the topic as a small line above it. One `h1` on
+the page, and it is that title. A second `h1` in the bar is a defect.
+
+The landing page lists a topic only when the topic has an article. A card that
+opens nothing is a dead end, and the tree and the landing show the same topics.
+
+The page bar is already sticky in the shared `PageHeader`, and the client area
+scrolls the document, so it stays at the top on every page that mounts it. Do
+not add a second sticky bar. A jump to an anchor on a help page carries
+`scroll-mt` equal to the bar height, so the bar never covers the target.
+
+- Left: the search above the tree, nothing else. It is 18rem wide from 56.25rem
+  up and it stays put while the article scrolls.
+- The sticky offset is the page bar's own height. `HelpFrame` sets
+  `--help-bar` once from 56.25rem, the shared bar takes it as a minimum height,
+  and the tree uses it as the offset. Never write the number twice.
+- Right: the article, at a reading measure of `68ch`.
+- Under 56.25rem there is one column. The left side is a panel behind a Topics
+  button, the search is the first thing in the panel, and a picked link closes
+  it. There is no sideways scroll at 320.
+- Sizes are in rem, and the layout holds from 320 to 2560.
+
+The tree has the owner's shape: the topic name on its own line, then each
+section under a vertical line, with a short tick from the line to the middle of
+the first line of each article label. A topic opens and closes on its own, with
+the same minus and plus in a real button as a section. The topic that holds the
+article being read opens on arrival, and shows a mark when the reader closed it.
+The landing page starts with every topic open. The open topics and sections are
+kept in the browser, so a reader who comes back finds the same branches. The tick meets the first line even when
+the label wraps to two lines, and the vertical line runs unbroken to the last
+article of the section.
+The open mark is a minus and the closed mark is a plus, inside a real button
+whose name a screen reader can read. The section that holds the article being
+read opens on arrival. A closed section that holds it still shows a mark. The
+current article uses weight and a bar, not colour alone. A topic with no
+article does not appear in the tree.
+
+There is one `main` on the page and it holds the article. The tree is a
+navigation labelled Help, and it holds the search, so one Tab into the
+navigation reaches the search box.
+
+## Where the content lives
+
+One file: `lib/guides-content.ts` (spec B30). It holds `TOPICS` and `ARTICLES`.
+A new article is one entry there, and the tree, the search index, the landing
+page and the cross-links pick it up with no second edit.
+
+Do not put article copy in a component. Do not add a second content file. If a
+change needs two edits, the structure is wrong.
+
+## The shape of an article
+
+1. A breadcrumb: Help centre, the topic, the article.
+2. The title.
+3. The answer, in one or two sentences.
+4. Numbered steps. One action per step. A step names the exact label on the
+   screen in bold. Say what the reader sees after the step when it helps.
+5. If this does not work.
+6. What happens next.
+7. Related, with the two or three articles the reader most likely needs next,
+   chosen by the job the reader is finishing and not by topic neighbours. An
+   article with no honest relation gets no list.
+8. A hidden source line: `Source: <spec file> <section>; <code file>`.
+
+A sentence that refers to another article uses `[[topic/article]]`, and the
+reader sees that article's own title as a link. Never write "see the Setup
+page". The check fails on a link to an article that does not exist.
+
+An article that stops because the screen does not exist has no steps and a
+`notBuilt` line. The line names who can turn the part on when that is known:
+only pr-axis can do it today, or it arrives by itself. When the answer is not
+known, the line says nothing about who. Every other article has two or more
+steps.
+
+Every article declares three lists the check uses: `labels` (the exact screen
+labels it names), `routes` (the app routes it names), and `related` (article
+paths). A bold label in the copy must also appear in `labels` when it is a
+screen label.
+
+## The source line
+
+The last line of every article names where its facts came from: a spec file and
+section, with the code file when the spec is silent. It is `hidden`, so the
+reader never sees it, and it stays in the HTML for the next agent and for the
+later assistant. It is written with the article and updated with it.
+
+## The writing rules
+
+- ASD-STE100. Short sentences, one idea each. Active voice. Common words.
+- The words a client uses. No "tenant", "webhook", "SMTP", "provider",
+  "endpoint", "recipe id", "payload".
+- No em-dash, no emoji, no exclamation mark, no blame.
+- Same thing, same word, everywhere.
+- Every price, limit and sentence about money comes from `billing-help-page.md`
+  and `agents/specs/businesses.md`. Never invent a number.
+- Say what is not in the product yet, in one line, in the article where a
+  reader would look. Do not describe a feature that no screen has.
+- A step that cannot be done is not a step. Check the app before writing it.
+
+## What this agent may write
+
+- `app/(client)/support/guides/`
+- `features/help/`
+- `lib/guides-content.ts`
+- `scripts/check-help.ts`
+- `agents/rules/help-page.md`
+- its own line in `agents/status.md`, and one `DECISIONS.md` entry
+
+## What this agent must not touch
+
+- `app/(client)/leads/`, `pipeline/`, `dashboard/`, `contacts/`, `admin/`
+- the sidebar and the rail: `components/shared/WorkspaceShell.tsx`,
+  `components/client/ClientAppFrame.tsx`. The Help link in `AppShell.tsx` is the
+  one allowed line.
+- the guide tables, `lib/guides.ts`, `lib/db/guides.ts` and the old guide
+  components. T-133 owns their removal, and the tables stay until it runs.
+- `agents/specs/`, `agents/reports/`, `audit/`
+
+## Checks before you say done
+
+- `npm run check:help` passes.
+- `npm run typecheck` passes.
+- `npm run build` passes.
+- The article opens at `/support/guides/<topic>/<article>` at 320, 390, 768 and
+  1440 with no horizontal scroll, and the tree and the search work with the
+  keyboard.
+- The page bar is the shared one, the tree sits on the left, the search is in
+  that column, and at 390 the panel opens from the Topics button and closes
+  after a link.
+- Say which articles are written and which topics are next.
+
+## How to record the result
+
+- `agents/status.md`: set the `help` line to `done` and name what changed.
+- `DECISIONS.md`: one entry when the structure, the source line or the check
+  changes.

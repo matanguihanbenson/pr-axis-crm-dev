@@ -1,0 +1,161 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { ChevronRight } from "lucide-react";
+import { Notice } from "@/components/shared/ErrorBox";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { HelpFrame } from "@/features/help/components/HelpFrame";
+import { HelpText } from "@/features/help/components/HelpText";
+import {
+  articleHref,
+  firstArticleHref,
+  getArticle,
+  getTopic,
+  relatedArticles,
+} from "@/lib/guides-content";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string[] }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const [topicId, articleSlug] = slug;
+  const article =
+    slug.length === 2 && topicId && articleSlug ? getArticle(topicId, articleSlug) : undefined;
+  return { title: article ? `${article.title} | Help centre` : "Help centre" };
+}
+
+export default async function HelpArticlePage({
+  params,
+}: {
+  params: Promise<{ slug: string[] }>;
+}) {
+  const { slug } = await params;
+  const [topicId, articleSlug] = slug;
+
+  if (slug.length === 1 && topicId) {
+    const href = firstArticleHref(topicId);
+    if (href) redirect(href);
+  }
+  if (slug.length !== 2 || !topicId || !articleSlug) notFound();
+
+  const article = getArticle(topicId, articleSlug);
+  const topic = article ? getTopic(article.topic) : undefined;
+  if (!article || !topic) notFound();
+
+  const related = relatedArticles(article);
+
+  return (
+    <HelpFrame
+      header={
+        <PageHeader
+          backHref="/support/guides"
+          breadcrumbs={[
+            { label: "Help centre", href: "/support/guides" },
+            { label: topic.title, href: `/support/guides#topic-${topic.id}` },
+          ]}
+          className="min-[56.25rem]:min-h-[var(--help-bar)]"
+        />
+      }
+    >
+      <article className="max-w-[68ch]">
+        <p className="text-xs font-medium tracking-wide text-muted uppercase">{topic.title}</p>
+        <h1 className="mt-1 text-xl leading-7 font-semibold text-ink">{article.title}</h1>
+        <p className="mt-3 text-base leading-relaxed text-ink">
+        <HelpText text={article.answer} />
+      </p>
+
+      {article.notBuilt ? (
+        <div className="mt-4">
+          <Notice title="Not in the app yet">{article.notBuilt}</Notice>
+        </div>
+      ) : null}
+
+      {article.steps.length > 0 ? (
+      <section className="mt-6" aria-labelledby="help-steps">
+        <h2 id="help-steps" className="text-sm font-semibold text-ink">
+          {article.stepsTitle ?? "Steps"}
+        </h2>
+        <ol className="mt-3 space-y-4">
+          {article.steps.map((step, index) => (
+            <li key={index} className="flex gap-3">
+              <span
+                aria-hidden
+                className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border border-hairline text-xs tabular-nums text-muted"
+              >
+                {index + 1}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm leading-relaxed text-ink">
+                  <HelpText text={step.text} />
+                </p>
+                {step.see ? (
+                  <p className="mt-1 text-xs text-muted">
+                    You see: <HelpText text={step.see} />
+                  </p>
+                ) : null}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
+      ) : null}
+
+      {article.ifThisDoesNotWork.length > 0 ? (
+        <section className="mt-6" aria-labelledby="help-if-not">
+          <h2 id="help-if-not" className="text-sm font-semibold text-ink">
+            If this does not work
+          </h2>
+          <ul className="mt-2 space-y-2">
+            {article.ifThisDoesNotWork.map((line, index) => (
+              <li key={index} className="flex gap-2 text-sm leading-relaxed text-ink">
+                <span aria-hidden className="text-muted">
+                  -
+                </span>
+                <span>
+                  <HelpText text={line} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <section className="mt-6" aria-labelledby="help-next">
+        <h2 id="help-next" className="text-sm font-semibold text-ink">
+          What happens next
+        </h2>
+        <p className="mt-2 text-sm leading-relaxed text-ink">
+          <HelpText text={article.whatHappensNext} />
+        </p>
+      </section>
+
+      {related.length > 0 ? (
+        <section className="mt-6" aria-labelledby="help-related">
+          <h2 id="help-related" className="text-sm font-semibold text-ink">
+            Related
+          </h2>
+          <ul className="mt-2 divide-y divide-hairline border-y border-hairline">
+            {related.map((item) => (
+              <li key={articleHref(item)}>
+                <Link
+                  href={articleHref(item)}
+                  className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm text-ink hover:text-accent"
+                >
+                  <span>{item.title}</span>
+                  <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <p hidden data-help-source={article.source}>
+        {article.source}
+      </p>
+      </article>
+    </HelpFrame>
+  );
+}
