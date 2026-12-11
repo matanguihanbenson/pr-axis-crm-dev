@@ -36,7 +36,7 @@ function useIsWide() {
   const [isWide, setIsWide] = useState(true);
 
   useEffect(() => {
-    const query = window.matchMedia("(min-width: 768px)");
+    const query = window.matchMedia("(min-width: 48rem)");
     const sync = () => setIsWide(query.matches);
     sync();
     query.addEventListener("change", sync);
@@ -194,7 +194,7 @@ export function AppointmentMonth({
                       <Popover
                         key={day}
                         label={dayHeading(day)}
-                        width={320}
+                        width="20rem"
                         className="relative block w-full"
                         defaultOpen={day === initialOpenDay}
                         trigger={({ ref, isOpen, toggle }) =>
@@ -213,6 +213,21 @@ export function AppointmentMonth({
                   })}
                 </div>
               </div>
+              {byDay.size === 0 ? (
+                <div className="border-t border-hairline p-5">
+                  <EmptyState
+                    headingLevel={2}
+                    icon={CalendarDays}
+                    title="No bookings this month"
+                    description="Bookings appear in Calendar, and the system keeps your Google Calendar in step."
+                    action={
+                      bookingLink ? (
+                        <CopyButton value={bookingLink} label="Copy booking link" />
+                      ) : undefined
+                    }
+                  />
+                </div>
+              ) : null}
             </CardBody>
           </Card>
         </div>
@@ -274,19 +289,6 @@ export function AppointmentMonth({
         </Modal>
       ) : null}
 
-      {byDay.size === 0 ? (
-        <div className="mt-4">
-          <EmptyState
-            headingLevel={2}
-            icon={CalendarDays}
-            title="No bookings this month"
-            description="Share your booking page and bookings will appear here, with a confirmation and reminders sent for you."
-            action={
-              bookingLink ? <CopyButton value={bookingLink} label="Copy booking link" /> : undefined
-            }
-          />
-        </div>
-      ) : null}
     </>
   );
 }

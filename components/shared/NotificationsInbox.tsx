@@ -80,23 +80,11 @@ export function NotificationsInbox({
   const [, startTransition] = useTransition();
   const [tab, setTab] = useState<(typeof TABS)[number]["id"]>("all");
   const [query, setQuery] = useState("");
-  const [kind, setKind] = useState("all");
   const [source, setSource] = useState("all");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [unreadOverrides, setUnreadOverrides] = useState<Record<string, boolean>>({});
   const [statuses, setStatuses] = useState<Record<string, NotificationStatus>>({});
   const [selectedId, setSelectedId] = useState<string | null>(initialItemId ?? null);
-
-  const kindOptions = useMemo(
-    () => [
-      { value: "all", label: "All kinds" },
-      ...Array.from(new Set(items.map((item) => item.kind))).map((value) => ({
-        value,
-        label: KIND_LABEL[value],
-      })),
-    ],
-    [items],
-  );
 
   const sourceOptions = useMemo(
     () => [
@@ -184,11 +172,10 @@ export function NotificationsInbox({
   const visible = items.filter((item) => {
     const status = statusOf(item);
     const inTab = tab === "all" || (KIND_TABS.has(tab) ? item.kind === tab : status === tab);
-    const inKind = kind === "all" || item.kind === kind;
     const inSource = source === "all" || item.source === source;
     const inUnread = !unreadOnly || isUnread(item);
     const text = `${item.label} ${item.detail} ${item.source}`.toLowerCase();
-    return inTab && inKind && inSource && inUnread && text.includes(query.trim().toLowerCase());
+    return inTab && inSource && inUnread && text.includes(query.trim().toLowerCase());
   });
 
   // The same event can arrive several times in one minute. One row with a count
@@ -267,18 +254,9 @@ export function NotificationsInbox({
               startIcon={<Search className="size-3.5" aria-hidden />}
               onChange={(event) => setQuery(event.target.value)}
             />
-            {/* Two selects side by side need more width than a 320 px phone
-                has, so they stack there and sit in one row from 24rem up. */}
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <Select
-                label="Kind"
-                isLabelHidden
-                size="sm"
-                value={kind}
-                options={kindOptions}
-                onChange={setKind}
-                className="min-w-0"
-              />
+            {/* The tabs already choose the kind, so the only select left is the
+                narrower cut: the screen the notification opens. */}
+            <div className="grid grid-cols-1 gap-2">
               <Select
                 label="Source"
                 isLabelHidden

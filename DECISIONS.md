@@ -4545,9 +4545,23 @@ Status: pending riv
 Outcome: `LeadActions` and `LeadBulkActions` built, `winLead`, `closeLead` and `updateLead` added to `lib/db/leads.ts`, `close_lead` takes a note for Other, the list shows the won date on the Won tab, and `tests/lead-actions.test.mjs` passes 7 of 7. `tests/lead-copy.test.mjs` passes 3 of 3. The setup checklist from the earlier batch is unchanged.
 Source: owner's request in this chat, 11 Dec 2026; `agents/specs/leads-companies.md` steps 4 to 6 and 2.3; T-145; `pr-axis-crm-toast-notification-spec.md`.
 
+ID: D-370
+Date: 2026-12-11
+Area: client inbox, calendar empty month, leads row
+Problem: The inbox narrowed one list twice: seven tabs chose the kind or the state, then a Kind select repeated the kind and could be set to a kind with no tab to match it. The calendar's "No bookings this month" block sat after the whole layout, so a reader on an empty month saw a grid and a second empty card, and its copy did not match the help article. Each lead row on a phone opened with a checkbox and a lone "Name" label in bands above the lead.
+Fix: The Kind select and its state, options and filter went; the tabs are the wide cut and the Source select plus "Unread only" are the narrow ones. The calendar empty block moved into the month card's own body under the grid and borrowed the help article's sentence, "Bookings appear in Calendar, and the system keeps your Google Calendar in step.", with "Copy booking link" as its one press and no button when the tenant has no link. The lead row was left alone.
+Why the fix worked: one control per question means no filter can hold a value no tab can show, and an empty month now names the next step inside the thing that is empty instead of below it.
+Alternatives considered: keep the Kind select and drop the kind tabs (rejected: the owner chose the tabs as the wider cut); keep the calendar block where it was and only reword it (rejected: it stayed below the "Upcoming bookings" card, out of the place a reader looks); restyle the lead row inside the shared `DataTable` (rejected: it would change every stacked table, and the lead columns live in a page the build chat holds tonight).
+Status: agent's call - pending riv
+Outcome: Files changed: `components/shared/NotificationsInbox.tsx`, `components/client/AppointmentMonth.tsx`, `agents/reports/ui-check-2.md`, `agents/status.md`. Seen on the production build at `localhost`: the providers confirm opens and reads "Remove Facebook Page?" with "It leaves the registry, so no client can connect it until you add it back. The adapter file stays, and the same slug works again." at 390; the inbox at 390 shows one row of tabs, one Source select and the unread checkbox; the calendar at 1024 for June 2024 shows the empty state inside the month card with the help sentence and "Copy booking link". `npm run typecheck` exited 0, `npm run build` exited 0, `npm run check:decisions` exited 0. A second `next start` hit `EADDRINUSE` on 3100 because the first production process outlived its shell, and that stale server held a broken client manifest for `/calendar`; it was stopped and the page was seen on a fresh server.
+Copy flags: No new copy. The calendar description is the help article's sentence, used word for word.
+Source: the three rough edges in the owner's request of 11 Dec 2026; `features/appointment/info.ts`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
+
+- The inbox and calendar entry is D-370. It was written as D-369 on 11 Dec 2026 and renumbered the same day, because the leads actions entry took D-369 first. No other field changed.
 
 - The automation entry is D-338. It was renumbered from D-314 on 10 Dec 2026, because D-314 was already used by the SEC-001 entry. No other field in either entry changed.
 - The page header utilities entry (UI-018) is D-347. It was D-322, then D-339 for one edit, and is renumbered on 10 Dec 2026, because D-322 and then D-339 were already used by other entries. No other field changed.

@@ -254,3 +254,20 @@ confusion, not breakage. Nothing here is fixed yet. Captures are in
   mounts while it is open, so the page no longer holds eight hidden dialogs, one per row.
   Not seen opening: in four headless attempts the page never hydrated (no React fiber on
   its buttons and a real mouse click changed nothing), so the dialog was never on screen.
+### Rough edges, 11 Dec 2026
+
+- Inbox filters. The Kind select is gone; the tabs already choose the kind, so the select
+  repeated the same choice and could be set to a kind with no tab to match it. What remains
+  is the Source select and "Unread only", the narrower cuts that no tab covers. A client
+  loses one combination: a kind inside a state, such as Email within Snoozed. Seen at 390
+  after the production build: one row of tabs, one Source select, one checkbox.
+- Calendar empty month. The "No bookings this month" block moved out of the page foot into
+  the month card's own body, under the grid, and now borrows the help article's words:
+  "Bookings appear in Calendar, and the system keeps your Google Calendar in step." Its one
+  press is "Copy booking link", and when the tenant has no link the block shows the sentence
+  with no button. Seen at 1024 after the build.
+- Lead row on a phone. Not changed. The row is not its own component: the columns are built
+  in `app/(client)/leads/page.tsx`, which the build chat holds tonight, and the stacked
+  shape comes from the shared `DataTable`. A lead-first row with the checkbox on the name,
+  one short line under it and the menu at thumb height is a change to that page's columns,
+  so it waits for the build chat to leave the file.
