@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   CalendarDays,
   History,
@@ -7,7 +8,7 @@ import {
 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
-import type { TimelineItem } from "@/lib/db/contacts";
+import type { ActivityCursor, TimelineItem } from "@/lib/db/contacts";
 import { formatDateTime } from "@/lib/utils/format";
 const TIMELINE_ICONS: Record<TimelineItem["kind"], LucideIcon> = {
   message: MessageSquare,
@@ -15,13 +16,25 @@ const TIMELINE_ICONS: Record<TimelineItem["kind"], LucideIcon> = {
   workflow: Zap,
 };
 
-export function ContactActivity({
+export function ActivityFeed({
   items,
   timeZone,
+  baseHref,
+  previous,
+  next,
+  hasCursor,
 }: {
   items: TimelineItem[];
   timeZone: string;
+  baseHref: string;
+  previous?: ActivityCursor;
+  next?: ActivityCursor;
+  hasCursor: boolean;
 }) {
+  const href = (direction: "before" | "after", edge: ActivityCursor) => {
+    const params = new URLSearchParams({ [direction]: [edge.at, edge.id, edge.kind].join("~") });
+    return baseHref + (baseHref.includes("?") ? "&" : "?") + params.toString();
+  };
   return (
     <Card>
       <CardHeader
@@ -76,6 +89,13 @@ export function ContactActivity({
               );
             })}
           </ol>
+        )}
+        {(previous || next || (!items.length && hasCursor)) && (
+          <nav aria-label="Activity pagination" className="mt-4 flex gap-4 text-sm text-accent">
+            {previous && <Link prefetch={false} href={href("after", previous)}>Previous</Link>}
+            {next && <Link prefetch={false} href={href("before", next)}>Next</Link>}
+            {!items.length && <Link href={baseHref}>Newest activity</Link>}
+          </nav>
         )}
       </CardBody>
     </Card>

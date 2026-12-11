@@ -1,3 +1,7 @@
+import { z } from "zod";
+import { ActivityFeed } from "@/components/shared/ActivityFeed";
+import { activityCursorParam } from "@/lib/activity-cursor";
+import { readActivityPage } from "@/lib/db/contacts";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -13,7 +17,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { getCompany, listCompanyPeople, type CompanyPerson } from "@/lib/db/companies";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -27,7 +31,12 @@ function personHref(row: CompanyPerson): string {
   return row.lifecycle === "won" ? `/contacts/${row.id}` : `/leads/${row.id}`;
 }
 
-export default async function CompanyPage({ params }: { params: Promise<{ id: string }> }) {
+const options = z.object({ before: activityCursorParam, after: activityCursorParam });
+
+export default async function CompanyPage({ params, searchParams }: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await getClientSession();
   if (!session.ok) {
     const failure = await logPageFailure(
@@ -71,6 +80,10 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
   }
   if (!company.data) notFound();
 
+  const { before, after } = options.parse(await searchParams);
+  const enabled = await getEnabledModuleIds(tenant.id);
+  const activity = await readActivityPage(supabase, tenant.id, { companyId: id }, enabled, before ?? after, !before && !!after);
+  const activityFailure = activity.ok ? null : await logPageFailure(activity.error, { tenantId: tenant.id, module: "companies" });
   const record = company.data;
   const columns: Column<CompanyPerson>[] = [
     {
@@ -160,6 +173,9 @@ export default async function CompanyPage({ params }: { params: Promise<{ id: st
             })}
           />
         )}
+        {activity.ok ? (
+          <ActivityFeed {...activity.data} timeZone={tenant.timezone ?? "UTC"} baseHref={`/companies/${id}`} hasCursor={!!(before || after)} />
+        ) : activityFailure && <PanelError failure={activityFailure} />}
       </div>
     </>
   );

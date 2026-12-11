@@ -65,7 +65,7 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [x] T-055 Contacts page as the customer list, no create panel, no stage, no source, and the contact-since column (ui)
 - [x] T-056 Contact page and edit form without the stage and source fields, with the lead history fact (ui)
 - [ ] T-057 Companies list page `/companies` (ui)
-- [ ] T-058 Company page `/companies/[id]` with its details, people and activity (ui)
+- [x] T-058 Company page `/companies/[id]` with its details, people and activity (ui). Activity verified in dev, D-378. Commit pending earlier decision entries.
 - [ ] T-059 Dashboard wording and counts, new leads, contacts and the source chart from `lead_sources` (ui)
 - [ ] T-060 R1 Remove `contacts.stage`, its index and the `sync_contact_stage` mirror trigger (data)
 - [ ] T-061 R2 Remove the stage write path, `requireStage`, `moveContactToStage`, `moveContactStageAction` and the stage field on the contact form (data)

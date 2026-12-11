@@ -4634,6 +4634,16 @@ Status: pending riv
 Outcome: `/settings/test-message` and `sendTestMessageAction` built, `lib/mail/test-message.ts` added, setup copy carries a press per step, tests pass 5 of 5, and `typecheck` is clean. Copy flags: the success toast "Test message sent" and the sentence about text have no spec row.
 Source: owner's request in this chat, 11 Dec 2026; `agents/specs/phase-4-automations.md` section "The sender, and whose name goes out" and MU9; `agents/specs/support-runbook.md` call 2; `agents/rules/mail.md`.
 
+ID: D-378
+Date: 2026-12-12
+Area: Companies Activity, T-058
+Decision: Use the existing company_activity_page RPC for company history. Share the database client, cursor validation, activity rendering and paging links across Company, Contact and Lead.
+Why: Company history must page across all linked people in one query and keep the same ordering and 50-event limit as contact history.
+Status: agent's call - pending riv
+Outcome: Six Companies tests and four related contact-history tests passed against dev. The company regression read 126 tied events as 50, 50 and 26 across two people and three sources, with no duplicates or omissions after a new event was inserted. Reverse navigation, unrelated-contact exclusion and foreign-tenant rejection passed. npm audit reported one moderate css-what dependency finding.
+Source: T-058; leads-companies spec sections 2.8 and 5; D-308; D-375.
+Build: Production build, TypeScript and decision check passed. Full platform QA was not rerun. D-376 and D-377 are present only in the working tree, so the batch cannot include D-378 by itself without creating gaps in the committed decision log.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

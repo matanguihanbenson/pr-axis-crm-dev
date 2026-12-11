@@ -17,7 +17,7 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !anonKey || !serviceKey) {
   console.log("SKIP companies test: Supabase environment is not set.");
 } else {
-  const { createPerson } = await import("@/lib/db/contacts");
+  const { createPerson, readActivityPage } = await import("@/lib/db/contacts");
   const {
     createCompany,
     listCompaniesWithCounts,
@@ -91,6 +91,61 @@ if (!url || !anonKey || !serviceKey) {
     for (const id of tenants) await service.from("companies").delete().eq("tenant_id", id);
     for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
+  });
+
+  test("company activity pages across people and sources without gaps after a newer insert", async () => {
+    assert.equal(new URL(url).hostname, "ikgvtwtmsmsabzcewksy.supabase.co");
+    const ok = ({ data, error }) => {
+      assert.equal(error, null, error?.message);
+      return data;
+    };
+    const company = ok(await service.from("companies").insert({
+      tenant_id: tenantId, name: "Activity paging QA",
+    }).select("id").single());
+    const people = ok(await service.from("contacts").insert([
+      { tenant_id: tenantId, company_id: company.id, name: "Activity A", source: "manual" },
+      { tenant_id: tenantId, company_id: company.id, name: "Activity B", source: "manual" },
+      { tenant_id: tenantId, name: "Outside company", source: "manual" },
+    ]).select("id"));
+    const at = "2026-12-10T12:00:00.123456Z";
+    const ids = Array.from({ length: 42 }, () => crypto.randomUUID()).sort().reverse();
+    for (const [table, fields] of [
+      ["messages", { channel: "sms", direction: "outbound", body: "Message", sent_at: at }],
+      ["appointments", { title: "Visit", starts_at: at, ends_at: "2026-12-10T13:00:00Z" }],
+      ["workflow_runs", { workflow: "pr-axis-missed-call", event: "missed-call", status: "ok", created_at: at }],
+    ]) {
+      ok(await service.from(table).insert(ids.map((id, i) => ({
+        ...fields, id, tenant_id: tenantId, contact_id: people[i % 2].id,
+      }))));
+    }
+    const message = {
+      tenant_id: tenantId, channel: "sms", direction: "inbound",
+      sent_at: "2026-12-10T12:00:00.123457Z",
+    };
+    ok(await service.from("messages").insert({ ...message, contact_id: people[2].id, body: "Outside" }));
+    const enabled = ["instant_reply", "appointment", "missed_call"];
+    const scope = { companyId: company.id };
+    const read = async (cursor, newer = false) => {
+      const result = await readActivityPage(client, tenantId, scope, enabled, cursor, newer);
+      assert.equal(result.ok, true, result.error?.message);
+      return result.data;
+    };
+    const keys = page => page.items.map(({ kind, id }) => kind + ":" + id);
+    const first = await read();
+    assert.equal(first.previous, undefined);
+    ok(await service.from("messages").insert({ ...message, contact_id: people[0].id, body: "New arrival" }));
+    const second = await read(first.next);
+    const third = await read(second.next);
+    assert.deepEqual([first.items.length, second.items.length, third.items.length], [50, 50, 26]);
+    assert.equal(third.next, undefined);
+    assert.deepEqual([...keys(first), ...keys(second), ...keys(third)],
+      ids.flatMap(id => ["workflow", "message", "appointment"].map(kind => kind + ":" + id)));
+    assert.deepEqual(keys(await read(third.previous, true)), keys(second));
+    assert.deepEqual(keys(await read(second.previous, true)), keys(first));
+    assert.equal((await read()).items[0].description, "New arrival");
+    const foreign = await readActivityPage(client, crypto.randomUUID(), scope, enabled);
+    assert.equal(foreign.ok, false);
+    assert.equal(foreign.error.detail.databaseCode, "42501");
   });
 
   test("the list counts the people who hold each company", async () => {

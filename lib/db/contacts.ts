@@ -402,10 +402,21 @@ export type TimelineItem = {
 
 export type ActivityCursor = Pick<TimelineItem, "at" | "id" | "kind">;
 
-export async function getContactTimeline(
+export function getContactTimeline(
   supabase: SupabaseClient,
   tenantId: string,
   contactId: string,
+  enabledModuleIds: readonly string[],
+  cursor?: ActivityCursor,
+  newer = false,
+) {
+  return readActivityPage(supabase, tenantId, { contactId }, enabledModuleIds, cursor, newer);
+}
+
+export async function readActivityPage(
+  supabase: SupabaseClient,
+  tenantId: string,
+  scope: { contactId: string } | { companyId: string },
   enabledModuleIds: readonly string[],
   cursor?: ActivityCursor,
   newer = false,
@@ -416,10 +427,11 @@ export async function getContactTimeline(
     const owner = MODULES.find(module => module.workflows.includes(workflow));
     return owner && !enabled.has(owner.id);
   });
+  const company = "companyId" in scope;
   const result = await query<(TimelineItem & { has_more: boolean })[]>(() =>
-    supabase.rpc("contact_activity_page", {
+    supabase.rpc(company ? "company_activity_page" : "contact_activity_page", {
       p_tenant: tenantId,
-      p_contact: contactId,
+      ...(company ? { p_company: scope.companyId } : { p_contact: scope.contactId }),
       p_messages: enabled.has("instant_reply") || enabled.has("review_request"),
       p_appointments: enabled.has("appointment") || enabled.has("booking_page"),
       p_hidden_workflows: hiddenWorkflows,

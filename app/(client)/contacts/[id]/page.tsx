@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { ContactActivity } from "@/components/client/ContactActivity";
+import { ActivityFeed } from "@/components/shared/ActivityFeed";
+import { activityCursorParam } from "@/lib/activity-cursor";
 import { ContactOverview } from "@/components/client/ContactOverview";
 import { ContactBookings } from "@/components/client/ContactBookings";
 import { ContactDetailActions } from "@/components/client/ContactDetailActions";
@@ -20,7 +20,6 @@ import {
 import {
   getContact,
   getContactTimeline,
-  type ActivityCursor,
 } from "@/lib/db/contacts";
 import { listCompanies } from "@/lib/db/companies";
 import { listContactOpportunities } from "@/lib/db/opportunities";
@@ -32,24 +31,9 @@ import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Contact" };
 
-const cursorParam = z
-  .string()
-  .max(128)
-  .transform((value) => value.split("~"))
-  .pipe(
-    z.tuple([
-      z.iso.datetime({ offset: true }),
-      z.uuid(),
-      z.enum(["message", "appointment", "workflow"]),
-    ]),
-  )
-  .transform(([at, id, kind]) => ({ at, id, kind }))
-  .optional()
-  .catch(undefined);
-
 const options = z.object({
-  before: cursorParam,
-  after: cursorParam,
+  before: activityCursorParam,
+  after: activityCursorParam,
   tab: z.enum(["overview", "activity", "bookings"]).catch("overview"),
   page: z.coerce.number().int().min(1).max(100000).catch(1),
 });
@@ -97,7 +81,6 @@ export default async function ContactDetailPage({
   const timeZone = tenant.timezone ?? "Asia/Manila";
   let content;
   let pages = 1;
-  let activityLinks;
   if (tab === "activity") {
     const timeline = await getContactTimeline(
       supabase,
@@ -108,37 +91,7 @@ export default async function ContactDetailPage({
       !before && !!after,
     );
     if (timeline.ok) {
-      const { items, previous, next } = timeline.data;
-      const href = (direction: "before" | "after", edge: ActivityCursor) => {
-        const query = new URLSearchParams({
-          tab,
-          [direction]: [edge.at, edge.id, edge.kind].join("~"),
-        });
-        return basePath + "?" + query.toString();
-      };
-      content = <ContactActivity items={items} timeZone={timeZone} />;
-      activityLinks = (previous ||
-        next ||
-        (!items.length && (before || after))) && (
-        <nav
-          aria-label="Activity pagination"
-          className="flex gap-4 text-sm text-accent"
-        >
-          {previous && (
-            <Link prefetch={false} href={href("after", previous)}>
-              Previous
-            </Link>
-          )}
-          {next && (
-            <Link prefetch={false} href={href("before", next)}>
-              Next
-            </Link>
-          )}
-          {!items.length && (
-            <Link href={basePath + "?tab=activity"}>Newest activity</Link>
-          )}
-        </nav>
-      );
+      content = <ActivityFeed {...timeline.data} timeZone={timeZone} baseHref={basePath + "?tab=activity"} hasCursor={!!(before || after)} />;
     } else content = <ErrorBox error={timeline.error} />;
   } else if (tab === "bookings") {
     const bookings = await filteredBookings(
@@ -202,7 +155,6 @@ export default async function ContactDetailPage({
         className="mt-4 space-y-4"
       >
         {content}
-        {activityLinks}
         <Pagination
           page={page}
           pages={pages}

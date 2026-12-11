@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { ContactActivity } from "@/components/client/ContactActivity";
+import { ActivityFeed } from "@/components/shared/ActivityFeed";
+import { activityCursorParam } from "@/lib/activity-cursor";
 import { ContactBookings } from "@/components/client/ContactBookings";
 import { LeadActions } from "@/components/client/LeadActions";
 import { LeadNoteCard } from "@/components/client/LeadNoteCard";
@@ -24,7 +24,7 @@ import {
 import { BOOKING_PAGE_SIZE, filteredBookings } from "@/lib/db/appointments";
 import { readBookingFilters } from "@/lib/booking-filters";
 import { dateInZone } from "@/lib/booking";
-import { getContactTimeline, type ActivityCursor } from "@/lib/db/contacts";
+import { getContactTimeline } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { getLead, listLeadSources } from "@/lib/db/leads";
 import { AppError } from "@/lib/errors";
@@ -42,25 +42,10 @@ import { formatDate, formatRelative } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Lead" };
 
-const cursorParam = z
-  .string()
-  .max(128)
-  .transform((value) => value.split("~"))
-  .pipe(
-    z.tuple([
-      z.iso.datetime({ offset: true }),
-      z.uuid(),
-      z.enum(["message", "appointment", "workflow"]),
-    ]),
-  )
-  .transform(([at, id, kind]) => ({ at, id, kind }))
-  .optional()
-  .catch(undefined);
-
 const options = z.object({
   tab: z.enum(["overview", "activity", "bookings"]).catch("overview"),
-  before: cursorParam,
-  after: cursorParam,
+  before: activityCursorParam,
+  after: activityCursorParam,
   page: z.coerce.number().int().min(1).max(100000).catch(1),
 });
 
@@ -165,7 +150,6 @@ export default async function LeadDetailPage({
 
   const basePath = `/leads/${id}`;
   let content;
-  let activityLinks;
   let pages = 1;
 
   if (tab === "activity") {
@@ -180,30 +164,7 @@ export default async function LeadDetailPage({
       !before && !!after,
     );
     if (timeline.ok) {
-      const { items, previous, next } = timeline.data;
-      const href = (direction: "before" | "after", edge: ActivityCursor) => {
-        const query = new URLSearchParams({
-          tab,
-          [direction]: [edge.at, edge.id, edge.kind].join("~"),
-        });
-        return `${basePath}?${query.toString()}`;
-      };
-      content = <ContactActivity items={items} timeZone={timeZone} />;
-      activityLinks = (previous || next || (!items.length && (before || after))) && (
-        <nav aria-label="Activity pagination" className="flex gap-4 text-sm text-accent">
-          {previous && (
-            <Link prefetch={false} href={href("after", previous)}>
-              Previous
-            </Link>
-          )}
-          {next && (
-            <Link prefetch={false} href={href("before", next)}>
-              Next
-            </Link>
-          )}
-          {!items.length && <Link href={`${basePath}?tab=activity`}>Newest activity</Link>}
-        </nav>
-      );
+      content = <ActivityFeed {...timeline.data} timeZone={timeZone} baseHref={basePath + "?tab=activity"} hasCursor={!!(before || after)} />;
     } else {
       content = (
         <PanelError
@@ -353,7 +314,6 @@ export default async function LeadDetailPage({
         <DetailTabs active={tab} basePath={basePath} tabs={tabs} />
         {panelFailures}
         {content}
-        {activityLinks}
       </section>
     </>
   );
