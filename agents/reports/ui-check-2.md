@@ -239,3 +239,18 @@ confusion, not breakage. Nothing here is fixed yet. Captures are in
   marked `aria-hidden` and out of the tab order, not a tab. It cannot be named from this
   repo, and turning overflow off in the shared `DetailTabs` would change four pages two
   other chats hold tonight. Left as it is, with this note.
+### Settled on 11 Dec 2026
+
+- UI-038, detail tab strips. Measured first: at 320 the five Leads tabs run to x 420 in a
+  272 px strip, and at 390 to x 420 in a 342 px strip. The strip does not scroll there
+  (scrollWidth equals clientWidth), so the fifth tab, "All", could not be reached at all,
+  by swipe or by arrow. The strip now wraps: at 320 the Leads tabs read "Open (4) Later (1)
+  Won (1)" then "Lost (1) All (7)", all five inside 320 with no arrow. `DetailTabs` serves
+  four strips: Leads, one lead, one contact and the admin client detail. Each now wraps
+  instead of clipping the last tab; on a wide screen nothing changes, because they fit.
+- UI-043 confirm. The dialog now names the provider in its title and says what happens
+  next: "Remove Plivo?" with "It leaves the registry, so no client can connect it until
+  you add it back. The adapter file stays, and the same slug works again." It also only
+  mounts while it is open, so the page no longer holds eight hidden dialogs, one per row.
+  Not seen opening: in four headless attempts the page never hydrated (no React fiber on
+  its buttons and a real mouse click changed nothing), so the dialog was never on screen.

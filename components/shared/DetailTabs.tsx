@@ -17,9 +17,12 @@ export function DetailTabs({
   basePath: string;
   tabs: readonly { value: string; label: string }[];
 }) {
+  // Below a phone the strip is wider than the page, and the library's own arrows
+  // only appear when it can scroll, so a tab past the edge is unreachable there.
+  // Two rows of named tabs beat one row with a tab nobody can open.
   return (
-    <nav aria-label="Detail sections" data-plain-tabs>
-      <TabList value={active} onChange={() => {}} size="sm" hasDivider>
+    <nav aria-label="Detail sections" data-plain-tabs className="[&_.astryx-tab-strip]:flex-wrap">
+      <TabList value={active} onChange={() => {}} size="sm" hasDivider overflow="visible">
         {tabs.map((tab) => (
           <Tab
             key={tab.value}

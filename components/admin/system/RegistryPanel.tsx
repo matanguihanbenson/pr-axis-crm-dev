@@ -95,24 +95,26 @@ function Row({ provider }: { provider: Provider }) {
         </div>
       </form>
 
-      <ConfirmDialog
-        open={confirming}
-        title="Remove this integration?"
-        description={`Remove ${provider.name} from the registry? Its adapter file stays, so the same slug can be added again.`}
-        confirmLabel="Remove"
-        destructive
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
-          setRemoving(true);
-          setRemoveError(null);
-          void removeProviderRow(provider.id)
-            .then((result) => {
-              if (result.error) setRemoveError(result.error);
-            })
-            .finally(() => setRemoving(false));
-        }}
-      />
+      {confirming ? (
+        <ConfirmDialog
+          open
+          title={`Remove ${provider.name}?`}
+          description="It leaves the registry, so no client can connect it until you add it back. The adapter file stays, and the same slug works again."
+          confirmLabel="Remove"
+          destructive
+          onClose={() => setConfirming(false)}
+          onConfirm={() => {
+            setConfirming(false);
+            setRemoving(true);
+            setRemoveError(null);
+            void removeProviderRow(provider.id)
+              .then((result) => {
+                if (result.error) setRemoveError(result.error);
+              })
+              .finally(() => setRemoving(false));
+          }}
+        />
+      ) : null}
     </li>
   );
 }
