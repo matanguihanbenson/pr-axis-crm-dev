@@ -72,11 +72,22 @@ export function HelpTree({
   );
   const [openSections, setOpenSections] = useState<string[]>(place.section ? [place.section] : []);
 
+  // A reader with no saved branches keeps the default, which is every topic
+  // open on the landing and only the reader's branch on an article. A saved
+  // list wins, so a branch the reader closed stays closed.
   useEffect(() => {
-    setOpenTopics(Array.from(new Set([...savedList(OPEN_TOPICS_KEY), place.topic])).filter(Boolean));
-    setOpenSections(
-      Array.from(new Set([...savedList(OPEN_SECTIONS_KEY), place.section])).filter(Boolean),
-    );
+    setOpenTopics((current) => {
+      const saved = savedList(OPEN_TOPICS_KEY);
+      return Array.from(new Set([...(saved.length > 0 ? saved : current), place.topic])).filter(
+        Boolean,
+      );
+    });
+    setOpenSections((current) => {
+      const saved = savedList(OPEN_SECTIONS_KEY);
+      return Array.from(new Set([...(saved.length > 0 ? saved : current), place.section])).filter(
+        Boolean,
+      );
+    });
   }, [place.topic, place.section]);
 
   const toggleTopic = (id: string) => {
