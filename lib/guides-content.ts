@@ -974,7 +974,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No next step",
       "Next step",
       "Overview",
-      "Automations",
     ],
     routes: ["/leads", "/pipeline"],
   },
@@ -2096,7 +2095,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If the list reads **No review requests yet**, no job has been marked done. A request goes out after that.",
-      "If the card reads **No review link is set yet**, ask pr-axis to add it, or add **Review link** in **Settings**.",
+      "If the card reads **No review link is set, so no customer gets a review request.**, ask pr-axis to add it, or press **Add your review link**.",
       "If you see **Ask the business owner to change the review link or message wording.**, your role cannot change it.",
     ],
     whatHappensNext:
@@ -2113,7 +2112,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Waiting",
       "Left a review",
       "No review requests yet",
-      "No review link is set yet.",
+      "No review link is set, so no customer gets a review request.",
       "Review link",
       "Links",
       "Settings",
