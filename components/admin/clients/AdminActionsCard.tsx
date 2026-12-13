@@ -374,7 +374,7 @@ export function AdminActionsCard({
         onClose={close}
         title="Active sessions"
         description={`${email}. Each session shows the browser, the operating system, the IP address, and the last active time.`}
-        width={520}
+        width="32.5rem"
         footer={
           <Button variant="ghost" onClick={close}>
             Close

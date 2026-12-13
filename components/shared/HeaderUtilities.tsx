@@ -46,7 +46,7 @@ export function HeaderUtilities() {
         <Popover
           label="Notifications"
           align="end"
-          width={320}
+          width="20rem"
           panelClassName="overflow-hidden p-0"
           trigger={({ ref, isOpen, toggle }) => (
             <button

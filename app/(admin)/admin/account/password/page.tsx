@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { KeyRound } from "lucide-react";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Change password" };
 
 export default async function ChangePasswordPage() {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   return (
     <>

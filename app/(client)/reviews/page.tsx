@@ -5,7 +5,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -25,18 +25,19 @@ export default async function ReviewsPage({
 }) {
   const params = await searchParams;
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant, role } = session.data;
   const supabase = await getServerSupabase();
   if (!supabase) {
-    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+    return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
 
   await requireFeatureEnabled(tenant.id, "review_request", "reviews");
 
   const requests = await listReviewRequests(supabase, tenant.id);
-  if (!requests.ok) return <ErrorBox error={requests.error} />;
+  if (!requests.ok)
+    return <ClientPageFailure error={requests.error} tenantId={tenant.id} module="review_request" />;
 
   const columns: Column<Contact>[] = [
     { key: "name", header: "Customer", render: (row) => <span className="text-ink">{row.name}</span> },

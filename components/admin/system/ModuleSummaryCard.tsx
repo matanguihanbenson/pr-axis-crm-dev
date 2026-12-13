@@ -49,7 +49,9 @@ export function ModuleSummaryCard({
 
       <p className="mt-2 text-sm leading-relaxed text-muted">{module.description}</p>
 
-      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-control bg-raised px-3 py-2.5 sm:grid-cols-4">
+      {/* Two numbers per row stay readable in the narrow card at 768 and 1024;
+          four fit only when the card is wide. */}
+      <dl className="mt-4 grid grid-cols-2 gap-3 rounded-control bg-raised px-3 py-2.5 lg:grid-cols-4">
         <Stat label="Features" value={module.featureCount} />
         <Stat label="Active" value={module.activeFeatures} />
         <Stat label="Inactive" value={module.inactiveFeatures} />

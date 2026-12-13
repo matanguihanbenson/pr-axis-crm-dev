@@ -72,7 +72,7 @@ export function ManagePipelinesDialog({
       onClose={onClose}
       title="Manage pipelines"
       description="A pipeline is a board with its own stages. Structure changes affect everyone's board."
-      width={760}
+      width="47.5rem"
     >
       <div className="space-y-6">
         <section className="space-y-2">

@@ -1,7 +1,7 @@
 import { ScrollText } from "lucide-react";
+import { AdminPanelFailure } from "@/components/admin/AdminFailure";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { LiveSearchField } from "@/components/shared/LiveSearchField";
@@ -19,14 +19,14 @@ type Params = {
 
 export async function AuditLogPanel({ params }: { params: Params }) {
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPanelFailure error={{ code: "CRM_CONFIG_MISSING" }} module="system" />;
 
   const audit = await listAudit(supabase, {
     action: params.action?.trim() || undefined,
     tenantId: params.tenant?.trim() || undefined,
   });
 
-  if (!audit.ok) return <ErrorBox error={audit.error} showCode />;
+  if (!audit.ok) return <AdminPanelFailure error={audit.error} module="system" />;
 
   const columns: Column<AuditEntry>[] = [
     {

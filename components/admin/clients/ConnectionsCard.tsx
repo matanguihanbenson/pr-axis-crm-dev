@@ -83,7 +83,7 @@ export function ConnectionsCard({
                     </p>
                   </div>
                   {locked ? null : (
-                    <div className="flex items-end gap-2">
+                    <div className="flex w-full flex-wrap items-end gap-2 sm:w-auto">
                       <Input
                         label="Expected account"
                         id={`expected-${item.id}`}
@@ -93,6 +93,7 @@ export function ConnectionsCard({
                         onChange={(event) =>
                           setExpected((current) => ({ ...current, [item.id]: event.target.value }))
                         }
+                        className="min-w-0 flex-1"
                       />
                       <Button
                         size="sm"

@@ -13,11 +13,15 @@ export type SystemTab = (typeof TABS)[number];
  */
 export function SystemTabs({ value }: { value: SystemTab }) {
   return (
-    <TabList value={value} onChange={() => {}} hasDivider>
-      <Tab value="modules" label="Modules" href="/admin/system" />
-      <Tab value="audit-log" label="Audit log" href="/admin/system?tab=audit-log" />
-      <Tab value="settings" label="Settings" href="/admin/system?tab=settings" />
-      <Tab value="providers" label="Providers" href="/admin/system?tab=providers" />
-    </TabList>
+    // A phone has no room for four tabs on one line, so they wrap instead of
+    // hiding the last one behind a scroll arrow.
+    <div className="min-w-0 max-md:[&_.astryx-tab-strip]:w-full max-md:[&_.astryx-tab-strip]:flex-wrap max-md:[&_.astryx-tab]:min-h-11">
+      <TabList value={value} onChange={() => {}} hasDivider>
+        <Tab value="modules" label="Modules" href="/admin/system" />
+        <Tab value="audit-log" label="Audit log" href="/admin/system?tab=audit-log" />
+        <Tab value="settings" label="Settings" href="/admin/system?tab=settings" />
+        <Tab value="providers" label="Providers" href="/admin/system?tab=providers" />
+      </TabList>
+    </div>
   );
 }

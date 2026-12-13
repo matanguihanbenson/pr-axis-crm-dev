@@ -1,9 +1,7 @@
 import type { ReactNode } from "react";
 import { ClientAppFrame } from "@/components/client/ClientAppFrame";
 import { PendingReview } from "@/components/client/PendingReview";
-import { PageError } from "@/components/shared/PageError";
-import { AppError } from "@/lib/errors";
-import { logPageFailure } from "@/lib/errors/page";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { can } from "@/lib/auth/roles";
 import {
   getClientSession,
@@ -27,15 +25,9 @@ export default async function ClientLayout({ children }: { children: ReactNode }
   if (!session.ok) {
     // Without a session nothing in the app can render, so this is the one
     // case where the shell goes too.
-    const failure = await logPageFailure(
-      session.error instanceof AppError
-        ? session.error
-        : new AppError("CRM_PAGE_LOAD_FAILED"),
-      { module: "session" },
-    );
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6">
-        <PageError failure={failure} />
+        <ClientPageFailure error={session.error} module="session" />
       </main>
     );
   }

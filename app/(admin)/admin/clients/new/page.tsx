@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { CreateClientForm } from "@/components/admin/clients/provision/CreateClientForm";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Add client" };
 
 export default async function NewClientPage() {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   return (
     <>

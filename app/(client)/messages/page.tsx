@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
@@ -15,19 +15,14 @@ export default async function MessagesPage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
-  const { tenant, role } = session.data;
+  const { tenant } = session.data;
   await requireFeatureEnabled(tenant.id, "instant_reply", "messages");
 
   const supabase = await getServerSupabase();
   if (!supabase) {
-    return (
-      <ErrorBox
-        error={{ code: "CRM_CONFIG_MISSING" }}
-        showCode={role === "praxis_admin"}
-      />
-    );
+    return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
 
   const params = await searchParams;
@@ -42,9 +37,11 @@ export default async function MessagesPage({
     inboxPage(supabase, tenant.id, platform, unread, search, page),
     inboxCounts(supabase, tenant.id),
   ]);
-  if (!messages.ok) return <ErrorBox error={messages.error} />;
+  if (!messages.ok)
+    return <ClientPageFailure error={messages.error} tenantId={tenant.id} module="instant_reply" />;
   for (const result of counts)
-    if (!result.ok) return <ErrorBox error={result.error} />;
+    if (!result.ok)
+      return <ClientPageFailure error={result.error} tenantId={tenant.id} module="instant_reply" />;
   return (
     <>
       <PageHeader

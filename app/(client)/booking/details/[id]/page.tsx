@@ -3,7 +3,7 @@ import Link from "next/link";
 import { z } from "zod";
 import { CalendarDays, ContactRound, StickyNote } from "lucide-react";
 import { bookingQuery, readBookingFilters } from "@/lib/booking-filters";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { FactList } from "@/components/shared/FactList";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
@@ -21,15 +21,15 @@ export default async function BookingDetails({params,searchParams}:{
   params:Promise<{id:string}>;searchParams:Promise<{page?:string}>;
 }) {
   const session=await getClientSession();
-  if(!session.ok)return <ErrorBox error={session.error}/>;
+  if(!session.ok)return <ClientPageFailure error={session.error}/>;
   const {tenant}=session.data;
   await requireModuleEnabled(tenant.id,"booking_page");
   const {id}=await params;
   if(!z.uuid().safeParse(id).success)notFound();
   const db=await getServerSupabase();
-  if(!db)return <ErrorBox error={{code:"CRM_CONFIG_MISSING"}}/>;
+  if(!db)return <ClientPageFailure error={{code:"CRM_CONFIG_MISSING"}}/>;
   const result=await getBookingDetail(db,tenant.id,id);
-  if(!result.ok)return <ErrorBox error={result.error}/>;
+  if(!result.ok)return <ClientPageFailure error={result.error} tenantId={tenant.id} module="booking_page"/>;
   const booking=result.data;
   if(!booking)notFound();
   const paramsQuery=await searchParams;

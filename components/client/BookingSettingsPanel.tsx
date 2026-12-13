@@ -66,7 +66,7 @@ export function BookingSettingsPanel({
         open={open}
         onClose={() => setOpen(false)}
         title="Booking settings"
-        width={680}
+        width="42.5rem"
         description="How many customers the booking page serves, and how you meet them."
         footer={
           tab === "settings" && canWrite ? (

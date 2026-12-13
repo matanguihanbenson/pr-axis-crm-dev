@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Boxes } from "lucide-react";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import {
   ClientModuleFeatureList,
   type ClientFeatureItem,
@@ -9,7 +10,6 @@ import { BookingCapacityForm } from "@/components/admin/clients/BookingCapacityF
 import { ModuleToggle } from "@/components/admin/clients/ModuleToggle";
 import { RestoreFeaturesButton } from "@/components/admin/clients/RestoreFeaturesButton";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -56,17 +56,17 @@ export default async function ModuleSettingsPage({
   params: Promise<{ tenantId: string; moduleId: string }>;
 }) {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const { tenantId, moduleId } = await params;
   const module = getModule(moduleId);
   if (!module) notFound();
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const tenant = await getTenantById(supabase, tenantId);
-  if (!tenant.ok) return <ErrorBox error={tenant.error} showCode />;
+  if (!tenant.ok) return <AdminPageFailure error={tenant.error} />;
   if (!tenant.data) notFound();
 
   const tenantRecord = tenant.data;
@@ -75,13 +75,13 @@ export default async function ModuleSettingsPage({
     listTenantModules(supabase, tenantId),
     listTenantModuleFeatures(supabase, tenantId),
   ]);
-  if (!modules.ok) return <ErrorBox error={modules.error} showCode />;
-  if (!featureRows.ok) return <ErrorBox error={featureRows.error} showCode />;
+  if (!modules.ok) return <AdminPageFailure error={modules.error} tenantId={tenantId} />;
+  if (!featureRows.ok) return <AdminPageFailure error={featureRows.error} tenantId={tenantId} />;
 
   const admin = getAdminSupabase();
   const platformResult = admin ? await readPlatformSettings(admin) : null;
   if (platformResult && !platformResult.ok) {
-    return <ErrorBox error={platformResult.error} showCode />;
+    return <AdminPageFailure error={platformResult.error} />;
   }
   const platform = platformResult?.ok
     ? platformResult.data

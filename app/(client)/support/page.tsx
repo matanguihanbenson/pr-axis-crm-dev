@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { LifeBuoy, Plus } from "lucide-react";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
@@ -27,10 +27,10 @@ export default async function SupportPage({
 }) {
   const params = await searchParams;
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const status = TICKET_STATUSES.includes(params.status as TicketStatus)
     ? (params.status as TicketStatus)
@@ -41,7 +41,8 @@ export default async function SupportPage({
     search: params.q,
   });
 
-  if (!tickets.ok) return <ErrorBox error={tickets.error} />;
+  if (!tickets.ok)
+    return <ClientPageFailure error={tickets.error} tenantId={session.data.tenant.id} />;
 
   const filtered = Boolean(status || params.q);
 

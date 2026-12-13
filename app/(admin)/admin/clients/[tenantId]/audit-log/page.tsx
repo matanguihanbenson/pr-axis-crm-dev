@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { TenantAuditFilters } from "@/components/admin/TenantAuditFilters";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardBody } from "@/components/ui/Card";
 import { getAdminSession } from "@/lib/auth/session";
@@ -29,17 +29,17 @@ export default async function TenantAuditLogPage({
   searchParams: Promise<Search>;
 }) {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const { tenantId } = await params;
   const queryParams = await searchParams;
 
   const tenant = await getTenantById(supabase, tenantId);
-  if (!tenant.ok) return <ErrorBox error={tenant.error} showCode />;
-  if (!tenant.data) return <ErrorBox error={{ code: "CRM_TENANT_NOT_FOUND" }} showCode />;
+  if (!tenant.ok) return <AdminPageFailure error={tenant.error} />;
+  if (!tenant.data) return <AdminPageFailure error={{ code: "CRM_TENANT_NOT_FOUND" }} />;
 
   const page = Math.max(1, Number(queryParams.page ?? "1") || 1);
   const log = await listTenantAuditLog(tenantId, {
@@ -49,7 +49,7 @@ export default async function TenantAuditLogPage({
     to: queryParams.to ? `${queryParams.to}T23:59:59.999Z` : undefined,
     page,
   });
-  if (!log.ok) return <ErrorBox error={log.error} showCode />;
+  if (!log.ok) return <AdminPageFailure error={log.error} tenantId={tenantId} />;
 
   const actors = await listTenantAuditActors(tenantId);
   const actorOptions = actors.ok ? actors.data : [];

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { DeletedRecordsCard } from "@/components/admin/clients/DeletedRecordsCard";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
 import { listDeletedTenantRecords } from "@/lib/db/deleted-records";
@@ -16,18 +16,18 @@ export default async function DeletedRecordsPage({
   params: Promise<{ tenantId: string }>;
 }) {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const { tenantId } = await params;
   const tenant = await getTenantById(supabase, tenantId);
-  if (!tenant.ok) return <ErrorBox error={tenant.error} showCode />;
-  if (!tenant.data) return <ErrorBox error={{ code: "CRM_TENANT_NOT_FOUND" }} showCode />;
+  if (!tenant.ok) return <AdminPageFailure error={tenant.error} />;
+  if (!tenant.data) return <AdminPageFailure error={{ code: "CRM_TENANT_NOT_FOUND" }} />;
 
   const records = await listDeletedTenantRecords(tenantId);
-  if (!records.ok) return <ErrorBox error={records.error} showCode />;
+  if (!records.ok) return <AdminPageFailure error={records.error} tenantId={tenantId} />;
 
   return (
     <>

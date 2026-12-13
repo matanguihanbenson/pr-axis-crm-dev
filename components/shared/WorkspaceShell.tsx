@@ -197,7 +197,7 @@ function RailFooter({
   const menu = (
     <Popover
       label="Account menu"
-      width={300}
+      width="18.75rem"
       align={compact ? "start" : "end"}
       placement="top"
       panelClassName="p-0"
@@ -228,8 +228,13 @@ function RailFooter({
           >
             <AccountTrigger name={name} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-medium text-ink">{name}</span>
-              <span className="block truncate text-[0.6875rem] text-muted">{email}</span>
+              {/* The name wraps rather than losing the end of a long name. */}
+              <span className="block text-xs font-medium break-words text-ink">{name}</span>
+              {/* The email keeps the 12px floor and shortens with a tooltip, so
+                  a long address never pushes the name out of the rail. */}
+              <span className="block truncate text-xs text-muted" title={email}>
+                {email}
+              </span>
             </span>
           </button>
         )

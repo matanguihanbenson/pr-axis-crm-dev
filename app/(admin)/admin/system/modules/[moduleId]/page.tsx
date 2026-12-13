@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Boxes } from "lucide-react";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { PlatformControls } from "@/components/admin/system/PlatformControls";
 import {
   SystemModuleFeatureList,
@@ -9,7 +10,6 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
 import {
@@ -47,14 +47,14 @@ export default async function SystemModulePage({
   params: Promise<{ moduleId: string }>;
 }) {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const { moduleId } = await params;
   const module = getModule(moduleId);
   if (!module) notFound();
 
   const admin = getAdminSupabase();
-  if (!admin) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!admin) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const [platformResult, featureRows] = await Promise.all([
     readPlatformSettings(admin),
@@ -65,15 +65,14 @@ export default async function SystemModulePage({
       .eq("enabled", true),
   ]);
 
-  if (!platformResult.ok) return <ErrorBox error={platformResult.error} showCode />;
+  if (!platformResult.ok) return <AdminPageFailure error={platformResult.error} />;
   if (featureRows.error) {
     return (
-      <ErrorBox
+      <AdminPageFailure
         error={{
           code: "CRM_UNAUTHORIZED",
           message: `Feature enablement counts could not be read. ${featureRows.error.message}`,
         }}
-        showCode
       />
     );
   }

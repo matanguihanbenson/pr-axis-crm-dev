@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
@@ -11,20 +11,19 @@ export const metadata: Metadata = { title: "Two-factor authentication" };
 
 export default async function TwoFactorPage() {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const listed = await supabase.auth.mfa.listFactors();
   if (listed.error) {
     return (
-      <ErrorBox
+      <AdminPageFailure
         error={{
           code: "CRM_UNAUTHORIZED",
           message: `Your two-factor factors could not be read. ${listed.error.message}`,
         }}
-        showCode
       />
     );
   }

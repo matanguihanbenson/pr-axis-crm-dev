@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { Badge } from "@/components/ui/Badge";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Profile" };
 
 export default async function AdminProfilePage() {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const { profile, email } = session.data;
 

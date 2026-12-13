@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { NotificationsInbox } from "@/components/shared/NotificationsInbox";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -17,10 +17,10 @@ export default async function AdminNotificationsPage({
 }) {
   const { n } = await searchParams;
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const [items, states] = await Promise.all([
     getAdminNotificationFeed(supabase),

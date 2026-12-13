@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { TicketThread } from "@/components/client/tickets/TicketThread";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
@@ -19,13 +20,14 @@ export default async function TicketPage({
 }) {
   const { ticketId } = await params;
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const loaded = await getTenantTicket(supabase, session.data.tenant.id, ticketId);
-  if (!loaded.ok) return <ErrorBox error={loaded.error} />;
+  if (!loaded.ok)
+    return <ClientPageFailure error={loaded.error} tenantId={session.data.tenant.id} />;
   if (!loaded.data) {
     return (
       <ErrorBox

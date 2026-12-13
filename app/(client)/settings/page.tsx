@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -20,7 +20,7 @@ export default async function SettingsPage({
   searchParams: Promise<{ connected?: string; connect_error?: string }>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant, role } = session.data;
   const params = await searchParams;

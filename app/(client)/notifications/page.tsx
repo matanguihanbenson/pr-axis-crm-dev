@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { NotificationsInbox } from "@/components/shared/NotificationsInbox";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { getClientNotificationFeed } from "@/lib/db/notification-feed";
 import { applyNotificationStates, getNotificationStates } from "@/lib/db/notification-state";
@@ -17,11 +17,11 @@ export default async function NotificationsPage({
 }) {
   const { n } = await searchParams;
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant } = session.data;
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const enabled = await getEnabledModuleIds(tenant.id);
   const [items, states] = await Promise.all([

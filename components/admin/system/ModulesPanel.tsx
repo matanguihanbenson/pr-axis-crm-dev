@@ -1,8 +1,8 @@
 import { Boxes } from "lucide-react";
+import { AdminPanelFailure } from "@/components/admin/AdminFailure";
 import { ModulesExplorer } from "@/components/admin/system/ModulesExplorer";
 import type { ModuleCardData } from "@/components/admin/system/ModuleSummaryCard";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { ErrorBox } from "@/components/shared/ErrorBox";
 import { readModuleRunHealth } from "@/lib/db/module-health";
 import {
   emptyPlatformSettings,
@@ -16,10 +16,10 @@ import { getServerSupabase } from "@/lib/supabase/server";
 
 export async function ModulesPanel() {
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPanelFailure error={{ code: "CRM_CONFIG_MISSING" }} module="system" />;
 
   const admin = getAdminSupabase();
-  if (!admin) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!admin) return <AdminPanelFailure error={{ code: "CRM_CONFIG_MISSING" }} module="system" />;
 
   const [modules, platformResult] = await Promise.all([
     supabase.from("tenant_modules").select("module_id").eq("enabled", true),
@@ -28,20 +28,20 @@ export async function ModulesPanel() {
 
   if (modules.error) {
     return (
-      <ErrorBox
+      <AdminPanelFailure
         error={{
           code: "CRM_UNAUTHORIZED",
           message: `Module enablement counts could not be read. ${modules.error.message}`,
         }}
-        showCode
+        module="system"
       />
     );
   }
-  if (!platformResult.ok) return <ErrorBox error={platformResult.error} showCode />;
+  if (!platformResult.ok) return <AdminPanelFailure error={platformResult.error} module="system" />;
 
   const platform = platformResult.data ?? emptyPlatformSettings();
   const health = await readModuleRunHealth(admin, "daily");
-  if (!health.ok) return <ErrorBox error={health.error} showCode />;
+  if (!health.ok) return <AdminPanelFailure error={health.error} module="system" />;
 
   const moduleCounts = new Map<string, number>();
   for (const row of modules.data ?? []) {

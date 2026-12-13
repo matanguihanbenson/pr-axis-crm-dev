@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { AppearanceProvider } from "@/components/shared/AppearanceProvider";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { getAdminSession } from "@/lib/auth/session";
 import { EMPTY_ADMIN_NAV_BADGES, getAdminNavBadges } from "@/lib/db/admin-nav-badges";
 import { getAdminNotificationFeed } from "@/lib/db/notification-feed";
@@ -21,7 +21,7 @@ export default async function AdminLayout({ children }: { children: ReactNode })
   if (!session.ok) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center px-6">
-        <ErrorBox error={session.error} showCode={session.error.code !== "CRM_UNAUTHORIZED"} />
+        <AdminPageFailure error={session.error} />
       </main>
     );
   }

@@ -313,17 +313,21 @@ export function TenantDetailsView({
 
   return (
     <div>
-      <TabList
-        value={tab}
-        onChange={(value) => setTab(value as DetailsTab)}
-        aria-label="Client details sections"
-        hasDivider
-        size="sm"
-      >
-        {TABS.map((entry) => (
-          <Tab key={entry.value} value={entry.value} label={entry.label} />
-        ))}
-      </TabList>
+      {/* Four sections do not fit a phone width, so the strip wraps instead of
+          running off the card. */}
+      <div className="min-w-0 max-md:[&_.astryx-tab-strip]:w-full max-md:[&_.astryx-tab-strip]:flex-wrap max-md:[&_.astryx-tab]:min-h-11">
+        <TabList
+          value={tab}
+          onChange={(value) => setTab(value as DetailsTab)}
+          aria-label="Client details sections"
+          hasDivider
+          size="sm"
+        >
+          {TABS.map((entry) => (
+            <Tab key={entry.value} value={entry.value} label={entry.label} />
+          ))}
+        </TabList>
+      </div>
 
       <div className="pt-5">
         {tab === "company" ? <CompanyTab tenant={tenant} /> : null}

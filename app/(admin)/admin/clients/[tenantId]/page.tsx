@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AdminPageFailure, AdminPanelFailure } from "@/components/admin/AdminFailure";
 import { AdminActionsCard } from "@/components/admin/clients/AdminActionsCard";
 import { ClientDetailTabs } from "@/components/admin/clients/ClientDetailTabs";
 import { resolveClientTab } from "@/lib/clients/tabs";
@@ -55,10 +56,10 @@ export default async function AdminClientDetailPage({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const supabase = await getServerSupabase();
-  if (!supabase) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode />;
+  if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const { tenantId } = await params;
   const detail = await getTenantDetail(supabase, tenantId);
@@ -66,7 +67,7 @@ export default async function AdminClientDetailPage({
   const users = tenantUsers.ok ? tenantUsers.data : [];
   const hasOwner = users.some((member) => member.role === "client_admin");
 
-  if (!detail.ok) return <ErrorBox error={detail.error} showCode />;
+  if (!detail.ok) return <AdminPageFailure error={detail.error} />;
 
   if (!detail.data) {
     return (
@@ -163,7 +164,7 @@ export default async function AdminClientDetailPage({
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3 lg:items-start">
-        <div className="space-y-4 lg:col-span-2">
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <ClientDetailTabs active={activeTab} basePath={`/admin/clients/${tenant.id}`} />
 
           {activeTab === "overview" ? (
@@ -233,7 +234,7 @@ export default async function AdminClientDetailPage({
                 readOnly
               />
             ) : (
-              <ErrorBox error={weekAppointments.error} showCode />
+              <AdminPanelFailure error={weekAppointments.error} tenantId={tenant.id} />
             )
           ) : null}
 
@@ -283,7 +284,7 @@ export default async function AdminClientDetailPage({
           ) : null}
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <TenantStatusCard
             tenant={tenant}
             tenantId={tenant.id}

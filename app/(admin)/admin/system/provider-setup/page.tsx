@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CopyButton } from "@/components/shared/CopyButton";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { getAdminSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Provider setup" };
@@ -18,7 +19,7 @@ function callbackBase(): string {
  */
 export default async function ProviderSetupPage() {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const base = callbackBase();
 
@@ -43,8 +44,13 @@ export default async function ProviderSetupPage() {
                 application.
               </li>
               <li>
-                Add the authorized redirect URI{" "}
-                <span className="font-mono text-[0.6875rem]">{base}/api/oauth/google/callback</span>.
+                Add the authorized redirect URI.
+                <span className="mt-1 flex flex-wrap items-center gap-2">
+                  <code className="min-w-0 break-all rounded-control border border-hairline bg-raised px-2 py-1 font-mono text-[0.6875rem] text-ink">
+                    {base}/api/oauth/google/callback
+                  </code>
+                  <CopyButton value={`${base}/api/oauth/google/callback`} label="Copy URI" />
+                </span>
               </li>
               <li>
                 Copy the client id (not a secret) and the client secret into System, Settings,
@@ -68,8 +74,13 @@ export default async function ProviderSetupPage() {
               <li>Create an app at developers.facebook.com with the Business type.</li>
               <li>Add the Facebook Login and WhatsApp products.</li>
               <li>
-                In Facebook Login, Settings, add the redirect URI{" "}
-                <span className="font-mono text-[0.6875rem]">{base}/api/oauth/meta/callback</span>.
+                In Facebook Login, Settings, add the redirect URI.
+                <span className="mt-1 flex flex-wrap items-center gap-2">
+                  <code className="min-w-0 break-all rounded-control border border-hairline bg-raised px-2 py-1 font-mono text-[0.6875rem] text-ink">
+                    {base}/api/oauth/meta/callback
+                  </code>
+                  <CopyButton value={`${base}/api/oauth/meta/callback`} label="Copy URI" />
+                </span>
               </li>
               <li>
                 Create a Facebook Login for Business configuration for WhatsApp Embedded Signup,

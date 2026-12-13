@@ -41,7 +41,8 @@ export function Popover({
 }: {
   /** The panel's accessible name. */
   label: string;
-  width?: number;
+  /** A number is pixels; a string is any CSS length, so a caller can pass rem. */
+  width?: number | string;
   align?: "start" | "end";
   /** Which side of the trigger the panel opens on. */
   placement?: "bottom" | "top";
@@ -84,8 +85,11 @@ export function Popover({
 
       const rect = trigger.getBoundingClientRect();
       const height = panelRef.current?.offsetHeight ?? 0;
-      const left = align === "end" ? rect.right - width : rect.left;
-      const maxLeft = Math.max(EDGE, window.innerWidth - width - EDGE);
+      // The width can be a rem string, so the placement maths needs the
+      // measured panel, not the prop.
+      const panelWidth = panelRef.current?.offsetWidth ?? 0;
+      const left = align === "end" ? rect.right - panelWidth : rect.left;
+      const maxLeft = Math.max(EDGE, window.innerWidth - panelWidth - EDGE);
       const maxTop = Math.max(EDGE, window.innerHeight - height - EDGE);
       // A footer trigger opens upward so the panel does not run off the bottom.
       const wantedTop = placement === "top" ? rect.top - height - EDGE : rect.bottom + EDGE;

@@ -24,7 +24,8 @@ export function Modal({
   onClose: () => void;
   title: string;
   description?: string;
-  width?: number;
+  /** A number is pixels; a string is any CSS length, so a caller can pass rem. */
+  width?: number | string;
   purpose?: "form" | "info";
   footer?: ReactNode;
   children?: ReactNode;

@@ -48,7 +48,7 @@ export function ExportDataDialog({
       onClose={close}
       title="Export client data"
       description="The full backup holds contacts, messages, appointments, forms, and workflow run metadata. It never includes credentials or tokens."
-      width={520}
+      width="32.5rem"
       footer={
         <>
           <Button variant="ghost" onClick={close} disabled={pending}>

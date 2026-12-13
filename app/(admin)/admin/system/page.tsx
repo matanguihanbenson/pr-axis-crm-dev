@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { AdminPageFailure, AdminPanelFailure } from "@/components/admin/AdminFailure";
 import { AuditLogPanel } from "@/components/admin/system/AuditLogPanel";
 import { ModulesPanel } from "@/components/admin/system/ModulesPanel";
 import { RegistryPanel } from "@/components/admin/system/RegistryPanel";
 import { SettingsPanel } from "@/components/admin/system/SettingsPanel";
 import { SystemTabs, type SystemTab } from "@/components/admin/system/SystemTabs";
-import { ErrorBox } from "@/components/shared/ErrorBox";
+import { Notice } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
 import { AppError, ERROR_CODES, type ErrorCode } from "@/lib/errors";
@@ -32,7 +33,7 @@ export default async function AdminSystemPage({
   }>;
 }) {
   const session = await getAdminSession();
-  if (!session.ok) return <ErrorBox error={session.error} showCode />;
+  if (!session.ok) return <AdminPageFailure error={session.error} />;
 
   const params = await searchParams;
   const tab = resolveTab(params.tab);
@@ -57,15 +58,9 @@ export default async function AdminSystemPage({
       {connectError || auditError ? (
         <div className="mb-4 space-y-2">
           {connectError ? (
-            <div
-              role="alert"
-              className="rounded-card border border-danger/30 bg-danger/5 px-4 py-3"
-            >
-              <p className="text-xs font-medium text-danger">Provider connection failed</p>
-              <p className="mt-1 text-sm text-ink">{connectError}</p>
-            </div>
+            <Notice title="Provider connection failed">{connectError}</Notice>
           ) : null}
-          {auditError ? <ErrorBox error={auditError} showCode /> : null}
+          {auditError ? <AdminPanelFailure error={auditError} module="system" /> : null}
         </div>
       ) : null}
 
