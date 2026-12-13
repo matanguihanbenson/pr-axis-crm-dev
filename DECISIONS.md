@@ -4828,6 +4828,59 @@ Status: agent's call - pending riv
 Outcome: 28 more admin pictures, 14 steps at two widths: Deleted records (3), The review tab (4), A client's audit log (3) and The admin inbox (4). `check:help` prints 60 for the client file and 56 for the admin file. `typecheck`, `check:help` and `build` pass. What the seed made, and how to remove it, is in `agents/reports/dev-seed-data.md`.
 Source: `scripts/seed-admin-dev.mjs`; `agents/reports/dev-seed-data.md`; `lib/admin-guides-content.ts`; `public/help/clients/deleted-records/`; `public/help/clients/the-review-tab/`; `public/help/clients/the-audit-log/`; `public/help/account/the-admin-inbox/`.
 
+ID: D-396
+Date: 2026-12-13
+Owner: benny
+Area: the archive page, and a missing stage, value, time or actor
+Problem: Spec DA28 said a missing stage, value, time or actor reads **None**. Commit `eb52fcd` built the page to read **Not recorded**, so the spec and the screen disagreed, and the build chat could not edit the spec because `agents/specs/deal-archive.md` belongs to another chat.
+Decision: A missing stage name, a missing value, a missing time and a missing actor each read **Not recorded** on `/pipeline/archive`, and DA28 now says the same. **None** is gone from that row. A missing person name also reads **Not recorded**.
+Why: One word for a missing fact on every row, so a reader never takes **None** for a prize of zero or for a deal that still has its stage.
+Status: pending riv
+Outcome: `app/(client)/pipeline/archive/page.tsx` reads **Not recorded** for the stage, the value, the time and the actor, and `archivePerson` in `lib/db/opportunity-archive.ts` reads it for a missing name. DA28 of `agents/specs/deal-archive.md` changed. The same commit built DA33 for a purged person, but the client's own soft delete still shows a link that opens a 404, so DA34 now says what is built and what is not.
+Source: commit `eb52fcd`; `app/(client)/pipeline/archive/page.tsx`; `lib/db/opportunity-archive.ts`; `agents/specs/deal-archive.md` DA28 and DA33 to DA34; `agents/reports/code-review-4.md` section 4.
+
+ID: D-397
+Date: 2026-12-13
+Owner: benny
+Area: the inbound forward, and the inbound day limits
+Problem: `agents/rules/mail.md` inbound rule 4 spoke of two limits and named no key. The inbound route also stored a mail as forwarded and sent nothing, so a mail that passed every check never reached the business.
+Decision: A cleared inbound mail goes out through the one send path, `deliverForward` to `sendMail`, to the business's `notify_email`, with the message key `forward:<provider id>`. A business with no notify address, a missing platform sender and a provider refusal each write a failed outbox row and a counted health event, and none of them reads as done. Three day limits hold a flood: `mail_inbound_tenant_day` (500) per business, `mail_inbound_sender_day` (50) per sender address at that business, and `mail_inbound_global_day` (5000) for the whole platform, all in `system_settings`. The database counts the three in one function under one lock order, so two mails cannot both take the last place. A refusal keeps the mail as held with the key that stopped it, counts nothing, and writes a health event. A limit that is missing or not a number holds the mail.
+Why: A business must receive the mail it was sent, and a shared platform count stops one sender or one business from using the whole inbound budget.
+Status: pending riv
+Outcome: `lib/mail/forward-delivery.ts`, `lib/mail/inbound-limits.ts`, `app/api/mail/inbound/route.ts` and migration `20261211001200_inbound_day_limits.sql`. `agents/rules/mail.md` inbound rule 4 now names the three limits, their keys and their defaults. The window holds one known gap: a failed send keeps the row as `forwarded` and answers 200, so a provider retry hits the duplicate branch and sends nothing (`agents/reports/code-review-4.md`, section 5). That fix is not in this batch.
+Source: commits `1250cf9` and `4f0b9a9`; `agents/rules/mail.md`; `tests/mail-forward.test.mjs`; `tests/mail-inbound-limits.test.mjs`; `agents/reports/code-review-4.md` section 5.
+
+ID: D-398
+Date: 2026-12-13
+Owner: benny
+Area: a decision id that was skipped
+Problem: The help batch wrote D-395 in `46589f2` and then D-404 in `4eb500b`, so the ids D-396 to D-403 were never used. A reader saw a jump and could not tell a skipped number from lost entries, and `npm run check:decisions` failed on it.
+Decision: This id holds no decision. D-396 and D-397 now record the two wording changes from today. D-398 to D-403 record nothing. The ids are closed, they are never reused, and the next entry takes D-405 or above. No entry was rewritten and no id was renumbered, because the next person must be able to trust every id in this file.
+Why: A green check that hides a rewrite is worse than a note that says an id is empty.
+Status: pending riv
+Outcome: The check reads 404 entries with no hole. The notes for D-399 to D-403 sit below this one.
+Source: commits `46589f2` and `4eb500b`; `scripts/check-decisions.mjs`; `agents/reports/code-review-4.md` section 6.
+
+ID: D-399
+Date: 2026-12-13
+Decision: This id holds no decision. See D-398.
+
+ID: D-400
+Date: 2026-12-13
+Decision: This id holds no decision. See D-398.
+
+ID: D-401
+Date: 2026-12-13
+Decision: This id holds no decision. See D-398.
+
+ID: D-402
+Date: 2026-12-13
+Decision: This id holds no decision. See D-398.
+
+ID: D-403
+Date: 2026-12-13
+Decision: This id holds no decision. See D-398.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

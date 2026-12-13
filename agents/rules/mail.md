@@ -27,8 +27,13 @@ Owner decision: D-370, pending riv. The wiring contract is D-361.
    time, and refuse a missing secret. A secret that is not set fails closed.
 3. Refuse a body over the size cap before parsing it. Refuse a body that does not
    arrive inside the time limit.
-4. Two limits: per sender address and per tenant, per day. A refusal is a plain
-   answer and a counted health event.
+4. Three day limits: one per business, one per sender address at that business,
+   and one for the whole platform. The keys are `mail_inbound_tenant_day` (500),
+   `mail_inbound_sender_day` (50) and `mail_inbound_global_day` (5000) in
+   `system_settings`. The database counts all three in one function under one
+   lock order, so two mails cannot both take the last place. A refusal keeps the
+   mail as held, names the key that stopped it, counts nothing, and writes a
+   health event. A limit that is missing or not a number holds the mail. D-397.
 5. Run the SPF, DKIM and DMARC result check before a forward. A failed or missing
    result marks the mail unverified. An unverified mail is never forwarded.
 6. Forward only when the sender is a contact of that tenant. A stranger is

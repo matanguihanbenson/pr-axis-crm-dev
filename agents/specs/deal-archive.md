@@ -114,10 +114,11 @@ the same statement as the delete.
    Pipeline, and the line: "Deals that left the board, kept with the reason and the time."
 2. **DA27.** The table shows six columns, in this order: **Deal** (the deal title), **Person**, **Stage**,
    **Why it left**, **Value**, **Archived**.
-3. **DA28.** **Person** links to the person's page while the person exists. **Stage** shows the stage
-   name at the time, or **None**. **Why it left** shows Won, Lost, Set for later or Removed.
-   **Value** shows the amount with its currency, or **None**. **Archived** shows the date in the
-   business's time zone, then the actor's role as **Owner**, **Staff** or **pr-axis admin**.
+3. **DA28.** **Person** links to the person's page while the person exists, and a missing name reads
+   **Not recorded**. **Stage** shows the stage name at the time, or **Not recorded**. **Why it left**
+   shows Won, Lost, Set for later or Removed. **Value** shows the amount with its currency, or
+   **Not recorded**. **Archived** shows the date in the business's time zone, or **Not recorded**,
+   then the actor's role as **Owner**, **Staff** or **pr-axis admin**, or **Not recorded**. D-396.
 4. **DA29.** With no archive rows, the table shows the heading **No archived deals yet** and the line:
    "A deal appears here when its lead is won, lost or set later, or when its pipeline is deleted."
 5. **DA30.** With a search that matches nothing, the heading is **No archived deal matches that search**
@@ -132,9 +133,11 @@ the same statement as the delete.
    from the archive, and the person is not recreated.
 2. **DA33.** The page marks a person that no longer exists as **removed** instead of linking to a page
    that is gone. The name stays in plain text, so the row still says whose deal it was.
-3. **DA34.** This rule is not built yet. The page links `/contacts/{id}` for every archived name today,
-   so a purged person leads to a 404. The change is one read of the person beside the archive read, and
-   a plain name when that read returns nothing.
+3. **DA34.** `eb52fcd` builds this for a purged person: one read of the people beside the archive read,
+   a plain name with the line "Removed from your contacts." when that read returns nothing, and no claim
+   at all when the read fails. One case is still open: the client's own delete is a soft delete, and
+   `listContactNames` does not filter `deleted_at`, so a person the client deleted still reads as a link
+   that opens a 404 (`agents/reports/code-review-4.md`, section 4). The fix is one filter in that read.
 
 ## 7. A business deleted outright
 
