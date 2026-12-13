@@ -146,11 +146,11 @@ export function snippet(body: string, terms: string[], length = 120): string {
 }
 
 /** Topics offered when nothing matches, so a dead end still has a next step. */
-export function closestTopics(query: string, limit = 3): HelpTopic[] {
+export function closestTopics(query: string, limit = 3, from: readonly HelpTopic[] = TOPICS): HelpTopic[] {
   const terms = queryTerms(query);
-  const matches = TOPICS.filter((topic) => {
+  const matches = from.filter((topic) => {
     const haystack = `${topic.title} ${topic.summary}`.toLowerCase();
     return terms.some((term) => haystack.includes(term));
   });
-  return (matches.length > 0 ? matches : TOPICS).slice(0, limit);
+  return (matches.length > 0 ? matches : from).slice(0, limit);
 }

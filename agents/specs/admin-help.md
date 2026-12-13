@@ -1,7 +1,13 @@
 # Admin help, what exists and what a task must add
 
-Written 2026-12-13. Read only for now: no route, no component and no admin
-layout was changed. This spec covers the staff screens under `app/(admin)/**`.
+Written 2026-12-13. **Built under T-153** on the same day: the route, the
+content file, the panel props, the Help link and the check are in. This spec
+still covers the staff screens under `app/(admin)/**`, and it now says what was
+built and what waits.
+
+T-153 does not cover **staff accounts and roles**. The admin app has no Users
+page and no Roles page today, so no article was written for them. When that
+screen lands, it needs its own article and the same check rules.
 
 ## The admin routes, as they run today
 
@@ -56,7 +62,22 @@ So the frame needs one change: `HelpPanel` takes the tree and the search scope
 as props, or gains an admin sibling that renders an admin tree. The frame itself
 needs no change.
 
-## What a task must add
+## What T-153 built
+
+| Step | State |
+| --- | --- |
+| `/admin/help` and `/admin/help/[...slug]`, which serves `<topic>/<article>` under `app/(admin)` | built, in `HelpFrame`, behind the admin session check |
+| `lib/admin-guides-content.ts` | built: four topics, ten articles, its own tree, order, rail list and search index |
+| `HelpPanel` takes the tree, the entries, the topics and the hash prefix | built; the client call keeps its defaults |
+| `HelpFrame` takes a panel | built; the client frame is otherwise the same |
+| One **Help** link in `AdminShell` | built, beside Dashboard, Clients, and System |
+| `check-help.ts` reads the admin articles | built: addresses, labels, links, Related, order, rail, panels and shell, with `ADMIN_INTENTIONAL_NOT_BUILT` and its own stale-line guard |
+
+The copy rule holds in every article that touches a tenant's records: an admin
+reads one client at a time, never a tenant's private records as that client, and
+a data problem is a call to pr-axis support.
+
+## What a task would have had to add (kept for the record)
 
 One task, T-153, for the build. It must do all of this or the help stays missing:
 
@@ -77,7 +98,9 @@ One task, T-153, for the build. It must do all of this or the help stays missing
    too. What is missing is a loop over the admin articles and their own address
    check, plus `INTENTIONAL_NOT_BUILT` for the admin file.
 
-## The articles, in reading order
+## The articles T-153 wrote, in reading order
+
+Ten articles. Staff accounts and roles are not among them, because the screen does not exist.
 
 Section **Every day**
 
@@ -97,21 +120,18 @@ Section **Every day**
 
 Section **Accounts**
 
-6. `admin-staff-accounts`, Staff accounts and roles. Where a staff account is
-   read today, what the admin role may change, and the plain line that there is
-   no Users page yet.
-7. `admin-your-profile`, Your profile, password and two-factor. The three
+6. `admin-your-profile`, Your profile, password and two-factor. The three
    account screens and their failure lines.
-8. `admin-notifications`, The admin inbox. The bell, the filters, and what each
+7. `admin-notifications`, The admin inbox. The bell, the filters, and what each
    row opens.
 
 Section **Onboarding a client**
 
-9. `admin-add-a-client`, Add client. The form, the checks, and what happens
+8. `admin-add-a-client`, Add client. The form, the checks, and what happens
    after the save.
-10. `admin-onboarding-review`, Reviewing onboarding. The onboarding tab, the
+9. `admin-onboarding-review`, Reviewing onboarding. The onboarding tab, the
     review press and the messages a client sees.
-11. `admin-offboard-and-delete`, Remove a client. The danger tab, the deleted
+10. `admin-offboard-and-delete`, Remove a client. The danger tab, the deleted
     records tab, what stays and what goes, and the two confirmations.
 
 ## Rule that must hold

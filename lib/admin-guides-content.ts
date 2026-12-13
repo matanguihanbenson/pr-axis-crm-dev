@@ -1,0 +1,634 @@
+/**
+ * The admin help content. It is a separate file from the client help on
+ * purpose: a client address must never reach an admin article, and the other
+ * way round. The types are shared, the articles are not.
+ *
+ * The rule in every article that touches a tenant's records: an admin reads one
+ * client at a time, and never opens a client's private records as that client.
+ * A data problem is a call to support.
+ */
+
+import type {
+  HelpArticle,
+  HelpShot,
+  HelpStep,
+  HelpTreeArticle,
+  HelpTreeSection,
+  HelpTreeTopic,
+  HelpTopic,
+  NotBuiltExemption,
+} from "./guides-content";
+import type { HelpSearchEntry } from "@/features/help/search";
+
+export type AdminHelpArticle = HelpArticle;
+export type AdminHelpTopic = HelpTopic;
+
+export const ADMIN_INTENTIONAL_NOT_BUILT: NotBuiltExemption[] = [];
+
+export const ADMIN_TOPICS: readonly HelpTopic[] = [
+  {
+    id: "clients",
+    title: "Clients",
+    summary: "The tenant list, one client and its tabs, the audit log, and deleted records.",
+  },
+  {
+    id: "onboarding",
+    title: "Onboarding",
+    summary: "Add a client, then review what the client sent.",
+  },
+  {
+    id: "system",
+    title: "System",
+    summary: "The modules, the run charts, and the provider setup.",
+  },
+  {
+    id: "account",
+    title: "Your account",
+    summary: "The admin inbox, your profile and password, and the second step.",
+  },
+] as const;
+
+export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
+  {
+    topic: "clients",
+    slug: "the-client-list",
+    section: "Every day",
+    title: "The Clients list",
+    answer:
+      "The Clients page lists every client business on the platform. You read one client at a time, and you never open a client's private records as that client. For a data problem, call pr-axis support.",
+    steps: [
+      {
+        text: "Open **Clients**. The two tabs at the top count the list: **Clients** and **Offboarded**.",
+        see: "A count beside each tab, then four totals: **Total clients**, **Active**, **Paused**, and **Needs attention**.",
+      },
+      {
+        text: "Type a business name in **Search clients** to narrow the list, or pick a value in **Status**, **Plan**, **Provider**, **Health**, **A2P**, or **Module**.",
+        see: "The list changes as you pick, and the heading above it names the filter in use.",
+      },
+      {
+        text: "Press **Export** to download the list as it stands, with the same filters.",
+      },
+      {
+        text: "Press **Add client** when a new business signs. The form is the next article.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "A client you expect is not in the list. Clear the six filters, because one of them can hide it.",
+      "The list is empty. The page says so in one line; call pr-axis support with the business name.",
+      "For a data problem, call pr-axis support. Do not open the client's records to answer it yourself.",
+    ],
+    whatHappensNext:
+      "Pick a client row to open that client. The detail page holds eight tabs, and the next article reads them.",
+    related: ["clients/one-client", "onboarding/add-a-client"],
+    source: "agents/specs/admin-help.md, article 1; app/(admin)/admin/clients/page.tsx",
+    labels: [
+      "Clients",
+      "Offboarded",
+      "Total clients",
+      "Active",
+      "Paused",
+      "Needs attention",
+      "Search clients",
+      "Status",
+      "Plan",
+      "Provider",
+      "Health",
+      "Module",
+      "Export",
+      "Add client",
+    ],
+    routes: ["/admin/clients"],
+  },
+  {
+    topic: "clients",
+    slug: "one-client",
+    section: "Every day",
+    title: "One client and its tabs",
+    answer:
+      "A client page holds eight tabs: Overview, Onboarding, Review, Modules, Bookings, Activity, Actions, and Danger zone. Each tab answers one question about that client. You read one client at a time.",
+    steps: [
+      {
+        text: "Open **Overview**. It shows the **Health** card: the last heartbeat, the messages sent and failed in 24 hours, the run charts, and open errors.",
+        see: "A run window picker with **Hourly**, **Daily**, **Weekly**, **Monthly**, and **Yearly**.",
+      },
+      {
+        text: "Open **Onboarding** to see what the client filled in, and **Client details** for the company, contact, and the look of the client's app.",
+      },
+      {
+        text: "Open **Modules** to see which parts are on for this client, and **Bookings** for the visits the client takes.",
+      },
+      {
+        text: "Open **Activity** for the recent work, and **Actions** for the support actions on the owner account and on sign-in.",
+      },
+      {
+        text: "Open **Danger zone** only when the client must pause or leave. Press **Pause** on the header to stop the client's messages.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "A card says **No open errors** and the client still reports a problem. Ask the client for the reference on their screen and call pr-axis support with it.",
+      "You cannot open the client's app. Press **Open the client's app** from the header; if it fails, call pr-axis support.",
+      "For a data problem, call pr-axis support. Do not read the tenant's records on the client's behalf.",
+    ],
+    whatHappensNext:
+      "When a client is ready to go live, open the **Review** tab. The next article covers the review, and the audit log follows it.",
+    related: ["clients/the-review-tab", "clients/the-audit-log"],
+    source: "agents/specs/admin-help.md, article 2; app/(admin)/admin/clients/[tenantId]",
+    labels: [
+      "Overview",
+      "Onboarding",
+      "Review",
+      "Modules",
+      "Bookings",
+      "Activity",
+      "Actions",
+      "Danger zone",
+      "Health",
+      "Last heartbeat",
+      "Open errors",
+      "Hourly",
+      "Daily",
+      "Weekly",
+      "Monthly",
+      "Yearly",
+      "Pause",
+      "Client details",
+    ],
+    routes: ["/admin/clients"],
+  },
+  {
+    topic: "clients",
+    slug: "the-audit-log",
+    section: "Every day",
+    title: "A client's audit log",
+    answer:
+      "The audit log lists every action on one client, by an admin or by the client, newest first. You read it to answer what happened, and you do not change a client's data from it.",
+    steps: [
+      {
+        text: "Open the client, then press **Audit log** in the header beside **Back to the client**.",
+      },
+      {
+        text: "Narrow the list with **Action**, **Actor**, **From**, and **To**, then press **Clear** to remove the filters.",
+        see: "One row for each entry, with the action, the actor, and the time.",
+      },
+      {
+        text: "Read the page count under the list. **Page 1 of 1, 0 entries** means the filters match nothing.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The list is empty. Clear the four filters first, because **Actor** can hide every entry.",
+      "You need an entry older than the page. Move through the pages under the list.",
+      "For a data problem, call pr-axis support with the entry and the time. Do not act on the client's records yourself.",
+    ],
+    whatHappensNext:
+      "The platform-wide audit sits in **System**. The next article covers **Deleted records**, the other tab under a client.",
+    related: ["clients/deleted-records", "system/the-system-page"],
+    source: "agents/specs/admin-help.md, article 3; app/(admin)/admin/clients/[tenantId]/audit-log",
+    labels: ["Audit log", "Back to the client", "Action", "Actor", "From", "To", "Clear"],
+    routes: ["/admin/clients"],
+  },
+  {
+    topic: "clients",
+    slug: "deleted-records",
+    section: "Every day",
+    title: "Deleted records",
+    answer:
+      "Deleted records lists the soft-deleted rows for one client. Restoring a record brings it back with all its data. You restore only when the client asks, and you never read the rows for them.",
+    steps: [
+      {
+        text: "Open the client, then press **Deleted records** beside the audit log.",
+        see: "One card for each record, with its type, its name, and who deleted it.",
+      },
+      {
+        text: "Check the line that names the record, the time, and the actor, because that line is the only history here.",
+      },
+      {
+        text: "Press **Restore** when the client asks for the record back. The row returns to the client's app at once.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The tab is empty. No record is deleted for this client, and the page says so.",
+      "The actor reads **an account with no recorded actor**. That is an older deletion; call pr-axis support before you restore.",
+      "For a data problem, call pr-axis support. Do not read the deleted rows as the client.",
+    ],
+    whatHappensNext:
+      "The **Danger zone** tab holds the pause and the offboarding. Read the audit log after a restore, because the restore writes an entry.",
+    related: ["clients/the-audit-log", "clients/one-client"],
+    source: "agents/specs/admin-help.md, article 4; app/(admin)/admin/clients/[tenantId]/deleted",
+    labels: ["Deleted records", "Restore", "Appointment", "Danger zone"],
+    routes: ["/admin/clients"],
+  },
+  {
+    topic: "clients",
+    slug: "the-review-tab",
+    section: "Onboarding",
+    title: "The review tab",
+    answer:
+      "The Review tab is where you check a tenant and then approve it or send it back. It also holds the review link and the client preview link. Read one client at a time, and never open the client's records as the client.",
+    steps: [
+      {
+        text: "Open the client, then **Review**. Read the sections the client filled in, from **Services** down.",
+        see: "Two buttons on the card: **Approve** and **Request changes**.",
+      },
+      {
+        text: "Copy the **Review link** and open it to see the tenant as it will look live. The link is for you only, and the client does not see it.",
+      },
+      {
+        text: "Press **Approve** when the details are right. If a detail is wrong, press **Request changes** and say which one.",
+        see: "The client's status moves, and the card names the new state.",
+      },
+      {
+        text: "Use **Client preview** when you must show the app with sample data. It never shows real customer data.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The page says **The client has not submitted onboarding yet**. Nothing is ready to review; ask the client to send it.",
+      "**Request changes** does not reach the client. Check the client's contact email on **Client details**, then call pr-axis support.",
+      "For a data problem, call pr-axis support. Do not answer by reading the tenant's records for the client.",
+    ],
+    whatHappensNext:
+      "An approval writes an audit entry and moves the client towards live. Read the audit log after a review.",
+    related: ["clients/the-audit-log", "onboarding/add-a-client"],
+    source: "agents/specs/admin-help.md, article 5; app/(admin)/admin/clients/[tenantId]?tab=review",
+    labels: [
+      "Review",
+      "Review link",
+      "Copy link",
+      "Approve",
+      "Request changes",
+      "Client preview",
+      "Services",
+    ],
+    routes: ["/admin/clients"],
+  },
+  {
+    topic: "onboarding",
+    slug: "add-a-client",
+    section: "Onboarding",
+    title: "Add client",
+    answer:
+      "Add client creates a tenant and then sends the client their onboarding link. Fill the business, the contact, and the plan, then save. A new client is not live until the review passes.",
+    steps: [
+      {
+        text: "Open **Clients**, then press **Add client**.",
+      },
+      {
+        text: "Fill **Business name**, **Business address**, and **Timezone**. The address can be added later, and the time zone sets the client's clock.",
+      },
+      {
+        text: "Fill **Contact name** and **Contact email**. Add **Contact phone** with its country code, because the client needs a way back in.",
+      },
+      {
+        text: "Pick a **Plan**. The default modules are checked: **Contacts, pipeline, and dashboard** is always on, and the add-ons can wait.",
+      },
+      {
+        text: "Save the form, then press **Cancel** only if you must leave without a client.",
+        see: "The client opens on its own page, and the onboarding link sits on the header.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The save refuses the email. Check the address for a typo; one email opens one client account.",
+      "The time zone looks wrong. Pick the city the client works in, not your own.",
+      "For a data problem, call pr-axis support. Do not fill the client's records for them.",
+    ],
+    whatHappensNext:
+      "Send the onboarding link to the contact. The client fills it in, and the **Review** tab takes over.",
+    related: ["clients/the-review-tab", "clients/the-client-list"],
+    source: "agents/specs/admin-help.md, article 6; app/(admin)/admin/clients/new",
+    labels: [
+      "Add client",
+      "Business name",
+      "Business address",
+      "Timezone",
+      "Contact name",
+      "Contact email",
+      "Contact phone",
+      "Plan",
+      "Modules",
+      "Cancel",
+      "CRM System",
+    ],
+    routes: ["/admin/clients/new"],
+  },
+  {
+    topic: "system",
+    slug: "the-system-page",
+    section: "Platform",
+    title: "System and provider setup",
+    answer:
+      "System holds the platform itself: the modules, the platform audit log, the settings, and the provider setup. Use it to see whether a part is healthy and what it is doing for every client.",
+    steps: [
+      {
+        text: "Open **System**. The tabs are **Modules**, **Audit log**, **Settings**, and **Providers**.",
+      },
+      {
+        text: "On **Modules**, read one card per module: its features, its tenants, and its run chart. Pick a run window with **Hourly**, **Daily**, **Weekly**, **Monthly**, or **Yearly**.",
+        see: "The chart refreshes every 15 seconds, and each bar counts **Successful**, **Failed**, and **Slow (60s+)** runs.",
+      },
+      {
+        text: "Press a module card to open that module, where its switches and its run chart sit side by side.",
+      },
+      {
+        text: "Open **Provider setup** for the steps that create the Google app, the Meta app, and the other provider apps. Paste each value into **System**, **Settings**, **Provider apps**.",
+      },
+      {
+        text: "Read **Audit log** in System for actions across the platform, not for one client.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "A module shows **No runs**. The window is wider than the runs the module has; pick **Yearly**.",
+      "A provider test fails. Recheck the redirect URI and the client secret in the provider console, then test again.",
+      "For a data problem inside one client, call pr-axis support. Do not read that tenant's records for the client.",
+    ],
+    whatHappensNext:
+      "When a module is off for a client, turn it on in that client's **Modules** tab. A platform switch here does not change one client on its own.",
+    related: ["clients/one-client", "account/the-admin-inbox"],
+    source: "agents/specs/admin-help.md, article 7; app/(admin)/admin/system",
+    labels: [
+      "System",
+      "Modules",
+      "Audit log",
+      "Settings",
+      "Providers",
+      "Provider setup",
+      "Hourly",
+      "Daily",
+      "Weekly",
+      "Monthly",
+      "Yearly",
+      "Successful",
+      "Failed",
+      "Search modules",
+      "Always on",
+    ],
+    routes: ["/admin/system", "/admin/system/provider-setup"],
+  },
+  {
+    topic: "account",
+    slug: "the-admin-inbox",
+    section: "Every day",
+    title: "The admin inbox",
+    answer:
+      "The admin inbox holds the platform notices and the messages that need a staff decision. Each row opens one notice, and the list keeps its own state per account.",
+    steps: [
+      {
+        text: "Press the bell in the header, or open **Notifications**.",
+        see: "Four tabs: **All**, **Decisions**, **Email**, and **Notifications**.",
+      },
+      {
+        text: "Narrow the list with **Snoozed**, **Done**, **Archived**, **Search notifications**, **Source**, and **Unread only**.",
+      },
+      {
+        text: "Open a notice, such as **System issue: CRM_DATA_FAILED**. The detail names the code, the page, and the time.",
+      },
+      {
+        text: "Mark the notice **Done** when it is handled, so the next person sees only open work.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "A notice repeats. The same failure writes a new row each time; open the newest and read its detail.",
+      "The list is empty. **Unread only** or a **Source** value can hide every row; clear both.",
+      "For a data problem, call pr-axis support with the code and the time. Do not open the client's records yourself.",
+    ],
+    whatHappensNext:
+      "A system issue sends you to the client or the module named in the detail. The audit log shows the action that came before it.",
+    related: ["clients/the-audit-log", "system/the-system-page"],
+    source: "agents/specs/admin-help.md, article 8; app/(admin)/admin/notifications",
+    labels: [
+      "Notifications",
+      "All",
+      "Decisions",
+      "Email",
+      "Snoozed",
+      "Done",
+      "Archived",
+      "Search notifications",
+      "Source",
+      "Unread only",
+    ],
+    routes: ["/admin/notifications"],
+  },
+  {
+    topic: "account",
+    slug: "your-profile-and-password",
+    section: "Your account",
+    title: "Your profile and password",
+    answer:
+      "The profile page holds your name. Your email and your role are fixed, and pr-axis sets them. The password page changes your password without signing you out on this device.",
+    steps: [
+      {
+        text: "Open the account menu, then **Profile**. Change **Name** and press **Save name**.",
+        see: "The name in the header follows the save.",
+      },
+      {
+        text: "Read **Email** and **Role**. **praxis_admin** is the staff role.",
+      },
+      {
+        text: "Open **Change password** from the same menu. Type your **Current password**, then the **New password** twice.",
+        see: "The field note says **At least 8 characters**.",
+      },
+      {
+        text: "Press **Change password**. You stay signed in on this device.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The current password is refused. Check the keyboard language, then try again once.",
+      "You forgot the password. Sign out, then press **Forgot password** on the login screen.",
+      "Your email or role is wrong. You cannot change either here; call pr-axis support.",
+    ],
+    whatHappensNext:
+      "Turn on **Two-factor authentication** next, so a password alone does not open the admin app.",
+    related: ["account/two-factor", "account/the-admin-inbox"],
+    source: "agents/specs/admin-help.md, article 9; app/(admin)/admin/profile",
+    labels: [
+      "Profile",
+      "Name",
+      "Save name",
+      "Email",
+      "Role",
+      "Change password",
+      "Current password",
+      "New password",
+      "At least 8 characters",
+      "Forgot password",
+    ],
+    routes: ["/admin/profile", "/admin/account/password"],
+  },
+  {
+    topic: "account",
+    slug: "two-factor",
+    section: "Your account",
+    title: "Two-factor",
+    answer:
+      "Two-factor adds a second step at sign-in, from an authenticator app. Turn it on for your own account, and read the status line before you sign out today.",
+    steps: [
+      {
+        text: "Open the account menu, then **Two-factor authentication**.",
+        see: "A **Status** card. **Off** and **Not set up** mean no second step yet.",
+      },
+      {
+        text: "Press **Set up two-factor**, then scan the code with your authenticator app.",
+      },
+      {
+        text: "Type the six digits from the app, then save. The status changes to on.",
+      },
+      {
+        text: "To stop the second step, press the same control and confirm. The status returns to **Off**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The code is refused. Check the phone clock; a code from a clock one minute off fails.",
+      "You lost the phone. Call pr-axis support before you try again, because the reset needs a staff check.",
+      "The control is not on the page. Sign in again, because a stale tab drops the session.",
+    ],
+    whatHappensNext:
+      "At the next sign-in the app asks for the six digits after the password. Keep the authenticator app on the phone you carry.",
+    related: ["account/your-profile-and-password", "account/the-admin-inbox"],
+    source: "agents/specs/admin-help.md, article 10; app/(admin)/admin/account/two-factor",
+    labels: [
+      "Two-factor authentication",
+      "Status",
+      "Off",
+      "Not set up",
+      "Set up two-factor",
+    ],
+    routes: ["/admin/account/two-factor"],
+  },
+] as const;
+
+export type AdminHelpTreeTopic = HelpTreeTopic;
+
+export function adminArticlePath(article: AdminHelpArticle): string {
+  return `${article.topic}/${article.slug}`;
+}
+
+export function adminArticleHref(article: AdminHelpArticle): string {
+  return `/admin/help/${adminArticlePath(article)}`;
+}
+
+export function getAdminTopic(topicId: string): AdminHelpTopic | undefined {
+  return ADMIN_TOPICS.find((topic) => topic.id === topicId);
+}
+
+export function getAdminArticle(topicId: string, slug: string): AdminHelpArticle | undefined {
+  return ADMIN_ARTICLES.find((article) => article.topic === topicId && article.slug === slug);
+}
+
+export function getAdminArticleByPath(path: string): AdminHelpArticle | undefined {
+  const [topicId, slug] = path.split("/");
+  if (!topicId || !slug) return undefined;
+  return getAdminArticle(topicId, slug);
+}
+
+export function adminRelatedArticles(article: AdminHelpArticle): AdminHelpArticle[] {
+  return article.related.flatMap((path) => {
+    const found = getAdminArticleByPath(path);
+    return found ? [found] : [];
+  });
+}
+
+/** Topic order from ADMIN_TOPICS, then section and article order from the articles. */
+export function buildAdminHelpTree(): AdminHelpTreeTopic[] {
+  return ADMIN_TOPICS.map((topic) => {
+    const sections: HelpTreeSection[] = [];
+    for (const article of ADMIN_ARTICLES) {
+      if (article.topic !== topic.id) continue;
+      let section = sections.find((entry) => entry.title === article.section);
+      if (!section) {
+        section = { title: article.section, articles: [] as HelpTreeArticle[] };
+        sections.push(section);
+      }
+      section.articles.push({ href: adminArticleHref(article), title: article.title });
+    }
+    return {
+      id: topic.id,
+      title: topic.title,
+      comingSoon: Boolean(topic.comingSoon) && sections.length === 0,
+      sections,
+    };
+  });
+}
+
+export function adminArticleOrder(): AdminHelpArticle[] {
+  return buildAdminHelpTree().flatMap((topic) =>
+    topic.sections.flatMap((section) =>
+      section.articles.flatMap((entry) => {
+        const article = getAdminArticleByPath(entry.href.replace("/admin/help/", ""));
+        return article ? [article] : [];
+      }),
+    ),
+  );
+}
+
+export function adminArticleNeighbours(article: AdminHelpArticle): {
+  previous?: AdminHelpArticle;
+  next?: AdminHelpArticle;
+} {
+  const order = adminArticleOrder();
+  const at = order.findIndex(
+    (entry) => entry.topic === article.topic && entry.slug === article.slug,
+  );
+  if (at < 0) return {};
+  return {
+    previous: at > 0 ? order[at - 1] : undefined,
+    next: at < order.length - 1 ? order[at + 1] : undefined,
+  };
+}
+
+export function adminRecommendedTopics(article: AdminHelpArticle, limit = 3): AdminHelpTopic[] {
+  const tree = buildAdminHelpTree().filter((topic) => topic.sections.length > 0);
+  const ids = tree.map((topic) => topic.id);
+  const picks: string[] = [];
+  const add = (id: string | undefined) => {
+    if (!id || picks.includes(id) || !ids.includes(id)) return;
+    picks.push(id);
+  };
+
+  add(article.topic);
+  for (const path of article.related) add(getAdminArticleByPath(path)?.topic);
+  const at = ids.indexOf(article.topic);
+  for (let step = 1; step <= ids.length && picks.length < limit; step += 1) {
+    add(ids[(at + step) % ids.length]);
+  }
+
+  return picks.slice(0, limit).flatMap((id) => {
+    const topic = ADMIN_TOPICS.find((entry) => entry.id === id);
+    return topic ? [topic] : [];
+  });
+}
+
+export function adminFirstArticleHref(topicId: string): string | null {
+  const first = ADMIN_ARTICLES.find((article) => article.topic === topicId);
+  return first ? adminArticleHref(first) : null;
+}
+
+/** The search index is built from the admin articles only. */
+export function buildAdminSearchEntries(): HelpSearchEntry[] {
+  return ADMIN_ARTICLES.map((article) => {
+    const topic = ADMIN_TOPICS.find((entry) => entry.id === article.topic);
+    const body = [
+      article.answer,
+      ...article.steps.map((step: HelpStep) => (step.see ? `${step.text} ${step.see}` : step.text)),
+      ...article.ifThisDoesNotWork,
+      article.whatHappensNext,
+      article.notBuilt ?? "",
+    ]
+      .join(" ")
+      .replace(/\*\*/g, "")
+      .replace(/\[\[|\]\]/g, " ");
+    const title = article.title;
+    const topicTitle = topic?.title ?? article.topic;
+    return {
+      href: adminArticleHref(article),
+      path: adminArticlePath(article),
+      title,
+      topicTitle,
+      sectionTitle: article.section,
+      body,
+      words: `${title} ${topicTitle} ${article.section} ${body}`.toLowerCase().split(/[^a-z0-9$]+/).filter(Boolean),
+    };
+  });
+}
+
+export const ADMIN_SEARCH_ENTRIES: HelpSearchEntry[] = buildAdminSearchEntries();
+
+export const ADMIN_SHOTS: HelpShot[] = [];

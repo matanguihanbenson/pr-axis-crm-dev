@@ -6,16 +6,25 @@ import {
   relatedArticles,
   recommendedTopics,
   type HelpArticle,
+  type HelpTopic,
 } from "@/lib/guides-content";
 
-/**
- * The right rail: the related articles under the reader's hand, and the topics
- * to read next. Both lists come from the tree, so neither can go stale.
- */
-export function HelpRail({ article }: { article: HelpArticle }) {
-  const related = relatedArticles(article);
-  const topics = recommendedTopics(article);
+type RailLink = { title: string; href: string };
 
+/**
+ * The right rail, from plain data: the related articles under the reader's
+ * hand, and the topics to read next. The client and the admin help each build
+ * their own lists, so one rail serves both and neither can read the other tree.
+ */
+export function HelpRailView({
+  related,
+  topics,
+  hrefForTopic,
+}: {
+  related: RailLink[];
+  topics: readonly HelpTopic[];
+  hrefForTopic: (topicId: string) => string | null;
+}) {
   return (
     <div data-help-rail className="space-y-6">
       {related.length > 0 ? (
@@ -25,9 +34,9 @@ export function HelpRail({ article }: { article: HelpArticle }) {
           </h2>
           <ul className="mt-2 divide-y divide-hairline border-y border-hairline">
             {related.map((item) => (
-              <li key={articleHref(item)}>
+              <li key={item.href}>
                 <Link
-                  href={articleHref(item)}
+                  href={item.href}
                   className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm text-ink hover:text-accent"
                 >
                   <span>{item.title}</span>
@@ -45,7 +54,7 @@ export function HelpRail({ article }: { article: HelpArticle }) {
         </h2>
         <ul className="mt-2 space-y-1">
           {topics.map((topic) => {
-            const href = firstArticleHref(topic.id);
+            const href = hrefForTopic(topic.id);
             if (!href) return null;
             return (
               <li key={topic.id}>
@@ -62,5 +71,22 @@ export function HelpRail({ article }: { article: HelpArticle }) {
         </ul>
       </section>
     </div>
+  );
+}
+
+/**
+ * The client rail. Both lists come from the client tree, so neither can go
+ * stale, and no admin article can appear here.
+ */
+export function HelpRail({ article }: { article: HelpArticle }) {
+  return (
+    <HelpRailView
+      related={relatedArticles(article).map((item) => ({
+        title: item.title,
+        href: articleHref(item),
+      }))}
+      topics={recommendedTopics(article)}
+      hrefForTopic={firstArticleHref}
+    />
   );
 }

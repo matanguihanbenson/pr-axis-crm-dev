@@ -10,6 +10,17 @@ import {
   firstArticleHref,
   recommendedTopics,
 } from "../lib/guides-content";
+import {
+  ADMIN_ARTICLES,
+  ADMIN_INTENTIONAL_NOT_BUILT,
+  ADMIN_TOPICS,
+  adminArticleHref,
+  adminArticleNeighbours,
+  adminArticleOrder,
+  adminFirstArticleHref,
+  adminRecommendedTopics,
+  getAdminArticleByPath,
+} from "../lib/admin-guides-content";
 
 /**
  * The help page must not go stale. This check fails when an article names a
@@ -82,7 +93,13 @@ const appSource = walk("app")
   .join("\n");
 const appLabels = walk("app")
   .concat(walk("components"), walk("lib"))
-  .filter((file) => file.endsWith(".tsx") || (file.endsWith(".ts") && !file.endsWith("guides-content.ts")))
+  .filter(
+    (file) =>
+      file.endsWith(".tsx") ||
+      (file.endsWith(".ts") &&
+        !file.endsWith("guides-content.ts") &&
+        !file.endsWith("admin-guides-content.ts")),
+  )
   .map((file) => readFileSync(file, "utf8"))
   .join("\n");
 
@@ -247,7 +264,10 @@ function notBuiltSentences(text: string): NotBuiltLine[] {
  * as "This step is not in the app yet" names nothing itself, so its subject is
  * the article's own page, and that page is the name it contradicts.
  */
-function liveNameIn(sentence: string, article: (typeof ARTICLES)[number]): string | null {
+function liveNameIn(
+  sentence: string,
+  article: { labels: readonly string[]; routes: readonly string[] },
+): string | null {
   for (const token of sentence.split(/[\s,;:()[\]"']+/)) {
     const route = token.replace(/[.?!]+$/, "").toLowerCase();
     if (route.startsWith("/") && route.length > 1) {
@@ -311,6 +331,183 @@ for (const [index, entry] of INTENTIONAL_NOT_BUILT.entries()) {
   }
   if (entry.reason.trim().length < 20) {
     problems.push(`the not-built exemption for "${entry.article}" has no real reason`);
+  }
+}
+
+// The admin help is a second, separate set. It is checked here so an admin
+// article cannot name a route or a label the staff app lost, and so a client
+// address cannot reach an admin article or the other way round: a link under an
+// admin article is resolved against the admin articles only.
+let adminRouteCount = 0;
+let adminLabelCount = 0;
+let adminLinkCount = 0;
+let adminNotBuiltChecked = 0;
+const adminSeenPaths = new Set<string>();
+const adminUsedExemptions = new Set<number>();
+
+for (const article of ADMIN_ARTICLES) {
+  const path = `${article.topic}/${article.slug}`;
+  const where = `admin article "${path}"`;
+  const href = adminArticleHref(article);
+
+  if (adminSeenPaths.has(path)) problems.push(`${where}: the address is used twice`);
+  adminSeenPaths.add(path);
+  if (ARTICLES.some((entry) => `${entry.topic}/${entry.slug}` === path)) {
+    problems.push(`${where}: the client help uses the same path`);
+  }
+
+  if (!ADMIN_TOPICS.some((topic) => topic.id === article.topic)) {
+    problems.push(`${where}: the topic "${article.topic}" is not in ADMIN_TOPICS`);
+  }
+  if (!article.title.trim()) problems.push(`${where}: no title`);
+  if (article.answer.trim().length < 20) problems.push(`${where}: the answer is missing or too short`);
+  if (article.steps.length === 0) problems.push(`${where}: no steps, so the article gives no action`);
+  if (article.steps.length === 1) problems.push(`${where}: one step is not a sequence`);
+  if (!article.source.trim()) problems.push(`${where}: no source line`);
+  if (!article.whatHappensNext.trim()) problems.push(`${where}: no "What happens next" line`);
+
+  adminRouteCount += 1;
+  if (!href.startsWith("/admin/help/")) {
+    problems.push(`${where}: its own address ${href} is not under /admin/help`);
+  }
+  if (!routeExists(href)) problems.push(`${where}: its own address ${href} is not in the app`);
+
+  for (const step of article.steps) {
+    if (!step.text.trim()) problems.push(`${where}: a step has no text`);
+    if (hasEmDash(step.text)) problems.push(`${where}: a step contains an em-dash`);
+  }
+
+  for (const line of [
+    article.answer,
+    ...article.steps.map((step) => `${step.text} ${step.see ?? ""}`),
+    ...article.ifThisDoesNotWork,
+    article.whatHappensNext,
+    article.notBuilt ?? "",
+  ]) {
+    if (hasEmDash(line)) problems.push(`${where}: an em-dash is in the copy`);
+    for (const link of linksIn(line)) {
+      adminLinkCount += 1;
+      const target = getAdminArticleByPath(link);
+      if (!target) {
+        problems.push(`${where}: the link [[${link}]] does not exist in the admin help`);
+      } else if (!routeExists(adminArticleHref(target))) {
+        problems.push(`${where}: the link [[${link}]] points at a page that does not exist`);
+      }
+    }
+  }
+
+  for (const route of article.routes) {
+    adminRouteCount += 1;
+    if (!route.startsWith("/admin")) {
+      problems.push(`${where}: the route ${route} is not an admin route`);
+    }
+    if (!routeExists(route)) problems.push(`${where}: the route ${route} is not in the app`);
+  }
+
+  for (const label of article.labels) {
+    adminLabelCount += 1;
+    if (!labelExists(label)) problems.push(`${where}: the label "${label}" is not in the app`);
+  }
+
+  for (const related of article.related) {
+    const target = getAdminArticleByPath(related);
+    if (!target) {
+      problems.push(`${where}: the related article "${related}" does not exist in the admin help`);
+    } else if (!routeExists(adminArticleHref(target))) {
+      problems.push(`${where}: the related article "${related}" points at a page that does not exist`);
+    }
+  }
+  if (article.related.length === 1) {
+    problems.push(`${where}: one related article reads as filler; use two or three, or none`);
+  }
+
+  const text = [
+    article.answer,
+    ...article.steps.flatMap((step) => [step.text, step.see ?? ""]),
+    ...article.ifThisDoesNotWork,
+    article.whatHappensNext,
+    article.notBuilt ?? "",
+  ].join("\n");
+
+  for (const { sentence } of notBuiltSentences(text)) {
+    adminNotBuiltChecked += 1;
+    const live = liveNameIn(sentence, article);
+    if (!live) continue;
+    const exempt = ADMIN_INTENTIONAL_NOT_BUILT.findIndex(
+      (entry) => entry.article === path && sentence.includes(entry.match),
+    );
+    if (exempt >= 0) {
+      adminUsedExemptions.add(exempt);
+      continue;
+    }
+    problems.push(
+      `${where}: "${sentence}" tells staff a thing is missing, but the app has ${live}`,
+    );
+  }
+}
+
+for (const [index, entry] of ADMIN_INTENTIONAL_NOT_BUILT.entries()) {
+  if (!adminUsedExemptions.has(index)) {
+    problems.push(
+      `the admin not-built exemption for "${entry.article}" with "${entry.match}" matches no sentence; delete it`,
+    );
+  }
+  if (entry.reason.trim().length < 20) {
+    problems.push(`the admin not-built exemption for "${entry.article}" has no real reason`);
+  }
+}
+
+for (const article of ADMIN_ARTICLES) {
+  if (adminRecommendedTopics(article).length === 0) {
+    problems.push(`${adminArticleHref(article)}: Recommended topics is empty`);
+  }
+  if (adminRecommendedTopics(article)[0]?.id !== article.topic) {
+    problems.push(`${adminArticleHref(article)}: Recommended topics does not start with its own topic`);
+  }
+}
+
+const adminOrder = adminArticleOrder();
+for (const [index, article] of adminOrder.entries()) {
+  const { previous, next } = adminArticleNeighbours(article);
+  if (index > 0 && !previous) problems.push(`${adminArticleHref(article)}: a middle article has no Previous`);
+  if (index < adminOrder.length - 1 && !next) {
+    problems.push(`${adminArticleHref(article)}: a middle article has no Next`);
+  }
+  if (index === 0 && previous) problems.push("the first admin article has a Previous link");
+  if (index === adminOrder.length - 1 && next) problems.push("the last admin article has a Next link");
+}
+for (const topic of ADMIN_TOPICS) {
+  if (!adminFirstArticleHref(topic.id)) {
+    problems.push(`the admin topic ${topic.id} has no article`);
+  }
+}
+
+for (const page of [
+  "app/(admin)/admin/help/page.tsx",
+  "app/(admin)/admin/help/[...slug]/page.tsx",
+]) {
+  const source = readIfPresent(page);
+  if (!source) {
+    problems.push(`an admin help page is missing: ${page}`);
+    continue;
+  }
+  if (!source.includes("PageHeader")) problems.push(`an admin help page lost the header: ${page}`);
+  if (!source.includes("HelpFrame")) problems.push(`an admin help page is not in the help frame: ${page}`);
+  if (/support\/guides/.test(source)) {
+    problems.push(`an admin help page names a client address: ${page}`);
+  }
+}
+
+// The admin shell holds one Help link, and it stays inside the admin app.
+const adminShell = readIfPresent("components/admin/AdminShell.tsx");
+if (!adminShell) {
+  problems.push("the admin shell is missing: components/admin/AdminShell.tsx");
+} else {
+  if (!adminShell.includes('href: "/admin/help", label: "Help"')) {
+    problems.push("the admin shell has no Help link to /admin/help");
+  }
+  if (adminShell.includes("/support/guides")) {
+    problems.push("the admin shell links to the client help, which a staff session cannot open");
   }
 }
 
@@ -617,6 +814,15 @@ process.stdout.write(
 process.stdout.write(
   `  stale-line guard: ${notBuiltChecked} not-built sentence(s) read, ${usedExemptions.size} of ${INTENTIONAL_NOT_BUILT.length} exemption(s) used.\n`,
 );
+process.stdout.write(
+  `  admin help: ${ADMIN_ARTICLES.length} article(s), ${ADMIN_TOPICS.length} topic(s), ${adminRouteCount} address(es), ${adminLabelCount} label(s), ${adminLinkCount} cross-link(s).\n`,
+);
+process.stdout.write(
+  `  admin stale-line guard: ${adminNotBuiltChecked} not-built sentence(s) read, ${adminUsedExemptions.size} of ${ADMIN_INTENTIONAL_NOT_BUILT.length} exemption(s) used.\n`,
+);
+for (const article of ADMIN_ARTICLES) {
+  process.stdout.write(`  ${adminArticleHref(article)}\n`);
+}
 for (const article of ARTICLES) {
   process.stdout.write(`  ${articleHref(article)}\n`);
 }

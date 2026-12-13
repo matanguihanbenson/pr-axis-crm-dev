@@ -3,6 +3,7 @@
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   Building2,
+  CircleHelp,
   KeyRound,
   LayoutDashboard,
   Settings2,
@@ -20,6 +21,8 @@ const LINKS: ShellNavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/clients", label: "Clients", icon: Building2 },
   { href: "/admin/system", label: "System", icon: Settings2 },
+  // Staff help only. A client never loads this shell, and the link never leaves the admin app.
+  { href: "/admin/help", label: "Help", icon: CircleHelp },
 ];
 
 const ACCOUNT_MENU = [

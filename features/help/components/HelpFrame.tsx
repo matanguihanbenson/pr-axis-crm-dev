@@ -14,10 +14,13 @@ import { HelpPanel } from "./HelpPanel";
 export function HelpFrame({
   header,
   rail,
+  panel,
   children,
 }: {
   header: ReactNode;
   rail?: ReactNode;
+  /** The left column. The client help uses the default; the admin help passes its own tree. */
+  panel?: ReactNode;
   children: ReactNode;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -53,7 +56,7 @@ export function HelpFrame({
           data-help-column
           className="mb-4 min-w-0 min-[56.25rem]:sticky min-[56.25rem]:top-[var(--help-bar)] min-[56.25rem]:mb-0 min-[56.25rem]:max-h-[calc(100dvh-var(--help-bar)-1.5rem)] min-[56.25rem]:self-start min-[56.25rem]:overflow-y-auto min-[56.25rem]:pr-2"
         >
-          <HelpPanel />
+          {panel ?? <HelpPanel />}
         </div>
 
         <div

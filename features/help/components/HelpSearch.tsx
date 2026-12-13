@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useDeferredValue, useState } from "react";
 import { SearchField } from "@/components/shared/SearchField";
+import type { HelpTopic } from "@/lib/guides-content";
 import {
   closestTopics,
   queryTerms,
@@ -36,9 +37,13 @@ function Highlighted({ text, terms }: { text: string; terms: string[] }) {
  */
 export function HelpSearch({
   entries,
+  topics,
+  topicHashPrefix = "/support/guides",
   onNavigate,
 }: {
   entries: HelpSearchEntry[];
+  topics?: readonly HelpTopic[];
+  topicHashPrefix?: string;
   onNavigate?: () => void;
 }) {
   const [query, setQuery] = useState("");
@@ -95,10 +100,10 @@ export function HelpSearch({
               <p className="text-sm text-ink">No article matches &quot;{deferred.trim()}&quot;.</p>
               <p className="mt-1 text-xs text-muted">Try one of these topics:</p>
               <ul className="mt-1">
-                {closestTopics(deferred).map((topic) => (
+                {closestTopics(deferred, 3, topics).map((topic) => (
                   <li key={topic.id}>
                     <Link
-                      href={`/support/guides#topic-${topic.id}`}
+                      href={`${topicHashPrefix}#topic-${topic.id}`}
                       onClick={onNavigate}
                       className="flex min-h-11 items-center rounded-control px-1 text-sm text-accent hover:underline min-[56.25rem]:min-h-0"
                     >

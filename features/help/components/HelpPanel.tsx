@@ -2,9 +2,9 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
-import { buildHelpTree } from "@/lib/guides-content";
+import { TOPICS, buildHelpTree, type HelpTopic, type HelpTreeTopic } from "@/lib/guides-content";
 import { cn } from "@/lib/utils/cn";
-import { HELP_SEARCH_ENTRIES } from "../search";
+import { HELP_SEARCH_ENTRIES, type HelpSearchEntry } from "../search";
 import { HelpSearch } from "./HelpSearch";
 import { HelpTree } from "./HelpTree";
 
@@ -15,7 +15,17 @@ const HELP_TREE = buildHelpTree();
  * behind the Topics button, with the search at the top of the panel, and a
  * picked link closes it.
  */
-export function HelpPanel() {
+export function HelpPanel({
+  tree = HELP_TREE,
+  entries = HELP_SEARCH_ENTRIES,
+  topics = TOPICS,
+  topicHashPrefix = "/support/guides",
+}: {
+  tree?: HelpTreeTopic[];
+  entries?: HelpSearchEntry[];
+  topics?: readonly HelpTopic[];
+  topicHashPrefix?: string;
+} = {}) {
   const [isPanelOpen, setPanelOpen] = useState(false);
   const closePanel = () => setPanelOpen(false);
 
@@ -43,9 +53,14 @@ export function HelpPanel() {
           aria-label="Help"
           className="min-[56.25rem]:h-full"
         >
-          <HelpSearch entries={HELP_SEARCH_ENTRIES} onNavigate={closePanel} />
+          <HelpSearch
+            entries={entries}
+            topics={topics}
+            topicHashPrefix={topicHashPrefix}
+            onNavigate={closePanel}
+          />
           <div className="mt-4">
-            <HelpTree topics={HELP_TREE} onNavigate={closePanel} />
+            <HelpTree topics={tree} onNavigate={closePanel} />
           </div>
         </nav>
       </div>
