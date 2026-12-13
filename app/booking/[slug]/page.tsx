@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { CalendarOff } from "lucide-react";
 import { BookingForm } from "@/components/booking/BookingForm";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { Button } from "@/components/ui/Button";
 import { isSignedInAdmin } from "@/lib/auth/session";
 import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
 import { getPublicBookingTenant, listBookingCounts } from "@/lib/db/booking";
@@ -72,6 +73,33 @@ export default async function PublicBookingPage({
                 tenant.data.business_phone
                   ? `This business is not taking bookings online right now. Call ${tenant.data.business_phone} to book.`
                   : "This business is not taking bookings online right now."
+              }
+            />
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  // No opening hours means no day can ever be offered, so the page says what is
+  // missing instead of painting a month grid with nothing in it.
+  if (tenant.data.business_hours === null) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-3 py-8 sm:px-4 sm:py-10">
+        <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-4 py-6 sm:px-5">
+          <h1 className="text-center text-xl font-semibold break-words text-ink">
+            {tenant.data.business_name}
+          </h1>
+          <div className="mt-4">
+            <EmptyState
+              headingLevel={2}
+              icon={CalendarOff}
+              title="Opening hours are not set"
+              description="This business has not set its opening hours yet, so there is no time to book. The owner can set them in Settings."
+              action={
+                <Button href="/settings" variant="secondary" size="sm">
+                  Set your opening hours so people can book
+                </Button>
               }
             />
           </div>

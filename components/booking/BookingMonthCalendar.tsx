@@ -69,7 +69,7 @@ export function BookingMonthCalendar({
         </div>
       </div>
 
-      <div className="grid grid-cols-7 gap-1 text-center">
+      <div className="-mx-1 grid grid-cols-7 gap-0 text-center sm:mx-0 sm:gap-1">
         {WEEKDAY_LABELS.map((label) => (
           <span key={label} className="text-[0.6875rem] uppercase text-muted">
             {label}
@@ -94,7 +94,7 @@ export function BookingMonthCalendar({
               disabled={!open || loading}
               onClick={() => onSelect(date)}
               className={[
-                "relative h-11 cursor-pointer rounded-control text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default",
+                "relative h-11 min-h-11 w-full cursor-pointer rounded-control text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default",
                 date === selectedDate
                   ? "border border-accent bg-raised font-medium text-ink"
                   : open
@@ -112,7 +112,7 @@ export function BookingMonthCalendar({
       {empty ? (
         <div className="space-y-1 pt-1">
           <p className="text-sm text-ink">No times available in {formatMonth(month)}.</p>
-          <p className="text-sm text-muted">Call {businessName} to book.</p>
+          <p className="text-sm text-muted">Pick another month, or call {businessName} to book.</p>
         </div>
       ) : null}
     </div>

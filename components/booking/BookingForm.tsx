@@ -503,7 +503,7 @@ export function BookingForm({
               />
             ) : null}
             <div className="min-w-0">
-              <h1 className="truncate text-xl font-semibold text-ink">{businessName}</h1>
+              <h1 className="text-xl font-semibold break-words text-ink">{businessName}</h1>
               <p className="text-sm text-muted">Book an appointment</p>
             </div>
           </div>
@@ -520,8 +520,10 @@ export function BookingForm({
         </CardBody>
       </Card>
 
-      <Card>
-        <CardBody className="space-y-3">
+      {/* On a phone the month takes the full width, so seven day cells stay a
+          44 px press target instead of shrinking to the card's inner width. */}
+      <Card className="max-sm:-mx-3 max-sm:rounded-none max-sm:border-x-0">
+        <CardBody className="space-y-3 max-sm:px-1">
           <BookingMonthCalendar
             month={month}
             days={days}

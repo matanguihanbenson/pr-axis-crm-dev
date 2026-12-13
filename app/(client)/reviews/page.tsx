@@ -3,12 +3,14 @@ import { Star } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { CopyButton } from "@/components/shared/CopyButton";
+import { Button } from "@/components/ui/Button";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
+import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import type { Contact } from "@/lib/db/types";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -28,6 +30,7 @@ export default async function ReviewsPage({
   if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant, role } = session.data;
+  const canWrite = can(role, "settings.write");
   const supabase = await getServerSupabase();
   if (!supabase) {
     return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
@@ -84,9 +87,17 @@ export default async function ReviewsPage({
               <CopyButton value={tenant.review_link} />
             </>
           ) : (
-            <p className="text-sm text-muted">
-              No review link is set yet. pr-axis adds it during setup, or you can add it in Settings.
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-muted">
+                No review link is set, so no customer gets a review request.
+                {canWrite ? null : " Ask the business owner to add it in Settings."}
+              </p>
+              {canWrite ? (
+                <Button size="sm" variant="secondary" href="/settings">
+                  Add your review link
+                </Button>
+              ) : null}
+            </div>
           )}
         </CardBody>
       </Card>
