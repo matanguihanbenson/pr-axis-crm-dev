@@ -594,25 +594,20 @@ test("an unknown slug and an unknown number answer like a failed signature, not 
   assert.ok(events.data[0].occurrences >= 2, "both unknown lookups are counted");
 });
 
-test("the throttle rejects the 61st request for one identifier and spares another", async () => {
-  // Throttling runs before the tenant lookup, so this identifier needs no tenant.
+test("a form body over 16 KiB is refused before the parse and writes no contact", async () => {
+  // SEC-302. The old route read any size body before its throttle; the guard
+  // now caps the read at 16 KiB and counts the refusal.
   const payload = {
     From: "+15550002007",
     To: "+15550000000",
     CallStatus: "no-answer",
-    tenant: `telephony-qa-${stamp}-throttle`,
+    tenant: plivoDelivery.slug,
+    padding: "a".repeat(20 * 1024),
   };
-  let last;
-  for (let index = 0; index < 60; index += 1) {
-    last = await post(payload);
-    assert.notEqual(last.status, 429, `request ${index + 1} must not be throttled`);
-  }
-  const blocked = await post(payload);
-  assert.equal(blocked.status, 429);
-  assert.equal(blocked.body.code, "CRM_RATE_LIMITED");
-
-  const other = await post({ ...payload, tenant: moduleOff.slug });
-  assert.notEqual(other.status, 429);
+  const response = await post(payload);
+  assert.equal(response.status, 413);
+  assert.equal(response.body.code, "CRM_PAYLOAD_TOO_LARGE");
+  assert.equal(await contactCount(plivoDelivery.id, payload.From), 0);
 });
 
 test("the module gate runs after verification", async () => {

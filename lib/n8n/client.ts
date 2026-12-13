@@ -61,11 +61,44 @@ export async function postTrigger(
     payload: N8nTriggerPayload;
   },
 ): Promise<TriggerResult> {
+  // T-110. The run exists before n8n is called, so a result can only report a
+  // run this app started, and the result route closes it exactly once.
+  const runId = crypto.randomUUID();
+  const opened = await admin
+    .from("workflow_runs")
+    .insert({
+      tenant_id: input.tenantId,
+      workflow: input.workflow,
+      event: input.event,
+      status: "open",
+      detail: {},
+      run_id: runId,
+    })
+    .select("id")
+    .single<{ id: string }>();
+
+  if (opened.error || !opened.data) {
+    const error = new AppError("CRM_WORKFLOW_FAILED", {
+      detail: {
+        stage: "trigger-run-open",
+        event: input.event,
+        workflow: input.workflow,
+        thrown: opened.error?.message ?? "no row returned",
+      },
+    });
+    await logHealthEvent(admin, error, {
+      tenantId: input.tenantId,
+      module: input.moduleId,
+      workflow: input.workflow,
+    });
+    return { delivered: false, reason: error.message };
+  }
+
   try {
     const response = await fetch(input.url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(input.payload),
+      body: JSON.stringify({ ...input.payload, runId }),
       signal: AbortSignal.timeout(TRIGGER_TIMEOUT_MS),
       cache: "no-store",
     });
@@ -96,6 +129,12 @@ export async function postTrigger(
               cause: cause instanceof Error ? cause.message : String(cause),
             },
           });
+
+    await admin
+      .from("workflow_runs")
+      .update({ status: "failed", detail: { error: error.message } })
+      .eq("id", opened.data.id)
+      .eq("status", "open");
 
     await logHealthEvent(admin, error, {
       tenantId: input.tenantId,

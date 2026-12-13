@@ -20,7 +20,6 @@ export type N8nLead = {
   phone: string | null;
   email: string | null;
   source: string;
-  stage: string;
   lastActivityAt: string | null;
   replied: boolean;
   booked: boolean;
@@ -36,6 +35,10 @@ export type N8nBooking = {
   status: string;
 };
 
+/**
+ * The body a caller passes to `postTrigger`. The client adds `runId` (T-110)
+ * itself, so a caller cannot name or reuse a run.
+ */
 export type N8nTriggerPayload = {
   lead: N8nLead;
   event: N8nTriggerEvent;

@@ -32,8 +32,8 @@ import type { Result } from "@/lib/db/result";
 import { toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { triggerBookingCreated } from "@/lib/n8n/triggers";
+import { guardAction } from "@/lib/http/action-guard";
 import { getAdminSupabase } from "@/lib/supabase/admin";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 import { isMonthKey } from "@/lib/utils/calendar-week";
 
 const phonePattern = /^\+?[0-9][0-9\s().-]{6,19}$/;
@@ -80,16 +80,12 @@ export type QueueInput = z.input<typeof queueSchema>;
 export type QueueResult = { error: string | null; state: BookingQueueState | null };
 
 /**
- * A burst guard for one process only. The 10 per hour budget is enforced by the
- * durable booking_attempts store in the action; this limiter only stops a
- * flood from reaching the database on every request.
+ * Booking actions carry a sessionless visitor, so the key is the address and
+ * the slug. The durable booking_attempts store still owns the 10 per hour
+ * booking budget; these are burst guards with a size cap and a wall clock.
  */
-const rateLimited = createRateLimiter(10, 60 * 60 * 1000);
-const queueEnterLimited = createRateLimiter(10, 60 * 1000);
-// A month change is one read, but a script can press prev or next without limit.
-const monthReadLimited = createRateLimiter(30, 60 * 1000);
-// The client polls every 4 seconds, so 30 a minute leaves room for a slow tab.
-const queueStatusLimited = createRateLimiter(30, 60 * 1000);
+const BOOKING_ACTION_LIMIT = { maxBytes: 4 * 1024, timeoutMs: 30_000 } as const;
+const QUEUE_ACTION_LIMIT = { maxBytes: 2 * 1024, timeoutMs: 20_000 } as const;
 
 function slotLabel(iso: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -176,11 +172,29 @@ export async function monthDaysAction(input: MonthInput): Promise<MonthResult> {
   if (!parsed.success) return { error: "Choose a month.", days: [] };
 
   const address = resolveClientIp(await headers());
-  if (monthReadLimited(`${address}:${parsed.data.slug}`)) {
-    return { error: "Too many requests. Try again in a minute.", days: [] };
+  const guarded = await guardAction(
+    {
+      scope: "booking-month",
+      key: `${address}:${parsed.data.slug}`,
+      limit: 30,
+      windowMs: 60_000,
+      payload: parsed.data,
+      ...BOOKING_ACTION_LIMIT,
+      maxBytes: 2 * 1024,
+    },
+    () => liveDays(parsed.data.slug, parsed.data.month),
+  );
+  if (!guarded.ok) {
+    return {
+      error:
+        guarded.refusal.reason === "rate_limited"
+          ? "Too many requests. Try again in a minute."
+          : guarded.refusal.message,
+      days: [],
+    };
   }
 
-  const live = await liveDays(parsed.data.slug, parsed.data.month);
+  const live = guarded.value;
   if (!live.ok) return { error: live.error, days: [] };
   return { error: null, days: live.days };
 }
@@ -196,16 +210,23 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
   if (values.website) return { error: null, when: null };
 
   const address = resolveClientIp(await headers());
-  if (rateLimited(`${address}:${values.slug}`)) {
-    return { error: "Too many booking attempts. Try again in an hour.", when: null };
-  }
 
   if (values.isTest && !(await isSignedInAdmin())) {
     return { error: "Test mode is only available to a signed-in admin.", when: null };
   }
 
-  let tenantId: string | null = null;
-  try {
+  const guarded = await guardAction(
+    {
+      scope: "booking-create",
+      key: `${address}:${values.slug}`,
+      limit: 10,
+      windowMs: 60 * 60 * 1000,
+      payload: values,
+      ...BOOKING_ACTION_LIMIT,
+    },
+    async () => {
+      let tenantId: string | null = null;
+      try {
     // The visitor can book in another month, so the live re-check reads that month.
     const live = await liveDays(values.slug, values.date.slice(0, 7));
     if (!live.ok) return { error: live.error, when: null };
@@ -328,10 +349,17 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
           }
         : {}),
     };
-  } catch (cause) {
-    const error = toAppError(cause, "CRM_BOOKING_SAVE_FAILED");
-    return { error: await failAction(error, { tenantId, module: "booking" }), when: null };
+      } catch (cause) {
+        const error = toAppError(cause, "CRM_BOOKING_SAVE_FAILED");
+        return { error: await failAction(error, { tenantId, module: "booking" }), when: null };
+      }
+    },
+  );
+
+  if (!guarded.ok) {
+    return { error: guarded.refusal.message, when: null };
   }
+  return guarded.value;
 }
 
 type QueueValues = z.infer<typeof queueSchema>;
@@ -391,11 +419,21 @@ export async function enterQueueAction(input: QueueInput): Promise<QueueResult> 
   if (!values) return { error: "Choose a time again.", state: null };
 
   const address = resolveClientIp(await headers());
-  if (queueEnterLimited(`${address}:${values.slug}`)) {
+  const guarded = await guardAction(
+    {
+      scope: "booking-queue-enter",
+      key: `${address}:${values.slug}`,
+      limit: 10,
+      windowMs: 60_000,
+      payload: values,
+      ...QUEUE_ACTION_LIMIT,
+    },
+    () => queueCall(values, enterBookingQueue),
+  );
+  if (!guarded.ok) {
     return { error: "Too many queue requests. Try again in a minute.", state: null };
   }
-
-  return queueCall(values, enterBookingQueue);
+  return guarded.value;
 }
 
 export async function queueStatusAction(input: QueueInput): Promise<QueueResult> {
@@ -403,11 +441,21 @@ export async function queueStatusAction(input: QueueInput): Promise<QueueResult>
   if (!values) return { error: "Choose a time again.", state: null };
 
   const address = resolveClientIp(await headers());
-  if (queueStatusLimited(`${address}:${values.slug}`)) {
+  const guarded = await guardAction(
+    {
+      scope: "booking-queue-status",
+      key: `${address}:${values.slug}`,
+      limit: 30,
+      windowMs: 60_000,
+      payload: values,
+      ...QUEUE_ACTION_LIMIT,
+    },
+    () => queueCall(values, readBookingQueueState),
+  );
+  if (!guarded.ok) {
     return { error: "Too many queue requests. Try again in a minute.", state: null };
   }
-
-  return queueCall(values, readBookingQueueState);
+  return guarded.value;
 }
 
 export async function leaveQueueAction(input: QueueInput): Promise<QueueResult> {

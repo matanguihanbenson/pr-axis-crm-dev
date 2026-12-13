@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { n8nKeyMatches } from "@/lib/n8n/auth";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { getN8nWritebackKey } from "@/lib/n8n/config";
 import {
   triggerAppointmentCancelled,
@@ -35,15 +36,23 @@ const triggerSchema = z.object({
  * calls it, so it takes the same server-side key n8n uses, and it reports a
  * skipped trigger in the body rather than failing the request.
  */
+const refusalLog = refusalHealthLogger({ module: "automation", route: "/api/n8n/trigger" });
+
 export async function POST(request: Request) {
-  if (!n8nKeyMatches(request.headers.get("x-n8n-key"), await getN8nWritebackKey())) {
+  const guarded = await guardRequest(request, {
+    maxBytes: 16 * 1024,
+    timeoutMs: 10_000,
+    secret: { header: "x-n8n-key", expected: getN8nWritebackKey },
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
     return NextResponse.json(
-      { ok: false, code: "CRM_UNAUTHORIZED", message: "Missing or invalid X-N8N-Key." },
-      { status: 401 },
+      { ok: false, code: guarded.refusal.code, message: guarded.refusal.message },
+      { status: guarded.refusal.status },
     );
   }
 
-  const parsed = triggerSchema.safeParse(await request.json().catch(() => null));
+  const parsed = triggerSchema.safeParse(guarded.json);
   if (!parsed.success) {
     return NextResponse.json(
       {

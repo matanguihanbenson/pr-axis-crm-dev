@@ -1,18 +1,19 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/session";
-import { AppError } from "@/lib/errors";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { parseN8nAddress, testN8nConnection } from "@/lib/n8n/config";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 
 const bodySchema = z.object({ address: z.string().max(500) });
 
-const rateLimited = createRateLimiter(10, 60_000);
+const refusalLog = refusalHealthLogger({ route: "/api/admin/n8n/test" });
 
 /**
  * Test connection (n8n webhook settings spec 9). It tests the value typed in
  * the field, saved or not, and never writes: no setting, no health event, no
- * trigger. The counter is per admin and per process, so a redeploy resets it.
+ * trigger. The count is durable and keyed on the trusted address by the proxy
+ * precheck.
  */
 export async function POST(request: Request) {
   const session = await getAdminSession();
@@ -23,18 +24,19 @@ export async function POST(request: Request) {
     );
   }
 
-  if (rateLimited(session.data.userId)) {
+  const guarded = await guardRequest(request, {
+    maxBytes: 8 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
     return NextResponse.json(
-      {
-        ok: false,
-        code: "CRM_RATE_LIMITED",
-        message: new AppError("CRM_RATE_LIMITED").message,
-      },
-      { status: 429 },
+      { ok: false, code: guarded.refusal.code, message: guarded.refusal.message },
+      { status: guarded.refusal.status },
     );
   }
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = bodySchema.safeParse(guarded.json);
   if (!parsed.success) {
     return NextResponse.json(
       { ok: false, code: "CRM_VALIDATION_FAILED", message: "The test request did not match the contract." },

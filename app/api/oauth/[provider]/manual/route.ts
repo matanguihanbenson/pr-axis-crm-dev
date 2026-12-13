@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { PLATFORM_PROVIDERS, type ConnectionScope } from "@/lib/db/connections";
 import { AppError } from "@/lib/errors";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { completeConnection, providerErrorMessage } from "@/lib/oauth/connect";
 import { getOAuthSession } from "@/lib/oauth/request-session";
 import { adapterFor } from "@/lib/providers/adapters";
 import { getProvider, providerIsVisible } from "@/lib/providers/registry";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 
-const manualPerUser = createRateLimiter(20, 60 * 60 * 1000);
+const refusalLog = refusalHealthLogger({ route: "/api/oauth/[provider]/manual" });
 
 const bodySchema = z.object({
   fields: z.record(z.string(), z.string().max(4096)),
@@ -30,14 +31,19 @@ export async function POST(
     return NextResponse.json({ error: "Sign in and try again." }, { status: 401 });
   }
 
-  if (manualPerUser(session.userId)) {
+  const guarded = await guardRequest(request, {
+    maxBytes: 16 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
     return NextResponse.json(
-      { error: "Too many attempts. Wait an hour and try again." },
-      { status: 429 },
+      { error: guarded.refusal.message, code: guarded.refusal.code },
+      { status: guarded.refusal.status },
     );
   }
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = bodySchema.safeParse(guarded.json);
   if (!parsed.success) {
     return NextResponse.json({ error: "Check the fields and try again." }, { status: 400 });
   }

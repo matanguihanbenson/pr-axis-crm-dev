@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/session";
-import { AppError } from "@/lib/errors";
 import { testPlatformResendKey } from "@/lib/email/resend";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 
 const bodySchema = z.object({ key: z.string().max(1000) });
 
-const rateLimited = createRateLimiter(10, 60_000);
+const refusalLog = refusalHealthLogger({ route: "/api/admin/resend/test" });
 
 /**
  * Sends exactly one email, to the signed-in admin, so the key is proven end to
@@ -22,14 +22,19 @@ export async function POST(request: Request) {
     );
   }
 
-  if (rateLimited(`resend:${session.data.userId}`)) {
+  const guarded = await guardRequest(request, {
+    maxBytes: 8 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
     return NextResponse.json(
-      { ok: false, code: "CRM_RATE_LIMITED", message: new AppError("CRM_RATE_LIMITED").message },
-      { status: 429 },
+      { ok: false, code: guarded.refusal.code, message: guarded.refusal.message },
+      { status: guarded.refusal.status },
     );
   }
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = bodySchema.safeParse(guarded.json);
   if (!parsed.success) {
     return NextResponse.json(
       {

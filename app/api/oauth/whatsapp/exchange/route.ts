@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { completeConnection, providerErrorMessage } from "@/lib/oauth/connect";
 import { getOAuthSession } from "@/lib/oauth/request-session";
 import { consumeOAuthState } from "@/lib/oauth/state";
 import { adapterFor } from "@/lib/providers/adapters";
 import { getProvider, providerIsVisible } from "@/lib/providers/registry";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 
-const exchangesPerIp = createRateLimiter(10, 60 * 1000);
+const refusalLog = refusalHealthLogger({ route: "/api/oauth/whatsapp/exchange" });
 
 const bodySchema = z.object({
   state: z.string().min(10),
@@ -22,15 +23,19 @@ const bodySchema = z.object({
  * exactly as on a redirect callback.
  */
 export async function POST(request: Request) {
-  const ip =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    request.headers.get("x-real-ip") ??
-    "local";
-  if (exchangesPerIp(ip)) {
-    return NextResponse.json({ error: "Too many attempts. Wait a minute." }, { status: 429 });
+  const guarded = await guardRequest(request, {
+    maxBytes: 8 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
+    return NextResponse.json(
+      { error: guarded.refusal.message, code: guarded.refusal.code },
+      { status: guarded.refusal.status },
+    );
   }
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = bodySchema.safeParse(guarded.json);
   if (!parsed.success) {
     return NextResponse.json({ error: "That connection did not complete. Try again." }, { status: 400 });
   }

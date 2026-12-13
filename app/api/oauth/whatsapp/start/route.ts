@@ -3,10 +3,11 @@ import type { ConnectionScope } from "@/lib/db/connections";
 import { getMetaApp } from "@/lib/oauth/apps";
 import { getOAuthSession, safeReturnTo } from "@/lib/oauth/request-session";
 import { cleanupExpiredStates, createOAuthState } from "@/lib/oauth/state";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { getProvider, providerIsVisible } from "@/lib/providers/registry";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 
-const startsPerUser = createRateLimiter(20, 60 * 60 * 1000);
+const refusalLog = refusalHealthLogger({ route: "/api/oauth/whatsapp/start" });
 
 /**
  * Embedded Signup cannot use a redirect, so the page asks for a state first and
@@ -17,14 +18,19 @@ export async function POST(request: Request) {
   if (!session) {
     return NextResponse.json({ error: "Sign in and try again." }, { status: 401 });
   }
-  if (startsPerUser(session.userId)) {
+  const guarded = await guardRequest(request, {
+    maxBytes: 4 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
     return NextResponse.json(
-      { error: "You have started too many connections. Wait an hour and try again." },
-      { status: 429 },
+      { error: guarded.refusal.message, code: guarded.refusal.code },
+      { status: guarded.refusal.status },
     );
   }
 
-  const body = (await request.json().catch(() => ({}))) as { returnTo?: string };
+  const body = (guarded.json ?? {}) as { returnTo?: string };
   const returnTo = safeReturnTo(body.returnTo ?? null, "/settings");
 
   let scope: ConnectionScope;

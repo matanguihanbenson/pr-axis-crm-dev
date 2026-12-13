@@ -9,10 +9,6 @@ import {
 } from "@/lib/oauth/request-session";
 import { cleanupExpiredStates, createOAuthState } from "@/lib/oauth/state";
 import type { ConnectionScope } from "@/lib/db/connections";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
-
-/** 20 starts per user per hour (OAuth connect spec section 13). */
-const startsPerUser = createRateLimiter(20, 60 * 60 * 1000);
 
 function origin(request: Request): string {
   return (process.env.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin).replace(/\/$/, "");
@@ -36,13 +32,7 @@ export async function GET(
     return NextResponse.redirect(new URL(`/login?next=${next}`, url.origin));
   }
 
-  if (startsPerUser(session.userId)) {
-    return NextResponse.json(
-      { error: "You have started too many connections. Wait an hour and try again." },
-      { status: 429 },
-    );
-  }
-
+  // 20 starts per address per hour, counted durably by the proxy precheck.
   const provider = await getProvider(providerSlug);
   if (!provider) {
     return NextResponse.redirect(

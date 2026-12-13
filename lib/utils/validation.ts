@@ -15,8 +15,6 @@ export const contactInputSchema = z.object({
   email: z
     .union([z.string().trim().email("Enter a valid email address."), z.literal("")])
     .transform((value) => (value === "" ? null : value)),
-  source: z.enum(["form", "webchat", "missed_call", "email", "manual", "import"]),
-  stage: z.string().trim().min(1, "Choose a stage."),
   notes: z
     .union([z.string().trim().max(2000, "Notes are too long."), z.literal("")])
     .transform((value) => (value === "" ? null : value)),
@@ -149,6 +147,8 @@ export type CreateClientInput = z.infer<typeof createClientSchema>;
 
 export const n8nLogSchema = z.object({
   tenantId: z.string().uuid(),
+  /** The run the app minted before the call. A repeat is refused (SEC-303). */
+  runId: z.string().uuid(),
   leadId: z.string().uuid().nullable().optional(),
   event: z.string().min(1),
   workflow: z.string().min(1),

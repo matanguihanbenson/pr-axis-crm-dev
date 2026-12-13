@@ -1,9 +1,9 @@
 import { z } from "zod";
-import { resolveClientIp } from "@/lib/auth/client-ip";
 import { hourInZone } from "@/lib/booking";
 import { getPublicBookingTenant } from "@/lib/db/booking";
 import { leaveBookingQueue } from "@/lib/db/booking-queue";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 
 const leaveSchema = z.object({
   slug: z.string().trim().min(1).max(80),
@@ -12,20 +12,22 @@ const leaveSchema = z.object({
   token: z.string().trim().min(16).max(64),
 });
 
-const rateLimited = createRateLimiter(20, 60_000);
+const refusalLog = refusalHealthLogger({ module: "booking", route: "/api/booking/queue" });
 
 export async function POST(request: Request): Promise<Response> {
-  const address = resolveClientIp(request.headers);
-  if (rateLimited(address)) return new Response(null, { status: 429 });
-
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return new Response(null, { status: 400 });
+  const guarded = await guardRequest(request, {
+    maxBytes: 4 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
+    return new Response(
+      JSON.stringify({ ok: false, code: guarded.refusal.code, message: guarded.refusal.message }),
+      { status: guarded.refusal.status, headers: { "content-type": "application/json" } },
+    );
   }
 
-  const parsed = leaveSchema.safeParse(body);
+  const parsed = leaveSchema.safeParse(guarded.json);
   if (!parsed.success) return new Response(null, { status: 400 });
 
   const tenant = await getPublicBookingTenant(parsed.data.slug);

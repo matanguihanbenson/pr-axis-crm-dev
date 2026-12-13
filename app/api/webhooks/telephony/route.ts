@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { resolveClientIp } from "@/lib/auth/client-ip";
 import { createLead } from "@/lib/db/contacts";
 import { getTenantCredential } from "@/lib/db/credentials";
 import { AppError, userMessage } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { triggerMissedCall } from "@/lib/n8n/triggers";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { telephonyWebhookSchema } from "@/lib/utils/validation";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 import {
   claimTelephonyCall,
   completeTelephonyCall,
@@ -31,9 +31,11 @@ const MISSED_STATUSES = new Set([
   "timeout",
 ]);
 
-const THROTTLE_LIMIT = 60;
-const throttle = createRateLimiter(THROTTLE_LIMIT, 60_000);
 const UNVERIFIED_MESSAGE = "The call could not be verified.";
+const refusalLog = refusalHealthLogger({
+  module: "missed_call",
+  route: "/api/webhooks/telephony",
+});
 
 function unverified() {
   return NextResponse.json(
@@ -168,15 +170,26 @@ const callSchema = telephonyWebhookSchema.refine(
   { message: "A call payload needs From, CallStatus, and either To or tenant." },
 );
 
+/**
+ * The body is already read and capped by `guardRequest`. This only parses the
+ * bounded text, so no size, slow body, or chunked body reaches the parser.
+ */
 async function readPayload(
-  request: Request,
+  text: string,
+  json: unknown,
   contentType: string,
 ): Promise<Record<string, string>> {
   if (contentType.includes("application/json")) {
-    const json = await request.json().catch(() => null);
-    return typeof json === "object" && json !== null ? (json as Record<string, string>) : {};
+    return typeof json === "object" && json !== null
+      ? (json as Record<string, string>)
+      : {};
   }
-  const form = await request.formData().catch(() => null);
+
+  const form = await new Response(text, {
+    headers: { "content-type": contentType },
+  })
+    .formData()
+    .catch(() => null);
   if (!form) return {};
   const entries: Record<string, string> = {};
   for (const [key, value] of form.entries()) {
@@ -194,6 +207,20 @@ async function readPayload(
  * the `tenant` field or the called number, never from the caller.
  */
 export async function POST(request: Request) {
+  // SEC-302. The body is read through the shared guard with a 16 KiB cap, and
+  // the arrival count runs in the proxy, so no size or volume reaches a parse.
+  const guarded = await guardRequest(request, {
+    maxBytes: 16 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
+    return NextResponse.json(
+      { ok: false, code: guarded.refusal.code, message: guarded.refusal.message },
+      { status: guarded.refusal.status },
+    );
+  }
+
   const admin = getAdminSupabase();
   if (!admin) {
     // Nothing can be verified without the service role, so refuse without
@@ -205,7 +232,7 @@ export async function POST(request: Request) {
   }
 
   const contentType = request.headers.get("content-type") ?? "";
-  const fields = await readPayload(request, contentType);
+  const fields = await readPayload(guarded.text, guarded.json, contentType);
   const parsed = callSchema.safeParse(fields);
   if (!parsed.success) {
     const error = new AppError("CRM_VALIDATION_FAILED", {
@@ -249,21 +276,9 @@ export async function POST(request: Request) {
     );
   }
 
-  // The identifier is chosen by the caller, so the address is part of the
-  // key; changing the slug no longer buys a fresh budget.
+  // The arrival count is durable and keyed on the trusted address, so one
+  // caller cannot cycle tenant slugs to buy a fresh budget.
   const identifier = payload.tenant ?? payload.To ?? "unknown";
-  const throttleKey = `${resolveClientIp(request.headers)}:${identifier}`;
-  if (throttle(throttleKey)) {
-    const error = new AppError("CRM_RATE_LIMITED", {
-      detail: { stage: "telephony-webhook", identifier },
-      module: "missed_call",
-    });
-    await logHealthEvent(admin, error, { module: "missed_call" });
-    return NextResponse.json(
-      { ok: false, code: error.code, message: userMessage(error.code) },
-      { status: 429 },
-    );
-  }
 
   const tenantQuery = admin
     .from("tenants")

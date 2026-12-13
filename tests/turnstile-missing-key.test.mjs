@@ -48,6 +48,10 @@ mock.module("@/lib/auth/login-attempts", () => ({
     ok: true,
     data: { emailCount: 3, ipCount: 3, lockout: null },
   }),
+  readSignInAttemptState: async () => ({
+    ok: true,
+    data: { emailCount: 3, lockout: null },
+  }),
   recordLoginAttempt: async () => ({ ok: true, data: { emailCount: 4, ipCount: 4 } }),
   clearFailedLoginAttempts: async () => ({ ok: true, data: null }),
 }));

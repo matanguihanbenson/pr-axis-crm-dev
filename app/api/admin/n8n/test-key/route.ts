@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/session";
-import { AppError } from "@/lib/errors";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { testN8nWritebackKey } from "@/lib/n8n/config";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 
 const bodySchema = z.object({ key: z.string().max(1000) });
 
-const rateLimited = createRateLimiter(10, 60_000);
+const refusalLog = refusalHealthLogger({ route: "/api/admin/n8n/test-key" });
 
 /**
  * Proves the typed write-back key against the platform's own write-back
@@ -23,14 +23,19 @@ export async function POST(request: Request) {
     );
   }
 
-  if (rateLimited(`n8n-key:${session.data.userId}`)) {
+  const guarded = await guardRequest(request, {
+    maxBytes: 8 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
     return NextResponse.json(
-      { ok: false, code: "CRM_RATE_LIMITED", message: new AppError("CRM_RATE_LIMITED").message },
-      { status: 429 },
+      { ok: false, code: guarded.refusal.code, message: guarded.refusal.message },
+      { status: guarded.refusal.status },
     );
   }
 
-  const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = bodySchema.safeParse(guarded.json);
   if (!parsed.success) {
     return NextResponse.json(
       {

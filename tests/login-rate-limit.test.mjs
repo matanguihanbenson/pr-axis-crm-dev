@@ -207,10 +207,16 @@ beforeAll(async () => {
     "supabase/migrations/20261130000001_login_attempts_atomic.sql",
     "utf8",
   );
+  const pairMigration = readFileSync(
+    "supabase/migrations/20261210000900_login_lockout_pair.sql",
+    "utf8",
+  );
   await db.unsafe(baseMigration);
   await db.unsafe(baseMigration);
   await db.unsafe(atomicMigration);
   await db.unsafe(atomicMigration);
+  await db.unsafe(pairMigration);
+  await db.unsafe(pairMigration);
 
   await cleanFixtures();
 
@@ -352,7 +358,7 @@ test("gate 2: five sequential failures lock the sixth attempt", async () => {
   `;
   assert.equal(event.length, 1);
   assert.equal(event[0].module, "auth");
-  assert.equal(event[0].detail.reason, "email");
+  assert.equal(event[0].detail.reason, "pair");
 });
 
 test("gate 2: an expired window allows the correct password again", async () => {

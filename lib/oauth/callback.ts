@@ -10,18 +10,8 @@ import { consumeOAuthState, type OAuthState } from "@/lib/oauth/state";
 import { adapterFor } from "@/lib/providers/adapters";
 import { getProvider } from "@/lib/providers/registry";
 import { getAdminSupabase } from "@/lib/supabase/admin";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 
-/** 10 callbacks per minute per IP (OAuth connect spec section 13). */
-const callbacksPerIp = createRateLimiter(10, 60 * 1000);
-
-function ipOf(request: Request): string {
-  return (
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-    request.headers.get("x-real-ip") ??
-    "local"
-  );
-}
+/** 10 callbacks per minute per address, counted by the proxy precheck. */
 
 function withMessage(path: string, key: string, value: string): string {
   const separator = path.includes("?") ? "&" : "?";
@@ -70,13 +60,6 @@ export async function handleRedirectCallback(
 ): Promise<NextResponse> {
   const url = new URL(request.url);
   const home = "/settings";
-
-  if (callbacksPerIp(ipOf(request))) {
-    return NextResponse.json(
-      { error: "Too many connection attempts. Wait a minute and try again." },
-      { status: 429 },
-    );
-  }
 
   let state: OAuthState;
   try {

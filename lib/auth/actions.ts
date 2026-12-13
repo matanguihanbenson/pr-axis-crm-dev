@@ -17,7 +17,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 import {
   CAPTCHA_AFTER_FAILURES,
   clearFailedLoginAttempts,
-  readLoginAttemptState,
+  readSignInAttemptState,
   recordLoginAttempt,
 } from "./login-attempts";
 import { resolveClientIp } from "./client-ip";
@@ -29,6 +29,8 @@ export type LoginState = {
   captchaRequired: boolean;
 };
 
+// SEC-103. The wait is stated plainly and is the same for a known and an
+// unknown email, so the screen never says whether the address has an account.
 const LOCKOUT_MESSAGE = "Too many sign-in attempts. Try again in 15 minutes.";
 const CAPTCHA_MESSAGE = "The verification could not be confirmed. Please try again.";
 const BURST_MESSAGE = "You are doing that too quickly. Wait a moment and try again.";
@@ -95,7 +97,7 @@ async function performSignIn(
 
   const ip = resolveClientIp(await headers());
   const admin = getAdminSupabase();
-  const attempts = await readLoginAttemptState({ email, ip });
+  const attempts = await readSignInAttemptState({ email, ip });
   if (!attempts.ok) {
     await logHealthEvent(admin, attempts.error, { module: "auth" });
   } else if (attempts.data.lockout) {

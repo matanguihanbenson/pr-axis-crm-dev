@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireAdminContext } from "@/lib/auth/admin-context";
 import { AppError } from "@/lib/errors";
+import { guardRequest } from "@/lib/http/request-guard";
+import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { getGoogleApp, getMetaApp } from "@/lib/oauth/apps";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
 
-const perAdmin = createRateLimiter(10, 60 * 1000);
+const refusalLog = refusalHealthLogger({ route: "/api/admin/provider-apps/test" });
 
 /**
  * Prove the app credentials are accepted by the provider without exchanging a
@@ -18,11 +19,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
-  if (perAdmin(context.session.userId)) {
-    return NextResponse.json({ ok: false, error: "Too many tests. Wait a minute." }, { status: 429 });
+  const guarded = await guardRequest(request, {
+    maxBytes: 8 * 1024,
+    timeoutMs: 10_000,
+    onRefuse: refusalLog,
+  });
+  if (!guarded.ok) {
+    return NextResponse.json(
+      { ok: false, code: guarded.refusal.code, message: guarded.refusal.message },
+      { status: guarded.refusal.status },
+    );
   }
 
-  const body = (await request.json().catch(() => ({}))) as { family?: string };
+  const body = (guarded.json ?? {}) as { family?: string };
 
   try {
     if (body.family === "google") {
