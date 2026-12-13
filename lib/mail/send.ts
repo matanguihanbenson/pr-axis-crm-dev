@@ -54,7 +54,6 @@ const TOKEN_CODES: Record<string, ErrorCode> = {
   used: "CRM_MAIL_QUARANTINE_TOKEN_USED",
   expired: "CRM_MAIL_QUARANTINE_TOKEN_EXPIRED",
   unknown: "CRM_MAIL_QUARANTINE_TOKEN_UNKNOWN",
-  other_tenant: "CRM_MAIL_QUARANTINE_TOKEN_UNKNOWN",
 };
 
 function failed(reason: SendFailureReason, message: string): SendMailResult {
@@ -196,6 +195,7 @@ export async function sendMail(
     const resolved = await resolveMailProvider();
     if (!resolved.ok) {
       await failMailOutbox(admin, {
+        tenantId: intent.tenantId,
         outboxId,
         provider: "resend",
         error: "no_key",
@@ -225,6 +225,7 @@ export async function sendMail(
 
   if (!result.ok) {
     await failMailOutbox(admin, {
+      tenantId: intent.tenantId,
       outboxId,
       provider: provider.name,
       error: `${result.reason}${result.status ? ` (${result.status})` : ""}`,
@@ -247,6 +248,7 @@ export async function sendMail(
   }
 
   const completed = await completeMailOutbox(admin, {
+    tenantId: intent.tenantId,
     outboxId,
     provider: provider.name,
     providerMessageId: result.providerMessageId,

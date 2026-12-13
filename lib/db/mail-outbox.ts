@@ -110,7 +110,7 @@ export async function latestSentReplyAt(
 
 export async function completeMailOutbox(
   admin: SupabaseClient,
-  input: { outboxId: string; provider: string; providerMessageId: string },
+  input: { tenantId: string; outboxId: string; provider: string; providerMessageId: string },
 ): Promise<Result<true>> {
   const updated = await query<{ id: string }[]>(() =>
     admin
@@ -122,6 +122,7 @@ export async function completeMailOutbox(
         sent_at: new Date().toISOString(),
         error: null,
       })
+      .eq("tenant_id", input.tenantId)
       .eq("id", input.outboxId)
       .select("id"),
   );
@@ -131,7 +132,7 @@ export async function completeMailOutbox(
 
 export async function failMailOutbox(
   admin: SupabaseClient,
-  input: { outboxId: string; provider: string; error: string },
+  input: { tenantId: string; outboxId: string; provider: string; error: string },
 ): Promise<Result<true>> {
   const updated = await query<{ id: string }[]>(() =>
     admin
@@ -142,6 +143,7 @@ export async function failMailOutbox(
         error: input.error,
         sent_at: null,
       })
+      .eq("tenant_id", input.tenantId)
       .eq("id", input.outboxId)
       .select("id"),
   );

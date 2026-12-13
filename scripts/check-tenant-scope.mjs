@@ -269,32 +269,7 @@ function clientKind(receiver, text) {
  * same kind in the same file fails, and a fix that removes one fails until the
  * entry shrinks. A plain path exemption would hide both.
  */
-const ALLOWLIST = [
-  {
-    file: "lib/db/mail-outbox.ts",
-    what: "mail_outbox update",
-    count: 2,
-    reason: "inbound mail build chat is reworking the outbox claim and ledger",
-  },
-  {
-    file: "lib/db/mail-tokens.ts",
-    what: "mail_reply_tokens select",
-    count: 2,
-    reason: "inbound mail build chat is reworking reply-token verification",
-  },
-  {
-    file: "lib/db/mail-tokens.ts",
-    what: "mail_reply_tokens update",
-    count: 1,
-    reason: "inbound mail build chat is reworking reply-token use",
-  },
-  {
-    file: "lib/db/mail.ts",
-    what: "mail_messages select",
-    count: 2,
-    reason: "inbound mail build chat is reworking provider-id duplicate reads",
-  },
-];
+const ALLOWLIST = [];
 
 const fromPattern = /\.\s*from\(\s*["'`]([A-Za-z_]\w*)["'`]\s*\)/g;
 const usesAllowlist = !args.has("--root");

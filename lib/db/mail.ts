@@ -115,14 +115,32 @@ export async function recordInboundMail(
     /duplicate key/i.test(inserted.error.detail?.thrown as string);
 
   if (duplicate) {
-    const existing = await query<MailRow | null>(() =>
-      admin
-        .from("mail_messages")
-        .select("*")
-        .eq("provider_message_id", input.providerMessageId)
-        .maybeSingle<MailRow>(),
-      "CRM_MAIL_FAILED",
-    );
+    // The retry returns the row of the same business, or the row with no
+    // business at all. A provider id of another business is never read.
+    // Service role: a mail to an address that named no business has no tenant,
+    // and only that one row is read back.
+    const existing =
+      input.tenantId === null
+        ? await query<MailRow | null>(
+            () =>
+              admin
+                .from("mail_messages")
+                .select("*")
+                .is("tenant_id", null)
+                .eq("provider_message_id", input.providerMessageId)
+                .maybeSingle<MailRow>(),
+            "CRM_MAIL_FAILED",
+          )
+        : await query<MailRow | null>(
+            () =>
+              admin
+                .from("mail_messages")
+                .select("*")
+                .eq("tenant_id", input.tenantId)
+                .eq("provider_message_id", input.providerMessageId)
+                .maybeSingle<MailRow>(),
+            "CRM_MAIL_FAILED",
+          );
     if (existing.ok && existing.data) {
       return { ok: true, data: { row: existing.data, duplicate: true } };
     }
@@ -145,7 +163,12 @@ export async function findTenantById(
   );
 }
 
-/** A provider retry must be answered before a reply token is spent. */
+/**
+ * A provider retry must be answered before a reply token is spent, so this one
+ * read is service role and cross-business: the provider message id is the only
+ * key at that moment. The row's own tenant_id scopes everything after it, and
+ * the route answers before it writes or forwards anything.
+ */
 export async function findMailByProviderId(
   admin: SupabaseClient,
   providerMessageId: string,

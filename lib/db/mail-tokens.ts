@@ -37,11 +37,12 @@ export async function mintReplyToken(
   return { ok: true, data: token };
 }
 
-export type ReplyTokenState = "ok" | "used" | "expired" | "unknown" | "other_tenant";
+export type ReplyTokenState = "ok" | "used" | "expired" | "unknown";
 
 /**
  * A send checks the token it will put in Reply-To, without spending it. The
- * token is spent only when the customer answers.
+ * token is spent only when the customer answers. A token of another business
+ * is not read: the tenant filter turns it into an unknown token.
  */
 export async function checkReplyToken(
   admin: SupabaseClient,
@@ -57,12 +58,12 @@ export async function checkReplyToken(
     admin
       .from("mail_reply_tokens")
       .select("tenant_id, used_at, expires_at")
+      .eq("tenant_id", tenantId)
       .eq("token_hash", hashReplyToken(token))
       .maybeSingle<{ tenant_id: string; used_at: string | null; expires_at: string }>(),
   );
   if (!known.ok) return known;
   if (!known.data) return { ok: true, data: "unknown" };
-  if (known.data.tenant_id !== tenantId) return { ok: true, data: "other_tenant" };
   if (known.data.used_at) return { ok: true, data: "used" };
   const expiresAt = new Date(known.data.expires_at).getTime();
   if (Number.isFinite(expiresAt) && expiresAt <= now.getTime()) {
@@ -102,6 +103,9 @@ export async function consumeReplyToken(
     };
   }
 
+  // A refusal names which kind it was, and this read runs before the business
+  // is known, so it is service role and cross-business on the token hash only.
+  // The row it finds supplies the tenant_id for the refusal row, never a caller.
   const known = await query<{
     tenant_id: string;
     used_at: string | null;
@@ -141,6 +145,9 @@ export async function releaseReplyToken(
   admin: SupabaseClient,
   token: string,
 ): Promise<Result<true>> {
+  // The provider retry carries a reply address and a token hash, and the
+  // business is only known after the token is read. Service role, cross-business
+  // on the hash, and it sets one column back to null so the retry can finish.
   const released = await query<{ id: string }[]>(() =>
     admin
       .from("mail_reply_tokens")
