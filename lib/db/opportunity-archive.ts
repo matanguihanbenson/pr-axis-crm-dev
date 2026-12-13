@@ -49,6 +49,30 @@ export async function listArchivedDeals(
   });
 }
 
+export type ArchivePerson = {
+  name: string;
+  href: string | null;
+  note: string | null;
+};
+
+/**
+ * A name links only while the person still exists for this business. The purge
+ * can remove a person after their deal is archived, and that deal keeps its
+ * name; a link there would open a page that is gone.
+ */
+export function archivePerson(
+  row: Pick<ArchivedDeal, "contact_id" | "contact_name">,
+  liveContactIds: ReadonlySet<string> | null,
+): ArchivePerson {
+  if (!row.contact_name) return { name: "Not recorded", href: null, note: null };
+  // A failed read of the people says nothing about who is gone, so it claims nothing.
+  if (liveContactIds === null) return { name: row.contact_name, href: null, note: null };
+  if (!liveContactIds.has(row.contact_id)) {
+    return { name: row.contact_name, href: null, note: "Removed from your contacts." };
+  }
+  return { name: row.contact_name, href: `/contacts/${row.contact_id}`, note: null };
+}
+
 /** One line for a row: why the deal left, in plain words. */
 export function archiveReasonLine(lifecycle: string | null): string {
   if (lifecycle === "won") return "Won";

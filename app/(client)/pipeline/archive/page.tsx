@@ -13,7 +13,9 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { can } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
+import { listContactNames } from "@/lib/db/contacts";
 import {
+  archivePerson,
   archiveReasonLine,
   listArchivedDeals,
   type ArchivedDeal,
@@ -68,6 +70,12 @@ export default async function ArchivedDealsPage({
     search,
   });
 
+  // One read beside the archive read: a person the purge removed keeps their
+  // name in the row, and must not become a link to a page that is gone.
+  const contactIds = archived.ok ? archived.data.rows.map((row) => row.contact_id) : [];
+  const liveContacts = await listContactNames(supabase, tenant.id, contactIds);
+  const liveIds = liveContacts.ok ? new Set(liveContacts.data.map((row) => row.id)) : null;
+
   const pageCount = archived.ok ? Math.max(1, Math.ceil(archived.data.total / PAGE_SIZE)) : 1;
   const pageHref = (target: number) => {
     const query = new URLSearchParams();
@@ -86,22 +94,26 @@ export default async function ArchivedDealsPage({
     {
       key: "person",
       header: "Person",
-      render: (row) =>
-        row.contact_name ? (
-          <Link
-            href={`/contacts/${row.contact_id}`}
-            className="text-muted underline-offset-2 hover:underline"
-          >
-            {row.contact_name}
-          </Link>
-        ) : (
-          <span className="text-muted">No person</span>
-        ),
+      render: (row) => {
+        const person = archivePerson(row, liveIds);
+        return (
+          <div>
+            {person.href ? (
+              <Link href={person.href} className="text-muted underline-offset-2 hover:underline">
+                {person.name}
+              </Link>
+            ) : (
+              <span className="text-muted">{person.name}</span>
+            )}
+            {person.note ? <span className="block text-xs text-muted">{person.note}</span> : null}
+          </div>
+        );
+      },
     },
     {
       key: "stage",
       header: "Stage",
-      render: (row) => <span className="text-muted">{row.stage_name ?? "None"}</span>,
+      render: (row) => <span className="text-muted">{row.stage_name ?? "Not recorded"}</span>,
     },
     {
       key: "why",
@@ -114,8 +126,8 @@ export default async function ArchivedDealsPage({
       render: (row) => (
         <span className="text-muted">
           {row.value_amount == null
-            ? "None"
-            : `${row.value_currency_code ?? ""} ${row.value_amount}`.trim()}
+            ? "Not recorded"
+            : `${row.value_currency_code ?? ""} ${row.value_amount}`.trim() || "Not recorded"}
         </span>
       ),
     },
@@ -124,8 +136,10 @@ export default async function ArchivedDealsPage({
       header: "Archived",
       render: (row) => (
         <span className="text-muted">
-          {formatDate(row.archived_at, tenant.timezone ?? "UTC")}
-          {row.archived_by_role ? `, by the ${roleWords(row.archived_by_role)}` : ""}
+          {row.archived_at ? formatDate(row.archived_at, tenant.timezone ?? "UTC") : "Not recorded"}
+          <span className="block text-xs">
+            {row.archived_by_role ? `Removed by the ${roleWords(row.archived_by_role)}` : "Removed by: Not recorded"}
+          </span>
         </span>
       ),
     },
