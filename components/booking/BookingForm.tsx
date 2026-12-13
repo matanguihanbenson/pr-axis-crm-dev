@@ -23,7 +23,6 @@ import {
   type MeetingMethod,
 } from "@/lib/booking";
 import type { BookingQueueState } from "@/lib/db/booking-queue";
-import { getModule } from "@/lib/modules";
 import { timezoneOptions } from "@/lib/onboarding-fields";
 
 type QueueSlot = { date: string; start: string };
@@ -47,6 +46,19 @@ function spotsLabel(count: number): string {
 
 function durationLabel(minutes: number): string {
   return `${minutes} minutes`;
+}
+
+/** The whole appointment in one line, in the visitor's own zone. */
+function whenInZone(iso: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(new Date(iso));
 }
 
 /** The visitor's clock for a slot instant. Availability itself never moves. */
@@ -102,6 +114,7 @@ function choiceClass(selected: boolean, disabled = false): string {
 export function BookingForm({
   slug,
   businessName,
+  businessPhone,
   logoUrl,
   slotMinutes,
   businessTimeZone,
@@ -115,6 +128,8 @@ export function BookingForm({
 }: {
   slug: string;
   businessName: string;
+  /** The number a visitor can call when a booking needs a change. */
+  businessPhone: string | null;
   logoUrl: string | null;
   slotMinutes: number;
   businessTimeZone: string;
@@ -143,6 +158,7 @@ export function BookingForm({
   const [queueEntering, setQueueEntering] = useState(false);
   const [confirmed, setConfirmed] = useState<{
     when: string;
+    start: string | null;
     meetingMethod: MeetingMethod | null;
     ics: string | null;
   } | null>(null);
@@ -415,6 +431,7 @@ export function BookingForm({
       setDetailOpen(false);
       setConfirmed({
         when: result.when ?? "",
+        start: start ?? null,
         meetingMethod: result.meetingMethod ?? null,
         ics: result.ics ?? null,
       });
@@ -422,59 +439,70 @@ export function BookingForm({
   }
 
   if (confirmed) {
-    const nextStep = getModule("appointment")?.description ?? null;
     const icsHref = confirmed.ics
       ? `data:text/calendar;charset=utf-8,${encodeURIComponent(confirmed.ics)}`
       : null;
+    // The visitor may have picked another time zone, so the time is given in
+    // their own, with the business's clock under it when the two differ.
+    const otherZone = confirmed.start !== null && visitorZone !== businessTimeZone;
+    const when = confirmed.start ? whenInZone(confirmed.start, visitorZone) : confirmed.when;
 
     return (
-      <div className="space-y-4 rounded-card border border-hairline bg-raised px-5 py-6">
+      <div className="rounded-card border border-hairline bg-raised px-4 py-6 sm:px-6">
         <div className="space-y-2">
           <CheckCircle2 className="size-5 text-ok" aria-hidden />
-          <h2 className="text-lg font-semibold text-ink">
+          <h1 className="text-xl font-semibold break-words text-ink">
             {testMode ? "Test booking saved" : "You are booked"}
-          </h2>
-          {testMode ? (
-            <p className="text-sm text-muted">
-              {businessName} will see this on the Calendar with a Test badge. No workflow runs and
-              nothing is sent.
-            </p>
-          ) : null}
+          </h1>
+          <p className="text-sm break-words text-muted">{businessName}</p>
         </div>
 
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          <div>
-            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Business</dt>
-            <dd className="mt-0.5 font-medium text-ink">{businessName}</dd>
-          </div>
+        {testMode ? (
+          <p className="mt-3 text-sm text-muted">
+            This booking is on the business calendar with a Test badge. No workflow runs and nothing
+            is sent.
+          </p>
+        ) : null}
+
+        <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">When</dt>
-            <dd className="mt-0.5 font-medium text-ink">{confirmed.when}</dd>
+            <dd className="mt-0.5 font-medium break-words text-ink">{when}</dd>
+            {otherZone && confirmed.start ? (
+              <dd className="mt-0.5 text-xs break-words text-muted">
+                {whenInZone(confirmed.start, businessTimeZone)} at the business
+              </dd>
+            ) : null}
           </div>
           <div>
-            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Duration</dt>
+            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Length</dt>
             <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
           </div>
           {confirmed.meetingMethod ? (
             <div>
               <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">How you'll meet</dt>
               <dd className="mt-0.5 font-medium text-ink">{confirmed.meetingMethod.label}</dd>
-              <dd className="mt-0.5 text-xs text-muted">
+              <dd className="mt-0.5 text-xs break-words text-muted">
                 <MethodDetails method={confirmed.meetingMethod} />
               </dd>
             </div>
           ) : null}
         </dl>
 
-        {!testMode && nextStep ? (
-          <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-ink">What happens next</h3>
-            <p className="text-sm text-muted">{nextStep}</p>
-          </div>
-        ) : null}
+        <p className="mt-5 text-sm break-words text-ink">
+          {testMode
+            ? "Nothing else happens, because this was a test."
+            : businessPhone
+              ? `The business has this booking. If you need to change it, call ${businessPhone}.`
+              : "The business has this booking in its calendar."}
+        </p>
 
         {icsHref ? (
-          <a download="booking.ics" href={icsHref} className="text-xs text-accent hover:underline">
+          <a
+            download="booking.ics"
+            href={icsHref}
+            className="mt-4 inline-flex min-h-11 items-center text-sm text-accent hover:underline"
+          >
             Add to calendar
           </a>
         ) : null}
@@ -571,7 +599,7 @@ export function BookingForm({
                     type="button"
                     aria-pressed={noTime}
                     onClick={chooseNoTime}
-                    className={`w-full cursor-pointer rounded-control border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${choiceClass(noTime)}`}
+                    className={`min-h-11 w-full cursor-pointer rounded-control border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${choiceClass(noTime)}`}
                   >
                     No time
                   </button>
@@ -586,7 +614,7 @@ export function BookingForm({
                       aria-busy={enteringThis}
                       disabled={enteringThis}
                       onClick={() => chooseTime(slot)}
-                      className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-control border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default ${choiceClass(
+                      className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-control border px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-default ${choiceClass(
                         slot.start === start && !noTime,
                       )}`}
                     >
@@ -626,7 +654,7 @@ export function BookingForm({
               type="button"
               aria-label="Close"
               onClick={closeDetail}
-              className="rounded-control p-1 text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               <X className="size-4" aria-hidden />
             </button>
@@ -706,7 +734,7 @@ export function BookingForm({
                             setMeetingId(method.id);
                             setError(null);
                           }}
-                          className={`w-full cursor-pointer rounded-control border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${choiceClass(
+                          className={`min-h-11 w-full cursor-pointer rounded-control border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${choiceClass(
                             meetingId === method.id,
                           )}`}
                         >

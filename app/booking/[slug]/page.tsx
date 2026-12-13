@@ -133,6 +133,7 @@ export default async function PublicBookingPage({
       <BookingForm
         slug={tenant.data.slug}
         businessName={tenant.data.business_name}
+        businessPhone={tenant.data.business_phone}
         logoUrl={tenant.data.logo_url}
         slotMinutes={settings.slotMinutes}
         businessTimeZone={timeZone}
