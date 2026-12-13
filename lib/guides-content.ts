@@ -110,10 +110,14 @@ export const TOPICS: readonly HelpTopic[] = [
     summary: "The columns, the cards, and what a won lead creates.",
   },
   {
+    id: "calendar-reviews",
+    title: "Calendar and reviews",
+    summary: "The bookings you take, and the review you ask for after a job.",
+  },
+  {
     id: "inbox-messages",
     title: "Inbox and messages",
     summary: "What sends, when it sends, and what a customer sees.",
-    comingSoon: true,
   },
   {
     id: "automations",
@@ -1222,6 +1226,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The messages, appointments and runs, newest first.",
       },
       {
+        text: "Walk a long **Activity** list with **Previous** and **Next** at its foot.",
+        see: "The next or the previous page of 50 rows. **Nothing here yet** means no message, booking or run has happened for this person.",
+      },
+      {
         text: "To change the person, press **Edit details**.",
         see: "**Contact details** with **Name**, **Phone**, **Email**, **Company** and **Notes**, and **Save changes**.",
       },
@@ -1576,6 +1584,537 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Clear all",
     ],
     routes: ["/pipeline", "/leads"],
+  },
+
+  {
+    topic: "start-here",
+    slug: "the-dashboard",
+    section: "Every day",
+    title: "The Dashboard",
+    answer:
+      "The **Dashboard** is the first screen after sign-in. It shows where your business stands today: the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
+    steps: [
+      {
+        text: "Read the **Setup** card first. It lists the jobs left before the account is ready, and each row opens its screen.",
+        see: "The setup sentence and the rows, each with its own press.",
+      },
+      {
+        text: "Read the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
+        see: "A number on each card. The small question mark on a card explains what it counts.",
+      },
+      {
+        text: "Work the **Follow-ups** card, from top to bottom. It is grouped as **Overdue**, **Due today**, **Upcoming** and **No next action**.",
+        see: "Each row opens the deal, ready for the next step. **Previous** and **Next** walk a long list.",
+      },
+      {
+        text: "Read **Needs attention**. It lists the people who have not replied or have gone quiet.",
+        see: "**Nothing is waiting** when everyone has a reply or a recent touch, and a link to **Open contacts**.",
+      },
+      {
+        text: "When reporting is on, read **Leads by source, this week**.",
+        see: "One bar for each source, and **No leads this week** when nothing came in.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If one card shows a short error, press its **Try again** press. The other cards stay on the screen.",
+      "If a number reads **0** and you expect a lead, open **Leads** and check the source and the date.",
+    ],
+    whatHappensNext:
+      "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
+    related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
+    source:
+      "app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard.ts; lib/follow-up.ts",
+    labels: [
+      "Dashboard",
+      "Setup",
+      "New leads today",
+      "Replies waiting",
+      "Bookings today",
+      "Jobs done this week",
+      "Follow-ups",
+      "Overdue",
+      "Due today",
+      "Upcoming",
+      "No next action",
+      "Previous",
+      "Next",
+      "Needs attention",
+      "Nothing is waiting",
+      "Open contacts",
+      "Leads by source, this week",
+      "No leads this week",
+      "Try again",
+    ],
+    routes: ["/dashboard", "/contacts", "/pipeline"],
+  },
+
+  {
+    topic: "inbox-messages",
+    slug: "the-notifications-page",
+    section: "The bell",
+    title: "The Notifications page",
+    answer:
+      "**Notifications** holds the people, messages and bookings that are waiting for you. Open the bell at the top of the screen, or the page itself, and read a row in the right pane.",
+    steps: [
+      {
+        text: "Press the bell at the top right, or open **Notifications**.",
+        see: "Two panes: the list on the left, and the detail of the row you pick on the right.",
+      },
+      {
+        text: "Pick a tab: **All**, **Decisions**, **Email**, **Notifications**, **Snoozed**, **Done** or **Archived**.",
+        see: "The list narrows to that kind or state. A number on a tab counts the unread rows of that kind.",
+      },
+      {
+        text: "Type in **Search notifications**, pick a **Source**, or tick **Unread only** to cut the list further.",
+        see: "The rows that match. Two copies of one event show as one row with a count.",
+      },
+      {
+        text: "Press a row to read it.",
+        see: "The detail on the right, with the fields and the body, and the toast **Notification marked as read.**",
+      },
+      {
+        text: "Press **Open** to reach the record, **Mark as read** or **Mark as unread**, **Snooze**, or **Move to archive**.",
+        see: "The toast **Notification snoozed.** or **Notification moved to the archive.**, and the row moves to that tab.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the list reads **Nothing here.**, every row of that kind is read or the tab is empty. Press **All** to see every row.",
+      "If a save fails, the row goes back to its old state and the toast reads **Not saved**.",
+      "If no row is open on a wide screen, the right pane reads **No notification open.** Pick a row on the left.",
+    ],
+    whatHappensNext:
+      "Read [[inbox-messages/messages]] to answer a customer, or [[contacts-companies/the-contact-page]] to open the person a row names.",
+    related: ["inbox-messages/messages", "start-here/the-dashboard", "contacts-companies/the-contact-page"],
+    source:
+      "app/(client)/notifications/page.tsx; components/shared/NotificationsInbox.tsx; lib/notifications",
+    labels: [
+      "Notifications",
+      "All",
+      "Decisions",
+      "Email",
+      "Snoozed",
+      "Done",
+      "Archived",
+      "Search notifications",
+      "Source",
+      "Unread only",
+      "Nothing here.",
+      "Notification marked as read.",
+      "Notification snoozed.",
+      "Notification moved to the archive.",
+      "Not saved",
+      "No notification open.",
+      "Open",
+      "Mark as read",
+      "Mark as unread",
+      "Snooze",
+      "Move to archive",
+    ],
+    routes: ["/notifications", "/contacts"],
+  },
+
+  {
+    topic: "inbox-messages",
+    slug: "messages",
+    section: "Messages",
+    title: "Messages, texts and email",
+    answer:
+      "**Messages** holds the texts, the email and the team notes in one place. Pick a view on the left, read a conversation in the middle, and answer from the box at the foot.",
+    steps: [
+      {
+        text: "Open **Messages**.",
+        see: "The **Message center**, with **Inbox views** on the left and the list of messages beside it.",
+      },
+      {
+        text: "Type in **Search messages** to find one person or one word.",
+        see: "The list narrows as you type.",
+      },
+      {
+        text: "Pick a conversation and read it. An unread message carries **Unread** in the accent colour.",
+        see: "The full thread, newest at the foot.",
+      },
+      {
+        text: "To write to your team, type in **Team message** and send.",
+        see: "The note in the same thread, so the history stays in one place.",
+      },
+      {
+        text: "To connect another channel, read **Add platform**, then press **Open connections**.",
+        see: "The **Settings** page at **Connections**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the list is empty, no message has arrived yet. A text, an email or a reply from a lead appears here when it arrives.",
+      "If a send fails, the message stays in the box and a toast reads **Not saved**. Try again.",
+    ],
+    whatHappensNext:
+      "Read [[inbox-messages/the-notifications-page]] to see what is waiting, or [[account/settings]] to connect a channel.",
+    related: ["inbox-messages/the-notifications-page", "account/settings", "leads/what-happens-to-a-new-lead"],
+    source:
+      "app/(client)/messages/page.tsx; components/client/MessagesWorkspace.tsx; lib/db/inbox.ts",
+    labels: [
+      "Messages",
+      "Message center",
+      "Inbox views",
+      "Search messages",
+      "Unread",
+      "Team message",
+      "Add platform",
+      "Open connections",
+      "Connections",
+      "Not saved",
+    ],
+    routes: ["/messages", "/settings"],
+  },
+
+  {
+    topic: "account",
+    slug: "settings",
+    section: "Your business",
+    title: "The Settings page",
+    answer:
+      "**Settings** holds the details your customers see, the addresses your alerts go to, the links you send, and the accounts you connect. Change a field and press **Save settings**.",
+    steps: [
+      {
+        text: "Open **Settings**.",
+        see: "The **Business details** card first, then **Notifications**, **Links**, **Connections**, and the **Test message** card.",
+      },
+      {
+        text: "Change **Business name**, **Contact name**, **Contact email**, **Contact phone** or **Brand color**.",
+        see: "The fields on the **Business details** card. Customers see these words on a message and on your booking page.",
+      },
+      {
+        text: "Set **Alert email** and **Alert phone** on the **Notifications** card.",
+        see: "Where the alert about a failed send or a broken connection goes.",
+      },
+      {
+        text: "Read **Booking link** and **Review link** on the **Links** card.",
+        see: "The two links your messages carry. Copy one with its copy press.",
+      },
+      {
+        text: "Press **Save settings**.",
+        see: "The toast **Settings saved** and **Your settings were saved.**.",
+      },
+      {
+        text: "To try the email your customer gets, press **Send a test message** and read [[setup/send-a-test-message]].",
+        see: "The **Send a test message** screen.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Connections** shows that a connection did not complete, read **That connection did not complete. Try again.** and press the provider again.",
+      "If a save fails, read the line beside the field. A failed save leaves the old value in place.",
+      "If your role cannot change settings, the fields are read only. Ask the business owner.",
+    ],
+    whatHappensNext:
+      "Read [[setup/send-a-test-message]] to check the words a customer sees, or [[inbox-messages/messages]] to connect a channel.",
+    related: ["setup/send-a-test-message", "setup/set-your-time-zone", "inbox-messages/messages"],
+    source:
+      "app/(client)/settings/page.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/toast.ts",
+    labels: [
+      "Settings",
+      "Business details",
+      "Business name",
+      "Contact name",
+      "Contact email",
+      "Contact phone",
+      "Brand color",
+      "Notifications",
+      "Alert email",
+      "Alert phone",
+      "Links",
+      "Booking link",
+      "Review link",
+      "Save settings",
+      "Settings saved",
+      "Your settings were saved.",
+      "Connections",
+      "Test message",
+      "Send a test message",
+      "That connection did not complete. Try again.",
+    ],
+    routes: ["/settings", "/settings/test-message"],
+  },
+
+  {
+    topic: "account",
+    slug: "support",
+    section: "Get help",
+    title: "Ask support for help",
+    answer:
+      "**Support** lists the tickets you sent and the replies from pr-axis. Open a ticket to read it, or press **New ticket** to ask a question.",
+    steps: [
+      {
+        text: "Open **Support**. Read the guides first, because the answer may already be there.",
+        see: "The **Browse guides** press and the **New ticket** press.",
+      },
+      {
+        text: "Narrow the list with the status filter or the search field.",
+        see: "The tickets that match. Each row shows its number, its status, its category and when it last changed.",
+      },
+      {
+        text: "Press a ticket title to read the whole conversation.",
+        see: "The ticket page with every reply, oldest first.",
+      },
+      {
+        text: "Press **New ticket** to ask a new question.",
+        see: "The **New ticket** page with the title and the message fields.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the list reads **No tickets yet**, you have not sent one. Press **New ticket** to ask.",
+      "If a search finds nothing, read **No tickets match** and press **Clear filters**.",
+    ],
+    whatHappensNext:
+      "Read [[account/settings]] to change a detail yourself, or open the help guide that covers the screen you are on.",
+    related: ["account/settings", "start-here/the-dashboard"],
+    source:
+      "app/(client)/support/page.tsx; app/(client)/support/new/page.tsx; app/(client)/support/[ticketId]/page.tsx; lib/tickets.ts",
+    labels: [
+      "Support",
+      "Browse guides",
+      "New ticket",
+      "No tickets yet",
+      "No tickets match",
+      "Clear filters",
+      "status",
+    ],
+    routes: ["/support", "/support/new", "/support/[ticketId]", "/support/guides"],
+  },
+
+  {
+    topic: "calendar-reviews",
+    slug: "your-calendar",
+    section: "The calendar",
+    title: "Your calendar",
+    answer:
+      "**Calendar** shows the bookings you take. Read a month or a week, open a day, and copy your booking link so a customer can pick a time.",
+    steps: [
+      {
+        text: "Open **Calendar**.",
+        see: "**Your bookings for the month.** with **Month** and **Week**, **Today**, and **Copy booking link**.",
+      },
+      {
+        text: "Press **Month** or **Week**.",
+        see: "The month grid, or **The next seven days of bookings.**",
+      },
+      {
+        text: "Use the arrow presses to move a month, or press **Today** to come back.",
+        see: "The month name changes and the bookings for that month load.",
+      },
+      {
+        text: "Press a day to read its bookings.",
+        see: "The day with its times, the customer and the service.",
+      },
+      {
+        text: "Read **Upcoming bookings** under the grid.",
+        see: "The next five bookings, or **No upcoming bookings**.",
+      },
+      {
+        text: "To sync another calendar, press **Connect**, or open **Settings, Connections**.",
+        see: "**Google Calendar connected.** when the sync is on.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the month reads **No bookings this month**, no booking falls in it. Press the arrow to the next month, or share your booking link.",
+      "If the page says **Connect your calendar to sync bookings.**, the sync is off. Press **Connect**.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/reviews]] to ask for a review after a job, or [[booking/the-booking-page]] to see the page a customer books on.",
+    related: ["calendar-reviews/reviews", "booking/the-booking-page", "account/settings"],
+    source:
+      "app/(client)/calendar/page.tsx; components/client/AppointmentMonth.tsx; components/client/AppointmentWeek.tsx",
+    labels: [
+      "Calendar",
+      "Your bookings for the month.",
+      "Month",
+      "Week",
+      "Today",
+      "Copy booking link",
+      "The next seven days of bookings.",
+      "Upcoming bookings",
+      "No upcoming bookings",
+      "No bookings this month",
+      "Connect",
+      "Connect your calendar to sync bookings.",
+      "Google Calendar connected.",
+      "Settings",
+      "Connections",
+    ],
+    routes: ["/calendar", "/settings"],
+  },
+
+  {
+    topic: "calendar-reviews",
+    slug: "reviews",
+    section: "Reviews",
+    title: "Reviews after a job",
+    answer:
+      "**Reviews** shows who you asked for a Google review and who followed through. The request goes out when a job is marked done, with a reminder on day 1 and day 3.",
+    steps: [
+      {
+        text: "Open **Reviews**.",
+        see: "**Who you asked for a review, and who followed through.**",
+      },
+      {
+        text: "Read **Your Google review link**.",
+        see: "The link a customer receives, and its copy press.",
+      },
+      {
+        text: "Read the list. **Customer** and **Requested** show who was asked and when.",
+        see: "**Review** reads **Waiting** or **Left a review**.",
+      },
+      {
+        text: "To change the link, open **Settings** and edit **Review link** on the **Links** card.",
+        see: "The **Review link** field on the **Links** card.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the list reads **No review requests yet**, no job has been marked done. A request goes out after that.",
+      "If the card reads **No review link is set yet**, ask pr-axis to add it, or add **Review link** in **Settings**.",
+      "If you see **Ask the business owner to change the review link or message wording.**, your role cannot change it.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/your-calendar]] to see the bookings a review follows, or [[account/settings]] to change the link.",
+    related: ["calendar-reviews/your-calendar", "account/settings", "pipeline/won-and-lost"],
+    source: "app/(client)/reviews/page.tsx; features/review_request/server.ts; lib/toast.ts",
+    labels: [
+      "Reviews",
+      "Who you asked for a review, and who followed through.",
+      "Your Google review link",
+      "Customer",
+      "Requested",
+      "Review",
+      "Waiting",
+      "Left a review",
+      "No review requests yet",
+      "No review link is set yet.",
+      "Review link",
+      "Links",
+      "Settings",
+      "Ask the business owner to change the review link or message wording.",
+    ],
+    routes: ["/reviews", "/settings"],
+  },
+
+  {
+    topic: "booking",
+    slug: "the-booking-page",
+    section: "Booking",
+    title: "Booking and Appointments",
+    answer:
+      "**Booking and Appointments** lists the bookings your public page takes and the rules it follows. Set your opening hours first, then share the link.",
+    steps: [
+      {
+        text: "Open **Booking and Appointments**.",
+        see: "**Your bookings and the rules your public booking page follows.**",
+      },
+      {
+        text: "Read the **Booking settings** press, and set the hours and the length of a slot.",
+        see: "The **Booking settings** panel with its **Overview** and **Settings** sections.",
+      },
+      {
+        text: "If the page reads **Set your opening hours first**, press the press under it, which names the screen that holds your hours.",
+        see: "The screen that holds your opening hours.",
+      },
+      {
+        text: "Filter the list, then read a booking.",
+        see: "The customer, the time and the service, and **Previous** and **Next** when the list runs past one page.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the list reads **No bookings yet**, no customer has booked. Share the booking link from **Settings** or **Calendar**.",
+      "If a filter matches nothing, read **No matching bookings** and clear the filter.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/your-calendar]] to read the same bookings in a month, or [[account/settings]] to copy the booking link.",
+    related: ["calendar-reviews/your-calendar", "account/settings", "booking/the-booking-page"],
+    source:
+      "app/(client)/booking/page.tsx; components/client/BookingAppointments.tsx; components/client/BookingSettingsPanel.tsx; lib/booking-filters.ts",
+    labels: [
+      "Booking and Appointments",
+      "Your bookings and the rules your public booking page follows.",
+      "Booking settings",
+      "Overview",
+      "Set your opening hours first",
+      "No bookings yet",
+      "No matching bookings",
+      "Previous",
+      "Next",
+    ],
+    routes: ["/booking", "/booking/details/[id]", "/settings"],
+  },
+
+  {
+    topic: "pipeline",
+    slug: "the-board-tabs-and-filters",
+    section: "The board",
+    title: "The board, the list and the filters",
+    answer:
+      "**Pipeline** shows the same deals two ways: a board of columns, and a list of rows. Search, filter, and pick a pipeline when your plan has more than one.",
+    steps: [
+      {
+        text: "Open **Pipeline**. The description reads **Every card is a deal. Drag a card forward, or open it to change its stage.**",
+        see: "The board of columns, and the **Board** and **List** views.",
+      },
+      {
+        text: "Press **List** to read the same deals as rows: **Opportunity**, **Company**, **Contact**, **Stage**, **Value**, **Expected close**, **Last activity** and **Created**.",
+        see: "A sortable table. Each column header sorts the rows.",
+      },
+      {
+        text: "Type in **Search opportunities**. The box reads **Search title, name, company, phone or email**.",
+        see: "The cards or rows that match the words.",
+      },
+      {
+        text: "Press **Filters**, then pick a **Source**, a **Tag**, an **Activity** or a **Stage**.",
+        see: "The board with only the deals that match, each active filter shown as a chip. Press **Hide filters** to put the fields away.",
+      },
+      {
+        text: "Pick a pipeline in the **Pipeline** list when your plan holds more than one. The default pipeline carries **(default)**.",
+        see: "The columns of the pipeline you picked.",
+      },
+      {
+        text: "Drag a card to another column, or open the card and change its stage.",
+        see: "The toast **Stage changed** and **Name moved to Stage.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the board reads **No leads on the board**, no open deal matches. Clear the filters or the search first.",
+      "If a card moves back to its column, the save failed and the app shows **Not saved** with **Retry**.",
+      "If the columns are empty, open **Leads** and win or move a person onto the board.",
+      "If you are the owner, **Archived deals** opens the deals that left the board.",
+    ],
+    whatHappensNext:
+      "Read [[pipeline/the-columns-and-stages]] to learn each column, or [[pipeline/won-and-lost]] to close a deal.",
+    related: ["pipeline/the-columns-and-stages", "pipeline/won-and-lost", "pipeline/what-the-board-shows"],
+    source:
+      "app/(client)/pipeline/page.tsx; components/client/PipelineView.tsx; agents/specs/leads-companies.md step 3",
+    labels: [
+      "Pipeline",
+      "Every card is a deal. Drag a card forward, or open it to change its stage.",
+      "Board",
+      "List",
+      "Opportunity",
+      "Company",
+      "Contact",
+      "Stage",
+      "Value",
+      "Expected close",
+      "Last activity",
+      "Created",
+      "Search opportunities",
+      "Search title, name, company, phone or email",
+      "Filters",
+      "Hide filters",
+      "Source",
+      "Tag",
+      "Activity",
+      "Stage changed",
+      "No leads on the board",
+      "Not saved",
+      "Retry",
+      "Archived deals",
+      "(default)",
+    ],
+    routes: ["/pipeline", "/pipeline/archive", "/leads"],
   },
 ] as const;
 
