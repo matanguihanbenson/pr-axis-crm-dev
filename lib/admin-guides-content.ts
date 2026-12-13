@@ -294,6 +294,14 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     whatHappensNext:
       "The platform-wide audit sits in **System**. The next article covers **Deleted records**, the other tab under a client.",
     related: ["clients/deleted-records", "system/the-system-page"],
+    shots: [
+      [1, "The audit log with two entries, each with the time, the action, the actor and the target."] as const,
+      [2, "The Action filter holding record, with the two entries below it."] as const,
+      [3, "The same list with the page count under it."] as const,
+    ].flatMap(([step, alt]) => [
+      { step, width: 1440, src: `/help/clients/the-audit-log/step-${step}-1440.png`, alt },
+      { step, width: 390, src: `/help/clients/the-audit-log/step-${step}-390.png`, alt },
+    ]),
     source: "agents/specs/admin-help.md, article 3; app/(admin)/admin/clients/[tenantId]/audit-log",
     labels: ["Audit log", "Back to the client", "Action", "Actor", "From", "To", "Clear"],
     routes: ["/admin/clients"],
@@ -325,6 +333,14 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     whatHappensNext:
       "The **Danger zone** tab holds the pause and the offboarding. Read the audit log after a restore, because the restore writes an entry.",
     related: ["clients/the-audit-log", "clients/one-client"],
+    shots: [
+      [1, "The Deleted records page: one row for each deleted record, with its type, name and time."] as const,
+      [2, "A deleted row: the type chip, the record name, and the line naming who deleted it and when."] as const,
+      [3, "The Restore button at the end of a row, under the pointer."] as const,
+    ].flatMap(([step, alt]) => [
+      { step, width: 1440, src: `/help/clients/deleted-records/step-${step}-1440.png`, alt },
+      { step, width: 390, src: `/help/clients/deleted-records/step-${step}-390.png`, alt },
+    ]),
     source: "agents/specs/admin-help.md, article 4; app/(admin)/admin/clients/[tenantId]/deleted",
     labels: ["Deleted records", "Restore", "Appointment", "Danger zone"],
     routes: ["/admin/clients"],
@@ -360,6 +376,15 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     whatHappensNext:
       "An approval writes an audit entry and moves the client towards live. Read the audit log after a review.",
     related: ["clients/the-audit-log", "onboarding/add-a-client"],
+    shots: [
+      [1, "The Review tab: the Review link card, the buttons, the Client preview card, and the Services card."] as const,
+      [2, "The Review link card: the link, Copy link and Open, and the line that says the link is for you only."] as const,
+      [3, "The two buttons: Approve Admin bookings QA a and Request changes."] as const,
+      [4, "The Client preview card: the preview link switch, Regenerate link, and the sample data line."] as const,
+    ].flatMap(([step, alt]) => [
+      { step, width: 1440, src: `/help/clients/the-review-tab/step-${step}-1440.png`, alt },
+      { step, width: 390, src: `/help/clients/the-review-tab/step-${step}-390.png`, alt },
+    ]),
     source: "agents/specs/admin-help.md, article 5; app/(admin)/admin/clients/[tenantId]?tab=review",
     labels: [
       "Review",
@@ -555,7 +580,7 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
         text: "Open a notice, such as **System issue: CRM_DATA_FAILED**. The detail names the code, the page, and the time.",
       },
       {
-        text: "Mark the notice **Done** when it is handled, so the next person sees only open work.",
+        text: "Press **Move to archive** when the notice is handled, so the next person sees only open work.",
       },
     ],
     ifThisDoesNotWork: [
@@ -566,6 +591,15 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     whatHappensNext:
       "A system issue sends you to the client or the module named in the detail. The audit log shows the action that came before it.",
     related: ["clients/the-audit-log", "system/the-system-page"],
+    shots: [
+      [1, "The admin inbox: the tabs, the filters, and the notices, newest first."] as const,
+      [2, "The filter controls: Snoozed, Done, Archived, the search field, Source and Unread only."] as const,
+      [3, "A notice opened: its detail on the right, with Open, Mark as unread, Snooze and Move to archive."] as const,
+      [4, "The list with the read test notice shown lighter than the unread ones."] as const,
+    ].flatMap(([step, alt]) => [
+      { step, width: 1440, src: `/help/account/the-admin-inbox/step-${step}-1440.png`, alt },
+      { step, width: 390, src: `/help/account/the-admin-inbox/step-${step}-390.png`, alt },
+    ]),
     source: "agents/specs/admin-help.md, article 8; app/(admin)/admin/notifications",
     labels: [
       "Notifications",

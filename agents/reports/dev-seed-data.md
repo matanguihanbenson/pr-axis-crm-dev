@@ -42,3 +42,33 @@ not exist:
 - Open `/support`, open PR-1163, and close it.
 - The team message has no delete press in the app. It is one row in the team
   thread; a database delete of that one message removes it, and nothing else.
+
+## Added for the admin pictures, 13 Dec 2026
+
+All of it is test data, and all of it is marked as seed data. The script is
+`scripts/seed-admin-dev.mjs`. It is safe to run twice: every row has a fixed id,
+and the two audit entries come from a real restore that runs only when its entry
+is not already in the log.
+
+Run: `ADMIN_SEED_PASSWORD=... node scripts/seed-admin-dev.mjs`. The admin
+password is read from the environment, so the script holds no secret.
+
+| What | Where | Row |
+| --- | --- | --- |
+| Deleted booking | one client, Deleted records | id `5eed0001-...0001`, "Test booking, deleted for the seed" |
+| Deleted note | one client, Deleted records | id `5eed0002-...0002`, "Test note, deleted for the seed. It only exists in dev." |
+| Review note | one client, Review tab, Admin notes | id `5eed0003-...0003`, "Test review: the onboarding answers were checked in dev. No change was needed." |
+| One service | one client, Review tab, Services | `tenants.services` = ["Test service from the dev seed"] |
+| Two audit entries | one client, Audit log | `tenant.record_restored`, actor admin.test@pr-axis.dev, from restoring bookings `5eed0004-...0004` and `5eed0005-...0005` |
+| Two inbox notices | /admin/notifications | `CRM_SEED_TEST_READ` (read) and `CRM_SEED_TEST_UNREAD` (unread) |
+
+The tenant is the QA test client `Admin bookings QA a`, id
+`affd94c9-c8fe-4c88-a271-4bba3129abbe`.
+
+## How to remove the 13 Dec seed
+
+- Set `deleted_at` back to null on the two bookings and the note with the ids above, or delete those three rows.
+- Delete the note `5eed0003` and set `tenants.services` back to `[]`.
+- Mark the two `CRM_SEED_TEST_*` health events resolved, or delete them.
+- Delete the two `notification_reads` rows for those event ids.
+- The two audit entries stay: the log is append-only, and deleting a trail is worse than keeping a test one.

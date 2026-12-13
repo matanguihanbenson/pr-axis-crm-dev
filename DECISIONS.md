@@ -4817,6 +4817,17 @@ Status: agent's call - pending riv
 Outcome: 28 pictures added, 14 steps at two widths. `check:help` prints 60 for the client file and 28 for the admin file, split on purpose. The Clients list is pictured with its search holding `Admin bookings` so only the two synthetic QA rows show, and the sending number, the contact email and the access code never appear. `typecheck`, `check:help` and `build` pass.
 Source: `lib/admin-guides-content.ts`; `public/help/clients/the-client-list/`; `public/help/clients/one-client/`; `public/help/system/the-system-page/`; `app/(admin)/admin/help/[...slug]/page.tsx`; `scripts/check-help.ts`; D-392 is a different entry on support calls.
 
+ID: D-404
+Date: 2026-12-13
+Owner: benny
+Area: the dev seed for the admin help pictures
+Problem: Four staff articles could not be pictured, because the screens behind them held no rows: Deleted records, the Review tab, a client's audit log and the admin inbox. A picture of an empty screen teaches nothing, and a made-up state would lie.
+Decision: The dev database gets a small, repeatable seed of test rows, through `scripts/seed-admin-dev.mjs`. It writes two deleted records, one review note, one service, two audit entries and two inbox notices, all on the QA test client, all named as seed data, and no real person or number is used. The audit entries come from the app's own restore function, because the log takes no direct write, and each runs only once. A second run leaves the same rows and adds no second audit entry.
+Why: The four screens now show the rows a staff member reads, so their articles can show the real screen. Seed data is honest data when it is labelled and repeatable.
+Status: agent's call - pending riv
+Outcome: 28 more admin pictures, 14 steps at two widths: Deleted records (3), The review tab (4), A client's audit log (3) and The admin inbox (4). `check:help` prints 60 for the client file and 56 for the admin file. `typecheck`, `check:help` and `build` pass. What the seed made, and how to remove it, is in `agents/reports/dev-seed-data.md`.
+Source: `scripts/seed-admin-dev.mjs`; `agents/reports/dev-seed-data.md`; `lib/admin-guides-content.ts`; `public/help/clients/deleted-records/`; `public/help/clients/the-review-tab/`; `public/help/clients/the-audit-log/`; `public/help/account/the-admin-inbox/`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
