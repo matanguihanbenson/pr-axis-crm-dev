@@ -48,6 +48,7 @@ export const ERROR_CODES = [
   "CRM_MAIL_QUARANTINE_TOKEN_EXPIRED",
   "CRM_MAIL_QUARANTINE_TENANT_UNKNOWN",
   "CRM_MAIL_QUARANTINE_UNKNOWN",
+  "CRM_MAIL_QUARANTINE_UNVERIFIED",
   "CRM_MAIL_SEND_FAILED",
   "CRM_MAIL_DOMAIN_INVALID",
   "CRM_MAIL_DOMAIN_FREE",
@@ -426,6 +427,13 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "We could not check this message. We did not forward it. Open it to decide.",
     messageAdmin:
       "A quarantined or refused row has a refusal_reason outside the known list. The row is shown with this fallback so a defect does not hide the message. Check the inbound route and the reason it wrote.",
+  },
+  CRM_MAIL_QUARANTINE_UNVERIFIED: {
+    severity: "warning",
+    messageUser:
+      "This message did not pass the sending-domain check, so we did not forward it. Open it to decide.",
+    messageAdmin:
+      "An inbound message failed the SPF, DKIM or DMARC check, so it is stored as unverified and listed in quarantine. The mail_check column names the result that failed. Nothing was forwarded and no contact was written.",
   },
   CRM_MAIL_SEND_FAILED: {
     severity: "error",
