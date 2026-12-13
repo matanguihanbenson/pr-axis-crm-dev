@@ -85,6 +85,7 @@ async function openRun(
     const existing = await admin
       .from("workflow_runs")
       .select("id, status")
+      .eq("tenant_id", input.tenantId)
       .eq("run_id", runId)
       .maybeSingle<{ id: string; status: string }>();
 
@@ -93,6 +94,7 @@ async function openRun(
       const reclaimed = await admin
         .from("workflow_runs")
         .update({ status: "open", detail: {} })
+        .eq("tenant_id", input.tenantId)
         .eq("id", existing.data.id)
         .eq("status", "failed")
         .select("id");
@@ -190,6 +192,7 @@ export async function postTrigger(
     await admin
       .from("workflow_runs")
       .update({ status: "failed", detail: { error: error.message } })
+      .eq("tenant_id", input.tenantId)
       .eq("id", opened.id)
       .eq("status", "open");
 
