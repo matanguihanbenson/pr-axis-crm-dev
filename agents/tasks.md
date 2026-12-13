@@ -169,3 +169,4 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [ ] T-152 Capture the `setup/set-your-time-zone` pictures at 1440 and 390 and give the article its step player (help). It waits for an onboarding account that has not submitted and can open the code from its email. Read `agents/rules/help-page.md`
 - [x] T-148 Build the client test message screen at `/settings/test-message`, link it from Settings and setup step 3, and give steps 1 and 3 their press (ui). The provider list, the key field, replace and remove stay open under T-085
 - [x] T-155 Keep a deal that leaves the board: archive the row with the person, reason, actor and time, and let a manager read it back at `/pipeline/archive` (data). D-389
+- [ ] T-156 Browser check of `/pipeline/archive` by a person: a Member who types the address gets 404, and an Owner sees a won deal with the right actor and time (qa). Read `agents/specs/deal-archive.md` DA15 and DA16

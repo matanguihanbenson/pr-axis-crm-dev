@@ -4795,6 +4795,17 @@ Status: pending riv
 Outcome: The words, the removals, the takedown and the tasks are in `agents/specs/prohibited-data.md`, PD1 to PD43. Tasks T-139 to T-143 carry the three texts, the health word check, the runbook call and the two privacy gaps. No app code and no table changed.
 Source: Owner's decision on 11 Dec 2026, recorded in `agents/specs/prohibited-data.md` section 11; `agents/specs/businesses.md` B6 and B27; `agents/specs/support-runbook.md` SR1; `lib/niches.ts` as D-205 and D-213 defer it.
 
+ID: D-394
+Date: 2026-12-13
+Owner: benny
+Area: the deal archive, a person removed later and a business deleted outright
+Problem: `opportunity_archive` and `/pipeline/archive` shipped in `439823c` with no written rule, so the next person could break the archive by accident. Two questions were open: what an archive row reads after the admin purges its person, and what happens to the archive when a business is deleted outright.
+Decision: The archive row keeps its snapshot, so a deal still reads with the person's name and lifecycle after the person is deleted, and the page marks that person as removed instead of linking to a page that is gone. The archive goes with its tenant, because an archive without its owner has no reader. A future tenant delete removes the tenant's opportunities first, so the trigger archives them, then the archive rows, then the tenant, in one transaction, and it never disables the trigger and never truncates the table. The written rule for the table, the trigger, the read and the page is `agents/specs/deal-archive.md`, DA1 to DA37.
+Why: A deal must stay readable after it leaves the board, and a written rule stops a later change from putting a person link, a manual write or a truncate where the archive needs the trigger.
+Status: pending riv
+Outcome: The spec is written. One page change is still needed: DA33, a purged person reads as removed, because the page links `/contacts/{id}` for every archived name today. The browser check is T-156. Tests cover DA6, DA7 and DA17 only.
+Source: T-155; commit `439823c`; `supabase/migrations/20261211001100_opportunity_archive.sql`; `lib/db/opportunity-archive.ts`; `app/(client)/pipeline/archive/page.tsx`; `agents/reports/code-review-3.md` items 4 and 6; D-389.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
