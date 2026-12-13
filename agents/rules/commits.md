@@ -8,19 +8,50 @@ separate permission to commit and push.
 One commit at the end of a batch, after the checks pass. Not one commit per file
 edit. Not one commit at the end of the day.
 
+## One writer at a time
+
+Several chats work in this one tree. Before a chat changes any file, it writes
+the paths it owns in its line in `agents/status.md`. It does not edit a path that
+another running chat claimed today. A shared record (`DECISIONS.md`,
+`agents/tasks.md`, `agents/status.md`) is appended to, never rewritten.
+
 ## What goes in it
 
-Only the files your batch changed. Never `git add -A` and never `git add .`,
-because another chat works in this same tree at the same time. Name each file:
+Only the files your batch changed. Stage exact paths: never `git add -A`, never
+`git add .` and never `git commit -a`, because another chat works in this same
+tree at the same time. Name each file:
 
 ```
 git add agents/rules/commits.md agents/README.md DECISIONS.md
 ```
 
+## The index check
+
+Before every commit, read the staged paths and compare them with the paths the
+chat claimed:
+
+```
+git diff --cached --name-only
+```
+
+A path that is not the chat's own comes out of the index, and its content stays
+as it is:
+
+```
+git restore --staged <path>
+```
+
+Never discard another chat's work with `git checkout`, `git reset --hard` or
+`git stash`. This went wrong twice on 13 Dec 2026: one commit carried another
+chat's script, task line and rule line, and another carried 27 files from a
+third chat.
+
 ## The message
 
 Line one says what changed, under 72 characters. Then one or two sentences say
-why. No prefix, no emoji, no ticket id unless the message needs it.
+why. No prefix, no emoji, no ticket id unless the message needs it. The message
+describes every file the commit carries: a file with no line in the message does
+not belong in the commit.
 
 ```
 Add the commit rule for every chat
@@ -29,6 +60,13 @@ A batch lost 42 entries of DECISIONS.md when a whole-file
 write replaced the file. One commit per batch makes the work
 recoverable.
 ```
+
+## When the tree cannot be separated
+
+A commit carries only the files its one sentence needs. If the tree holds
+another chat's staged work and it cannot be separated cleanly, the commit waits,
+and the reply names the paths that hold it. Do not sweep them in to get past the
+block.
 
 ## No attribution
 
