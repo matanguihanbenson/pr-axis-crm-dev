@@ -45,6 +45,72 @@ export async function readTriggerTarget(
   };
 }
 
+type OpenRunResult =
+  | { ok: true; id: string }
+  | { ok: false; alreadyDone: boolean; message: string; code?: string };
+
+/**
+ * SEC-303. The run exists before n8n is called, so a result can only report a
+ * run this app started. A derived run id (see `lib/n8n/run-id.ts`) means a
+ * retry names the same row: an open or finished run is not posted again, and a
+ * failed run is reopened once by whichever retry wins the status update.
+ */
+async function openRun(
+  admin: SupabaseClient,
+  input: {
+    tenantId: string;
+    workflow: string;
+    event: N8nTriggerEvent;
+  },
+  runId: string,
+): Promise<OpenRunResult> {
+  const opened = await admin
+    .from("workflow_runs")
+    .insert({
+      tenant_id: input.tenantId,
+      workflow: input.workflow,
+      event: input.event,
+      status: "open",
+      detail: {},
+      run_id: runId,
+    })
+    .select("id")
+    .single<{ id: string }>();
+
+  if (!opened.error && opened.data) return { ok: true, id: opened.data.id };
+
+  // A unique violation means this event already opened a run. Only a failed run
+  // may be tried again, so a slow first answer never becomes a second send.
+  if (opened.error?.code === "23505") {
+    const existing = await admin
+      .from("workflow_runs")
+      .select("id, status")
+      .eq("run_id", runId)
+      .maybeSingle<{ id: string; status: string }>();
+
+    if (existing.data) {
+      if (existing.data.status !== "failed") return { ok: false, alreadyDone: true, message: "" };
+      const reclaimed = await admin
+        .from("workflow_runs")
+        .update({ status: "open", detail: {} })
+        .eq("id", existing.data.id)
+        .eq("status", "failed")
+        .select("id");
+      if (!reclaimed.error && reclaimed.data && reclaimed.data.length > 0) {
+        return { ok: true, id: existing.data.id };
+      }
+      return { ok: false, alreadyDone: true, message: "" };
+    }
+  }
+
+  return {
+    ok: false,
+    alreadyDone: false,
+    message: opened.error?.message ?? "no row returned",
+    code: opened.error?.code,
+  };
+}
+
 /**
  * POST one payload. A failure is a health event and a returned reason, never a
  * thrown error: the user-facing action has already committed its write and must
@@ -59,31 +125,22 @@ export async function postTrigger(
     event: N8nTriggerEvent;
     url: string;
     payload: N8nTriggerPayload;
+    /** A stable id for one business event, so a retry reuses the same run. */
+    runId?: string;
   },
 ): Promise<TriggerResult> {
-  // T-110. The run exists before n8n is called, so a result can only report a
-  // run this app started, and the result route closes it exactly once.
-  const runId = crypto.randomUUID();
-  const opened = await admin
-    .from("workflow_runs")
-    .insert({
-      tenant_id: input.tenantId,
-      workflow: input.workflow,
-      event: input.event,
-      status: "open",
-      detail: {},
-      run_id: runId,
-    })
-    .select("id")
-    .single<{ id: string }>();
+  const runId = input.runId ?? crypto.randomUUID();
+  const opened = await openRun(admin, input, runId);
 
-  if (opened.error || !opened.data) {
+  if (!opened.ok) {
+    if (opened.alreadyDone) return { delivered: true, reason: null };
     const error = new AppError("CRM_WORKFLOW_FAILED", {
       detail: {
         stage: "trigger-run-open",
         event: input.event,
         workflow: input.workflow,
-        thrown: opened.error?.message ?? "no row returned",
+        thrown: opened.message,
+        databaseCode: opened.code ?? null,
       },
     });
     await logHealthEvent(admin, error, {
@@ -133,7 +190,7 @@ export async function postTrigger(
     await admin
       .from("workflow_runs")
       .update({ status: "failed", detail: { error: error.message } })
-      .eq("id", opened.data.id)
+      .eq("id", opened.id)
       .eq("status", "open");
 
     await logHealthEvent(admin, error, {

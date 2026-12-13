@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError, databaseErrorDetail } from "@/lib/errors";
 import { ok, type Result } from "@/lib/db/result";
+import { canonicalAddress } from "@/lib/http/address";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 const WINDOW_MS = 15 * 60 * 1000;
@@ -34,7 +35,7 @@ export type SignInAttemptState = {
 function normalize(input: LoginAttempt): LoginAttempt {
   return {
     email: input.email.trim().toLowerCase(),
-    ip: input.ip.trim() || "unknown",
+    ip: canonicalAddress(input.ip),
   };
 }
 

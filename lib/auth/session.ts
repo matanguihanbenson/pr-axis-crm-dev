@@ -15,6 +15,8 @@ import {
 } from "@/lib/db/platform-modules";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { isSessionActive } from "./session-security";
+import { sessionIdFromAccessToken } from "./session-claims";
 import type { Result } from "@/lib/db/result";
 
 export type SessionContext = {
@@ -25,6 +27,21 @@ export type SessionContext = {
   role: Profile["role"];
   businesses: Business[];
 };
+
+/**
+ * SEC-101. The proxy refuses a revoked cookie, but a server action or a route
+ * handler must not trust the page guard alone. Every session loader repeats the
+ * check, so a revoked token cannot reach a mutation even when its request does
+ * not pass the proxy.
+ */
+async function sessionIsRevoked(supabase: SupabaseClient): Promise<boolean> {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const sessionId = sessionIdFromAccessToken(session?.access_token);
+  if (!sessionId || !session?.user) return true;
+  return !(await isSessionActive(session.user.id, sessionId));
+}
 
 async function loadProfile(
   supabase: SupabaseClient,
@@ -78,6 +95,7 @@ async function loadClientSession(): Promise<Result<SessionContext>> {
   } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
+  if (await sessionIsRevoked(supabase)) redirect("/login");
 
   const loaded = await loadProfile(supabase, user.id);
   if (!loaded.ok) return loaded;
@@ -155,6 +173,7 @@ export async function getBusinessChoice(): Promise<Result<BusinessChoice>> {
   } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
+  if (await sessionIsRevoked(supabase)) redirect("/login");
 
   const loaded = await loadProfile(supabase, user.id);
   if (!loaded.ok) return loaded;
@@ -215,6 +234,7 @@ async function loadAdminSession(): Promise<Result<AdminSession>> {
   } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
+  if (await sessionIsRevoked(supabase)) redirect("/login");
 
   const loaded = await loadProfile(supabase, user.id);
   if (!loaded.ok) return loaded;

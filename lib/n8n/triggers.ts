@@ -7,6 +7,7 @@ import { readFeatureEnabled } from "@/lib/db/module-features";
 import type { ModuleId } from "@/lib/modules";
 import { parentWorkflow, postTrigger, readTriggerTarget } from "./client";
 import { resolveN8nWebhookUrl, type N8nWebhookPath } from "./config";
+import { triggerBucket, triggerRunId } from "./run-id";
 import type { N8nBooking, N8nLead, N8nTriggerEvent, TriggerResult } from "./types";
 
 /**
@@ -227,12 +228,25 @@ async function dispatch(admin: SupabaseClient, input: DispatchInput): Promise<Tr
       "booking_form",
     );
 
+    // SEC-303. The run id is derived from the business event, so a retry that
+    // arrives while the first answer is slow reuses the run and does not post a
+    // second send. A booking is once per appointment; a contact event gets a
+    // coarse bucket so a real later inquiry can still send.
+    const runId = triggerRunId({
+      tenantId: input.tenantId,
+      moduleId: input.moduleId,
+      event: input.event,
+      subject: input.appointmentId ?? input.contactId,
+      bucket: input.appointmentId ? 0 : triggerBucket(),
+    });
+
     return await postTrigger(admin, {
       tenantId: input.tenantId,
       moduleId: input.moduleId,
       workflow,
       event: input.event,
       url,
+      runId,
       payload: {
         lead: toLead(contact, input.leadOverrides),
         event: input.event,
