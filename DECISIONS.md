@@ -4762,6 +4762,17 @@ Status: agent's call - pending riv
 Outcome: 32 pictures added, so `check:help` prints 42 pictures (10 from `leads/win-a-lead` plus 32). The stale-line guard stays green with 12 sentences read and 1 exemption used. Two article lines changed to match the pictures: the Dashboard Follow-ups step now names `No open opportunities`, and the Settings Links step no longer claims a copy press the card does not have. `typecheck`, `check:help` and `build` pass. The Pipeline board article has no pictures, because the dev business has no open deals. The other five new articles stay words only for now: `inbox-messages/messages`, `account/support`, `calendar-reviews/your-calendar`, `calendar-reviews/reviews`, `booking/the-booking-page`.
 Source: `lib/guides-content.ts`; `public/help/start-here/the-dashboard/`; `public/help/inbox-messages/the-notifications-page/`; `public/help/account/settings/`; `.local/dev-accounts.md`.
 
+ID: D-391
+Date: 2026-12-13
+Area: help pictures for Messages and Support, and the dev data behind them
+Problem: `inbox-messages/messages` and `account/support` were words only, and neither page had anything on screen for a picture until the dev tenant held a row. The other pages asked for pictures still had no data that the app could create: the board had no deals, the calendar no bookings, and the reviews list no requests.
+Decision: Make a dev-only row through the app where the app allows it, then picture only the states that exist. A team message and a support ticket were created in the dev tenant with the dev client account. `inbox-messages/messages` gets five steps at 1440 and 390, and `account/support` gets four, on the same player as `win-a-lead`. Every other step keeps no picture. Nothing was drawn and no row was written in SQL.
+Alternatives considered: a board picture from three typed deals (rejected: the Contact picker never took a contact, so the deals were not created); a calendar or booking picture (rejected: the booking page reads `Set your opening hours first`, so no booking exists); a lead photo set from the four typed leads (rejected: the Leads page stayed at eight rows, so the leads were not written).
+Why: Two more articles now show the real screen, and the pages without data stay honest instead of showing a state the words do not describe.
+Status: agent's call - pending riv
+Outcome: 18 pictures added, so `check:help` prints 60 (10 for `leads/win-a-lead`, 32 from D-390, 18 here). The stale-line guard reads 12 sentences and uses its 1 exemption. Dev data created: ticket PR-1163 `Test ticket for the dev seed` and one team message `Test message for the dev seed. No customer sees this.`. No customer message, text or email was sent. What the app refused to create is written down in `agents/reports/dev-seed-data.md`: four leads, three deals, a won and a lost lead, a booking and a review request. `pipeline/the-board-tabs-and-filters`, `calendar-reviews/your-calendar`, `calendar-reviews/reviews` and `booking/the-booking-page` still have no pictures, and the reason for each is in that report. `typecheck`, `check:help` and `build` pass.
+Source: `lib/guides-content.ts`; `public/help/inbox-messages/messages/`; `public/help/account/support/`; `agents/reports/dev-seed-data.md`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

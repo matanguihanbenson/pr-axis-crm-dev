@@ -1773,6 +1773,18 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Read [[inbox-messages/the-notifications-page]] to see what is waiting, or [[account/settings]] to connect a channel.",
     related: ["inbox-messages/the-notifications-page", "account/settings", "leads/what-happens-to-a-new-lead"],
+    shots: [
+      { step: 1, width: 1440, src: "/help/inbox-messages/messages/step-1-1440.png", alt: "The Message center with Inbox views on the left, the Team messages thread in the middle, and the team message box at the foot." },
+      { step: 1, width: 390, src: "/help/inbox-messages/messages/step-1-390.png", alt: "The Message center on a phone, with the Team messages thread and the message box." },
+      { step: 2, width: 1440, src: "/help/inbox-messages/messages/step-2-1440.png", alt: "Search messages with Test typed in, and the thread that matches." },
+      { step: 2, width: 390, src: "/help/inbox-messages/messages/step-2-390.png", alt: "The search field on a phone with Test typed in." },
+      { step: 3, width: 1440, src: "/help/inbox-messages/messages/step-3-1440.png", alt: "The team message thread open, with the message and its time." },
+      { step: 3, width: 390, src: "/help/inbox-messages/messages/step-3-390.png", alt: "The same thread on a phone." },
+      { step: 4, width: 1440, src: "/help/inbox-messages/messages/step-4-1440.png", alt: "The Message your team box and the Send press at the foot of the thread." },
+      { step: 4, width: 390, src: "/help/inbox-messages/messages/step-4-390.png", alt: "The Message your team box and Send press on a phone." },
+      { step: 5, width: 1440, src: "/help/inbox-messages/messages/step-5-1440.png", alt: "The Add platform dialog with its Open connections press." },
+      { step: 5, width: 390, src: "/help/inbox-messages/messages/step-5-390.png", alt: "The Add platform dialog on a phone." },
+    ],
     source:
       "app/(client)/messages/page.tsx; components/client/MessagesWorkspace.tsx; lib/db/inbox.ts",
     labels: [
@@ -1904,6 +1916,16 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Read [[account/settings]] to change a detail yourself, or open the help guide that covers the screen you are on.",
     related: ["account/settings", "start-here/the-dashboard"],
+    shots: [
+      { step: 1, width: 1440, src: "/help/account/support/step-1-1440.png", alt: "The Support page with Browse guides, New ticket, the search field and the status filter." },
+      { step: 1, width: 390, src: "/help/account/support/step-1-390.png", alt: "The Support page on a phone, with its two presses and the filter." },
+      { step: 2, width: 1440, src: "/help/account/support/step-2-1440.png", alt: "The ticket list narrowed by the word Test, with PR-1163 in the result." },
+      { step: 2, width: 390, src: "/help/account/support/step-2-390.png", alt: "The narrowed ticket list on a phone." },
+      { step: 3, width: 1440, src: "/help/account/support/step-3-1440.png", alt: "The ticket page with the conversation from the first message." },
+      { step: 3, width: 390, src: "/help/account/support/step-3-390.png", alt: "The ticket page on a phone." },
+      { step: 4, width: 1440, src: "/help/account/support/step-4-1440.png", alt: "The New ticket page with its Title, Category, Priority and Description fields." },
+      { step: 4, width: 390, src: "/help/account/support/step-4-390.png", alt: "The New ticket form on a phone." },
+    ],
     source:
       "app/(client)/support/page.tsx; app/(client)/support/new/page.tsx; app/(client)/support/[ticketId]/page.tsx; lib/tickets.ts",
     labels: [
