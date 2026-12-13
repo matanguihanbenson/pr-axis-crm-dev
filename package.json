@@ -15,6 +15,7 @@
     "check:help": "bun scripts/check-help.ts",
     "check:prohibited": "node scripts/check-prohibited.mjs",
     "check:tenant-scope": "node scripts/check-tenant-scope.mjs",
+    "check:ai-input": "node scripts/check-ai-input.mjs",
     "seed:dev": "bun --conditions react-server --env-file=.env.local scripts/seed-dev-accounts.ts",
     "test:rls": "bun --env-file=.env.local tests/rls-isolation.mjs",
     "test:function-surface": "bun --env-file=.env.local tests/function-surface.mjs",
