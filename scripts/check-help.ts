@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, sep } from "node:path";
 import {
   ARTICLES,
+  INTENTIONAL_NOT_BUILT,
   TOPICS,
   articleHref,
   articleNeighbours,
@@ -172,6 +173,108 @@ function linksIn(text: string): string[] {
 
 function hasEmDash(text: string): boolean {
   return text.includes("\u2014");
+}
+
+// The app now ships pages that the help once called missing. A sentence that
+// says a page is missing must name nothing the app has. A true sentence stays
+// only through INTENTIONAL_NOT_BUILT, with its reason.
+const NOT_BUILT_SHAPES = [
+  "is not built",
+  "is not in the app yet",
+  "is coming soon",
+  "is coming",
+  "there is no ",
+  "is not open",
+  "does not exist yet",
+];
+
+// The sidebar labels are module routes, so they are the app's own page names.
+const navLabels = Array.from(
+  readIfPresent("lib/modules.ts").matchAll(/label:\s*"([^"]{3,40})"/g),
+  (match) => match[1] ?? "",
+).filter(Boolean);
+
+/**
+ * Sentences that say a thing is missing. A fenced block and a table row are not
+ * scanned, because they describe a screen or a value, not the app's state.
+ */
+function notBuiltSentences(text: string): string[] {
+  const found: string[] = [];
+  let fenced = false;
+  for (const line of text.split("\n")) {
+    if (line.trim().startsWith("```")) {
+      fenced = !fenced;
+      continue;
+    }
+    if (fenced || line.trim().startsWith("|")) continue;
+    for (const sentence of line.split(/(?<=[.!?])\s+/)) {
+      const lower = sentence.toLowerCase();
+      if (NOT_BUILT_SHAPES.some((shape) => lower.includes(shape))) found.push(sentence.trim());
+    }
+  }
+  return found;
+}
+
+/**
+ * A live route or screen label the sentence names, or nothing. A sentence such
+ * as "This step is not in the app yet" names nothing itself, so its subject is
+ * the article's own page, and that page is the name it contradicts.
+ */
+function liveNameIn(sentence: string, article: (typeof ARTICLES)[number]): string | null {
+  for (const token of sentence.split(/[\s,;:()[\]"']+/)) {
+    const route = token.replace(/[.?!]+$/, "");
+    if (route.startsWith("/") && route.length > 1 && routeExists(route)) return route;
+  }
+  const names = [...article.labels, ...navLabels];
+  for (const name of names) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`(^|[^A-Za-z])${escaped}([^A-Za-z]|$)`).test(sentence)) return name;
+  }
+  const pointsAtItself = /\b(this step|this page|this screen|this feature|it)\b/i.test(sentence);
+  if (!pointsAtItself) return null;
+  const own = article.routes.filter((route) => routeExists(route)).sort((a, b) => b.length - a.length);
+  return own[0] ?? null;
+}
+
+let notBuiltChecked = 0;
+const usedExemptions = new Set<number>();
+for (const article of ARTICLES) {
+  const path = `${article.topic}/${article.slug}`;
+  const where = `article "${path}"`;
+  const text = [
+    article.answer,
+    ...article.steps.flatMap((step) => [step.text, step.see ?? ""]),
+    ...article.ifThisDoesNotWork,
+    article.whatHappensNext,
+    article.notBuilt ?? "",
+  ].join("\n");
+
+  for (const sentence of notBuiltSentences(text)) {
+    notBuiltChecked += 1;
+    const live = liveNameIn(sentence, article);
+    if (!live) continue;
+    const exempt = INTENTIONAL_NOT_BUILT.findIndex(
+      (entry) => entry.article === path && sentence.includes(entry.match),
+    );
+    if (exempt >= 0) {
+      usedExemptions.add(exempt);
+      continue;
+    }
+    problems.push(
+      `${where}: "${sentence}" tells the client a thing is missing, but the app has ${live}`,
+    );
+  }
+}
+
+for (const [index, entry] of INTENTIONAL_NOT_BUILT.entries()) {
+  if (!usedExemptions.has(index)) {
+    problems.push(
+      `the not-built exemption for "${entry.article}" with "${entry.match}" matches no sentence; delete it`,
+    );
+  }
+  if (entry.reason.trim().length < 20) {
+    problems.push(`the not-built exemption for "${entry.article}" has no real reason`);
+  }
 }
 
 // A picture under an article is a real screenshot from the app. The check fails
@@ -473,6 +576,9 @@ if (problems.length > 0) {
 
 process.stdout.write(
   `check:help passed: ${ARTICLES.length} article(s), ${TOPICS.length} topic(s), ${routeCount} address(es), ${labelCount} label(s), ${linkCount} cross-link(s), ${shotCount} picture(s).\n`,
+);
+process.stdout.write(
+  `  stale-line guard: ${notBuiltChecked} not-built sentence(s) read, ${usedExemptions.size} of ${INTENTIONAL_NOT_BUILT.length} exemption(s) used.\n`,
 );
 for (const article of ARTICLES) {
   process.stdout.write(`  ${articleHref(article)}\n`);

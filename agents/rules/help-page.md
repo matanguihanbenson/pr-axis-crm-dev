@@ -256,6 +256,17 @@ the folder, and say so. Do not ship a placeholder picture.
 - An article names its pictures in `shots` in `lib/guides-content.ts`: the step
   number, the width, the file under `public` and the alt text.
 
+A "not built" sentence must name nothing the app has. `check:help` reads every
+article for the shapes `is not built`, `is not in the app yet`, `is coming`,
+`is coming soon`, `there is no <thing>`, `is not open` and `does not exist yet`.
+When the same sentence, or the article's own page for a sentence that says
+"this step", names a live route, a sidebar label or one of the article's own
+labels, the check fails. A true sentence stays through `INTENTIONAL_NOT_BUILT`
+in `lib/guides-content.ts`, with the article, the matching words and the reason,
+and the check prints how many exemptions it used. An exemption that matches no
+sentence is a failure, so the list cannot grow on its own. A fenced code block
+and a table row are not scanned.
+
 `npm run check:help` fails when an article names a picture that is not on disk,
 when a step has a picture but no sentence, when a step misses one of the two
 widths, when a file is not named by its step and width, or when a picture has no

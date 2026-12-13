@@ -54,6 +54,22 @@ export type HelpShot = {
   alt: string;
 };
 
+/**
+ * A "not built" sentence that stays because it is true. `article` is
+ * "topic/slug", `match` is the part of the sentence that marks it, and
+ * `reason` says why the sentence is right today.
+ */
+export type NotBuiltExemption = { article: string; match: string; reason: string };
+
+export const INTENTIONAL_NOT_BUILT: NotBuiltExemption[] = [
+  {
+    article: "contacts-companies/how-a-person-gets-on-the-list",
+    match: "The admin import is not open to clients",
+    reason:
+      "The import exists in the admin app only. A client cannot import a list on purpose, and pr-axis does it for them.",
+  },
+];
+
 export type HelpTopic = {
   id: string;
   title: string;
@@ -500,9 +516,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Press **Submit onboarding** on the last step when every answer is right. pr-axis reviews the business before it opens.",
     related: ["setup/set-your-time-zone", "setup/the-address-customers-answer"],
     notBuilt:
-      "A setup list inside the app is coming. It is not here yet, so the app cannot reopen onboarding after approval. Only pr-axis can change a setup detail then.",
+      "Onboarding cannot be reopened after you submit it. The **Dashboard** shows the setup list, and only pr-axis can change a setup detail then.",
     source:
-      "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU1 to MU4 (the setup list, not built)",
+      "components/onboarding/OnboardingStepper.tsx; components/client/SetupChecklist.tsx; agents/specs/phase-4-automations.md MU1 to MU4",
     labels: ["Back", "Continue", "Save and continue later", "Submit onboarding"],
     routes: ["/onboarding"],
   },
@@ -1158,7 +1174,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-companies-page",
     ],
     notBuilt:
-      "The admin import is not open to clients. Only pr-axis can put a list on **Contacts** today.",
+      "The admin import is not open to clients, so **Contacts** has no import press. Only pr-axis can put a list on **Contacts** today.",
     source:
       "app/(client)/contacts/page.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/actions.ts; agents/specs/leads-companies.md step 7",
     labels: [
