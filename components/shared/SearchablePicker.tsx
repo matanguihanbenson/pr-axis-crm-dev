@@ -82,7 +82,12 @@ export function SearchablePicker<T extends Option>({
               {row.description}
             </span>
           ),
-          onClick: () => onSelect(row),
+          // The menu closes on the chosen row, so the choice shows on the field
+          // at once. A press that only set the value left the list open.
+          onClick: () => {
+            onSelect(row);
+            changeOpen(false);
+          },
         })) : [{
           id: "lookup-status",
           label: visible ? (visible.error ?? "No matches found") : "Loading results",

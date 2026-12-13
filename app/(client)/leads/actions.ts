@@ -7,7 +7,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { createLead } from "@/lib/db/contacts";
 import { closeLead, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
-import { LEAD_LOST_REASONS, leadFieldErrors } from "@/lib/leads";
+import { LEAD_LOST_REASONS, LEAD_NOT_ADDED, leadFieldErrors, leadRefused, type LeadAddResult } from "@/lib/leads";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -29,29 +29,33 @@ const newLead = z.object({
   notes: z.string().trim().max(2000),
 });
 
-export type AddLeadResult = {
-  error: string | null;
-  created?: boolean;
-  duplicate?: { id: string; name: string; lifecycle: string };
-  companyError?: string;
-};
-
-/** The Add lead panel's one write. It uses the lead writer, never a second insert. */
-export async function createLeadAction(input: z.infer<typeof newLead>): Promise<AddLeadResult> {
+/**
+ * The Add lead panel's one write. It uses the lead writer, never a second
+ * insert. Every answer names its status, so the panel can only close on a
+ * lead that really exists.
+ */
+export async function createLeadAction(input: z.infer<typeof newLead>): Promise<LeadAddResult> {
   const session = await getClientSession();
-  if (!session.ok) return { error: "Your session ended. Sign in and try again." };
+  if (!session.ok) return leadRefused("Your session ended. Sign in and try again.");
   if (!can(session.data.role, "contacts.write")) {
-    return { error: "You do not have permission to add a lead." };
+    return leadRefused("You do not have permission to add a lead.");
   }
 
   const parsed = newLead.safeParse(input);
   const email = parsed.success ? parsed.data.email : "";
-  if (!parsed.success || (email && !z.email().safeParse(email).success)) {
-    return { error: "Check the name, the phone and the email, then try again." };
+  if (!parsed.success) {
+    return leadRefused("Add a name and a phone number of at least 7 digits.");
+  }
+  if (email && !z.email().safeParse(email).success) {
+    return leadRefused("Add a full email address, like name@example.com.");
+  }
+  const fields = leadFieldErrors(parsed.data);
+  if (Object.keys(fields).length > 0) {
+    return leadRefused(Object.values(fields)[0] ?? LEAD_NOT_ADDED);
   }
 
   const supabase = await getServerSupabase();
-  if (!supabase) return { error: "The app is not configured. Contact pr-axis." };
+  if (!supabase) return leadRefused("The app is not configured. Contact pr-axis.");
 
   const tenantId = session.data.tenant.id;
   try {
@@ -65,22 +69,27 @@ export async function createLeadAction(input: z.infer<typeof newLead>): Promise<
 
     if (!result.ok) {
       await failAction(result.error, { tenantId, module: "leads" });
-      return {
-        error:
-          result.error.code === "CRM_VALIDATION_FAILED"
-            ? "Check the name, the phone and the email, then try again."
-            : "The lead was not added. Try again.",
-      };
+      const reason = result.error.message;
+      return leadRefused(
+        result.error.code === "CRM_VALIDATION_FAILED" && reason
+          ? reason
+          : LEAD_NOT_ADDED,
+      );
     }
 
     revalidatePath("/leads");
     revalidatePath("/pipeline");
 
     if (!result.data.created) {
-      return { error: null, created: false, duplicate: result.data.duplicate };
+      const match = result.data.duplicate;
+      return {
+        status: "duplicate",
+        message: `${match.name} is already on your list. Open the record to add a note.`,
+        duplicate: { id: match.id, name: match.name, lifecycle: match.lifecycle },
+      };
     }
 
-    let companyError: string | undefined;
+    let companyWarning = "";
     if (parsed.data.company) {
       const company = await createCompany(supabase, tenantId, { name: parsed.data.company });
       const linked = company.ok
@@ -88,16 +97,21 @@ export async function createLeadAction(input: z.infer<typeof newLead>): Promise<
         : company;
       if (!linked.ok) {
         await failAction(linked.error, { tenantId, module: "leads" });
-        companyError = "The lead was added, but the company was not linked.";
+        companyWarning = " The company was not linked.";
       }
     }
 
     revalidatePath(`/leads/${result.data.contact.id}`);
-    return { error: null, created: true, companyError };
+    return {
+      status: "created",
+      message: `${result.data.contact.name} is on your Leads page.${companyWarning}`,
+    };
   } catch (cause) {
-    if (!(cause instanceof AppError)) throw cause;
-    await failAction(cause, { tenantId, module: "leads" });
-    return { error: "The lead was not added. Try again." };
+    if (cause instanceof AppError) {
+      await failAction(cause, { tenantId, module: "leads" });
+      return leadRefused(cause.message || LEAD_NOT_ADDED);
+    }
+    return leadRefused(LEAD_NOT_ADDED);
   }
 }
 

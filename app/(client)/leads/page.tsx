@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Inbox } from "lucide-react";
 import { LeadBulkActions } from "@/components/client/LeadBulkActions";
@@ -7,6 +6,7 @@ import { LeadFilters } from "@/components/client/LeadFilters";
 import { SelectionProvider } from "@/components/shared/DataTableSelection";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
+import { RowNavigator } from "@/components/shared/RowNavigator";
 import { DetailTabs } from "@/components/shared/DetailTabs";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -193,12 +193,7 @@ export default async function LeadsPage({
       sortValue: (row) => row.name.toLowerCase(),
       render: (row) => (
         <div>
-          <Link
-            href={`/leads/${row.id}`}
-            className="font-medium text-ink underline-offset-2 hover:underline"
-          >
-            {row.name}
-          </Link>
+          <span className="font-medium text-ink">{row.name}</span>
           {tab === "later" ? (
             <span className="ml-2 align-middle">
               <Badge>Later</Badge>
@@ -331,10 +326,12 @@ export default async function LeadsPage({
                   lifecycle: row.lifecycle,
                 }))}
               />
+              <RowNavigator>
               <DataTable
             columns={columns}
             rows={leads.data.rows}
             getRowKey={(row) => row.id}
+            rowHref={(row) => `/leads/${row.id}`}
             select
             rowLabel={(row) => row.name}
             sort={parseSort(params, { key: "came", direction: "desc" })}
@@ -370,6 +367,7 @@ export default async function LeadsPage({
               />
             }
               />
+              </RowNavigator>
             </div>
           </SelectionProvider>
         ) : (

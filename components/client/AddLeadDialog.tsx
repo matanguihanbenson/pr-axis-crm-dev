@@ -9,7 +9,7 @@ import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/Input";
-import { leadFieldErrors, leadStateLabel } from "@/lib/leads";
+import { LEAD_NOT_ADDED, leadAddOutcome, leadFieldErrors, leadStateLabel } from "@/lib/leads";
 
 type Duplicate = { id: string; name: string; lifecycle: string };
 
@@ -62,21 +62,27 @@ export function AddLeadDialog({ sources }: { sources: { value: string; label: st
     if (!checkFields()) return;
     setPending(true);
     try {
-      const result = await createLeadAction({ name, phone, email, company, source, notes });
-      if (result.error) {
-        setError(result.error);
-        toast.error("Not saved", result.error);
+      const outcome = leadAddOutcome(
+        await createLeadAction({ name, phone, email, company, source, notes }),
+      );
+      // The panel closes on a made lead and on nothing else. Every refusal is a
+      // sentence beside the field, so a press never looks like it worked.
+      if (outcome.status === "duplicate" && outcome.duplicate) {
+        setDuplicate(outcome.duplicate);
         return;
       }
-      if (!result.created && result.duplicate) {
-        setDuplicate(result.duplicate);
+      if (outcome.status !== "created") {
+        setError(outcome.message);
+        toast.error("Not saved", outcome.message);
         return;
       }
-      if (result.companyError) toast.error("Not saved", result.companyError);
-      toast.success("Lead added", `${name.trim()} is on your Leads page.`);
+      toast.success("Lead added", outcome.message);
       reset();
       setOpen(false);
       router.refresh();
+    } catch {
+      setError(LEAD_NOT_ADDED);
+      toast.error("Not saved", LEAD_NOT_ADDED);
     } finally {
       setPending(false);
     }

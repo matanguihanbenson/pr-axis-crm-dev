@@ -87,6 +87,7 @@ export function OpportunityDialog({
   const [notes, setNotes] = useState(opportunity?.notes ?? "");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempted, setAttempted] = useState(false);
 
   const needsRate =
     currency !== null &&
@@ -97,10 +98,24 @@ export function OpportunityDialog({
       ? amount * rate
       : null;
 
+  // A deal always names one person and one stage, so a save that cannot make
+  // one says which field is missing instead of only greying the button.
+  const missing = !title.trim()
+    ? "Add a title for this deal, like Kitchen remodel."
+    : !contactChoice
+      ? "Choose a person for this deal."
+      : !stageId
+        ? "Choose a stage for this deal."
+        : null;
+
   async function submit() {
-    if (!contactChoice) return;
-    setPending(true);
+    setAttempted(true);
     setError(null);
+    if (missing || !contactChoice) {
+      setError(missing ?? "Choose a person for this deal.");
+      return;
+    }
+    setPending(true);
     try {
       let contactId = contactChoice.id;
       let contactName = contactChoice.label;
@@ -125,12 +140,17 @@ export function OpportunityDialog({
         linkedCompany = company.company.id;
       }
 
-      const linkResult = linkedCompany
-        ? await setContactCompanyAction(contactId, linkedCompany)
-        : await setContactCompanyAction(contactId, null);
-      if (linkResult.error) {
-        setError(linkResult.error);
-        return;
+      // A company write is a second server call and can fail on its own, so it
+      // runs only when the chosen company really changed.
+      const before = contactChoice?.company?.id ?? "";
+      if (linkedCompany !== before) {
+        const linkResult = linkedCompany
+          ? await setContactCompanyAction(contactId, linkedCompany)
+          : await setContactCompanyAction(contactId, null);
+        if (linkResult.error) {
+          setError(linkResult.error);
+          return;
+        }
       }
 
       const payload = {
@@ -185,7 +205,7 @@ export function OpportunityDialog({
           <Button variant="ghost" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={submit} disabled={pending || !title.trim() || !stageId || !contactChoice}>
+          <Button variant="primary" onClick={submit} disabled={pending}>
             {pending ? "Saving" : editing ? "Save changes" : "Create opportunity"}
           </Button>
         </>
@@ -221,6 +241,7 @@ export function OpportunityDialog({
             label="Contact"
             placeholder="Select contact"
             value={contactChoice}
+            hint={attempted && !contactChoice ? "A deal needs one person. Search a name and pick it." : "Search a name, then pick the person."}
             load={searchOpportunityContacts}
             onSelect={option => {
               setContactChoice(option);

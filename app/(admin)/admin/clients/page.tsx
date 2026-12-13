@@ -13,7 +13,7 @@ import { ClientRowActions } from "@/components/admin/clients/ClientRowActions";
 import { BulkActionsBar } from "@/components/admin/clients/BulkActionsBar";
 import { ClientsToolbar } from "@/components/admin/clients/ClientsToolbar";
 import { CreatedBanner } from "@/components/admin/clients/CreatedBanner";
-import { RowNavigator } from "@/components/admin/clients/RowNavigator";
+import { RowNavigator } from "@/components/shared/RowNavigator";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { SelectionProvider } from "@/components/shared/DataTableSelection";
 import { EmptyState } from "@/components/shared/EmptyState";

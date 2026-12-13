@@ -179,6 +179,49 @@ export function leadFieldErrors(fields: {
   return errors;
 }
 
+export type LeadAddDuplicate = { id: string; name: string; lifecycle: string };
+
+/**
+ * The Add lead panel's one answer. `refused` always carries the reason on
+ * screen, so a panel that closes can only ever mean a lead was made.
+ */
+export type LeadAddResult = {
+  status: "created" | "duplicate" | "refused";
+  message: string;
+  duplicate?: LeadAddDuplicate;
+};
+
+export const LEAD_NOT_ADDED = "The lead was not added. Nothing changed. Try again.";
+
+export function leadRefused(message: string): LeadAddResult {
+  return { status: "refused", message };
+}
+
+/**
+ * Reads whatever the action sent back. An unknown or partial answer is a
+ * refusal, never a success, because the panel may only close on a made lead.
+ */
+export function leadAddOutcome(result: unknown): LeadAddResult {
+  if (!result || typeof result !== "object") return leadRefused(LEAD_NOT_ADDED);
+  const value = result as Partial<LeadAddResult>;
+  if (value.status === "created" && typeof value.message === "string") {
+    return { status: "created", message: value.message };
+  }
+  if (
+    value.status === "duplicate" &&
+    value.duplicate &&
+    typeof value.duplicate.id === "string" &&
+    value.duplicate.id !== ""
+  ) {
+    return {
+      status: "duplicate",
+      message: typeof value.message === "string" ? value.message : "This person is already on your list.",
+      duplicate: value.duplicate,
+    };
+  }
+  return leadRefused(typeof value.message === "string" && value.message ? value.message : LEAD_NOT_ADDED);
+}
+
 export type LeadDetailTab = "overview" | "activity" | "bookings";
 
 /** Bookings shows only when the booking page is part of the tenant's plan. */
