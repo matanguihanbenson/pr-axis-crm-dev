@@ -4740,6 +4740,17 @@ Status: agent's call - pending riv
 Outcome: 39 articles over 12 topics, 382 labels and 50 cross-links, all proven against the app source. The stale-line guard still reads 12 not-built sentences and uses its 1 exemption. Not covered yet: `/dashboard` cards that need the reporting module (the article names the card and the module rule in one step), `/booking/details/[id]`, which is reached from a booking row and is named in the booking article's routes, and the onboarding pages, which have their own articles. `setup/set-your-time-zone` keeps no pictures (T-152).
 Source: `lib/guides-content.ts`; `app/(client)/dashboard/page.tsx`; `app/(client)/notifications/page.tsx`; `app/(client)/messages/page.tsx`; `app/(client)/settings/page.tsx`; `app/(client)/support/page.tsx`; `app/(client)/calendar/page.tsx`; `app/(client)/reviews/page.tsx`; `app/(client)/booking/page.tsx`; `app/(client)/pipeline/page.tsx`; `components/client/PipelineView.tsx`; `components/shared/ActivityFeed.tsx`.
 
+ID: D-389
+Date: 2026-12-13
+Area: the pipeline archive, and the last test on the test message screen
+The problem: `win_lead`, `close_lead` and the review-fix version of both delete every `opportunities` row for the contact. A deal that closed months ago was gone with no row, no value and no stage. The test message screen had no empty state, no line when the last test failed, no link to its help article, and no test for the last test read.
+Decision: Keep the delete, so the deal still leaves the open pipeline, and add a `before delete` trigger on `opportunities` that writes the whole row, the person, the person's lifecycle, the stage name, the actor and the time into `opportunity_archive` in the same transaction. The archive is read only for a client by RLS, and only a manager sees `/pipeline/archive`, linked from the Pipeline page. The test message screen now reads the last test: an empty state when there is none, a plain failure line with the read error, and the sent or failed state with its time. It links the help article `setup/send-a-test-message`.
+Alternatives considered: editing benny's `win_lead` and `close_lead` bodies (rejected: a trigger covers every delete path, including pipeline deletion, and leaves his functions untouched); a second archive column on `opportunities` (rejected: a row that left the board must not sit in the board read).
+Why: A closed deal must stay readable. A test screen must say what happened the last time.
+Status: pending riv
+Outcome: `20261211001100_opportunity_archive.sql` applied to dev, `lib/db/opportunity-archive.ts`, `/pipeline/archive` and the Pipeline link built; `tests/opportunity-archive.test.mjs` passes 3 of 3 (won leaves the pipeline and stays in the archive, lost keeps its reason, another tenant reads nothing). The last test read is in `lib/db/messages.ts`, the screen has its empty state, failure line and help link, and `tests/test-message.test.mjs` passes 6 of 6. Copy flags: the empty and failure lines on the Last test card have no spec row.
+Source: owner's request in this chat, 13 Dec 2026; `agents/reports/agent-changes-baseline.md`; `agents/specs/phase-4-automations.md` MU9; `agents/rules/mail.md`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

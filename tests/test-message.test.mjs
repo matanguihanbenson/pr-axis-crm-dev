@@ -20,6 +20,7 @@ if (!url || !serviceKey) {
   const { sendTenantTestEmail, testEmailFieldError } = await import("@/lib/mail/test-message");
   const { createTestProvider } = await import("@/lib/mail/providers/test");
   const { getSetupChecklist } = await import("@/lib/db/setup");
+  const { getLastTestMessage } = await import("@/lib/db/messages");
 
   const service = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -204,6 +205,27 @@ if (!url || !serviceKey) {
     assert.equal(second.ok ? "" : second.message, "Wait a moment, then try again.");
     assert.equal(provider.calls.length, 1);
     await setSetting("mail_minute_limit", "10");
+  });
+
+  test("the last test reads empty, then reads the failed row", async () => {
+    const tenant = await createTenant("last");
+    const empty = await getLastTestMessage(service, tenant.id);
+    assert.equal(empty.ok, true, String(empty.error));
+    assert.equal(empty.ok && empty.data, null);
+
+    const provider = createTestProvider({ ok: false, reason: "rejected", status: 422 });
+    await sendTenantTestEmail(service, {
+      tenantId: tenant.id,
+      businessName: tenant.business_name,
+      from: "onboarding@example.com",
+      to: `last-${stamp}@example.com`,
+      provider,
+    });
+
+    const last = await getLastTestMessage(service, tenant.id);
+    assert.equal(last.ok, true, String(last.error));
+    assert.equal(last.ok && last.data?.status, "failed");
+    assert.match(last.ok ? (last.data?.provider_error ?? "") : "", /did not send/);
   });
 
   test("a failed provider send leaves the step undone", async () => {

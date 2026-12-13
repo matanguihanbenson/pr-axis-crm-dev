@@ -168,3 +168,4 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [x] T-147 Build the Companies page, the company page with its Edit, and Add person on Contacts, and put Companies in the client nav (ui). Read `agents/specs/leads-companies.md` steps 7 and 8
 - [ ] T-152 Capture the `setup/set-your-time-zone` pictures at 1440 and 390 and give the article its step player (help). It waits for an onboarding account that has not submitted and can open the code from its email. Read `agents/rules/help-page.md`
 - [x] T-148 Build the client test message screen at `/settings/test-message`, link it from Settings and setup step 3, and give steps 1 and 3 their press (ui). The provider list, the key field, replace and remove stay open under T-085
+- [x] T-155 Keep a deal that leaves the board: archive the row with the person, reason, actor and time, and let a manager read it back at `/pipeline/archive` (data). D-389

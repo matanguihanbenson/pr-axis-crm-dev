@@ -1,0 +1,58 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { query, type Result } from "./result";
+
+export type ArchivedDeal = {
+  id: string;
+  opportunity_id: string;
+  contact_id: string;
+  contact_name: string | null;
+  contact_lifecycle: string | null;
+  pipeline_id: string;
+  stage_id: string;
+  stage_name: string | null;
+  title: string;
+  value_amount: number | null;
+  value_currency_code: string | null;
+  expected_close_date: string | null;
+  archived_at: string;
+  archived_by: string | null;
+  archived_by_role: string | null;
+};
+
+/** The deals a tenant closed or deleted, newest first. Read only. */
+export async function listArchivedDeals(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { limit: number; offset: number; search?: string },
+): Promise<Result<{ rows: ArchivedDeal[]; total: number }>> {
+  return query<{ rows: ArchivedDeal[]; total: number }>(async () => {
+    let request = supabase
+      .from("opportunity_archive")
+      .select(
+        "id, opportunity_id, contact_id, contact_name, contact_lifecycle, pipeline_id, stage_id, stage_name, title, value_amount, value_currency_code, expected_close_date, archived_at, archived_by, archived_by_role",
+        { count: "exact" },
+      )
+      .eq("tenant_id", tenantId)
+      .order("archived_at", { ascending: false })
+      .range(options.offset, options.offset + options.limit - 1);
+
+    const search = options.search?.trim();
+    if (search) {
+      request = request.or(
+        `title.ilike.%${search.replace(/[%_,]/g, (m) => `\\${m}`)}%,contact_name.ilike.%${search.replace(/[%_,]/g, (m) => `\\${m}`)}%`,
+      );
+    }
+
+    const { data, error, count } = await request;
+    if (error) return { data: null, error };
+    return { data: { rows: (data ?? []) as ArchivedDeal[], total: count ?? 0 }, error: null };
+  });
+}
+
+/** One line for a row: why the deal left, in plain words. */
+export function archiveReasonLine(lifecycle: string | null): string {
+  if (lifecycle === "won") return "Won";
+  if (lifecycle === "lost") return "Lost";
+  if (lifecycle === "later") return "Set for later";
+  return "Removed";
+}

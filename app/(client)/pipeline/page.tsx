@@ -3,6 +3,7 @@ import { followUpAssignees } from "@/lib/db/follow-up";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { PipelineView } from "@/components/client/PipelineView";
 import { parseSort } from "@/components/shared/DataTable";
 import { can } from "@/lib/auth/roles";
@@ -120,6 +121,13 @@ export default async function PipelinePage({
             label="Pipeline"
             body="Each column is a stage in your process, and a card is one deal linked to a contact. A contact may belong to a company, so a card can show the deal, the business, and the person. Drag a card to move it, or open it to change its stage, value, and dates."
           />
+        }
+        actions={
+          can(role, "settings.write") ? (
+            <Button href="/pipeline/archive" variant="secondary" size="sm">
+              Archived deals
+            </Button>
+          ) : undefined
         }
       />
 

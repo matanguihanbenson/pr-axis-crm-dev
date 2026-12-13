@@ -156,6 +156,31 @@ export async function createResentMessage(
   );
 }
 
+export type LastTestMessage = {
+  id: string;
+  status: Message["status"];
+  created_at: string;
+  sent_at: string | null;
+  provider_error: string | null;
+};
+
+/** The last test send for the screen. A test has no contact, so it is not an inbox thread. */
+export async function getLastTestMessage(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<LastTestMessage | null>> {
+  return query<LastTestMessage | null>(() =>
+    supabase
+      .from("messages")
+      .select("id, status, created_at, sent_at, provider_error")
+      .eq("tenant_id", tenantId)
+      .eq("is_test", true)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle<LastTestMessage>(),
+  );
+}
+
 /** §4.3.3: the test send is logged with the test flag so reports ignore it. */
 export async function createTestMessage(
   supabase: SupabaseClient,
