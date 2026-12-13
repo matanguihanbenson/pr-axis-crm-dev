@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { SetupChecklist } from "@/components/client/SetupChecklist";
-import { getSetupChecklist, type SetupChecklist as SetupChecklistData } from "@/lib/db/setup";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
@@ -13,7 +11,9 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
+import { SetupChecklist } from "@/components/client/SetupChecklist";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import {
@@ -22,8 +22,11 @@ import {
   type DashboardSnapshot,
   type DashboardStats,
 } from "@/lib/db/dashboard";
+import { getSetupChecklist, type SetupChecklist as SetupChecklistData } from "@/lib/db/setup";
+import type { Tenant } from "@/lib/db/types";
 import type { Result } from "@/lib/db/result";
-import type { AppError } from "@/lib/errors";
+import { AppError } from "@/lib/errors";
+import { logPageFailure } from "@/lib/errors/page";
 import { getModule, type ModuleId } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatRelative, greeting, sourceLabel } from "@/lib/utils/format";
@@ -68,32 +71,30 @@ function PanelSkeleton({ label }: { label: string }) {
   );
 }
 
-function SectionError({ error, showCode }: { error: AppError; showCode: boolean }) {
-  return (
-    <Card>
-      <CardBody>
-        <ErrorBox error={error} showCode={showCode} />
-      </CardBody>
-    </Card>
-  );
+/** One failed section says what did not load and offers a retry, without
+ *  hiding the sections that did load. */
+async function SectionFailure({ error, tenantId }: { error: AppError; tenantId: string }) {
+  const failure = await logPageFailure(error, { tenantId, module: "core_crm" });
+  return <PanelError failure={failure} />;
 }
 
 async function DashboardSummary({
   stats,
   setup: setupResult,
+  tenant,
   enabled,
-  showCode,
 }: {
   stats: Promise<Result<DashboardStats>>;
   setup: Promise<Result<SetupChecklistData>>;
+  tenant: Tenant;
   enabled: string[];
-  showCode: boolean;
 }) {
+  const tenantId = tenant.id;
   const result = await stats;
   if (!result.ok) {
     return (
       <div className="mb-6">
-        <SectionError error={result.error} showCode={showCode} />
+        <SectionFailure error={result.error} tenantId={tenantId} />
       </div>
     );
   }
@@ -101,9 +102,16 @@ async function DashboardSummary({
   const data = result.data;
   const cards = CARD_COPY.filter((card) => !card.module || enabled.includes(card.module));
   const setup = await setupResult;
+
   return (
     <>
-      {setup.ok ? <SetupChecklist checklist={setup.data} /> : <SectionError error={setup.error} showCode={showCode} />}
+      {setup.ok ? (
+        <SetupChecklist checklist={setup.data} />
+      ) : (
+        <div className="mb-6">
+          <SectionFailure error={setup.error} tenantId={tenantId} />
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map((card) => (
@@ -159,7 +167,7 @@ function AttentionList({ contacts }: { contacts: AttentionContact[] }) {
                 >
                   <span className="truncate text-ink">{contact.name}</span>
                   <span className="shrink-0 text-xs text-muted">
-                    {contact.stage} · {formatRelative(contact.last_activity_at)}
+                    {formatRelative(contact.last_activity_at)}
                   </span>
                 </Link>
               </li>
@@ -173,13 +181,13 @@ function AttentionList({ contacts }: { contacts: AttentionContact[] }) {
 
 async function NeedsAttention({
   snapshot,
-  showCode,
+  tenantId,
 }: {
   snapshot: DashboardSnapshot;
-  showCode: boolean;
+  tenantId: string;
 }) {
   const result = await snapshot.needsAttention;
-  if (!result.ok) return <SectionError error={result.error} showCode={showCode} />;
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   return <AttentionList contacts={result.data} />;
 }
 
@@ -231,13 +239,13 @@ function SourceList({ rows }: { rows: Array<{ source: string; count: number }> }
 
 async function LeadsBySource({
   snapshot,
-  showCode,
+  tenantId,
 }: {
   snapshot: DashboardSnapshot;
-  showCode: boolean;
+  tenantId: string;
 }) {
   const result = await snapshot.leadsBySource;
-  if (!result.ok) return <SectionError error={result.error} showCode={showCode} />;
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   return <SourceList rows={result.data} />;
 }
 
@@ -248,7 +256,7 @@ async function FollowUpQueue({tenantId,timezone,page}: {tenantId:string; timezon
   const db = await getServerSupabase();
   if (!db) return <ErrorBox error={{code:"CRM_CONFIG_MISSING"}} />;
   const result = await followUpQueue(db,tenantId,page);
-  if (!result.ok) return <ErrorBox error={result.error} />;
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   const today = dateInZone(new Date(),timezone);
   return (
     <Card>
@@ -304,7 +312,15 @@ async function FollowUpQueue({tenantId,timezone,page}: {tenantId:string; timezon
 
 export default async function DashboardPage({searchParams}: {searchParams:Promise<{followUpPage?:string}>}) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError
+        ? session.error
+        : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "core_crm" },
+    );
+    return <PageError failure={failure} />;
+  }
 
   const { tenant, role } = session.data;
   const supabase = await getServerSupabase();
@@ -314,6 +330,7 @@ export default async function DashboardPage({searchParams}: {searchParams:Promis
 
   const enabled = await getEnabledModuleIds(tenant.id);
   const snapshot = getDashboardSnapshot(supabase, tenant.id, enabled);
+  const setup = getSetupChecklist(supabase, tenant);
   const reportingOn = enabled.includes("reporting");
   const showCode = role === "praxis_admin";
 
@@ -336,9 +353,9 @@ export default async function DashboardPage({searchParams}: {searchParams:Promis
       <Suspense fallback={<CardsSkeleton />}>
         <DashboardSummary
           stats={snapshot.stats}
-          setup={getSetupChecklist(supabase, tenant)}
+          setup={setup}
+          tenant={tenant}
           enabled={enabled}
-          showCode={showCode}
         />
       </Suspense>
 
@@ -352,12 +369,12 @@ export default async function DashboardPage({searchParams}: {searchParams:Promis
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         <Suspense fallback={<PanelSkeleton label="Loading needs attention" />}>
-          <NeedsAttention snapshot={snapshot} showCode={showCode} />
+          <NeedsAttention snapshot={snapshot} tenantId={tenant.id} />
         </Suspense>
 
         {reportingOn ? (
           <Suspense fallback={<PanelSkeleton label="Loading leads by source" />}>
-            <LeadsBySource snapshot={snapshot} showCode={showCode} />
+            <LeadsBySource snapshot={snapshot} tenantId={tenant.id} />
           </Suspense>
         ) : null}
       </div>

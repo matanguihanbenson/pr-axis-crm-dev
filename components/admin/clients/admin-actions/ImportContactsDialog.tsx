@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Input";
 import {
   IMPORT_ROW_LIMIT,
+  importSummary,
   type ImportField,
   type ImportMapping,
   type ImportReport,
@@ -163,7 +164,7 @@ export function ImportContactsDialog({
       onClose={close}
       title="Import contacts"
       description="Step 1 uploads a CSV, step 2 maps the columns, step 3 previews, step 4 imports."
-      width={620}
+      width="38.75rem"
       footer={
         step === 2 ? (
           <>
@@ -313,7 +314,7 @@ export function ImportContactsDialog({
       {step === 4 && report ? (
         <div className="space-y-3">
           <p className="text-sm text-ink">
-            {imported ?? 0} contacts imported, {report.skipped.length} skipped.
+            {importSummary(imported ?? 0, report.skipped)}
           </p>
           {report.skipped.length > 0 ? (
             <>

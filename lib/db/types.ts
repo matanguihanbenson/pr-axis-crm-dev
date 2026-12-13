@@ -97,7 +97,11 @@ export type Contact = {
   phone: string | null;
   email: string | null;
   source: LeadSource;
-  stage: string;
+  lifecycle: "lead" | "later" | "won" | "lost";
+  won_at: string | null;
+  lost_at: string | null;
+  lost_reason: string | null;
+  later_until: string | null;
   company_id: string | null;
   tags: string[];
   custom_fields: Record<string, unknown>;
@@ -174,7 +178,6 @@ export type Opportunity = {
   notes: string | null;
   position: number;
   closed_at: string | null;
-  archived_at: string | null;
   created_at: string;
   updated_at: string;
 };

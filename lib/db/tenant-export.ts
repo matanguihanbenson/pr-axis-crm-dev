@@ -55,7 +55,7 @@ export async function buildTenantExport(
         admin
           .from("contacts")
           .select(
-            "id, name, email, phone, source, stage, tags, notes, last_activity_at, replied, booked, no_show, job_done, review_left, created_at, deleted_at",
+            "id, name, email, phone, source, lifecycle, won_at, tags, notes, last_activity_at, replied, booked, no_show, job_done, review_left, created_at, deleted_at, companies(name)",
           )
           .eq("tenant_id", tenantId)
           .order("created_at", { ascending: true }),
@@ -67,17 +67,20 @@ export async function buildTenantExport(
 
     if (format === "contacts") {
       const rows: Array<Array<string | number | null>> = [
-        ["Name", "Email", "Phone", "Source", "Stage", "Last activity", "Created"],
+        ["Name", "Company", "Phone", "Email", "Last activity", "Contact since"],
       ];
       for (const contact of contacts.data) {
+        // The file is the customer list, so it carries the won people only.
+        if (contact.lifecycle !== "won") continue;
+        const joined = contact.companies as { name: string } | { name: string }[] | null;
+        const company = Array.isArray(joined) ? joined[0]?.name : joined?.name;
         rows.push([
           String(contact.name ?? ""),
-          contact.email === null ? "" : String(contact.email),
+          company ?? "",
           contact.phone === null ? "" : String(contact.phone),
-          String(contact.source ?? ""),
-          String(contact.stage ?? ""),
+          contact.email === null ? "" : String(contact.email),
           contact.last_activity_at === null ? "" : String(contact.last_activity_at),
-          String(contact.created_at ?? ""),
+          contact.won_at === null ? "" : String(contact.won_at),
         ]);
       }
 
@@ -188,7 +191,7 @@ export async function buildCustomerExport(
         admin
           .from("contacts")
           .select(
-            "id, name, email, phone, source, stage, tags, notes, last_activity_at, replied, booked, no_show, job_done, review_left, created_at, deleted_at",
+            "id, name, email, phone, source, lifecycle, won_at, tags, notes, last_activity_at, replied, booked, no_show, job_done, review_left, created_at, deleted_at",
           )
           .eq("tenant_id", tenantId)
           .eq("id", contactId)

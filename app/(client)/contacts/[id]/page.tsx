@@ -9,6 +9,7 @@ import { ContactDetailActions } from "@/components/client/ContactDetailActions";
 import { ContactIdentityCard } from "@/components/client/ContactIdentityCard";
 import { DetailTabs } from "@/components/shared/DetailTabs";
 import { ErrorBox } from "@/components/shared/ErrorBox";
+import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -28,6 +29,8 @@ import { BOOKING_PAGE_SIZE, filteredBookings } from "@/lib/db/appointments";
 import { readBookingFilters } from "@/lib/booking-filters";
 import { featureKey } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { AppError } from "@/lib/errors";
+import { logPageFailure } from "@/lib/errors/page";
 
 export const metadata: Metadata = { title: "Contact" };
 
@@ -46,7 +49,15 @@ export default async function ContactDetailPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await getClientSession();
-  if (!session.ok) return <ErrorBox error={session.error} />;
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError
+        ? session.error
+        : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "contacts" },
+    );
+    return <PageError failure={failure} />;
+  }
 
   const { tenant, role } = session.data;
   await requireFeatureEnabled(tenant.id, "core_crm", "contacts");
@@ -66,7 +77,13 @@ export default async function ContactDetailPage({
     getContact(supabase, tenantId, id),
     getEnabledModuleIds(tenantId),
   ]);
-  if (!contact.ok) return <ErrorBox error={contact.error} />;
+  if (!contact.ok) {
+    const failure = await logPageFailure(contact.error, {
+      tenantId,
+      module: "contacts",
+    });
+    return <PageError failure={failure} />;
+  }
   if (!contact.data) notFound();
   const record = contact.data;
   const { tab, page, before, after } = options.parse(await searchParams);
@@ -92,7 +109,13 @@ export default async function ContactDetailPage({
     );
     if (timeline.ok) {
       content = <ActivityFeed {...timeline.data} timeZone={timeZone} baseHref={basePath + "?tab=activity"} hasCursor={!!(before || after)} />;
-    } else content = <ErrorBox error={timeline.error} />;
+    } else {
+      content = (
+        <PanelError
+          failure={await logPageFailure(timeline.error, { tenantId, module: "contacts" })}
+        />
+      );
+    }
   } else if (tab === "bookings") {
     const bookings = await filteredBookings(
       supabase,
@@ -107,7 +130,13 @@ export default async function ContactDetailPage({
       content = (
         <ContactBookings rows={bookings.data.rows} timeZone={timeZone} />
       );
-    } else content = <ErrorBox error={bookings.error} />;
+    } else {
+      content = (
+        <PanelError
+          failure={await logPageFailure(bookings.error, { tenantId, module: "contacts" })}
+        />
+      );
+    }
   } else {
     const pipelineEnabled = (await getEnabledFeatureKeys(tenantId)).includes(
       featureKey("core_crm", "pipeline"),
@@ -116,9 +145,19 @@ export default async function ContactDetailPage({
       listCompanies(supabase, tenantId, { includeArchived: true }),
       pipelineEnabled ? listContactOpportunities(supabase, tenantId, id) : null,
     ]);
-    if (!companies.ok) content = <ErrorBox error={companies.error} />;
-    else if (deals && !deals.ok) content = <ErrorBox error={deals.error} />;
-    else {
+    if (!companies.ok) {
+      content = (
+        <PanelError
+          failure={await logPageFailure(companies.error, { tenantId, module: "contacts" })}
+        />
+      );
+    } else if (deals && !deals.ok) {
+      content = (
+        <PanelError
+          failure={await logPageFailure(deals.error, { tenantId, module: "contacts" })}
+        />
+      );
+    } else {
       const members = deals?.data.length
         ? await followUpAssignees(supabase)
         : null;

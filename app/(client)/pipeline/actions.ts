@@ -5,23 +5,35 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { changeFollowUp } from "@/lib/db/follow-up";
 import { followUpChange, followUpFields } from "@/lib/follow-up";
-import { createRateLimiter } from "@/lib/utils/rate-limit";
-
-const followUpLimited = createRateLimiter(100, 60_000);
+import { guardAction } from "@/lib/http/action-guard";
 
 export async function saveFollowUp(id: string, version: string, input: unknown) {
   try {
     const {session, supabase} = await context();
     await requireFeatureEnabled(session.tenant.id, "core_crm", "pipeline");
-    if (followUpLimited(session.userId)) throw new AppError("CRM_RATE_LIMITED");
     const change = followUpChange.safeParse(input);
     if (!z.uuid().safeParse(id).success || !z.iso.datetime({offset:true}).safeParse(version).success || !change.success)
       throw new AppError("CRM_VALIDATION_FAILED");
-    const result = await changeFollowUp(supabase, session.tenant.id, id, version, followUpFields(change.data));
-    if (!result.ok) throw result.error;
-    refresh();
-    revalidatePath(`/contacts/${result.data.contact_id}`);
-    return {error:null};
+    const guarded = await guardAction(
+      {
+        scope: "follow-up",
+        key: session.userId,
+        limit: 100,
+        windowMs: 60_000,
+        maxBytes: 8 * 1024,
+        payload: { id, version, input },
+        timeoutMs: 15_000,
+      },
+      async () => {
+        const result = await changeFollowUp(supabase, session.tenant.id, id, version, followUpFields(change.data));
+        if (!result.ok) throw result.error;
+        refresh();
+        revalidatePath(`/contacts/${result.data.contact_id}`);
+        return {error:null};
+      },
+    );
+    if (!guarded.ok) throw new AppError("CRM_RATE_LIMITED");
+    return guarded.value;
   } catch (cause) {
     return {error:await caught(cause,"core_crm","Follow-up could not be saved. Refresh the opportunity and check the assignee.")};
   }
@@ -32,9 +44,7 @@ import { createCompany, listCompanyChoices, setContactCompany, updateCompany } f
 import { createLead, listContactChoices } from "@/lib/db/contacts";
 import {
   createOpportunity,
-  deleteOpportunity,
   moveOpportunity,
-  setOpportunityArchived,
   updateOpportunity,
 } from "@/lib/db/opportunities";
 import {
@@ -70,16 +80,6 @@ const PIPELINE_NOT_SAVED =
 
 export type PipelineActionResult = { error: string | null; id?: string };
 
-async function context() {
-  const session = await getClientSession();
-  if (!session.ok) throw session.error;
-  if (!can(session.data.role, "contacts.write")) {
-    throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot write the pipeline" } });
-  }
-  const supabase = await getServerSupabase();
-  if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
-  return { session: session.data, supabase };
-}
 const choiceSearch = z.string().trim().max(120);
 
 export async function searchOpportunityContacts(input: string) {
@@ -113,6 +113,16 @@ export async function searchOpportunityCompanies(input: string) {
   }
 }
 
+async function context() {
+  const session = await getClientSession();
+  if (!session.ok) throw session.error;
+  if (!can(session.data.role, "contacts.write")) {
+    throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot write the pipeline" } });
+  }
+  const supabase = await getServerSupabase();
+  if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+  return { session: session.data, supabase };
+}
 
 /**
  * Structure is Owner-only until the roles and permissions spec ships
@@ -338,45 +348,6 @@ export async function moveContactStageAction(
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, "pipeline", STAGE_NOT_CHANGED, tenantId) };
-  }
-}
-
-export async function setOpportunityArchivedAction(
-  opportunityId: string,
-  archived: boolean,
-): Promise<{ error: string | null }> {
-  let tenantId: string | undefined;
-  try {
-    const { session, supabase } = await context();
-    tenantId = session.tenant.id;
-    const result = await setOpportunityArchived(supabase, tenantId, opportunityId, archived);
-    if (!result.ok) {
-      await failAction(result.error, { tenantId, module: "pipeline" });
-      return { error: NOT_SAVED };
-    }
-    refresh();
-    return { error: null };
-  } catch (cause) {
-    return { error: await caught(cause, "pipeline", NOT_SAVED, tenantId) };
-  }
-}
-
-export async function deleteOpportunityAction(
-  opportunityId: string,
-): Promise<{ error: string | null }> {
-  let tenantId: string | undefined;
-  try {
-    const { session, supabase } = await context();
-    tenantId = session.tenant.id;
-    const result = await deleteOpportunity(supabase, tenantId, opportunityId);
-    if (!result.ok) {
-      await failAction(result.error, { tenantId, module: "pipeline" });
-      return { error: NOT_SAVED };
-    }
-    refresh();
-    return { error: null };
-  } catch (cause) {
-    return { error: await caught(cause, "pipeline", NOT_SAVED, tenantId) };
   }
 }
 

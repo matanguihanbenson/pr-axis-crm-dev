@@ -21,8 +21,7 @@ export function changeFollowUp(
     .eq("tenant_id", tenant)
     .eq("id", id)
     .eq("updated_at", version)
-    .is("closed_at", null)
-    .is("archived_at", null);
+    .is("closed_at", null);
   if (fields.next_action === null)
     update = update.not("next_action", "is", null);
   return query<{ contact_id: string }>(() =>
@@ -54,7 +53,6 @@ export function followUpQueue(
       .is("contacts.deleted_at", null)
       .is("pipelines.archived_at", null)
       .is("closed_at", null)
-      .is("archived_at", null)
       .order("action_due", { nullsFirst: false })
       .order("id")
       .range(page * 50, page * 50 + 49),

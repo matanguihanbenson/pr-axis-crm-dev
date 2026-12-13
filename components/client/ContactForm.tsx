@@ -1,72 +1,49 @@
 "use client";
 
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/useToast";
-import { PhoneInput } from "@/components/ui/PhoneInput";
 import { Button } from "@/components/ui/Button";
-import { Input, Select, Textarea } from "@/components/ui/Input";
-import {
-  createContactAction,
-  updateContactAction,
-} from "@/app/(client)/contacts/actions";
+import { Input, Textarea } from "@/components/ui/Input";
+import { updateContactAction } from "@/app/(client)/contacts/actions";
 import { EMPTY_CONTACT_STATE, type ContactFormState } from "@/lib/forms/states";
-import type { Contact, PipelineStage } from "@/lib/db/types";
+import type { Contact } from "@/lib/db/types";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 
-const SOURCES = [
-  { value: "manual", label: "Added by hand" },
-  { value: "form", label: "Website form" },
-  { value: "webchat", label: "Web chat" },
-  { value: "missed_call", label: "Missed call" },
-  { value: "email", label: "Email" },
-  { value: "import", label: "Imported" },
-] as const;
-
-/** One contact form for create and edit, so the fields never drift apart. */
+/** The edit form for a contact. A contact is created by a won lead. */
 export function ContactForm({
-  stages,
   contact,
   companyName = "",
-  onCancel,
 }: {
-  stages: PipelineStage[];
-  contact?: Contact;
+  contact: Contact;
   companyName?: string;
-  onCancel?: () => void;
 }) {
-  // A passed contact is the only thing that makes this an edit, so the mode
-  // cannot disagree with the fields that are prefilled.
-  const action = contact ? updateContactAction : createContactAction;
   const [state, formAction, pending] = useActionState<ContactFormState, FormData>(
-    action,
+    updateContactAction,
     EMPTY_CONTACT_STATE,
   );
   const toast = useToast();
   const router = useRouter();
-  const [name, setName] = useState(contact?.name ?? "");
+  const [name, setName] = useState(contact.name);
   const settled = useRef(state);
 
-  // A create redirects to the new contact, so only an edit has a settled save
-  // to confirm here; a create reports its failure and lands on the contact page.
   useEffect(() => {
     if (state === settled.current) return;
     settled.current = state;
     if (state.error) {
-      toast.show(toastFailed(contact ? "update the contact" : "add the contact", state.error));
+      toast.show(toastFailed("update the contact", state.error));
       return;
     }
-    if (contact) {
-      toast.show(TOAST_COPY.contactUpdated(name === "" ? contact.name : name));
-      router.push(`/contacts/${contact.id}`);
-    }
+    toast.show(TOAST_COPY.contactUpdated(name === "" ? contact.name : name));
+    router.push(`/contacts/${contact.id}`);
   }, [state, name, contact, toast, router]);
 
   const fieldError = (key: string) => state.fields[key];
 
   return (
     <form action={formAction} className="space-y-4">
-      {contact ? <input type="hidden" name="contactId" value={contact.id} /> : null}
+      <input type="hidden" name="contactId" value={contact.id} />
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Input
@@ -85,7 +62,7 @@ export function ContactForm({
           id="phone"
           name="phone"
           required
-          defaultValue={contact?.phone ?? ""}
+          defaultValue={contact.phone ?? ""}
           error={fieldError("phone")}
         />
         <Input
@@ -93,25 +70,9 @@ export function ContactForm({
           id="email"
           name="email"
           type="email"
-          defaultValue={contact?.email ?? ""}
+          defaultValue={contact.email ?? ""}
           placeholder="name@example.com"
           error={fieldError("email")}
-        />
-        <Select
-          label="Source"
-          id="source"
-          name="source"
-          options={SOURCES.map((source) => ({ value: source.value, label: source.label }))}
-          defaultValue={contact?.source ?? "manual"}
-          error={fieldError("source")}
-        />
-        <Select
-          label="Stage"
-          id="stage"
-          name="stage"
-          options={stages.map((stage) => ({ value: stage.name, label: stage.name }))}
-          defaultValue={contact?.stage ?? stages[0]?.name ?? "New"}
-          error={fieldError("stage")}
         />
         <Input
           label="Company"
@@ -128,7 +89,7 @@ export function ContactForm({
         label="Notes"
         id="notes"
         name="notes"
-        defaultValue={contact?.notes ?? ""}
+        defaultValue={contact.notes ?? ""}
         placeholder="Anything you want to remember about this person."
         error={fieldError("notes")}
       />
@@ -140,13 +101,8 @@ export function ContactForm({
       ) : null}
 
       <div className="flex justify-end gap-2">
-        {onCancel ? (
-          <Button variant="ghost" onClick={onCancel}>
-            Cancel
-          </Button>
-        ) : null}
         <Button type="submit" variant="primary" disabled={pending}>
-          {pending ? "Saving" : contact ? "Save changes" : "Add contact"}
+          {pending ? "Saving" : "Save changes"}
         </Button>
       </div>
     </form>

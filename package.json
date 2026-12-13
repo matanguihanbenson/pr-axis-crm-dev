@@ -14,7 +14,6 @@
     "check:decisions": "node scripts/check-decisions.mjs",
     "check:help": "bun scripts/check-help.ts",
     "check:prohibited": "node scripts/check-prohibited.mjs",
-    "check:prohibited": "node scripts/check-prohibited.mjs",
     "seed:dev": "bun --conditions react-server --env-file=.env.local scripts/seed-dev-accounts.ts",
     "test:rls": "node --env-file-if-exists=.env.local tests/rls-isolation.mjs",
     "test:leads-migration": "bun --env-file=.env.local test --timeout 30000 tests/leads-migration.test.mjs",

@@ -10,7 +10,7 @@ export type DashboardStats = {
   jobsDoneThisWeek: number;
 };
 
-export type AttentionContact = Pick<Contact, "id" | "name" | "stage" | "last_activity_at">;
+export type AttentionContact = Pick<Contact, "id" | "name" | "last_activity_at">;
 
 /**
  * One promise per section, so a failed query paints its own inline error and
@@ -150,7 +150,7 @@ export function getDashboardSnapshot(
 
     let request = supabase
       .from("contacts")
-      .select("id, name, stage, last_activity_at")
+      .select("id, name, last_activity_at")
       .eq("tenant_id", tenantId)
       .is("deleted_at", null);
 

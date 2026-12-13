@@ -1,4 +1,4 @@
--- T-046, one lead writer (D-313). The duplicate check and the new person row
+-- T-046, one lead writer (D-346). The duplicate check and the new person row
 -- must be one transaction, or two intakes of the same person at the same moment
 -- write two rows. The app writer calls this function, so every intake path
 -- takes the same check, the same lock and the same first card.

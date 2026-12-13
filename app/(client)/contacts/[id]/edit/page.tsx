@@ -11,7 +11,6 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { getCompany } from "@/lib/db/companies";
 import { getContact } from "@/lib/db/contacts";
-import { listStages } from "@/lib/db/pipeline";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatDateTime, formatRelative } from "@/lib/utils/format";
 
@@ -33,14 +32,10 @@ export default async function ContactEditPage({
   }
 
   const { id } = await params;
-  const [contact, stages] = await Promise.all([
-    getContact(supabase, tenant.id, id),
-    listStages(supabase, tenant.id),
-  ]);
+  const contact = await getContact(supabase, tenant.id, id);
 
   if (!contact.ok) return <ErrorBox error={contact.error} showCode={role === "praxis_admin"} />;
   if (!contact.data) notFound();
-  if (!stages.ok) return <ErrorBox error={stages.error} />;
 
   const record = contact.data;
   const company = record.company_id
@@ -48,8 +43,8 @@ export default async function ContactEditPage({
     : { ok: true as const, data: null };
   if (!company.ok) return <ErrorBox error={company.error} showCode={role === "praxis_admin"} />;
 
-  // Facts the form does not carry. Source, stage, name and contact details are
-  // editable on the left, so the rail does not restate them.
+  // Facts the form does not carry. Name and contact details are editable on
+  // the left, so the rail does not restate them.
   const details: Array<[string, string]> = [
     ["Last activity", formatRelative(record.last_activity_at)],
     ["Added", formatDateTime(record.created_at)],
@@ -72,11 +67,7 @@ export default async function ContactEditPage({
         <Card className="lg:col-span-2">
           <CardHeader title="Contact details" />
           <CardBody className="border-t border-hairline">
-            <ContactForm
-              stages={stages.data}
-              contact={record}
-              companyName={company.data?.name ?? ""}
-            />
+            <ContactForm contact={record} companyName={company.data?.name ?? ""} />
           </CardBody>
         </Card>
 

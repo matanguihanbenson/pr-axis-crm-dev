@@ -298,7 +298,6 @@ export async function moveContactToStage(
       .eq("tenant_id", tenantId)
       .eq("pipeline_id", defaultPipeline)
       .eq("contact_id", contactId)
-      .is("archived_at", null)
       .order("updated_at", { ascending: false })
       .limit(1)
       .maybeSingle<{ id: string }>();
@@ -330,6 +329,8 @@ export async function moveContactToStage(
         stage_id: stageRow.data.id,
         contact_id: contactId,
         title: contact.data?.name ?? "Untitled",
+        next_action: "Review this contact",
+        action_due: null,
         position: position.data,
       });
       if (error) return { data: null, error };

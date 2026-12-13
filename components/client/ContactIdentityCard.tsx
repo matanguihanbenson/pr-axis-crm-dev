@@ -55,7 +55,7 @@ export function ContactIdentityCard({
             )}
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <Badge tone="neutral">{contact.stage}</Badge>
+            <Badge tone="neutral">Contact</Badge>
             <Badge tone="neutral">{sourceLabel(contact.source)}</Badge>
             {contact.replied ? <Badge tone="ok">Replied</Badge> : null}
             {contact.deleted_at ? <Badge tone="warn">Deleted</Badge> : null}

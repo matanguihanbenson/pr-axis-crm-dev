@@ -128,7 +128,10 @@ test("the registry declares the approved features and route ownership", () => {
     getModule("booking_page").features.map((feature) => feature.id),
     ["booking_form"],
   );
-  assert.equal(getModule("core_crm").routes[1].featureId, "contacts");
+  assert.equal(
+    getModule("core_crm").routes.find((route) => route.href === "/contacts")?.featureId,
+    "contacts",
+  );
   assert.equal(getModule("appointment").routes[0].featureId, "calendar");
   assert.deepEqual(getModule("extra_workflow_pack").features, []);
   assert.deepEqual(getModule("extra_channel").features, []);

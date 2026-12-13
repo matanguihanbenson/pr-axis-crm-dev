@@ -12,6 +12,7 @@ import {
 } from "@/lib/contact-import";
 import { AppError, type ErrorCode } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { createLead } from "./contacts";
 import { query, type Result } from "./result";
 
 export type {
@@ -91,7 +92,7 @@ export async function getContactMergeInfo(
       () =>
         admin
           .from("contacts")
-          .select("id, name, email, phone, stage, created_at")
+          .select("id, name, email, phone, created_at")
           .eq("tenant_id", tenantId)
           .eq("id", contactId)
           .maybeSingle<ContactMergeInfo["contact"]>(),
@@ -241,7 +242,11 @@ export async function previewTenantContactImport(
   };
 }
 
-/** One multi-row insert is one statement, so a failure imports nothing. */
+/**
+ * Every row goes through the one lead writer, so an imported person gets the
+ * duplicate check and the first card like any other intake. A race match is
+ * reported as skipped instead of making a second person.
+ */
 export async function importTenantContactRows(
   tenantId: string,
   headers: string[],
@@ -251,44 +256,36 @@ export async function importTenantContactRows(
   const planned = await planImport(tenantId, headers, rows, mapping);
   if (!planned.ok) return planned;
 
-  const ready = planned.data.ready;
-  if (ready.length === 0) {
-    return {
-      ok: true,
-      data: {
-        total: planned.data.total,
-        ready: 0,
-        skipped: planned.data.skipped,
-        sample: [],
-      },
-    };
-  }
-
   const admin = client();
-  const now = new Date().toISOString();
-  const inserted = await query<null>(async () => {
-    const { error } = await admin.from("contacts").insert(
-      ready.map((row) => ({
-        tenant_id: tenantId,
+  const skipped = [...planned.data.skipped];
+  let created = 0;
+
+  for (const row of planned.data.ready) {
+    const result = await createLead(admin, tenantId, {
+      name: row.name,
+      phone: row.phone ?? "",
+      email: row.email,
+      notes: row.notes,
+      source: "import",
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    if (result.data.created) {
+      created += 1;
+    } else {
+      skipped.push({
+        row: skipped.length + 2,
         name: row.name,
-        email: row.email,
-        phone: row.phone ?? "",
-        notes: row.notes,
-        source: "import",
-        stage: "New",
-        last_activity_at: now,
-      })),
-    );
-    return { data: null, error };
-  }, "CRM_IMPORT_INVALID");
-  if (!inserted.ok) return { ok: false, error: inserted.error };
+        reason: "Already on your list",
+      });
+    }
+  }
 
   return {
     ok: true,
     data: {
       total: planned.data.total,
-      ready: ready.length,
-      skipped: planned.data.skipped,
+      ready: created,
+      skipped,
       sample: [],
     },
   };

@@ -190,7 +190,10 @@ if (!url || !anonKey || !serviceKey) {
       }),
       [],
     );
-    assert.match(leadWonLine("2026-12-10T00:00:00Z"), /^Won on Dec 10, 2026 and added to Contacts\.$/);
+    assert.equal(
+      leadWonLine("2026-12-10T00:00:00Z", "UTC", new Date("2026-12-11T00:00:00Z")),
+      "Won on Dec 10. Added to Contacts on Dec 10.",
+    );
   });
 
   test("the tabs keep Bookings only when the booking page is on", () => {

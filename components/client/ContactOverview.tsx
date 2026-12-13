@@ -43,10 +43,10 @@ export function ContactOverview({
     members?.ok &&
     members.data.find((member) => member.id === next?.action_owner);
   const details: Array<[string, string]> = [
-    ["Source", sourceLabel(record.source)],
     ["Last activity", formatRelative(record.last_activity_at)],
     ["Added", formatDateTime(record.created_at)],
   ];
+  const wonOn = record.won_at ? formatDate(record.won_at) : "No date";
 
   return (
     <>
@@ -134,7 +134,16 @@ export function ContactOverview({
         <Card>
           <CardHeader title="Details" />
           <CardBody className="border-t border-hairline">
-            <FactList rows={details} />
+            <p className="text-sm text-muted">
+              Came in from {sourceLabel(record.source)} on {formatDate(record.created_at)}. Won on{" "}
+              {wonOn}.{" "}
+              <Link href={`/leads/${record.id}`} className="text-accent hover:underline">
+                See the lead history
+              </Link>
+            </p>
+            <div className="mt-3">
+              <FactList rows={details} />
+            </div>
             <TagList tags={record.tags} />
 
             {record.notes ? (

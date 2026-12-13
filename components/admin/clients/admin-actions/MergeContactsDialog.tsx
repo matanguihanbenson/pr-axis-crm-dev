@@ -69,7 +69,7 @@ export function MergeContactsDialog({
       onClose={close}
       title="Merge duplicate contacts"
       description="The record you keep takes the other's messages and appointments. The other is deleted and can be restored from the deleted records."
-      width={620}
+      width="38.75rem"
       footer={
         <>
           <Button variant="ghost" onClick={close} disabled={pending}>
@@ -125,7 +125,7 @@ export function MergeContactsDialog({
                 <p>{[contact.email, contact.phone].filter(Boolean).join(" · ") || "No email or phone"}</p>
                 {detail ? (
                   <p>
-                    {detail.contact.stage} · Created {formatDate(detail.contact.created_at)} ·{" "}
+                    Created {formatDate(detail.contact.created_at)} ·{" "}
                     {detail.messages} messages · {detail.appointments} appointments
                   </p>
                 ) : null}

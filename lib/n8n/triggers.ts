@@ -26,7 +26,7 @@ const WEBHOOK_PATH: Record<N8nTriggerEvent, N8nWebhookPath> = {
 };
 
 const CONTACT_COLUMNS =
-  "id, name, phone, email, source, stage, last_activity_at, replied, booked, no_show, job_done, review_left";
+  "id, name, phone, email, source, last_activity_at, replied, booked, no_show, job_done, review_left";
 
 const TENANT_COLUMNS =
   "id, slug, business_name, booking_link, review_link, message_name, business_phone, timezone, provider, phone_number, status, workflows_paused, deleted_at";
@@ -37,7 +37,6 @@ type TriggerContact = {
   phone: string | null;
   email: string | null;
   source: string;
-  stage: string;
   last_activity_at: string | null;
   replied: boolean;
   booked: boolean;
@@ -77,7 +76,6 @@ function toLead(contact: TriggerContact, overrides: Partial<N8nLead> = {}): N8nL
     phone: contact.phone,
     email: contact.email,
     source: contact.source,
-    stage: contact.stage,
     lastActivityAt: contact.last_activity_at,
     replied: contact.replied,
     booked: contact.booked,

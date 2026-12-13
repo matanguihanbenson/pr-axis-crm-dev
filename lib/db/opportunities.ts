@@ -90,7 +90,6 @@ export async function listContactOpportunities(
         .select("*, pipeline:pipelines(name), stage:pipeline_stages(name)")
         .eq("tenant_id", tenantId)
         .eq("contact_id", contactId)
-        .is("archived_at", null)
         .order("updated_at", { ascending: false }),
   );
   if (!opportunities.ok) return opportunities;
@@ -135,8 +134,8 @@ export async function createOpportunity(
         pipeline_id: input.pipelineId,
         stage_id: input.stageId,
         contact_id: input.contactId,
-        next_action: "Review this lead",
         title: input.title,
+        next_action: "Review this lead",
         tags: input.tags ?? [],
         expected_close_date: input.expectedCloseDate ?? null,
         notes: input.notes ?? null,
@@ -228,38 +227,5 @@ export async function moveOpportunity(
     }
 
     return { data, error };
-  });
-}
-
-export async function setOpportunityArchived(
-  supabase: SupabaseClient,
-  tenantId: string,
-  opportunityId: string,
-  archived: boolean,
-): Promise<Result<Opportunity>> {
-  return query<Opportunity>(() =>
-    supabase
-      .from("opportunities")
-      .update({ archived_at: archived ? new Date().toISOString() : null })
-      .eq("tenant_id", tenantId)
-      .eq("id", opportunityId)
-      .select("*")
-      .single<Opportunity>(),
-  );
-}
-
-export async function deleteOpportunity(
-  supabase: SupabaseClient,
-  tenantId: string,
-  opportunityId: string,
-): Promise<Result<null>> {
-  return query<null>(async () => {
-    const { error } = await supabase
-      .from("opportunities")
-      .delete()
-      .eq("tenant_id", tenantId)
-      .eq("id", opportunityId)
-      .not("archived_at", "is", null);
-    return { data: null, error };
   });
 }

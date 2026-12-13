@@ -8,9 +8,9 @@ mock.module("server-only", () => ({}));
  * T-046, the one lead writer (D-346).
  *
  * The duplicate check runs on phone and email before a new person row, a new
- * person with neither is written, the source cannot change after intake, a lead
- * with no date saves, a Later lead with no date is refused, and two intakes at
- * the same moment make one row.
+ * person is written with one card and no due date, the source cannot change
+ * after intake, a Later lead with no date is refused, and two intakes at the
+ * same moment make one row.
  */
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -97,6 +97,16 @@ if (!url || !anonKey || !serviceKey) {
     return data?.length ?? 0;
   }
 
+  async function countByEmail(email) {
+    const { data, error } = await service
+      .from("contacts")
+      .select("id")
+      .eq("tenant_id", tenantA)
+      .eq("email", email);
+    assert.equal(error, null, String(error));
+    return data?.length ?? 0;
+  }
+
   beforeAll(async () => {
     tenantA = await createTenant("a");
     clientA = await createOwner(tenantA);
@@ -148,10 +158,10 @@ if (!url || !anonKey || !serviceKey) {
     });
     assert.equal(second.ok, true, String(second.error));
     assert.equal(second.ok && second.data.created, false);
-    assert.equal(await countPeople(first.phone), 1);
+    assert.equal(await countByEmail(first.email), 1, "one person row for the email");
   });
 
-  test("a new person with neither is written with no due date", async () => {
+  test("a new person is written with no due date", async () => {
     const input = person("new");
     const created = await createLead(clientA, tenantA, { ...input, source: "manual" });
     assert.equal(created.ok, true, String(created.error));

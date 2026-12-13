@@ -9,7 +9,6 @@ import { DateInput } from "@astryxdesign/core/DateInput";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Button } from "@/components/ui/Button";
-import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
@@ -17,8 +16,6 @@ import {
   createCompanyAction,
   createContactInlineAction,
   createOpportunityAction,
-  deleteOpportunityAction,
-  setOpportunityArchivedAction,
   setContactCompanyAction,
   searchOpportunityContacts,
   searchOpportunityCompanies,
@@ -59,8 +56,6 @@ export function OpportunityDialog({
   const toast = useToast();
   const router = useRouter();
   const editing = Boolean(opportunity);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [archiving, setArchiving] = useState(false);
   const [title, setTitle] = useState(opportunity?.title ?? "");
   const [stageId, setStageId] = useState(
     opportunity?.stage_id ?? initialStageId ?? stages[0]?.id ?? "",
@@ -184,7 +179,7 @@ export function OpportunityDialog({
       onClose={onClose}
       title={editing ? "Edit opportunity" : "New opportunity"}
       description="A card is a deal linked to a contact. The company is optional."
-      width={620}
+      width="38.75rem"
       footer={
         <>
           <Button variant="ghost" onClick={onClose} disabled={pending}>
@@ -335,61 +330,10 @@ export function OpportunityDialog({
           </p>
         ) : null}
 
-        {editing ? (
-          <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={archiving}
-              onClick={async () => {
-                setArchiving(true);
-                const archived = !opportunity?.archived_at;
-                const result = await setOpportunityArchivedAction(opportunity!.id, archived);
-                setArchiving(false);
-                if (result.error) {
-                  setError(result.error);
-                  return;
-                }
-                toast.success(
-                  archived ? "Opportunity archived" : "Opportunity restored",
-                  archived
-                    ? `${opportunity!.title} moved to Archived.`
-                    : `${opportunity!.title} is back on the board.`,
-                );
-                router.refresh();
-                onClose();
-              }}
-            >
-              {opportunity?.archived_at ? "Restore" : "Archive"}
-            </Button>
-            {opportunity?.archived_at ? (
-              <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)}>
-                Delete permanently
-              </Button>
-            ) : null}
-          </div>
-        ) : null}
       </div>
       {followUp}
     </Modal>
 
-      <ConfirmDialog
-        open={confirmDelete}
-        onClose={() => setConfirmDelete(false)}
-        title="Delete this opportunity?"
-        description="The card and its value are removed for good. The contact, its company and its other opportunities are not changed."
-        confirmLabel="Delete opportunity"
-        onConfirm={async () => {
-          const result = await deleteOpportunityAction(opportunity!.id);
-          if (result.error) {
-            setError(result.error);
-            return;
-          }
-          toast.success("Opportunity deleted", `${opportunity!.title} was deleted.`);
-          router.refresh();
-          onClose();
-        }}
-      />
     </>
   );
 }
