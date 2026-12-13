@@ -1,0 +1,406 @@
+[
+ {
+  "name": "admin-client",
+  "width": 320,
+  "vw": 320,
+  "docW": 320,
+  "mainCount": 1,
+  "h1": "Admin bookings QA a",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 428,
+    "sw": 428,
+    "rows": 2,
+    "kids": 8,
+    "maxRight": 381,
+    "minH": 44
+   },
+   {
+    "cw": 386,
+    "sw": 386,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 431,
+    "minH": 28
+   }
+  ],
+  "selectsOutside": [],
+  "card": 125
+ },
+ {
+  "name": "admin-system-modules",
+  "width": 320,
+  "vw": 320,
+  "docW": 320,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 272,
+    "sw": 272,
+    "rows": 2,
+    "kids": 4,
+    "maxRight": 278,
+    "minH": 44
+   },
+   {
+    "cw": 272,
+    "sw": 272,
+    "rows": 2,
+    "kids": 5,
+    "maxRight": 250,
+    "minH": 44
+   }
+  ],
+  "selectsOutside": [],
+  "card": 296
+ },
+ {
+  "name": "admin-system-failure",
+  "width": 320,
+  "vw": 320,
+  "docW": 320,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [
+   "Thi  part of the page did not load.The re t of the page  till work .Try againOpen SupportReference EB189D. The error wa  logged."
+  ],
+  "tabs": [
+   {
+    "cw": 272,
+    "sw": 272,
+    "rows": 2,
+    "kids": 4,
+    "maxRight": 278,
+    "minH": 44
+   },
+   {
+    "cw": 272,
+    "sw": 272,
+    "rows": 2,
+    "kids": 5,
+    "maxRight": 250,
+    "minH": 44
+   }
+  ],
+  "selectsOutside": [],
+  "card": 296
+ },
+ {
+  "name": "admin-notifications",
+  "width": 320,
+  "vw": 320,
+  "docW": 320,
+  "mainCount": 0,
+  "h1": "\n            Hmmm… can't reach this page\n          ",
+  "alerts": [],
+  "tabs": [],
+  "selectsOutside": [],
+  "card": null
+ },
+ {
+  "name": "admin-client",
+  "width": 390,
+  "vw": 390,
+  "docW": 390,
+  "mainCount": 1,
+  "h1": "Admin bookings QA a",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 428,
+    "sw": 428,
+    "rows": 2,
+    "kids": 8,
+    "maxRight": 381,
+    "minH": 44
+   },
+   {
+    "cw": 386,
+    "sw": 386,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 431,
+    "minH": 28
+   }
+  ],
+  "selectsOutside": [],
+  "card": 125
+ },
+ {
+  "name": "admin-system-modules",
+  "width": 390,
+  "vw": 390,
+  "docW": 390,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 342,
+    "sw": 342,
+    "rows": 2,
+    "kids": 4,
+    "maxRight": 278,
+    "minH": 44
+   },
+   {
+    "cw": 342,
+    "sw": 342,
+    "rows": 2,
+    "kids": 5,
+    "maxRight": 332,
+    "minH": 44
+   }
+  ],
+  "selectsOutside": [],
+  "card": 366
+ },
+ {
+  "name": "admin-system-failure",
+  "width": 390,
+  "vw": 390,
+  "docW": 390,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [
+   "Thi  part of the page did not load.The re t of the page  till work .Try againOpen SupportReference EB189D. The error wa  logged."
+  ],
+  "tabs": [
+   {
+    "cw": 342,
+    "sw": 342,
+    "rows": 2,
+    "kids": 4,
+    "maxRight": 278,
+    "minH": 44
+   },
+   {
+    "cw": 342,
+    "sw": 342,
+    "rows": 2,
+    "kids": 5,
+    "maxRight": 332,
+    "minH": 44
+   }
+  ],
+  "selectsOutside": [],
+  "card": 366
+ },
+ {
+  "name": "admin-notifications",
+  "width": 390,
+  "vw": 390,
+  "docW": 390,
+  "mainCount": 1,
+  "h1": "Notifications",
+  "alerts": [],
+  "tabs": [],
+  "selectsOutside": [],
+  "card": 366
+ },
+ {
+  "name": "admin-client",
+  "width": 768,
+  "vw": 768,
+  "docW": 768,
+  "mainCount": 1,
+  "h1": "Admin bookings QA a",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 714,
+    "sw": 714,
+    "rows": 1,
+    "kids": 8,
+    "maxRight": 999,
+    "minH": 28
+   },
+   {
+    "cw": 672,
+    "sw": 672,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 692,
+    "minH": 28
+   }
+  ],
+  "selectsOutside": [],
+  "card": 386
+ },
+ {
+  "name": "admin-system-modules",
+  "width": 768,
+  "vw": 768,
+  "docW": 768,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 459,
+    "sw": 459,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 630,
+    "minH": 32
+   },
+   {
+    "cw": 442,
+    "sw": 442,
+    "rows": 1,
+    "kids": 5,
+    "maxRight": 727,
+    "minH": 32
+   }
+  ],
+  "selectsOutside": [],
+  "card": 507
+ },
+ {
+  "name": "admin-system-failure",
+  "width": 768,
+  "vw": 768,
+  "docW": 768,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [
+   "Thi  part of the page did not load.The re t of the page  till work .Try againOpen SupportReference EB189D. The error wa  logged."
+  ],
+  "tabs": [
+   {
+    "cw": 459,
+    "sw": 459,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 630,
+    "minH": 32
+   },
+   {
+    "cw": 442,
+    "sw": 442,
+    "rows": 1,
+    "kids": 5,
+    "maxRight": 727,
+    "minH": 32
+   }
+  ],
+  "selectsOutside": [],
+  "card": 744
+ },
+ {
+  "name": "admin-notifications",
+  "width": 768,
+  "vw": 768,
+  "docW": 768,
+  "mainCount": 1,
+  "h1": "Notifications",
+  "alerts": [],
+  "tabs": [],
+  "selectsOutside": [],
+  "card": 744
+ },
+ {
+  "name": "admin-client",
+  "width": 1440,
+  "vw": 1440,
+  "docW": 1440,
+  "mainCount": 1,
+  "h1": "Admin bookings QA a",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 749,
+    "sw": 749,
+    "rows": 1,
+    "kids": 8,
+    "maxRight": 999,
+    "minH": 28
+   },
+   {
+    "cw": 707,
+    "sw": 707,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 692,
+    "minH": 28
+   }
+  ],
+  "selectsOutside": [],
+  "card": 386
+ },
+ {
+  "name": "admin-system-modules",
+  "width": 1440,
+  "vw": 1440,
+  "docW": 1440,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [],
+  "tabs": [
+   {
+    "cw": 1131,
+    "sw": 1131,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 630,
+    "minH": 32
+   },
+   {
+    "cw": 442,
+    "sw": 442,
+    "rows": 1,
+    "kids": 5,
+    "maxRight": 727,
+    "minH": 32
+   }
+  ],
+  "selectsOutside": [],
+  "card": 843
+ },
+ {
+  "name": "admin-system-failure",
+  "width": 1440,
+  "vw": 1440,
+  "docW": 1440,
+  "mainCount": 1,
+  "h1": "System",
+  "alerts": [
+   "Thi  part of the page did not load.The re t of the page  till work .Try againOpen SupportReference EB189D. The error wa  logged."
+  ],
+  "tabs": [
+   {
+    "cw": 1131,
+    "sw": 1131,
+    "rows": 1,
+    "kids": 4,
+    "maxRight": 630,
+    "minH": 32
+   },
+   {
+    "cw": 442,
+    "sw": 442,
+    "rows": 1,
+    "kids": 5,
+    "maxRight": 727,
+    "minH": 32
+   }
+  ],
+  "selectsOutside": [],
+  "card": 1416
+ },
+ {
+  "name": "admin-notifications",
+  "width": 1440,
+  "vw": 1440,
+  "docW": 1440,
+  "mainCount": 1,
+  "h1": "Notifications",
+  "alerts": [],
+  "tabs": [],
+  "selectsOutside": [],
+  "card": 1416
+ }
+]

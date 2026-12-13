@@ -1,0 +1,89 @@
+{
+  "face": "admin",
+  "pages": [
+    {
+      "name": "admin-notifications",
+      "width": 390,
+      "path": "/admin/notifications",
+      "scrollWidth": 390,
+      "tabCount": 15,
+      "rows": 11,
+      "tabHeight": 44,
+      "lastTabRight": 351,
+      "viewport": 390,
+      "labels": [
+        "All8",
+        "Decisions",
+        "Email",
+        "Notifications8",
+        "Snoozed",
+        "Done",
+        "Archived",
+        "System issue: CRM_RATE_LIMITEDA rate limit was hit. Inspect the limiter counters and the caller.NotificationSystemDec 11, 10:49 PM",
+        "System issue: CRM_UNAUTHORIZEDAn authenticated user requested a resource outside their role or tenant.NotificationSystemDec 11, 10:49 PM",
+        "System issue: CRM_PAYLOAD_TOO_LARGEA request body passed its route size cap, so the guard refused it before parsing. Check the caller and the route's maxBytes.NotificationSystemDec 11, 10:48 PM",
+        "System issue: CRM_TENANT_NOT_FOUNDA telephony webhook named a tenant that does not exist, so the call could not be verified and was rejected. Check the tenant slug and the business phone number the provider sends.NotificationSystemDec 11, 10:23 PM",
+        "System issue: CRM_DATA_FAILEDA database read or write failed. The code, the statement and the database detail are in the detail and the health event.NotificationSystemDec 11, 10:15 PM",
+        "System issue: CRM_DATA_FAILEDA database read or write failed. The code, the statement and the database detail are in the detail and the health event.NotificationSystemDec 11, 9:42 PM",
+        "System issue: CRM_VALIDATION_FAILEDInput validation rejected a request. The field-level detail is in the form error.NotificationSystemDec 10, 8:44 PM",
+        "System issue: CRM_CONFIG_MISSINGThis tenant has no Plivo credential, so the signature could not be checked and the call was rejected. Add the Plivo auth token in the tenant's credentials.NotificationSystemDec 10, 5:37 PM"
+      ]
+    },
+    {
+      "name": "admin-notifications",
+      "width": 768,
+      "path": "/admin/notifications",
+      "scrollWidth": 768,
+      "tabCount": 15,
+      "rows": 10,
+      "tabHeight": 36,
+      "lastTabRight": 707,
+      "viewport": 768,
+      "labels": [
+        "All8",
+        "Decisions",
+        "Email",
+        "Notifications8",
+        "Snoozed",
+        "Done",
+        "Archived",
+        "System issue: CRM_RATE_LIMITEDA rate limit was hit. Inspect the limiter counters and the caller.NotificationSystemDec 11, 10:49 PM",
+        "System issue: CRM_UNAUTHORIZEDAn authenticated user requested a resource outside their role or tenant.NotificationSystemDec 11, 10:49 PM",
+        "System issue: CRM_PAYLOAD_TOO_LARGEA request body passed its route size cap, so the guard refused it before parsing. Check the caller and the route's maxBytes.NotificationSystemDec 11, 10:48 PM",
+        "System issue: CRM_TENANT_NOT_FOUNDA telephony webhook named a tenant that does not exist, so the call could not be verified and was rejected. Check the tenant slug and the business phone number the provider sends.NotificationSystemDec 11, 10:23 PM",
+        "System issue: CRM_DATA_FAILEDA database read or write failed. The code, the statement and the database detail are in the detail and the health event.NotificationSystemDec 11, 10:15 PM",
+        "System issue: CRM_DATA_FAILEDA database read or write failed. The code, the statement and the database detail are in the detail and the health event.NotificationSystemDec 11, 9:42 PM",
+        "System issue: CRM_VALIDATION_FAILEDInput validation rejected a request. The field-level detail is in the form error.NotificationSystemDec 10, 8:44 PM",
+        "System issue: CRM_CONFIG_MISSINGThis tenant has no Plivo credential, so the signature could not be checked and the call was rejected. Add the Plivo auth token in the tenant's credentials.NotificationSystemDec 10, 5:37 PM"
+      ]
+    },
+    {
+      "name": "admin-notifications",
+      "width": 1440,
+      "path": "/admin/notifications",
+      "scrollWidth": 1440,
+      "tabCount": 15,
+      "rows": 9,
+      "tabHeight": 36,
+      "lastTabRight": 589,
+      "viewport": 1440,
+      "labels": [
+        "All8",
+        "Decisions",
+        "Email",
+        "Notifications8",
+        "Snoozed",
+        "Done",
+        "Archived",
+        "System issue: CRM_RATE_LIMITEDA rate limit was hit. Inspect the limiter counters and the caller.NotificationSystemDec 11, 10:49 PM",
+        "System issue: CRM_UNAUTHORIZEDAn authenticated user requested a resource outside their role or tenant.NotificationSystemDec 11, 10:49 PM",
+        "System issue: CRM_PAYLOAD_TOO_LARGEA request body passed its route size cap, so the guard refused it before parsing. Check the caller and the route's maxBytes.NotificationSystemDec 11, 10:48 PM",
+        "System issue: CRM_TENANT_NOT_FOUNDA telephony webhook named a tenant that does not exist, so the call could not be verified and was rejected. Check the tenant slug and the business phone number the provider sends.NotificationSystemDec 11, 10:23 PM",
+        "System issue: CRM_DATA_FAILEDA database read or write failed. The code, the statement and the database detail are in the detail and the health event.NotificationSystemDec 11, 10:15 PM",
+        "System issue: CRM_DATA_FAILEDA database read or write failed. The code, the statement and the database detail are in the detail and the health event.NotificationSystemDec 11, 9:42 PM",
+        "System issue: CRM_VALIDATION_FAILEDInput validation rejected a request. The field-level detail is in the form error.NotificationSystemDec 10, 8:44 PM",
+        "System issue: CRM_CONFIG_MISSINGThis tenant has no Plivo credential, so the signature could not be checked and the call was rejected. Add the Plivo auth token in the tenant's credentials.NotificationSystemDec 10, 5:37 PM"
+      ]
+    }
+  ]
+}

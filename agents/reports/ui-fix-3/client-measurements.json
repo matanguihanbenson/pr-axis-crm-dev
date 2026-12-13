@@ -1,0 +1,95 @@
+{
+  "face": "client",
+  "pages": [
+    {
+      "name": "dashboard",
+      "width": 390,
+      "path": "/dashboard",
+      "cards": 0,
+      "scrollWidth": 390,
+      "alerts": []
+    },
+    {
+      "name": "contact-record",
+      "width": 390,
+      "path": "/contacts/48e67009-7994-42b0-8f6a-69a72f3a5e88",
+      "h1": "QA Round Three",
+      "scrollWidth": 390,
+      "alerts": []
+    },
+    {
+      "name": "dashboard",
+      "width": 768,
+      "path": "/dashboard",
+      "cards": 0,
+      "scrollWidth": 768,
+      "alerts": []
+    },
+    {
+      "name": "contact-record",
+      "width": 768,
+      "path": "/contacts/48e67009-7994-42b0-8f6a-69a72f3a5e88",
+      "scrollWidth": 768,
+      "alerts": []
+    },
+    {
+      "name": "client.test",
+      "width": 768,
+      "email": "client.test@pr-axis.dev",
+      "emailFont": "12px",
+      "nameRect": {
+        "x": 44,
+        "y": 854,
+        "w": 204,
+        "h": 16
+      },
+      "emailRect": {
+        "x": 44,
+        "y": 870,
+        "w": 204,
+        "h": 16
+      },
+      "clipped": false,
+      "emailClipped": false,
+      "emailTitle": "client.test@pr-axis.dev",
+      "nameTitle": "client.test"
+    },
+    {
+      "name": "dashboard",
+      "width": 1440,
+      "path": "/dashboard",
+      "cards": 0,
+      "scrollWidth": 1440,
+      "alerts": []
+    },
+    {
+      "name": "contact-record",
+      "width": 1440,
+      "path": "/contacts/48e67009-7994-42b0-8f6a-69a72f3a5e88",
+      "scrollWidth": 1440,
+      "alerts": []
+    },
+    {
+      "name": "client.test",
+      "width": 1440,
+      "email": "client.test@pr-axis.dev",
+      "emailFont": "12px",
+      "nameRect": {
+        "x": 44,
+        "y": 854,
+        "w": 204,
+        "h": 16
+      },
+      "emailRect": {
+        "x": 44,
+        "y": 870,
+        "w": 204,
+        "h": 16
+      },
+      "clipped": false,
+      "emailClipped": false,
+      "emailTitle": "client.test@pr-axis.dev",
+      "nameTitle": "client.test"
+    }
+  ]
+}

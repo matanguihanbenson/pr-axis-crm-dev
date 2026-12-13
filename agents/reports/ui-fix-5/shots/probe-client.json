@@ -1,0 +1,1094 @@
+[
+ {
+  "name": "client-dashboard",
+  "url": "/dashboard",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Good morning, PrAxis Test Client",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 227,
+   "h": 24,
+   "right": 251,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 156,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 200,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-leads",
+  "url": "/leads",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Leads",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 41,
+   "h": 24,
+   "right": 65,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-pipeline",
+  "url": "/pipeline",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Pipeline",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 55,
+   "h": 24,
+   "right": 79,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-contacts",
+  "url": "/contacts",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Contacts",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 62,
+   "h": 24,
+   "right": 86,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-booking",
+  "url": "/booking",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Booking and Appointments",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 186,
+   "h": 24,
+   "right": 210,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-calendar",
+  "url": "/calendar",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Calendar",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 62,
+   "h": 24,
+   "right": 86,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 272,
+   "h": 102,
+   "right": 296,
+   "bottom": 226,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-messages",
+  "url": "/messages",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Messages",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 69,
+   "h": 24,
+   "right": 93,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 104,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 148,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-notifications",
+  "url": "/notifications",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Notifications",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 88,
+   "h": 24,
+   "right": 112,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 106,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 150,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-reviews",
+  "url": "/reviews",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Reviews",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 56,
+   "h": 24,
+   "right": 80,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-settings",
+  "url": "/settings",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Settings",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 58,
+   "h": 24,
+   "right": 82,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 156,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 200,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-support",
+  "url": "/support",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Support",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 56,
+   "h": 24,
+   "right": 80,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 272,
+   "h": 96,
+   "right": 296,
+   "bottom": 216,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-support-new",
+  "url": "/support/new",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "New ticket",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 73,
+   "h": 24,
+   "right": 97,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-lead",
+  "url": "/leads/d7b14228-e00b-4df3-bc38-7703b5dfd160",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "QA Round Three",
+   "clamp": "2",
+   "x": 24,
+   "y": 102,
+   "w": 112,
+   "h": 24,
+   "right": 136,
+   "bottom": 126
+  },
+  "actions": {
+   "x": 24,
+   "y": 134,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 178,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-dashboard",
+  "url": "/dashboard",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Good morning, PrAxis Test Client",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 227,
+   "h": 24,
+   "right": 251,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-leads",
+  "url": "/leads",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Leads",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 41,
+   "h": 24,
+   "right": 65,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-pipeline",
+  "url": "/pipeline",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Pipeline",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 55,
+   "h": 24,
+   "right": 79,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-contacts",
+  "url": "/contacts",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Contacts",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 62,
+   "h": 24,
+   "right": 86,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-booking",
+  "url": "/booking",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Booking and Appointments",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 186,
+   "h": 24,
+   "right": 210,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-calendar",
+  "url": "/calendar",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Calendar",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 62,
+   "h": 24,
+   "right": 86,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 102,
+   "right": 366,
+   "bottom": 226,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-messages",
+  "url": "/messages",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Messages",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 69,
+   "h": 24,
+   "right": 93,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 104,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 148,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-notifications",
+  "url": "/notifications",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Notifications",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 88,
+   "h": 24,
+   "right": 112,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 106,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 150,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-reviews",
+  "url": "/reviews",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Reviews",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 56,
+   "h": 24,
+   "right": 80,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-settings",
+  "url": "/settings",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Settings",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 58,
+   "h": 24,
+   "right": 82,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-support",
+  "url": "/support",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Support",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 56,
+   "h": 24,
+   "right": 80,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 342,
+   "h": 96,
+   "right": 366,
+   "bottom": 216,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-support-new",
+  "url": "/support/new",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "New ticket",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 73,
+   "h": 24,
+   "right": 97,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-lead",
+  "url": "/leads/d7b14228-e00b-4df3-bc38-7703b5dfd160",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "QA Round Three",
+   "clamp": "2",
+   "x": 24,
+   "y": 102,
+   "w": 112,
+   "h": 24,
+   "right": 136,
+   "bottom": 126
+  },
+  "actions": {
+   "x": 24,
+   "y": 134,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 178,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-dashboard",
+  "url": "/dashboard",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Good morning, PrAxis Test Client",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 227,
+   "h": 24,
+   "right": 512,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-leads",
+  "url": "/leads",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Leads",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 41,
+   "h": 24,
+   "right": 326,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-pipeline",
+  "url": "/pipeline",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Pipeline",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 55,
+   "h": 24,
+   "right": 340,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-contacts",
+  "url": "/contacts",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Contacts",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 62,
+   "h": 24,
+   "right": 347,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-booking",
+  "url": "/booking",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Booking and Appointments",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 181,
+   "h": 48,
+   "right": 466,
+   "bottom": 54
+  },
+  "actions": {
+   "x": 482,
+   "y": 6,
+   "w": 262,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-calendar",
+  "url": "/calendar",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Calendar",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 62,
+   "h": 24,
+   "right": 347,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 469,
+   "y": 6,
+   "w": 275,
+   "h": 102,
+   "right": 744,
+   "bottom": 108,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-messages",
+  "url": "/messages",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Messages",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 69,
+   "h": 24,
+   "right": 354,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-notifications",
+  "url": "/notifications",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Notifications",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 88,
+   "h": 24,
+   "right": 373,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-reviews",
+  "url": "/reviews",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Reviews",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 56,
+   "h": 24,
+   "right": 341,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-settings",
+  "url": "/settings",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Settings",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 58,
+   "h": 24,
+   "right": 343,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-support",
+  "url": "/support",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Support",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 56,
+   "h": 24,
+   "right": 341,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 469,
+   "y": 6,
+   "w": 275,
+   "h": 96,
+   "right": 744,
+   "bottom": 102,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-support-new",
+  "url": "/support/new",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "New ticket",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 73,
+   "h": 24,
+   "right": 358,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "client-lead",
+  "url": "/leads/d7b14228-e00b-4df3-bc38-7703b5dfd160",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "QA Round Three",
+   "clamp": "2",
+   "x": 285,
+   "y": 54,
+   "w": 112,
+   "h": 24,
+   "right": 397,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 652,
+   "y": 54,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 98,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ }
+]

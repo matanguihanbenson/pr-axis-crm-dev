@@ -38,7 +38,7 @@ stops.
 - the app still prints `/help`
 - a step contains an em-dash
 
-It runs before a merge, beside `npm run typecheck` and `npm run build`. A failed
+It runs before a merge, beside `npm run typecheck`, `npm run build` and `npm run check:prohibited`, which fails on a health word in the help copy (D-393). A failed
 `check:help` blocks the merge. Fix the article in the same change; do not
 remove the label from the check to make it pass.
 

@@ -1,0 +1,1423 @@
+[
+ {
+  "name": "admin-dashboard",
+  "url": "/admin",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Dashboard",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 75,
+   "h": 24,
+   "right": 99,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-clients",
+  "url": "/admin/clients",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Clients",
+   "clamp": "2",
+   "x": 24,
+   "y": 96,
+   "w": 48,
+   "h": 24,
+   "right": 72,
+   "bottom": 120
+  },
+  "actions": {
+   "x": 24,
+   "y": 156,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 200,
+   "below": true
+  },
+  "mains": 1,
+  "over": [
+   {
+    "tag": "TABLE",
+    "cls": "astryx-table xh8yej3 x1mwwwfo x1gukg7c x1drmoe9 x1",
+    "right": 380,
+    "text": "Select all clients on this pageB"
+   },
+   {
+    "tag": "TBODY",
+    "cls": "astryx-table-body",
+    "right": 380,
+    "text": "SelectSelect Admin bookings QA a"
+   },
+   {
+    "tag": "TR",
+    "cls": "astryx-table-row x139im0d xoevpu5 xc01ov8 x15406qy",
+    "right": 380,
+    "text": "SelectSelect Admin bookings QA a"
+   },
+   {
+    "tag": "TD",
+    "cls": "astryx-table-cell xu0wf1k xf314gf xjm74w1 xw6l6zx ",
+    "right": 380,
+    "text": "SelectSelect Admin bookings QA a"
+   },
+   {
+    "tag": "DIV",
+    "cls": "astryx-checkbox-input",
+    "right": 372,
+    "text": "Select Admin bookings QA a"
+   }
+  ]
+ },
+ {
+  "name": "admin-client-new",
+  "url": "/admin/clients/new",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Add client",
+   "clamp": "2",
+   "x": 24,
+   "y": 112,
+   "w": 69,
+   "h": 24,
+   "right": 93,
+   "bottom": 136
+  },
+  "actions": {
+   "x": 24,
+   "y": 188,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 232,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Admin bookings QA a",
+   "clamp": "2",
+   "x": 24,
+   "y": 138,
+   "w": 147,
+   "h": 24,
+   "right": 171,
+   "bottom": 162
+  },
+  "actions": {
+   "x": 24,
+   "y": 188,
+   "w": 272,
+   "h": 148,
+   "right": 296,
+   "bottom": 336,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-audit",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/audit-log",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Audit log",
+   "clamp": "2",
+   "x": 24,
+   "y": 170,
+   "w": 62,
+   "h": 24,
+   "right": 86,
+   "bottom": 194
+  },
+  "actions": {
+   "x": 24,
+   "y": 236,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 280,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-deleted",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/deleted",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Deleted records",
+   "clamp": "2",
+   "x": 24,
+   "y": 170,
+   "w": 110,
+   "h": 24,
+   "right": 134,
+   "bottom": 194
+  },
+  "actions": {
+   "x": 24,
+   "y": 252,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 296,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system",
+  "url": "/admin/system",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-audit",
+  "url": "/admin/system?tab=audit-log",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-settings",
+  "url": "/admin/system?tab=settings",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-providers",
+  "url": "/admin/system?tab=providers",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-provider-setup",
+  "url": "/admin/system/provider-setup",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Provider setup",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 101,
+   "h": 24,
+   "right": 125,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": [
+   {
+    "tag": "SPAN",
+    "cls": "font-mono text-[0.6875rem]",
+    "right": 349,
+    "text": "http://localhost:3000/api/oauth/"
+   },
+   {
+    "tag": "SPAN",
+    "cls": "font-mono text-[0.6875rem]",
+    "right": 337,
+    "text": "http://localhost:3000/api/oauth/"
+   }
+  ]
+ },
+ {
+  "name": "admin-account-password",
+  "url": "/admin/account/password",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Change password",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 123,
+   "h": 24,
+   "right": 147,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-account-two-factor",
+  "url": "/admin/account/two-factor",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Two-factor authentication",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 180,
+   "h": 24,
+   "right": 204,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 140,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 184,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-profile",
+  "url": "/admin/profile",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Profile",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 45,
+   "h": 24,
+   "right": 69,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-notifications",
+  "url": "/admin/notifications",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Notifications",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 88,
+   "h": 24,
+   "right": 112,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 106,
+   "w": 272,
+   "h": 44,
+   "right": 296,
+   "bottom": 150,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-module",
+  "url": "/admin/system/modules/core_crm",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": {
+   "text": "Contacts, pipeline, and dashboard",
+   "clamp": "2",
+   "x": 24,
+   "y": 138,
+   "w": 237,
+   "h": 24,
+   "right": 261,
+   "bottom": 162
+  },
+  "actions": {
+   "x": 24,
+   "y": 204,
+   "w": 272,
+   "h": 91,
+   "right": 296,
+   "bottom": 295,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-module",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/modules/contacts",
+  "w": 320,
+  "vw": 320,
+  "docW": 320,
+  "h1": null,
+  "actions": null,
+  "mains": 0,
+  "over": []
+ },
+ {
+  "name": "admin-dashboard",
+  "url": "/admin",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Dashboard",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 75,
+   "h": 24,
+   "right": 99,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-clients",
+  "url": "/admin/clients",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Clients",
+   "clamp": "2",
+   "x": 24,
+   "y": 96,
+   "w": 48,
+   "h": 24,
+   "right": 72,
+   "bottom": 120
+  },
+  "actions": {
+   "x": 24,
+   "y": 156,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 200,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-new",
+  "url": "/admin/clients/new",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Add client",
+   "clamp": "2",
+   "x": 24,
+   "y": 112,
+   "w": 69,
+   "h": 24,
+   "right": 93,
+   "bottom": 136
+  },
+  "actions": {
+   "x": 24,
+   "y": 188,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 232,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Admin bookings QA a",
+   "clamp": "2",
+   "x": 24,
+   "y": 102,
+   "w": 147,
+   "h": 24,
+   "right": 171,
+   "bottom": 126
+  },
+  "actions": {
+   "x": 24,
+   "y": 152,
+   "w": 342,
+   "h": 96,
+   "right": 366,
+   "bottom": 248,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-audit",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/audit-log",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Audit log",
+   "clamp": "2",
+   "x": 24,
+   "y": 138,
+   "w": 62,
+   "h": 24,
+   "right": 86,
+   "bottom": 162
+  },
+  "actions": {
+   "x": 24,
+   "y": 204,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 248,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-deleted",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/deleted",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Deleted records",
+   "clamp": "2",
+   "x": 24,
+   "y": 138,
+   "w": 110,
+   "h": 24,
+   "right": 134,
+   "bottom": 162
+  },
+  "actions": {
+   "x": 24,
+   "y": 204,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 248,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system",
+  "url": "/admin/system",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 104,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 148,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-audit",
+  "url": "/admin/system?tab=audit-log",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 104,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 148,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-settings",
+  "url": "/admin/system?tab=settings",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 104,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 148,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-providers",
+  "url": "/admin/system?tab=providers",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 51,
+   "h": 24,
+   "right": 75,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 104,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 148,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-provider-setup",
+  "url": "/admin/system/provider-setup",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Provider setup",
+   "clamp": "2",
+   "x": 24,
+   "y": 54,
+   "w": 101,
+   "h": 24,
+   "right": 125,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 24,
+   "y": 120,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 164,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-account-password",
+  "url": "/admin/account/password",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Change password",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 123,
+   "h": 24,
+   "right": 147,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-account-two-factor",
+  "url": "/admin/account/two-factor",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Two-factor authentication",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 180,
+   "h": 24,
+   "right": 204,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-profile",
+  "url": "/admin/profile",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Profile",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 45,
+   "h": 24,
+   "right": 69,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 124,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 168,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-notifications",
+  "url": "/admin/notifications",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Notifications",
+   "clamp": "2",
+   "x": 24,
+   "y": 64,
+   "w": 88,
+   "h": 24,
+   "right": 112,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 24,
+   "y": 106,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 150,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-module",
+  "url": "/admin/system/modules/core_crm",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": {
+   "text": "Contacts, pipeline, and dashboard",
+   "clamp": "2",
+   "x": 24,
+   "y": 138,
+   "w": 237,
+   "h": 24,
+   "right": 261,
+   "bottom": 162
+  },
+  "actions": {
+   "x": 24,
+   "y": 204,
+   "w": 342,
+   "h": 44,
+   "right": 366,
+   "bottom": 248,
+   "below": true
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-module",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/modules/contacts",
+  "w": 390,
+  "vw": 390,
+  "docW": 390,
+  "h1": null,
+  "actions": null,
+  "mains": 0,
+  "over": []
+ },
+ {
+  "name": "admin-dashboard",
+  "url": "/admin",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Dashboard",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 75,
+   "h": 24,
+   "right": 360,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-clients",
+  "url": "/admin/clients",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Clients",
+   "clamp": "2",
+   "x": 285,
+   "y": 48,
+   "w": 48,
+   "h": 24,
+   "right": 333,
+   "bottom": 72
+  },
+  "actions": {
+   "x": 552,
+   "y": 38,
+   "w": 192,
+   "h": 44,
+   "right": 744,
+   "bottom": 82,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-new",
+  "url": "/admin/clients/new",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Add client",
+   "clamp": "2",
+   "x": 285,
+   "y": 64,
+   "w": 69,
+   "h": 24,
+   "right": 354,
+   "bottom": 88
+  },
+  "actions": {
+   "x": 574,
+   "y": 54,
+   "w": 170,
+   "h": 44,
+   "right": 744,
+   "bottom": 98,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Admin bookings QA a",
+   "clamp": "2",
+   "x": 285,
+   "y": 54,
+   "w": 147,
+   "h": 24,
+   "right": 432,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 469,
+   "y": 54,
+   "w": 275,
+   "h": 148,
+   "right": 744,
+   "bottom": 202,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-audit",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/audit-log",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Audit log",
+   "clamp": "2",
+   "x": 285,
+   "y": 54,
+   "w": 62,
+   "h": 24,
+   "right": 347,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 545,
+   "y": 54,
+   "w": 199,
+   "h": 44,
+   "right": 744,
+   "bottom": 98,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-deleted",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/deleted",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Deleted records",
+   "clamp": "2",
+   "x": 285,
+   "y": 54,
+   "w": 110,
+   "h": 24,
+   "right": 395,
+   "bottom": 78
+  },
+  "actions": {
+   "x": 545,
+   "y": 54,
+   "w": 199,
+   "h": 44,
+   "right": 744,
+   "bottom": 98,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system",
+  "url": "/admin/system",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 51,
+   "h": 24,
+   "right": 336,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-audit",
+  "url": "/admin/system?tab=audit-log",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 51,
+   "h": 24,
+   "right": 336,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-settings",
+  "url": "/admin/system?tab=settings",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 51,
+   "h": 24,
+   "right": 336,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-providers",
+  "url": "/admin/system?tab=providers",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "System",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 51,
+   "h": 24,
+   "right": 336,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-provider-setup",
+  "url": "/admin/system/provider-setup",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Provider setup",
+   "clamp": "2",
+   "x": 285,
+   "y": 6,
+   "w": 101,
+   "h": 24,
+   "right": 386,
+   "bottom": 30
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-account-password",
+  "url": "/admin/account/password",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Change password",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 123,
+   "h": 24,
+   "right": 408,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-account-two-factor",
+  "url": "/admin/account/two-factor",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Two-factor authentication",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 180,
+   "h": 24,
+   "right": 465,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-profile",
+  "url": "/admin/profile",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Profile",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 45,
+   "h": 24,
+   "right": 330,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-notifications",
+  "url": "/admin/notifications",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Notifications",
+   "clamp": "2",
+   "x": 285,
+   "y": 16,
+   "w": 88,
+   "h": 24,
+   "right": 373,
+   "bottom": 40
+  },
+  "actions": {
+   "x": 652,
+   "y": 6,
+   "w": 92,
+   "h": 44,
+   "right": 744,
+   "bottom": 50,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-system-module",
+  "url": "/admin/system/modules/core_crm",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": {
+   "text": "Contacts, pipeline, and dashboard",
+   "clamp": "2",
+   "x": 285,
+   "y": 54,
+   "w": 168,
+   "h": 48,
+   "right": 453,
+   "bottom": 102
+  },
+  "actions": {
+   "x": 469,
+   "y": 54,
+   "w": 275,
+   "h": 91,
+   "right": 744,
+   "bottom": 145,
+   "below": false
+  },
+  "mains": 1,
+  "over": []
+ },
+ {
+  "name": "admin-client-module",
+  "url": "/admin/clients/affd94c9-c8fe-4c88-a271-4bba3129abbe/modules/contacts",
+  "w": 768,
+  "vw": 768,
+  "docW": 768,
+  "h1": null,
+  "actions": null,
+  "mains": 0,
+  "over": []
+ }
+]

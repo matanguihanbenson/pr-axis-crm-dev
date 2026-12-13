@@ -1,0 +1,99 @@
+{
+  "settings": {
+    "fails": [],
+    "small": [
+      {
+        "text": "Skip to content",
+        "tag": "a",
+        "bg": "rgb(14, 15, 18)",
+        "color": "rgb(127, 165, 234)",
+        "ratio": 7.73,
+        "w": 1,
+        "h": 1
+      }
+    ],
+    "all": [
+      {
+        "text": "Skip to content",
+        "tag": "a",
+        "bg": "rgb(14, 15, 18)",
+        "color": "rgb(127, 165, 234)",
+        "ratio": 7.73,
+        "w": 1,
+        "h": 1
+      },
+      {
+        "text": "pr-axis Admin",
+        "tag": "a",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(228, 230, 233)",
+        "ratio": 15.33,
+        "w": 89,
+        "h": 44
+      },
+      {
+        "text": "Open navigation",
+        "tag": "button",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(228, 230, 233)",
+        "ratio": 15.33,
+        "w": 44,
+        "h": 44
+      },
+      {
+        "text": "About Dashboard",
+        "tag": "button",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(156, 160, 167)",
+        "ratio": 7.59,
+        "w": 44,
+        "h": 44
+      },
+      {
+        "text": "8",
+        "tag": "button",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(156, 160, 167)",
+        "ratio": 7.59,
+        "w": 44,
+        "h": 44
+      },
+      {
+        "text": "Settings",
+        "tag": "a",
+        "bg": "rgba(0, 0, 0, 0)",
+        "color": "rgb(228, 230, 233)",
+        "ratio": 15.93,
+        "w": 44,
+        "h": 44
+      }
+    ]
+  },
+  "support": {
+    "fails": [],
+    "small": [],
+    "all": []
+  },
+  "dashboard": {
+    "fails": [],
+    "small": [],
+    "all": []
+  },
+  "calendar": {
+    "fails": [],
+    "small": [],
+    "all": []
+  },
+  "footer": [],
+  "focusLeads": {
+    "error": "no input"
+  },
+  "pagination": {
+    "text": null,
+    "links": []
+  },
+  "contactsLongQ": {
+    "alerts": [],
+    "main": "NO MAIN"
+  }
+}
