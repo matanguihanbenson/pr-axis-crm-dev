@@ -49,6 +49,10 @@ test files run with `node --test`.
 
 `npm run build` was not run. The dev server was not up during this review.
 
+One caution: the working tree held 52 modified or untracked paths from the
+build chat while these checks ran. The numbers describe that tree, not a clean
+`main`.
+
 ---
 
 ## 1. Session and guard, `88bd5a5`
@@ -132,6 +136,11 @@ tenant filter, a one-business RLS policy, or a written reason. The allowlist
 counts matches, so a new read in the same file fails the gate.
 
 It passes on today's tree: 311 reads, 0 findings. That is a real gate.
+
+A later commit, `4f0b9a9`, adds `tests/tenant-scope.test.mjs`, which runs the
+script against a fixture with one held read and one bare read and asserts that
+only the bare one is named with its line. That is the right kind of proof for a
+text gate: it fails if the scan stops reporting.
 
 What it does not prove:
 
@@ -307,6 +316,27 @@ this is a data-integrity note, not an open hole.
    `ErrorBox showCode` with `AdminPageFailure` on every admin page. If that
    component does not print the code for the admin, the admin loses the one
    thing the code was for. I did not open a page to check.
+
+## 7. Three commits that landed during this review
+
+These came in on `main` after I fixed the window, so they are reviewed here at
+a glance, not in depth. The next review starts after `ec3b809`.
+
+- `4f0b9a9 Hold an inbound mail at the three day limits`. Adds
+  `lib/mail/inbound-limits.ts`, one database function that counts the business,
+  the sender and the whole platform, and a held state with the key that stopped
+  the mail. A missing setting holds the mail, which is the safe default. The
+  route now asks for a place before it stores a forwarded mail.
+  Two notes. A refusal holds the mail, so a limit stops a real customer mail as
+  well as a flood; that is the rule, and the held row names the key. A
+  reservation is spent before the row is stored, and a failed store does not
+give it back, so one budget place is lost per failed store. Finding 2 above
+  still stands: a failed forward is still stored as `forwarded` with a 200 and
+  no retry.
+- `4de7185 help: check each named label against the screen that holds it`.
+  Adds `scripts/check-help-labels.ts` and a small guides edit. It is a new
+  gate, and `npm run check:help` passes with it.
+- `ec3b809 Record which mail rules now have a proof`. Docs only.
 
 ## Tests that prove less than they claim
 
