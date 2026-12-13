@@ -194,23 +194,50 @@ const navLabels = Array.from(
   (match) => match[1] ?? "",
 ).filter(Boolean);
 
+type NotBuiltLine = {
+  sentence: string;
+  /** A row of a table, so its cells are one sentence and no single cell is one. */
+  fromTable: boolean;
+};
+
 /**
- * Sentences that say a thing is missing. A fenced block and a table row are not
- * scanned, because they describe a screen or a value, not the app's state.
+ * Sentences that say a thing is missing. Lines inside a paragraph are joined,
+ * because a sentence may wrap. A paragraph break stays a break. A fenced block
+ * is not scanned. A table row is one sentence, so prose in a cell is read, and
+ * a cell that only names a screen is not a sentence on its own.
  */
-function notBuiltSentences(text: string): string[] {
-  const found: string[] = [];
-  let fenced = false;
-  for (const line of text.split("\n")) {
-    if (line.trim().startsWith("```")) {
-      fenced = !fenced;
-      continue;
+function notBuiltSentences(text: string): NotBuiltLine[] {
+  const found: NotBuiltLine[] = [];
+  const withoutFences = text.replace(/```[\s\S]*?```/g, "\n\n");
+  const hasShape = (value: string) => {
+    const lower = value.toLowerCase();
+    return NOT_BUILT_SHAPES.some((shape) => lower.includes(shape));
+  };
+
+  for (const paragraph of withoutFences.split(/\n\s*\n/)) {
+    const lines = paragraph.split("\n").map((line) => line.trim()).filter(Boolean);
+    const prose: string[] = [];
+    const flush = () => {
+      if (prose.length === 0) return;
+      for (const sentence of prose.join(" ").split(/(?<=[.!?])\s+/)) {
+        if (hasShape(sentence)) found.push({ sentence: sentence.trim(), fromTable: false });
+      }
+      prose.length = 0;
+    };
+    for (const line of lines) {
+      if (line.startsWith("|")) {
+        flush();
+        const row = line
+          .split("|")
+          .map((cell) => cell.trim())
+          .filter(Boolean)
+          .join(" ");
+        if (hasShape(row)) found.push({ sentence: row, fromTable: true });
+        continue;
+      }
+      prose.push(line);
     }
-    if (fenced || line.trim().startsWith("|")) continue;
-    for (const sentence of line.split(/(?<=[.!?])\s+/)) {
-      const lower = sentence.toLowerCase();
-      if (NOT_BUILT_SHAPES.some((shape) => lower.includes(shape))) found.push(sentence.trim());
-    }
+    flush();
   }
   return found;
 }
@@ -222,13 +249,23 @@ function notBuiltSentences(text: string): string[] {
  */
 function liveNameIn(sentence: string, article: (typeof ARTICLES)[number]): string | null {
   for (const token of sentence.split(/[\s,;:()[\]"']+/)) {
-    const route = token.replace(/[.?!]+$/, "");
-    if (route.startsWith("/") && route.length > 1 && routeExists(route)) return route;
+    const route = token.replace(/[.?!]+$/, "").toLowerCase();
+    if (route.startsWith("/") && route.length > 1) {
+      const live = pageRoutes.find((page) => page.toLowerCase() === route);
+      if (live) return live;
+    }
   }
   const names = [...article.labels, ...navLabels];
   for (const name of names) {
-    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    if (new RegExp(`(^|[^A-Za-z])${escaped}([^A-Za-z]|$)`).test(sentence)) return name;
+    const plural = name.endsWith("y")
+      ? `${name.slice(0, -1)}ies`
+      : name.endsWith("s")
+        ? name
+        : `${name}s`;
+    const forms = [name, plural].map((form) => form.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    if (new RegExp(`(^|[^A-Za-z])(${forms.join("|")})([^A-Za-z]|$)`, "i").test(sentence)) {
+      return name;
+    }
   }
   const pointsAtItself = /\b(this step|this page|this screen|this feature|it)\b/i.test(sentence);
   if (!pointsAtItself) return null;
@@ -249,7 +286,7 @@ for (const article of ARTICLES) {
     article.notBuilt ?? "",
   ].join("\n");
 
-  for (const sentence of notBuiltSentences(text)) {
+  for (const { sentence } of notBuiltSentences(text)) {
     notBuiltChecked += 1;
     const live = liveNameIn(sentence, article);
     if (!live) continue;
