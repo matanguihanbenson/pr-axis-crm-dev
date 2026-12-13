@@ -1,0 +1,71 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
+import type { MailRow } from "@/lib/db/mail";
+import { platformFromAddress } from "./test-message";
+import { planForward } from "./forward";
+import { sendMail } from "./send";
+import type { MailProvider } from "./providers/types";
+
+export type ForwardDelivery =
+  | { ok: true; outboxId: string; duplicate: boolean }
+  | { ok: false; reason: string };
+
+/**
+ * A row that passed every inbound check goes out here, through the one send
+ * path. The place it goes is the business's notify address; a business without
+ * one gets a failure record, never a row that reads as sent.
+ */
+export async function deliverForward(
+  admin: SupabaseClient,
+  input: { tenantId: string; row: MailRow },
+  options: { provider?: MailProvider } = {},
+): Promise<ForwardDelivery> {
+  const fail = async (reason: string, detail: Record<string, unknown> = {}) => {
+    await logHealthEvent(
+      admin,
+      new AppError("CRM_MAIL_SEND_FAILED", {
+        detail: { stage: "mail-forward", reason, mailId: input.row.id, ...detail },
+      }),
+      { tenantId: input.tenantId, module: "mail" },
+    );
+    return { ok: false as const, reason };
+  };
+
+  const tenant = await admin
+    .from("tenants")
+    .select("business_name, notify_email")
+    .eq("id", input.tenantId)
+    .maybeSingle<{ business_name: string; notify_email: string | null }>();
+  if (tenant.error || !tenant.data) return fail("tenant_read_failed");
+
+  const from = platformFromAddress();
+  if (!from) return fail("sender_not_set");
+
+  const to = tenant.data.notify_email?.trim() ?? "";
+  if (to === "") return fail("no_forward_address");
+
+  const planned = planForward({
+    row: input.row,
+    from: { address: from, name: tenant.data.business_name },
+    to: [to],
+  });
+  if (!planned.ok) return fail("not_forwarded", { state: input.row.state });
+
+  const sent = await sendMail(
+    admin,
+    {
+      tenantId: input.tenantId,
+      reason: "forward",
+      messageKey: `forward:${input.row.provider_message_id}`,
+      draft: planned.draft,
+      threadKey: input.row.thread_key,
+    },
+    options.provider ? { provider: options.provider } : {},
+  );
+  if (!sent.ok) return fail(sent.reason, { send: sent.message });
+
+  return { ok: true, outboxId: sent.outboxId, duplicate: sent.duplicate };
+}
