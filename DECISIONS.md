@@ -4881,6 +4881,17 @@ ID: D-403
 Date: 2026-12-13
 Decision: This id holds no decision. See D-398.
 
+ID: D-405
+Date: 2026-12-13
+Owner: benny
+Area: staff accounts and roles, and the Users screen a business reads its people on
+Problem: A business with two people has no screen to see them, invite a second person or change a role, and the client help has no article for it. Nothing written said who may invite, who may remove, or whether a Member may read another person's email. The admin panel on a client's Actions tab does all of this today, and only pr-axis can open it.
+Decision: The Owner invites and removes, and a Member never opens the screen and never sees another person's email. The screen is `/settings/users`, gated by `can(role, "settings.write")` on the server, so a Member who types the address gets a 404. An invite makes a Member only, and ownership moves with **Make Owner** on a person already in the list, so no invite can demote the Owner. A promotion writes the new Owner first and the old Owner second, so a business never sits with no Owner, and every press that would leave none is off with the reason under the row. A role change applies on the person's next request, not their next sign-in, because the session reads the role per request. A removal deletes the membership, and the login only when that was the person's last business; their contacts, notes, deals, messages and audit rows stay, and their name on old items stays as it was recorded. The role words a client reads are **Owner** and **Member**, never **Staff**.
+Why: A second person joins by an invite the Owner sends, and the business cannot lose its last Owner. A Member needs the work, not the staff list, so the smallest rule that keeps both true is one Owner, one screen, and no other person's email.
+Status: pending riv
+Outcome: The rule is `agents/specs/users-and-roles.md`, UR1 to UR55, and tasks T-157 to T-163 carry the build. No app code changed. The screen, the Owner read of the people, the invite writer, the last sign-in read, the seat count and the copy for a person removed while signed in are not built, and section 9 of the spec names each one. The admin panel keeps its own words, **Owner** and **Staff user**.
+Source: `lib/auth/roles.ts`; `lib/db/membership.ts`; `lib/db/tenant-invites.ts`; `components/admin/clients/admin-actions/UsersGroup.tsx`; `app/(admin)/admin/clients/actions.ts` `setTenantUserRole` to `transferTenantOwnership`; `supabase/migrations/20261128000000_admin_actions.sql`; `supabase/migrations/20261128001100_tenant_membership.sql`; `agents/specs/admin-help.md`; `lib/guides-content.ts` line 436.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
