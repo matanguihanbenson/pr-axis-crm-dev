@@ -4892,6 +4892,17 @@ Status: pending riv
 Outcome: The rule is `agents/specs/users-and-roles.md`, UR1 to UR55, and tasks T-157 to T-163 carry the build. No app code changed. The screen, the Owner read of the people, the invite writer, the last sign-in read, the seat count and the copy for a person removed while signed in are not built, and section 9 of the spec names each one. The admin panel keeps its own words, **Owner** and **Staff user**.
 Source: `lib/auth/roles.ts`; `lib/db/membership.ts`; `lib/db/tenant-invites.ts`; `components/admin/clients/admin-actions/UsersGroup.tsx`; `app/(admin)/admin/clients/actions.ts` `setTenantUserRole` to `transferTenantOwnership`; `supabase/migrations/20261128000000_admin_actions.sql`; `supabase/migrations/20261128001100_tenant_membership.sql`; `agents/specs/admin-help.md`; `lib/guides-content.ts` line 436.
 
+ID: D-406
+Date: 2026-12-13
+Owner: benny
+Area: the invoice line, the bill a business reads, and what keeps it true
+Problem: `agents/specs/businesses.md` B13 to B29 set the prices and the order of a bill, and T-125 to T-127 were named for the line model, the slot line and the removal credit. No file said what one line is, what a business reads on its own bill, or what stops a line from being edited, doubled or read by the wrong business. The `invoices` table holds one `amount` per bill and no lines, so a bill cannot say why it costs what it costs.
+Decision: Every charge and every credit is one line with the date it happened, the reason, the amount in whole cents, the currency and the source row that caused it. Five reasons only: **Slot opened** for the $25 once, **Slot in use this month** for the $15 monthly, **Plan changed** for a plan or module change, **Credit given**, and **Credit used**. A credit is money already owed, never cash back and never a card refund, and it is used on the next bill with a charge to cover it. A line is written once and never edited or deleted, and a correction is a new line that names the old one with the opposite amount. A bill's total is the sum of its lines every time it is read, never a stored figure. One press writes one line, held by one request key and one database function. The Owner reads the bill and the lines of that business only, a Member reads none of it, and a pr-axis admin reads one client's lines on that client's Actions tab. Every line names its source, and every sent bill names the mail and the export that showed it.
+Why: A bill is only worth reading if every figure can be followed back to the row that caused it. One line per thing, written once, makes a dispute a lookup and not an argument.
+Status: pending riv
+Outcome: The rule is `agents/specs/billing-invoices.md`, BI1 to BI45, and tasks T-164 to T-168 carry it. T-125 to T-127 keep the monthly bill, the slot purchase and the removal credit. No app code changed and no price changed. The line table, the two price keys, the slot row, the billing function, the monthly run, the client billing screen and the correction path are not built, and section 9 of the spec names each one.
+Source: `agents/specs/businesses.md` B13, B14, B15, B25, B27 and B29; `supabase/migrations/20261128000000_admin_actions.sql` (`invoices`); `lib/db/invoices.ts`; `lib/invoices.ts`; `components/admin/clients/admin-actions/BillingGroup.tsx`; `lib/guides-content.ts` lines 660 to 690.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
