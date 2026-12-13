@@ -4773,6 +4773,28 @@ Status: agent's call - pending riv
 Outcome: 18 pictures added, so `check:help` prints 60 (10 for `leads/win-a-lead`, 32 from D-390, 18 here). The stale-line guard reads 12 sentences and uses its 1 exemption. Dev data created: ticket PR-1163 `Test ticket for the dev seed` and one team message `Test message for the dev seed. No customer sees this.`. No customer message, text or email was sent. What the app refused to create is written down in `agents/reports/dev-seed-data.md`: four leads, three deals, a won and a lost lead, a booking and a review request. `pipeline/the-board-tabs-and-filters`, `calendar-reviews/your-calendar`, `calendar-reviews/reviews` and `booking/the-booking-page` still have no pictures, and the reason for each is in that report. `typecheck`, `check:help` and `build` pass.
 Source: `lib/guides-content.ts`; `public/help/inbox-messages/messages/`; `public/help/account/support/`; `agents/reports/dev-seed-data.md`.
 
+ID: D-392
+Date: 2026-12-13
+Owner: benny
+Area: the support runbook, the call and the callback
+Problem: `agents/specs/support-runbook.md` cited D-393 and D-395, and `DECISIONS.md` held neither. B33 in `agents/specs/businesses.md` states the access rule, but no entry in this log did, so a reader of the log could not find the rule the spec rests on.
+Decision: A support call never needs data access. The person on the call reads seven panel facts only: the business name, the plan, whether sending is on, the failed run count in the last 24 hours, the last failure reason, the setup count and the health state. The person reads no name, phone number, email, message, note, booking or record, not even read only, and asks no one to look. A call that turns out to be a defect is written down as a task line, not a new record. A callback is promised only for a defect we already know about, and a call that lands on a weekend waits for Monday morning in the client's own time zone.
+Why: Support fixes a client's problem without reading client data, so the panel, and not the database, is the tool on a call.
+Status: pending riv
+Outcome: The steps live in `agents/specs/support-runbook.md`, SR1 to SR26. No app code and no screen depend on this entry, and the seven panel facts are the ones the admin face already shows.
+Source: Owner's standing rule, quoted as B33 in `agents/specs/businesses.md`; the owner's answers on 11 Dec 2026 to the sixth reason sentence and the callback rule; `agents/specs/support-runbook.md` SR1, SR25 and SR26; `agents/specs/phase-4-automations.md` MU12.
+
+ID: D-393
+Date: 2026-12-13
+Owner: benny
+Area: the healthcare exclusion, and the enforcement behind it
+Problem: `agents/specs/prohibited-data.md` cited D-400 at its head and D-396 in its questions section, and `DECISIONS.md` held neither. The owner decided the exclusion on 11 Dec 2026, but the log had no entry for it, so the spec rested on two numbers that did not exist.
+Decision: We do not serve healthcare. No business may store a patient record, a diagnosis, a treatment note, a prescription, a lab result or an insurance claim detail in the app, and no health trade may sign up. The Terms of Use, the Acceptable Use Policy and the signup tick carry the rule in the words PD11 to PD13. A clinic that reaches signup is refused at the door. An account that holds this data gets sending turned off and its public booking page closed on the same working day, then 14 days to export and delete, then the account ends and the data is deleted. We do not sign a Business Associate Agreement, and we do not take the vendor role that would need one. Serving healthcare stays closed until the owner reopens it with a new entry and the five conditions in PD39 are true.
+Why: A written exclusion protects us only when we also act on it, and both the US health rules and the Philippine Data Privacy Act treat health data as a class we must not hold.
+Status: pending riv
+Outcome: The words, the removals, the takedown and the tasks are in `agents/specs/prohibited-data.md`, PD1 to PD43. Tasks T-139 to T-143 carry the three texts, the health word check, the runbook call and the two privacy gaps. No app code and no table changed.
+Source: Owner's decision on 11 Dec 2026, recorded in `agents/specs/prohibited-data.md` section 11; `agents/specs/businesses.md` B6 and B27; `agents/specs/support-runbook.md` SR1; `lib/niches.ts` as D-205 and D-213 defer it.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
