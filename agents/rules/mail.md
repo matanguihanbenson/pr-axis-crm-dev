@@ -233,6 +233,18 @@ This is what exists now, so the next audit can tell a control from a plan.
   `tests/mail-send.test.mjs`, `tests/mail-resend.test.mjs` against a local fake,
   and the outbox cases in `npm run test:rls`.
 
+- The forward send: a row that passed every check goes out through `sendMail`
+  to the business notify address, and a missing address, a missing platform
+  sender or a provider refusal is a failed outbox row and a counted health
+  event. Proved by `tests/mail-forward.test.mjs`.
+- The quarantine list reads an unverified row with its own reason, and the
+  close takes it. Proved by `tests/mail-quarantine-unverified.test.mjs`.
+- The three inbound day limits: `mail_inbound_tenant_day`,
+  `mail_inbound_sender_day` and `mail_inbound_global_day`, read and applied by
+  `reserve_inbound_mail` in one order. A stopped message is stored as `held`
+  with `held_reason` naming the key, and a missing key holds it. Proved by
+  `tests/mail-inbound-limits.test.mjs`.
+
 What is left: the text renderer, the quarantine screen (the UI chat builds it
   from the data below), the reply view, DMARC at the domain, a verified sender
   for a client's own domain and a real Resend send (no key in this tree). A slow body with a correct declared size is stopped by the host
