@@ -167,7 +167,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The name, the company, the phone, the email, and the date the person became a contact.",
       },
       {
-        text: "Open **Pipeline**. This board shows each lead in a column for its stage.",
+        text: "Open **Pipeline**. This board shows each open lead that has a card, in a column for its stage.",
         see: "One column for each stage your business uses.",
       },
       {
@@ -238,7 +238,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "A contact is a person who became a customer. The **Contacts** page holds contacts only.",
       },
       {
-        text: "A stage is one column on the **Pipeline** board. Your business has its own stages, and a lead sits in one stage at a time.",
+        text: "A stage is one column on the **Pipeline** board. Your business has its own stages, and a deal sits in one stage at a time. A lead with no card has no stage.",
       },
       {
         text: "A booking is a visit a customer picked on your booking page. Each booking goes to the **Calendar**.",
@@ -1111,18 +1111,18 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The row on **Leads**.",
       },
       {
-        text: "A **contact** is the same person after the work is won.",
+        text: "A **contact** is the same person after the work is won. The **Won** and **Lost** tabs on **Leads** still name the people who are no longer open leads, so one person can read on both pages.",
         see: "The row on **Contacts**, with the date the person became a contact.",
       },
       {
         text: "An **opportunity** is one deal on the **Pipeline**, linked to a person. The deal shows the stage, the value and the next step.",
       },
       {
-        text: "One person has one record. **Contacts** never shows a lead, and **Leads** never shows a contact.",
+        text: "One person has one record. **Contacts** lists only the people who won, and the **Won** and **Lost** tabs on **Leads** keep the closed rows.",
       },
     ],
     ifThisDoesNotWork: [
-      "If the same person appears on **Leads** and on **Contacts**, one of the two is a stale row. Tell pr-axis support, because a person must have one record.",
+      "A person who won appears on **Contacts** and under **Won** on **Leads**. That is one record, read on two pages; no second record was made.",
     ],
     whatHappensNext:
       "Read [[contacts-companies/the-contact-page]] to see every block on the person's record.",
@@ -1133,6 +1133,73 @@ export const ARTICLES: readonly HelpArticle[] = [
       "agents/specs/leads-companies.md section 0; app/(client)/contacts/page.tsx; app/(client)/leads/page.tsx; components/client/PipelineView.tsx",
     labels: ["Leads", "Contacts", "Pipeline", "Contact", "Won"],
     routes: ["/leads", "/contacts", "/pipeline"],
+  },
+
+  {
+    topic: "contacts-companies",
+    slug: "the-contacts-page",
+    section: "The list",
+    title: "The Contacts page",
+    answer:
+      "**Contacts** lists the people who won, each with the company behind them and the day they became a customer. Use it to find a customer, filter the list by company or tag, or add a person by hand.",
+    steps: [
+      {
+        text: "Open **Contacts**. The description reads **The people you work with, and the company behind each one.**",
+        see: "**Search contacts**, the **Company** and **Tag** filters, **Show deleted**, **Add person**, and one row for each customer.",
+      },
+      {
+        text: "Read a row: the **Name**, the **Company**, the **Phone**, the **Email**, the **Last activity**, and the **Contact since** date.",
+        see: "**No company** when the person has none, and **None** when the phone or the email is empty.",
+      },
+      {
+        text: "Type in **Search contacts** to find a person by name, phone or email, or pick a company in **Company** and a tag in **Tag**.",
+        see: "The list narrows as you type or pick, and the line under it counts the rows, such as **Showing 1 to 4 of 4**.",
+      },
+      {
+        text: "Press **Show deleted** to read the people removed in the last 30 days. Each deleted name carries a **Deleted** mark.",
+      },
+      {
+        text: "Press **Add person** when a customer came in by hand. Type the **Name**, the **Phone** or the **Email**, and the **Company**, then press **Add person**.",
+        see: "**A phone number or an email is enough. One of the two.** and the toast **Person added**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "An empty list reads **No contacts yet**, with **Go to the Pipeline**. Win a lead on **Pipeline**, or press **Add person**.",
+      "A customer you expect is missing. Clear the **Company** and **Tag** filters, and read **Show deleted**.",
+      "If the panel reads **This person is already on your list**, press **Open the record** to read the person. Do not make a second record.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/the-contact-page]] to see every block on one person's record, or [[contacts-companies/the-companies-page]] to read the company behind them.",
+    related: [
+      "contacts-companies/what-a-contact-is",
+      "contacts-companies/the-contact-page",
+      "contacts-companies/the-companies-page",
+    ],
+    source:
+      "app/(client)/contacts/page.tsx; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx",
+    labels: [
+      "Contacts",
+      "Search contacts",
+      "Company",
+      "All companies",
+      "Tag",
+      "All tags",
+      "Show deleted",
+      "Add person",
+      "Name",
+      "Phone",
+      "Email",
+      "Last activity",
+      "Contact since",
+      "No company",
+      "Deleted",
+      "No contacts yet",
+      "Go to the Pipeline",
+      "Person added",
+      "This person is already on your list",
+      "Open the record",
+    ],
+    routes: ["/contacts"],
   },
 
   {
@@ -1405,7 +1472,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The board",
     title: "What the board shows",
     answer:
-      "**Pipeline** is a board of deals. Each column is a stage, and each card is one deal linked to one person. A lead moves by its stage, not by a second record.",
+      "**Pipeline** is a board of deals for the leads still open. Each column is a stage, and each card is one deal linked to one person. Moving a card changes the deal's stage. The person moves to **Contacts** only when the lead is marked won.",
     steps: [
       {
         text: "Open **Pipeline**.",
@@ -1505,7 +1572,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The board",
     title: "Won and Lost",
     answer:
-      "**Won** and **Lost** are stages on the board, and a card in either column stays a card. The person becomes a contact when you press **Mark won** on the lead, not when you move the card.",
+      "**Won** and **Lost** are stages on the board. Moving a card into either column changes the deal's stage and nothing else. The person becomes a contact only when you press **Mark won** on the lead, and that win removes the person's cards from the board.",
     steps: [
       {
         text: "Open the person on **Leads** and press **Mark won**.",
@@ -1525,7 +1592,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the card is in **Won** and the person is not on **Contacts**, the lead was not marked won. Open it on **Leads** and press **Mark won**.",
     ],
     whatHappensNext:
-      "Read [[leads/win-a-lead]] for the step that moves the person, and [[contacts-companies/how-a-person-gets-on-the-list]] for every way in.",
+      "Read [[leads/win-a-lead]] for the step that moves the person to **Contacts**, and [[contacts-companies/how-a-person-gets-on-the-list]] for every way in.",
     related: ["leads/win-a-lead", "pipeline/the-columns-and-stages"],
     notBuilt:
       "The board has no lost reason and no revisit date; those live on the lead page. Moving a card to **Won** creates no contact.",
