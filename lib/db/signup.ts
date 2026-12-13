@@ -46,6 +46,8 @@ export async function availableSlug(
   businessName: string,
 ): Promise<Result<string>> {
   const base = slugFromBusinessName(businessName);
+  // Service role: a new signup has no tenant yet, and the slug must be free
+  // across every business, so this read cannot be tenant-scoped.
   const taken = await query<Array<{ slug: string }>>(() =>
     admin.from("tenants").select("slug").like("slug", `${base}%`),
   );

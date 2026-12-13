@@ -150,6 +150,7 @@ export async function POST(request: Request) {
       },
       n8n_execution_id: payload.n8nExecutionId ?? null,
     })
+    .eq("tenant_id", payload.tenantId)
     .eq("id", run.id)
     .eq("status", "open")
     .select("id");
@@ -192,6 +193,7 @@ export async function POST(request: Request) {
       await admin
         .from("workflow_runs")
         .update({ status: "open", channel: null, n8n_execution_id: null, detail: {} })
+        .eq("tenant_id", payload.tenantId)
         .eq("id", run.id);
       return NextResponse.json(
         { ok: false, code: "CRM_WORKFLOW_FAILED", message: error.message },

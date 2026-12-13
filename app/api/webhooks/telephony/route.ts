@@ -280,18 +280,20 @@ export async function POST(request: Request) {
   // caller cannot cycle tenant slugs to buy a fresh budget.
   const identifier = payload.tenant ?? payload.To ?? "unknown";
 
-  const tenantQuery = admin
-    .from("tenants")
-    .select("id, provider")
-    .neq("status", "offboarded")
-    .is("deleted_at", null);
-
   const tenant = payload.tenant
-    ? await tenantQuery
+    ? await admin
+        .from("tenants")
+        .select("id, provider")
+        .neq("status", "offboarded")
+        .is("deleted_at", null)
         .eq("slug", payload.tenant)
         .maybeSingle<{ id: string; provider: "plivo" | "twilio" }>()
     : payload.To
-      ? await tenantQuery
+      ? await admin
+          .from("tenants")
+          .select("id, provider")
+          .neq("status", "offboarded")
+          .is("deleted_at", null)
           .eq("phone_number", payload.To)
           .maybeSingle<{ id: string; provider: "plivo" | "twilio" }>()
       : { data: null, error: null };

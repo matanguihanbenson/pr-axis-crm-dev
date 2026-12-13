@@ -199,6 +199,7 @@ async function sendInviteMessage(
     admin
       .from("onboarding_invites")
       .update({ sent_at: new Date().toISOString() })
+      .eq("tenant_id", invite.tenant_id)
       .eq("id", invite.id)
       .select("*")
       .single<InviteRow>(),
@@ -784,6 +785,7 @@ export async function approveTenant(
     await admin
       .from("onboarding_invites")
       .update({ used_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId)
       .eq("id", open.data.id);
   }
 
@@ -1203,6 +1205,7 @@ export async function verifyOnboardingCode(
           failed_attempts: locked ? 0 : failed,
           locked_until: locked ? new Date(Date.now() + 15 * 60_000).toISOString() : null,
         })
+        .eq("tenant_id", row.tenant_id)
         .eq("id", row.id);
       return { data: null, error };
     });
@@ -1221,6 +1224,7 @@ export async function verifyOnboardingCode(
     await admin
       .from("onboarding_invites")
       .update({ failed_attempts: 0, locked_until: null })
+      .eq("tenant_id", row.tenant_id)
       .eq("id", row.id);
   }
 
@@ -1258,6 +1262,7 @@ export async function sendSignupVerificationCode(
     const { error } = await admin
       .from("onboarding_invites")
       .update({ sent_at: new Date().toISOString() })
+      .eq("tenant_id", tenant.id)
       .eq("id", invite.data.id);
     return { data: null, error };
   });
@@ -1291,6 +1296,7 @@ export async function verifySignupEmailCode(
     const { error } = await admin
       .from("onboarding_invites")
       .update({ used_at: new Date().toISOString() })
+      .eq("tenant_id", tenant.id)
       .eq("id", verified.data.inviteId);
     return { data: null, error };
   });
@@ -1325,6 +1331,9 @@ export async function pendingOnboardingForUser(
   admin: SupabaseClient,
   userId: string,
 ): Promise<Result<PendingOnboarding | null>> {
+  // Service role: this runs for an owner before any business is active, so
+  // there is no tenant session. The key is the signed-in user's own id, and the
+  // rows returned are only that user's memberships.
   const members = await query<Array<{ tenant_id: string }>>(() =>
     admin.from("tenant_members").select("tenant_id").eq("user_id", userId),
   );
@@ -1567,6 +1576,7 @@ export async function submitOnboarding(
     await admin
       .from("onboarding_invites")
       .update({ used_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId)
       .eq("id", latestInvite.data.id);
   }
 

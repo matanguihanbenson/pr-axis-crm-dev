@@ -18,6 +18,9 @@ export async function readModuleRunHealth(
 ): Promise<Result<ModuleRunHealth>> {
   const starts = bucketStarts(window, now);
   const rangeStart = starts[0] ?? now;
+  // Service role: the System, Modules run chart counts workflow runs for every
+  // business, so a tenant-scoped read cannot produce it. The admin route that
+  // calls this is gated by requireAdminRequest.
   const runs = await query<WorkflowRunRow[]>(() =>
     admin
       .from("workflow_runs")

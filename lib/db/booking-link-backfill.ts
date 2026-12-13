@@ -20,6 +20,8 @@ export async function backfillBookingLinks(
   let updated = 0;
   let skipped = 0;
 
+  // Service role: an operator backfill must find every business with an empty
+  // booking link, so no tenant filter can select the work list.
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await admin
       .from("tenants")

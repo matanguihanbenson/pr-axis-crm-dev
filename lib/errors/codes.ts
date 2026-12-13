@@ -49,6 +49,7 @@ export const ERROR_CODES = [
   "CRM_MAIL_QUARANTINE_TENANT_UNKNOWN",
   "CRM_MAIL_QUARANTINE_UNKNOWN",
   "CRM_MAIL_QUARANTINE_UNVERIFIED",
+  "CRM_MAIL_INBOUND_HELD",
   "CRM_MAIL_SEND_FAILED",
   "CRM_MAIL_DOMAIN_INVALID",
   "CRM_MAIL_DOMAIN_FREE",
@@ -434,6 +435,13 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "This message did not pass the sending-domain check, so we did not forward it. Open it to decide.",
     messageAdmin:
       "An inbound message failed the SPF, DKIM or DMARC check, so it is stored as unverified and listed in quarantine. The mail_check column names the result that failed. Nothing was forwarded and no contact was written.",
+  },
+  CRM_MAIL_INBOUND_HELD: {
+    severity: "warning",
+    messageUser:
+      "This business reached its incoming mail limit for today, so the message was held. Nothing was lost. Open the held list to read it.",
+    messageAdmin:
+      "An inbound message was held because a day limit stopped it. The detail names the setting key and the three counts: mail_inbound_tenant_day, mail_inbound_sender_day and mail_inbound_global_day in system_settings. The message is stored with the held state and was not forwarded.",
   },
   CRM_MAIL_SEND_FAILED: {
     severity: "error",

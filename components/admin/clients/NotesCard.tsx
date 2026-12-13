@@ -120,7 +120,7 @@ export function NotesCard({ tenantId, notes }: { tenantId: string; notes: Tenant
           if (!confirming) return;
           const deleted = confirming;
           startTransition(async () => {
-            const result = await removeTenantNote(deleted.id);
+            const result = await removeTenantNote(tenantId, deleted.id);
             if (result.error) {
               setDeleteError(result.error);
               toast.show(toastFailed("delete the note", result.error));

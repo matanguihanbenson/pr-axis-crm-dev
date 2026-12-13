@@ -16,6 +16,7 @@ import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { replyTokenFromAddress, tenantCodeFromAddress } from "@/lib/mail/address";
 import { deliverForward } from "@/lib/mail/forward-delivery";
+import { reserveInboundMail } from "@/lib/mail/inbound-limits";
 import {
   decideMailState,
   isAutoSubmitted,
@@ -325,6 +326,14 @@ export async function POST(request: Request) {
       );
     }
 
+    // A mail that would go out takes one place in the inbound day counts. A
+    // limit that stops it keeps the message and names the key that stopped it.
+    let heldReason: string | null = null;
+    if (state === "forwarded") {
+      const reserved = await reserveInboundMail(admin, tenantId, mail.from);
+      if (!reserved.allowed) heldReason = reserved.reason;
+    }
+
     const stored = await recordInboundMail(admin, {
       tenantId,
       tenantCode,
@@ -335,8 +344,9 @@ export async function POST(request: Request) {
       threadKey,
       providerMessageId: mail.providerMessageId,
       mailCheck: { ...auth.results, autoSubmitted: isAutoSubmitted(mail.autoSubmitted) },
-      state,
+      state: heldReason ? "held" : state,
       senderChanged,
+      ...(heldReason ? { heldReason } : {}),
       receivedAt: mail.receivedAt,
     });
 

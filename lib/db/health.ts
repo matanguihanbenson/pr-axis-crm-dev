@@ -2,6 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { HealthEvent } from "./types";
 import { query, type Result } from "./result";
 
+/**
+ * Praxis admin staff read: the health screen lists every business, so no tenant
+ * filter applies. RLS admits only a praxis_admin to health_events, and the
+ * client detail passes a tenantId to narrow one business.
+ */
 export async function listHealthEvents(
   supabase: SupabaseClient,
   filters: { tenantId?: string; severity?: string; openOnly?: boolean } = {},
@@ -19,6 +24,10 @@ export async function listHealthEvents(
   });
 }
 
+/**
+ * Praxis admin staff action: one event id from the health screen. RLS admits
+ * only a praxis_admin to health_events, so a client request updates nothing.
+ */
 export async function resolveHealthEvent(
   supabase: SupabaseClient,
   eventId: string,

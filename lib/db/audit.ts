@@ -94,6 +94,10 @@ export async function mapSqlAuditFailure<T>(
   return { ok: false, error };
 }
 
+/**
+ * Praxis admin staff read: the audit screen can show every business, and RLS
+ * admits only a praxis_admin to audit_log. The client detail passes a tenantId.
+ */
 export async function listAudit(
   supabase: SupabaseClient,
   filters: { tenantId?: string; action?: string } = {},

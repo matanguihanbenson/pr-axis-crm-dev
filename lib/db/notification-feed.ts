@@ -223,6 +223,8 @@ export async function getAdminNotificationFeed(supabase: SupabaseClient): Promis
           .order("created_at", { ascending: false })
           .limit(PER_SOURCE),
     ),
+    // Praxis admin staff screen: open system issues across every business. RLS
+    // admits only a praxis_admin to health_events, so a client reads nothing.
     readOrNull<Array<{ id: string; code: string; message: string; last_seen_at: string }>>(
       "notification feed read failed",
       () =>

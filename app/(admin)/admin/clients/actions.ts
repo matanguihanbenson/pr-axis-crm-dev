@@ -1158,18 +1158,19 @@ export async function restoreTenantNote(
   }
 }
 
-export async function removeTenantNote(noteId: string): Promise<{ error: string | null }> {
+export async function removeTenantNote(tenantId: string, noteId: string): Promise<{ error: string | null }> {
   try {
     const { session, supabase } = await requireAdminContext();
     const { data: note } = await supabase
       .from("tenant_notes")
       .select("id, tenant_id")
+      .eq("tenant_id", tenantId)
       .eq("id", noteId)
       .maybeSingle<{ id: string; tenant_id: string }>();
 
     if (!note) return { error: "That note no longer exists." };
 
-    const result = await deleteTenantNote(supabase, noteId);
+    const result = await deleteTenantNote(supabase, tenantId, noteId);
     if (!result.ok) return { error: `The note was not deleted. ${result.error.message}` };
 
     await recordAuditOrThrow({
@@ -1817,6 +1818,9 @@ async function usableMemberships(
   admin: NonNullable<ReturnType<typeof getAdminSupabase>>,
   userId: string,
 ): Promise<{ count: number; error: string | null }> {
+  // Service role: a Praxis admin staff action must count the login's remaining
+  // businesses across the platform before it can ban the account, so no tenant
+  // filter can answer it.
   const { count, error } = await admin
     .from("tenant_members")
     .select("tenant_id", { count: "exact", head: true })
@@ -1970,6 +1974,9 @@ export async function removeTenantUser(
       .eq("user_id", userId);
     if (removed.error) return { error: `The user was not removed. ${removed.error.message}` };
 
+    // Service role: the login is shared by every business it belongs to, so the
+    // admin action must read all of them to know whether this was its last
+    // membership.
     const remaining = await admin
       .from("tenant_members")
       .select("tenant_id")

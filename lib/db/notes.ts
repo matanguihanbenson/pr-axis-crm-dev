@@ -44,9 +44,16 @@ export async function addTenantNote(
 
 export async function deleteTenantNote(
   supabase: SupabaseClient,
+  tenantId: string,
   noteId: string,
 ): Promise<Result<null>> {
   return query<null>(() =>
-    supabase.from("tenant_notes").delete().eq("id", noteId).select("id").maybeSingle(),
+    supabase
+      .from("tenant_notes")
+      .delete()
+      .eq("tenant_id", tenantId)
+      .eq("id", noteId)
+      .select("id")
+      .maybeSingle(),
   );
 }

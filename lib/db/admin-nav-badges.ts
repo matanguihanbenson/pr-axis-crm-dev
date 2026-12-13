@@ -32,6 +32,11 @@ async function countUnreviewedAutoActivated(supabase: SupabaseClient): Promise<n
   return Math.max(0, activated - reviewed);
 }
 
+/**
+ * Praxis admin staff screen: the badge counts every business waiting on the
+ * platform team. RLS admits only a praxis_admin to audit_log, so a client
+ * request reads nothing.
+ */
 async function countActiveMarkers(supabase: SupabaseClient, action: string): Promise<number> {
   const markers = await readOrNull<Array<{ tenant_id: string }>>(
     "admin nav badge read failed",
@@ -93,6 +98,10 @@ async function countClientsNeedingAdmin(supabase: SupabaseClient): Promise<numbe
 /**
  * One count per admin link that has a badge. These clear on resolution, never
  * on view, so there is no seen marker on this face.
+ */
+/**
+ * Praxis admin staff screen: open system issues across every business. RLS
+ * admits only a praxis_admin to health_events, so a client request reads none.
  */
 export async function getAdminNavBadges(supabase: SupabaseClient): Promise<AdminNavBadges> {
   const [clients, openEvents] = await Promise.all([
