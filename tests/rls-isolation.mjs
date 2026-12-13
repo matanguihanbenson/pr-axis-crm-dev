@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 
 /**
  * Tenant isolation gate, spec section 4.2 and QA gate 3.
@@ -8,6 +9,10 @@ import { createClient } from "@supabase/supabase-js";
  * tenant can read, update or delete the other's rows. It proves the fixture
  * first, so a zero-row pass cannot be an empty database. Everything it creates
  * is deleted at the end.
+ *
+ * It then covers every table in public, not a subset: the catalog says which
+ * column owns a row and what each policy says, and a client of A makes a real
+ * cross-tenant read and a no-op cross-tenant write against B's rows.
  *
  * Run: npm run test:rls
  */
@@ -215,6 +220,127 @@ async function cleanup() {
 
 let clientA;
 let clientB;
+let sql;
+
+async function coverAllTables(tenantB, userB, slugB) {
+  sql = connectDatabase(databaseUrlFromEnv());
+  const tables = await sql`
+    select c.relname as name,
+           c.relrowsecurity as rls,
+           (select array_agg(a.attname order by a.attnum)
+              from pg_attribute a
+             where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped) as columns,
+           has_table_privilege('authenticated', c.oid, 'select') as auth_select,
+           has_table_privilege('authenticated', c.oid, 'update') as auth_update
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'r'
+    order by c.relname
+  `;
+  const policies = await sql`
+    select tablename, cmd, roles::text as roles, qual, with_check
+    from pg_policies
+    where schemaname = 'public'
+  `;
+
+  const global = new Set(["guides", "providers"]);
+  let covered = 0;
+
+  for (const table of tables) {
+    const name = table.name;
+    const columns = table.columns ?? [];
+    const owner = columns.includes("tenant_id")
+      ? { column: "tenant_id", value: tenantB }
+      : columns.includes("user_id")
+        ? { column: "user_id", value: userB }
+        : name === "tenants"
+          ? { column: "id", value: tenantB }
+          : null;
+
+    let rowsForB = null;
+    if (owner) {
+      const counted = await service
+        .from(name)
+        .select("*", { count: "exact", head: true })
+        .eq(owner.column, owner.value);
+      rowsForB = counted.count ?? 0;
+    }
+
+    let read = clientA.from(name).select("*").limit(1);
+    if (owner) read = read.eq(owner.column, owner.value);
+    const got = await read;
+
+    let readPass;
+    let readDetail;
+    if (!table.auth_select) {
+      readPass = Boolean(got.error) || (got.data?.length ?? 0) === 0;
+      readDetail = got.error?.message ?? "no authenticated grant, so 0 rows";
+    } else if (global.has(name)) {
+      readPass = !got.error;
+      readDetail = `global content, ${got.data?.length ?? 0} row(s) readable`;
+    } else {
+      readPass = !got.error && (got.data?.length ?? 0) === 0;
+      readDetail =
+        got.error?.message ??
+        `cross-tenant rows: ${got.data?.length ?? 0} of ${rowsForB ?? "?"} B row(s)`;
+    }
+
+    const clientPolicies = policies.filter(
+      (policy) =>
+        policy.tablename === name &&
+        (policy.roles.includes("authenticated") || policy.roles.includes("public")),
+    );
+    const badWrite = clientPolicies.filter((policy) => {
+      if (policy.cmd === "SELECT") return false;
+      const rule = `${policy.qual ?? ""} ${policy.with_check ?? ""}`;
+      return !/app_current_tenant_id|auth\.uid|is_praxis_admin/.test(rule);
+    });
+
+    let writePass = badWrite.length === 0;
+    let writeDetail;
+    if (!table.auth_update) {
+      writeDetail = "no authenticated update grant";
+    } else if (!owner) {
+      writeDetail = "no ownership column to filter";
+    } else {
+      const noop =
+        owner.column === "tenant_id"
+          ? { tenant_id: owner.value }
+          : owner.column === "user_id"
+            ? { user_id: owner.value }
+            : name === "tenants"
+              ? { slug: slugB }
+              : { [owner.column]: owner.value };
+      const written = await clientA
+        .from(name)
+        .update(noop)
+        .eq(owner.column, owner.value)
+        .select("*");
+      writePass = writePass && (Boolean(written.error) || (written.data?.length ?? 0) === 0);
+      writeDetail = `write ${written.error?.message ?? `${written.data?.length ?? 0} row(s)`}`;
+    }
+
+    const policyDetail =
+      badWrite.length > 0
+        ? `policy without an owner rule: ${badWrite.map((policy) => policy.cmd).join(", ")}`
+        : clientPolicies.length === 0
+          ? "no client policy"
+          : "policy has an owner rule";
+
+    check(
+      `table ${name}`,
+      table.rls && readPass && writePass,
+      `${table.rls ? "RLS on" : "RLS OFF"}; ${readDetail}; ${writeDetail}; ${policyDetail}; ${rowsForB ?? "not counted"} B row(s)`,
+    );
+    if (table.rls && readPass && writePass) covered += 1;
+  }
+
+  check(
+    "every table in public has a passing verdict",
+    covered === tables.length && tables.length >= 53,
+    `${covered} of ${tables.length} tables`,
+  );
+}
 
 try {
   const tenantA = await createTenant("a");
@@ -685,12 +811,15 @@ try {
     otherTenant === null,
     otherTenantError?.message ?? (otherTenant ? "row returned" : ""),
   );
+
+  await coverAllTables(tenantB, ownerB.userId, `isolation-qa-${stamp}-b`);
 } catch (cause) {
   check("the isolation fixture runs", false, cause instanceof Error ? cause.message : String(cause));
 } finally {
   if (clientA) await clientA.auth.signOut();
   if (clientB) await clientB.auth.signOut();
   await cleanup();
+  if (sql) await sql.close();
 }
 
 console.log(failures === 0 ? "RESULT PASS" : `RESULT FAIL (${failures} checks failed)`);
