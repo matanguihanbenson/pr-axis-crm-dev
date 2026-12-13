@@ -342,6 +342,7 @@ let adminRouteCount = 0;
 let adminLabelCount = 0;
 let adminLinkCount = 0;
 let adminNotBuiltChecked = 0;
+let adminShotCount = 0;
 const adminSeenPaths = new Set<string>();
 const adminUsedExemptions = new Set<number>();
 
@@ -482,6 +483,54 @@ for (const topic of ADMIN_TOPICS) {
   }
 }
 
+// The admin pictures follow the client rule: each step that names a picture
+// needs both widths, in the article's own folder, named by its step. The count
+// is kept apart from the client count so neither can hide the other.
+for (const article of ADMIN_ARTICLES) {
+  const path = `${article.topic}/${article.slug}`;
+  const where = `admin article "${path}"`;
+  if (!article.shots) continue;
+  const folder = `/help/${article.topic}/${article.slug}/`;
+  const widths = new Map<number, Set<number>>();
+
+  for (const shot of article.shots) {
+    adminShotCount += 1;
+    const step = article.steps[shot.step - 1];
+    if (!step) {
+      problems.push(`${where}: a picture names step ${shot.step}, which the article does not have`);
+    } else if (!step.text.trim()) {
+      problems.push(`${where}: step ${shot.step} has a picture but no sentence`);
+    }
+    if (!shot.alt.trim()) problems.push(`${where}: ${shot.src} has no alt text`);
+    if (shot.width !== 1440 && shot.width !== 390) {
+      problems.push(`${where}: ${shot.src} is taken at ${shot.width} px; the sets are 1440 and 390`);
+    }
+    if (!shot.src.startsWith(folder)) {
+      problems.push(`${where}: ${shot.src} is not in the article's own folder ${folder}`);
+    }
+    if (!shot.src.endsWith(`step-${shot.step}-${shot.width}.png`)) {
+      problems.push(`${where}: ${shot.src} is not named by its step and width`);
+    }
+    if (!existsSync(join("public", shot.src.replace(/^\//, "")))) {
+      problems.push(`${where}: the picture ${shot.src} does not exist`);
+    }
+    const steps = widths.get(shot.step) ?? new Set<number>();
+    steps.add(shot.width);
+    widths.set(shot.step, steps);
+  }
+
+  for (let step = 1; step <= article.steps.length; step += 1) {
+    const set = widths.get(step);
+    if (!set) {
+      problems.push(`${where}: step ${step} has no picture`);
+      continue;
+    }
+    for (const width of [1440, 390]) {
+      if (!set.has(width)) problems.push(`${where}: step ${step} has no picture at ${width} px`);
+    }
+  }
+}
+
 for (const page of [
   "app/(admin)/admin/help/page.tsx",
   "app/(admin)/admin/help/[...slug]/page.tsx",
@@ -496,6 +545,12 @@ for (const page of [
   if (/support\/guides/.test(source)) {
     problems.push(`an admin help page names a client address: ${page}`);
   }
+}
+
+// A picture set under an admin article needs the step player that shows it.
+const adminArticlePage = readIfPresent("app/(admin)/admin/help/[...slug]/page.tsx");
+if (adminArticlePage && !adminArticlePage.includes("HelpStepPlayer")) {
+  problems.push("the admin article page does not show the step player");
 }
 
 // The admin shell holds one Help link, and it stays inside the admin app.
@@ -815,7 +870,7 @@ process.stdout.write(
   `  stale-line guard: ${notBuiltChecked} not-built sentence(s) read, ${usedExemptions.size} of ${INTENTIONAL_NOT_BUILT.length} exemption(s) used.\n`,
 );
 process.stdout.write(
-  `  admin help: ${ADMIN_ARTICLES.length} article(s), ${ADMIN_TOPICS.length} topic(s), ${adminRouteCount} address(es), ${adminLabelCount} label(s), ${adminLinkCount} cross-link(s).\n`,
+  `  admin help: ${ADMIN_ARTICLES.length} article(s), ${ADMIN_TOPICS.length} topic(s), ${adminRouteCount} address(es), ${adminLabelCount} label(s), ${adminLinkCount} cross-link(s), ${adminShotCount} picture(s).\n`,
 );
 process.stdout.write(
   `  admin stale-line guard: ${adminNotBuiltChecked} not-built sentence(s) read, ${adminUsedExemptions.size} of ${ADMIN_INTENTIONAL_NOT_BUILT.length} exemption(s) used.\n`,

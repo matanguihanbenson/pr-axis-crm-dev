@@ -4806,6 +4806,17 @@ Status: pending riv
 Outcome: The spec is written. One page change is still needed: DA33, a purged person reads as removed, because the page links `/contacts/{id}` for every archived name today. The browser check is T-156. Tests cover DA6, DA7 and DA17 only.
 Source: T-155; commit `439823c`; `supabase/migrations/20261211001100_opportunity_archive.sql`; `lib/db/opportunity-archive.ts`; `app/(client)/pipeline/archive/page.tsx`; `agents/reports/code-review-3.md` items 4 and 6; D-389.
 
+ID: D-395
+Date: 2026-12-13
+Owner: benny
+Area: the admin help pictures, and the rule that checks them
+Problem: T-153 gave the staff screens ten articles and no pictures, while the client help had 60 and `check:help` enforced both widths for the client file only. Nothing stopped an admin article naming a picture that did not exist.
+Decision: The admin pictures follow the client rule, in a separate count: a step that names a picture needs a 1440 and a 390 file under `public/help/<topic>/<slug>/`, named by its step, and the admin article page shows the shared step player. A picture shows the staff surface only. A tenant's private record content is never pictured, and blur is not a way out: the state is changed or the step goes without a picture. Three articles carry pictures: `clients/the-client-list`, `clients/one-client` and `system/the-system-page`. `clients/the-audit-log` stays without pictures because its three steps land on one screen with one empty state, so every file would be the same frame and three pictures would say nothing.
+Why: A staff reader learns the screen the same way a client reader does, and the check must fail in the same task that renames a file or a step.
+Status: agent's call - pending riv
+Outcome: 28 pictures added, 14 steps at two widths. `check:help` prints 60 for the client file and 28 for the admin file, split on purpose. The Clients list is pictured with its search holding `Admin bookings` so only the two synthetic QA rows show, and the sending number, the contact email and the access code never appear. `typecheck`, `check:help` and `build` pass.
+Source: `lib/admin-guides-content.ts`; `public/help/clients/the-client-list/`; `public/help/clients/one-client/`; `public/help/system/the-system-page/`; `app/(admin)/admin/help/[...slug]/page.tsx`; `scripts/check-help.ts`; D-392 is a different entry on support calls.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

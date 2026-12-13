@@ -7,6 +7,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { HelpFrame } from "@/features/help/components/HelpFrame";
 import { HelpPanel } from "@/features/help/components/HelpPanel";
 import { HelpRailView } from "@/features/help/components/HelpRail";
+import { HelpStepPlayer } from "@/features/help/components/HelpStepPlayer";
 import { HelpText } from "@/features/help/components/HelpText";
 import {
   ADMIN_SEARCH_ENTRIES,
@@ -129,6 +130,8 @@ export default async function AdminHelpArticlePage({
             </ol>
           </section>
         ) : null}
+
+        {article.shots && article.shots.length > 0 ? <HelpStepPlayer article={article} /> : null}
 
         {article.ifThisDoesNotWork.length > 0 ? (
           <section className="mt-6" aria-labelledby="help-if-not">

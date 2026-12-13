@@ -80,6 +80,56 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     whatHappensNext:
       "Pick a client row to open that client. The detail page holds eight tabs, and the next article reads them.",
     related: ["clients/one-client", "onboarding/add-a-client"],
+    shots: [
+      {
+        step: 1,
+        width: 1440,
+        src: "/help/clients/the-client-list/step-1-1440.png",
+        alt: "The Clients page: the two tabs, the four totals, the search field, and the six filters.",
+      },
+      {
+        step: 1,
+        width: 390,
+        src: "/help/clients/the-client-list/step-1-390.png",
+        alt: "The Clients page on a phone: the tabs, the totals, and the search field.",
+      },
+      {
+        step: 2,
+        width: 1440,
+        src: "/help/clients/the-client-list/step-2-1440.png",
+        alt: "The search field holding Admin bookings, with two matching rows and the button reading Export (2).",
+      },
+      {
+        step: 2,
+        width: 390,
+        src: "/help/clients/the-client-list/step-2-390.png",
+        alt: "The same search on a phone, with the two matching rows under it.",
+      },
+      {
+        step: 3,
+        width: 1440,
+        src: "/help/clients/the-client-list/step-3-1440.png",
+        alt: "The unfiltered list with Export (30) above the business rows and their staff columns.",
+      },
+      {
+        step: 3,
+        width: 390,
+        src: "/help/clients/the-client-list/step-3-390.png",
+        alt: "The unfiltered list on a phone, with Export above the rows.",
+      },
+      {
+        step: 4,
+        width: 1440,
+        src: "/help/clients/the-client-list/step-4-1440.png",
+        alt: "The Add client form: the business, contact, and plan sections.",
+      },
+      {
+        step: 4,
+        width: 390,
+        src: "/help/clients/the-client-list/step-4-390.png",
+        alt: "The Add client form on a phone, starting with the business fields.",
+      },
+    ],
     source: "agents/specs/admin-help.md, article 1; app/(admin)/admin/clients/page.tsx",
     labels: [
       "Clients",
@@ -132,6 +182,68 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     whatHappensNext:
       "When a client is ready to go live, open the **Review** tab. The next article covers the review, and the audit log follows it.",
     related: ["clients/the-review-tab", "clients/the-audit-log"],
+    shots: [
+      {
+        step: 1,
+        width: 1440,
+        src: "/help/clients/one-client/step-1-1440.png",
+        alt: "One client's page: the header, the eight tabs, and the Health card.",
+      },
+      {
+        step: 1,
+        width: 390,
+        src: "/help/clients/one-client/step-1-390.png",
+        alt: "The same client's page on a phone: the header, the tabs, and the Health card.",
+      },
+      {
+        step: 2,
+        width: 1440,
+        src: "/help/clients/one-client/step-2-1440.png",
+        alt: "The Onboarding tab: the status, the onboarding link, and the access code line.",
+      },
+      {
+        step: 2,
+        width: 390,
+        src: "/help/clients/one-client/step-2-390.png",
+        alt: "The Onboarding tab on a phone: the status and the onboarding link.",
+      },
+      {
+        step: 3,
+        width: 1440,
+        src: "/help/clients/one-client/step-3-1440.png",
+        alt: "The Modules tab: each module with its switch for this client.",
+      },
+      {
+        step: 3,
+        width: 390,
+        src: "/help/clients/one-client/step-3-390.png",
+        alt: "The Modules tab on a phone: the module rows and their switches.",
+      },
+      {
+        step: 4,
+        width: 1440,
+        src: "/help/clients/one-client/step-4-1440.png",
+        alt: "The Activity tab with its empty state.",
+      },
+      {
+        step: 4,
+        width: 390,
+        src: "/help/clients/one-client/step-4-390.png",
+        alt: "The Activity tab on a phone with its empty state.",
+      },
+      {
+        step: 5,
+        width: 1440,
+        src: "/help/clients/one-client/step-5-1440.png",
+        alt: "The Danger zone tab: the pause and removal actions.",
+      },
+      {
+        step: 5,
+        width: 390,
+        src: "/help/clients/one-client/step-5-390.png",
+        alt: "The Danger zone tab on a phone with its actions.",
+      },
+    ],
     source: "agents/specs/admin-help.md, article 2; app/(admin)/admin/clients/[tenantId]",
     labels: [
       "Overview",
@@ -342,6 +454,68 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     whatHappensNext:
       "When a module is off for a client, turn it on in that client's **Modules** tab. A platform switch here does not change one client on its own.",
     related: ["clients/one-client", "account/the-admin-inbox"],
+    shots: [
+      {
+        step: 1,
+        width: 1440,
+        src: "/help/system/the-system-page/step-1-1440.png",
+        alt: "The System page: the four tabs, the run window, and the module cards.",
+      },
+      {
+        step: 1,
+        width: 390,
+        src: "/help/system/the-system-page/step-1-390.png",
+        alt: "The System page on a phone: the tabs and the first module card.",
+      },
+      {
+        step: 2,
+        width: 1440,
+        src: "/help/system/the-system-page/step-2-1440.png",
+        alt: "A module card: its features, its tenants, and its run chart beside the switches.",
+      },
+      {
+        step: 2,
+        width: 390,
+        src: "/help/system/the-system-page/step-2-390.png",
+        alt: "The same module card on a phone with its run chart and switches.",
+      },
+      {
+        step: 3,
+        width: 1440,
+        src: "/help/system/the-system-page/step-3-1440.png",
+        alt: "One module's page: its switches and its run chart.",
+      },
+      {
+        step: 3,
+        width: 390,
+        src: "/help/system/the-system-page/step-3-390.png",
+        alt: "One module's page on a phone with its switches.",
+      },
+      {
+        step: 4,
+        width: 1440,
+        src: "/help/system/the-system-page/step-4-1440.png",
+        alt: "Provider setup: the Google steps and the redirect URI to copy.",
+      },
+      {
+        step: 4,
+        width: 390,
+        src: "/help/system/the-system-page/step-4-390.png",
+        alt: "Provider setup on a phone, starting with the Google app steps.",
+      },
+      {
+        step: 5,
+        width: 1440,
+        src: "/help/system/the-system-page/step-5-1440.png",
+        alt: "The System audit log: the platform actions with their actor and target.",
+      },
+      {
+        step: 5,
+        width: 390,
+        src: "/help/system/the-system-page/step-5-390.png",
+        alt: "The System audit log on a phone with its first entries.",
+      },
+    ],
     source: "agents/specs/admin-help.md, article 7; app/(admin)/admin/system",
     labels: [
       "System",
