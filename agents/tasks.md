@@ -7,15 +7,16 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 ## Open
 
 - [x] T-154 Replace Pipeline card metadata badges and text with labeled icons (ui). Verified in Edge, D-385.
+
 - [x] T-153 Compact opportunity dropdown contents and put new contact phone on its own row (ui). Verified in Edge, D-385.
 
 - [x] T-152 Add searchable calling codes and searchable opportunity contact and company pickers (ui). Verified in Edge on dev, D-384.
 
 - [x] T-151 Center shared header content and use the compact shared height in Help (ui). Verified in Edge, D-383.
 
-- [x] T-150 Connect the expanded Help subtopic's article line to its toggle (help). Build and browser verified, D-380.
+- [x] T-150 Connect the expanded Help subtopic's article line to its toggle (help). Build and browser verified, D-380. Commit pending earlier decision entries.
 
-- [x] T-149 Separate Help sidebar subtopic and article connector lines (help). Browser and build verified, D-379.
+- [x] T-149 Separate Help sidebar subtopic and article connector lines (help). Browser and build verified, D-379. Commit pending earlier decision entries.
 
 - [x] T-001 Write the UI consistency spec into `agents/specs/ui-consistency.md` (spec)
 - [ ] T-002 List every px value in the app that should be rem. Report the list, do not restyle a page yet (ui)
@@ -162,7 +163,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 - [ ] T-142 Name the privacy person: one name, one contact address, in the privacy policy and in the footer, and the owner chooses the name (spec). Read `agents/specs/prohibited-data.md` rule PD32 and PD33
 - [ ] T-143 Add the health word check, `npm run check:prohibited`, which fails when a health trade, a clinic template, a demo patient or a health word in the marketing copy or the help returns (spec). Read `agents/specs/prohibited-data.md` section 9 item 2 and rule PD16 to PD21
 - [x] T-146 A client's own sending domain, the three DNS records, the per-record result and the one-press check (data). Read `agents/rules/mail.md` outbound rule 10
-- [ ] T-144 Add the help page screenshots and the step player: capture the frame at 1440, 390 and 320, and add a player that walks the steps of an article with Next and Back inside the article column (ui). Read `agents/rules/help-page.md` and `agents/specs/businesses.md` B30
+- [ ] T-144 Add the help page screenshots and the step player: capture the frame at 1440, 390 and 320, and add a player that walks the steps of an article with Next and Back inside the article column (ui). Read `agents/rules/help-page.md` and `agents/specs/businesses.md` B30. One proof article, `leads/win-a-lead`, has its 1440 and 390 sets and the player; the 320 set waits
 - [x] T-145 Build the lead state actions the help promises: Mark won with its confirm dialog, Mark lost with the six reasons, Set later with a revisit date, and Edit, from the lead page and the Pipeline card menu. The help for Leads says these are not in the app yet until this runs (ui). Read `agents/specs/leads-companies.md` steps 4 to 6 and `agents/rules/help-page.md`
 - [x] T-147 Build the Companies page, the company page with its Edit, and Add person on Contacts, and put Companies in the client nav (ui). Read `agents/specs/leads-companies.md` steps 7 and 8
+- [ ] T-152 Capture the `setup/set-your-time-zone` pictures at 1440 and 390 and give the article its step player (help). It waits for an onboarding account that has not submitted and can open the code from its email. Read `agents/rules/help-page.md`
 - [x] T-148 Build the client test message screen at `/settings/test-message`, link it from Settings and setup step 3, and give steps 1 and 3 their press (ui). The provider list, the key field, replace and remove stay open under T-085

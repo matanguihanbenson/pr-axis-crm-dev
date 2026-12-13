@@ -285,9 +285,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open **Leads** every morning. The person at the top of the list has the nearest due date.",
     related: ["setup/set-your-time-zone", "setup/what-happens-to-a-new-lead"],
     notBuilt:
-      "Adding a lead by hand from the Leads page is coming. The Automations page, the four step setup list, and the item to add another business are not in the app yet. The Dashboard shows a three step start card instead. Only pr-axis can switch these on today.",
+      "The Automations page and the item to add another business are not in the app yet. Only pr-axis can switch those on today.",
     source:
-      "agents/specs/phase-4-automations.md MU1 to MU4 (the setup list, not built); app/(client)/dashboard/page.tsx",
+      "agents/specs/phase-4-automations.md MU1 to MU4; app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx",
     labels: [
       "Dashboard",
       "Setup",
@@ -388,20 +388,53 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Messages",
     title: "Send a test message",
     answer:
-      "A test message shows you what a customer sees before a real message goes out. This step is not in the app yet.",
-    steps: [],
+      "A test message shows you what a customer sees before a real message goes out. Open **Settings**, press **Send a test message**, type your own address, and press **Send test message**.",
+    steps: [
+      {
+        text: "Open **Settings** and find the **Send a test message** row.",
+        see: "The row with the **Send a test message** button.",
+      },
+      {
+        text: "Press **Send a test message**.",
+        see: "The page with the **Test email** card and the **Email address** field.",
+      },
+      {
+        text: "Type your own address in **Email address**.",
+        see: "The address you typed. A test goes only to an address or a number you type here, never to a list.",
+      },
+      {
+        text: "Press **Send test message**.",
+        see: "The toast **Test message sent** and **Sent to your address. Your messaging is working.**",
+      },
+      {
+        text: "Open the message in your inbox and check the business name and the words.",
+        see: "One message, marked as a test. It never counts as a customer message and never appears on **Messages**.",
+      },
+    ],
     ifThisDoesNotWork: [
-      "Ask pr-axis to send you a test message. It goes to you, never to a customer.",
+      "If the page reads **Sending is paused for this business**, pr-axis has paused sending. Nothing will send until pr-axis turns it back on.",
+      "If the page reads **Your role cannot send a test message**, ask the owner of the business to send it or to change your role.",
+      "If the toast reads **Test not sent**, read the line under the field. Check the address and press **Send test message** again.",
     ],
     whatHappensNext:
-      "When the sender screen is built, this page shows the steps and the test message stays on this page.",
+      "Read [[setup/the-address-customers-answer]] to set the address a customer answer goes to, or [[setup/what-happens-to-a-new-lead]] to set the reply.",
     related: ["setup/the-address-customers-answer", "setup/what-happens-to-a-new-lead"],
-    notBuilt:
-      "Sending a test message is not switched on yet. When it is, this page shows the steps. Only pr-axis can send it today.",
     source:
-      "agents/specs/phase-4-automations.md MU9, your first test message; T-085",
-    labels: [],
-    routes: [],
+      "agents/specs/phase-4-automations.md MU9, your first test message; app/(client)/settings/test-message/page.tsx; components/client/TestMessageForm.tsx; lib/mail/test-message.ts",
+    labels: [
+      "Settings",
+      "Send a test message",
+      "Test email",
+      "Email address",
+      "Send test message",
+      "Test message sent",
+      "Sent to",
+      "Sending is paused for this business.",
+      "Your role cannot send a test message.",
+      "Test not sent",
+      "Messages",
+    ],
+    routes: ["/settings", "/settings/test-message", "/messages"],
   },
   {
     topic: "setup",
@@ -1088,11 +1121,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Add one",
     title: "How a person gets on the list",
     answer:
-      "A person gets on **Contacts** when you press **Mark won** on the lead and then **Add to Contacts**. Importing a list is in the admin app only, and there is no button to add a contact by hand.",
+      "A person gets on **Contacts** in two ways. Win a lead and press **Add to Contacts**, or press **Add person** on **Contacts** and type the person in. Importing a list is in the admin app only.",
     stepsTitle: "The ways in",
     steps: [
       {
-        text: "Open the lead on **Leads** and press **Mark won**.",
+        text: "To win the work, open the lead on **Leads** and press **Mark won**.",
         see: "**Won. Add them to Contacts.** and **[Name] will move to Contacts.**",
       },
       {
@@ -1100,25 +1133,34 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Won**, and **Name is now a contact.**",
       },
       {
-        text: "Ask pr-axis to import a list. The import is in the admin app, not in your pages.",
-        see: "The people on **Contacts** when the import is finished.",
+        text: "To add a person by hand, open **Contacts** and press **Add person**.",
+        see: "The **Add a person** panel with **Name**, **Phone**, **Email** and **Company**.",
       },
       {
-        text: "There is no add contact button on **Contacts**. The page holds only people whose work is won.",
-        see: "The page description: **The people you work with, and the company behind each one.**",
+        text: "Type the name and a phone number or an email. One of the two is enough.",
+        see: "The line under the fields: **A phone number or an email is enough. One of the two.**",
+      },
+      {
+        text: "Press **Add person**.",
+        see: "The toast **Person added** and **Name is on your Contacts page.**",
       },
     ],
     ifThisDoesNotWork: [
-      "If **Contacts** is empty, read **No contacts yet** and **Win a lead on the Pipeline page, and the person appears here.** Then press **Go to the Pipeline**.",
+      "If **Contacts** is empty, read **No contacts yet**, then press **Go to the Pipeline** and win a lead.",
+      "If the panel reads **This person is already on your list**, press **Open the record** to read the person. Do not make a second record.",
       "If a person is missing after an import, ask pr-axis for the skipped rows. A skipped row is not on your list.",
     ],
     whatHappensNext:
-      "Read [[contacts-companies/the-contact-page]] to see what the new record holds.",
-    related: ["contacts-companies/what-a-contact-is", "contacts-companies/the-contact-page"],
+      "Read [[contacts-companies/the-companies-page]] to see the company behind the person, or [[contacts-companies/the-contact-page]] to see what the new record holds.",
+    related: [
+      "contacts-companies/what-a-contact-is",
+      "contacts-companies/the-contact-page",
+      "contacts-companies/the-companies-page",
+    ],
     notBuilt:
       "The admin import is not open to clients. Only pr-axis can put a list on **Contacts** today.",
     source:
-      "app/(client)/contacts/page.tsx; components/client/PipelineView.tsx; agents/specs/leads-companies.md step 7",
+      "app/(client)/contacts/page.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/actions.ts; agents/specs/leads-companies.md step 7",
     labels: [
       "Contacts",
       "Pipeline",
@@ -1173,10 +1215,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If a deal is missing, clear the board filters, or open **Pipeline** and search the deal title.",
     ],
     whatHappensNext:
-      "Read [[contacts-companies/company-and-person]] to set the company, or [[pipeline/what-the-board-shows]] to move the deal.",
-    related: ["contacts-companies/company-and-person", "pipeline/what-the-board-shows"],
-    notBuilt:
-      "There is no **Companies** page yet, so a company shows only on a person and on a card. Editing the company name for every person at once is not in the app.",
+      "Read [[contacts-companies/company-and-person]] to set the company, or [[contacts-companies/the-companies-page]] to read every company of your business.",
+    related: [
+      "contacts-companies/company-and-person",
+      "contacts-companies/the-companies-page",
+      "pipeline/what-the-board-shows",
+    ],
     source:
       "app/(client)/contacts/[id]/page.tsx; components/client/ContactOverview.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactDetailActions.tsx; components/client/ContactForm.tsx",
     labels: [
@@ -1237,10 +1281,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "To take the person off a company, pick **No company** and press **Save company**. The toast says **The company was unlinked.**",
     ],
     whatHappensNext:
-      "Read [[pipeline/what-the-board-shows]] to see the company on a card.",
-    related: ["pipeline/what-the-board-shows", "contacts-companies/the-contact-page"],
-    notBuilt:
-      "There is no **Companies** page and no way to rename a company for every person at once. A name typed on one record links or makes a company for that person only; other people keep the old name. Only the admin app can change a company for all of them.",
+      "Read [[contacts-companies/the-companies-page]] to change the company name, the phone and the email for every person at once, or [[pipeline/what-the-board-shows]] to see the company on a card.",
+    related: [
+      "contacts-companies/the-companies-page",
+      "pipeline/what-the-board-shows",
+      "contacts-companies/the-contact-page",
+    ],
     source:
       "components/client/ContactCompanyCard.tsx; app/(client)/contacts/actions.ts; agents/specs/leads-companies.md step 4",
     labels: [
@@ -1257,6 +1303,76 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Companies",
     ],
     routes: ["/contacts", "/contacts/[id]", "/contacts/[id]/edit"],
+  },
+
+  {
+    topic: "contacts-companies",
+    slug: "the-companies-page",
+    section: "Company",
+    title: "The Companies page",
+    answer:
+      "**Companies** lists every business behind your people. Each row shows the company, how many people work there, and its phone and email. Open one company to read its people and change its details.",
+    steps: [
+      {
+        text: "Open **Companies**. The description reads **The businesses behind your people.**",
+        see: "One row for each company, with **Company**, **People**, **Phone** and **Email**.",
+      },
+      {
+        text: "Read the **People** column.",
+        see: "**No one yet**, **1 person**, or a count such as **4 people**.",
+      },
+      {
+        text: "Type a name in **Search companies** to find one company.",
+        see: "The rows that match the name as you type.",
+      },
+      {
+        text: "Press the company name to open the company.",
+        see: "The **Business** card with **Phone**, **Email**, **Website** and **Added**, then the people, then the activity.",
+      },
+      {
+        text: "Press **Edit** to change the details, then press **Save company**.",
+        see: "The **Edit company** panel with **Company name**, **Phone**, **Email** and **Website**, then the toast **Company saved**.",
+      },
+      {
+        text: "A person joins a company when a lead or a contact carries its name. Read [[contacts-companies/company-and-person]] to set it on one person.",
+        see: "The person on the company page. A company of the same name is reused, so one company never appears twice.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page reads **No companies yet**, no person has a company name yet. Win a lead with a company, or add a company name to a person.",
+      "If a search finds nothing, read **No company matches that search**. Clear the field to see every company again.",
+      "If a company shows **No people yet**, its people are gone or never joined. Win a lead and choose this company, or open a contact and set their company.",
+      "If the save fails, read the line on the panel. A failed save leaves the company unchanged.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/company-and-person]] to link a person to a company, or [[contacts-companies/the-contact-page]] to read the company on the person's record.",
+    related: [
+      "contacts-companies/company-and-person",
+      "contacts-companies/the-contact-page",
+      "contacts-companies/how-a-person-gets-on-the-list",
+    ],
+    source:
+      "app/(client)/companies/page.tsx; app/(client)/companies/[id]/page.tsx; components/client/CompanyEditDialog.tsx; lib/companies.ts; agents/specs/leads-companies.md steps 7 and 8",
+    labels: [
+      "Companies",
+      "The businesses behind your people.",
+      "People",
+      "No one yet",
+      "1 person",
+      "Search companies",
+      "Business",
+      "Website",
+      "Added",
+      "Edit",
+      "Edit company",
+      "Company name",
+      "Save company",
+      "Company saved",
+      "No companies yet",
+      "No company matches that search",
+      "No people yet",
+    ],
+    routes: ["/companies", "/companies/[id]", "/contacts"],
   },
 
   {
