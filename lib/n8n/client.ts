@@ -10,6 +10,14 @@ import type { N8nTriggerEvent, N8nTriggerPayload, TriggerResult } from "./types"
 const TRIGGER_TIMEOUT_MS = 5000;
 
 /**
+ * SEC-303. A run still `open` after this limit was abandoned by a crash or a
+ * killed process, so one retry may reclaim it. The limit is longer than the
+ * POST timeout and the telephony claim lease, so a live attempt is never
+ * taken over.
+ */
+export const STALE_OPEN_MS = 10 * 60 * 1000;
+
+/**
  * The parent workflow a module triggers. Provisioning (spec 14.3) imports that
  * parent per tenant and writes its webhook URL into tenant_modules.config, so
  * the registry only names the workflow, never the host.
@@ -47,13 +55,21 @@ export async function readTriggerTarget(
 
 type OpenRunResult =
   | { ok: true; id: string }
-  | { ok: false; alreadyDone: boolean; message: string; code?: string };
+  | { ok: false; kind: "delivered" | "in-flight" | "skipped" | "error"; message: string; code?: string };
 
 /**
- * SEC-303. The run exists before n8n is called, so a result can only report a
- * run this app started. A derived run id (see `lib/n8n/run-id.ts`) means a
- * retry names the same row: an open or finished run is not posted again, and a
- * failed run is reopened once by whichever retry wins the status update.
+ * SEC-303. The run exists before n8n is called, so a result can only
+ * report a run this app started. A derived run id (see `lib/n8n/run-id.ts`)
+ * means a retry names the same row:
+ *
+ * - `ok` means this event's own run delivered, so the retry reports delivered
+ *   and posts nothing.
+ * - `skipped` means it was deliberately not sent, so the retry is not a send.
+ * - `failed` means the attempt died, so one retry reopens it.
+ * - `open` and younger than `STALE_OPEN_MS` means the first attempt is still
+ *   running, so the retry reports not delivered.
+ * - `open` and older than `STALE_OPEN_MS` means it was abandoned, so one retry
+ *   reclaims it and a later retry sees a fresh attempt.
  */
 async function openRun(
   admin: SupabaseClient,
@@ -84,30 +100,74 @@ async function openRun(
   if (opened.error?.code === "23505") {
     const existing = await admin
       .from("workflow_runs")
-      .select("id, status")
+      .select("id, status, created_at")
       .eq("tenant_id", input.tenantId)
       .eq("run_id", runId)
-      .maybeSingle<{ id: string; status: string }>();
+      .maybeSingle<{ id: string; status: string; created_at: string }>();
 
     if (existing.data) {
-      if (existing.data.status !== "failed") return { ok: false, alreadyDone: true, message: "" };
-      const reclaimed = await admin
+      const { id, status, created_at: createdAt } = existing.data;
+
+      // Only this event's own delivered run may answer "delivered", and a
+      // deliberate skip stays a skip.
+      if (status === "ok") return { ok: false, kind: "delivered", message: "" };
+      if (status === "skipped") {
+        return {
+          ok: false,
+          kind: "skipped",
+          message: "The first attempt for this event was skipped by the workflow.",
+        };
+      }
+
+      if (status === "open") {
+        // One conditional update decides the reclaim: the row must still be
+        // open and older than the limit, and dating it to this attempt stops a
+        // later retry from reclaiming the same row again.
+        const now = Date.now();
+        const reclaimed = await admin
+          .from("workflow_runs")
+          .update({
+            created_at: new Date(now).toISOString(),
+            detail: { reclaimedAt: new Date(now).toISOString() },
+          })
+          .eq("tenant_id", input.tenantId)
+          .eq("id", id)
+          .eq("status", "open")
+          .lt("created_at", new Date(now - STALE_OPEN_MS).toISOString())
+          .select("id");
+        if (!reclaimed.error && reclaimed.data && reclaimed.data.length > 0) {
+          return { ok: true, id };
+        }
+        return {
+          ok: false,
+          kind: "in-flight",
+          message: "The first attempt for this event is still running.",
+        };
+      }
+
+      // A failed run may be tried again, once: the update only wins on
+      // `failed`, so two retries cannot both reopen it.
+      const reopened = await admin
         .from("workflow_runs")
         .update({ status: "open", detail: {} })
         .eq("tenant_id", input.tenantId)
-        .eq("id", existing.data.id)
+        .eq("id", id)
         .eq("status", "failed")
         .select("id");
-      if (!reclaimed.error && reclaimed.data && reclaimed.data.length > 0) {
-        return { ok: true, id: existing.data.id };
+      if (!reopened.error && reopened.data && reopened.data.length > 0) {
+        return { ok: true, id };
       }
-      return { ok: false, alreadyDone: true, message: "" };
+      return {
+        ok: false,
+        kind: "in-flight",
+        message: "The first attempt for this event is still running.",
+      };
     }
   }
 
   return {
     ok: false,
-    alreadyDone: false,
+    kind: "error",
     message: opened.error?.message ?? "no row returned",
     code: opened.error?.code,
   };
@@ -135,7 +195,10 @@ export async function postTrigger(
   const opened = await openRun(admin, input, runId);
 
   if (!opened.ok) {
-    if (opened.alreadyDone) return { delivered: true, reason: null };
+    if (opened.kind === "delivered") return { delivered: true, reason: null };
+    if (opened.kind === "in-flight" || opened.kind === "skipped") {
+      return { delivered: false, reason: opened.message };
+    }
     const error = new AppError("CRM_WORKFLOW_FAILED", {
       detail: {
         stage: "trigger-run-open",

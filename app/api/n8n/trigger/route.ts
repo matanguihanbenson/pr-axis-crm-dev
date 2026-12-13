@@ -29,6 +29,9 @@ const triggerSchema = z.object({
     "missed-call",
   ]),
   appointmentId: z.string().uuid().optional(),
+  // The id of the event that caused the post. A retry that sends the same id
+  // reuses one run; a caller that omits it gets a run per post (review 5, finding 1).
+  eventId: z.string().min(1).max(200).optional(),
 });
 
 /**
@@ -76,7 +79,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const { tenantId, contactId, appointmentId } = parsed.data;
+  const { tenantId, contactId, appointmentId, eventId } = parsed.data;
 
   switch (parsed.data.event) {
     case "booking-created":
@@ -109,15 +112,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true, ...result });
     }
     case "inquiry": {
-      const result = await triggerNewInquiry(admin, tenantId, contactId);
+      const result = await triggerNewInquiry(admin, tenantId, contactId, eventId);
       return NextResponse.json({ ok: true, ...result });
     }
     case "new-contact": {
-      const result = await triggerNewContact(admin, tenantId, contactId);
+      const result = await triggerNewContact(admin, tenantId, contactId, eventId);
       return NextResponse.json({ ok: true, ...result });
     }
     case "missed-call": {
-      const result = await triggerMissedCall(admin, tenantId, contactId);
+      const result = await triggerMissedCall(admin, tenantId, contactId, eventId);
       return NextResponse.json({ ok: true, ...result });
     }
     default:

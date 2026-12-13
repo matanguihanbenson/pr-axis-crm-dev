@@ -461,7 +461,9 @@ export async function POST(request: Request) {
     ? lead.data.contact.id
     : lead.data.duplicate.id;
 
-  const trigger = await triggerMissedCall(admin, tenant.data.id, contactId);
+  // The call key names this event, so a provider retry reuses one run and a
+  // second call from the same person gets its own (review 5, finding 1).
+  const trigger = await triggerMissedCall(admin, tenant.data.id, contactId, callKey);
   if (trigger.delivered) {
     // Only a delivered automation closes the call. From here a retry is a
     // duplicate and must not send a second text.

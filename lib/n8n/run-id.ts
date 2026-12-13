@@ -1,35 +1,26 @@
 import { createHash } from "node:crypto";
 
 /**
- * SEC-303. A trigger that is retried must reuse the run it already opened, or
- * the first slow answer becomes a second send. The run id is derived from the
- * business event instead of minted at random, so two attempts name one run and
- * the unique index on `workflow_runs.run_id` refuses the second insert.
+ * SEC-303. A trigger that is retried must reuse the run it already
+ * opened, or the first slow answer becomes a second send. The run id is derived
+ * from the business event itself instead of minted at random, so two attempts
+ * at one event name one run and the unique index on `workflow_runs.run_id`
+ * refuses the second insert.
  *
- * A contact-only event can legitimately repeat (a second inquiry, a second
- * missed call), so it carries a coarse time bucket. A booking event is once per
- * appointment, so its bucket is always zero.
+ * The identity is the event, never a clock window. A booking names its
+ * appointment, a missed call names the provider call id, and any other caller
+ * passes the id it already has. Two different events a second apart therefore
+ * get two runs; a 10 minute bucket used to merge them and silently drop the
+ * second send. A caller with no event identity gets a fresh key, because the
+ * app cannot know two posts are one event and must not guess.
  */
-const BUCKET_MS = 10 * 60 * 1000;
-
-export function triggerBucket(now = Date.now()): number {
-  return Math.floor(now / BUCKET_MS);
-}
-
 export function triggerRunId(parts: {
   tenantId: string;
   moduleId: string;
   event: string;
-  subject: string;
-  bucket?: number;
+  eventKey: string;
 }): string {
-  const key = [
-    parts.tenantId,
-    parts.moduleId,
-    parts.event,
-    parts.subject,
-    parts.bucket ?? 0,
-  ].join(":");
+  const key = [parts.tenantId, parts.moduleId, parts.event, parts.eventKey].join(":");
   const bytes = Buffer.from(
     createHash("sha256").update(`pr-axis-trigger:${key}`).digest().subarray(0, 16),
   );

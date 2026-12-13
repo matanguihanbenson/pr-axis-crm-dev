@@ -7,7 +7,7 @@ import { readFeatureEnabled } from "@/lib/db/module-features";
 import type { ModuleId } from "@/lib/modules";
 import { parentWorkflow, postTrigger, readTriggerTarget } from "./client";
 import { resolveN8nWebhookUrl, type N8nWebhookPath } from "./config";
-import { triggerBucket, triggerRunId } from "./run-id";
+import { triggerRunId } from "./run-id";
 import type { N8nBooking, N8nLead, N8nTriggerEvent, TriggerResult } from "./types";
 
 /**
@@ -127,6 +127,8 @@ type DispatchInput = {
   event: N8nTriggerEvent;
   leadOverrides?: Partial<N8nLead>;
   appointmentId?: string;
+  /** The id of this business event: the appointment, the call or the message. */
+  eventKey?: string;
 };
 
 /**
@@ -228,16 +230,18 @@ async function dispatch(admin: SupabaseClient, input: DispatchInput): Promise<Tr
       "booking_form",
     );
 
-    // SEC-303. The run id is derived from the business event, so a retry that
+    // SEC-303. The run id names the business event, so a retry that
     // arrives while the first answer is slow reuses the run and does not post a
-    // second send. A booking is once per appointment; a contact event gets a
-    // coarse bucket so a real later inquiry can still send.
+    // second send. Two different events always name two runs, even a second
+    // apart. A caller with no event identity gets a fresh key, because the app
+    // must not guess that two posts are the same event.
+    const eventKey =
+      input.eventKey ?? input.appointmentId ?? crypto.randomUUID();
     const runId = triggerRunId({
       tenantId: input.tenantId,
       moduleId: input.moduleId,
       event: input.event,
-      subject: input.appointmentId ?? input.contactId,
-      bucket: input.appointmentId ? 0 : triggerBucket(),
+      eventKey,
     });
 
     return await postTrigger(admin, {
@@ -297,6 +301,7 @@ export async function triggerBookingCreated(
     tenantId,
     contactId,
     appointmentId,
+    eventKey: appointmentId,
     moduleId: "appointment",
     featureId: "booking_confirmation",
     event: "booking-created",
@@ -314,6 +319,7 @@ export async function triggerAppointmentConfirmed(
     tenantId,
     contactId,
     appointmentId,
+    eventKey: appointmentId,
     moduleId: "appointment",
     featureId: "booking_confirmation",
     event: "appointment-confirmed",
@@ -331,6 +337,7 @@ export async function triggerAppointmentCancelled(
     tenantId,
     contactId,
     appointmentId,
+    eventKey: appointmentId,
     moduleId: "appointment",
     featureId: "booking_confirmation",
     event: "appointment-cancelled",
@@ -347,6 +354,7 @@ export async function triggerNoShow(
     tenantId,
     contactId,
     appointmentId,
+    eventKey: appointmentId,
     moduleId: "no_show",
     featureId: "no_show_followup",
     event: "no-show",
@@ -364,6 +372,7 @@ export async function triggerJobDone(
     tenantId,
     contactId,
     appointmentId,
+    eventKey: appointmentId,
     moduleId: "review_request",
     featureId: "review_send",
     event: "job-done",
@@ -375,10 +384,12 @@ export async function triggerNewInquiry(
   admin: SupabaseClient,
   tenantId: string,
   contactId: string,
+  eventKey?: string,
 ): Promise<TriggerResult> {
   return dispatch(admin, {
     tenantId,
     contactId,
+    eventKey,
     moduleId: "instant_reply",
     featureId: "instant_auto_reply",
     event: "inquiry",
@@ -389,10 +400,12 @@ export async function triggerNewContact(
   admin: SupabaseClient,
   tenantId: string,
   contactId: string,
+  eventKey?: string,
 ): Promise<TriggerResult> {
   return dispatch(admin, {
     tenantId,
     contactId,
+    eventKey,
     moduleId: "instant_reply",
     featureId: "instant_auto_reply",
     event: "new-contact",
@@ -403,10 +416,12 @@ export async function triggerMissedCall(
   admin: SupabaseClient,
   tenantId: string,
   contactId: string,
+  eventKey?: string,
 ): Promise<TriggerResult> {
   return dispatch(admin, {
     tenantId,
     contactId,
+    eventKey,
     moduleId: "missed_call",
     featureId: "missed_call",
     event: "missed-call",
