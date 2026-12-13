@@ -4751,6 +4751,17 @@ Status: pending riv
 Outcome: `20261211001100_opportunity_archive.sql` applied to dev, `lib/db/opportunity-archive.ts`, `/pipeline/archive` and the Pipeline link built; `tests/opportunity-archive.test.mjs` passes 3 of 3 (won leaves the pipeline and stays in the archive, lost keeps its reason, another tenant reads nothing). The last test read is in `lib/db/messages.ts`, the screen has its empty state, failure line and help link, and `tests/test-message.test.mjs` passes 6 of 6. Copy flags: the empty and failure lines on the Last test card have no spec row.
 Source: owner's request in this chat, 13 Dec 2026; `agents/reports/agent-changes-baseline.md`; `agents/specs/phase-4-automations.md` MU9; `agents/rules/mail.md`.
 
+ID: D-390
+Date: 2026-12-13
+Area: help pictures for the busiest new articles
+Problem: Nine articles from D-388 had words only, while `leads/win-a-lead` had ten real screenshots and a step player. A client reading about the Dashboard had no picture of the screen.
+Decision: Three of the new articles get pictures from the signed-in dev client at 1440 and 390, one file per step and width, in the `win-a-lead` shape: `start-here/the-dashboard` (5 steps), `inbox-messages/the-notifications-page` (5 steps) and `account/settings` (6 steps). Each picture is on its step through `shots` in `lib/guides-content.ts`, and the player states the width in words. Every picture shows the state the step names: the Setup card, the four counts, Follow-ups with `No open opportunities`, Needs attention, Leads by source, the Notifications tabs, the search and `Unread only`, an open row with its read toast, the row menu, and the Settings cards, the save toast and the test message card.
+Alternatives considered: photographing the Pipeline board (rejected: the dev business has no open deals, so the board reads `No leads on the board` and none of the six steps would match its picture); drawing a board with sample cards (rejected: a mock is not a screenshot); leaving the six new articles with words only (kept for the other five: Messages, Support, Calendar, Reviews and Booking, and for the Pipeline board).
+Why: The busiest screens now show the real screen beside the words, at the width the reader holds.
+Status: agent's call - pending riv
+Outcome: 32 pictures added, so `check:help` prints 42 pictures (10 from `leads/win-a-lead` plus 32). The stale-line guard stays green with 12 sentences read and 1 exemption used. Two article lines changed to match the pictures: the Dashboard Follow-ups step now names `No open opportunities`, and the Settings Links step no longer claims a copy press the card does not have. `typecheck`, `check:help` and `build` pass. The Pipeline board article has no pictures, because the dev business has no open deals. The other five new articles stay words only for now: `inbox-messages/messages`, `account/support`, `calendar-reviews/your-calendar`, `calendar-reviews/reviews`, `booking/the-booking-page`.
+Source: `lib/guides-content.ts`; `public/help/start-here/the-dashboard/`; `public/help/inbox-messages/the-notifications-page/`; `public/help/account/settings/`; `.local/dev-accounts.md`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

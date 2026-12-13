@@ -1604,7 +1604,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Work the **Follow-ups** card, from top to bottom. It is grouped as **Overdue**, **Due today**, **Upcoming** and **No next action**.",
-        see: "Each row opens the deal, ready for the next step. **Previous** and **Next** walk a long list.",
+        see: "Each row opens the deal, ready for the next step. **Previous** and **Next** walk a long list. **No open opportunities** means nothing is due.",
       },
       {
         text: "Read **Needs attention**. It lists the people who have not replied or have gone quiet.",
@@ -1622,6 +1622,18 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
+    shots: [
+      { step: 1, width: 1440, src: "/help/start-here/the-dashboard/step-1-1440.png", alt: "The Dashboard with the Setup card open at the top." },
+      { step: 1, width: 390, src: "/help/start-here/the-dashboard/step-1-390.png", alt: "The Dashboard on a phone, with the Setup card first." },
+      { step: 2, width: 1440, src: "/help/start-here/the-dashboard/step-2-1440.png", alt: "The four count cards: New leads today, Replies waiting, Bookings today and Jobs done this week." },
+      { step: 2, width: 390, src: "/help/start-here/the-dashboard/step-2-390.png", alt: "The count cards stacked on a phone." },
+      { step: 3, width: 1440, src: "/help/start-here/the-dashboard/step-3-1440.png", alt: "The Follow-ups card with No open opportunities and the Open pipeline press." },
+      { step: 3, width: 390, src: "/help/start-here/the-dashboard/step-3-390.png", alt: "The Follow-ups card on a phone with No open opportunities." },
+      { step: 4, width: 1440, src: "/help/start-here/the-dashboard/step-4-1440.png", alt: "The Needs attention card with the leads that went quiet." },
+      { step: 4, width: 390, src: "/help/start-here/the-dashboard/step-4-390.png", alt: "The Needs attention list on a phone." },
+      { step: 5, width: 1440, src: "/help/start-here/the-dashboard/step-5-1440.png", alt: "The Leads by source, this week card with a bar for Form and a bar for Manual." },
+      { step: 5, width: 390, src: "/help/start-here/the-dashboard/step-5-390.png", alt: "The Leads by source card on a phone." },
+    ],
     source:
       "app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard.ts; lib/follow-up.ts",
     labels: [
@@ -1685,6 +1697,18 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Read [[inbox-messages/messages]] to answer a customer, or [[contacts-companies/the-contact-page]] to open the person a row names.",
     related: ["inbox-messages/messages", "start-here/the-dashboard", "contacts-companies/the-contact-page"],
+    shots: [
+      { step: 1, width: 1440, src: "/help/inbox-messages/the-notifications-page/step-1-1440.png", alt: "The Notifications page with the list on the left and No notification open on the right." },
+      { step: 1, width: 390, src: "/help/inbox-messages/the-notifications-page/step-1-390.png", alt: "The Notifications page on a phone." },
+      { step: 2, width: 1440, src: "/help/inbox-messages/the-notifications-page/step-2-1440.png", alt: "The Notifications tab active, with the unread count beside it." },
+      { step: 2, width: 390, src: "/help/inbox-messages/the-notifications-page/step-2-390.png", alt: "The tabs wrapping on a phone, with the Notifications tab active." },
+      { step: 3, width: 1440, src: "/help/inbox-messages/the-notifications-page/step-3-1440.png", alt: "Search for Hand, All sources, and Unread only ticked." },
+      { step: 3, width: 390, src: "/help/inbox-messages/the-notifications-page/step-3-390.png", alt: "The same three fields on a phone." },
+      { step: 4, width: 1440, src: "/help/inbox-messages/the-notifications-page/step-4-1440.png", alt: "A row open in the right pane, with the toast Notification marked as read." },
+      { step: 4, width: 390, src: "/help/inbox-messages/the-notifications-page/step-4-390.png", alt: "The open row on a phone." },
+      { step: 5, width: 1440, src: "/help/inbox-messages/the-notifications-page/step-5-1440.png", alt: "The row menu with Open, Mark as read, Snooze and Move to archive." },
+      { step: 5, width: 390, src: "/help/inbox-messages/the-notifications-page/step-5-390.png", alt: "The row menu on a phone, above the read toast." },
+    ],
     source:
       "app/(client)/notifications/page.tsx; components/shared/NotificationsInbox.tsx; lib/notifications",
     labels: [
@@ -1776,7 +1800,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Settings**.",
-        see: "The **Business details** card first, then **Notifications**, **Links**, **Connections**, and the **Test message** card.",
+        see: "**Connected accounts** at the top, then **Business details**, **Notifications**, **Links**, and the **Test message** card.",
       },
       {
         text: "Change **Business name**, **Contact name**, **Contact email**, **Contact phone** or **Brand color**.",
@@ -1788,7 +1812,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read **Booking link** and **Review link** on the **Links** card.",
-        see: "The two links your messages carry. Copy one with its copy press.",
+        see: "The two links your messages carry. **Review link** stays empty until a review link is set.",
       },
       {
         text: "Press **Save settings**.",
@@ -1807,6 +1831,20 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Read [[setup/send-a-test-message]] to check the words a customer sees, or [[inbox-messages/messages]] to connect a channel.",
     related: ["setup/send-a-test-message", "setup/set-your-time-zone", "inbox-messages/messages"],
+    shots: [
+      { step: 1, width: 1440, src: "/help/account/settings/step-1-1440.png", alt: "Settings with Connected accounts first, then Business details and Notifications." },
+      { step: 1, width: 390, src: "/help/account/settings/step-1-390.png", alt: "Settings on a phone, starting with the Connected accounts card." },
+      { step: 2, width: 1440, src: "/help/account/settings/step-2-1440.png", alt: "The Business details card with Business name, Contact name, Contact email, Contact phone and Brand color." },
+      { step: 2, width: 390, src: "/help/account/settings/step-2-390.png", alt: "The Business details fields stacked on a phone." },
+      { step: 3, width: 1440, src: "/help/account/settings/step-3-1440.png", alt: "The Notifications card with Alert email and Alert phone." },
+      { step: 3, width: 390, src: "/help/account/settings/step-3-390.png", alt: "The Notifications card on a phone." },
+      { step: 4, width: 1440, src: "/help/account/settings/step-4-1440.png", alt: "The Links card with Booking link and Review link." },
+      { step: 4, width: 390, src: "/help/account/settings/step-4-390.png", alt: "The Links card on a phone." },
+      { step: 5, width: 1440, src: "/help/account/settings/step-5-1440.png", alt: "The Save settings press, the line Your settings are saved, and the toast Settings saved." },
+      { step: 5, width: 390, src: "/help/account/settings/step-5-390.png", alt: "The Save settings press and the saved toast on a phone." },
+      { step: 6, width: 1440, src: "/help/account/settings/step-6-1440.png", alt: "The Test message card with its Send a test message press." },
+      { step: 6, width: 390, src: "/help/account/settings/step-6-390.png", alt: "The Test message card on a phone." },
+    ],
     source:
       "app/(client)/settings/page.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/toast.ts",
     labels: [
