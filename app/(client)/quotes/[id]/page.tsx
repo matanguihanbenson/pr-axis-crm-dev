@@ -2,14 +2,25 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
+import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { getQuote } from "@/lib/db/quotes";
-import { QUOTE_EMPTY, quantityWords, quotePriceWords, quoteTotalWords, validUntilWords } from "@/lib/quotes-words";
+import { getQuote, todayIn } from "@/lib/db/quotes";
+import {
+  QUOTE_ANSWERED,
+  QUOTE_EMPTY,
+  QUOTE_SEND,
+  quantityWords,
+  quotePriceWords,
+  quoteTotalWords,
+  validUntilWords,
+} from "@/lib/quotes-words";
+import { formatDateTime } from "@/lib/utils/format";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -32,6 +43,7 @@ export default async function QuoteDetailPage({
 
   const { tenant, role } = session.data;
   if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "quotes");
 
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
@@ -48,7 +60,8 @@ export default async function QuoteDetailPage({
     );
   }
 
-  const quote = await getQuote(supabase, tenant.id, id);
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const quote = await getQuote(supabase, tenant.id, id, todayIn(timeZone));
   if (!quote.ok) {
     return (
       <PanelError
@@ -60,6 +73,13 @@ export default async function QuoteDetailPage({
 
   const data = quote.data;
   const currency = tenant.currency_code ?? null;
+  const answeredByCustomer = data.answered && data.answerSource === "customer";
+  const answeredWords = data.answeredAt ? formatDateTime(data.answeredAt, timeZone) : null;
+  const closed = answeredByCustomer
+    ? QUOTE_ANSWERED.customerNote
+    : data.status === "accepted" || data.status === "declined"
+      ? QUOTE_SEND.answered
+      : null;
 
   return (
     <>
@@ -137,6 +157,13 @@ export default async function QuoteDetailPage({
             </div>
 
             {data.note ? <p className="text-sm text-muted">{data.note}</p> : null}
+            {data.answered && answeredWords ? (
+              <p className="text-xs text-muted">
+                {answeredByCustomer
+                  ? `The customer answered this quote on ${answeredWords}.`
+                  : `You answered this quote on ${answeredWords}.`}
+              </p>
+            ) : null}
             {data.serviceName ? (
               <p className="text-xs text-muted">Service: {data.serviceName}</p>
             ) : null}
@@ -148,11 +175,20 @@ export default async function QuoteDetailPage({
             title="Where this quote stands"
             description="A press writes the status and the day it changed."
           />
-          <CardBody className="border-t border-hairline">
+          <CardBody className="space-y-4 border-t border-hairline">
+            <SendQuoteButton
+              quoteId={data.id}
+              canWrite={can(role, "settings.write")}
+              sent={Boolean(data.sentAt)}
+              closed={closed}
+            />
             <QuoteStatusButtons
               quoteId={data.id}
               status={data.status}
               canWrite={can(role, "settings.write")}
+              expired={data.expired}
+              validUntil={data.validUntil}
+              answeredByCustomer={answeredByCustomer}
             />
           </CardBody>
         </Card>

@@ -7,6 +7,8 @@ import { priceWords } from "@/lib/services-words";
 
 export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired";
 
+export type QuoteAnswerSource = "owner" | "customer";
+
 export const QUOTE_STATUS: Record<QuoteStatus, string> = {
   draft: "Draft",
   sent: "Sent",
@@ -36,6 +38,10 @@ export type QuoteSummary = {
   statusWords: string;
   totalCents: number;
   validUntil: string | null;
+  expired: boolean;
+  answered: boolean;
+  answerSource: QuoteAnswerSource | null;
+  answeredAt: string | null;
 };
 
 export type QuoteDetail = QuoteSummary & {
@@ -88,6 +94,75 @@ export function quotePriceWords(cents: number, currency: string | null): string 
 
 export function quoteTotalWords(totalCents: number, currency: string | null): string {
   return priceWords(totalCents, currency);
+}
+
+export const QUOTE_SEND = {
+  press: "Send to customer",
+  again: "Send again",
+  sent: "The quote is sent to the customer. The link works once.",
+  noEmail: "This person has no email address. Add one before you send.",
+  answered: "The customer already answered this quote. It cannot be sent again.",
+  failed: "The quote did not send. Try again in a minute.",
+} as const;
+
+export const QUOTE_ANSWERED = {
+  customerNote:
+    "The customer answered this quote. The accepted and declined buttons are closed so their answer stands.",
+  ownerNote: "You answered this quote. You can still change it here.",
+  closed: "The customer already answered this quote. Their answer cannot be changed here.",
+} as const;
+
+/** The customer's side of the link, kept short and free of promises. */
+export const QUOTE_CUSTOMER = {
+  accept: "Accept this quote",
+  decline: "This is not right for me",
+  invalid: "This link is not valid. Ask the business to send a new one.",
+  used: "This quote has already been answered. Ask the business if you need a new one.",
+  accepted: "Thank you. Your answer is saved. The business will see it and get in touch.",
+  declined: "Thank you. Your answer is saved. The business will not go ahead with this quote.",
+  ended: (dateWords: string) =>
+    `This quote ended on ${dateWords}. Make a new one if the customer still wants it.`,
+} as const;
+
+/** A quote's end date holds through the whole of that day. */
+export function quoteEnded(validUntil: string | null, today: string): boolean {
+  if (!validUntil) return false;
+  return validUntil < today;
+}
+
+export type QuoteView = { status: QuoteStatus; statusWords: string; expired: boolean };
+
+/**
+ * The status a quote reads as. An answer from either side stands, because the
+ * customer may answer a quote on its last day. A quote that no one answered and
+ * whose end date has passed reads Expired, read from the date and never stored.
+ */
+export function quoteView(
+  status: QuoteStatus,
+  validUntil: string | null,
+  today: string,
+  answerSource: QuoteAnswerSource | null,
+): QuoteView {
+  // A send is not an answer. Only accepted or declined means someone answered.
+  const answered = status === "accepted" || status === "declined";
+  if (!answered && quoteEnded(validUntil, today)) {
+    return { status: "expired", statusWords: QUOTE_STATUS.expired, expired: true };
+  }
+  return {
+    status,
+    statusWords: QUOTE_STATUS[status],
+    expired: status === "expired",
+  };
+}
+
+/** The date alone, for a sentence that already says what it means. */
+export function dateWords(validUntil: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${validUntil}T12:00:00Z`));
 }
 
 export function validUntilWords(validUntil: string | null): string {

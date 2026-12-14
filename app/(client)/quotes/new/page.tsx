@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { QuoteForm } from "@/components/client/quotes/QuoteForm";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listServiceChoices } from "@/lib/db/quotes";
@@ -24,6 +25,7 @@ export default async function NewQuotePage() {
 
   const { tenant, role } = session.data;
   if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "quotes");
 
   const supabase = await getServerSupabase();
   if (!supabase) {

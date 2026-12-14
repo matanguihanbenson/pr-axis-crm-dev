@@ -2,14 +2,25 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listContactChoices } from "@/lib/db/contacts";
-import { QUOTE_REFUSED, type QuoteStatus } from "@/lib/quotes-words";
-import { createQuote, markQuote } from "@/lib/db/quotes";
+import {
+  QUOTE_ANSWERED,
+  QUOTE_CUSTOMER,
+  QUOTE_REFUSED,
+  QUOTE_SEND,
+  dateWords,
+  type QuoteStatus,
+} from "@/lib/quotes-words";
+import { createQuote, getQuote, markQuote, todayIn } from "@/lib/db/quotes";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
+import { platformFromAddress } from "@/lib/mail/test-message";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { sendQuoteToCustomer } from "./send";
 
 const NOT_SAVED =
   "The quote was not saved. Reload the page and try again. If it keeps happening, contact pr-axis.";
@@ -39,6 +50,7 @@ async function context() {
   if (!can(role, "settings.write")) {
     throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot write quotes" } });
   }
+  await requireFeatureEnabled(tenant.id, "core_crm", "quotes");
   const supabase = await getServerSupabase();
   if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
   return { session: session.data, supabase };
@@ -105,7 +117,26 @@ export async function markQuoteAction(
     const next = markSchema.safeParse(status);
     if (!next.success) return { error: QUOTE_REFUSED.notFound };
 
-    const result = await markQuote(supabase, tenantId, quoteId, next.data);
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const quote = await getQuote(supabase, tenantId, quoteId, today);
+    if (!quote.ok) return { error: await caught(quote.error, NOT_SAVED, tenantId) };
+    if (!quote.data) return { error: QUOTE_REFUSED.notFound };
+    if (quote.data.expired && quote.data.validUntil) {
+      return { error: QUOTE_CUSTOMER.ended(dateWords(quote.data.validUntil)) };
+    }
+    if (quote.data.answered && quote.data.answerSource === "customer") {
+      return { error: QUOTE_ANSWERED.closed };
+    }
+
+    const result = await markQuote(
+      supabase,
+      tenantId,
+      quoteId,
+      next.data,
+      new Date(),
+      "owner",
+      today,
+    );
     if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
     if (!result.data) return { error: QUOTE_REFUSED.notFound };
 
@@ -114,6 +145,35 @@ export async function markQuoteAction(
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+/** One press sends the quote to the person on it, with one link. */
+export async function sendQuoteAction(quoteId: string): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(quoteId).success) return { error: QUOTE_REFUSED.notFound };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const from = platformFromAddress();
+    if (!from) return { error: QUOTE_SEND.failed };
+
+    const result = await sendQuoteToCustomer(admin, {
+      tenant: session.tenant,
+      quoteId,
+      from,
+      today: todayIn(session.tenant.timezone ?? "Asia/Manila"),
+    });
+    if (result.status === "failed") return { error: result.message };
+
+    revalidatePath("/quotes");
+    revalidatePath(`/quotes/${quoteId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, QUOTE_SEND.failed, tenantId) };
   }
 }
 

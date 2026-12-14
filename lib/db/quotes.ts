@@ -2,9 +2,10 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  QUOTE_STATUS,
   lineTotalCents,
   quoteTotalCents,
+  quoteView,
+  type QuoteAnswerSource,
   type QuoteDetail,
   type QuoteLineInput,
   type QuoteStatus,
@@ -36,6 +37,8 @@ type ListRow = {
   title: string;
   status: QuoteStatus;
   valid_until: string | null;
+  decided_at: string | null;
+  answer_source: QuoteAnswerSource | null;
   contact: Link;
   lines: Array<{ quantity: number; unit_price_cents: number }> | null;
 };
@@ -49,6 +52,7 @@ type DetailRow = {
   note: string | null;
   sent_at: string | null;
   decided_at: string | null;
+  answer_source: QuoteAnswerSource | null;
   contact: Link;
   service: { name: string } | { name: string }[] | null;
   lines: Array<{
@@ -65,10 +69,20 @@ function one<T>(value: T | T[] | null): T | null {
 }
 
 const LIST_SELECT =
-  "id, number, title, status, valid_until, created_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)";
+  "id, number, title, status, valid_until, decided_at, answer_source, created_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)";
 
 const DETAIL_SELECT =
-  "id, number, title, status, valid_until, note, sent_at, decided_at, created_at, contact:contacts(name), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, created_at, contact:contacts(name), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+
+/** The day it is where the business is, as the dates on screen use it. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
 
 /**
  * One read for the list. A quote with no line still lists, at nothing, because
@@ -77,6 +91,7 @@ const DETAIL_SELECT =
 export async function listQuotes(
   client: SupabaseClient,
   tenantId: string,
+  today: string = new Date().toISOString().slice(0, 10),
 ): Promise<Result<QuoteSummary[]>> {
   const rows = await query<ListRow[]>(() =>
     client
@@ -91,13 +106,19 @@ export async function listQuotes(
 
   return {
     ok: true,
-    data: rows.data.map((row) => ({
+    data: rows.data.map((row) => {
+      const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+      return {
       id: row.id,
       number: row.number,
       title: row.title,
       contactName: one(row.contact)?.name ?? null,
-      status: row.status,
-      statusWords: QUOTE_STATUS[row.status],
+      status: view.status,
+      statusWords: view.statusWords,
+      expired: view.expired,
+      answered: row.status === "accepted" || row.status === "declined",
+      answerSource: row.answer_source,
+      answeredAt: row.decided_at,
       totalCents: quoteTotalCents(
         (row.lines ?? []).map((line) => ({
           description: "",
@@ -106,7 +127,8 @@ export async function listQuotes(
         })),
       ),
       validUntil: row.valid_until,
-    })),
+      };
+    }),
   };
 }
 
@@ -115,6 +137,7 @@ export async function getQuote(
   client: SupabaseClient,
   tenantId: string,
   id: string,
+  today: string = new Date().toISOString().slice(0, 10),
 ): Promise<Result<QuoteDetail | null>> {
   const row = await query<DetailRow | null>(() =>
     client
@@ -140,6 +163,8 @@ export async function getQuote(
       lineTotalCents: lineTotalCents(Number(line.quantity), line.unit_price_cents),
     }));
 
+  const view = quoteView(data.status, data.valid_until, today, data.answer_source);
+
   return {
     ok: true,
     data: {
@@ -147,8 +172,12 @@ export async function getQuote(
       number: data.number,
       title: data.title,
       contactName: one(data.contact)?.name ?? null,
-      status: data.status,
-      statusWords: QUOTE_STATUS[data.status],
+      status: view.status,
+      statusWords: view.statusWords,
+      expired: view.expired,
+      answered: data.status === "accepted" || data.status === "declined",
+      answerSource: data.answer_source,
+      answeredAt: data.decided_at,
       totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
       validUntil: data.valid_until,
       serviceName: one(data.service)?.name ?? null,
@@ -252,20 +281,41 @@ export async function markQuote(
   id: string,
   status: Exclude<QuoteStatus, "draft" | "expired">,
   now: Date = new Date(),
+  answerSource: QuoteAnswerSource = "owner",
+  today?: string,
 ): Promise<Result<boolean>> {
+  // A page that knows the day it is closes the presses on an ended quote and on
+  // a quote the customer already answered.
+  if (today) {
+    const held = await client
+      .from("quotes")
+      .select("status, valid_until, answer_source")
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle<{ status: QuoteStatus; valid_until: string | null; answer_source: QuoteAnswerSource | null }>();
+    const row = held.data;
+    if (!row) return { ok: true, data: false };
+    if (quoteView(row.status, row.valid_until, today, row.answer_source).expired) {
+      return { ok: true, data: false };
+    }
+  }
+
   const at = now.toISOString();
   const patch =
     status === "sent"
       ? { status, sent_at: at }
-      : { status, decided_at: at };
+      : { status, decided_at: at, answer_source: answerSource };
+  const fromOwner = status !== "sent" && answerSource === "owner";
 
   return query<boolean>(async () => {
-    const { data, error } = await client
+    const base = client
       .from("quotes")
       .update(patch)
       .eq("tenant_id", tenantId)
-      .eq("id", id)
-      .select("id");
+      .eq("id", id);
+    // An owner press must never overwrite the customer's own answer.
+    const guarded = fromOwner ? base.or("answer_source.is.null,answer_source.eq.owner") : base;
+    const { data, error } = await guarded.select("id");
     if (error) return { data: null, error };
     return { data: (data ?? []).length === 1, error: null };
   });

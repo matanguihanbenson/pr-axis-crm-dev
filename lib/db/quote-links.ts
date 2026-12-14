@@ -1,0 +1,274 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  lineTotalCents,
+  quoteView,
+  type QuoteAnswerSource,
+  type QuoteLineView,
+  type QuoteStatus,
+} from "@/lib/quotes-words";
+import { query, type Result } from "./result";
+
+function one<T>(value: T | T[] | null): T | null {
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+type LineRow = {
+  id: string;
+  description: string;
+  quantity: number;
+  unit_price_cents: number;
+  position: number;
+};
+
+function lineViews(rows: LineRow[] | null): QuoteLineView[] {
+  return (rows ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((line) => ({
+      id: line.id,
+      description: line.description,
+      quantity: Number(line.quantity),
+      unitPriceCents: line.unit_price_cents,
+      position: line.position,
+      lineTotalCents: lineTotalCents(Number(line.quantity), line.unit_price_cents),
+    }));
+}
+
+export type QuoteSendRow = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  validUntil: string | null;
+  token: string | null;
+  tokenUsedAt: string | null;
+  answerSource: QuoteAnswerSource | null;
+  contactId: string | null;
+  contactName: string | null;
+  contactEmail: string | null;
+  sentAt: string | null;
+  totalCents: number;
+  lines: QuoteLineView[];
+};
+
+type SendRowRaw = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  valid_until: string | null;
+  token: string | null;
+  token_used_at: string | null;
+  answer_source: QuoteAnswerSource | null;
+  contact_id: string | null;
+  sent_at: string | null;
+  contact: { name: string; email: string | null } | { name: string; email: string | null }[] | null;
+  lines: LineRow[] | null;
+};
+
+const SEND_SELECT =
+  "id, number, title, status, valid_until, token, token_used_at, answer_source, contact_id, sent_at, contact:contacts(name, email), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+
+/** The quote a send needs: the person's address and the money the mail names. */
+export async function getQuoteForSend(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<QuoteSendRow | null>> {
+  const row = await query<SendRowRaw | null>(() =>
+    admin
+      .from("quotes")
+      .select(SEND_SELECT)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle<SendRowRaw>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: true, data: null };
+
+  const data = row.data;
+  const lines = lineViews(data.lines);
+  const person = one(data.contact);
+  return {
+    ok: true,
+    data: {
+      id: data.id,
+      number: data.number,
+      title: data.title,
+      status: data.status,
+      validUntil: data.valid_until,
+      token: data.token,
+      tokenUsedAt: data.token_used_at,
+      answerSource: data.answer_source,
+      contactId: data.contact_id,
+      contactName: person?.name ?? null,
+      contactEmail: person?.email ?? null,
+      sentAt: data.sent_at,
+      totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
+      lines,
+    },
+  };
+}
+
+/**
+ * The link a send writes. The newest token replaces the one before it, so an
+ * older link stops working the moment a quote is sent again.
+ */
+export async function writeQuoteLink(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+  token: string,
+  now: Date,
+): Promise<Result<boolean>> {
+  return query<boolean>(async () => {
+    const { data, error } = await admin
+      .from("quotes")
+      .update({
+        token,
+        token_used_at: null,
+        status: "sent",
+        sent_at: now.toISOString(),
+        answer_source: null,
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .select("id");
+    if (error) return { data: null, error };
+    return { data: (data ?? []).length === 1, error: null };
+  });
+}
+
+/** A failed send puts the quote back the way it was, token and all. */
+export async function restoreQuoteBeforeSend(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+  previous: { token: string | null; status: QuoteStatus; sentAt: string | null },
+): Promise<void> {
+  await admin
+    .from("quotes")
+    .update({ token: previous.token, status: previous.status, sent_at: previous.sentAt })
+    .eq("tenant_id", tenantId)
+    .eq("id", id);
+}
+
+export type QuoteTokenView = {
+  state: "open" | "used" | "ended" | "unknown";
+  number: string | null;
+  title: string | null;
+  businessName: string | null;
+  currency: string | null;
+  personName: string | null;
+  validUntil: string | null;
+  totalCents: number;
+  lines: QuoteLineView[];
+};
+
+type TokenRow = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  valid_until: string | null;
+  token_used_at: string | null;
+  answer_source: QuoteAnswerSource | null;
+  tenant:
+    | { business_name: string; currency_code: string | null }
+    | { business_name: string; currency_code: string | null }[]
+    | null;
+  contact: { name: string } | { name: string }[] | null;
+  lines: LineRow[] | null;
+};
+
+const TOKEN_SELECT =
+  "id, number, title, status, valid_until, token_used_at, answer_source, tenant:tenants(business_name, currency_code), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+
+const EMPTY_VIEW: QuoteTokenView = {
+  state: "unknown",
+  number: null,
+  title: null,
+  businessName: null,
+  currency: null,
+  personName: null,
+  validUntil: null,
+  totalCents: 0,
+  lines: [],
+};
+
+function tokenView(row: TokenRow, today: string): QuoteTokenView {
+  const lines = lineViews(row.lines);
+  const business = one(row.tenant);
+  const answered =
+    Boolean(row.token_used_at) || row.status === "accepted" || row.status === "declined";
+  const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+
+  return {
+    state: answered ? "used" : view.expired ? "ended" : "open",
+    number: row.number,
+    title: row.title,
+    businessName: business?.business_name ?? null,
+    currency: business?.currency_code ?? null,
+    personName: one(row.contact)?.name ?? null,
+    validUntil: row.valid_until,
+    totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
+    lines,
+  };
+}
+
+/**
+ * What the customer's link shows. The read runs with the service role client,
+ * because the page has no sign-in: the token itself is the whole permission, and
+ * a token that matches no row of any business reads as unknown.
+ */
+export async function getQuoteByToken(
+  admin: SupabaseClient,
+  token: string,
+  today: string = new Date().toISOString().slice(0, 10),
+): Promise<Result<QuoteTokenView>> {
+  const row = await query<TokenRow | null>(() =>
+    admin.from("quotes").select(TOKEN_SELECT).eq("token", token).maybeSingle<TokenRow>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: true, data: EMPTY_VIEW };
+  return { ok: true, data: tokenView(row.data, today) };
+}
+
+export type QuoteAnswer = "accepted" | "declined";
+
+/**
+ * The one write the customer's press makes. The guard on token_used_at means a
+ * second press, or a link sent before a resend, writes nothing.
+ */
+export async function answerQuoteByToken(
+  admin: SupabaseClient,
+  token: string,
+  answer: QuoteAnswer,
+  today: string = new Date().toISOString().slice(0, 10),
+  now: Date = new Date(),
+): Promise<Result<"saved" | "used" | "unknown" | "ended">> {
+  const seen = await getQuoteByToken(admin, token, today);
+  if (!seen.ok) return seen;
+  if (seen.data.state === "unknown") return { ok: true, data: "unknown" };
+  if (seen.data.state === "ended") return { ok: true, data: "ended" };
+
+  // The customer's press has no session, so this write runs with the service role
+  // client, and the token plus its unused state is the whole permission.
+  return query<"saved" | "used" | "unknown">(async () => {
+    const { data, error } = await admin
+      .from("quotes")
+      .update({
+        status: answer,
+        decided_at: now.toISOString(),
+        token_used_at: now.toISOString(),
+        answer_source: "customer",
+      })
+      .eq("token", token)
+      .is("token_used_at", null)
+      .select("id");
+    if (error) return { data: null, error };
+    return { data: (data ?? []).length === 1 ? "saved" : "used", error: null };
+  });
+}

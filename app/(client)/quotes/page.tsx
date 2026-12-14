@@ -6,9 +6,10 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { listQuotes } from "@/lib/db/quotes";
+import { listQuotes, todayIn } from "@/lib/db/quotes";
 import { QUOTE_EMPTY } from "@/lib/quotes-words";
 import { quoteTotalWords, validUntilWords } from "@/lib/quotes-words";
 import { AppError } from "@/lib/errors";
@@ -29,6 +30,7 @@ export default async function QuotesPage() {
 
   const { tenant, role } = session.data;
   if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "quotes");
 
   const supabase = await getServerSupabase();
   if (!supabase) {
@@ -42,7 +44,8 @@ export default async function QuotesPage() {
     );
   }
 
-  const quotes = await listQuotes(supabase, tenant.id);
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const quotes = await listQuotes(supabase, tenant.id, todayIn(timeZone));
   if (!quotes.ok) {
     return (
       <PanelError
