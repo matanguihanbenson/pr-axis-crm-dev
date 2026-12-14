@@ -3,6 +3,7 @@
 import {
   Building2,
   CalendarDays,
+  FileText,
   Columns3,
   LayoutDashboard,
   ListChecks,
@@ -30,6 +31,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   pipeline: Columns3,
   tasks: ListChecks,
   services: Wrench,
+  quotes: FileText,
   messages: MessageSquare,
   calendar: CalendarDays,
   reviews: Star,

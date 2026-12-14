@@ -2292,6 +2292,72 @@ export const ARTICLES: readonly HelpArticle[] = [
     routes: ["/settings"],
   },
   {
+    topic: "calendar-reviews",
+    slug: "quotes",
+    section: "Quotes",
+    title: "Make a quote and send it to the customer",
+    answer:
+      "**Quotes** holds the prices you give one person for one job. Press **New quote**, add the lines, then press **Send to customer**. The customer opens one link and answers.",
+    steps: [
+      {
+        text: "Open **Quotes** and press **New quote**.",
+        see: "**Your quotes** with the title, the person, the total and the status of each one.",
+      },
+      {
+        text: "Type a **Title**, choose the **Person**, then press **Save as draft**.",
+        see: "**Person** opens a list you can search. The quote needs one line before it saves.",
+      },
+      {
+        text: "Add the work with **Add line**. Type the **Quantity** and the **Unit price**.",
+        see: "The **Total** at the bottom of the lines follows what you type.",
+      },
+      {
+        text: "Set **Valid until** if the price should end on a day.",
+        see: "An empty **Valid until** reads **No end date**, and the quote never ends.",
+      },
+      {
+        text: "Open the saved quote and press **Send to customer**.",
+        see: "The customer gets one email with one link. The quote reads **Sent**.",
+      },
+      {
+        text: "Read the answer when it comes back.",
+        see: "**The customer answered this quote on** with the day and the time. The **Mark accepted** and **Mark declined** presses go away, so an owner cannot change the customer's answer.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the send says **This person has no email address. Add one before you send.**, add the email on the person's card first.",
+      "If a quote is past its end date, it reads **Expired** and the presses close. Make a new quote for the customer.",
+      "If the customer's link reads **This quote has already been answered.**, the answer is saved. Read it on the quote in the app.",
+    ],
+    whatHappensNext:
+      "The lines can start from a price you already keep. Open **Services and prices** at /services, add the price there, then choose that service on a new quote and it fills the first line.",
+    related: ["calendar-reviews/reviews", "account/settings"],
+    source:
+      "app/(client)/quotes/; components/client/quotes/; lib/quotes-words.ts; lib/db/quotes.ts",
+    labels: [
+      "Quotes",
+      "New quote",
+      "Your quotes",
+      "Title",
+      "Person",
+      "Save as draft",
+      "Add line",
+      "Quantity",
+      "Unit price",
+      "Total",
+      "Valid until",
+      "No end date",
+      "Send to customer",
+      "Mark sent",
+      "Mark accepted",
+      "Mark declined",
+      "Expired",
+      "The customer answered this quote on",
+      "The customer answered this quote. The accepted and declined buttons are closed so their answer stands.",
+    ],
+    routes: ["/quotes", "/quotes/new", "/services"],
+  },
+  {
     topic: "booking",
     slug: "the-booking-page",
     section: "Booking",
