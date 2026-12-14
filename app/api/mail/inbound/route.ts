@@ -6,7 +6,9 @@ import {
   findTenantById,
   recordInboundMail,
   senderIsContact,
+  setMailForwardState,
   newMailFailure,
+  type MailRow,
 } from "@/lib/db/mail";
 import { findVerifiedSender, recordVerifiedSender } from "@/lib/db/mail-senders";
 import { consumeReplyToken, releaseReplyToken } from "@/lib/db/mail-tokens";
@@ -58,6 +60,47 @@ type Admin = NonNullable<ReturnType<typeof getAdminSupabase>>;
 function failureStatus(): NextResponse {
   return NextResponse.json(
     { ok: false, code: "CRM_MAIL_FAILED", message: "That mail was not stored." },
+    { status: 503 },
+  );
+}
+
+/**
+ * The forward of a stored row, and the state that tells the truth about it. A
+ * failed send leaves `forward_failed`, so the provider retry delivers again,
+ * and the same message key still stops a second send once one has worked.
+ */
+async function deliverStoredForward(
+  admin: Admin,
+  row: MailRow,
+): Promise<"sent" | "failed" | null> {
+  if (!row.tenant_id) return null;
+  if (row.state !== "forwarded" && row.state !== "forward_failed") return null;
+
+  const sent = await deliverForward(admin, { tenantId: row.tenant_id, row });
+  const marked = await setMailForwardState(admin, {
+    tenantId: row.tenant_id,
+    id: row.id,
+    failed: !sent.ok,
+  });
+  if (!marked.ok) {
+    await logHealthEvent(admin, newMailFailure("forward_state_failed", marked.error.message), {
+      tenantId: row.tenant_id,
+      module: "mail",
+    });
+  }
+  return sent.ok ? "sent" : "failed";
+}
+
+/** A stored mail that did not forward is not a success, so the provider retries. */
+function forwardFailed(): NextResponse {
+  return NextResponse.json(
+    {
+      ok: false,
+      code: "CRM_MAIL_SEND_FAILED",
+      message: "That mail was stored but not forwarded. Send it again.",
+      state: "forward_failed",
+      delivery: "failed",
+    },
     { status: 503 },
   );
 }
@@ -157,10 +200,13 @@ export async function POST(request: Request) {
         return failureStatus();
       }
       if (duplicate.data) {
+        const delivery = await deliverStoredForward(admin, duplicate.data);
+        if (delivery === "failed") return forwardFailed();
         return NextResponse.json({
           ok: true,
           state: duplicate.data.state,
           duplicate: true,
+          delivery,
         });
       }
 
@@ -364,13 +410,9 @@ export async function POST(request: Request) {
     }
 
     // A forwarded row is one that passed every check, so it goes out here. A
-    // delivery that fails is a health event and a failed outbox row, never a
-    // row that reads as sent.
-    let delivery: "sent" | "failed" | null = null;
-    if (stored.data.row.state === "forwarded" && !stored.data.duplicate) {
-      const sent = await deliverForward(admin, { tenantId, row: stored.data.row });
-      delivery = sent.ok ? "sent" : "failed";
-    }
+    // duplicate may be a row whose send failed earlier, so it goes out again.
+    const delivery = await deliverStoredForward(admin, stored.data.row);
+    if (delivery === "failed") return forwardFailed();
 
     return NextResponse.json({
       ok: true,

@@ -25,7 +25,12 @@ process.env.PLATFORM_EMAIL_FROM = "pr-axis <onboarding@example.test>";
 mock.module("server-only", () => ({}));
 
 const { createTestProvider } = await import("@/lib/mail/providers/test");
-const sharedProvider = createTestProvider({ ok: true, providerMessageId: "forward-1" });
+let providerMode = "ok";
+const sharedProvider = createTestProvider(() =>
+  providerMode === "ok"
+    ? { ok: true, providerMessageId: "forward-1" }
+    : { ok: false, reason: "down", status: 503 },
+);
 mock.module("@/lib/mail/providers", () => ({
   resolveMailProvider: async () => ({ ok: true, provider: sharedProvider }),
 }));
@@ -104,6 +109,8 @@ beforeAll(async () => {
     "20261211000900_mail_outbox_thread.sql",
     "20261211001100_quarantine_unverified.sql",
     "20261211001200_inbound_day_limits.sql",
+    "20261211001300_mail_forward_failed.sql",
+    "20261211001400_claim_outbox_retry.sql",
   ]) {
     await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }
@@ -186,6 +193,65 @@ test("the inbound route sends a forwarded mail to the business address", async (
   assert.equal(outbox.error, null, String(outbox.error));
   assert.equal(outbox.data.state, "sent");
   assert.equal(outbox.data.provider_message_id, "forward-1");
+});
+
+test("a failed forward stops reading forwarded and a retry sends it", async () => {
+  const messageId = `mail-forward-${stamp}-retry-route`;
+  const post = () =>
+    POST(
+      new Request("http://localhost/api/mail/inbound", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-mail-key": "mail-key-for-test" },
+        body: JSON.stringify({
+          to: `${slug}-main@mail.example.test`,
+          from: friend,
+          subject: "Hello again",
+          text: "Plain body.",
+          providerMessageId: messageId,
+          mailCheck: { spf: "pass", dkim: "pass", dmarc: "pass" },
+        }),
+      }),
+    );
+
+  providerMode = "fail";
+  const callsBefore = sharedProvider.calls.length;
+  const failedResponse = await post();
+  const failedBody = await failedResponse.json();
+
+  assert.equal(failedResponse.status, 503, "the provider is told the forward did not go");
+  assert.equal(failedBody.delivery, "failed");
+  const stored = await service
+    .from("mail_messages")
+    .select("state")
+    .eq("provider_message_id", messageId)
+    .single();
+  assert.equal(stored.error, null, String(stored.error));
+  assert.equal(stored.data.state, "forward_failed", "the row does not read as sent");
+  assert.equal(sharedProvider.calls.length, callsBefore + 1);
+
+  providerMode = "ok";
+  const retried = await post();
+  const retriedBody = await retried.json();
+
+  assert.equal(retried.status, 200, JSON.stringify(retriedBody));
+  assert.equal(retriedBody.duplicate, true);
+  assert.equal(retriedBody.delivery, "sent");
+  assert.equal(sharedProvider.calls.length, callsBefore + 2, "the retry really sends");
+
+  const after = await service
+    .from("mail_messages")
+    .select("state")
+    .eq("provider_message_id", messageId)
+    .single();
+  assert.equal(after.data.state, "forwarded");
+
+  const third = await post();
+  assert.equal(third.status, 200);
+  assert.equal(
+    sharedProvider.calls.length,
+    callsBefore + 2,
+    "a retry after a good send sends nothing twice",
+  );
 });
 
 test("a provider refusal is recorded as a failure, not as done", async () => {

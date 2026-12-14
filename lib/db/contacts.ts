@@ -114,6 +114,8 @@ export async function listContactNames(
       .from("contacts")
       .select("id, name")
       .eq("tenant_id", tenantId)
+      // A person the client deleted has no page, so they must not read as living.
+      .is("deleted_at", null)
       .in("id", [...new Set(ids)]),
   );
 }

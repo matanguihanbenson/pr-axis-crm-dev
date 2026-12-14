@@ -16,7 +16,14 @@ export type MailRow = {
   thread_key: string;
   provider_message_id: string;
   mail_check: Record<string, unknown>;
-  state: "unverified" | "forwarded" | "quarantined" | "failed" | "refused" | "held";
+  state:
+    | "unverified"
+    | "forwarded"
+    | "quarantined"
+    | "failed"
+    | "refused"
+    | "held"
+    | "forward_failed";
   sender_changed: boolean;
   refusal_reason: string | null;
   held_reason: string | null;
@@ -147,6 +154,26 @@ export async function recordInboundMail(
   }
 
   return { ok: false, error: inserted.error };
+}
+
+/**
+ * The forward state is the truth a provider retry reads. A row keeps
+ * `forward_failed` until the send works, so a retry sends it again.
+ */
+export async function setMailForwardState(
+  admin: SupabaseClient,
+  input: { tenantId: string; id: string; failed: boolean },
+): Promise<Result<true>> {
+  const updated = await query<{ id: string }[]>(() =>
+    admin
+      .from("mail_messages")
+      .update({ state: input.failed ? "forward_failed" : "forwarded" })
+      .eq("tenant_id", input.tenantId)
+      .eq("id", input.id)
+      .select("id"),
+  );
+  if (!updated.ok) return updated;
+  return { ok: true, data: true };
 }
 
 export async function findTenantById(

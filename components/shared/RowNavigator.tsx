@@ -2,8 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
-
-const INTERACTIVE = "a, button, input, select, textarea, label, [role='menu'], [data-no-row-nav]";
+import { rowLinkTarget } from "@/lib/rows/row-link";
 
 /**
  * Row navigation for a server-rendered table. The rows cannot carry an event
@@ -14,23 +13,18 @@ const INTERACTIVE = "a, button, input, select, textarea, label, [role='menu'], [
 export function RowNavigator({ children }: { children: ReactNode }) {
   const router = useRouter();
 
-  function target(event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) {
-    const element = event.target as HTMLElement | null;
-    if (element?.closest(INTERACTIVE)) return null;
-    return element?.closest<HTMLElement>("[data-row-href]") ?? null;
-  }
+  const target = (event: MouseEvent<HTMLDivElement> | KeyboardEvent<HTMLDivElement>) =>
+    rowLinkTarget(event.target as HTMLElement | null);
 
   return (
     <div
       onClick={(event) => {
-        const row = target(event);
-        const href = row?.dataset.rowHref;
+        const href = target(event);
         if (href) router.push(href);
       }}
       onKeyDown={(event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
-        const row = target(event);
-        const href = row?.dataset.rowHref;
+        const href = target(event);
         if (!href) return;
         event.preventDefault();
         router.push(href);

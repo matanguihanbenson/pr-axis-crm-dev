@@ -24,6 +24,15 @@ if (!url || !serviceKey || !databaseUrl) {
 process.env.NODE_ENV = "test";
 process.env.MAIL_INBOUND_KEY = "mail-key-for-test";
 mock.module("server-only", () => ({}));
+process.env.PLATFORM_EMAIL_FROM = "pr-axis <onboarding@example.test>";
+
+// A forwarded row now really sends, so this file uses a test provider and a
+// business with a notify address of its own.
+const { createTestProvider } = await import("@/lib/mail/providers/test");
+const forwardProvider = createTestProvider({ ok: true, providerMessageId: "inbound-forward" });
+mock.module("@/lib/mail/providers", () => ({
+  resolveMailProvider: async () => ({ ok: true, provider: forwardProvider }),
+}));
 
 const { POST } = await import("@/app/api/mail/inbound/route");
 const { listQuarantinedMail } = await import("@/lib/db/mail");
@@ -84,10 +93,30 @@ beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261211000300_mail_messages.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261211000600_reply_verification.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261211000700_quarantine_data.sql", "utf8"));
-  await db.unsafe(readFileSync("supabase/migrations/20261211001100_quarantine_unverified.sql", "utf8"));
-  await db.unsafe(readFileSync("supabase/migrations/20261211001200_inbound_day_limits.sql", "utf8"));
+  for (const file of [
+    "20261211000500_mail_limits.sql",
+    "20261211000800_mail_outbox.sql",
+    "20261211000900_mail_outbox_thread.sql",
+    "20261211001100_quarantine_unverified.sql",
+    "20261211001200_inbound_day_limits.sql",
+    "20261211001300_mail_forward_failed.sql",
+    "20261211001400_claim_outbox_retry.sql",
+  ]) {
+    await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
+  }
   await db.unsafe("notify pgrst, 'reload schema'");
   await new Promise((resolve) => setTimeout(resolve, 1500));
+
+  const limits = {
+    mail_minute_limit: "10",
+    mail_tenant_day_limit: "100",
+    mail_plan_day_crm_system: "50",
+    mail_global_day_limit: "1000",
+    mail_cost_micros: "250",
+  };
+  for (const [key, value] of Object.entries(limits)) {
+    await service.from("system_settings").upsert({ key, value }, { onConflict: "key" });
+  }
 
   const tenant = await service
     .from("tenants")
@@ -96,6 +125,7 @@ beforeAll(async () => {
       business_name: `Mail QA ${stamp}`,
       status: "active",
       timezone: "UTC",
+      notify_email: `inbox-${stamp}@example.test`,
     })
     .select("id")
     .single();

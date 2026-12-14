@@ -20,7 +20,9 @@ export type ForwardInput = {
 export function planForward(
   input: ForwardInput,
 ): { ok: true; draft: OutboundDraft } | { ok: false; reason: ForwardFailure } {
-  if (input.row.state !== "forwarded") {
+  // A row that passed every check is planned, and one whose send failed is
+  // planned again: the retry must be able to build the same bytes.
+  if (input.row.state !== "forwarded" && input.row.state !== "forward_failed") {
     return { ok: false, reason: "not_forwarded" };
   }
 

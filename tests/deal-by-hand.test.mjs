@@ -29,6 +29,8 @@ if (!url || !anonKey || !serviceKey) {
   const users = [];
   let client;
   let tenantId;
+  let userId;
+  let email;
 
   async function tenant() {
     const { data, error } = await service
@@ -49,11 +51,12 @@ if (!url || !anonKey || !serviceKey) {
   }
 
   async function owner(id) {
-    const email = `hand-deal-${stamp}@example.com`;
+    email = `hand-deal-${stamp}@example.com`;
     const password = `Deal-${stamp}`;
     const created = await service.auth.admin.createUser({ email, password, email_confirm: true });
     assert.equal(created.error, null, String(created.error));
-    users.push(created.data.user.id);
+    userId = created.data.user.id;
+    users.push(userId);
     const member = await service
       .from("tenant_members")
       .insert({ tenant_id: id, user_id: created.data.user.id, role: "client_admin" });
@@ -83,7 +86,7 @@ if (!url || !anonKey || !serviceKey) {
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
   });
 
-  test("a deal saves with a person, a stage and a value", async () => {
+  test("the create-deal action saves a person, a stage and a value", async () => {
     const person = await createLead(client, tenantId, {
       name: "Deal Person One",
       phone: `+1668${String(stamp).slice(-6)}01`,
@@ -109,27 +112,52 @@ if (!url || !anonKey || !serviceKey) {
       .single();
     assert.equal(stageError, null, String(stageError));
 
-    const made = await createOpportunity(
-      client,
-      tenantId,
-      {
-        pipelineId: pipeline.id,
-        stageId: stage.id,
-        contactId: person.data.contact.id,
-        title: "Typed Deal One",
-        tags: [],
-        expectedCloseDate: null,
-        notes: null,
-        value: { amount: 1200, currency: "PHP", rate: null },
-      },
-      null,
-    );
-    assert.equal(made.ok, true, String(made.error));
+    const realSession = await import("@/lib/auth/session");
+    mock.module("@/lib/supabase/server", () => ({ getServerSupabase: async () => client }));
+    mock.module("@/lib/auth/session", () => ({
+      ...realSession,
+      getClientSession: async () => ({
+        ok: true,
+        data: {
+          userId,
+          email,
+          role: "client_admin",
+          tenant: { id: tenantId, timezone: "UTC" },
+        },
+      }),
+    }));
+    mock.module("next/cache", () => ({ revalidatePath: () => {} }));
+
+    const { createOpportunityAction } = await import("@/app/(client)/pipeline/actions");
+    const made = await createOpportunityAction({
+      pipelineId: pipeline.id,
+      stageId: stage.id,
+      contactId: person.data.contact.id,
+      title: "Typed Deal One",
+      tags: [],
+      expectedCloseDate: null,
+      notes: null,
+      value: { amount: 1200, currency: "PHP", rate: null },
+    });
+    assert.equal(made.error, null, JSON.stringify(made));
+
+    const noPerson = await createOpportunityAction({
+      pipelineId: pipeline.id,
+      stageId: stage.id,
+      title: "A deal with nobody",
+      tags: [],
+      expectedCloseDate: null,
+      notes: null,
+      value: { amount: 100, currency: "PHP", rate: null },
+    });
+    assert.ok(noPerson.error, "a deal without a person is refused");
 
     const { data: card, error } = await service
       .from("opportunities")
       .select("title, contact_id, stage_id, value_original_amount")
-      .eq("id", made.ok ? made.data.id : "00000000-0000-0000-0000-000000000000")
+      .eq("tenant_id", tenantId)
+      .eq("contact_id", person.data.contact.id)
+      .eq("title", "Typed Deal One")
       .single();
     assert.equal(error, null, String(error));
     assert.equal(card.title, "Typed Deal One");

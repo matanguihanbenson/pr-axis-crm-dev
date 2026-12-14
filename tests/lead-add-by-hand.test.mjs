@@ -30,6 +30,8 @@ if (!url || !anonKey || !serviceKey) {
   const users = [];
   let client;
   let tenantId;
+  let userId;
+  let email;
 
   async function tenant() {
     const { data, error } = await service
@@ -50,11 +52,12 @@ if (!url || !anonKey || !serviceKey) {
   }
 
   async function owner(id) {
-    const email = `hand-lead-${stamp}@example.com`;
+    email = `hand-lead-${stamp}@example.com`;
     const password = `Hand-${stamp}`;
     const created = await service.auth.admin.createUser({ email, password, email_confirm: true });
     assert.equal(created.error, null, String(created.error));
-    users.push(created.data.user.id);
+    userId = created.data.user.id;
+    users.push(userId);
     const member = await service
       .from("tenant_members")
       .insert({ tenant_id: id, user_id: created.data.user.id, role: "client_admin" });
@@ -127,14 +130,69 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(leadAddOutcome({ status: "duplicate" }).status, "refused");
   });
 
-  test("submit refuses and returns before it can close", () => {
-    const source = readFileSync("components/client/AddLeadDialog.tsx", "utf8");
-    const submit = source.slice(source.indexOf("async function submit"));
-    const refusal = submit.indexOf('outcome.status !== "created"');
-    const close = submit.indexOf("setOpen(false)");
-    assert.ok(refusal > -1, "a refusal branch exists");
-    assert.ok(close > refusal, "the refusal comes before the only close");
-    const between = submit.slice(refusal, close);
-    assert.match(between, /return;/, "the refusal returns, so the close is not reached");
+  test("the action answers created, duplicate and refused, and the panel reads it", async () => {
+    const realSession = await import("@/lib/auth/session");
+    mock.module("@/lib/supabase/server", () => ({ getServerSupabase: async () => client }));
+    mock.module("@/lib/auth/session", () => ({
+      ...realSession,
+      getClientSession: async () => ({
+        ok: true,
+        data: {
+          userId,
+          email,
+          role: "client_admin",
+          tenant: { id: tenantId, timezone: "UTC" },
+        },
+      }),
+    }));
+    mock.module("next/cache", () => ({ revalidatePath: () => {} }));
+
+    const { createLeadAction } = await import("@/app/(client)/leads/actions");
+    const phone = `+1680${String(stamp).slice(-6)}11`;
+
+    const created = await createLeadAction({
+      name: "Action Lead One",
+      phone,
+      email: `action-${stamp}@example.com`,
+      company: "",
+      source: "manual",
+      notes: "",
+    });
+    assert.equal(created.status, "created", JSON.stringify(created));
+    assert.equal(leadAddOutcome(created).status, "created");
+    assert.match(created.message, /is on your Leads page/);
+
+    const { data: row, error } = await service
+      .from("contacts")
+      .select("id, name")
+      .eq("tenant_id", tenantId)
+      .eq("phone", phone)
+      .maybeSingle();
+    assert.equal(error, null, String(error));
+    assert.equal(row?.name, "Action Lead One", "the action really wrote the lead");
+
+    const again = await createLeadAction({
+      name: "Action Lead One Twice",
+      phone,
+      email: "",
+      company: "",
+      source: "manual",
+      notes: "",
+    });
+    assert.equal(again.status, "duplicate", JSON.stringify(again));
+    assert.equal(again.duplicate?.id, row.id);
+    assert.equal(leadAddOutcome(again).status, "duplicate", "the duplicate opens the dialog, not a close");
+
+    const refused = await createLeadAction({
+      name: "Action Lead Bad Mail",
+      phone: `+1680${String(stamp).slice(-6)}12`,
+      email: "not-an-email",
+      company: "",
+      source: "manual",
+      notes: "",
+    });
+    assert.equal(refused.status, "refused", JSON.stringify(refused));
+    assert.match(refused.message, /email address/, "the refusal names the field");
+    assert.equal(leadAddOutcome(refused).status, "refused", "a refusal can never close the panel");
   });
 }

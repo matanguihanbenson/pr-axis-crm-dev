@@ -154,6 +154,28 @@ if (!url || !anonKey || !serviceKey) {
     );
   });
 
+  test("a soft-deleted person reads as removed, with no link", async () => {
+    const id = await archivedPerson("soft");
+    const deleted = await service
+      .from("contacts")
+      .update({ deleted_at: new Date().toISOString() })
+      .eq("id", id);
+    assert.equal(deleted.error, null, String(deleted.error));
+
+    const archived = await listArchivedDeals(client, tenantId, { limit: 50, offset: 0 });
+    assert.equal(archived.ok, true, String(archived.error));
+    const row = archived.ok ? archived.data.rows.find((item) => item.contact_id === id) : undefined;
+    assert.ok(row, "the deal is still archived");
+
+    const liveIds = await liveIdsFor([id]);
+    assert.equal(liveIds.has(id), false, "a deleted person is not living");
+
+    const person = archivePerson(row, liveIds);
+    assert.equal(person.href, null, "no link to a deleted person");
+    assert.equal(person.name, row.contact_name);
+    assert.equal(person.note, "Removed from your contacts.");
+  });
+
   test("the page builds no contacts link of its own", () => {
     const page = readFileSync("app/(client)/pipeline/archive/page.tsx", "utf8");
     assert.doesNotMatch(page, /\/contacts\/\$\{/, "the only contacts href comes from archivePerson");
