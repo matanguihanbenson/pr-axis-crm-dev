@@ -7,7 +7,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { can } from "@/lib/auth/roles";
+import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { loadConnections } from "@/lib/db/connections";
 import { getMetaApp } from "@/lib/oauth/apps";
@@ -86,6 +86,34 @@ export default async function SettingsPage({
           canWrite={can(role, "settings.write")}
         />
 
+        {isClientRole(role) ? (
+          <Card>
+            <CardHeader
+              title="Your fields"
+              description="The facts you keep on a person, in your own order."
+            />
+            <CardBody className="border-t border-hairline">
+              <Button href="/settings/fields" variant="secondary">
+                Open Your fields
+              </Button>
+            </CardBody>
+          </Card>
+        ) : null}
+
+        {can(role, "settings.write") ? (
+          <Card>
+            <CardHeader
+              title="Users"
+              description="The people who sign in for this business, and what each one may do."
+            />
+            <CardBody className="border-t border-hairline">
+              <Button href="/settings/users" variant="secondary">
+                Open Users
+              </Button>
+            </CardBody>
+          </Card>
+        ) : null}
+
         <Card>
           <CardHeader
             title="Test message"
@@ -100,8 +128,8 @@ export default async function SettingsPage({
       </div>
 
       <p className="mt-6 text-xs text-muted">
-        Message wording, pipeline stage editing, staff invites, data export, and two factor
-        authentication are managed by pr-axis during setup in this phase.
+        Message wording, pipeline stage editing, data export, and two factor authentication
+        are managed by pr-axis during setup in this phase.
       </p>
     </>
   );

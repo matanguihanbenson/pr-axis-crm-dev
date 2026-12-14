@@ -2,12 +2,25 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
 import { query, type Result } from "./result";
 
+/**
+ * The people who sign in for one business, the invites that no one has accepted
+ * yet, and the two writes the Owner has: a role move and a removal. The reads
+ * and writes are SQL functions because the `tenant_members` policy lets a
+ * person read only their own row; each function re-checks the Owner role, so
+ * the page check is not the only lock.
+ *
+ * This file holds no mail and no server-only import, because the screen and its
+ * client component read the words from here.
+ */
+
 /** The guard raises a code in its message, so a refusal keeps its own code. */
 const TEAM_CODES = [
   "CRM_UNAUTHORIZED",
   "CRM_CANNOT_DEMOTE_LAST_ADMIN",
+  "CRM_CANNOT_REMOVE_OWNER",
   "CRM_USER_ALREADY_HAS_ROLE",
   "CRM_USER_NOT_FOUND",
+  "CRM_INVITE_ALREADY_OPEN",
   "CRM_VALIDATION_FAILED",
 ] as const;
 
@@ -16,13 +29,6 @@ function teamError(error: AppError): AppError {
   const code = TEAM_CODES.find((entry) => thrown.includes(entry));
   return code ? new AppError(code, { detail: error.detail, cause: error }) : error;
 }
-
-/**
- * The people who sign in for one business, and the invites that no one has
- * accepted yet. The reads and writes are SQL functions because the
- * `tenant_members` policy lets a person read only their own row; each function
- * re-checks the Owner role, so the page check is not the only lock.
- */
 
 export type TeamRole = "client_admin" | "client_user";
 
@@ -41,9 +47,9 @@ export type PendingInvite = {
   expiresAt: string;
 };
 
-/** The client word for each role. `Staff` is the admin panel's word. */
+/** The word for each role across the client app. D-432 sets it once. */
 export function roleWord(role: TeamRole): string {
-  return role === "client_admin" ? "Owner" : "Member";
+  return role === "client_admin" ? "Owner" : "Staff";
 }
 
 /** The name to show: the saved name, or the email when there is none. */
@@ -51,9 +57,39 @@ export function personName(person: Pick<TeamPerson, "name" | "email">): string {
   return person.name.trim() || person.email;
 }
 
+/**
+ * Every word of this screen in one place: the presses, the confirms and the
+ * toasts. A name or a business name goes in through the small functions.
+ */
 export const TEAM_WORDS = {
   lastOwner: "A business always needs one Owner. Make someone else the Owner first.",
   invited: "Invited, not accepted yet",
+  makeOwner: "Make Owner",
+  makeStaff: "Make Staff",
+  remove: "Remove from this business",
+  makeOwnerTitle: "Make the new Owner",
+  makeOwnerConfirm: (name: string) =>
+    `Make ${name} the Owner? You will become Staff, and ${name} gets the account settings and the team.`,
+  makeOwnerDone: (name: string) => `${name} is now the Owner.`,
+  roleFailed: "The role was not changed. Try again.",
+  roleSame: "That person already has this role.",
+  removeTitle: "Remove from this business",
+  removeConfirm: (name: string, business: string) =>
+    `Remove ${name} from ${business}? They lose access at their next page load. Their work stays.`,
+  removeTypeName: (name: string) => `Type ${name} to confirm.`,
+  removeDone: (name: string, business: string) =>
+    `${name} was removed from ${business}. Their work stays.`,
+  removeFailed: "The person was not removed. Try again.",
+  loginKept: "The person was removed, but their login was not deleted. Contact pr-axis.",
+  inviteSent: (email: string) => `Invite sent to ${email}. It works for 7 days.`,
+  inviteFailed: "The invite was not sent. Try again.",
+  alreadyMember: "This person is already in your team.",
+  alreadyInvited: "That person is already invited. Check the invite that was sent.",
+  inviteExpired: "This invite has expired. Ask the Owner for a new one.",
+  inviteUsed: "This invite is already used. Ask the Owner for a new one.",
+  inviteLocked: "Too many wrong codes. Ask the Owner for a new invite.",
+  joinWrongCode: "That code is incorrect. Check the email and try again.",
+  joinInTeam: "You are already in this team. Sign in to open it.",
 } as const;
 
 /** "Only two people can sign in to your business. Invite the rest of your team." */
@@ -126,14 +162,76 @@ export async function makeOwner(
   return { ok: true, data: result.data };
 }
 
-/** Writes the row only. No mail is sent in this batch. */
-export async function invitePerson(
+export type CreatedInvite = {
+  inviteId: string;
+  email: string;
+  code: string;
+  expiresAt: string;
+  businessName: string;
+  inviterName: string;
+};
+
+type InviteJson = {
+  invite_id: string;
+  email: string;
+  code: string;
+  expires_at: string;
+  business_name: string;
+  inviter_name: string;
+};
+
+/** One row and one six-digit code. The mail is the caller's step. */
+export async function createInvite(
   supabase: SupabaseClient,
   email: string,
+): Promise<Result<CreatedInvite>> {
+  const result = await query<InviteJson>(() => supabase.rpc("team_invite", { p_email: email }));
+  if (!result.ok) return { ok: false, error: teamError(result.error) };
+  const row = result.data;
+  return {
+    ok: true,
+    data: {
+      inviteId: row.invite_id,
+      email: row.email,
+      code: row.code,
+      expiresAt: row.expires_at,
+      businessName: row.business_name,
+      inviterName: row.inviter_name,
+    },
+  };
+}
+
+/** The send worked: the row is marked and the audit row is written. */
+export async function markInviteSent(
+  supabase: SupabaseClient,
+  inviteId: string,
 ): Promise<Result<string>> {
   const result = await query<string>(() =>
-    supabase.rpc("team_invite", { p_email: email }),
+    supabase.rpc("team_invite_mark_sent", { p_invite_id: inviteId }),
   );
+  if (!result.ok) return { ok: false, error: teamError(result.error) };
+  return { ok: true, data: result.data };
+}
+
+/** The send failed: the row goes, so no open link is left behind. */
+export async function deleteInvite(
+  supabase: SupabaseClient,
+  inviteId: string,
+): Promise<Result<null>> {
+  const result = await query<null>(async () => {
+    const { error } = await supabase.rpc("team_invite_delete", { p_invite_id: inviteId });
+    return { data: null, error };
+  });
+  if (!result.ok) return { ok: false, error: teamError(result.error) };
+  return { ok: true, data: null };
+}
+
+/** Removes a Member. The Owner's own row and the Owner are refused by the function. */
+export async function removePerson(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<Result<string>> {
+  const result = await query<string>(() => supabase.rpc("team_remove", { p_user_id: userId }));
   if (!result.ok) return { ok: false, error: teamError(result.error) };
   return { ok: true, data: result.data };
 }

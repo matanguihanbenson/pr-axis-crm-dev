@@ -86,6 +86,7 @@ export const ERROR_CODES = [
   "CRM_CANNOT_REMOVE_OWNER",
   "CRM_CANNOT_DEMOTE_LAST_ADMIN",
   "CRM_CANNOT_SUSPEND_OWNER",
+  "CRM_INVITE_ALREADY_OPEN",
   "CRM_MEMBERSHIP_MIGRATION_REQUIRED",
   "CRM_2FA_NOT_ENABLED",
   "CRM_SESSION_NOT_FOUND",
@@ -667,6 +668,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "Every tenant needs one client_admin. Promote another user before demoting the owner.",
+  },
+  CRM_INVITE_ALREADY_OPEN: {
+    severity: "info",
+    messageUser: null,
+    messageAdmin:
+      "An invite to this address is already open. Sending a second one would leave two links, so nothing was written.",
   },
   CRM_CANNOT_SUSPEND_OWNER: {
     severity: "warning",

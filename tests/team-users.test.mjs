@@ -19,9 +19,14 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !anonKey || !serviceKey) {
   console.log("SKIP team test: Supabase environment is not set.");
 } else {
-  const { invitePerson, listTeamPeople, makeOwner, roleWord, teamCountSentence } = await import(
-    "@/lib/db/team"
-  );
+  const { listTeamPeople, makeOwner, roleWord, teamCountSentence } = await import("@/lib/db/team");
+  const { invitePerson } = await import("@/lib/db/team-invite");
+
+  /** The sender is a stub: the proof reads the mail and sends nothing. */
+  const sent = [];
+  const send = async (mail) => {
+    sent.push(mail);
+  };
   const { listTenantInvites } = await import("@/lib/db/tenant-invites");
 
   const service = createClient(url, serviceKey, {
@@ -149,7 +154,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(change.ok, false, "a Member changes no role");
     if (!change.ok) assert.equal(change.error.code, "CRM_UNAUTHORIZED");
 
-    const invite = await invitePerson(memberA.client, `sneak-${stamp}@example.com`);
+    const invite = await invitePerson(memberA.client, `sneak-${stamp}@example.com`, send);
     assert.equal(invite.ok, false, "a Member writes no invite");
     if (!invite.ok) assert.equal(invite.error.code, "CRM_UNAUTHORIZED");
 
@@ -221,13 +226,14 @@ if (!url || !anonKey || !serviceKey) {
 
   test("an invite is one pending row and cannot be pressed twice", async () => {
     const email = `invited-${stamp}@example.com`;
-    const first = await invitePerson(ownerA.client, email);
+    const first = await invitePerson(ownerA.client, email, send);
     assert.equal(first.ok, true, JSON.stringify(first));
 
-    const second = await invitePerson(ownerA.client, email.toUpperCase());
+    const second = await invitePerson(ownerA.client, email.toUpperCase(), send);
     assert.equal(second.ok, false, "a second press for the same email is refused");
+    if (!second.ok) assert.equal(second.error.code, "CRM_INVITE_ALREADY_OPEN");
 
-    const again = await invitePerson(ownerA.client, memberA.email);
+    const again = await invitePerson(ownerA.client, memberA.email, send);
     assert.equal(again.ok, false, "a person already in the team is not invited");
 
     const { data: rows } = await service
@@ -263,7 +269,7 @@ if (!url || !anonKey || !serviceKey) {
 
   test("the words the screen prints", () => {
     assert.equal(roleWord("client_admin"), "Owner");
-    assert.equal(roleWord("client_user"), "Member");
+    assert.equal(roleWord("client_user"), "Staff");
     assert.equal(
       teamCountSentence(2),
       "Only two people can sign in to your business. Invite the rest of your team.",
