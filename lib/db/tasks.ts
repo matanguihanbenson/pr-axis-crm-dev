@@ -5,7 +5,7 @@ import { query, type Result } from "./result";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type TaskGroupKey = "overdue" | "today" | "later";
+export type TaskGroupKey = "overdue" | "today" | "week" | "later";
 
 export type Task = {
   id: string;
@@ -39,16 +39,21 @@ export type TaskTarget = {
 export const TASK_GROUPS: Array<{ key: TaskGroupKey; label: string }> = [
   { key: "overdue", label: "Overdue" },
   { key: "today", label: "Today" },
-  { key: "later", label: "Later this week" },
+  { key: "week", label: "Later this week" },
+  { key: "later", label: "Later" },
 ];
 
 export const TASK_EMPTY = {
   overdue: "No task is overdue.",
   today: "No task is due today.",
-  later: "No task is due later this week.",
+  week: "No task is due later this week.",
+  later: "No task is due after this week.",
   all: "No task is open.",
   person: "This person has no open task.",
 } as const;
+
+/** The last day that still counts as "later this week". */
+export const WEEK_AHEAD_DAYS = 6;
 
 const TASK_SELECT = "*, contact:contacts(id,name), company:companies(id,name), opportunity:opportunities(id,title)";
 
@@ -102,8 +107,10 @@ export function taskTarget(task: TaskListItem | null | undefined): TaskTarget | 
 }
 
 export function taskGroup(task: Pick<Task, "due_date">, today: string): TaskGroupKey {
-  if (task.due_date < today) return "overdue";
-  if (task.due_date === today) return "today";
+  const days = daysBetween(today, task.due_date);
+  if (days < 0) return "overdue";
+  if (days === 0) return "today";
+  if (days <= WEEK_AHEAD_DAYS) return "week";
   return "later";
 }
 
@@ -124,14 +131,20 @@ export function taskCountWords(key: TaskGroupKey, count: number): string {
   const verb = count === 1 ? "is" : "are";
   if (key === "overdue") return `${tasks} ${verb} overdue`;
   if (key === "today") return `${tasks} ${verb} due today`;
-  return `${tasks} ${verb} due later this week`;
+  if (key === "week") return `${tasks} ${verb} due later this week`;
+  return `${tasks} ${verb} due after this week`;
 }
 
 export function groupTasks(
   tasks: TaskListItem[],
   today: string,
 ): Record<TaskGroupKey, TaskListItem[]> {
-  const groups: Record<TaskGroupKey, TaskListItem[]> = { overdue: [], today: [], later: [] };
+  const groups: Record<TaskGroupKey, TaskListItem[]> = {
+    overdue: [],
+    today: [],
+    week: [],
+    later: [],
+  };
   for (const task of tasks) groups[taskGroup(task, today)].push(task);
   return groups;
 }

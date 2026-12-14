@@ -1724,6 +1724,69 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
 
   {
+    topic: "start-here",
+    slug: "tasks",
+    section: "Every day",
+    title: "Tasks",
+    answer:
+      "**Tasks** is the page for what you must do. Each task has a title, the day it is due and an owner, and it can point at the person, company or deal it belongs to.",
+    steps: [
+      {
+        text: "Open **Tasks** in the menu on the left.",
+        see: "Four groups: **Overdue**, **Today**, **Later this week** and **Later**. Each group says how many tasks it holds, as in **2 tasks are overdue**.",
+      },
+      {
+        text: "To add a task, fill **Task** with what to do, set **Due**, pick **Owner**, and pick a row under **Belongs to** if the task points at a person, a company or a deal.",
+        see: "The form above the groups. **Belongs to** is optional, and so is **Owner**.",
+      },
+      {
+        text: "Press **Add task**.",
+        see: "The toast **Task added**, and the task in the group for its day.",
+      },
+      {
+        text: "To finish a task, press the tick beside its title.",
+        see: "The row leaves the list at once, the count goes down by one, and the toast **Task done**.",
+      },
+      {
+        text: "To see the tasks of one person, open the person's contact page and press **Tasks**, or add **?person=<the person's id>** to the address of the page.",
+        see: "**Tasks for** the person's name above the rows, and **Show all tasks** to go back.",
+      },
+      {
+        text: "Press **Show all tasks** to read every task again.",
+        see: "The whole list, with the form to add another task.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a group reads **No task is overdue.** or **No task is due today.**, that group has no open task. The other groups stay on the screen.",
+      "If a tick does not save, the row comes back and the toast reads **Not saved**. Press **Retry** in the toast.",
+      "If the page reads **No task is open.**, every task is done or none was added yet.",
+    ],
+    whatHappensNext:
+      "The **Dashboard** also lists the deals that went quiet and the bookings for today. Read [[start-here/the-dashboard]] for the whole screen.",
+    related: ["start-here/the-dashboard", "contacts-companies/the-contact-page"],
+    source: "app/(client)/tasks/page.tsx; lib/db/tasks.ts; lib/modules.ts",
+    labels: [
+      "Tasks",
+      "Add a task",
+      "Task",
+      "Due",
+      "Owner",
+      "Belongs to",
+      "Add task",
+      "Overdue",
+      "Today",
+      "Later this week",
+      "Later",
+      "Show all tasks",
+      "Task added",
+      "Task done",
+      "No task is open.",
+      "No task is overdue.",
+    ],
+    routes: ["/tasks"],
+  },
+
+  {
     topic: "inbox-messages",
     slug: "the-notifications-page",
     section: "The bell",

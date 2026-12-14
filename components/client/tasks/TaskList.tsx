@@ -22,9 +22,10 @@ import {
 import { toastNotSaved } from "@/lib/toast";
 
 /**
- * The three groups of open tasks. A tick moves a row out at once and the counts
- * follow; the toast and the saved order wait for the server, and a refusal puts
- * the row back with a Retry.
+ * The open tasks in four groups: Overdue, Today, Later this week (the next six
+ * days) and Later. A tick moves a row out at once and the counts follow; the
+ * toast and the saved order wait for the server, and a refusal puts the row
+ * back with a Retry.
  */
 export function TaskList({
   tasks,

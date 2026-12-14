@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireModuleEnabled } from "@/lib/auth/modules";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listCompanyChoices } from "@/lib/db/companies";
@@ -22,11 +22,10 @@ const NOT_CHANGED =
 
 export type TaskActionResult = { error: string | null; id?: string };
 
-/** Tasks live in the core CRM module until the module registry entry lands. */
 async function context() {
   const session = await getClientSession();
   if (!session.ok) throw session.error;
-  await requireModuleEnabled(session.data.tenant.id, "core_crm");
+  await requireFeatureEnabled(session.data.tenant.id, "core_crm", "tasks");
   if (!can(session.data.role, "contacts.write")) {
     throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot write tasks" } });
   }

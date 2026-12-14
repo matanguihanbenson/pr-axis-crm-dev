@@ -6,7 +6,7 @@ import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { requireModuleEnabled } from "@/lib/auth/modules";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
@@ -35,7 +35,7 @@ export default async function TasksPage({
 
   const { tenant, role } = session.data;
   if (!isClientRole(role)) notFound();
-  await requireModuleEnabled(tenant.id, "core_crm");
+  await requireFeatureEnabled(tenant.id, "core_crm", "tasks");
 
   const supabase = await getServerSupabase();
   if (!supabase) {
