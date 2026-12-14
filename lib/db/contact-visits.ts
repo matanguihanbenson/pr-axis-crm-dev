@@ -1,0 +1,172 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { formatMoney } from "@/lib/utils/money";
+import { query, type Result } from "./result";
+
+export type VisitStatus = "booked" | "confirmed" | "completed" | "no_show" | "cancelled";
+
+export type Visit = {
+  id: string;
+  title: string;
+  startsAt: string;
+  day: string;
+  time: string;
+  serviceName: string | null;
+  priceCents: number | null;
+  status: VisitStatus;
+  cancelled: boolean;
+  test: boolean;
+};
+
+export type VisitsPage = {
+  visits: Visit[];
+  count: number;
+  totalCents: number;
+  next: { day: string; time: string; name: string } | null;
+  currency: string | null;
+};
+
+export const VISITS_EMPTY = {
+  none: "No visit is booked yet. Book one from the calendar, and it will show here.",
+  cancelled: "This visit was cancelled.",
+} as const;
+
+const STATUS_WORDS: Record<VisitStatus, string> = {
+  booked: "Booked",
+  confirmed: "Confirmed",
+  completed: "Completed",
+  no_show: "No show",
+  cancelled: "Cancelled",
+};
+
+export function visitStatusWords(status: VisitStatus): string {
+  return STATUS_WORDS[status];
+}
+
+/** Whole money reads without cents: $180, and $180.50 when there are cents. */
+export function moneyWords(cents: number, currency: string | null): string {
+  const code = currency?.toUpperCase() || "USD";
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: cents % 100 === 0 ? 0 : 2,
+      maximumFractionDigits: cents % 100 === 0 ? 0 : 2,
+    }).format(cents / 100);
+  } catch {
+    return formatMoney(cents / 100, currency);
+  }
+}
+
+/** A zero price is a real answer: the service was free. */
+export function visitPriceWords(priceCents: number | null, currency: string | null): string | null {
+  if (priceCents === null) return null;
+  if (priceCents === 0) return "Free";
+  return moneyWords(priceCents, currency);
+}
+
+export function visitsSentence(count: number, totalCents: number, currency: string | null): string {
+  const people = `${count} ${count === 1 ? "visit" : "visits"}`;
+  return `${people}, ${moneyWords(totalCents, currency)} in all.`;
+}
+
+export function nextVisitSentence(next: { day: string; time: string; name: string }): string {
+  return `Next visit ${next.day}, ${next.time}, ${next.name}.`;
+}
+
+/** The tab list for one person: Visits needs the calendar module to be on. */
+export function contactTabs(calendarOn: boolean): Array<{ key: "overview" | "visits"; label: string }> {
+  const tabs: Array<{ key: "overview" | "visits"; label: string }> = [{ key: "overview", label: "Overview" }];
+  if (calendarOn) tabs.push({ key: "visits", label: "Visits" });
+  return tabs;
+}
+
+function dayWords(value: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone }).format(value);
+}
+
+function timeWords(value: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", timeZone }).format(value);
+}
+
+type Row = {
+  id: string;
+  title: string;
+  starts_at: string;
+  status: VisitStatus;
+  is_test: boolean;
+  service: { name: string; price_cents: number } | { name: string; price_cents: number }[] | null;
+};
+
+function serviceOf(row: Row) {
+  if (!row.service) return null;
+  return Array.isArray(row.service) ? (row.service[0] ?? null) : row.service;
+}
+
+/**
+ * One person's visits, newest first, with the money the owner cares about:
+ * the completed visits and what they came to. A test booking is not a visit,
+ * so it is not read here.
+ */
+export async function getContactVisits(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  timeZone: string,
+  currency: string | null,
+  now = new Date(),
+): Promise<Result<VisitsPage>> {
+  const rows = await query<Row[]>(() =>
+    supabase
+      .from("appointments")
+      .select("id, title, starts_at, status, is_test, service:services(name, price_cents)")
+      .eq("tenant_id", tenantId)
+      .eq("contact_id", contactId)
+      .eq("is_test", false)
+      .is("deleted_at", null)
+      .order("starts_at", { ascending: false })
+      .limit(200),
+  );
+  if (!rows.ok) return rows;
+
+  const visits = rows.data.map((row) => {
+    const service = serviceOf(row);
+    const start = new Date(row.starts_at);
+    return {
+      id: row.id,
+      title: row.title,
+      startsAt: row.starts_at,
+      day: dayWords(start, timeZone),
+      time: timeWords(start, timeZone),
+      serviceName: service?.name ?? null,
+      priceCents: service?.price_cents ?? null,
+      status: row.status,
+      cancelled: row.status === "cancelled",
+      test: row.is_test,
+    } satisfies Visit;
+  });
+
+  const completed = visits.filter((visit) => visit.status === "completed");
+  const totalCents = completed.reduce((sum, visit) => sum + (visit.priceCents ?? 0), 0);
+  const future = visits
+    .filter(
+      (visit) =>
+        !visit.cancelled &&
+        (visit.status === "booked" || visit.status === "confirmed") &&
+        new Date(visit.startsAt).getTime() > now.getTime(),
+    )
+    .sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+  const soonest = future[0];
+
+  return {
+    ok: true,
+    data: {
+      visits,
+      count: completed.length,
+      totalCents,
+      next: soonest
+        ? { day: soonest.day, time: soonest.time, name: soonest.serviceName ?? soonest.title }
+        : null,
+      currency,
+    },
+  };
+}
