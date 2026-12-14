@@ -22,7 +22,7 @@ export function DataGroup({ tenantId, businessName }: { tenantId: string; busine
       description="Import, merge, or delete the client's records."
     >
       <p className="text-sm text-muted">
-        Staff cannot download a client&apos;s data. Ask the client to export it from Settings, Data.
+        Staff cannot download a client&apos;s data. A client who wants their data asks on a support call, and you send it from the client&apos;s own account.
       </p>
 
       <div className="flex flex-wrap gap-2">

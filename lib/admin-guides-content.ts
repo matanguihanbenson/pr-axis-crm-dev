@@ -165,10 +165,10 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
         text: "Open **Onboarding** to see what the client filled in, and **Client details** for the company, contact, and the look of the client's app.",
       },
       {
-        text: "Open **Modules** to see which parts are on for this client, and **Bookings** for the visits the client takes.",
+        text: "Open **Modules** to see which parts are on for this client, and **Bookings** for this week's count of visits, by status. The counts show no customer and no appointment title.",
       },
       {
-        text: "Open **Activity** for the recent work, and **Actions** for the support actions on the owner account and on sign-in.",
+        text: "Open **Activity** for the recent work, and **Actions** for the support actions on the owner account and on sign-in. A client who wants their data asks on a support call, and you send it from the client's own account.",
       },
       {
         text: "Open **Danger zone** only when the client must pause or leave. Press **Pause** on the header to stop the client's messages.",
@@ -312,37 +312,37 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     section: "Every day",
     title: "Deleted records",
     answer:
-      "Deleted records lists the soft-deleted rows for one client. Restoring a record brings it back with all its data. You restore only when the client asks, and you never read the rows for them.",
+      "Deleted records counts the records deleted for one client in the last 30 days, by type: contacts, notes, appointments and forms. It keeps no record content, so you never read a deleted row as the client. The client restores a record from its own Trash.",
     steps: [
       {
-        text: "Open the client, then press **Deleted records** beside the audit log.",
-        see: "One card for each record, with its type, its name, and who deleted it.",
+        text: "Open the client, then press **View deleted records** in the **Data** panel on the **Actions** tab.",
+        see: "A card with the count for the last 30 days, by type, such as 2 contacts and 1 appointment.",
       },
       {
-        text: "Check the line that names the record, the time, and the actor, because that line is the only history here.",
+        text: "Read the count for each type. A type with no deletion is not listed, and the numbers hold no name, no note and no time.",
       },
       {
-        text: "Press **Restore** when the client asks for the record back. The row returns to the client's app at once.",
+        text: "Tell the client to open **Trash** in their own account and restore the record there. The count drops when they restore it.",
       },
     ],
     ifThisDoesNotWork: [
-      "The tab is empty. No record is deleted for this client, and the page says so.",
-      "The actor reads **an account with no recorded actor**. That is an older deletion; call pr-axis support before you restore.",
+      "The page says **No deleted records**. Nothing was deleted for this client in the last 30 days.",
+      "The count is lower than the client expects. A restored record leaves the count, and so does a deletion older than 30 days.",
       "For a data problem, call pr-axis support. Do not read the deleted rows as the client.",
     ],
     whatHappensNext:
-      "The **Danger zone** tab holds the pause and the offboarding. Read the audit log after a restore, because the restore writes an entry.",
+      "The **Danger zone** tab holds the pause and the offboarding. The **Data** panel is where you delete a customer's data, and only when the client asks on a support call.",
     related: ["clients/the-audit-log", "clients/one-client"],
     shots: [
-      [1, "The Deleted records page: one row for each deleted record, with its type, name and time."] as const,
-      [2, "A deleted row: the type chip, the record name, and the line naming who deleted it and when."] as const,
-      [3, "The Restore button at the end of a row, under the pointer."] as const,
+      [1, "The Deleted records page for one client, with its count line under the page title."] as const,
+      [2, "The count line: 2 contacts, 1 note and 1 appointment were deleted in the last 30 days."] as const,
+      [3, "The second line of the card, which says the content is not kept for staff and the client restores from its own Trash."] as const,
     ].flatMap(([step, alt]) => [
       { step, width: 1440, src: `/help/clients/deleted-records/step-${step}-1440.png`, alt },
       { step, width: 390, src: `/help/clients/deleted-records/step-${step}-390.png`, alt },
     ]),
     source: "agents/specs/admin-help.md, article 4; app/(admin)/admin/clients/[tenantId]/deleted",
-    labels: ["Deleted records", "Restore", "Appointment", "Danger zone"],
+    labels: ["Deleted records", "View deleted records", "Appointment", "Danger zone"],
     routes: ["/admin/clients"],
   },
   {
