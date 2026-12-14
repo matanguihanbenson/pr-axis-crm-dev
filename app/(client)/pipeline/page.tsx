@@ -11,6 +11,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { pickUpLaterLeads } from "@/lib/db/leads";
 import { listOpportunityCards } from "@/lib/db/opportunities";
+import { boardSummary } from "@/lib/db/opportunities-board";
 import {
   getTenantCurrency,
   listPipelines,
@@ -18,6 +19,7 @@ import {
   listStagesForPipelines,
 } from "@/lib/db/pipeline";
 import type { OpportunityCard, PipelineStage } from "@/lib/db/types";
+import { dateInZone } from "@/lib/booking";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Pipeline" };
@@ -56,19 +58,20 @@ export default async function PipelinePage({
   };
 
   const tenantId = tenant.id;
-  await pickUpLaterLeads(supabase, tenantId);
-  const [members,pipelines, allPipelines, currency, enabledModules] = await Promise.all([
+  // A "later" lead becomes a lead again before the board reads its cards, and
+  // the reads around it do not depend on that write, so they share a round trip.
+  const laterLeads = pickUpLaterLeads(supabase, tenantId);
+  const [members, allPipelines, currency, enabledModules] = await Promise.all([
     followUpAssignees(supabase),
-    listPipelines(supabase, tenantId),
     listPipelines(supabase, tenantId, { includeArchived: true }),
     getTenantCurrency(supabase, tenantId),
     getEnabledModuleIds(tenantId),
   ]);
+  await laterLeads;
 
-  if (!pipelines.ok) return <ErrorBox error={pipelines.error} showCode={role === "praxis_admin"} />;
   if (!allPipelines.ok) return <ErrorBox error={allPipelines.error} showCode={role === "praxis_admin"} />;
 
-  const live = pipelines.data;
+  const live = allPipelines.data.filter((row) => row.archived_at === null);
   const pipeline =
     live.find((row) => row.id === single("pipeline")) ??
     live.find((row) => row.is_default) ??
@@ -101,14 +104,11 @@ export default async function PipelinePage({
     { sort: single("sort"), dir: single("dir") },
     { key: "created", direction: "desc" },
   );
-  const stageTotals: Record<string, number> = {};
   const tenantCurrency = currency.ok ? currency.data : null;
-  for (const card of filtered) {
-    if (card.value_amount == null || !tenantCurrency || card.value_currency_code !== tenantCurrency) {
-      continue;
-    }
-    stageTotals[card.stage_id] = (stageTotals[card.stage_id] ?? 0) + card.value_amount;
-  }
+  const summary = boardSummary(filtered, stages.data, {
+    today: dateInZone(new Date(), tenant.timezone ?? "UTC"),
+    currency: tenantCurrency,
+  });
 
   return (
     <>
@@ -144,7 +144,7 @@ export default async function PipelinePage({
         canClose={can(role, "contacts.write")}
         tab={tab}
         filters={filters}
-        stageTotals={stageTotals}
+        summary={summary}
         maxPipelines={enabledModules.includes("extra_pipeline") ? 6 : 1}
         allTags={allTags}
         sort={sort}

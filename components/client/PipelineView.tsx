@@ -23,7 +23,8 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import { useToast } from "@/components/shared/useToast";
 import { OpportunityDialog } from "./OpportunityDialog";
-import { closeDateLine, dueLine, quietDaysLast, quietLine } from "./pipeline/deal-labels";
+import { closeDateLine, dueLine, hasNextStep, quietDaysLast, quietLine } from "./pipeline/deal-labels";
+import type { BoardColumn, BoardSummary } from "@/lib/db/opportunities-board";
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
 import { moveOpportunityAction } from "@/app/(client)/pipeline/actions";
@@ -86,7 +87,7 @@ export function PipelineView({
   canClose,
   tab,
   filters,
-  stageTotals,
+  summary,
   maxPipelines,
   stagesByPipeline,
   allTags,
@@ -105,7 +106,7 @@ export function PipelineView({
   canClose: boolean;
   tab: "board" | "list";
   filters: PipelineFilters;
-  stageTotals: Record<string, number>;
+  summary: BoardSummary;
   maxPipelines: number;
   stagesByPipeline: Record<string, PipelineStage[]>;
   allTags: string[];
@@ -186,6 +187,9 @@ export function PipelineView({
 
   const stageName = (card: OpportunityCard) =>
     stages.find((stage) => stage.id === card.stage_id)?.name ?? "None";
+
+  const columnOf = (stageId: string): BoardColumn | undefined =>
+    summary.columns.find((column) => column.id === stageId);
 
   const columns: Column<OpportunityCard>[] = [
     {
@@ -303,6 +307,8 @@ export function PipelineView({
         </div>
       </div>
 
+      <p className="text-sm text-ink">{summary.band}</p>
+
       <SurfaceCard>
         <CardBody className="flex flex-wrap items-end gap-2 p-3">
           <LiveSearchField
@@ -384,6 +390,55 @@ export function PipelineView({
       </SurfaceCard>
 
       {tab === "board" ? (
+        <SurfaceCard>
+          <CardBody className="grid gap-3 p-3 sm:grid-cols-2">
+            <div>
+              <h2 className="text-xs font-medium text-ink">Closes within 7 days, no next step</h2>
+              {summary.closing.length === 0 ? (
+                <p className="mt-1 text-xs text-muted">{summary.closingEmpty}</p>
+              ) : (
+                <ul className="mt-1 space-y-1">
+                  {summary.closing.map((row) => (
+                    <li key={row.id}>
+                      <Link
+                        href={row.href}
+                        className="flex flex-wrap items-baseline gap-x-2 text-xs text-accent underline-offset-2 hover:underline"
+                      >
+                        <span className="font-medium">{row.title}</span>
+                        <span className="text-muted">{row.person}</span>
+                        <span className="text-muted">{row.note}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div>
+              <h2 className="text-xs font-medium text-ink">Quiet for 14 days or more</h2>
+              {summary.quiet.length === 0 ? (
+                <p className="mt-1 text-xs text-muted">{summary.quietEmpty}</p>
+              ) : (
+                <ul className="mt-1 space-y-1">
+                  {summary.quiet.map((row) => (
+                    <li key={row.id}>
+                      <Link
+                        href={row.href}
+                        className="flex flex-wrap items-baseline gap-x-2 text-xs text-accent underline-offset-2 hover:underline"
+                      >
+                        <span className="font-medium">{row.title}</span>
+                        <span className="text-muted">{row.person}</span>
+                        <span className="text-muted">{row.note}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </CardBody>
+        </SurfaceCard>
+      ) : null}
+
+      {tab === "board" ? (
         boardCards.length === 0 ? (
           <EmptyState
             headingLevel={2}
@@ -427,7 +482,7 @@ export function PipelineView({
               const column = boardCards
                 .filter((card) => card.stage_id === stage.id)
                 .sort((a, b) => a.position - b.position);
-              const total = stageTotals[stage.id] ?? 0;
+              const heading = columnOf(stage.id);
               return (
                 <section
                   key={stage.id}
@@ -448,12 +503,8 @@ export function PipelineView({
                 >
                   <div className="border-b border-hairline px-3 py-2">
                     <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-xs font-medium text-ink">{stage.name}</p>
-                      <span className="text-[0.6875rem] tabular-nums text-muted">{column.length}</span>
-                    </div>
-                    <div className="mt-0.5 flex items-center justify-between gap-2">
-                      <p className="text-[0.6875rem] tabular-nums text-muted">
-                        {total > 0 && currency ? formatMoney(total, currency) : "No value"}
+                      <p className="text-xs font-medium break-words text-ink">
+                        {heading?.header ?? stage.name}
                       </p>
                       <button
                         type="button"
@@ -470,7 +521,9 @@ export function PipelineView({
                   </div>
                   <div className="flex flex-1 flex-col gap-2 p-2">
                     {column.length === 0 ? (
-                      <p className="px-1 py-4 text-xs text-muted">No cards in this stage.</p>
+                      <p className="px-1 py-4 text-xs text-muted">
+                        {heading?.emptySentence ?? `${stage.name} has no card yet.`}
+                      </p>
                     ) : (
                       column.map((card) => (
                         <Card
@@ -500,15 +553,17 @@ export function PipelineView({
             const column = boardCards
               .filter((card) => card.stage_id === stage.id)
               .sort((a, b) => a.position - b.position);
+            const heading = columnOf(stage.id);
             return (
               <section key={stage.id}>
                 <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-medium text-ink">{stage.name}</h2>
-                  <span className="text-xs tabular-nums text-muted">{column.length}</span>
+                  <h2 className="text-sm font-medium text-ink">
+                    {heading?.header ?? stage.name}
+                  </h2>
                 </div>
                 {column.length === 0 ? (
                   <p className="rounded-control border border-dashed border-hairline px-3 py-3 text-xs text-muted">
-                    No cards in this stage.
+                    {heading?.emptySentence ?? `${stage.name} has no card yet.`}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -655,7 +710,9 @@ function Card({
             <span className="mt-0.5 block text-xs break-words text-muted">{identity}</span>
           )}
           <span className="mt-1 block text-xs break-words text-muted">
-            {card.next_action ? ["Next", card.next_action, due, owner].filter(Boolean).join(" · ") : "No next step"}
+            {hasNextStep(card)
+              ? ["Next", card.next_action, due, owner].filter(Boolean).join(" · ")
+              : "No next step"}
           </span>
           {close && <span className="block text-xs text-muted">{close}</span>}
           {quietText && <span className="block text-xs text-warn">{quietText}</span>}

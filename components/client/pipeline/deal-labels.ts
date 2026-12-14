@@ -1,4 +1,17 @@
+import type { OpportunityCard } from "@/lib/db/types";
+
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The words a new deal is written with, because `next_action` is never empty.
+ * A deal that still carries them has no next step of its own.
+ */
+export const DEFAULT_NEXT_ACTION = "Review this lead";
+
+export function hasNextStep(card: Pick<OpportunityCard, "next_action">): boolean {
+  const action = card.next_action?.trim() ?? "";
+  return action.length > 0 && action !== DEFAULT_NEXT_ACTION;
+}
 
 /** A deal is "quiet" only once a whole week has passed with no activity. */
 export const QUIET_AFTER_DAYS = 7;

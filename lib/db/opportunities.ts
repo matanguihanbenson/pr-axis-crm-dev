@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Opportunity, OpportunityCard, OpportunityContact } from "./types";
 import { valueFields, type OpportunityValueInput } from "@/lib/pipeline-value";
-import { quietDaysLast } from "@/components/client/pipeline/deal-labels";
+import { DEFAULT_NEXT_ACTION, quietDaysLast } from "@/components/client/pipeline/deal-labels";
 import { escapeOrValue } from "@/lib/utils/postgrest";
 import { readActivityPage } from "./contacts";
 import { followUpAssignees } from "./follow-up";
@@ -159,7 +159,7 @@ export async function createOpportunity(
         stage_id: input.stageId,
         contact_id: input.contactId,
         title: input.title,
-        next_action: "Review this lead",
+        next_action: DEFAULT_NEXT_ACTION,
         tags: input.tags ?? [],
         expected_close_date: input.expectedCloseDate ?? null,
         notes: input.notes ?? null,
