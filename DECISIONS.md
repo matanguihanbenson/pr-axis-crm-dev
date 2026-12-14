@@ -4969,6 +4969,28 @@ Status: pending riv
 Outcome: `lib/db/dashboard-now.ts`; `components/client/NeedsNowCard.tsx`; `app/(client)/dashboard/page.tsx`; the help article `start-here/the-dashboard`; `agents/reports/page-content-inventory.md`.
 Source: `lib/db/dashboard.ts`; `lib/db/follow-up.ts`; `supabase/migrations/20261127000000_initial_schema.sql`; `supabase/migrations/20261209000000_pipeline_opportunities.sql`.
 
+ID: D-413
+Date: 2026-12-14
+Owner: benny
+Area: the contact page
+Problem: The contact page showed a name and four details behind three tabs, so a staff member on a call could not see what the person asked, whether a booking is coming, or what was said about them, even though every row already existed.
+Decision: Six blocks, top to bottom, each with real rows that link to the record: **Next booking** with the time in words, meeting type and status; **Recent messages** (last five, in or out, how long ago, an 80-character preview, no body); **Deals** with stage, value, days since activity and the open total; **Notes and tags**, with the one note editable in place through the existing contact update and the tags read only; **Activity**, one line each from the contact activity reader plus the deals and the review marks; **Status at a glance**, the marks in words. Each block says one plain sentence when it has nothing. All of it reads in six tenant-filtered queries.
+Why: A phone call needs the whole person on one screen, and a detail page that shows less than the database holds is a defect.
+Status: pending riv
+Outcome: `lib/db/contact-page.ts`; `components/client/ContactPageBlocks.tsx`; `components/client/ContactNoteForm.tsx`; `app/(client)/contacts/[id]/page.tsx`; the help article `contacts-companies/the-contact-page`; `tests/contact-page.test.mjs` (5 proofs).
+Source: `lib/db/contacts.ts` (`getContact`, `getContactTimeline`); `lib/db/opportunities.ts`; `components/client/ContactForm.tsx`; `app/(client)/contacts/actions.ts`.
+
+ID: D-414
+Date: 2026-12-14
+Owner: benny
+Area: two fields the contact page asked for and the database does not hold
+Problem: The page was asked to show consent ("Do not email") and a review with a star count. No column and no table holds either: `contacts` has no consent field, and no migration creates a `reviews` table, so only `review_left` and `review_link_sent_at` exist.
+Decision: Neither is invented. The status block says **Left a review** or the date the request was sent, and consent is left out; the missing field is named in the build report instead of being added.
+Why: A new column or table is a schema change with RLS, grants and a spec, not a display fix.
+Status: pending riv
+Outcome: the gap is named in `tests/contact-page.test.mjs` through the absence of the field; no schema change shipped.
+Source: `supabase/migrations/20261127000000_initial_schema.sql` (`contacts`); a search over `supabase/migrations/` for `reviews` and `consent`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

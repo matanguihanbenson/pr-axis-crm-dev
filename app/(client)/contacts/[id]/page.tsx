@@ -1,52 +1,24 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { z } from "zod";
-import { ActivityFeed } from "@/components/shared/ActivityFeed";
-import { activityCursorParam } from "@/lib/activity-cursor";
-import { ContactOverview } from "@/components/client/ContactOverview";
-import { ContactBookings } from "@/components/client/ContactBookings";
 import { ContactDetailActions } from "@/components/client/ContactDetailActions";
 import { ContactIdentityCard } from "@/components/client/ContactIdentityCard";
-import { DetailTabs } from "@/components/shared/DetailTabs";
+import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
 import { ErrorBox } from "@/components/shared/ErrorBox";
-import { PageError, PanelError } from "@/components/shared/PageError";
+import { PageError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Pagination } from "@/components/shared/Pagination";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import {
-  getClientSession,
-  getEnabledModuleIds,
-  getEnabledFeatureKeys,
-} from "@/lib/auth/session";
-import {
-  getContact,
-  getContactTimeline,
-} from "@/lib/db/contacts";
-import { listCompanies } from "@/lib/db/companies";
-import { listContactOpportunities } from "@/lib/db/opportunities";
-import { followUpAssignees } from "@/lib/db/follow-up";
-import { BOOKING_PAGE_SIZE, filteredBookings } from "@/lib/db/appointments";
-import { readBookingFilters } from "@/lib/booking-filters";
-import { featureKey } from "@/lib/modules";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { getContactPage } from "@/lib/db/contact-page";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 
 export const metadata: Metadata = { title: "Contact" };
 
-const options = z.object({
-  before: activityCursorParam,
-  after: activityCursorParam,
-  tab: z.enum(["overview", "activity", "bookings"]).catch("overview"),
-  page: z.coerce.number().int().min(1).max(100000).catch(1),
-});
-
 export default async function ContactDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -73,106 +45,14 @@ export default async function ContactDetailPage({
 
   const { id } = await params;
   const tenantId = tenant.id;
-  const [contact, enabled] = await Promise.all([
-    getContact(supabase, tenantId, id),
-    getEnabledModuleIds(tenantId),
-  ]);
-  if (!contact.ok) {
-    const failure = await logPageFailure(contact.error, {
-      tenantId,
-      module: "contacts",
-    });
-    return <PageError failure={failure} />;
-  }
-  if (!contact.data) notFound();
-  const record = contact.data;
-  const { tab, page, before, after } = options.parse(await searchParams);
-  const bookingEnabled = enabled.includes("booking_page");
-  if (tab === "bookings" && !bookingEnabled) notFound();
-  const tabs = [
-    { value: "overview", label: "Overview" },
-    { value: "activity", label: "Activity" },
-  ];
-  if (bookingEnabled) tabs.push({ value: "bookings", label: "Bookings" });
-  const basePath = `/contacts/${id}`;
+  const enabled = await getEnabledModuleIds(tenantId);
   const timeZone = tenant.timezone ?? "Asia/Manila";
-  let content;
-  let pages = 1;
-  if (tab === "activity") {
-    const timeline = await getContactTimeline(
-      supabase,
-      tenantId,
-      id,
-      enabled,
-      before ?? after,
-      !before && !!after,
-    );
-    if (timeline.ok) {
-      content = <ActivityFeed {...timeline.data} timeZone={timeZone} baseHref={basePath + "?tab=activity"} hasCursor={!!(before || after)} />;
-    } else {
-      content = (
-        <PanelError
-          failure={await logPageFailure(timeline.error, { tenantId, module: "contacts" })}
-        />
-      );
-    }
-  } else if (tab === "bookings") {
-    const bookings = await filteredBookings(
-      supabase,
-      tenantId,
-      readBookingFilters({}),
-      timeZone,
-      page,
-      id,
-    );
-    if (bookings.ok) {
-      pages = Math.max(1, Math.ceil(bookings.data.total / BOOKING_PAGE_SIZE));
-      content = (
-        <ContactBookings rows={bookings.data.rows} timeZone={timeZone} />
-      );
-    } else {
-      content = (
-        <PanelError
-          failure={await logPageFailure(bookings.error, { tenantId, module: "contacts" })}
-        />
-      );
-    }
-  } else {
-    const pipelineEnabled = (await getEnabledFeatureKeys(tenantId)).includes(
-      featureKey("core_crm", "pipeline"),
-    );
-    const [companies, deals] = await Promise.all([
-      listCompanies(supabase, tenantId, { includeArchived: true }),
-      pipelineEnabled ? listContactOpportunities(supabase, tenantId, id) : null,
-    ]);
-    if (!companies.ok) {
-      content = (
-        <PanelError
-          failure={await logPageFailure(companies.error, { tenantId, module: "contacts" })}
-        />
-      );
-    } else if (deals && !deals.ok) {
-      content = (
-        <PanelError
-          failure={await logPageFailure(deals.error, { tenantId, module: "contacts" })}
-        />
-      );
-    } else {
-      const members = deals?.data.length
-        ? await followUpAssignees(supabase)
-        : null;
-      content = (
-        <ContactOverview
-          record={record}
-          companies={companies.data}
-          opportunities={deals?.data ?? []}
-          pipelineEnabled={pipelineEnabled}
-          members={members}
-          userId={session.data.userId}
-        />
-      );
-    }
+  const page = await getContactPage(supabase, tenantId, id, enabled, timeZone);
+  if (!page.ok) {
+    return <PageError failure={await logPageFailure(page.error, { tenantId, module: "contacts" })} />;
   }
+  if (!page.data) notFound();
+  const record = page.data.contact;
 
   return (
     <>
@@ -188,18 +68,11 @@ export default async function ContactDetailPage({
 
       <ContactIdentityCard contact={record} showName={false} className="mb-4" />
 
-      <DetailTabs active={tab} basePath={basePath} tabs={tabs} />
-      <section
-        aria-label={tabs.find((item) => item.value === tab)?.label}
-        className="mt-4 space-y-4"
-      >
-        {content}
-        <Pagination
-          page={page}
-          pages={pages}
-          href={(n) => `${basePath}?tab=${tab}&page=${n}`}
-        />
-      </section>
+      <ContactPageBlocks
+        data={page.data}
+        timeZone={timeZone}
+        canBook={enabled.includes("booking_page")}
+      />
     </>
   );
 }
