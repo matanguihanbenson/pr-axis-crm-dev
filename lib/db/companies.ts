@@ -54,34 +54,6 @@ export async function listCompaniesWithCounts(
   });
 }
 
-export type CompanyPerson = {
-  id: string;
-  name: string;
-  lifecycle: string;
-  phone: string | null;
-  email: string | null;
-  won_at: string | null;
-  later_until: string | null;
-  lost_reason: string | null;
-};
-
-/** The people who hold one company, in name order. */
-export async function listCompanyPeople(
-  supabase: SupabaseClient,
-  tenantId: string,
-  companyId: string,
-): Promise<Result<CompanyPerson[]>> {
-  return query<CompanyPerson[]>(() =>
-    supabase
-      .from("contacts")
-      .select("id, name, lifecycle, phone, email, won_at, later_until, lost_reason")
-      .eq("tenant_id", tenantId)
-      .eq("company_id", companyId)
-      .is("deleted_at", null)
-      .order("name", { ascending: true }),
-  );
-}
-
 export function listCompanyChoices(supabase: SupabaseClient, tenantId: string, search: string) {
   return query<Pick<Company, "id" | "name">[]>(() => supabase.from("companies")
     .select("id,name")

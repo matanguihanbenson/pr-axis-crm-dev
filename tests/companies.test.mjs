@@ -21,7 +21,7 @@ if (!url || !anonKey || !serviceKey) {
   const {
     createCompany,
     listCompaniesWithCounts,
-    listCompanyPeople,
+
     setContactCompany,
     updateCompany,
   } = await import("@/lib/db/companies");
@@ -187,10 +187,14 @@ if (!url || !anonKey || !serviceKey) {
     if (!person.ok || !person.data.created) throw new Error("person not created");
     await setContactCompany(client, tenantId, person.data.id, company.ok ? company.data.company.id : "");
 
-    const people = await listCompanyPeople(client, tenantId, company.ok ? company.data.company.id : "");
-    assert.equal(people.ok, true, String(people.error));
-    assert.equal(people.ok ? people.data.length : 0, 1);
-    assert.equal(people.ok ? people.data[0].lifecycle : "", "won");
+    const linked = await client
+      .from("contacts")
+      .select("company_id, lifecycle")
+      .eq("id", person.data.id)
+      .single();
+    assert.equal(linked.error, null, String(linked.error));
+    assert.equal(linked.data.company_id, company.ok ? company.data.company.id : "");
+    assert.equal(linked.data.lifecycle, "won");
   });
 
   test("the company can be renamed", async () => {

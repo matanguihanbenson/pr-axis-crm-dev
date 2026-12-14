@@ -1428,7 +1428,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If the page reads **No companies yet**, no person has a company name yet. Win a lead with a company, or add a company name to a person.",
       "If a search finds nothing, read **No company matches that search**. Clear the field to see every company again.",
-      "If a company shows **No people yet**, its people are gone or never joined. Win a lead and choose this company, or open a contact and set their company.",
+      "If a company shows **No one works at this company yet.**, its people are gone or never joined. Win a lead and choose this company, or open a contact and set their company.",
       "If the save fails, read the line on the panel. A failed save leaves the company unchanged.",
     ],
     whatHappensNext:
@@ -1457,7 +1457,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Company saved",
       "No companies yet",
       "No company matches that search",
-      "No people yet",
+      "No one works at this company yet.",
     ],
     routes: ["/companies", "/companies/[id]", "/contacts"],
   },

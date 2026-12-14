@@ -5013,6 +5013,39 @@ Status: pending riv
 Outcome: named in this entry and in the build report; a field such as `messages.appointment_id` would be needed to link a message to its booking.
 Source: `supabase/migrations/20261127000000_initial_schema.sql` (`messages`); `supabase/migrations/20261209000900_team_inbox.sql` (grants).
 
+ID: D-417
+Date: 2026-12-14
+Owner: benny
+Area: the company, contact and messages pages read in a fixed number of reads
+Problem: Each page needed a person's rows, and a read per row would grow with the data. The company page also needed a job title and tags, and `companies` has neither column. The help label `No people yet` no longer matched the page.
+Decision: The company page reads one company in seven reads through `lib/db/company-content.ts`; a person's job title and tags come from the people rows, not from the company; the open total counts only deals that are open and not archived. The contact page (`b3000b6`) reads a person in six reads and the messages page (`5e8141c`) reads its list in two and a conversation in four. The help label now matches the page, which says **No one works at this company yet.**, and the dead `listCompanyPeople` is removed.
+Why: A page that adds a read per row becomes slow as the business grows, and help must name the words the screen really shows.
+Status: pending riv
+Outcome: `lib/db/company-content.ts`; `lib/db/companies.ts`; `lib/guides-content.ts`; `tests/companies.test.mjs` reads the linked contact directly.
+Source: `lib/db/company-content.ts`; `lib/db/contact-page.ts`; `lib/db/conversations.ts`; `lib/guides-content.ts`.
+
+ID: D-418
+Date: 2026-12-14
+Owner: benny
+Area: the calendar page
+Problem: The calendar was a grid of times and said little: no counts for the week, no meeting type or booking age in a block, no day list, and no count of the slots still free.
+Decision: A week band says the visits, the confirmed ones, the no-shows and the cancellations in one sentence, then names the busiest day. Each appointment block carries the person's name, the meeting type, the time range and how long ago it was booked. A side block lists the selected day with a link per person and the free slots in words. Counts, the busiest day and the free slots all come from the same rows, so no number can disagree with the grid. The week reads in two queries.
+Why: A business owner reads the week before reading a single slot.
+Status: pending riv
+Outcome: `lib/db/calendar-content.ts`; `components/client/calendar/CalendarContent.tsx`; `app/(client)/calendar/page.tsx`; `tests/calendar-content.test.mjs` (6 proofs).
+Source: `lib/db/appointments.ts`; `lib/booking.ts` (`dateInZone`); `lib/onboarding-fields.ts` (`DAYS`); `supabase/migrations/20261127000000_initial_schema.sql` (`appointments`).
+
+ID: D-419
+Date: 2026-12-14
+Owner: benny
+Area: a first-visit mark the calendar was asked for
+Problem: The task asked each block to mark a first visit "when that is what the row says". No column and no flag names a first visit: `appointments` has no such field, and `contacts` has no visit counter.
+Decision: No mark is invented. The block shows the name, the meeting type, the time range and the booking age, and the missing field is named here instead of being added.
+Why: A mark that guesses is worse than no mark; a real one needs a schema change and a spec.
+Status: pending riv
+Outcome: named in the build report; a field such as `contacts.first_visit_at` or `appointments.is_first_visit` would be needed.
+Source: a search over `supabase/migrations/` and `lib/db/` for `first_visit`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
