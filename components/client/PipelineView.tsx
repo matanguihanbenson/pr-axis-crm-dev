@@ -5,7 +5,7 @@ import { FollowUpEditor } from "./FollowUpEditor";
 import { useRouter } from "next/navigation";
 import { useState, type DragEvent } from "react";
 import {
-  CalendarCheck, CalendarDays, CalendarX, CircleCheck, Clock3, Columns3, Ellipsis,
+  CalendarCheck, CalendarDays, CalendarX, CircleCheck, Columns3, Ellipsis,
   Globe, Mail, MessageSquare, PencilLine, Phone, PhoneMissed, Plus, Reply,
   Settings2, Star, Tag, Upload, type LucideIcon,
 } from "lucide-react";
@@ -23,6 +23,7 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import { useToast } from "@/components/shared/useToast";
 import { OpportunityDialog } from "./OpportunityDialog";
+import { closeDateLine, dueLine, quietDaysLast, quietLine } from "./pipeline/deal-labels";
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
 import { moveOpportunityAction } from "@/app/(client)/pipeline/actions";
@@ -475,7 +476,8 @@ export function PipelineView({
                         <Card
                           key={card.id}
                           card={card}
-                          onOpen={() => setEditing(card)}
+                          members={members}
+                          onEdit={() => setEditing(card)}
                           onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
                           drag={{
                             onStart: () => setDragging(card.id),
@@ -514,7 +516,8 @@ export function PipelineView({
                       <Card
                         key={card.id}
                         card={card}
-                        onOpen={() => setEditing(card)}
+                        members={members}
+                        onEdit={() => setEditing(card)}
                         onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
                       />
                     ))}
@@ -602,24 +605,25 @@ export function PipelineView({
 
 function Card({
   card,
-  onOpen,
+  members,
+  onEdit,
   onCloseLead,
   drag,
 }: {
   card: OpportunityCard;
-  onOpen: () => void;
+  members: Array<{ id: string; label: string }>;
+  onEdit: () => void;
   onCloseLead?: (dialog: LeadCloseDialog) => void;
   drag?: { onStart: () => void; onEnd: () => void };
 }) {
   const shownTags = card.tags.slice(0, 3);
   const extraTags = card.tags.length - shownTags.length;
-  const date = card.expected_close_date
-    ? { icon: CalendarDays, label: `Expected close: ${formatDate(card.expected_close_date)}` }
-    : card.next_appointment
-      ? { icon: CalendarDays, label: `Next appointment: ${formatDate(card.next_appointment)}` }
-      : card.contact.last_activity_at
-        ? { icon: Clock3, label: `Last activity: ${formatRelative(card.contact.last_activity_at)}` }
-        : null;
+  const close = closeDateLine(card.expected_close_date);
+  const due = dueLine(card.action_due);
+  const owner = card.action_owner
+    ? (members.find((member) => member.id === card.action_owner)?.label ?? null)
+    : null;
+  const quietText = quietLine(quietDaysLast(card.contact.last_activity_at));
   const identity = [
     card.contact.company?.name,
     card.contact.name === card.title ? null : card.contact.name,
@@ -639,44 +643,56 @@ function Card({
         drag && "cursor-grab active:cursor-grabbing",
       )}
     >
-      <header className="flex items-start gap-2">
-        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left text-sm font-medium text-ink hover:underline">
-          {card.title}
-        </button>
-        {onCloseLead && (
-          <DropdownMenu
-            items={[
-              { id: "won", label: "Mark won", onClick: () => onCloseLead("won") },
-              { id: "lost", label: "Mark lost", onClick: () => onCloseLead("lost") },
-              { id: "later", label: "Set later", onClick: () => onCloseLead("later") },
-            ]}
-            renderTrigger={trigger => (
-              <button {...trigger} type="button" aria-label={`Actions for ${card.title}`} className="touch-target rounded-control text-muted hover:text-ink">
-                <Ellipsis aria-hidden className="size-4" />
-              </button>
-            )}
-          />
-        )}
-      </header>
-      <p className="mt-0.5 truncate text-[0.6875rem] text-muted">
-        {card.next_action && [card.next_action, card.action_due && formatDate(card.action_due, "UTC")].filter(Boolean).join(" · ")}
-      </p>
-      {identity && <p className="mt-0.5 truncate text-[0.6875rem] text-muted">{identity}</p>}
+      <div className="flex items-start gap-2">
+        {/* The body is one link, so the whole card is a tap target on a phone. */}
+        <Link
+          href={`/pipeline/${card.id}`}
+          draggable={false}
+          className="block min-w-0 flex-1 rounded-control focus-visible:outline-2 focus-visible:outline-accent"
+        >
+          <span className="block break-words text-sm font-medium text-ink">{card.title}</span>
+          {identity && (
+            <span className="mt-0.5 block text-xs break-words text-muted">{identity}</span>
+          )}
+          <span className="mt-1 block text-xs break-words text-muted">
+            {card.next_action ? ["Next", card.next_action, due, owner].filter(Boolean).join(" · ") : "No next step"}
+          </span>
+          {close && <span className="block text-xs text-muted">{close}</span>}
+          {quietText && <span className="block text-xs text-warn">{quietText}</span>}
 
-      {shownTags.length > 0 ? (
-        <div className="mt-1.5 flex flex-wrap gap-1">
-          {shownTags.map((tag) => (
-            <Badge key={tag}>{tag}</Badge>
-          ))}
-          {extraTags > 0 ? <Badge>+{extraTags}</Badge> : null}
-        </div>
-      ) : null}
+          {shownTags.length > 0 ? (
+            <span className="mt-1.5 flex flex-wrap gap-1">
+              {shownTags.map((tag) => (
+                <Badge key={tag}>{tag}</Badge>
+              ))}
+              {extraTags > 0 ? <Badge>+{extraTags}</Badge> : null}
+            </span>
+          ) : null}
 
-      {card.value_amount != null ? (
-        <p className="mt-1.5 text-xs font-medium tabular-nums text-ink">
-          {formatMoney(card.value_amount, card.value_currency_code)}
-        </p>
-      ) : null}
+          {card.value_amount != null ? (
+            <span className="mt-1.5 block text-xs font-medium tabular-nums text-ink">
+              {formatMoney(card.value_amount, card.value_currency_code)}
+            </span>
+          ) : null}
+        </Link>
+        <DropdownMenu
+          items={[
+            { id: "edit", label: "Edit deal", onClick: onEdit },
+            ...(onCloseLead
+              ? [
+                  { id: "won", label: "Mark won", onClick: () => onCloseLead("won") },
+                  { id: "lost", label: "Mark lost", onClick: () => onCloseLead("lost") },
+                  { id: "later", label: "Set later", onClick: () => onCloseLead("later") },
+                ]
+              : []),
+          ]}
+          renderTrigger={trigger => (
+            <button {...trigger} type="button" aria-label={`Actions for ${card.title}`} className="touch-target shrink-0 rounded-control text-muted hover:text-ink">
+              <Ellipsis aria-hidden className="size-4" />
+            </button>
+          )}
+        />
+      </div>
 
       <footer className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2 text-muted">
         {card.contact.phone && (
@@ -702,7 +718,12 @@ function Card({
         {FLAGS.filter(([flag]) => card.contact[flag]).map(([flag, label, icon]) => (
           <CardMetadataIcon key={flag} icon={icon} label={label} className={flag === "no_show" ? "text-danger" : "text-ok"} />
         ))}
-        {date && <CardMetadataIcon {...date} />}
+        {card.next_appointment && (
+          <CardMetadataIcon
+            icon={CalendarDays}
+            label={`Next appointment: ${formatDate(card.next_appointment)}`}
+          />
+        )}
       </footer>
     </article>
   );

@@ -1,0 +1,197 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { Badge } from "@/components/ui/Badge";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { PageError, PanelError } from "@/components/shared/PageError";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { DEAL_EMPTY, dealEmpties, getDealPage, type DealPage } from "@/lib/db/opportunities";
+import { AppError } from "@/lib/errors";
+import { logPageFailure } from "@/lib/errors/page";
+import { getServerSupabase } from "@/lib/supabase/server";
+import { formatDate, formatDateTime, formatRelative } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/utils/money";
+import { closeDateLine, dueLine, quietLine } from "@/components/client/pipeline/deal-labels";
+
+export const metadata: Metadata = { title: "Deal" };
+
+export default async function DealDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const session = await getClientSession();
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError ? session.error : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "pipeline" },
+    );
+    return <PageError failure={failure} />;
+  }
+
+  const { tenant, role } = session.data;
+  await requireFeatureEnabled(tenant.id, "core_crm", "pipeline");
+
+  const supabase = await getServerSupabase();
+  if (!supabase) {
+    return <PageError
+      failure={await logPageFailure(new AppError("CRM_CONFIG_MISSING"), {
+        tenantId: tenant.id,
+        module: "pipeline",
+      })}
+    />;
+  }
+
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+
+  const enabledModuleIds = await getEnabledModuleIds(tenant.id);
+  const loaded = await getDealPage(supabase, tenant.id, id, enabledModuleIds);
+  if (!loaded.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(loaded.error, { tenantId: tenant.id, module: "pipeline" })}
+      />
+    );
+  }
+  if (!loaded.data) notFound();
+
+  const page: DealPage = loaded.data;
+  const { deal, contact } = page;
+  const empties = dealEmpties(page);
+  const quiet = quietLine(page.quietDays);
+  const timeZone = tenant.timezone ?? "UTC";
+
+  return (
+    <>
+      <PageHeader
+        title={deal.title}
+        description={page.pipeline ? `On the ${page.pipeline.name} board` : undefined}
+        backHref="/pipeline"
+        breadcrumbs={[{ label: "Pipeline", href: "/pipeline" }, { label: deal.title }]}
+        badges={<Badge>{page.stage.name}</Badge>}
+      />
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader title="Deal" />
+          <CardBody className="border-t border-hairline">
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <Fact label="Value">
+                {empties.value ?? (
+                  <span className="tabular-nums">
+                    {formatMoney(deal.value_amount, deal.value_currency_code)}
+                  </span>
+                )}
+              </Fact>
+              <Fact label="Stage">{page.stage.name}</Fact>
+              <Fact label="Expected close">{empties.closeDate ?? closeDateLine(deal.expected_close_date)}</Fact>
+              <Fact label="Last activity">
+                {empties.lastActivity ?? (
+                  <>
+                    {formatRelative(contact.last_activity_at)}
+                    {quiet ? <span className="mt-0.5 block text-warn">{quiet}</span> : null}
+                  </>
+                )}
+              </Fact>
+            </dl>
+            <div className="mt-4">
+              <p className="text-xs text-muted">Tags</p>
+              {empties.tags ? (
+                <p className="mt-0.5 text-sm text-muted">{empties.tags}</p>
+              ) : (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {deal.tags.map((tag) => (
+                    <Badge key={tag}>{tag}</Badge>
+                  ))}
+                </div>
+              )}
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Next action" />
+          <CardBody className="border-t border-hairline">
+            <p className="text-sm text-ink">{deal.next_action ?? "No next step"}</p>
+            <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Fact label="Due">{empties.dueDate ?? dueLine(deal.action_due)}</Fact>
+              <Fact label="Owner">{empties.owner ?? page.owner}</Fact>
+            </dl>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Notes" />
+          <CardBody className="border-t border-hairline">
+            {empties.notes ? (
+              <p className="text-sm text-muted">{empties.notes}</p>
+            ) : (
+              <>
+                <p className="whitespace-pre-line text-sm text-ink">{deal.notes}</p>
+                <p className="mt-2 text-xs text-muted">
+                  Last saved {formatDateTime(deal.updated_at, timeZone)}. A deal keeps one note, so
+                  this is the date it was last saved.
+                </p>
+              </>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Company" />
+          <CardBody className="border-t border-hairline">
+            {contact.company ? (
+              <Link
+                href={`/companies/${contact.company.id}`}
+                className="text-sm text-accent underline-offset-2 hover:underline"
+              >
+                {contact.company.name}
+              </Link>
+            ) : (
+              <p className="text-sm text-muted">{DEAL_EMPTY.company}</p>
+            )}
+            <p className="mt-3 text-xs text-muted">Person</p>
+            <Link
+              href={`/contacts/${contact.id}`}
+              className="text-sm text-ink underline-offset-2 hover:underline"
+            >
+              {contact.name}
+            </Link>
+          </CardBody>
+        </Card>
+
+        <Card className="md:col-span-2">
+          <CardHeader
+            title="Activity"
+            description="Created, the note, and the messages and bookings for this deal's company."
+          />
+          <CardBody className="border-t border-hairline">
+            <ul className="divide-y divide-hairline">
+              {page.activity.map((line) => (
+                <li key={line.key} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
+                  <span className="w-24 shrink-0 text-xs tabular-nums text-muted">
+                    {formatDate(line.at, timeZone)}
+                  </span>
+                  <span className="min-w-0 flex-1 break-words text-sm text-ink">{line.text}</span>
+                </li>
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-0.5 text-sm break-words text-ink">{children}</dd>
+    </div>
+  );
+}

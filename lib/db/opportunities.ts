@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Opportunity, OpportunityCard } from "./types";
+import type { Opportunity, OpportunityCard, OpportunityContact } from "./types";
 import { valueFields, type OpportunityValueInput } from "@/lib/pipeline-value";
+import { quietDaysLast } from "@/components/client/pipeline/deal-labels";
+import { readActivityPage } from "./contacts";
+import { followUpAssignees } from "./follow-up";
 import { nextPosition } from "./pipeline";
 import { query, type Result } from "./result";
 
@@ -155,6 +158,148 @@ export async function createOpportunity(
 
     return { data, error };
   });
+}
+
+export const DEAL_EMPTY = {
+  value: "No value is set on this deal.",
+  closeDate: "No expected close date is set.",
+  dueDate: "No due date is set.",
+  owner: "No one is assigned this next step.",
+  notes: "No note has been saved for this deal.",
+  tags: "No tag is set on this deal.",
+  company: "This deal is not linked to a company.",
+  lastActivity: "No activity has been recorded for this deal.",
+} as const;
+
+export type DealActivityLine = {
+  key: string;
+  at: string;
+  kind: "deal" | "message" | "appointment";
+  text: string;
+};
+
+export type DealPage = {
+  deal: Opportunity;
+  stage: { id: string; name: string };
+  pipeline: { id: string; name: string } | null;
+  contact: OpportunityContact & { company: { id: string; name: string } | null };
+  owner: string | null;
+  quietDays: number | null;
+  activity: DealActivityLine[];
+};
+
+const DEAL_SELECT =
+  "*, contact:contacts!inner(id,name,phone,email,source,last_activity_at,replied,booked,no_show,job_done,review_left,deleted_at,company:companies(id,name)), stage:pipeline_stages(id,name), pipeline:pipelines(id,name)";
+
+const DEAL_ACTIVITY_LIMIT = 12;
+
+/** The activity list holds one line per event, so a body is flattened and cut. */
+function oneLine(text: string, limit = 80): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length <= limit ? flat : `${flat.slice(0, limit - 1).trimEnd()}…`;
+}
+
+/** The activity page titles a booking by its status; these are the words here. */
+function bookingWords(title: string): string {
+  if (title.includes("cancelled")) return "Booking cancelled";
+  if (title.includes("no show")) return "Booking marked no show";
+  return "Booking made";
+}
+
+/**
+ * The deal and everything the app already holds about it, in three reads: the
+ * row with its person and company, the tenant's members for the owner's name,
+ * and one activity page for the company (or the person when there is none).
+ * The tenant filter is on the deal read, so another business's id reads nothing.
+ */
+export async function getDealPage(
+  supabase: SupabaseClient,
+  tenantId: string,
+  dealId: string,
+  enabledModuleIds: readonly string[],
+  now = new Date(),
+): Promise<Result<DealPage | null>> {
+  const [deal, members] = await Promise.all([
+    query<Opportunity & {
+      contact: DealPage["contact"];
+      stage: { id: string; name: string } | null;
+      pipeline: { id: string; name: string } | null;
+    } | null>(() =>
+      supabase
+        .from("opportunities")
+        .select(DEAL_SELECT)
+        .eq("tenant_id", tenantId)
+        .eq("id", dealId)
+        .maybeSingle(),
+    ),
+    followUpAssignees(supabase),
+  ]);
+  if (!deal.ok) return deal;
+  if (!deal.data) return { ok: true, data: null };
+  if (!members.ok) return members;
+
+  const row = deal.data;
+  const scope = row.contact.company
+    ? { companyId: row.contact.company.id }
+    : { contactId: row.contact.id };
+  const timeline = await readActivityPage(supabase, tenantId, scope, enabledModuleIds);
+  if (!timeline.ok) return timeline;
+
+  const lines: DealActivityLine[] = [
+    { key: `created-${row.id}`, at: row.created_at, kind: "deal", text: "Deal created" },
+  ];
+  if (row.notes) {
+    lines.push({ key: `note-${row.id}`, at: row.updated_at, kind: "deal", text: "Note saved" });
+  }
+  for (const item of timeline.data.items) {
+    if (item.kind === "message") {
+      lines.push({
+        key: `message-${item.id}`,
+        at: item.at,
+        kind: "message",
+        text: `${item.title}: ${oneLine(item.description)}`,
+      });
+    } else if (item.kind === "appointment") {
+      lines.push({
+        key: `booking-${item.id}`,
+        at: item.at,
+        kind: "appointment",
+        text: `${bookingWords(item.title)}${item.description ? `: ${oneLine(item.description, 60)}` : ""}`,
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    data: {
+      deal: row,
+      stage: { id: row.stage_id, name: row.stage?.name ?? "Not recorded" },
+      pipeline: row.pipeline,
+      contact: row.contact,
+      owner: row.action_owner
+        ? (members.data.find((member) => member.id === row.action_owner)?.label ?? null)
+        : null,
+      quietDays: quietDaysLast(row.contact.last_activity_at, now),
+      activity: lines
+        .toSorted((left, right) => right.at.localeCompare(left.at))
+        .slice(0, DEAL_ACTIVITY_LIMIT),
+    },
+  };
+}
+
+/** The one sentence each empty block says, and null where the block has a value. */
+export function dealEmpties(page: DealPage) {
+  const { deal } = page;
+  return {
+    value: deal.value_amount == null ? DEAL_EMPTY.value : null,
+    closeDate: deal.expected_close_date ? null : DEAL_EMPTY.closeDate,
+    dueDate: deal.action_due ? null : DEAL_EMPTY.dueDate,
+    owner: page.owner ? null : DEAL_EMPTY.owner,
+    notes: deal.notes ? null : DEAL_EMPTY.notes,
+    tags: deal.tags.length > 0 ? null : DEAL_EMPTY.tags,
+    company: page.contact.company ? null : DEAL_EMPTY.company,
+    lastActivity: page.contact.last_activity_at ? null : DEAL_EMPTY.lastActivity,
+  };
 }
 
 export type OpportunityPatch = {
