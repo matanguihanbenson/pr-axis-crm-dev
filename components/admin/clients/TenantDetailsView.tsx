@@ -32,7 +32,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm">{children}</dd>
+      <dd className="mt-0.5 wrap-anywhere text-sm">{children}</dd>
     </div>
   );
 }
@@ -40,7 +40,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 function Group({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="border-t border-hairline pt-4 first:border-0 first:pt-0">
-      <h3 className="text-xs font-medium text-muted">{title}</h3>
+      <h3 className="text-sm font-medium text-ink">{title}</h3>
       <div className="mt-2.5">{children}</div>
     </section>
   );
@@ -84,8 +84,8 @@ function CompanyTab({ tenant }: { tenant: Tenant }) {
     <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         <CompanyLogo tenant={tenant} />
-        <div className="min-w-0 flex-1">
-          <h3 className="text-lg font-semibold leading-tight text-ink">
+        <div className="min-w-0 flex-1 wrap-anywhere">
+          <h3 className="text-base font-semibold leading-tight text-ink">
             {tenant.business_name}
           </h3>
           <p className="mt-1 text-sm text-muted">
@@ -189,6 +189,21 @@ function OnboardingTab({
         </div>
       </div>
 
+      <Group title="Still needed">
+        {missing.length === 0 ? (
+          <p className="text-sm text-ok">Nothing is missing from the profile.</p>
+        ) : (
+          <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            {missing.map((item) => (
+              <li key={item.label} className="flex items-center gap-2 text-sm text-muted">
+                <span aria-hidden="true">○</span>
+                {item.label}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Group>
+
       <Group title="Timeline">
         <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
           <Row label="Link sent">
@@ -251,21 +266,6 @@ function OnboardingTab({
             )}
           </div>
         </div>
-      </Group>
-
-      <Group title="Still needed">
-        {missing.length === 0 ? (
-          <p className="text-sm text-ok">Nothing is missing from the profile.</p>
-        ) : (
-          <ul className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
-            {missing.map((item) => (
-              <li key={item.label} className="flex items-center gap-2 text-sm text-muted">
-                <span aria-hidden="true">○</span>
-                {item.label}
-              </li>
-            ))}
-          </ul>
-        )}
       </Group>
     </div>
   );

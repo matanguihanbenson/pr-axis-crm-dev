@@ -19,6 +19,7 @@ export type Column<T> = {
   sortValue?: (row: T) => string | number;
   /** A URL sortable header even when the page sorts on the server. */
   sortable?: boolean;
+  numeric?: boolean;
   className?: string;
 };
 
@@ -95,6 +96,7 @@ export function DataTable<T>({
   sortBasePath,
   sortParams = {},
   select = false,
+  embedded = false,
   rowHref,
   rowLabel,
   group,
@@ -107,6 +109,8 @@ export function DataTable<T>({
   sortBasePath?: string;
   sortParams?: TableParams;
   select?: boolean;
+  /** The parent card already draws the outer border. */
+  embedded?: boolean;
   rowHref?: (row: T) => string;
   rowLabel?: (row: T) => string;
   group?: DataTableGroup<T>;
@@ -138,7 +142,7 @@ export function DataTable<T>({
         key={getRowKey(row)}
         data-row-href={href}
         tabIndex={href ? 0 : undefined}
-        className={cn("block w-full max-xl:relative xl:table-row", href && "cursor-pointer")}
+        className={cn("block w-full bg-surface max-xl:relative max-xl:border-b max-xl:border-hairline max-xl:last:border-b-0 xl:table-row", href && "cursor-pointer")}
       >
         {select ? (
           <TableCell className="hidden box-border xl:table-cell xl:w-10">
@@ -149,8 +153,9 @@ export function DataTable<T>({
           <TableCell
             key={column.key}
             className={cn(
-              "box-border flex min-w-0 flex-col items-start gap-1 sm:flex-row sm:items-start sm:justify-between sm:gap-4 xl:table-cell xl:flex-nowrap",
+              "box-border flex min-w-0 flex-col items-start gap-1 max-xl:w-full max-xl:max-w-full max-xl:whitespace-normal sm:flex-row sm:items-start sm:justify-between sm:gap-4 xl:table-cell xl:flex-nowrap",
               column.className,
+              column.numeric && "tabular-nums xl:text-right",
             )}
           >
             {/* A stacked row keeps the checkbox on the name line, not in a band
@@ -166,7 +171,7 @@ export function DataTable<T>({
               ) : null}
               <span className="text-xs text-muted xl:hidden">{column.header}</span>
             </span>
-            <span className="min-w-0 text-right xl:text-left">{column.render(row)}</span>
+            <span className="min-w-0 max-w-full wrap-anywhere max-xl:whitespace-normal sm:max-xl:text-right">{column.render(row)}</span>
           </TableCell>
         ))}
       </TableRow>
@@ -174,9 +179,9 @@ export function DataTable<T>({
   };
 
   return (
-    <div className="overflow-hidden rounded-card border border-hairline" style={OWN_FRAME}>
+    <div className={cn("min-w-0 overflow-hidden", !embedded && "rounded-card border border-hairline")} style={OWN_FRAME}>
       <Table density="compact" dividers="rows" hasHover className="block w-full max-w-full text-left xl:table">
-        <TableHeader className="hidden xl:table-header-group">
+        <TableHeader className="hidden bg-raised/60 xl:table-header-group">
           <TableRow isHeaderRow>
             {select ? (
               <TableHeaderCell scope="col" className="w-10">
@@ -190,6 +195,7 @@ export function DataTable<T>({
                 <TableHeaderCell
                   key={column.key}
                   scope="col"
+                  className={column.numeric ? "text-right" : undefined}
                   aria-sort={
                     isActive
                       ? sort.direction === "asc"

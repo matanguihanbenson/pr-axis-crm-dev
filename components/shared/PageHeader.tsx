@@ -55,7 +55,7 @@ export function PageHeader({
       className={`sticky top-0 z-20 -mx-6 mb-4 flex flex-col justify-center gap-1 border-b border-hairline bg-bg px-6 py-1.5 md:min-h-page-header ${className ?? ""}`}
     >
       {title && trail}
-      <div className={`flex items-center gap-2 md:gap-x-4 ${actions ? "flex-wrap md:flex-nowrap" : ""}`}>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:gap-x-4">
         {title ? (
           <div className={`min-w-0 ${actions ? "w-full md:w-auto md:flex-1" : "flex-1"}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -76,7 +76,7 @@ export function PageHeader({
         ) : trail}
         <div
           data-page-header-actions
-          className={`ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2 ${actions ? "w-full md:w-auto md:max-w-[60%]" : ""}`}
+          className={`ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 ${actions ? "w-full md:w-auto md:max-w-[60%]" : ""}`}
         >
           {actions}
           <HeaderUtilities />

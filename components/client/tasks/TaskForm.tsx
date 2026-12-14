@@ -76,7 +76,7 @@ export function TaskForm({
         description="What to do, the day it is due, and who owns it."
       />
       <CardBody className="border-t border-hairline">
-        <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2">
+        <form onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
           <Input
             label="Task"
             value={title}

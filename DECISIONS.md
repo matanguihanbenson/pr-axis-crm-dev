@@ -5134,6 +5134,16 @@ Status: pending riv
 Outcome: supabase/migrations/20261214000700_quotes.sql; lib/db/quotes.ts; lib/quotes-words.ts; app/(client)/quotes/ (list, new, detail, actions); components/client/quotes/QuoteForm.tsx; components/client/quotes/QuoteStatusButtons.tsx; tests/quotes.test.mjs (8 proofs).
 Source: public.services and public.contacts in supabase/migrations/20261214000500_services.sql and 20261127000000_initial_schema.sql; lib/services-words.ts (priceWords); tenants.currency_code in supabase/migrations/20261209000000_pipeline_opportunities.sql; update_tenant_settings in 20261127000000_initial_schema.sql (the client cannot write tenants directly).
 
+ID: D-428
+Date: 2026-12-15
+Area: T-169, CRM presentation from account entry to daily work and admin oversight
+Problem: New work arrived in separate panels. Dashboard counts used server dates while the preview used business dates. A follow-up link targeted an unmounted contact editor. Provider links could start OAuth as soon as the Settings page became visible.
+Decision: Keep the compact Astryx shell and Help structure. Put identity, active work, scope and permitted actions before reference facts. Keep the D-413 content, grouping next booking and status ahead of history on the person page. Share the Stat, table, comparison bars and record facts. Reuse the lead dialog on Dashboard and the follow-up editor on the exact deal. Keep setup progress tied to saved effects and point staff-assisted steps to Support. Use one business calendar window for daily counts and previews. Require an explicit Connect submission for provider redirects.
+Why: The owner wants first-use guidance, a short path to everyday actions and understandable numbers without changing the visual language. A dev tenant showed two bookings in today's list but zero in the count across different local midnights.
+Status: agent's call — pending riv
+Outcome: docs/product-design.md describes the patterns, limits and review checklist. agents/reports/T-169.md records the scope and checks. tests/dashboard-sections.test.mjs and tests/presentation.test.mjs cover calendar boundaries, source bars, record facts and shareable ranges.
+Source: Owner brief for T-169, 15 Dec 2026, D-121, D-207, D-311, D-348, D-349, D-412, D-413 and D-421. Reproduced on the local build against the dev tenant.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

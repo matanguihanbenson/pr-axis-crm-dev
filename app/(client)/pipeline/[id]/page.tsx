@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Badge } from "@/components/ui/Badge";
+import { FollowUpEditor } from "@/components/client/FollowUpEditor";
+import { can } from "@/lib/auth/roles";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -75,7 +77,50 @@ export default async function DealDetailPage({
         badges={<Badge>{page.stage.name}</Badge>}
       />
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Next action" />
+          <CardBody className="border-t border-hairline">
+            <p className="text-sm text-ink">{deal.next_action ?? "No next step"}</p>
+            <dl className="mt-3 grid gap-3 sm:grid-cols-2">
+              <Fact label="Due">{empties.dueDate ?? dueLine(deal.action_due)}</Fact>
+              <Fact label="Owner">{empties.owner ?? page.owner}</Fact>
+            </dl>
+            {!deal.closed_at && can(role, "contacts.write") && (
+              <FollowUpEditor
+                key={deal.updated_at}
+                opportunity={deal}
+                members={page.assignees}
+                userId={session.data.userId}
+                compact
+              />
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Company" />
+          <CardBody className="border-t border-hairline">
+            {contact.company ? (
+              <Link
+                href={`/companies/${contact.company.id}`}
+                className="text-sm text-accent underline-offset-2 hover:underline"
+              >
+                {contact.company.name}
+              </Link>
+            ) : (
+              <p className="text-sm text-muted">{DEAL_EMPTY.company}</p>
+            )}
+            <p className="mt-3 text-xs text-muted">Person</p>
+            <Link
+              href={`/contacts/${contact.id}`}
+              className="text-sm text-accent underline-offset-2 hover:underline"
+            >
+              {contact.name}
+            </Link>
+          </CardBody>
+        </Card>
+
         <Card>
           <CardHeader title="Deal" />
           <CardBody className="border-t border-hairline">
@@ -114,17 +159,6 @@ export default async function DealDetailPage({
         </Card>
 
         <Card>
-          <CardHeader title="Next action" />
-          <CardBody className="border-t border-hairline">
-            <p className="text-sm text-ink">{deal.next_action ?? "No next step"}</p>
-            <dl className="mt-3 grid gap-3 sm:grid-cols-2">
-              <Fact label="Due">{empties.dueDate ?? dueLine(deal.action_due)}</Fact>
-              <Fact label="Owner">{empties.owner ?? page.owner}</Fact>
-            </dl>
-          </CardBody>
-        </Card>
-
-        <Card>
           <CardHeader title="Notes" />
           <CardBody className="border-t border-hairline">
             {empties.notes ? (
@@ -141,30 +175,7 @@ export default async function DealDetailPage({
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader title="Company" />
-          <CardBody className="border-t border-hairline">
-            {contact.company ? (
-              <Link
-                href={`/companies/${contact.company.id}`}
-                className="text-sm text-accent underline-offset-2 hover:underline"
-              >
-                {contact.company.name}
-              </Link>
-            ) : (
-              <p className="text-sm text-muted">{DEAL_EMPTY.company}</p>
-            )}
-            <p className="mt-3 text-xs text-muted">Person</p>
-            <Link
-              href={`/contacts/${contact.id}`}
-              className="text-sm text-ink underline-offset-2 hover:underline"
-            >
-              {contact.name}
-            </Link>
-          </CardBody>
-        </Card>
-
-        <Card className="md:col-span-2">
+        <Card className="lg:col-span-2">
           <CardHeader
             title="Activity"
             description="Created, the note, and the messages and bookings for this deal's company."
@@ -189,9 +200,9 @@ export default async function DealDetailPage({
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
+    <div className="min-w-0">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-0.5 text-sm break-words text-ink">{children}</dd>
+      <dd className="mt-0.5 text-sm wrap-anywhere text-ink">{children}</dd>
     </div>
   );
 }

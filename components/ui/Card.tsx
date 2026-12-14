@@ -10,7 +10,7 @@ export function Card({
   children: React.ReactNode;
 }) {
   return (
-    <AstryxCard padding={0} className={cn(className)}>
+    <AstryxCard padding={0} className={cn("min-w-0", className)}>
       {children}
     </AstryxCard>
   );
@@ -18,35 +18,38 @@ export function Card({
 
 export function CardHeader({
   title,
+  icon,
   description,
   action,
   info,
   className,
 }: {
   title: React.ReactNode;
+  icon?: React.ReactNode;
   description?: React.ReactNode;
   action?: React.ReactNode;
   info?: React.ReactNode;
   className?: string;
 }) {
   return (
-    <div
+    <header
       className={cn(
-        // Equal padding above and below keeps the title block centered in the
-        // header band, instead of sitting on the divider below it.
-        "flex flex-wrap items-center justify-between gap-3 px-5 py-4",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3",
         className,
       )}
     >
-      <div className="min-w-0">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <h2 className="text-base font-semibold text-ink">{title}</h2>
-          {info}
+      <div className="flex min-w-0 max-w-full items-start gap-2">
+        {icon && <div aria-hidden className="mt-0.5 shrink-0 text-muted">{icon}</div>}
+        <div className="min-w-0">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <h2 className="min-w-0 text-sm leading-5 font-semibold wrap-anywhere text-ink">{title}</h2>
+            {info}
+          </div>
+          {description ? <p className="mt-0.5 max-w-prose text-xs leading-4 wrap-anywhere text-muted">{description}</p> : null}
         </div>
-        {description ? <p className="mt-1 text-xs text-muted">{description}</p> : null}
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
-    </div>
+      {action ? <div className="min-w-0 max-w-full">{action}</div> : null}
+    </header>
   );
 }
 
@@ -55,11 +58,21 @@ export function CardHeader({
  * a normal sentence case line at the small type step, not an uppercase
  * micro-label, so a count reads the same on every screen.
  */
-export function Stat({ label, value }: { label: string; value: React.ReactNode }) {
+export function Stat({
+  label, value, info, icon, className,
+}: {
+  label: string;
+  value: React.ReactNode;
+  info?: React.ReactNode;
+  icon?: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <div>
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className="mt-0.5 text-lg font-semibold tabular-nums text-ink">{value}</dd>
+    <div className={cn("min-w-0", className)}>
+      <dt className="flex items-center gap-1.5 text-xs wrap-anywhere text-muted">
+        {icon}{label}{info}
+      </dt>
+      <dd className="mt-0.5 text-lg font-semibold tabular-nums wrap-anywhere text-ink">{value}</dd>
     </div>
   );
 }
@@ -74,5 +87,5 @@ export function CardBody({
   flush?: boolean;
   children: React.ReactNode;
 }) {
-  return <div className={cn(flush ? undefined : "p-5", className)}>{children}</div>;
+  return <div className={cn(flush ? undefined : "p-4", className)}>{children}</div>;
 }

@@ -68,59 +68,58 @@ export default async function SupportPage({
         }
       />
 
-      <SupportFilters
-        statuses={TICKET_STATUSES}
-        initial={{ q: params.q ?? "", status: params.status ?? "" }}
-      />
+      <Card>
+        <CardBody flush>
+          <SupportFilters
+            statuses={TICKET_STATUSES}
+            initial={{ q: params.q ?? "", status: params.status ?? "" }}
+          />
 
-      {tickets.data.length === 0 ? (
-        <EmptyState
-          headingLevel={2}
-          icon={LifeBuoy}
-          title={filtered ? "No tickets match" : "No tickets yet"}
-          description={
-            filtered
-              ? "Try another status or search word."
-              : "If something is wrong or you need help, submit a ticket and we will reply."
-          }
-          action={
-            filtered ? (
-              <Button href="/support">Clear filters</Button>
-            ) : (
-              <Button variant="primary" href="/support/new">
-                New ticket
-              </Button>
-            )
-          }
-        />
-      ) : (
-        <ul className="space-y-3">
-          {tickets.data.map((ticket) => (
-            <li key={ticket.id}>
-              <Card>
-                <CardBody className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-muted">PR-{ticket.ticket_number}</span>
+          {tickets.data.length === 0 ? (
+            <EmptyState
+              headingLevel={2}
+              icon={LifeBuoy}
+              title={filtered ? "No tickets match" : "No tickets yet"}
+              description={
+                filtered
+                  ? "Try another status or search word."
+                  : "If something is wrong or you need help, submit a ticket and we will reply."
+              }
+              action={
+                filtered ? (
+                  <Button href="/support">Clear filters</Button>
+                ) : (
+                  <Button variant="primary" href="/support/new">
+                    New ticket
+                  </Button>
+                )
+              }
+            />
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {tickets.data.map((ticket) => (
+                <li key={ticket.id}>
+                  <Link
+                    href={`/support/${ticket.id}`}
+                    className="group flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 hover:bg-raised/50"
+                  >
+                    <hgroup className="min-w-0">
+                      <h2 className="text-sm font-medium wrap-anywhere text-ink group-hover:underline">{ticket.title}</h2>
+                      <p className="mt-1 text-xs wrap-anywhere text-muted">
+                        PR-{ticket.ticket_number} · {ticket.category} · Updated {formatRelative(ticket.updated_at)}
+                      </p>
+                    </hgroup>
+                    <span className="flex flex-wrap items-center gap-2">
                       <Badge tone={ticketStatusTone(ticket.status)}>{ticket.status}</Badge>
                       <Badge tone={ticketPriorityTone(ticket.priority)}>{ticket.priority}</Badge>
-                    </div>
-                    <Link
-                      href={`/support/${ticket.id}`}
-                      className="mt-1 block font-medium text-ink underline-offset-2 hover:underline"
-                    >
-                      {ticket.title}
-                    </Link>
-                    <p className="mt-1 text-xs text-muted">
-                      {ticket.category} · Updated {formatRelative(ticket.updated_at)}
-                    </p>
-                  </div>
-                </CardBody>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
     </>
   );
 }

@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-169 Audit and reorganize the CRM from first use through daily work and admin oversight, add real visual comparisons and document the design for future agents (owner). See docs/product-design.md and agents/reports/T-169.md. D-428.
+
 - [x] T-154 Replace Pipeline card metadata badges and text with labeled icons (ui). Verified in Edge, D-385.
 
 - [x] T-153 Compact opportunity dropdown contents and put new contact phone on its own row (ui). Verified in Edge, D-385.

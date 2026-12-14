@@ -12,7 +12,7 @@ export function Breadcrumbs({
   hasMargin?: boolean;
 }) {
   return (
-    <div className={hasMargin ? "mb-2" : undefined}>
+    <div className={`min-w-0 max-w-full wrap-anywhere [&_ol]:flex-wrap [&_li]:min-w-0 [&_li]:whitespace-normal ${hasMargin ? "mb-2" : ""}`}>
       <AstryxBreadcrumbs label="Breadcrumb" variant="supporting" separator="/">
         {items.map((item, index) => {
           const last = index === items.length - 1;

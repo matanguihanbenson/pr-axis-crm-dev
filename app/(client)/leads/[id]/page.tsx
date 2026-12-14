@@ -201,13 +201,60 @@ export default async function LeadDetailPage({
     const stateRows = leadStateFacts(record);
     content = (
       <div className="space-y-4">
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
+          <section className="min-w-0 space-y-4">
+            <Card>
+              <CardHeader title="Next step" />
+              <CardBody className="space-y-3 border-t border-hairline">
+                {record.lifecycle === "lead" ? (
+                  <>
+                    <p className={record.next_action ? "text-sm text-ink" : "text-sm text-warn"}>
+                      {record.next_action ?? "No next step"}
+                    </p>
+                    <FactList
+                      rows={[
+                        ["Due", due.text],
+                        ["Owner", owner],
+                      ]}
+                    />
+                  </>
+                ) : (
+                  <p className="text-sm text-muted">Not on the board</p>
+                )}
+              </CardBody>
+            </Card>
+
+            <Card>
+              <CardHeader title="State" />
+              <CardBody className="space-y-3 border-t border-hairline">
+                {record.lifecycle === "won" ? (
+                  <>
+                    <p className="text-sm text-ink">
+                      {leadWonLine(record.won_at, timeZone)}
+                    </p>
+                    <Button
+                      href={`/contacts/${record.id}`}
+                      variant="secondary"
+                      size="sm"
+                    >
+                      Open the contact
+                    </Button>
+                  </>
+                ) : record.lifecycle === "lead" ? (
+                  <FactList rows={[["Stage", record.stage_name ?? "None"]]} />
+                ) : (
+                  <FactList rows={stateRows} />
+                )}
+              </CardBody>
+            </Card>
+          </section>
+
           <Card>
             <CardHeader title="Person" />
             <CardBody className="space-y-3 border-t border-hairline">
               <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
                 {record.phone ? (
-                  <a href={`tel:${record.phone}`} className="hover:text-ink">
+                  <a href={`tel:${record.phone}`} className="min-w-0 break-all hover:text-ink">
                     {record.phone}
                   </a>
                 ) : (
@@ -229,51 +276,6 @@ export default async function LeadDetailPage({
                   ["Last activity", formatRelative(record.last_activity_at)],
                 ]}
               />
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="Next step" />
-            <CardBody className="space-y-3 border-t border-hairline">
-              {record.lifecycle === "lead" ? (
-                <>
-                  <p className={record.next_action ? "text-sm text-ink" : "text-sm text-warn"}>
-                    {record.next_action ?? "No next step"}
-                  </p>
-                  <FactList
-                    rows={[
-                      ["Due", due.text],
-                      ["Owner", owner],
-                    ]}
-                  />
-                </>
-              ) : (
-                <p className="text-sm text-muted">Not on the board</p>
-              )}
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader title="State" />
-            <CardBody className="space-y-3 border-t border-hairline">
-              {record.lifecycle === "won" ? (
-                <>
-                  <p className="text-sm text-ink">
-                    {leadWonLine(record.won_at, timeZone)}
-                  </p>
-                  <Button
-                    href={`/contacts/${record.id}`}
-                    variant="secondary"
-                    size="sm"
-                  >
-                    Open the contact
-                  </Button>
-                </>
-              ) : record.lifecycle === "lead" ? (
-                <FactList rows={[["Stage", record.stage_name ?? "None"]]} />
-              ) : (
-                <FactList rows={stateRows} />
-              )}
             </CardBody>
           </Card>
         </div>

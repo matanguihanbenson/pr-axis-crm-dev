@@ -21,11 +21,11 @@ function Rows({ rows, timeZone }: { rows: ReviewRequest[]; timeZone: string }) {
         <li key={row.id}>
           <Link
             href={row.href}
-            className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5 text-sm hover:text-accent"
+            className="flex min-h-11 flex-col items-start gap-x-3 gap-y-1 py-2.5 text-sm hover:text-accent focus-visible:underline sm:flex-row sm:items-center sm:justify-between"
           >
             <span className="min-w-0">
               <span className="block break-words font-medium text-ink">{row.name}</span>
-              <span className="block text-xs text-muted">
+              <span className="block text-xs tabular-nums text-muted">
                 {row.company ? `${row.company} · ` : ""}Asked{" "}
                 {formatDate(row.askedAt, timeZone)} · {row.askedWords}
               </span>
@@ -68,7 +68,7 @@ export function ReviewsContent({
   const hiddenRows = tabCount - data.rows.length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 wrap-anywhere">
       <Card>
         <CardHeader
           title="Served, never asked"
@@ -92,11 +92,11 @@ export function ReviewsContent({
                   <span className="min-w-0">
                     <Link
                       href={person.href}
-                      className="block break-words font-medium text-ink underline-offset-2 hover:underline"
+                      className="block text-sm font-medium text-ink underline-offset-2 hover:underline"
                     >
                       {person.name}
                     </Link>
-                    <span className="block text-xs text-muted">
+                    <span className="block text-xs tabular-nums text-muted">
                       {person.jobDoneAt
                         ? `Job done ${formatDate(person.jobDoneAt, timeZone)} · ${person.jobDoneWords}`
                         : "No job date is recorded."}
@@ -116,15 +116,46 @@ export function ReviewsContent({
         </CardBody>
       </Card>
 
-      <Card>
-        <CardBody className="space-y-1">
-          <p className="text-base font-semibold text-ink">{data.summary}</p>
-          <p className="text-xs text-muted">
-            A rating, the review text and a reply are not saved yet, so this page shows the request
-            and whether a review came back.
-          </p>
-        </CardBody>
-      </Card>
+      <section className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader
+            title="Review requests"
+            description="Newest request first. Open a person to send them a message."
+          />
+          <CardBody className="border-t border-hairline">
+            <p className="text-sm font-medium text-ink">{data.summary}</p>
+
+            <section className="mt-3 border-t border-hairline pt-2">
+              {data.rows.length === 0 ? (
+                <p className="text-sm text-muted">{tabEmpty(data.tab)}</p>
+              ) : (
+                <>
+                  <Rows rows={data.rows} timeZone={timeZone} />
+                  {hiddenRows > 0 ? (
+                    <p className="mt-3 text-xs text-muted">
+                      Showing the newest {data.rows.length} of {tabCount}.
+                    </p>
+                  ) : null}
+                </>
+              )}
+            </section>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Asked, no answer"
+            description="The longest wait first. These people were asked for a review and none has come back."
+          />
+          <CardBody className="border-t border-hairline">
+            {data.followUp.length === 0 ? (
+              <p className="text-sm text-muted">{REVIEW_EMPTY.followUp}</p>
+            ) : (
+              <Rows rows={data.followUp} timeZone={timeZone} />
+            )}
+          </CardBody>
+        </Card>
+      </section>
 
       <Card>
         <CardHeader
@@ -145,7 +176,7 @@ export function ReviewsContent({
                         <span className="font-normal text-muted"> · {review.reviewerName}</span>
                       ) : null}
                     </p>
-                    <p className="text-xs text-muted">
+                    <p className="text-xs tabular-nums text-muted">
                       Arrived {formatDate(review.arrivedAt, timeZone)}
                     </p>
                   </div>
@@ -155,41 +186,6 @@ export function ReviewsContent({
                 </li>
               ))}
             </ul>
-          )}
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Review requests"
-          description="Newest request first. Open a person to send them a message."
-        />
-        <CardBody className="border-t border-hairline">
-          {data.rows.length === 0 ? (
-            <p className="text-sm text-muted">{tabEmpty(data.tab)}</p>
-          ) : (
-            <>
-              <Rows rows={data.rows} timeZone={timeZone} />
-              {hiddenRows > 0 ? (
-                <p className="mt-3 text-xs text-muted">
-                  Showing the newest {data.rows.length} of {tabCount}.
-                </p>
-              ) : null}
-            </>
-          )}
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader
-          title="Asked, no answer"
-          description="The longest wait first. These people were asked for a review and none has come back."
-        />
-        <CardBody className="border-t border-hairline">
-          {data.followUp.length === 0 ? (
-            <p className="text-sm text-muted">{REVIEW_EMPTY.followUp}</p>
-          ) : (
-            <Rows rows={data.followUp} timeZone={timeZone} />
           )}
         </CardBody>
       </Card>

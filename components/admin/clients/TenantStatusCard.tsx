@@ -1,4 +1,5 @@
 import { RepairOwnerButton } from "@/components/admin/clients/RepairOwnerButton";
+import { FactList } from "@/components/shared/FactList";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -31,10 +32,10 @@ export function TenantStatusCard({
   modulesOn: number;
   modulesTotal: number;
 }) {
-  const rows: Array<{ label: string; value: React.ReactNode }> = [
-    {
-      label: "A2P registration",
-      value: (
+  const rows: Array<[string, React.ReactNode]> = [
+    [
+      "A2P registration",
+      (
         <span className="inline-flex items-center gap-1.5">
           <Badge tone={A2P_TONE[tenant.a2p_status]}>{A2P_LABEL[tenant.a2p_status]}</Badge>
           <InfoPopover
@@ -45,19 +46,9 @@ export function TenantStatusCard({
           />
         </span>
       ),
-    },
-    {
-      label: "Modules on",
-      value: (
-        <span className="text-sm tabular-nums text-ink">
-          {modulesOn} of {modulesTotal}
-        </span>
-      ),
-    },
-    {
-      label: "Slug",
-      value: <code className="font-mono text-xs text-ink">{tenant.slug}</code>,
-    },
+    ],
+    ["Modules on", `${modulesOn} of ${modulesTotal}`],
+    ["Slug", <code className="font-mono text-xs text-ink">{tenant.slug}</code>],
   ];
 
   return (
@@ -73,17 +64,7 @@ export function TenantStatusCard({
         }
       />
       <CardBody>
-        <dl>
-          {rows.map((row) => (
-            <div
-              key={row.label}
-              className="flex items-center justify-between gap-3 border-b border-hairline py-2.5 last:border-0"
-            >
-              <dt className="text-xs text-muted">{row.label}</dt>
-              <dd className="min-w-0 text-right">{row.value}</dd>
-            </div>
-          ))}
-        </dl>
+        <FactList rows={rows} />
         {tenant.status === "active" && !hasOwner ? (
           <div className="border-t border-hairline pt-3">
             <p className="text-xs text-muted">This client has no owner account yet.</p>

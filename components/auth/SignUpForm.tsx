@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useActionState } from "react";
 import { Lock, Mail } from "lucide-react";
 import { signUpAction } from "@/app/signup/actions";
+import { AuthHeading } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { Input, PasswordInput } from "@/components/ui/Input";
 import { EMPTY_ACCOUNT_STATE } from "@/lib/forms/states";
@@ -12,13 +13,12 @@ export function SignUpForm() {
   const [state, formAction, pending] = useActionState(signUpAction, EMPTY_ACCOUNT_STATE);
 
   return (
-    <form action={formAction} className="space-y-8">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-ink">Create your account</h1>
-        <p className="text-sm text-muted">Start with your email and a password.</p>
-      </div>
+    <form action={formAction} className="space-y-5">
+      <AuthHeading title="Create your account">
+        Start with your email and a password.
+      </AuthHeading>
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         <Input
           label="Email"
           id="email"
@@ -26,7 +26,7 @@ export function SignUpForm() {
           type="email"
           autoComplete="email"
           placeholder="you@yourbusiness.com"
-          startIcon={<Mail className="size-4" />}
+          startIcon={<Mail className="size-4" aria-hidden />}
           size="lg"
           required
           hasAutoFocus
@@ -37,7 +37,7 @@ export function SignUpForm() {
           id="password"
           name="password"
           autoComplete="new-password"
-          startIcon={<Lock className="size-4" />}
+          startIcon={<Lock className="size-4" aria-hidden />}
           size="lg"
           required
           hint="At least 8 characters."
@@ -48,7 +48,7 @@ export function SignUpForm() {
           id="confirmPassword"
           name="confirmPassword"
           autoComplete="new-password"
-          startIcon={<Lock className="size-4" />}
+          startIcon={<Lock className="size-4" aria-hidden />}
           size="lg"
           required
           error={state.fields.confirmPassword}
@@ -68,11 +68,11 @@ export function SignUpForm() {
         <Button type="submit" variant="primary" size="lg" className="w-full" isLoading={pending}>
           Create account
         </Button>
-        <p className="text-center text-sm text-muted">
+        <p className="border-t border-hairline pt-4 text-center text-sm text-muted">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="text-ink underline-offset-2 hover:underline"
+            className="font-medium text-ink underline underline-offset-2"
           >
             Sign in
           </Link>

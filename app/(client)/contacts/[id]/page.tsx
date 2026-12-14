@@ -108,17 +108,16 @@ export default async function ContactDetailPage({
       {visits && visits.ok ? (
         <ContactVisits data={visits.data} />
       ) : (
-        <>
-          <ContactPageBlocks
-            data={page.data}
-            timeZone={timeZone}
-            canBook={enabled.includes("booking_page")}
-            peers={peers.ok ? peers.data : []}
-          />
+        <ContactPageBlocks
+          data={page.data}
+          timeZone={timeZone}
+          canBook={enabled.includes("booking_page")}
+          peers={peers.ok ? peers.data : []}
+        >
           {fields && fields.ok ? (
             <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />
           ) : null}
-        </>
+        </ContactPageBlocks>
       )}
     </>
   );

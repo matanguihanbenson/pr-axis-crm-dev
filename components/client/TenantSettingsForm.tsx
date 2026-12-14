@@ -38,12 +38,13 @@ export function TenantSettingsForm({
 
   return (
     <form action={formAction} className="space-y-4">
-      <fieldset disabled={!canWrite} className="space-y-4">
+      <fieldset id="business-details" disabled={!canWrite} className="min-w-0 scroll-mt-36 md:scroll-mt-24">
+        <legend className="sr-only">Business details</legend>
         <Card>
           <CardHeader
             title="Business details"
             description="What your customers see on messages and your booking page."
-            action={
+            info={
               <InfoPopover
                 title="Business details"
                 label="Business details"
@@ -93,12 +94,15 @@ export function TenantSettingsForm({
             />
           </CardBody>
         </Card>
+      </fieldset>
 
+      <fieldset id="notifications" disabled={!canWrite} className="min-w-0 scroll-mt-36 md:scroll-mt-24">
+        <legend className="sr-only">Notifications</legend>
         <Card>
           <CardHeader
             title="Notifications"
             description="Where alerts about a failed send or a broken connection go."
-            action={
+            info={
               <InfoPopover
                 title="Notifications"
                 label="Notifications"
@@ -125,12 +129,15 @@ export function TenantSettingsForm({
             />
           </CardBody>
         </Card>
+      </fieldset>
 
+      <fieldset id="links" disabled={!canWrite} className="min-w-0 scroll-mt-36 md:scroll-mt-24">
+        <legend className="sr-only">Links</legend>
         <Card>
           <CardHeader
             title="Links"
             description="The booking page and review link used in your messages."
-            action={
+            info={
               <InfoPopover
                 title="Links"
                 label="Links"
@@ -139,7 +146,11 @@ export function TenantSettingsForm({
               />
             }
           />
-          <CardBody className="grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
+          <CardBody
+            className={bookingEnabled
+              ? "grid gap-4 border-t border-hairline pt-4 sm:grid-cols-2"
+              : "border-t border-hairline pt-4"}
+          >
             {bookingEnabled ? (
               <Input
                 label="Booking link"

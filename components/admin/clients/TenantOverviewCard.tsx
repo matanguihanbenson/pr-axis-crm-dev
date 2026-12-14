@@ -1,5 +1,6 @@
 "use client";
 
+import { Building2 } from "lucide-react";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useActionState, useEffect, useState } from "react";
 import { saveTenantSettings } from "@/app/(admin)/admin/clients/actions";
@@ -103,6 +104,7 @@ export function TenantOverviewCard({
     <Card>
       <CardHeader
         title="Client details"
+        icon={<Building2 aria-hidden className="size-4" />}
         description="The company profile, contact details, onboarding, and the look of the client's app."
         info={
           <InfoPopover
@@ -119,7 +121,7 @@ export function TenantOverviewCard({
           )
         }
       />
-      <CardBody>
+      <CardBody className="border-t border-hairline">
         {state.notice ? <p className="mb-4 text-xs text-ok">{state.notice}</p> : null}
 
         {editing ? (

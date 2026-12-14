@@ -4,20 +4,24 @@ import { getNeedsNow } from "@/lib/db/dashboard-now";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
-import { getEnabledFeatureKeys } from "@/lib/auth/session";
-import { featureKey } from "@/lib/modules";
+import { can } from "@/lib/auth/roles";
+import { listLeadSources } from "@/lib/db/leads";
+import { AddLeadDialog } from "@/components/client/AddLeadDialog";
+import { ComparisonBars } from "@/components/shared/ComparisonBars";
+import { cn } from "@/lib/utils/cn";
+import { z } from "zod";
 import { Suspense } from "react";
-import { Inbox, ListChecks, TrendingUp } from "lucide-react";
+import { CalendarDays, ChartColumn, CheckCircle2, Inbox, ListChecks, MessagesSquare, UserRoundPlus, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { SetupChecklist } from "@/components/client/SetupChecklist";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import {
   getDashboardSnapshot,
   type AttentionContact,
@@ -25,13 +29,12 @@ import {
   type DashboardStats,
 } from "@/lib/db/dashboard";
 import { getSetupChecklist, type SetupChecklist as SetupChecklistData } from "@/lib/db/setup";
-import type { Tenant } from "@/lib/db/types";
 import type { Result } from "@/lib/db/result";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
-import { getModule, type ModuleId } from "@/lib/modules";
+import { featureKey, type ModuleId } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { formatRelative, greeting, sourceLabel } from "@/lib/utils/format";
+import { formatDate, formatRelative, greeting, sourceLabel } from "@/lib/utils/format";
 import { reportingInfo } from "@/features/reporting/cards";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -39,161 +42,121 @@ export const metadata: Metadata = { title: "Dashboard" };
 const CARD_COPY: Array<{
   key: keyof Omit<DashboardStats, "totalContacts">;
   label: string;
+  icon: LucideIcon;
   module: ModuleId | null;
   info: { title: string; body: string };
 }> = [
-  { key: "newLeadsToday", label: "New leads today", module: null, info: reportingInfo.newLeads },
+  { key: "newLeadsToday", icon: UserRoundPlus, label: "New leads today", module: null, info: reportingInfo.newLeads },
   {
-    key: "repliesWaiting",
+    key: "repliesWaiting", icon: MessagesSquare,
     label: "Replies waiting",
     module: "instant_reply",
     info: reportingInfo.repliesWaiting,
   },
-  { key: "bookingsToday", label: "Bookings today", module: "appointment", info: reportingInfo.bookings },
-  { key: "jobsDoneThisWeek", label: "Jobs done this week", module: null, info: reportingInfo.jobsDone },
+  { key: "bookingsToday", icon: CalendarDays, label: "Bookings today", module: "appointment", info: reportingInfo.bookings },
+  { key: "jobsDoneThisWeek", icon: CheckCircle2, label: "Jobs done this week", module: null, info: reportingInfo.jobsDone },
 ];
 
-function CardsSkeleton() {
+function PanelSkeleton({ label, compact = false }: { label: string; compact?: boolean }) {
   return (
-    <div className="animate-pulse" aria-busy="true" aria-label="Loading summary">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="h-20 rounded-card border border-hairline bg-surface" />
-        ))}
-      </div>
-    </div>
+    <section
+      className={cn("rounded-card border border-hairline bg-surface motion-safe:animate-pulse", compact ? "h-20" : "h-44")}
+      aria-busy="true"
+      aria-label={label}
+    />
   );
 }
 
-function PanelSkeleton({ label }: { label: string }) {
-  return (
-    <div className="animate-pulse" aria-busy="true" aria-label={label}>
-      <div className="h-56 rounded-card border border-hairline bg-surface" />
-    </div>
-  );
-}
-
-/** One failed section says what did not load and offers a retry, without
- *  hiding the sections that did load. */
 async function SectionFailure({ error, tenantId }: { error: AppError; tenantId: string }) {
   const failure = await logPageFailure(error, { tenantId, module: "core_crm" });
   return <PanelError failure={failure} />;
 }
 
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+async function LeadAction({ tenantId }: { tenantId: string }) {
+  const db = await getServerSupabase();
+  if (!db) return null;
+  const sources = await listLeadSources(db, tenantId);
+  if (!sources.ok) {
+    await logPageFailure(sources.error, { tenantId, module: "leads" });
+    return <Button href="/leads" variant="secondary" size="sm">Leads</Button>;
+  }
+  return <AddLeadDialog sources={sources.data} />;
 }
 
 async function NeedsNow({
   tenantId,
   enabled,
   timeZone,
+  features,
+  asOf,
 }: {
   tenantId: string;
   enabled: string[];
   timeZone: string;
+  features: string[];
+  asOf: Date;
 }) {
   const db = await getServerSupabase();
   if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
-  const now = await getNeedsNow(db, tenantId, enabled, timeZone);
-  const failure = [now.bookings, now.waiting, now.leads, now.quiet].find(
-    (block) => !block.ok,
-  );
-  if (failure && !failure.ok) {
-    return <SectionFailure error={failure.error} tenantId={tenantId} />;
+  const now = await getNeedsNow(db, tenantId, enabled, timeZone, asOf);
+  const sections = [
+    ["bookings", featureKey("appointment", "calendar"), "Today's bookings", "No booking is left today."],
+    ["waiting", featureKey("instant_reply", "messages"), "Waiting for a reply", "No message is waiting for a reply."],
+    ["leads", featureKey("core_crm", "leads"), "New leads this week", "No new lead arrived this week."],
+    ["quiet", featureKey("core_crm", "pipeline"), "Deals with no activity for 7 days", "No deal has gone quiet this week."],
+  ] as const;
+  const groups: Group[] = [];
+  const failures = [];
+  for (const [key, feature, title, empty] of sections) {
+    if (!features.includes(feature)) continue;
+    const result = now[key];
+    if (result.ok) groups.push({ key, title, empty, block: result.data });
+    else failures.push(<SectionFailure key={key} error={result.error} tenantId={tenantId} />);
   }
-  if (!now.bookings.ok || !now.waiting.ok || !now.leads.ok || !now.quiet.ok) {
-    return <SectionFailure error={new AppError("CRM_DATA_FAILED")} tenantId={tenantId} />;
-  }
-  const groups: Group[] = [
-    {
-      key: "bookings",
-      title: "Today's bookings",
-      count: plural(now.bookings.data.count, "booking today", "bookings today"),
-      empty: "No booking is left today.",
-      block: now.bookings.data,
-    },
-    {
-      key: "waiting",
-      title: "Waiting for a reply",
-      count: plural(now.waiting.data.count, "message waiting", "messages waiting"),
-      empty: "No message is waiting for a reply.",
-      block: now.waiting.data,
-    },
-    {
-      key: "leads",
-      title: "New leads this week",
-      count: plural(now.leads.data.count, "new lead this week", "new leads this week"),
-      empty: "No new lead arrived this week.",
-      block: now.leads.data,
-    },
-    {
-      key: "quiet",
-      title: "Deals with no activity for 7 days",
-      count: now.quiet.data.count === 1
-        ? "1 deal has gone quiet"
-        : `${now.quiet.data.count} deals have gone quiet`,
-      empty: "No deal has gone quiet this week.",
-      block: now.quiet.data,
-    },
-  ];
   return (
-    <NeedsNowCard
-      groups={groups}
-      nothing={groups.every((group) => group.block.items.length === 0)}
-    />
+    <>
+      {groups.length > 0 && <NeedsNowCard groups={groups} />}
+      {failures}
+    </>
   );
 }
 
+async function Setup({ setup, tenantId }: { setup: Promise<Result<SetupChecklistData>>; tenantId: string }) {
+  const result = await setup;
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return <SetupChecklist checklist={result.data} />;
+}
+
 async function DashboardSummary({
-  stats,
-  setup: setupResult,
-  tenant,
-  enabled,
+  stats, tenantId, enabled,
 }: {
-  stats: Promise<Result<DashboardStats>>;
-  setup: Promise<Result<SetupChecklistData>>;
-  tenant: Tenant;
+  stats: DashboardSnapshot["stats"];
+  tenantId: string;
   enabled: string[];
 }) {
-  const tenantId = tenant.id;
   const result = await stats;
-  if (!result.ok) {
-    return (
-      <div className="mb-6">
-        <SectionFailure error={result.error} tenantId={tenantId} />
-      </div>
-    );
-  }
-
-  const data = result.data;
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   const cards = CARD_COPY.filter((card) => !card.module || enabled.includes(card.module));
-  const setup = await setupResult;
 
   return (
-    <>
-      {setup.ok ? (
-        <SetupChecklist checklist={setup.data} />
-      ) : (
-        <div className="mb-6">
-          <SectionFailure error={setup.error} tenantId={tenantId} />
-        </div>
-      )}
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {cards.map((card) => (
-          <Card key={card.key}>
-            <CardBody className="space-y-1 p-4">
-              <div className="flex items-center gap-1.5">
-                <p className="text-xs text-muted">{card.label}</p>
-                <InfoPopover title={card.info.title} label={card.label} body={card.info.body} />
-              </div>
-              <p className="text-2xl font-semibold tabular-nums text-ink">{data[card.key]}</p>
-            </CardBody>
-          </Card>
+    <Card>
+      <dl className={cn(
+        "grid gap-px bg-hairline",
+        cards.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2",
+        cards.length === 4 && "lg:grid-cols-4",
+      )}>
+        {cards.map(({ key, label, info, icon: Icon }) => (
+          <Stat
+            key={key}
+            icon={<Icon className="size-4 shrink-0" aria-hidden />}
+            className="bg-surface px-4 py-3"
+            label={label}
+            info={<InfoPopover title={info.title} label={label} body={info.body} align="end" />}
+            value={result.data[key].toLocaleString("en-US")}
+          />
         ))}
-      </div>
-    </>
+      </dl>
+    </Card>
   );
 }
 
@@ -202,8 +165,9 @@ function AttentionList({ contacts }: { contacts: AttentionContact[] }) {
     <Card>
       <CardHeader
         title="Needs attention"
+        icon={<Inbox className="size-4" />}
         description="Leads that have not replied or have gone quiet."
-        action={
+        info={
           <InfoPopover
             title="Needs attention"
             label="Needs attention"
@@ -212,7 +176,7 @@ function AttentionList({ contacts }: { contacts: AttentionContact[] }) {
           />
         }
       />
-      <CardBody>
+      <CardBody className="border-t border-hairline">
         {contacts.length === 0 ? (
           <EmptyState
             icon={Inbox}
@@ -259,13 +223,13 @@ async function NeedsAttention({
 }
 
 function SourceList({ rows }: { rows: Array<{ source: string; count: number }> }) {
-  const maxSource = Math.max(1, ...rows.map((row) => row.count));
-
   return (
     <Card>
       <CardHeader
         title="Leads by source, this week"
-        action={
+        icon={<ChartColumn className="size-4" />}
+        action={<Button size="sm" href="/reports" variant="secondary">Reports</Button>}
+        info={
           <InfoPopover
             title="Leads by source"
             label="Leads by source"
@@ -274,30 +238,20 @@ function SourceList({ rows }: { rows: Array<{ source: string; count: number }> }
           />
         }
       />
-      <CardBody>
-        {rows.length === 0 ? (
+      <CardBody className="border-t border-hairline">
+        {rows.length ? (
+          <ComparisonBars
+            label="Leads by source, this week"
+            rows={rows.toSorted((a, b) => b.count - a.count).map(({ source, count }) => ({
+              key: source, label: sourceLabel(source), count,
+            }))}
+          />
+        ) : (
           <EmptyState
-            icon={TrendingUp}
+            icon={ChartColumn}
             title="No leads this week"
             description="When an inquiry arrives from your form, a missed call, or your booking page, it is counted here."
           />
-        ) : (
-          <ul className="space-y-3">
-            {rows.map((row) => (
-              <li key={row.source} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-muted">{sourceLabel(row.source)}</span>
-                  <span className="tabular-nums text-ink">{row.count}</span>
-                </div>
-                <div className="h-1.5 overflow-hidden rounded-full bg-raised">
-                  <div
-                    className="h-full rounded-full bg-accent/70"
-                    style={{ width: `${(row.count / maxSource) * 100}%` }}
-                  />
-                </div>
-              </li>
-            ))}
-          </ul>
         )}
       </CardBody>
     </Card>
@@ -316,21 +270,29 @@ async function LeadsBySource({
   return <SourceList rows={result.data} />;
 }
 
-async function FollowUpQueue({tenantId,timezone,page}: {tenantId:string; timezone:string;page:number}) {
-  const features = await getEnabledFeatureKeys(tenantId);
-  if (!features.includes(featureKey("core_crm","pipeline"))) return null;
-  const contactsEnabled = features.includes(featureKey("core_crm","contacts"));
+async function FollowUpQueue({
+  tenantId, timezone, page,
+}: {
+  tenantId: string;
+  timezone: string;
+  page: number;
+}) {
   const db = await getServerSupabase();
-  if (!db) return <ErrorBox error={{code:"CRM_CONFIG_MISSING"}} />;
-  const result = await followUpQueue(db,tenantId,page);
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const result = await followUpQueue(db, tenantId, page);
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
-  const today = dateInZone(new Date(),timezone);
+  const today = dateInZone(new Date(), timezone);
+  const groups = Object.groupBy(result.data, (row) =>
+    row.action_due ? dueGroup(row.action_due, today) : row.next_action ? "No date" : "No next action",
+  );
+
   return (
     <Card>
       <CardHeader
         title="Follow-ups"
+        icon={<ListChecks className="size-4" />}
         description="Open opportunities ordered by due date."
-        action={
+        info={
           <InfoPopover
             label="Follow-ups"
             title="Follow-ups"
@@ -338,46 +300,68 @@ async function FollowUpQueue({tenantId,timezone,page}: {tenantId:string; timezon
             align="end"
           />
         }
+        action={result.data.length ? <Button size="sm" variant="secondary" href="/pipeline">Open pipeline</Button> : null}
       />
-      <CardBody>
+      <CardBody flush className="border-t border-hairline">
         {result.data.length === 0 ? (
           <EmptyState
             icon={ListChecks}
             title={page ? "No more opportunities" : "No open opportunities"}
-            description="Every deal on the pipeline gets a next action and a due date, and it appears here on the day it is due."
-            action={
-              <Button variant="secondary" href="/pipeline">
-                Open pipeline
-              </Button>
-            }
+            description="Open opportunities appear here with their next step and due date."
+            action={<Button variant="secondary" href="/pipeline">Open pipeline</Button>}
           />
         ) : (
-          <div className="space-y-4">
-            {["Overdue","Due today","Upcoming","No next action"].map(group => {
-              const rows = result.data.filter(row => (row.action_due ? dueGroup(row.action_due,today) : "No next action") === group);
-              return rows.length > 0 && <section key={group}><h3 className="text-xs font-semibold text-muted">{group}</h3><ul className="mt-1 divide-y divide-hairline">
-                {rows.map(row => <li key={row.id}><Link href={contactsEnabled
-                  ? `/contacts/${row.contact_id}#follow-up-${row.id}`
-                  : `/pipeline?pipeline=${row.pipeline_id}&q=${encodeURIComponent(row.title)}`}
-                  className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm text-ink hover:text-accent">
-                  <span className="min-w-0 truncate">{row.title}</span>
-                  <span className="shrink-0 text-xs text-muted">{row.next_action ?? "No next action"}{row.action_due ? ` · ${row.action_due}` : ""}</span>
-                </Link></li>)}</ul></section>;
-            })}
-          </div>
+          (["Overdue", "Due today", "Upcoming", "No date", "No next action"] as const).map((group) => {
+            const rows = groups[group];
+            if (!rows?.length) return null;
+            return (
+              <section key={group}>
+                <h3 className={cn(
+                  "bg-raised/60 px-4 py-2 text-xs font-semibold",
+                  group === "Overdue" ? "text-danger" : "text-muted",
+                )}>{group}</h3>
+                <ul className="divide-y divide-hairline">
+                  {rows.map((row) => (
+                    <li key={row.id}>
+                      <Link
+                        href={`/pipeline/${row.id}`}
+                        className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 hover:bg-raised/50"
+                      >
+                        <span className="min-w-0">
+                          <strong className="block text-sm font-medium wrap-anywhere text-ink">{row.title}</strong>
+                          <span className="block text-xs wrap-anywhere text-muted">{row.next_action ?? "No next action"}</span>
+                        </span>
+                        {row.action_due && (
+                          <time dateTime={row.action_due} className="text-xs tabular-nums text-muted">
+                            {formatDate(row.action_due, "UTC")}
+                          </time>
+                        )}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })
         )}
         {page > 0 || result.data.length === 50 ? (
-          <div className="mt-3 flex items-center justify-between gap-2 text-xs">
-            {page > 0 ? <Link href={`?followUpPage=${page-1}`} className="text-accent hover:underline">Previous</Link> : <span />}
-            {result.data.length === 50 ? <Link href={`?followUpPage=${page+1}`} className="text-accent hover:underline">Next</Link> : null}
-          </div>
+          <nav aria-label="Follow-ups" className="flex gap-2 border-t border-hairline px-4 py-2 text-xs">
+            {page > 0 && <Link href={`?followUpPage=${page - 1}#follow-ups`} className="touch-target text-accent hover:underline">Previous</Link>}
+            {result.data.length === 50 && <Link href={`?followUpPage=${page + 1}#follow-ups`} className="touch-target ml-auto text-accent hover:underline">Next</Link>}
+          </nav>
         ) : null}
       </CardBody>
     </Card>
   );
 }
 
-export default async function DashboardPage({searchParams}: {searchParams:Promise<{followUpPage?:string}>}) {
+const pageNumber = z.coerce.number().int().min(0).max(100000).catch(0);
+
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ followUpPage?: string }>;
+}) {
   const session = await getClientSession();
   if (!session.ok) {
     const failure = await logPageFailure(
@@ -395,11 +379,18 @@ export default async function DashboardPage({searchParams}: {searchParams:Promis
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
   }
 
-  const enabled = await getEnabledModuleIds(tenant.id);
-  const snapshot = getDashboardSnapshot(supabase, tenant.id, enabled);
+  const [enabled, features, params] = await Promise.all([
+    getEnabledModuleIds(tenant.id), getEnabledFeatureKeys(tenant.id), searchParams,
+  ]);
+  const asOf = new Date();
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const snapshot = getDashboardSnapshot(supabase, tenant.id, enabled, timeZone, asOf);
   const setup = getSetupChecklist(supabase, tenant);
-  const reportingOn = enabled.includes("reporting");
-  const showCode = role === "praxis_admin";
+  const pipeline = features.includes(featureKey("core_crm", "pipeline"));
+  const contacts = features.includes(featureKey("core_crm", "contacts"));
+  const showAttention = contacts && (enabled.includes("instant_reply") || enabled.includes("nurture"));
+  const reporting = enabled.includes("reporting");
+  const canAddLead = features.includes(featureKey("core_crm", "leads")) && can(role, "contacts.write");
 
   return (
     <>
@@ -407,54 +398,64 @@ export default async function DashboardPage({searchParams}: {searchParams:Promis
         title={`${greeting(new Date(), tenant.timezone ?? undefined)}, ${tenant.business_name}`}
         description="Here is where your business stands today."
         info={
-          getModule("core_crm") ? (
-            <InfoPopover
-              title="Dashboard"
-              label="Dashboard"
-              body="This screen counts today's new leads, the replies waiting for you, today's bookings, and the jobs you finished this week. Every number comes from your own records."
-            />
-          ) : null
+          <InfoPopover
+            title="Dashboard"
+            label="Dashboard"
+            body="Open a row to take the next step. The counts below come from your business records."
+          />
         }
+        actions={canAddLead && (
+          <Suspense fallback={null}>
+            <LeadAction tenantId={tenant.id} />
+          </Suspense>
+        )}
       />
 
-      <div className="mb-6">
+      <section aria-label="Dashboard" className="grid grid-cols-1 gap-4">
         <Suspense fallback={<PanelSkeleton label="Loading what needs you now" />}>
-          <NeedsNow
-            tenantId={tenant.id}
-            enabled={enabled}
-            timeZone={tenant.timezone ?? "Asia/Manila"}
-          />
+          <NeedsNow tenantId={tenant.id} enabled={enabled} features={features} timeZone={timeZone} asOf={asOf} />
         </Suspense>
-      </div>
-
-      <Suspense fallback={<CardsSkeleton />}>
-        <DashboardSummary
-          stats={snapshot.stats}
-          setup={setup}
-          tenant={tenant}
-          enabled={enabled}
-        />
-      </Suspense>
-
-      {/* The counts come first, so the first screen answers the first question.
-          The queue follows them. */}
-      <div className="mt-6">
-        <Suspense fallback={<PanelSkeleton label="Loading follow-ups" />}>
-          <FollowUpQueue tenantId={tenant.id} timezone={tenant.timezone ?? "UTC"} page={Math.min(100000,Math.max(0,parseInt((await searchParams).followUpPage ?? "0",10)||0))} />
+        <Suspense fallback={<PanelSkeleton label="Loading setup" compact />}>
+          <Setup tenantId={tenant.id} setup={setup} />
         </Suspense>
-      </div>
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <Suspense fallback={<PanelSkeleton label="Loading needs attention" />}>
-          <NeedsAttention snapshot={snapshot} tenantId={tenant.id} />
+        <Suspense fallback={<PanelSkeleton label="Loading summary" compact />}>
+          <DashboardSummary stats={snapshot.stats} tenantId={tenant.id} enabled={enabled} />
         </Suspense>
 
-        {reportingOn ? (
-          <Suspense fallback={<PanelSkeleton label="Loading leads by source" />}>
-            <LeadsBySource snapshot={snapshot} tenantId={tenant.id} />
-          </Suspense>
-        ) : null}
-      </div>
+        {(pipeline || reporting || showAttention) && (
+          <section aria-label="Follow-ups and insights" className={cn(
+            "grid grid-cols-1 items-start gap-4",
+            pipeline && (reporting || showAttention) && "lg:grid-cols-5",
+            !pipeline && reporting && showAttention && "lg:grid-cols-2",
+          )}>
+            {pipeline && (
+              <section id="follow-ups" className={cn("min-w-0 scroll-mt-32", (reporting || showAttention) && "lg:col-span-3")}>
+                <Suspense fallback={<PanelSkeleton label="Loading follow-ups" />}>
+                  <FollowUpQueue
+                    tenantId={tenant.id}
+                    timezone={timeZone}
+                    page={pageNumber.parse(params.followUpPage)}
+                  />
+                </Suspense>
+              </section>
+            )}
+            {(reporting || showAttention) && (
+              <aside className={cn("grid min-w-0 grid-cols-1 gap-4", pipeline ? "lg:col-span-2" : "contents")}>
+                {reporting && (
+                  <Suspense fallback={<PanelSkeleton label="Loading leads by source" />}>
+                    <LeadsBySource snapshot={snapshot} tenantId={tenant.id} />
+                  </Suspense>
+                )}
+                {showAttention && (
+                  <Suspense fallback={<PanelSkeleton label="Loading needs attention" />}>
+                    <NeedsAttention snapshot={snapshot} tenantId={tenant.id} />
+                  </Suspense>
+                )}
+              </aside>
+            )}
+          </section>
+        )}
+      </section>
     </>
   );
 }

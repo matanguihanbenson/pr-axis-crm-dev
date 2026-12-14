@@ -50,13 +50,13 @@ export function ContactDetailActions({ contact }: { contact: Contact }) {
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <Button size="sm" variant="secondary" href={`/contacts/${contact.id}/edit`}>
+      <div className="flex max-w-full flex-wrap items-center gap-2">
+        <Button size="sm" variant="primary" href={`/contacts/${contact.id}/edit`}>
           Edit details
         </Button>
         <Button
           size="sm"
-          variant={deleted ? "secondary" : "danger"}
+          variant={deleted ? "secondary" : "ghost"}
           onClick={() => setConfirming(true)}
         >
           {deleted ? "Restore contact" : "Delete contact"}

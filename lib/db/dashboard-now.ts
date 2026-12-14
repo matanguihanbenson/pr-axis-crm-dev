@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dateInZone } from "@/lib/booking";
+import { dashboardWindow } from "./dashboard";
 import { query, type Result } from "./result";
 
 /**
@@ -41,28 +42,6 @@ function joinedName(value: { name: string } | { name: string }[] | null): string
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/** The tenant's own midnight, as an instant, so "today" means their today. */
-function localDayStart(now: Date, timeZone: string): Date {
-  const day = dateInZone(now, timeZone);
-  const utcMidnight = new Date(`${day}T00:00:00Z`).getTime();
-  const offsetAt = (instant: number) => {
-    const name = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      timeZoneName: "longOffset",
-    })
-      .formatToParts(new Date(instant))
-      .find((part) => part.type === "timeZoneName")?.value;
-    const match = /GMT([+-])(\d{2}):(\d{2})/.exec(name ?? "");
-    if (!match) return 0;
-    const minutes = Number(match[2]) * 60 + Number(match[3]);
-    return (match[1] === "-" ? -1 : 1) * minutes;
-  };
-  let start = utcMidnight - offsetAt(utcMidnight) * 60_000;
-  const corrected = utcMidnight - offsetAt(start) * 60_000;
-  if (corrected !== start) start = corrected;
-  return new Date(start);
-}
 
 export function firstName(name: string | null | undefined): string {
   const first = (name ?? "").trim().split(/\s+/)[0];
@@ -141,9 +120,7 @@ export async function getNeedsNow(
 ): Promise<NowSnapshot> {
   const appointmentOn = enabledModuleIds.includes("appointment");
   const pipelineOn = enabledModuleIds.includes("core_crm");
-  const dayStart = localDayStart(now, timeZone);
-  const dayEnd = new Date(dayStart.getTime() + DAY_MS);
-  const weekStart = new Date(dayStart.getTime() - 6 * DAY_MS);
+  const { dayStart, dayEnd, weekStart } = dashboardWindow(now, timeZone);
   const quietBefore = new Date(now.getTime() - 7 * DAY_MS);
 
   const bookings = appointmentOn
@@ -153,6 +130,7 @@ export async function getNeedsNow(
             .from("appointments")
             .select("id, starts_at, meeting_method, contacts(name)", { count: "exact" })
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .neq("status", "cancelled")
             .eq("is_test", false)
             .gte("starts_at", dayStart.toISOString())

@@ -201,6 +201,7 @@ export type DealActivityLine = {
 
 export type DealPage = {
   deal: Opportunity;
+  assignees: Array<{ id: string; label: string }>;
   stage: { id: string; name: string };
   pipeline: { id: string; name: string } | null;
   contact: OpportunityContact & { company: { id: string; name: string } | null };
@@ -294,6 +295,7 @@ export async function getDealPage(
     ok: true,
     data: {
       deal: row,
+      assignees: members.data,
       stage: { id: row.stage_id, name: row.stage?.name ?? "Not recorded" },
       pipeline: row.pipeline,
       contact: row.contact,

@@ -1,74 +1,90 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarDays, CheckCircle2, Clock3, Inbox, ListChecks, UsersRound } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import type { NowBlock } from "@/lib/db/dashboard-now";
+import { cn } from "@/lib/utils/cn";
 
-type Group = {
-  key: string;
+const GROUPS = {
+  bookings: { icon: CalendarDays, href: "/calendar" },
+  waiting: { icon: Inbox, href: "/messages" },
+  leads: { icon: UsersRound, href: "/leads" },
+  quiet: { icon: Clock3, href: "/pipeline" },
+};
+
+export type Group = {
+  key: keyof typeof GROUPS;
   title: string;
-  count: string;
   empty: string;
   block: NowBlock;
 };
 
-/**
- * The top block: what needs the owner now, as real rows that open the record.
- * A block with nothing says so in one plain sentence and is never an empty card.
- */
-export function NeedsNowCard({
-  groups,
-  nothing,
-}: {
-  groups: Group[];
-  nothing: boolean;
-}) {
+export function NeedsNowCard({ groups }: { groups: Group[] }) {
+  if (!groups.length) return null;
+  const hasItems = groups.some((group) => group.block.items.length > 0);
+
   return (
     <Card>
       <CardHeader
         title="What needs you now"
-        description="Today's work, in the order you would do it."
+        icon={<ListChecks className="size-4" />}
+        description={hasItems ? "Today's work, in the order you would do it." : undefined}
       />
-      <CardBody className="border-t border-hairline">
-        {nothing ? (
-          <p className="py-2 text-sm text-muted">Nothing needs your attention right now.</p>
+      <CardBody flush className="border-t border-hairline">
+        {!hasItems ? (
+          <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted">
+            <CheckCircle2 className="size-4 shrink-0 text-ok" aria-hidden />
+            Nothing needs your attention right now.
+          </p>
         ) : (
-          <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
-            {groups.map((group) => (
-              <section key={group.key} aria-label={group.title} className="min-w-0">
-                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <h3 className="text-sm font-semibold text-ink">{group.title}</h3>
-                  <p className="text-xs tabular-nums text-muted">{group.count}</p>
-                </div>
-                {group.block.items.length === 0 ? (
-                  <p className="mt-1.5 text-sm text-muted">{group.empty}</p>
-                ) : (
-                  <ul className="mt-1 divide-y divide-hairline">
-                    {group.block.items.map((item) => (
-                      <li key={item.id}>
-                        <Link
-                          href={item.href}
-                          className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm hover:text-accent"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate font-medium text-ink">{item.title}</span>
-                            <span className="block truncate text-xs text-muted">{item.detail}</span>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-1 text-xs text-accent">
-                            {item.action}
-                            <ArrowRight aria-hidden className="size-3" />
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
-          </div>
+          <section
+            aria-label="Today's work"
+            className={cn(
+              "grid grid-cols-1 gap-px bg-hairline",
+              groups.length > 1 && "md:grid-cols-2",
+              groups.length === 3 && "xl:grid-cols-3",
+              groups.length === 4 && "xl:grid-cols-4",
+            )}
+          >
+            {groups.map(({ key, title, block, empty }) => {
+              const { icon: Icon, href } = GROUPS[key];
+              return (
+                <section key={key} className="min-w-0 bg-surface px-4 py-2">
+                  <h3>
+                    <Link href={href} className="touch-target flex items-center gap-2 py-1 text-xs font-semibold text-ink hover:underline">
+                      <Icon aria-hidden className="size-4 shrink-0 text-muted" />
+                      {title}
+                      <strong className="ml-auto shrink-0 tabular-nums">{block.count.toLocaleString("en-US")}</strong>
+                    </Link>
+                  </h3>
+                  {!block.items.length ? (
+                    <p className="py-2 text-xs text-muted">{empty}</p>
+                  ) : (
+                    <ul className="divide-y divide-hairline">
+                      {block.items.map((item) => (
+                        <li key={item.id}>
+                          <Link
+                            href={item.href}
+                            className="group flex min-h-11 items-center justify-between gap-2 py-2"
+                          >
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium text-ink group-hover:underline">{item.title}</span>
+                              <span className="block text-xs wrap-anywhere text-muted">{item.detail}</span>
+                            </span>
+                            <span className="flex shrink-0 items-center gap-1 text-xs text-accent">
+                              {item.action}
+                              <ArrowRight aria-hidden className="size-3" />
+                            </span>
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </section>
+              );
+            })}
+          </section>
         )}
       </CardBody>
     </Card>
   );
 }
-
-export type { Group };

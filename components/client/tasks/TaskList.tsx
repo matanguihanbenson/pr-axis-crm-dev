@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
+import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import { useToast } from "@/components/shared/useToast";
@@ -12,21 +13,13 @@ import {
   TASK_GROUPS,
   TASK_TARGET_KINDS,
   groupTasks,
-  taskCountWords,
   taskDueWords,
-  taskGroup,
   taskTarget,
   type TaskGroupKey,
   type TaskListItem,
 } from "@/lib/db/tasks";
 import { toastNotSaved } from "@/lib/toast";
 
-/**
- * The open tasks in four groups: Overdue, Today, Later this week (the next six
- * days) and Later. A tick moves a row out at once and the counts follow; the
- * toast and the saved order wait for the server, and a refusal puts the row
- * back with a Retry.
- */
 export function TaskList({
   tasks,
   ownerLabels,
@@ -67,48 +60,46 @@ export function TaskList({
   const groups = groupTasks(rows, today);
 
   return (
-    <div className="space-y-6">
+    <Card className="divide-y divide-hairline overflow-hidden">
       {TASK_GROUPS.map((group) => {
         const key: TaskGroupKey = group.key;
         const groupRows = groups[key];
         return (
           <section key={key} aria-labelledby={`tasks-${key}`}>
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-hairline pb-1">
-              <h2 id={`tasks-${key}`} className="text-sm font-medium text-ink">
-                {group.label}
-              </h2>
-              <p className="text-xs tabular-nums text-muted">
-                {taskCountWords(key, groupRows.length)}
-              </p>
-            </div>
+            <h2
+              id={`tasks-${key}`}
+              className="border-b border-hairline bg-raised px-4 py-2 text-sm font-semibold text-ink"
+            >
+              {group.label}
+            </h2>
             {groupRows.length === 0 ? (
-              <p className="py-3 text-sm text-muted">{TASK_EMPTY[key]}</p>
+              <p className="px-4 py-2 text-sm text-muted">{TASK_EMPTY[key]}</p>
             ) : (
               <ul>
                 {groupRows.map((task) => {
                   const target = taskTarget(task);
-                  const overdue = taskGroup(task, today) === "overdue";
+                  const overdue = key === "overdue";
                   return (
                     <li
                       key={task.id}
-                      className="flex items-start gap-3 border-b border-hairline py-3 last:border-b-0"
+                      className="flex items-center gap-3 border-b border-hairline px-4 py-2 wrap-anywhere last:border-b-0"
                     >
                       <Button
                         variant="ghost"
                         size="sm"
                         iconOnly
-                        className="touch-target mt-0.5 shrink-0 border border-hairline text-muted hover:text-accent"
+                        className="touch-target shrink-0 border border-hairline text-muted hover:text-accent"
                         aria-label={`Mark ${task.title} done`}
                         disabled={isPending}
                         icon={<Check className="size-4" aria-hidden />}
                         onClick={() => tick(task.id)}
                       />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm break-words text-ink">{task.title}</p>
+                      <div className="min-w-0 flex-1 sm:grid sm:grid-cols-3 sm:items-center sm:gap-x-4">
+                        <p className="text-sm font-medium text-ink sm:col-span-2">{task.title}</p>
                         {task.note ? (
-                          <p className="mt-0.5 text-xs break-words text-muted">{task.note}</p>
+                          <p className="mt-0.5 text-xs text-muted sm:col-span-2 sm:col-start-1 sm:row-start-2">{task.note}</p>
                         ) : null}
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted sm:col-span-2 sm:col-start-1 sm:row-start-3">
                           {target ? (
                             <Link
                               href={target.href}
@@ -120,13 +111,15 @@ export function TaskList({
                           ) : (
                             <span>No link</span>
                           )}
-                          <span className={overdue ? "text-danger" : undefined}>
-                            {taskDueWords(task, today)}
-                          </span>
                           <span>
                             {task.owner ? (ownerLabels[task.owner] ?? "Unassigned") : "No owner"}
                           </span>
                         </div>
+                        <p className="mt-1 text-xs font-medium tabular-nums sm:col-start-3 sm:row-span-3 sm:row-start-1 sm:mt-0 sm:text-right">
+                          <span className={overdue ? "text-danger" : "text-ink"}>
+                            {taskDueWords(task, today)}
+                          </span>
+                        </p>
                       </div>
                     </li>
                   );
@@ -136,6 +129,6 @@ export function TaskList({
           </section>
         );
       })}
-    </div>
+    </Card>
   );
 }

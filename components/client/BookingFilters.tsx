@@ -15,14 +15,14 @@ export function BookingFilters({ values }: { values: Values }) {
     push({ [key]: value || null }, { resetPage: true });
 
   return (
-    <fieldset aria-label="Booking filters" className="grid min-w-0 gap-x-3 gap-y-2 px-5 @sm:grid-cols-2 @4xl:grid-cols-5">
+    <fieldset aria-label="Booking filters" className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-2 px-4 @sm:grid-cols-2 @4xl:grid-cols-5">
       <LiveSearchField
         initial={values.q}
         param="q"
         label="Customer name"
         placeholder="Search customer name"
         showLabel
-        className="@sm:col-span-2 @4xl:col-span-1"
+        className="min-w-0 @sm:col-span-2 @4xl:col-span-1"
       />
       <Select
         label="Booking status"

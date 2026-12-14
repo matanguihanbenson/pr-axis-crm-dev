@@ -2,6 +2,8 @@
 
 One line per agent. An agent writes only its own line.
 
+- product layout: done with T-169 implementation, 15 Dec 2026. D-428. Account entry and onboarding, Dashboard, Reports, Leads, Contacts, Companies, Pipeline, Tasks, Calendar, Messages, Bookings, Quotes, Services, Reviews, Settings, Users, Support, Help, public booking, admin overview, clients, preview, System, module and audit views checked in Edge at 320, 360, 390, 414, 768, 1024, 1280, 1440, 1920 and 2560. Build, typecheck, test suite and dev RLS passed. See docs/product-design.md and agents/reports/T-169.md for route scope, focused reruns and remaining platform gates.
+
 - opportunity picker layout: done with T-153 and T-154, 12 Dec 2026. Production build, TypeScript and Edge layout at three widths passed. D-385. Push pending the existing clean-checkout prerequisite fixes.
 
 - form-picker updates: done with T-152, 12 Dec 2026. Production build, opportunity insert regression and dev Edge test with 1,001 contacts passed. D-384. Push pending the existing clean-checkout prerequisite fixes.

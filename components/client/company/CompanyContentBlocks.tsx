@@ -55,7 +55,21 @@ export function CompanyContentBlocks({
   const messageOn = enabled.includes("instant_reply");
 
   return (
-    <div className="space-y-4">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
+      <Card>
+        <CardHeader title="Business" />
+        <CardBody className="border-t border-hairline">
+          <FactList
+            rows={[
+              ["Phone", data.company.phone ?? "None"],
+              ["Email", data.company.email ?? "None"],
+              ["Website", data.company.website ?? "None"],
+              ["Notes", data.company.notes ?? "None"],
+            ]}
+          />
+        </CardBody>
+      </Card>
+
       <Card>
         <CardHeader
           title="People"
@@ -191,50 +205,7 @@ export function CompanyContentBlocks({
         </Card>
       ) : null}
 
-      {messageOn ? (
-        <Card>
-          <CardHeader
-            title="Messages"
-            description="The last five messages with anyone at this company."
-            action={
-              <Link href="/messages" className="text-xs text-accent hover:underline">
-                All messages
-              </Link>
-            }
-          />
-          <CardBody className="border-t border-hairline">
-            {data.messages.length === 0 ? (
-              <Empty>{COMPANY_EMPTY.messages}</Empty>
-            ) : (
-              <ul className="divide-y divide-hairline">
-                {data.messages.map((message) => (
-                  <li key={message.id}>
-                    <Row href={message.whoHref}>
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-ink">{message.who}</span>
-                          <Badge tone={message.direction === "inbound" ? "ok" : "neutral"}>
-                            {message.direction === "inbound" ? "In" : "Out"}
-                          </Badge>
-                          <span className="text-xs text-muted">
-                            {message.channel === "sms" ? "Text" : "Email"} ·{" "}
-                            {formatRelative(message.at)}
-                          </span>
-                        </span>
-                        <span className="mt-0.5 block truncate text-sm text-muted">
-                          {message.preview}
-                        </span>
-                      </span>
-                    </Row>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </CardBody>
-        </Card>
-      ) : null}
-
-      <Card>
+      <Card className={bookingOn && !messageOn ? "lg:col-span-2" : undefined}>
         <CardHeader title="About" description="The dates, tags and fields this company keeps." />
         <CardBody className="space-y-4 border-t border-hairline">
           <FactList
@@ -280,6 +251,49 @@ export function CompanyContentBlocks({
           ) : null}
         </CardBody>
       </Card>
+
+      {messageOn ? (
+        <Card className={bookingOn ? undefined : "lg:col-span-2"}>
+          <CardHeader
+            title="Messages"
+            description="The last five messages with anyone at this company."
+            action={
+              <Link href="/messages" className="text-xs text-accent hover:underline">
+                All messages
+              </Link>
+            }
+          />
+          <CardBody className="border-t border-hairline">
+            {data.messages.length === 0 ? (
+              <Empty>{COMPANY_EMPTY.messages}</Empty>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {data.messages.map((message) => (
+                  <li key={message.id}>
+                    <Row href={message.whoHref}>
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-ink">{message.who}</span>
+                          <Badge tone={message.direction === "inbound" ? "ok" : "neutral"}>
+                            {message.direction === "inbound" ? "In" : "Out"}
+                          </Badge>
+                          <span className="text-xs text-muted">
+                            {message.channel === "sms" ? "Text" : "Email"} ·{" "}
+                            {formatRelative(message.at)}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block truncate text-sm text-muted">
+                          {message.preview}
+                        </span>
+                      </span>
+                    </Row>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+      ) : null}
     </div>
   );
 }

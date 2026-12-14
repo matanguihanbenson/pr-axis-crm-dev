@@ -70,7 +70,7 @@ export default async function TenantPreviewPage({
       canWrite={false}
     >
       <div className="mb-4 rounded-card border border-warn/30 bg-warn/5 px-4 py-3">
-        <p className="text-sm font-medium text-ink">Preview, not live.</p>
+        <h1 className="text-sm font-medium wrap-anywhere text-ink">{tenant.business_name} · Preview, not live.</h1>
       </div>
 
       <div className="space-y-4">

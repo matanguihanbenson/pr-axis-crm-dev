@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { addDays, dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import type { Contact, LeadSource } from "./types";
 import { query, type Result } from "./result";
 
@@ -24,9 +25,10 @@ export type DashboardSnapshot = {
 
 const LEAD_SOURCES: LeadSource[] = ["form", "webchat", "missed_call", "email", "manual", "import"];
 
-function startOfToday(): Date {
-  const now = new Date();
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+export function dashboardWindow(now: Date, timeZone: string) {
+  const today = dateInZone(now, timeZone);
+  const midnight = (offset: number) => zonedTimeToUtc(addDays(today, offset), "00:00", timeZone);
+  return { dayStart: midnight(0), dayEnd: midnight(1), weekStart: midnight(-6) };
 }
 
 /**
@@ -34,8 +36,7 @@ function startOfToday(): Date {
  * at least one message, so this count cannot disagree with the Messages inbox
  * it labels. A contact with no messages has no thread there.
  */
-export function countRepliesWaiting(supabase: SupabaseClient, tenantId: string) {
-  const weekAgo = new Date(startOfToday().getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
+function countRepliesWaiting(supabase: SupabaseClient, tenantId: string, weekAgo: string) {
   return supabase
     .from("contacts")
     .select("id, messages!inner(id)", { count: "exact", head: true })
@@ -53,11 +54,13 @@ export function getDashboardSnapshot(
   supabase: SupabaseClient,
   tenantId: string,
   enabledModuleIds: readonly string[],
+  timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone,
+  now = new Date(),
 ): DashboardSnapshot {
-  const today = startOfToday();
-  const todayIso = today.toISOString();
-  const weekAgo = new Date(today.getTime() - 6 * 24 * 60 * 60 * 1000).toISOString();
-  const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000).toISOString();
+  const { dayStart, dayEnd, weekStart } = dashboardWindow(now, timeZone);
+  const todayIso = dayStart.toISOString();
+  const weekAgo = weekStart.toISOString();
+  const tomorrow = dayEnd.toISOString();
 
   // A disabled module's numbers are neither counted nor painted, so its query
   // cannot fail a section that the module does not own.
@@ -79,7 +82,7 @@ export function getDashboardSnapshot(
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
         .gte("created_at", todayIso),
-      instantReplyOn ? countRepliesWaiting(supabase, tenantId) : Promise.resolve(null),
+      instantReplyOn ? countRepliesWaiting(supabase, tenantId, weekAgo) : Promise.resolve(null),
       appointmentOn
         ? supabase
             .from("appointments")

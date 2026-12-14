@@ -1,22 +1,23 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { CalendarDays, ChartColumn, CircleDollarSign, UsersRound } from "lucide-react";
+import { ComparisonBars } from "@/components/shared/ComparisonBars";
+import { DataTable } from "@/components/shared/DataTable";
+import { InfoPopover } from "@/components/shared/InfoPopover";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { requireModuleEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import {
-  appointmentsSentence,
   bestSourceSentence,
-  busiestSentence,
   getReports,
   moneyShort,
   openSentence,
-  peopleSentence,
   rangeDates,
   servicesEmpty,
   wonSentence,
@@ -37,50 +38,39 @@ const RANGES: Array<{ key: ReportKey; label: string }> = [
 
 const rangeKey = z.enum(["this_month", "last_month", "this_year"]).catch("this_month");
 
-function Block({ title, sentence }: { title: string; sentence: string }) {
+function ServiceBreakdown({ data }: { data: ReportData }) {
   return (
     <Card>
-      <CardHeader title={title} />
-      <CardBody className="border-t border-hairline">
-        <p className="text-sm text-ink">{sentence}</p>
+      <CardHeader
+        title="Each service"
+        icon={<ChartColumn className="size-4" />}
+        description="Bookings by meeting type and the money won from people served."
+      />
+      <CardBody flush className="border-t border-hairline">
+        <DataTable
+          embedded
+          rows={data.services}
+          getRowKey={(row) => row.label}
+          empty={<p className="px-4 py-3 text-sm text-muted">{servicesEmpty(data)}</p>}
+          columns={[
+            { key: "service", header: "Service", render: (row) => row.label },
+            {
+              key: "booked",
+              header: "Times booked",
+              numeric: true,
+              render: (row) => row.booked,
+            },
+            {
+              key: "won",
+              header: "Money won",
+              numeric: true,
+              className: "font-medium",
+              render: (row) => moneyShort(row.amount, data.currency),
+            },
+          ]}
+        />
       </CardBody>
     </Card>
-  );
-}
-
-function ServicesTable({ data }: { data: ReportData }) {
-  if (data.services.length === 0) {
-    return <p className="text-sm text-muted">{servicesEmpty(data)}</p>;
-  }
-  return (
-    <div className="overflow-x-auto rounded-card border border-hairline bg-surface">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-hairline text-left text-xs text-muted">
-            <th scope="col" className="px-4 py-2 font-medium">
-              Service
-            </th>
-            <th scope="col" className="px-4 py-2 text-right font-medium">
-              Times booked
-            </th>
-            <th scope="col" className="px-4 py-2 text-right font-medium">
-              Money it brought
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.services.map((row) => (
-            <tr key={row.label} className="border-b border-hairline last:border-b-0">
-              <td className="px-4 py-2 text-ink">{row.label}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-ink">{row.booked}</td>
-              <td className="px-4 py-2 text-right tabular-nums text-ink">
-                {moneyShort(row.amount, data.currency)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
   );
 }
 
@@ -132,52 +122,107 @@ export default async function ReportsPage({
   }
 
   const data = result.data;
+  const { appointments, people, won, open } = data;
+  const outcomes = [
+    { key: "kept", label: "Confirmed or completed", count: appointments.kept },
+    { key: "cancelled", label: "Canceled", count: appointments.cancelled },
+    { key: "noShow", label: "No-show", count: appointments.noShow },
+  ];
 
   return (
     <>
-      <PageHeader title="Reports" description="What happened in a range, counted from your own rows." />
-
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          {RANGES.map((range) => (
-            <Link
-              key={range.key}
-              href={`/reports?range=${range.key}`}
-              aria-current={range.key === key ? "page" : undefined}
-              className={
-                range.key === key
-                  ? "rounded-control border border-accent bg-accent px-3 py-1.5 text-xs font-medium text-on-accent"
-                  : "rounded-control border border-hairline bg-surface px-3 py-1.5 text-xs text-ink hover:border-accent"
-              }
-            >
-              {range.label}
-            </Link>
-          ))}
-        </div>
-
-        <p className="text-sm text-muted">
-          {data.range.title}: {rangeDates(data.range)}. Every number below counts this business only.
-        </p>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Block title="Money won" sentence={wonSentence(data)} />
-          <Block title="Money still open" sentence={openSentence(data)} />
-          <Block title="People who came in" sentence={peopleSentence(data)} />
-          <Block title="Appointments" sentence={appointmentsSentence(data)} />
-          <Block title="Busiest meeting types" sentence={busiestSentence(data)} />
-          <Block title="Best source by people served" sentence={bestSourceSentence(data)} />
-        </div>
+      <PageHeader
+        title="Reports"
+        description="Deals, new people and appointments for your business."
+        info={
+          <InfoPopover
+            title="Reports"
+            label="Reports"
+            body="The date range applies to wins, new people and bookings. Open deals show what is in your pipeline now."
+          />
+        }
+      />
+      <section aria-label="Reports" className="grid min-w-0 grid-cols-1 gap-4">
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <ViewSwitcher
+            label="Report range"
+            items={RANGES.map((range) => ({
+              value: range.key,
+              label: range.label,
+              href: `/reports?range=${range.key}`,
+              isActive: range.key === key,
+            }))}
+          />
+          <p className="text-xs tabular-nums text-muted">{rangeDates(data.range)}</p>
+        </header>
 
         <Card>
-          <CardHeader
-            title="Each service"
-            description="How many times it was booked in the range, and the money won from the people served in it."
-          />
-          <CardBody className="border-t border-hairline">
-            <ServicesTable data={data} />
-          </CardBody>
+          <CardHeader title="Deals" icon={<CircleDollarSign className="size-4" />} />
+          <dl className="grid grid-cols-1 gap-px border-t border-hairline bg-hairline md:grid-cols-2">
+            <Stat
+              className="bg-surface px-4 py-3"
+              label="Money won"
+              value={
+                <>
+                  {moneyShort(won.amount, data.currency)}
+                  <p className="mt-1 text-xs font-normal text-muted">{wonSentence(data)}</p>
+                </>
+              }
+            />
+            <Stat
+              className="bg-surface px-4 py-3"
+              label="Money still open today"
+              value={
+                <>
+                  {moneyShort(open.amount, data.currency)}
+                  <p className="mt-1 text-xs font-normal text-muted">{openSentence(data)}</p>
+                </>
+              }
+            />
+          </dl>
         </Card>
-      </div>
+
+        <section aria-label="People and appointments" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader
+              title="People who came in"
+              icon={<UsersRound className="size-4" />}
+              description="New contacts by source"
+              action={<strong className="text-lg tabular-nums">{people.total}</strong>}
+            />
+            <CardBody className="border-t border-hairline">
+              {people.rows.length ? (
+                <ComparisonBars rows={people.rows} label="New contacts by source" />
+              ) : (
+                <p className="text-sm text-muted">No new contacts {data.range.label}.</p>
+              )}
+            </CardBody>
+            <footer className="border-t border-hairline bg-raised/40 px-4 py-3">
+              <h3 className="text-xs font-medium text-ink">Best source by people served</h3>
+              <p className="mt-1 text-xs text-muted">{bestSourceSentence(data)}</p>
+            </footer>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Appointments"
+              description="Created in this period"
+              icon={<CalendarDays className="size-4" />}
+              action={<strong className="text-lg tabular-nums">{appointments.made}</strong>}
+            />
+            <CardBody className="border-t border-hairline">
+              <h3 className="mb-3 text-xs font-medium text-muted">Scheduled to start in this period</h3>
+              {outcomes.some((row) => row.count > 0) ? (
+                <ComparisonBars rows={outcomes} label="Appointments by status" />
+              ) : (
+                <p className="text-sm text-muted">No confirmed, completed, canceled or missed appointments.</p>
+              )}
+            </CardBody>
+          </Card>
+        </section>
+
+        <ServiceBreakdown data={data} />
+      </section>
     </>
   );
 }

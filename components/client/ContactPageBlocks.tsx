@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarDays, MessageSquare, StickyNote } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -7,14 +7,6 @@ import { ContactNoteForm } from "./ContactNoteForm";
 import { CONTACT_EMPTY, type ContactPage } from "@/lib/db/contact-page";
 import { formatDate, formatRelative, titleCase } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
-
-const STATUS_TONE: Record<string, "neutral" | "ok" | "warn" | "danger"> = {
-  booked: "neutral",
-  confirmed: "ok",
-  completed: "ok",
-  no_show: "danger",
-  cancelled: "warn",
-};
 
 function Empty({ children }: { children: string }) {
   return <p className="text-sm text-muted">{children}</p>;
@@ -32,21 +24,18 @@ function Row({ href, children }: { href: string; children: React.ReactNode }) {
   );
 }
 
-/**
- * The six blocks of the contact page, top to bottom. Each block reads its rows
- * from one query family and says one plain sentence when it has nothing, so no
- * block is ever an empty box.
- */
 export function ContactPageBlocks({
   data,
   timeZone,
   canBook,
   peers = [],
+  children,
 }: {
   data: ContactPage;
   timeZone: string;
   canBook: boolean;
   peers?: Array<{ id: string; name: string; matchedOn: "phone" | "email" }>;
+  children?: React.ReactNode;
 }) {
   const { contact } = data;
   const messageSearch = `/messages?q=${encodeURIComponent(contact.name)}`;
@@ -55,9 +44,9 @@ export function ContactPageBlocks({
     : null;
 
   return (
-    <div className="space-y-4">
+    <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
       {peers.length ? (
-        <Card>
+        <Card className="lg:col-span-2">
           <CardBody className="space-y-1">
             {peers.map((peer) => (
               <p key={peer.id} className="text-sm text-ink">
@@ -100,35 +89,23 @@ export function ContactPageBlocks({
       </Card>
 
       <Card>
-        <CardHeader
-          title="Recent messages"
-          action={
-            data.messages.length ? (
-              <Link href={messageSearch} className="text-xs text-accent hover:underline">
-                All messages
-              </Link>
-            ) : null
-          }
-        />
+        <CardHeader title="Status at a glance" />
         <CardBody className="border-t border-hairline">
-          {data.messages.length === 0 ? (
-            <Empty>{CONTACT_EMPTY.messages}</Empty>
+          {data.company ? (
+            <p className="mb-3 text-sm text-ink">
+              Company:{" "}
+              <Link href={`/companies/${data.company.id}`} className="text-accent hover:underline">
+                {data.company.name}
+              </Link>
+            </p>
+          ) : null}
+          {data.status.length === 0 ? (
+            <Empty>{CONTACT_EMPTY.status}</Empty>
           ) : (
-            <ul className="divide-y divide-hairline">
-              {data.messages.map((message) => (
-                <li key={message.id}>
-                  <Row href={messageSearch}>
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
-                        <Badge tone={message.direction === "inbound" ? "ok" : "neutral"}>
-                          {message.direction === "inbound" ? "In" : "Out"}
-                        </Badge>
-                        <span>{message.channel === "sms" ? "Text" : "Email"}</span>
-                        <span>{formatRelative(message.at)}</span>
-                      </span>
-                      <span className="mt-0.5 block truncate text-ink">{message.preview}</span>
-                    </span>
-                  </Row>
+            <ul className="flex flex-wrap gap-1.5">
+              {data.status.map((word) => (
+                <li key={word}>
+                  <Badge tone="neutral">{word}</Badge>
                 </li>
               ))}
             </ul>
@@ -209,6 +186,45 @@ export function ContactPageBlocks({
         </CardBody>
       </Card>
 
+      {children}
+
+      <Card>
+        <CardHeader
+          title="Recent messages"
+          action={
+            data.messages.length ? (
+              <Link href={messageSearch} className="text-xs text-accent hover:underline">
+                All messages
+              </Link>
+            ) : null
+          }
+        />
+        <CardBody className="border-t border-hairline">
+          {data.messages.length === 0 ? (
+            <Empty>{CONTACT_EMPTY.messages}</Empty>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {data.messages.map((message) => (
+                <li key={message.id}>
+                  <Row href={messageSearch}>
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                        <Badge tone={message.direction === "inbound" ? "ok" : "neutral"}>
+                          {message.direction === "inbound" ? "In" : "Out"}
+                        </Badge>
+                        <span>{message.channel === "sms" ? "Text" : "Email"}</span>
+                        <span>{formatRelative(message.at)}</span>
+                      </span>
+                      <span className="mt-0.5 block truncate text-ink">{message.preview}</span>
+                    </span>
+                  </Row>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
       <Card>
         <CardHeader
           title="Activity"
@@ -238,31 +254,6 @@ export function ContactPageBlocks({
                       <span className="block text-xs text-muted">{formatRelative(line.at)}</span>
                     </div>
                   )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardBody>
-      </Card>
-
-      <Card>
-        <CardHeader title="Status at a glance" />
-        <CardBody className="border-t border-hairline">
-          {data.company ? (
-            <p className="mb-3 text-sm text-ink">
-              Company:{" "}
-              <Link href={`/companies/${data.company.id}`} className="text-accent hover:underline">
-                {data.company.name}
-              </Link>
-            </p>
-          ) : null}
-          {data.status.length === 0 ? (
-            <Empty>{CONTACT_EMPTY.status}</Empty>
-          ) : (
-            <ul className="flex flex-wrap gap-1.5">
-              {data.status.map((word) => (
-                <li key={word}>
-                  <Badge tone="neutral">{word}</Badge>
                 </li>
               ))}
             </ul>

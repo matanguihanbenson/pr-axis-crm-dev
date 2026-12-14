@@ -7,8 +7,7 @@ import { BookingFilters } from "./BookingFilters";
 import type { BookingFilters as FilterValues } from "@/lib/booking-filters";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import type { BookingRow } from "@/lib/db/appointments";
-import { STATUS_TONE, statusLabel } from "@/features/appointment/schedule";
-import { appointmentWhen } from "@/features/appointment/schedule";
+import { appointmentWhen, STATUS_TONE, statusLabel } from "@/features/appointment/schedule";
 
 export function BookingAppointments({
   appointments,
@@ -34,27 +33,28 @@ export function BookingAppointments({
   const first = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const last = Math.min(page * pageSize, total);
   return (
-    <Card>
-      <header className="@container border-b border-hairline pb-3">
+    <Card className="@container">
+      <CardBody flush className="border-b border-hairline pb-3">
         <CardHeader
           title="Bookings"
-          info={<p className="ml-1 text-xs text-muted">{total} {total === 1 ? "appointment" : "appointments"}</p>}
-          className="py-3"
+          icon={<CalendarDays className="size-4" aria-hidden />}
+          info={<p className="text-xs tabular-nums text-muted">{total} {total === 1 ? "appointment" : "appointments"}</p>}
+          className="pt-2 pb-2"
           action={filtered && (
-            <Link href="/booking" className="text-xs text-accent">Clear filters ({filterCount})</Link>
+            <Link href="/booking" className="inline-flex min-h-9 items-center text-xs text-accent hover:underline">Clear filters ({filterCount})</Link>
           )}
         />
         <BookingFilters values={filters} />
-      </header>
+      </CardBody>
       <CardBody flush>
         {appointments.length === 0 ? (
-          <div className="p-5">
+          <CardBody>
             <EmptyState
               icon={CalendarDays}
               title={filtered?"No matching bookings":"No bookings yet"}
               description={filtered?"Adjust the filters to see more bookings.":"When a customer books from your public page, the appointment appears here."}
             />
-          </div>
+          </CardBody>
         ) : (
           <>
             <ul className="divide-y divide-hairline">
@@ -62,43 +62,41 @@ export function BookingAppointments({
                 <li key={appointment.id}>
                   <Link
                     href={pageHref(page).replace("/booking",`/booking/details/${appointment.id}`)}
-                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 hover:bg-raised focus-visible:bg-raised sm:grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:px-5"
+                    className="flex items-center gap-2 px-4 py-3 hover:bg-raised focus-visible:bg-raised"
                   >
-                    <CalendarDays
-                      className="size-9 rounded-control border border-hairline bg-raised p-2 text-accent"
-                      aria-hidden
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm text-ink">
-                        {appointment.contact.name || appointment.title}
+                    <section className="grid min-w-0 flex-1 grid-cols-1 items-center gap-x-4 gap-y-1 @2xl:grid-cols-3">
+                      <header className="min-w-0">
+                        <p className="wrap-anywhere text-sm font-semibold text-ink">
+                          {appointment.contact.name || appointment.title}
+                        </p>
+                        <p className="text-xs tabular-nums text-muted">
+                          {appointmentWhen(appointment, timeZone)}
+                        </p>
+                      </header>
+                      <p className="flex items-center gap-1.5 text-xs wrap-anywhere text-muted @2xl:text-sm">
+                        <MapPin className="size-4 shrink-0" aria-hidden />
+                        {appointment.meeting_method?.label ?? "Method not set"}
                       </p>
-                      <p className="text-xs text-muted">
-                        {appointmentWhen(appointment, timeZone)}
+                      <p className="flex flex-wrap items-center gap-1.5 @2xl:justify-end">
+                        {appointment.is_test ? (
+                          <Badge tone="warn">Test</Badge>
+                        ) : null}
+                        <Badge tone={STATUS_TONE[appointment.status]}>
+                          {statusLabel(appointment.status)}
+                        </Badge>
                       </p>
-                    </div>
-                    <p className="hidden items-center gap-2 text-sm text-muted sm:flex">
-                      <MapPin className="size-4" />
-                      {appointment.meeting_method?.label ?? "Method not set"}
-                    </p>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {appointment.is_test ? (
-                        <Badge tone="warn">Test</Badge>
-                      ) : null}
-                      <Badge tone={STATUS_TONE[appointment.status]}>
-                        {statusLabel(appointment.status)}
-                      </Badge>
-                      <ChevronRight className="size-4 text-muted" aria-hidden />
-                    </div>
+                    </section>
+                    <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
                   </Link>
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-5 py-3 text-xs text-muted">
+            <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline px-4 py-3 text-xs tabular-nums text-muted">
               <p>
                 Showing {first}–{last} of {total}
               </p>
               <Pagination page={page} pages={pages} href={pageHref} />
-            </div>
+            </footer>
           </>
         )}
       </CardBody>

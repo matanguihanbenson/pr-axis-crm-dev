@@ -17,7 +17,7 @@ export function ViewSwitcher({
   return (
     <nav
       aria-label={label}
-      className="flex items-center gap-1 rounded-control border border-hairline p-0.5"
+      className="flex max-w-full flex-wrap items-center gap-1 rounded-control border border-hairline bg-surface p-0.5"
     >
       {items.map((item) => (
         <Link
@@ -25,8 +25,8 @@ export function ViewSwitcher({
           href={item.href}
           aria-current={item.isActive ? "page" : undefined}
           className={cn(
-            "touch-target flex items-center justify-center rounded-control px-2.5 py-1 text-xs",
-            item.isActive ? "bg-raised text-ink" : "text-muted hover:text-ink",
+            "touch-target flex flex-auto items-center justify-center rounded-control px-2.5 py-1 text-xs",
+            item.isActive ? "bg-raised font-semibold text-ink" : "text-muted hover:text-ink",
           )}
         >
           {item.label}

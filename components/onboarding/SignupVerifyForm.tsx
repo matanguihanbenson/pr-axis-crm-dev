@@ -7,16 +7,28 @@ import { Input } from "@/components/ui/Input";
 
 const EMPTY: VerifyState = { error: null, notice: null };
 
-export function SignupVerifyForm({ email }: { email: string }) {
+export function SignupVerifyForm({ email, sendFailed }: { email: string; sendFailed: boolean }) {
   const [state, formAction, pending] = useActionState(verifySignupCodeAction, EMPTY);
   const [resending, startResend] = useTransition();
-  const [resendState, setResendState] = useState<VerifyState>(EMPTY);
+  const [resendState, setResendState] = useState<VerifyState>(
+    sendFailed
+      ? { error: "The code could not be sent. Check the platform email settings, then use Send a new code.", notice: null }
+      : EMPTY,
+  );
 
   return (
-    <div className="space-y-6">
-      <p className="text-sm text-muted">
-        We sent a six-digit code to <span className="text-ink">{email}</span>. Enter it to continue.
-      </p>
+    <div className="space-y-4">
+      {resendState.error ? (
+        <p role="alert" className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">
+          {resendState.error}
+        </p>
+      ) : resendState.notice ? (
+        <p role="status" className="text-sm text-ok">{resendState.notice}</p>
+      ) : email ? (
+        <p className="text-sm text-muted">
+          We sent a six-digit code to <strong className="font-medium text-ink">{email}</strong>. Enter it to continue.
+        </p>
+      ) : null}
 
       <form action={formAction} className="space-y-5">
         <Input
@@ -37,18 +49,7 @@ export function SignupVerifyForm({ email }: { email: string }) {
         </Button>
       </form>
 
-      {resendState.error ? (
-        <p role="alert" className="rounded-control border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger">
-          {resendState.error}
-        </p>
-      ) : null}
-      {resendState.notice ? (
-        <p role="status" className="rounded-control border border-ok/30 bg-ok/10 px-3 py-2.5 text-sm text-ok">
-          {resendState.notice}
-        </p>
-      ) : null}
-
-      <div className="flex flex-wrap items-center gap-3 border-t border-hairline pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4">
         <p className="text-sm text-muted">Did not get it?</p>
         <Button
           type="button"

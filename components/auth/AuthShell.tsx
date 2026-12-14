@@ -1,31 +1,26 @@
 import type { ReactNode } from "react";
 import { Aperture } from "lucide-react";
+import { Card, CardBody } from "@/components/ui/Card";
 
-function Wordmark() {
+export function AuthHeading({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <span className="flex size-9 items-center justify-center rounded-control bg-ink text-bg">
-        <Aperture className="size-4" aria-hidden />
-      </span>
-      <span className="text-base font-semibold tracking-tight text-ink">pr-axis</span>
-    </div>
+    <header className="space-y-1">
+      <h1 className="text-xl font-semibold tracking-tight wrap-anywhere text-ink">{title}</h1>
+      {children && <p className="text-sm text-muted">{children}</p>}
+    </header>
   );
 }
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden bg-bg px-4 py-8 sm:px-6">
-      <Aperture
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-56 -right-56 size-[34rem] text-hairline"
-        strokeWidth={0.5}
-      />
-      <div className="relative w-full max-w-sm rounded-card border border-hairline bg-surface p-6 sm:p-8">
-        <div className="mb-8">
-          <Wordmark />
-        </div>
-        {children}
-      </div>
+    <main className="flex min-h-dvh items-center justify-center bg-bg px-3 py-6 sm:px-6">
+      <Card className="w-full max-w-md">
+        <header className="flex items-center gap-2 border-b border-hairline px-4 py-3 text-sm font-semibold text-ink sm:px-6">
+          <Aperture className="size-4" aria-hidden />
+          pr-axis
+        </header>
+        <CardBody className="space-y-5 wrap-anywhere sm:p-6">{children}</CardBody>
+      </Card>
     </main>
   );
 }

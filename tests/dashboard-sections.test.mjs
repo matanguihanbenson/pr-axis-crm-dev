@@ -1,6 +1,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { getDashboardSnapshot } from "@/lib/db/dashboard";
+import { getNeedsNow } from "@/lib/db/dashboard-now";
 
 /**
  * A chainable stand-in for the Supabase client. Each from() gets its own
@@ -41,6 +42,26 @@ function fakeClient(log, { failTable = null } = {}) {
 
 const calls = (log, method, table) =>
   log.filter((entry) => entry.method === method && (!table || entry.table === table));
+
+test("today's booking preview and total use identical business dates and exclude deleted rows", async () => {
+  const asOf = new Date("2026-03-08T06:00:00Z");
+  for (const [zone, start, end] of [
+    ["America/New_York", "2026-03-08T05:00:00.000Z", "2026-03-09T04:00:00.000Z"],
+    ["Asia/Manila", "2026-03-07T16:00:00.000Z", "2026-03-08T16:00:00.000Z"],
+  ]) {
+    const log = [];
+    const args = [fakeClient(log), "tenant", ["core_crm", "appointment"], zone, asOf];
+    const snapshot = getDashboardSnapshot(...args);
+    const preview = await getNeedsNow(...args);
+    assert.ok(preview.bookings.ok && (await snapshot.stats).ok);
+    for (const [method, column, value] of [
+      ["gte", "starts_at", start], ["lt", "starts_at", end], ["is", "deleted_at", null],
+    ]) {
+      assert.deepEqual(calls(log, method, "appointments").map((entry) => entry.args),
+        [[column, value], [column, value]]);
+    }
+  }
+});
 
 test("reporting off runs no source count and keeps the base counts", async () => {
   const log = [];

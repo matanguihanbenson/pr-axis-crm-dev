@@ -1,8 +1,8 @@
 "use client";
 
+import { CardBody } from "@/components/ui/Card";
 import Link from "next/link";
 import { Checkbox, Select } from "@/components/ui/Input";
-import { Card, CardBody } from "@/components/ui/Card";
 import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { useFilterUrl } from "@/components/shared/useFilterUrl";
 
@@ -19,49 +19,46 @@ export function ContactFilters({
   const push = useFilterUrl();
 
   return (
-    <Card className="mb-4">
-      <CardBody className="flex flex-wrap items-end gap-3 p-4">
-        <LiveSearchField
-          param="q"
-          initial={initial.q}
-          label="Search contacts"
-          placeholder="Name, phone, or email"
-          showLabel
-          className="min-w-40 flex-1"
+    <fieldset aria-label="Search contacts" className="grid min-w-0 grid-cols-1 items-end gap-3 @sm:grid-cols-2 @4xl:grid-cols-6">
+      <LiveSearchField
+        param="q"
+        initial={initial.q}
+        label="Search contacts"
+        placeholder="Name, phone, or email"
+        showLabel
+        className="min-w-0 @sm:col-span-2"
+      />
+      <Select
+        label="Company"
+        value={initial.company}
+        options={[
+          { value: "", label: "All companies" },
+          ...companies.map((company) => ({ value: company.id, label: company.name })),
+        ]}
+        onChange={(value) => push({ company: value }, { resetPage: true })}
+        className="min-w-0 @4xl:col-span-2 @5xl:col-span-1"
+      />
+      <Select
+        label="Tag"
+        value={initial.tag}
+        options={[
+          { value: "", label: "All tags" },
+          ...tags.map((tag) => ({ value: tag, label: tag })),
+        ]}
+        onChange={(value) => push({ tag: value }, { resetPage: true })}
+        className="min-w-0 @4xl:col-span-2 @5xl:col-span-1"
+      />
+      <CardBody flush className="col-span-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1 @5xl:col-span-2">
+        <Checkbox
+          label="Show deleted"
+          name="deleted"
+          defaultChecked={initial.showDeleted}
+          onChange={(checked) => push({ deleted: checked ? "on" : null }, { resetPage: true })}
         />
-        <Select
-          label="Company"
-          value={initial.company}
-          options={[
-            { value: "", label: "All companies" },
-            ...companies.map((company) => ({ value: company.id, label: company.name })),
-          ]}
-          onChange={(value) => push({ company: value }, { resetPage: true })}
-          className="w-40"
-        />
-        <Select
-          label="Tag"
-          value={initial.tag}
-          options={[
-            { value: "", label: "All tags" },
-            ...tags.map((tag) => ({ value: tag, label: tag })),
-          ]}
-          onChange={(value) => push({ tag: value }, { resetPage: true })}
-          className="w-40"
-        />
-        {/* The row ends on the same baseline as the selects beside it. */}
-        <div>
-          <Checkbox
-            label="Show deleted"
-            name="deleted"
-            defaultChecked={initial.showDeleted}
-            onChange={(checked) => push({ deleted: checked ? "1" : null }, { resetPage: true })}
-          />
-        </div>
-        <Link href="/leads" className="ml-auto pb-2 text-xs text-accent hover:underline">
+        <Link href="/leads" className="inline-flex min-h-9 items-center text-sm text-accent hover:underline">
           Add a lead
         </Link>
       </CardBody>
-    </Card>
+    </fieldset>
   );
 }

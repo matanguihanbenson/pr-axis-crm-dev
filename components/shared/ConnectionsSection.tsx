@@ -59,9 +59,6 @@ export function ConnectionsSection({
   const [message, setMessage] = useState<string | null>(error);
   const [manualError, setManualError] = useState<string | null>(null);
 
-  const connectHref = (id: string) =>
-    `/api/oauth/${id}/start?scope=${scope}&returnTo=${encodeURIComponent(returnTo)}`;
-
   async function saveManual(id: string) {
     setBusy(id);
     setManualError(null);
@@ -108,7 +105,7 @@ export function ConnectionsSection({
       <CardHeader
         title={title}
         description={description}
-        action={
+        info={
           <InfoPopover
             title={title}
             label={title}
@@ -165,9 +162,14 @@ export function ConnectionsSection({
                           onError={setMessage}
                         />
                       ) : (
-                        <Button size="sm" variant="primary" href={connectHref(item.id)}>
-                          {connected ? `Reconnect ${item.name}` : `Connect ${item.name}`}
-                        </Button>
+                        // A prefetched Next link would start OAuth as soon as Settings opens.
+                        <form action={`/api/oauth/${item.id}/start`} method="get">
+                          <input type="hidden" name="scope" value={scope} />
+                          <input type="hidden" name="returnTo" value={returnTo} />
+                          <Button size="sm" variant="primary" type="submit">
+                            {connected ? `Reconnect ${item.name}` : `Connect ${item.name}`}
+                          </Button>
+                        </form>
                       )}
                       {connected ? (
                         <Button

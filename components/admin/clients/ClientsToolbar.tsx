@@ -148,7 +148,7 @@ export function ClientsToolbar({
       className="mb-4 rounded-card border border-hairline bg-surface"
     >
       {/* Search first, because it is the one control every visit uses. */}
-      <div className="flex flex-wrap items-center gap-2 p-3">
+      <div className="flex flex-wrap items-end gap-3 p-3">
         <Input
           ref={inputRef}
           label="Search clients"
@@ -161,7 +161,7 @@ export function ClientsToolbar({
             }
           }}
           placeholder="Search by business, contact, email, or phone"
-          className="min-w-56 flex-1"
+          className="w-full min-w-0 sm:flex-1"
         />
         <span className="inline-flex items-center gap-1">
           <Button
@@ -183,7 +183,7 @@ export function ClientsToolbar({
       {/* One labeled field per filter, sized to the grid so nothing competes
           for space with the search or with each other. */}
       <div className="border-t border-hairline p-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 xl:grid-cols-6">
           {filters.map((filter) => (
             <Select
               key={filter.name}
@@ -192,11 +192,11 @@ export function ClientsToolbar({
               value={params.get(filter.name) ?? ""}
               options={filter.options}
               onChange={(value) => update(filter.name, value)}
-              className="w-full"
+              className="w-full min-w-0"
             />
           ))}
         </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <CheckboxInput
             label={`Needs attention (${attentionCount})`}
             size="sm"

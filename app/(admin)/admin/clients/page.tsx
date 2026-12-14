@@ -164,16 +164,35 @@ export default async function AdminClientsPage({
       ),
     },
     {
-      key: "plan",
-      header: "Plan",
+      key: "health",
+      header: "Health",
       sortable: true,
-      render: (row) => <span className="text-sm text-ink">{PLAN_LABEL[row.plan]}</span>,
+      render: (row) => <StatusDot state={row.health} />,
+    },
+    {
+      key: "heartbeat",
+      header: "Last heartbeat",
+      sortable: true,
+      render: (row) =>
+        row.lastHeartbeat ? (
+          <span className="text-sm text-muted" title={formatDateTime(row.lastHeartbeat)}>
+            {formatRelative(row.lastHeartbeat)}
+          </span>
+        ) : (
+          <span className="text-sm text-muted">Never</span>
+        ),
     },
     {
       key: "status",
       header: "Status",
       sortable: true,
       render: (row) => <Badge tone={statusTone(row.status)}>{STATUS_LABEL[row.status]}</Badge>,
+    },
+    {
+      key: "plan",
+      header: "Plan",
+      sortable: true,
+      render: (row) => <span className="text-sm text-ink">{PLAN_LABEL[row.plan]}</span>,
     },
     {
       key: "modules",
@@ -203,25 +222,6 @@ export default async function AdminClientsPage({
         ) : (
           <span className="text-muted">-</span>
         ),
-    },
-    {
-      key: "heartbeat",
-      header: "Last heartbeat",
-      sortable: true,
-      render: (row) =>
-        row.lastHeartbeat ? (
-          <span className="text-sm text-muted" title={formatDateTime(row.lastHeartbeat)}>
-            {formatRelative(row.lastHeartbeat)}
-          </span>
-        ) : (
-          <span className="text-sm text-muted">Never</span>
-        ),
-    },
-    {
-      key: "health",
-      header: "Health",
-      sortable: true,
-      render: (row) => <StatusDot state={row.health} />,
     },
     {
       key: "actions",
@@ -336,7 +336,7 @@ export default async function AdminClientsPage({
 
       <CreatedBanner />
 
-      <div className="mb-4 flex items-center gap-4 border-b border-hairline">
+      <div className="mb-4 flex flex-wrap items-center gap-x-4 border-b border-hairline">
         {[
           { key: "clients" as const, label: "Clients", count: counts.clients },
           { key: "offboarded" as const, label: "Offboarded", count: counts.offboarded },
@@ -346,7 +346,7 @@ export default async function AdminClientsPage({
             href={href(defaults, { tab: item.key === "offboarded" ? "offboarded" : undefined, status: undefined, attention: undefined })}
             aria-current={tab === item.key ? "page" : undefined}
             className={cn(
-              "-mb-px border-b-2 px-1 pb-2 text-sm",
+              "-mb-px inline-flex min-h-11 items-center border-b-2 px-1 text-sm sm:min-h-0 sm:pb-2",
               tab === item.key
                 ? "border-accent font-semibold text-accent"
                 : "border-transparent text-muted hover:text-ink",
@@ -358,24 +358,25 @@ export default async function AdminClientsPage({
       </div>
 
       {tab === "clients" ? (
-        <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="mb-4 grid grid-cols-2 gap-px overflow-hidden rounded-card border border-hairline bg-hairline lg:grid-cols-4">
           {stats.map((stat) => {
             const Glyph = stat.icon;
             return (
               <Link
                 key={stat.label}
                 href={stat.href}
+                aria-current={stat.active ? "true" : undefined}
                 className={cn(
-                  "flex items-start justify-between gap-3 rounded-card border px-4 py-3 transition-colors",
+                  "flex min-w-0 items-center justify-between gap-2 bg-surface p-3 transition-colors focus-visible:-outline-offset-2 sm:px-4",
                   stat.active
-                    ? "border-accent/60 bg-accent/5"
-                    : "border-hairline bg-surface hover:border-ink/20",
+                    ? "inset-ring-1 inset-ring-accent"
+                    : "hover:bg-raised",
                 )}
               >
                 <span className="min-w-0">
                   <span
                     className={cn(
-                      "block text-2xl font-semibold tabular-nums tracking-tight",
+                      "block text-lg font-semibold tabular-nums wrap-anywhere",
                       stat.valueClass,
                     )}
                   >
@@ -386,7 +387,7 @@ export default async function AdminClientsPage({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-control",
+                    "hidden size-8 shrink-0 items-center justify-center rounded-control sm:flex",
                     stat.tile,
                   )}
                 >
@@ -435,7 +436,7 @@ export default async function AdminClientsPage({
             Showing {total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1} to{" "}
             {Math.min(page * PAGE_SIZE, total)} of {total} {total === 1 ? "client" : "clients"}
           </span>
-          <nav aria-label="Pagination" className="flex items-center gap-1">
+          <nav aria-label="Pagination" className="flex flex-wrap items-center gap-1">
             <Link
               href={href(raw, { page: String(Math.max(1, page - 1)) })}
               aria-disabled={page === 1}

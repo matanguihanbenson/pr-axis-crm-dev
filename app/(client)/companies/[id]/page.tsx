@@ -7,10 +7,8 @@ import { notFound } from "next/navigation";
 import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
 import { ErrorBox } from "@/components/shared/ErrorBox";
-import { FactList } from "@/components/shared/FactList";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
@@ -95,20 +93,6 @@ export default async function CompanyPage({ params, searchParams }: {
       />
 
       <div className="space-y-4">
-        <Card>
-          <CardHeader title="Business" />
-          <CardBody className="border-t border-hairline">
-            <FactList
-              rows={[
-                ["Phone", record.phone ?? "None"],
-                ["Email", record.email ?? "None"],
-                ["Website", record.website ?? "None"],
-                ["Notes", record.notes ?? "None"],
-              ]}
-            />
-          </CardBody>
-        </Card>
-
         <CompanyContentBlocks data={content.data} timeZone={timeZone} enabled={enabled} />
 
         {activity.ok ? (

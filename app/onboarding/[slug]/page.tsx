@@ -1,3 +1,4 @@
+import { AuthHeading, AuthShell } from "@/components/auth/AuthShell";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CodeForm } from "@/components/onboarding/CodeForm";
@@ -44,22 +45,11 @@ export default async function InvitedOnboardingPage({
   }
 
   return (
-    <main className="mx-auto w-full max-w-[40rem] px-4 py-12 sm:px-6">
-      <section className="rounded-card border border-hairline bg-surface p-6 sm:p-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">
-          Onboarding for {tenant.business_name}
-        </h1>
-        {closed ? (
-          <p className="mt-3 text-sm text-muted">{CODE_ERRORS.submitted}</p>
-        ) : (
-          <>
-            <p className="mt-2 mb-6 text-sm text-muted">
-              Enter the six-digit code from your email to open your onboarding.
-            </p>
-            <CodeForm slug={tenant.slug} />
-          </>
-        )}
-      </section>
-    </main>
+    <AuthShell>
+      <AuthHeading title={`Onboarding for ${tenant.business_name}`}>
+        {closed ? CODE_ERRORS.submitted : "Enter the six-digit code from your email to open your onboarding."}
+      </AuthHeading>
+      {!closed && <CodeForm slug={tenant.slug} />}
+    </AuthShell>
   );
 }

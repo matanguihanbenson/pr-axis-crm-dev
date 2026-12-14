@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { Lock, Mail } from "lucide-react";
+import { AuthHeading } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { Input, PasswordInput } from "@/components/ui/Input";
 import {
@@ -22,6 +24,7 @@ type TurnstileApi = {
       callback: (token: string) => void;
       "expired-callback": () => void;
       "error-callback": () => void;
+      size: "compact";
       theme: "auto";
     },
   ) => string;
@@ -91,6 +94,7 @@ export function LoginForm({
       callback: setTurnstileToken,
       "expired-callback": () => setTurnstileToken(""),
       "error-callback": () => setTurnstileToken(""),
+      size: "compact",
       theme: "auto",
     });
     turnstileWidget.current = widget;
@@ -110,19 +114,14 @@ export function LoginForm({
   }, [signInState]);
 
   return (
-    <form action={mode === "signin" ? signIn : reset} className="space-y-8">
-      <div className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight text-ink">
-          {mode === "signin" ? "Sign in" : "Reset your password"}
-        </h1>
-        <p className="text-sm text-muted">
-          {mode === "signin"
-            ? "Use the email and password pr-axis set up for you."
-            : "Enter your email and we will send you a reset link."}
-        </p>
-      </div>
+    <form action={mode === "signin" ? signIn : reset} className="space-y-5">
+      <AuthHeading title={mode === "signin" ? "Sign in" : "Reset your password"}>
+        {mode === "signin"
+          ? "Use the email and password pr-axis set up for you."
+          : "Enter your email and we will send you a reset link."}
+      </AuthHeading>
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         <Input
           label="Email"
           id="email"
@@ -130,7 +129,7 @@ export function LoginForm({
           type="email"
           autoComplete="email"
           placeholder="you@yourbusiness.com"
-          startIcon={<Mail className="size-4" />}
+          startIcon={<Mail className="size-4" aria-hidden />}
           size="lg"
           required
           hasAutoFocus
@@ -142,7 +141,7 @@ export function LoginForm({
             id="password"
             name="password"
             autoComplete="current-password"
-            startIcon={<Lock className="size-4" />}
+            startIcon={<Lock className="size-4" aria-hidden />}
             size="lg"
             required
           />
@@ -161,7 +160,7 @@ export function LoginForm({
         <div className="flex justify-end">
           <button
             type="button"
-            className="text-sm text-muted underline-offset-2 hover:text-ink hover:underline"
+            className="text-sm text-ink underline underline-offset-2"
             onClick={() => setMode(mode === "signin" ? "reset" : "signin")}
           >
             {mode === "signin" ? "Forgot password?" : "Back to sign in"}
@@ -195,6 +194,13 @@ export function LoginForm({
       >
         {mode === "signin" ? "Sign in" : "Send reset link"}
       </Button>
+      {mode === "signin" ? (
+        <p className="border-t border-hairline pt-4 text-center text-sm">
+          <Link href="/signup" className="font-medium text-ink underline underline-offset-2">
+            Create your account
+          </Link>
+        </p>
+      ) : null}
     </form>
   );
 }

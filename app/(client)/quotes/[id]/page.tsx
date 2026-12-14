@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/shared/DataTable";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -90,8 +91,8 @@ export default async function QuoteDetailPage({
         breadcrumbs={[{ label: "Quotes", href: "/quotes" }, { label: data.number }]}
       />
 
-      <div className="space-y-4">
-        <Card>
+      <div className="grid min-w-0 items-start gap-4 wrap-anywhere xl:grid-cols-3">
+        <Card className="min-w-0 xl:col-span-2">
           <CardHeader
             title={tenant.business_name}
             description="This is what your customer reads."
@@ -111,47 +112,41 @@ export default async function QuoteDetailPage({
             {data.lines.length === 0 ? (
               <p className="text-sm text-muted">{QUOTE_EMPTY.lines}</p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-[34rem] text-sm">
-                  <thead>
-                    <tr className="border-b border-hairline text-left text-xs text-muted">
-                      <th scope="col" className="py-2 pr-3 font-medium">
-                        Work
-                      </th>
-                      <th scope="col" className="py-2 pr-3 text-right font-medium">
-                        Quantity
-                      </th>
-                      <th scope="col" className="py-2 pr-3 text-right font-medium">
-                        Unit price
-                      </th>
-                      <th scope="col" className="py-2 text-right font-medium">
-                        Line total
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-hairline">
-                    {data.lines.map((line) => (
-                      <tr key={line.id}>
-                        <td className="py-2.5 pr-3 text-ink">{line.description}</td>
-                        <td className="py-2.5 pr-3 text-right text-muted">
-                          {quantityWords(line.quantity)}
-                        </td>
-                        <td className="py-2.5 pr-3 text-right text-muted">
-                          {quotePriceWords(line.unitPriceCents, currency)}
-                        </td>
-                        <td className="py-2.5 text-right text-ink">
-                          {quotePriceWords(line.lineTotalCents, currency)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <DataTable
+                rows={data.lines}
+                getRowKey={(line) => line.id}
+                columns={[
+                  {
+                    key: "work",
+                    header: "Work",
+                    className: "text-ink wrap-anywhere",
+                    render: (line) => line.description,
+                  },
+                  {
+                    key: "quantity",
+                    header: "Quantity",
+                    className: "tabular-nums text-muted",
+                    render: (line) => quantityWords(line.quantity),
+                  },
+                  {
+                    key: "unitPrice",
+                    header: "Unit price",
+                    className: "tabular-nums text-muted wrap-anywhere",
+                    render: (line) => quotePriceWords(line.unitPriceCents, currency),
+                  },
+                  {
+                    key: "lineTotal",
+                    header: "Line total",
+                    className: "font-medium tabular-nums text-ink wrap-anywhere",
+                    render: (line) => quotePriceWords(line.lineTotalCents, currency),
+                  },
+                ]}
+              />
             )}
 
-            <div className="flex items-center justify-between border-t border-hairline pt-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
               <p className="text-sm font-medium text-ink">Total</p>
-              <p className="text-base font-semibold text-ink">
+              <p className="text-sm font-semibold tabular-nums text-ink">
                 {quoteTotalWords(data.totalCents, currency)}
               </p>
             </div>

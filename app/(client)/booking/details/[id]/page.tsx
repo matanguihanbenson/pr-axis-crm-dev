@@ -36,27 +36,63 @@ export default async function BookingDetails({params,searchParams}:{
   const page=z.coerce.number().int().positive().catch(1).parse(paramsQuery.page);
   const back="/booking"+bookingQuery(readBookingFilters(paramsQuery),page);
   const zone=tenant.timezone??undefined;
-  return <>
-    <PageHeader backHref={back} breadcrumbs={[{label:"Bookings",href:back},{label:"Booking details"}]}/>
-    <Card className="mb-4"><CardBody className="flex flex-wrap items-center gap-4">
-      <CalendarDays className="size-12 rounded-control border border-hairline bg-raised p-3 text-accent" aria-hidden/>
-      <hgroup className="min-w-0 flex-1"><h1 className="break-words text-xl font-semibold text-ink">{booking.title}</h1>
-        <p className="mt-1 text-sm text-muted">{appointmentWhen(booking,zone)}</p></hgroup>
-      <Badge tone={STATUS_TONE[booking.status]}>{statusLegendLabel(booking.status)}</Badge>
-    </CardBody></Card>
-    <section className="grid gap-4 md:grid-cols-2">
-      <Card><CardHeader className="bg-raised" title={<span className="flex items-center gap-2"><CalendarDays className="size-4 text-accent"/>Appointment</span>} action={booking.is_test?<Badge tone="warn">Test</Badge>:undefined}/>
-        <CardBody className="border-t border-hairline"><FactList rows={[
-          ...(booking.ends_at?[["Ends at",formatDateTime(booking.ends_at,zone)] as [string,string]]:[]),
-          ["Meeting method",booking.meeting_method?.label??"Not set"],
-          ...(booking.meeting_method?.details?[["Meeting details",booking.meeting_method.details] as [string,string]]:[]),
-          ["Created",formatDateTime(booking.created_at,zone)]
-        ]}/></CardBody></Card>
-      <Card><CardHeader className="bg-raised" title={<span className="flex items-center gap-2"><ContactRound className="size-4 text-accent"/>Customer</span>}/>
-        <CardBody className="border-t border-hairline"><FactList rows={[["Name",booking.contact?.name??"Unavailable"],["Phone",booking.contact?.phone??"Not provided"],["Email",booking.contact?.email??"Not provided"]]}/>
-          {booking.contact&&<Link className="mt-4 inline-block text-sm text-accent" href={`/contacts/${booking.contact.id}`}>Open contact</Link>}
-        </CardBody></Card>
-    </section>
-    {booking.notes&&<Card className="mt-4"><CardHeader title="Booking notes" info={<StickyNote className="size-4 text-accent"/>}/><CardBody className="whitespace-pre-wrap break-words border-t border-hairline">{booking.notes}</CardBody></Card>}
-  </>;
+  return (
+    <>
+      <PageHeader
+        backHref={back}
+        breadcrumbs={[{ label: "Bookings", href: back }, { label: "Booking details" }]}
+      />
+      <section className="mb-4 flex flex-wrap items-center gap-2">
+        <hgroup className="mr-auto min-w-0">
+          <h1 className="text-lg font-semibold wrap-anywhere text-ink">{booking.title}</h1>
+          <p className="text-sm text-muted">{appointmentWhen(booking, zone)}</p>
+        </hgroup>
+        <Badge tone={STATUS_TONE[booking.status]}>{statusLegendLabel(booking.status)}</Badge>
+        {booking.is_test ? <Badge tone="warn">Test</Badge> : null}
+      </section>
+      <section className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
+        <Card>
+          <CardHeader title="Appointment" icon={<CalendarDays className="size-4" aria-hidden />} />
+          <CardBody className="border-t border-hairline">
+            <FactList
+              rows={[
+                ...(booking.ends_at ? [["Ends at", formatDateTime(booking.ends_at, zone)] as [string, string]] : []),
+                ["Meeting method", booking.meeting_method?.label ?? "Not set"],
+                ...(booking.meeting_method?.details ? [["Meeting details", booking.meeting_method.details] as [string, string]] : []),
+                ["Created", formatDateTime(booking.created_at, zone)],
+              ]}
+            />
+          </CardBody>
+        </Card>
+        <Card>
+          <CardHeader
+            title="Customer"
+            icon={<ContactRound className="size-4" aria-hidden />}
+            action={booking.contact ? (
+              <Link className="text-sm text-accent hover:underline" href={`/contacts/${booking.contact.id}`}>
+                Open contact
+              </Link>
+            ) : null}
+          />
+          <CardBody className="border-t border-hairline">
+            <FactList
+              rows={[
+                ["Name", booking.contact?.name ?? "Unavailable"],
+                ["Phone", booking.contact?.phone ?? "Not provided"],
+                ["Email", booking.contact?.email ?? "Not provided"],
+              ]}
+            />
+          </CardBody>
+        </Card>
+        {booking.notes && (
+          <Card className="lg:col-span-2">
+            <CardHeader title="Booking notes" icon={<StickyNote className="size-4" aria-hidden />} />
+            <CardBody className="whitespace-pre-wrap break-words border-t border-hairline text-sm">
+              {booking.notes}
+            </CardBody>
+          </Card>
+        )}
+      </section>
+    </>
+  );
 }

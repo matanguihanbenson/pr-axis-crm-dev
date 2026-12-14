@@ -63,6 +63,8 @@ export default async function CompaniesPage({
   const pageHref = (target: number) => {
     const query = new URLSearchParams();
     if (search) query.set("q", search);
+    if (params.sort) query.set("sort", params.sort);
+    if (params.dir) query.set("dir", params.dir);
     if (target > 1) query.set("page", String(target));
     const text = query.toString();
     return text ? `/companies?${text}` : "/companies";
@@ -76,7 +78,7 @@ export default async function CompaniesPage({
       render: (row) => (
         <Link
           href={`/companies/${row.id}`}
-          className="font-medium text-ink underline-offset-2 hover:underline"
+          className="font-semibold wrap-anywhere text-ink underline-offset-2 hover:underline"
         >
           {row.name}
         </Link>
@@ -95,12 +97,12 @@ export default async function CompaniesPage({
     {
       key: "phone",
       header: "Phone",
-      render: (row) => <span className="text-muted">{row.phone ?? "None"}</span>,
+      render: (row) => <span className="tabular-nums wrap-anywhere text-ink">{row.phone ?? "None"}</span>,
     },
     {
       key: "email",
       header: "Email",
-      render: (row) => <span className="break-all text-muted">{row.email ?? "None"}</span>,
+      render: (row) => <span className="wrap-anywhere text-muted">{row.email ?? "None"}</span>,
     },
   ];
 
@@ -118,58 +120,60 @@ export default async function CompaniesPage({
         }
       />
 
-      <Card className="mb-4">
-        <CardBody className="flex flex-wrap items-end gap-3 p-4">
-          <LiveSearchField
-            param="q"
-            initial={search}
-            label="Search companies"
-            placeholder="Company name"
-            showLabel
-            className="min-w-40 flex-1"
-          />
-        </CardBody>
-      </Card>
+      <Card className="@container">
+        <CardBody flush className="space-y-3 p-3 @sm:p-4">
+          <header>
+            <LiveSearchField
+              param="q"
+              initial={search}
+              label="Search companies"
+              placeholder="Company name"
+              showLabel
+              className="w-full max-w-md"
+            />
+          </header>
 
-      {companies.ok ? (
-        <>
-          <DataTable
-            columns={columns}
-            rows={companies.data.rows}
-            getRowKey={(row) => row.id}
-            sort={parseSort(params, { key: "name", direction: "asc" })}
-            sortBasePath="/companies"
-            sortParams={{ q: params.q, page: params.page }}
-            empty={
-              <EmptyState
-                headingLevel={2}
-                icon={Building2}
-                title={search ? "No company matches that search" : "No companies yet"}
-                description={
-                  search
-                    ? "No company matches that search. Try another name."
-                    : "No companies yet. Win a lead with a company, or add a company name to a person."
+          {companies.ok ? (
+            <>
+              <DataTable
+                columns={columns}
+                rows={companies.data.rows}
+                getRowKey={(row) => row.id}
+                sort={parseSort(params, { key: "name", direction: "asc" })}
+                sortBasePath="/companies"
+                sortParams={{ q: params.q, page: params.page }}
+                empty={
+                  <EmptyState
+                    headingLevel={2}
+                    icon={Building2}
+                    title={search ? "No company matches that search" : "No companies yet"}
+                    description={
+                      search
+                        ? "No company matches that search. Try another name."
+                        : "No companies yet. Win a lead with a company, or add a company name to a person."
+                    }
+                  />
                 }
               />
-            }
-          />
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-            <p>
-              {companies.data.total === 0
-                ? "No companies"
-                : `Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, companies.data.total)} of ${companies.data.total}`}
-            </p>
-            <Pagination page={page} pages={pageCount} href={pageHref} label="Company pages" />
-          </div>
-        </>
-      ) : (
-        <PanelError
-          failure={await logPageFailure(companies.error, {
-            tenantId: tenant.id,
-            module: "companies",
-          })}
-        />
-      )}
+              <footer className="flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums text-muted">
+                <p>
+                  {companies.data.total === 0
+                    ? "No companies"
+                    : `Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, companies.data.total)} of ${companies.data.total}`}
+                </p>
+                <Pagination page={page} pages={pageCount} href={pageHref} label="Company pages" />
+              </footer>
+            </>
+          ) : (
+            <PanelError
+              failure={await logPageFailure(companies.error, {
+                tenantId: tenant.id,
+                module: "companies",
+              })}
+            />
+          )}
+        </CardBody>
+      </Card>
     </>
   );
 }

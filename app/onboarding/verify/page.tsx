@@ -1,3 +1,4 @@
+import { AuthHeading, AuthShell } from "@/components/auth/AuthShell";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SignupVerifyForm } from "@/components/onboarding/SignupVerifyForm";
@@ -31,22 +32,14 @@ export default async function VerifyEmailPage({
   if (verified.data) redirect("/onboarding");
 
   return (
-    <main className="mx-auto w-full max-w-[40rem] px-4 py-12 sm:px-6">
-      <section className="rounded-card border border-hairline bg-surface p-6 sm:p-8">
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">Verify your email</h1>
-        {sent === "0" ? (
-          <p
-            role="alert"
-            className="mt-4 rounded-control border border-danger/30 bg-danger/10 px-3 py-2.5 text-sm text-danger"
-          >
-            The code could not be sent. Check the platform email settings, then use Send a new code.
-          </p>
-        ) : null}
-        <p className="mt-2 mb-6 text-sm text-muted">
-          One code, then we will set up your business. This keeps someone else from using your email.
-        </p>
-        <SignupVerifyForm email={user.email ?? access.data.tenant.contact_email ?? ""} />
-      </section>
-    </main>
+    <AuthShell>
+      <AuthHeading title="Verify your email">
+        One code, then we will set up your business. This keeps someone else from using your email.
+      </AuthHeading>
+      <SignupVerifyForm
+        email={user.email ?? access.data.tenant.contact_email ?? ""}
+        sendFailed={sent === "0"}
+      />
+    </AuthShell>
   );
 }

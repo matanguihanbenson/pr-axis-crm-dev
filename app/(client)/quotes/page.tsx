@@ -1,3 +1,4 @@
+import { DataTable } from "@/components/shared/DataTable";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,8 +11,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listQuotes, todayIn } from "@/lib/db/quotes";
-import { QUOTE_EMPTY } from "@/lib/quotes-words";
-import { quoteTotalWords, validUntilWords } from "@/lib/quotes-words";
+import { QUOTE_EMPTY, quoteTotalWords, validUntilWords } from "@/lib/quotes-words";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -69,7 +69,7 @@ export default async function QuotesPage() {
           title="Your quotes"
           description="Newest first. Open one to read it as the customer will."
           action={
-            canWrite ? (
+            canWrite && quotes.data.length > 0 ? (
               <Button href="/quotes/new" variant="primary" size="sm">
                 New quote
               </Button>
@@ -87,56 +87,52 @@ export default async function QuotesPage() {
               ) : null}
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[40rem] text-sm">
-                <thead>
-                  <tr className="border-b border-hairline text-left text-xs text-muted">
-                    <th scope="col" className="py-2 pr-3 font-medium">
-                      Title
-                    </th>
-                    <th scope="col" className="py-2 pr-3 font-medium">
-                      Person
-                    </th>
-                    <th scope="col" className="py-2 pr-3 font-medium">
-                      Total
-                    </th>
-                    <th scope="col" className="py-2 pr-3 font-medium">
-                      Status
-                    </th>
-                    <th scope="col" className="py-2 pr-3 font-medium">
-                      Valid until
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-hairline">
-                  {quotes.data.map((quote) => (
-                    <tr key={quote.id}>
-                      <td className="py-2.5 pr-3">
-                        <Link
-                          href={`/quotes/${quote.id}`}
-                          className="block break-words font-medium text-ink underline-offset-2 hover:underline"
-                        >
-                          {quote.title}
-                        </Link>
-                        <span className="block text-xs text-muted">{quote.number}</span>
-                      </td>
-                      <td className="py-2.5 pr-3 text-muted">{quote.contactName ?? "No person"}</td>
-                      <td className="py-2.5 pr-3 text-ink">
-                        {quoteTotalWords(quote.totalCents, currency)}
-                      </td>
-                      <td className="py-2.5 pr-3">
-                        <Badge tone={quote.status === "accepted" ? "ok" : "neutral"}>
-                          {quote.statusWords}
-                        </Badge>
-                      </td>
-                      <td className="py-2.5 pr-3 text-muted">
-                        {quote.validUntil ? validUntilWords(quote.validUntil) : "No end date"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <DataTable
+              rows={quotes.data}
+              getRowKey={(quote) => quote.id}
+              columns={[
+                {
+                  key: "title",
+                  header: "Title",
+                  render: (quote) => (
+                    <Link
+                      href={`/quotes/${quote.id}`}
+                      className="flex min-h-11 flex-col justify-center text-left font-medium text-ink underline-offset-2 hover:underline focus-visible:underline wrap-anywhere"
+                    >
+                      {quote.title}
+                      <small className="text-xs font-normal text-muted">{quote.number}</small>
+                    </Link>
+                  ),
+                },
+                {
+                  key: "person",
+                  header: "Person",
+                  className: "text-muted wrap-anywhere",
+                  render: (quote) => quote.contactName ?? "No person",
+                },
+                {
+                  key: "status",
+                  header: "Status",
+                  render: (quote) => (
+                    <Badge tone={quote.status === "accepted" ? "ok" : "neutral"}>
+                      {quote.statusWords}
+                    </Badge>
+                  ),
+                },
+                {
+                  key: "validUntil",
+                  header: "Valid until",
+                  className: "text-muted tabular-nums",
+                  render: (quote) => quote.validUntil ? validUntilWords(quote.validUntil) : "No end date",
+                },
+                {
+                  key: "total",
+                  header: "Total",
+                  className: "font-medium tabular-nums text-ink wrap-anywhere",
+                  render: (quote) => quoteTotalWords(quote.totalCents, currency),
+                },
+              ]}
+            />
           )}
         </CardBody>
       </Card>

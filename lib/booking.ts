@@ -196,7 +196,7 @@ export function hourInZone(date: Date, timeZone: string): number {
   return Number(parts(date, timeZone).hour) % 24;
 }
 
-function addDays(date: string, days: number): string {
+export function addDays(date: string, days: number): string {
   const next = new Date(`${date}T12:00:00Z`);
   next.setUTCDate(next.getUTCDate() + days);
   return next.toISOString().slice(0, 10);

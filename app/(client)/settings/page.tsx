@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ListChecks, Mail, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
@@ -6,7 +7,6 @@ import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { loadConnections } from "@/lib/db/connections";
@@ -26,6 +26,7 @@ export default async function SettingsPage({
   if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant, role } = session.data;
+  const canWrite = can(role, "settings.write");
   const params = await searchParams;
 
   const [connections, metaApp, enabled] = await Promise.all([
@@ -62,70 +63,73 @@ export default async function SettingsPage({
         }
       />
 
-      <div className="space-y-4" id="connections">
+      <nav aria-label="Settings" className="mb-4 space-y-2">
+        <ul className="flex flex-wrap gap-2">
+          {canWrite && role === "client_admin" ? (
+            <li>
+              <Button href="/settings/users" size="sm" icon={<Users className="size-4" aria-hidden />}>
+                Open Users
+              </Button>
+            </li>
+          ) : null}
+          {isClientRole(role) ? (
+            <li>
+              <Button href="/settings/fields" size="sm" icon={<ListChecks className="size-4" aria-hidden />}>
+                Open Your fields
+              </Button>
+            </li>
+          ) : null}
+          {can(role, "contacts.write") ? (
+            <li>
+              <Button href="/settings/test-message" size="sm" icon={<Mail className="size-4" aria-hidden />}>
+                Send a test message
+              </Button>
+            </li>
+          ) : null}
+        </ul>
+        <ul className="flex flex-wrap gap-x-4 border-t border-hairline pt-1 text-xs font-medium text-muted">
+          {[
+            ["connections", "Connected accounts"],
+            ["business-details", "Business details"],
+            ["notifications", "Notifications"],
+            ["links", "Links"],
+            ["reviews", "Where people leave a review"],
+          ].map(([id, label]) => (
+            <li key={id}>
+              <a href={`#${id}`} className="inline-block py-2 hover:text-ink hover:underline">
+                {label}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <section id="connections" aria-label="Connected accounts" className="mb-4 scroll-mt-36 md:scroll-mt-24">
         <ConnectionsSection
           items={items}
           scope="tenant"
           returnTo="/settings"
-          canWrite={can(role, "settings.write")}
+          canWrite={canWrite}
           error={error}
           notice={notice}
           metaAppId={metaApp?.clientId ?? null}
           whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
         />
+      </section>
 
-        <TenantSettingsForm
-          tenant={tenant}
-          canWrite={can(role, "settings.write")}
-          bookingEnabled={enabled.includes("booking_page")}
-        />
+      <TenantSettingsForm
+        tenant={tenant}
+        canWrite={canWrite}
+        bookingEnabled={enabled.includes("booking_page")}
+      />
 
+      <section id="reviews" aria-label="Where people leave a review" className="mt-4 scroll-mt-36 md:scroll-mt-24">
         <ReviewSettingsCard
           mode={reviewSettings?.ok ? reviewSettings.data.mode : "ours"}
           link={reviewSettings?.ok ? reviewSettings.data.link : null}
-          canWrite={can(role, "settings.write")}
+          canWrite={canWrite}
         />
-
-        {isClientRole(role) ? (
-          <Card>
-            <CardHeader
-              title="Your fields"
-              description="The facts you keep on a person, in your own order."
-            />
-            <CardBody className="border-t border-hairline">
-              <Button href="/settings/fields" variant="secondary">
-                Open Your fields
-              </Button>
-            </CardBody>
-          </Card>
-        ) : null}
-
-        {can(role, "settings.write") ? (
-          <Card>
-            <CardHeader
-              title="Users"
-              description="The people who sign in for this business, and what each one may do."
-            />
-            <CardBody className="border-t border-hairline">
-              <Button href="/settings/users" variant="secondary">
-                Open Users
-              </Button>
-            </CardBody>
-          </Card>
-        ) : null}
-
-        <Card>
-          <CardHeader
-            title="Test message"
-            description="Send one email to your own address and check that your business name looks right."
-          />
-          <CardBody className="border-t border-hairline">
-            <Button href="/settings/test-message" variant="secondary">
-              Send a test message
-            </Button>
-          </CardBody>
-        </Card>
-      </div>
+      </section>
 
       <p className="mt-6 text-xs text-muted">
         Message wording, pipeline stage editing, data export, and two factor authentication

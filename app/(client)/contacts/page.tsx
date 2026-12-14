@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArchiveRestore, Upload, Users } from "lucide-react";
+import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
@@ -101,14 +102,12 @@ export default async function ContactsPage({
         }}
       />
     ) : (
-      <div className="mb-4">
-        <PanelError
-          failure={await logPageFailure(failedFilter && !failedFilter.ok ? failedFilter.error : new AppError("CRM_PAGE_LOAD_FAILED"), {
-            tenantId: tenant.id,
-            module: "contacts",
-          })}
-        />
-      </div>
+      <PanelError
+        failure={await logPageFailure(failedFilter && !failedFilter.ok ? failedFilter.error : new AppError("CRM_PAGE_LOAD_FAILED"), {
+          tenantId: tenant.id,
+          module: "contacts",
+        })}
+      />
     );
 
   const companyNames = new Map(
@@ -139,7 +138,7 @@ export default async function ContactsPage({
       render: (row) => (
         <Link
           href={`/contacts/${row.id}`}
-          className="font-medium text-ink underline-offset-2 hover:underline"
+          className="font-semibold wrap-anywhere text-ink underline-offset-2 hover:underline"
         >
           {row.name}
           {row.deleted_at ? (
@@ -164,12 +163,12 @@ export default async function ContactsPage({
     {
       key: "phone",
       header: "Phone",
-      render: (row) => <span className="text-muted">{row.phone ?? "None"}</span>,
+      render: (row) => <span className="tabular-nums wrap-anywhere text-ink">{row.phone ?? "None"}</span>,
     },
     {
       key: "email",
       header: "Email",
-      render: (row) => <span className="break-all text-muted">{row.email ?? "None"}</span>,
+      render: (row) => <span className="wrap-anywhere text-muted">{row.email ?? "None"}</span>,
     },
     {
       key: "activity",
@@ -203,70 +202,72 @@ export default async function ContactsPage({
         }
       />
 
-      {filtersPanel}
+      <Card className="@container">
+        <CardBody flush className="space-y-3 p-3 @sm:p-4">
+          {filtersPanel}
 
-      {contacts.ok ? (
-        <DataTable
-          columns={columns}
-          rows={contacts.data}
-          getRowKey={(row) => row.id}
-          sort={parseSort(params, { key: "activity", direction: "desc" })}
-          sortBasePath="/contacts"
-          sortParams={params}
-          empty={
-            <EmptyState
-              headingLevel={2}
-              icon={showDeleted ? ArchiveRestore : Users}
-              title={showDeleted ? "No deleted contacts" : "No contacts yet"}
-              description={
-                showDeleted
-                  ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                  : "Win a lead on the Pipeline page, and the person appears here."
-              }
-              action={
-                showDeleted ? undefined : (
-                  <Button href="/pipeline">Go to the Pipeline</Button>
-                )
+          {contacts.ok ? (
+            <DataTable
+              columns={columns}
+              rows={contacts.data}
+              getRowKey={(row) => row.id}
+              sort={parseSort(params, { key: "activity", direction: "desc" })}
+              sortBasePath="/contacts"
+              sortParams={params}
+              empty={
+                <EmptyState
+                  headingLevel={2}
+                  icon={showDeleted ? ArchiveRestore : Users}
+                  title={showDeleted ? "No deleted contacts" : "No contacts yet"}
+                  description={
+                    showDeleted
+                      ? "Deleted contacts stay here for 30 days and can be restored from their record."
+                      : "Win a lead on the Pipeline page, and the person appears here."
+                  }
+                  action={
+                    showDeleted ? undefined : (
+                      <Button href="/pipeline">Go to the Pipeline</Button>
+                    )
+                  }
+                />
               }
             />
-          }
-        />
-      ) : (
-        <PanelError
-          failure={await logPageFailure(contacts.error, {
-            tenantId: tenant.id,
-            module: "contacts",
-          })}
-        />
-      )}
-
-      {contacts.ok ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-          {total.ok ? (
-            <>
-              <p>
-                {total.data === 0
-                  ? "No contacts"
-                  : `Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, total.data)} of ${total.data}`}
-              </p>
-              <Pagination page={page} pages={pageCount} href={pageHref} />
-            </>
           ) : (
             <PanelError
-              failure={await logPageFailure(total.error, {
+              failure={await logPageFailure(contacts.error, {
                 tenantId: tenant.id,
                 module: "contacts",
               })}
             />
           )}
-        </div>
-      ) : null}
 
-      {showDeleted && contacts.ok && contacts.data.length > 0 ? (
-        <p className="mt-3 text-xs text-muted">
-          Open a deleted contact to restore it. Deleted contacts keep their history.
-        </p>
-      ) : null}
+          {contacts.ok && (!total.ok || total.data > 0) ? (
+            <footer className="flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums text-muted">
+              {total.ok ? (
+                <>
+                  <p>
+                    {`Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, total.data)} of ${total.data}`}
+                  </p>
+                  <Pagination page={page} pages={pageCount} href={pageHref} />
+                </>
+              ) : (
+                <PanelError
+                  failure={await logPageFailure(total.error, {
+                    tenantId: tenant.id,
+                    module: "contacts",
+                  })}
+                />
+              )}
+            </footer>
+          ) : null}
+
+          {showDeleted && contacts.ok && contacts.data.length > 0 ? (
+            <p className="text-xs text-muted">
+              Open a deleted contact to restore it. Deleted contacts keep their history.
+            </p>
+          ) : null}
+        </CardBody>
+      </Card>
     </>
   );
 }

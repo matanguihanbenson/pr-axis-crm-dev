@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { Activity, CircleCheck } from "lucide-react";
+import Link from "next/link";
+import { Button } from "@/components/ui/Button";
+import { Activity, CircleCheck, CircleAlert, Settings2 } from "lucide-react";
 import { ClearLockoutButton } from "@/components/admin/ClearLockoutButton";
 import { Badge } from "@/components/ui/Badge";
 import { AdminPageFailure } from "@/components/admin/AdminFailure";
@@ -48,7 +50,7 @@ export default async function AdminDashboardPage({
       key: "name",
       header: "Client",
       sortValue: (row) => row.business_name.toLowerCase(),
-      render: (row) => <span className="text-ink">{row.business_name}</span>,
+      render: (row) => <Link href={`/admin/clients/${row.tenant_id}`} className="font-medium text-ink hover:underline">{row.business_name}</Link>,
     },
     { key: "health", header: "Health", render: (row) => <StatusDot state={tenantHealthState(row)} /> },
     {
@@ -89,6 +91,7 @@ export default async function AdminDashboardPage({
     <>
       <PageHeader
         title="Dashboard"
+        actions={<Button size="sm" href="/admin/clients" variant="secondary">Clients</Button>}
         description="The whole system at a glance."
         info={
           <InfoPopover
@@ -99,83 +102,91 @@ export default async function AdminDashboardPage({
         }
       />
 
-      <Card className="mb-4">
-        <CardHeader title="Platform" description="Configuration presence, not values." />
-        <CardBody className="grid gap-2 border-t border-hairline pt-4 sm:grid-cols-2 lg:grid-cols-3">
-          {PLATFORM_CHECKS.map((check) => {
-            const present = Boolean(process.env[check.key]);
-            return (
-              <div key={check.key} className="flex items-center justify-between gap-3 text-xs">
-                <span className="text-muted">{check.label}</span>
-                <StatusDot state={present ? "healthy" : "down"} label={present ? "Set" : "Missing"} />
-              </div>
-            );
-          })}
+      <Card>
+        <CardHeader
+          title="Clients"
+          icon={<Activity className="size-4" />}
+          description="Health, delivery in the last 24 hours and unresolved errors."
+          action={<a href="#open-errors" className="touch-target inline-flex items-center text-xs text-accent hover:underline">Open errors</a>}
+        />
+        <CardBody flush className="border-t border-hairline">
+          <DataTable
+            embedded
+            columns={columns}
+            rows={health.data}
+            getRowKey={(row) => row.tenant_id}
+            sort={parseSort(params, { key: "name", direction: "asc" })}
+            sortBasePath="/admin"
+            sortParams={params}
+            empty={
+              <EmptyState
+                icon={Activity}
+                title="No clients to check"
+                description="Once a tenant exists, its heartbeat, send counts, and open errors appear here."
+              />
+            }
+          />
         </CardBody>
       </Card>
 
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold text-ink">Clients</h2>
-        <span className="text-xs text-muted">
-          {health.data.length} {health.data.length === 1 ? "client" : "clients"}
-        </span>
-      </div>
-
-      <DataTable
-        columns={columns}
-        rows={health.data}
-        getRowKey={(row) => row.tenant_id}
-        sort={parseSort(params, { key: "name", direction: "asc" })}
-        sortBasePath="/admin"
-        sortParams={params}
-        empty={
-          <EmptyState
-            icon={Activity}
-            title="No clients to check"
-            description="Once a tenant exists, its heartbeat, send counts, and open errors appear here."
+      <section id="open-errors" className="mt-4 scroll-mt-32">
+        <Card>
+          <CardHeader
+            title="Open errors"
+            icon={<CircleAlert className="size-4" />}
+            description="Newest first. Resolving keeps the record for 30 days."
           />
-        }
-      />
+          <CardBody flush className="border-t border-hairline">
+            {events.data.length === 0 ? (
+              <div className="p-5">
+                <EmptyState
+                  icon={CircleCheck}
+                  title="No open errors"
+                  description="Failed sends, broken connections, and workflow failures would be listed here with the code and the detail."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {events.data.map((event) => (
+                  <li key={event.id} className="px-4 py-3 wrap-anywhere">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs wrap-anywhere text-danger">{event.code}</span>
+                      <Badge tone={event.severity === "critical" ? "danger" : "warn"}>{event.severity}</Badge>
+                      <span className="text-xs text-muted">{event.occurrences} times</span>
+                      <span className="text-xs text-muted">last {formatRelative(event.last_seen_at)}</span>
+                      {event.code === "CRM_LOGIN_LOCKED_OUT" &&
+                      typeof event.detail.email === "string" ? (
+                        <div className="ml-auto">
+                          <ClearLockoutButton email={event.detail.email} eventId={event.id} />
+                        </div>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 text-sm text-ink">{event.message}</p>
+                    {event.workflow ? (
+                      <p className="text-xs wrap-anywhere text-muted">Workflow: {event.workflow}</p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+      </section>
 
       <Card className="mt-4">
-        <CardHeader
-          title="Open errors"
-          description="Newest first. Resolving keeps the record for 30 days."
-          action={<Badge tone={events.data.length > 0 ? "danger" : "ok"}>{events.data.length} open</Badge>}
-        />
-        <CardBody flush>
-          {events.data.length === 0 ? (
-            <div className="p-5">
-              <EmptyState
-                icon={CircleCheck}
-                title="No open errors"
-                description="Failed sends, broken connections, and workflow failures would be listed here with the code and the detail."
-              />
-            </div>
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {events.data.map((event) => (
-                <li key={event.id} className="px-5 py-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-[0.6875rem] text-danger">{event.code}</span>
-                    <Badge tone={event.severity === "critical" ? "danger" : "warn"}>{event.severity}</Badge>
-                    <span className="text-xs text-muted">{event.occurrences} times</span>
-                    <span className="text-xs text-muted">last {formatRelative(event.last_seen_at)}</span>
-                    {event.code === "CRM_LOGIN_LOCKED_OUT" &&
-                    typeof event.detail.email === "string" ? (
-                      <div className="ml-auto">
-                        <ClearLockoutButton email={event.detail.email} eventId={event.id} />
-                      </div>
-                    ) : null}
-                  </div>
-                  <p className="mt-1 text-sm text-ink">{event.message}</p>
-                  {event.workflow ? (
-                    <p className="text-[0.6875rem] text-muted">Workflow: {event.workflow}</p>
-                  ) : null}
+        <CardHeader title="Platform" icon={<Settings2 className="size-4" />} description="Required settings" />
+        <CardBody className="border-t border-hairline">
+          <ul className="grid gap-x-6 gap-y-2 lg:grid-cols-3">
+            {PLATFORM_CHECKS.map((check) => {
+              const present = Boolean(process.env[check.key]);
+              return (
+                <li key={check.key} className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-muted">{check.label}</span>
+                  <StatusDot state={present ? "healthy" : "down"} label={present ? "Set" : "Missing"} />
                 </li>
-              ))}
-            </ul>
-          )}
+              );
+            })}
+          </ul>
         </CardBody>
       </Card>
     </>

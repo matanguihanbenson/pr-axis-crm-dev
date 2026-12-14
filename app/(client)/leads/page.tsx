@@ -72,9 +72,7 @@ export default async function LeadsPage({
         }
         actions={
           sources.ok ? (
-            <AddLeadDialog
-              sources={sources.data.map((row) => ({ value: row.key, label: row.label }))}
-            />
+            <AddLeadDialog sources={sources.data} />
           ) : null
         }
       />

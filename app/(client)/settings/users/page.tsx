@@ -79,6 +79,7 @@ export default async function UsersPage() {
         title="Users"
         description="The people who sign in for this business, and what each one may do."
         backHref="/settings"
+        breadcrumbs={[{ label: "Settings", href: "/settings" }, { label: "Users" }]}
       />
 
       <div className="space-y-4">

@@ -1,12 +1,13 @@
 "use client";
 
+import { Activity } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ResolveErrorButton } from "@/components/admin/clients/ResolveErrorButton";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { RunChartLegend, RunLineChart } from "@/components/shared/RunLineChart";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { Badge } from "@/components/ui/Badge";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import type { HealthEvent } from "@/lib/db/types";
 import type { TenantHealthState } from "@/lib/health/status";
 import {
@@ -101,6 +102,8 @@ export function TenantHealthCard({
     <Card>
       <CardHeader
         title="Health"
+        icon={<Activity aria-hidden className="size-4" />}
+        action={<StatusDot state={health.state} />}
         description="Heartbeat, message delivery, run health, and open errors."
         info={
           <InfoPopover
@@ -111,39 +114,30 @@ export function TenantHealthCard({
         }
       />
       <CardBody flush>
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 border-b border-hairline px-5 py-4 sm:grid-cols-4">
-          <div>
-            <dt className="text-xs text-muted">Health</dt>
-            <dd className="mt-1">
-              <StatusDot state={health.state} />
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted">Last heartbeat</dt>
-            <dd
-              className="mt-1 text-lg font-semibold text-ink"
-              title={health.lastHeartbeat ? formatDateTime(health.lastHeartbeat) : undefined}
-            >
-              {health.lastHeartbeat ? formatRelative(health.lastHeartbeat) : "Never"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted">Sent, 24 hours</dt>
-            <dd className="mt-1 text-lg font-semibold tabular-nums text-ink">{health.sent24h}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-muted">Failed, 24 hours</dt>
-            <dd
-              className={`mt-1 text-lg font-semibold tabular-nums ${
-                health.failed24h > 0 ? "text-danger" : "text-ink"
-              }`}
-            >
-              {health.failed24h}
-            </dd>
-          </div>
+        <dl className="grid grid-cols-2 gap-3 border-y border-hairline px-4 py-3 sm:grid-cols-3">
+          <Stat
+            className="col-span-2 sm:col-span-1"
+            label="Last heartbeat"
+            value={
+              health.lastHeartbeat ? (
+                <time dateTime={health.lastHeartbeat} title={formatDateTime(health.lastHeartbeat)}>
+                  {formatRelative(health.lastHeartbeat)}
+                </time>
+              ) : "Never"
+            }
+          />
+          <Stat label="Sent, 24 hours" value={health.sent24h} />
+          <Stat
+            label="Failed, 24 hours"
+            value={
+              health.failed24h > 0 ? (
+                <strong className="font-semibold text-danger">{health.failed24h}</strong>
+              ) : health.failed24h
+            }
+          />
         </dl>
 
-        <div className="border-b border-hairline px-5 py-4">
+        <div className="border-b border-hairline px-4 py-3">
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <RunChartLegend />
             <div
@@ -157,7 +151,7 @@ export function TenantHealthCard({
                   type="button"
                   aria-pressed={window === option}
                   onClick={() => setWindow(option)}
-                  className={`rounded-control px-2.5 py-1 text-xs font-medium transition-colors ${
+                  className={`min-h-11 rounded-control px-2.5 py-1 sm:min-h-0 text-xs font-medium transition-colors ${
                     window === option
                       ? "bg-surface text-ink shadow-sm"
                       : "text-muted hover:text-ink"
@@ -183,23 +177,23 @@ export function TenantHealthCard({
           ) : null}
         </div>
 
-        <div className="px-5 py-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <h3 className="text-xs font-medium text-muted">Open errors</h3>
-            <span className="text-[0.6875rem] tabular-nums text-muted">
+        <div className="px-4 py-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-ink">Open errors</h3>
+            <span className={errors.length ? "text-xs font-medium tabular-nums text-danger" : "text-xs tabular-nums text-muted"}>
               {errors.length} {errors.length === 1 ? "error" : "errors"}
             </span>
           </div>
           {errors.length === 0 ? (
             <p className="text-sm text-muted">No open errors.</p>
           ) : (
-            <ul className="divide-y divide-hairline rounded-control border border-hairline">
+            <ul className="divide-y divide-hairline">
               {errors.map((event) => (
                 <li
                   key={event.id}
-                  className="flex flex-wrap items-start justify-between gap-3 px-3 py-2.5"
+                  className="flex flex-wrap items-start justify-between gap-2 py-3 wrap-anywhere first:pt-0 last:pb-0 sm:flex-nowrap"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 sm:flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <code className="font-mono text-[0.6875rem] text-danger">{event.code}</code>
                       <Badge tone={SEVERITY_TONE[event.severity]}>{event.severity}</Badge>
