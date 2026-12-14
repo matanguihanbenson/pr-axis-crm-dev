@@ -11,6 +11,7 @@ import {
   Star,
   UserPlus,
   Users,
+  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -28,6 +29,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   companies: Building2,
   pipeline: Columns3,
   tasks: ListChecks,
+  services: Wrench,
   messages: MessageSquare,
   calendar: CalendarDays,
   reviews: Star,

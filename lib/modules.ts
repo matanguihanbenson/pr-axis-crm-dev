@@ -23,6 +23,7 @@ export type NavIcon =
   | "companies"
   | "pipeline"
   | "tasks"
+  | "services"
   | "messages"
   | "calendar"
   | "reviews"
@@ -87,8 +88,9 @@ export const MODULES: readonly ModuleDefinition[] = [
       { href: "/companies", label: "Companies", icon: "companies", featureId: "contacts" },
       { href: "/pipeline", label: "Pipeline", icon: "pipeline", featureId: "pipeline" },
       { href: "/tasks", label: "Tasks", icon: "tasks", featureId: "tasks" },
+      { href: "/services", label: "Services", icon: "services", featureId: "services" },
     ],
-    tables: ["contacts", "pipeline_stages", "tasks"],
+    tables: ["contacts", "pipeline_stages", "tasks", "services"],
     workflows: [],
     dependsOn: [],
     features: [
@@ -131,6 +133,14 @@ export const MODULES: readonly ModuleDefinition[] = [
         defaultEnabled: true,
         kind: "route",
         route: "/tasks",
+      },
+      {
+        id: "services",
+        name: "Services and prices",
+        description: "What the business sells, what it charges and how long each job takes.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/services",
       },
     ],
   },
@@ -445,6 +455,7 @@ const NAV_ORDER: NavIcon[] = [
   "companies",
   "pipeline",
   "tasks",
+  "services",
   "messages",
   "calendar",
   "reviews",
