@@ -2194,6 +2194,111 @@ export const ARTICLES: readonly HelpArticle[] = [
     routes: ["/reviews", "/settings"],
   },
 
+
+  {
+    topic: "calendar-reviews",
+    slug: "ask-for-a-review",
+    section: "Reviews",
+    title: "Ask for a review and read the answer",
+    answer:
+      "**Reviews** shows who you served and have not asked yet. Press **Ask for a review** and the person gets one email with one link. Their answer comes back under **What came back**.",
+    steps: [
+      {
+        text: "Open **Reviews** and read **Served, never asked**.",
+        see: "Each person shows the day the job was done.",
+      },
+      {
+        text: "Press **Ask for a review** on one row, or **Ask all** to ask everyone on the list.",
+        see: "**Ask all** names the count before it sends anything.",
+      },
+      {
+        text: "Read the row. It says **Asked** with the day and the time.",
+        see: "**Already asked today.** means the request went out today, so nothing is sent twice.",
+      },
+      {
+        text: "Read **What came back**. The stars, the name and the words show each answer.",
+        see: "A review with stars and no words says **Only stars, no words.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the row reads **Not sent** and offers **Try again**, the message did not send. Press **Try again**.",
+      "If the row says **No email address on file.**, add the email on the person's card first.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/where-a-review-is-left]] to choose the page your customer answers on, or [[calendar-reviews/reviews]] to see every request.",
+    related: [
+      "calendar-reviews/reviews",
+      "calendar-reviews/where-a-review-is-left",
+      "account/settings",
+    ],
+    source:
+      "app/(client)/reviews/ask.ts; components/client/reviews/ReviewsContent.tsx; components/client/reviews/AskForReview.tsx; lib/db/reviews.ts",
+    labels: [
+      "Reviews",
+      "Served, never asked",
+      "Ask for a review",
+      "Ask all",
+      "Asked",
+      "Already asked today.",
+      "Not sent",
+      "Try again",
+      "What came back",
+      "Only stars, no words.",
+      "No review has come back yet.",
+    ],
+    routes: ["/reviews"],
+  },
+
+  {
+    topic: "calendar-reviews",
+    slug: "where-a-review-is-left",
+    section: "Reviews",
+    title: "Where a review is left",
+    answer:
+      "In **Settings**, the card **Where people leave a review** chooses the page a customer answers on. Pick **Our review page**, or pick **Your Google review page** and paste your link.",
+    steps: [
+      {
+        text: "Open **Settings** and find **Where people leave a review**.",
+        see: "The card sits with your other business settings.",
+      },
+      {
+        text: "Choose **Our review page** or **Your Google review page** under **Where should people go?**.",
+        see: "Our page asks for a star rating, a name and a few words. One link works once.",
+      },
+      {
+        text: "For Google, paste the whole link under **Your Google review link** and press **Save**.",
+        see: "The link must start with https:// and a real domain.",
+      },
+      {
+        text: "Read the line under the choice. **Reviews left on Google stay on Google. This app does not read them.**",
+        see: "A Google review never appears on the Reviews page.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the card reads **Type the full Google review link. It must start with https:// and a real domain.**, paste the address from your browser, starting with https://.",
+      "If you see **Ask the business owner to change this setting.**, your role cannot change it.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/ask-for-a-review]] to send a request, or [[calendar-reviews/reviews]] to see who was asked.",
+    related: [
+      "calendar-reviews/reviews",
+      "calendar-reviews/ask-for-a-review",
+      "account/settings",
+    ],
+    source:
+      "components/client/ReviewSettingsCard.tsx; app/(client)/settings/review-actions.ts; supabase/migrations/20261214000600_reviews.sql",
+    labels: [
+      "Where people leave a review",
+      "Where should people go?",
+      "Our review page",
+      "Your Google review page",
+      "Your Google review link",
+      "Reviews left on Google stay on Google. This app does not read them.",
+      "Type the full Google review link. It must start with https:// and a real domain.",
+      "Ask the business owner to change this setting.",
+    ],
+    routes: ["/settings"],
+  },
   {
     topic: "booking",
     slug: "the-booking-page",
