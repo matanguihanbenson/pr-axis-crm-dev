@@ -2168,6 +2168,50 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     routes: ["/booking", "/booking/details/[id]", "/settings"],
   },
+  {
+    topic: "booking",
+    slug: "change-or-cancel-a-booking",
+    section: "Booking",
+    title: "A customer changes or cancels a booking",
+    answer:
+      "Every customer who books online gets their own link to that one booking. The link opens a page where the customer cancels it or moves it to another free time. No sign-in and no email are needed, and you see the change in **Calendar** straight away.",
+    steps: [
+      {
+        text: "Find the link in the booking message the customer got. It ends in a long code, such as `https://your-site/manage/8f3c...`.",
+        see: "A link that ends with a long string of letters and numbers.",
+      },
+      {
+        text: "The customer opens the link and reads **Your booking**: the business name, the time, the length and how the two of you meet.",
+        see: "A page with the booking, a **Cancel this booking** button and a list of free times.",
+      },
+      {
+        text: "To cancel, the customer presses **Cancel this booking**. The time is free again at once.",
+        see: "The sentence **Your booking is cancelled. The time is free for someone else now.**",
+      },
+      {
+        text: "To move, the customer presses a time under **Move it to another time**. The booking keeps the same customer and the same link.",
+        see: "The sentence **Your booking is moved. The business has the new time.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The page says **We could not find that booking**. The link is old or typed wrong; send it again from the booking message.",
+      "The page says it is too close to the start time. A customer can change a booking until 12 hours before it starts; after that, take the change yourself in **Calendar**.",
+      "The page says the booking cannot be changed online. That business is paused or closed to online bookings, so take the change yourself.",
+    ],
+    whatHappensNext:
+      "A cancel or a move writes a row in the customer's audit log, and one email goes to the business's notify address when it has one. Read [[calendar-reviews/your-calendar]] for the new time.",
+    related: ["booking/the-booking-page", "calendar-reviews/your-calendar"],
+    source:
+      "app/manage/[token]/page.tsx; lib/db/appointment-manage.ts; lib/appointment-manage.ts; supabase/migrations/20261214000300_appointment_manage.sql",
+    labels: [
+      "Your booking",
+      "Cancel this booking",
+      "Move it to another time",
+      "Your booking is cancelled. The time is free for someone else now.",
+      "Your booking is moved. The business has the new time.",
+    ],
+    routes: ["/booking", "/manage/[token]"],
+  },
 
   {
     topic: "pipeline",

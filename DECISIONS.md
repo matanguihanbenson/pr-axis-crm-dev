@@ -4925,6 +4925,28 @@ Status: pending riv
 Outcome: `scripts/test-all.mjs`; `tests/support/admin-session.mjs`; `tests/module-features.test.mjs` and `tests/client-preview-admin.test.mjs` register the stand-in before the import. `tests/admin-bookings.test.mjs` reads `countTenantWeekVisits` (D-312) instead of the removed `listTenantWeekAppointments`. `tests/staff-data-policy.test.mjs` asserts the sentence the Data panel shows now. The full run is 84 of 84 files in 7 minutes 26 seconds.
 Source: `scripts/test-all.mjs`; `tests/support/admin-session.mjs`; `lib/auth/session-security.ts`; `lib/auth/session.ts`; `lib/db/admin-bookings.ts`; `components/admin/clients/admin-actions/DataGroup.tsx`.
 
+ID: D-409
+Date: 2026-12-14
+Owner: benny
+Area: a customer changing or cancelling their own booking
+Problem: A customer who had to move Tuesday 9:00 to Thursday 14:00 rang the business, and staff made the change in the admin, because the only way out of a booking was a phone call and the confirmation page said so. `appointments.manage_token` existed and no code wrote it or read it.
+Decision: Every booking gets a 48 character random token from the database, and the token in the URL is the whole proof: the page at `/manage/<token>` needs no sign-in and no email. The page reads one appointment by its token with the service role, cross-tenant, and paints only the business name, the time, the length, the meeting type and the business phone. A customer may cancel or change a booking until twelve hours before it starts; the cutoff is `booking_manage_cutoff_hours` in `system_settings`, because a business needs time to give the slot away and twelve hours is one working day. Four states: can change, cancelled with the moment it was cancelled, too late or past with the phone, and a paused or closed business with the phone and no slot list. A cancel writes the existing cancelled status, so every capacity count frees the slot at once, and it writes the same audit row a staff cancel writes, with the actor role `customer` and no actor id. A move keeps the appointment and its token, and it is checked against the tenant's own limits by `move_capacity_booking` under the same locks a new booking takes, so a second customer cannot take the seat. One failed mail to the business is recorded and never undoes the change.
+Why: A customer who must move a time should not need a phone call, and one link that opens one booking is the smallest proof that cannot leak another customer's row.
+Status: pending riv
+Outcome: `app/manage/[token]/page.tsx`, `app/manage/[token]/actions.ts`, `lib/db/appointment-manage.ts`, `lib/appointment-manage.ts`, service-role audit rows (D-410), the one mail per change through `sendMail`, the link on the booking confirmation, the client help article `booking/change-or-cancel-a-booking`, and `tests/manage-booking.test.mjs` (12 proofs). Migration `20261214000300_appointment_manage.sql` is applied to the dev database and mints the token for every new booking.
+Source: `supabase/migrations/20261202000000_appointment_manage_token.sql`; `supabase/migrations/20261214000300_appointment_manage.sql`; `lib/db/booking.ts`; `lib/mail/send.ts`; `proxy.ts`; `tests/manage-booking.test.mjs`.
+
+ID: D-410
+Date: 2026-12-14
+Owner: benny
+Area: an audit row written by a customer who has no login
+Problem: `audit_log.actor_id` is `not null`, so a change a customer makes from a link could not be recorded at all: the actor has no member id. Dropping the rule for every row would let any writer leave the actor out.
+Decision: A row may have no actor id only when its role is `customer`, held by the check `audit_log_actor_check`. Every other row still names its actor. The customer's cancel and move write `appointment.cancelled` and `appointment.moved` with the target appointment and the detail field `by: customer_link`.
+Why: A change must be recorded where a staff change is recorded, and the one role that has no login is the one role allowed no id.
+Status: pending riv
+Outcome: `supabase/migrations/20261214000300_appointment_manage.sql`; `lib/db/appointment-manage.ts`; `tests/manage-booking.test.mjs` reads the row back.
+Source: `supabase/migrations/20261127000000_initial_schema.sql` (`audit_log`); `supabase/migrations/20261129000200_audit_write_rpc.sql`; `lib/db/audit.ts`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

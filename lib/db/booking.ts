@@ -181,7 +181,7 @@ export type NewBooking = {
  */
 export async function createPublicBooking(
   input: NewBooking,
-): Promise<Result<{ contactId: string; appointmentId: string }>> {
+): Promise<Result<{ contactId: string; appointmentId: string; manageToken: string | null }>> {
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };
 
@@ -289,5 +289,29 @@ export async function createPublicBooking(
     await logHealthEvent(admin, flagged.error, { tenantId: input.tenantId });
   }
 
-  return { ok: true, data: { contactId, appointmentId: appointment.data } };
+  // The customer's own link is the token the database minted for this row. A
+  // failed read leaves the booking in place and only costs the link, so it is
+  // logged and never fails the visitor.
+  const minted = await query<{ manage_token: string } | null>(
+    () =>
+      admin
+        .from("appointments")
+        .select("manage_token")
+        .eq("id", appointment.data)
+        .eq("tenant_id", input.tenantId)
+        .maybeSingle<{ manage_token: string }>(),
+    "CRM_BOOKING_SAVE_FAILED",
+  );
+  if (!minted.ok) {
+    await logHealthEvent(admin, minted.error, { tenantId: input.tenantId });
+  }
+
+  return {
+    ok: true,
+    data: {
+      contactId,
+      appointmentId: appointment.data,
+      manageToken: minted.ok ? (minted.data?.manage_token ?? null) : null,
+    },
+  };
 }

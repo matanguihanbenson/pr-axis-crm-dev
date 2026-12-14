@@ -75,6 +75,8 @@ export type BookingResult = {
   when: string | null;
   meetingMethod?: MeetingMethod;
   ics?: string;
+  /** Where the customer changes or cancels, when the booking carries a token. */
+  managePath?: string;
 };
 export type QueueInput = z.input<typeof queueSchema>;
 export type QueueResult = { error: string | null; state: BookingQueueState | null };
@@ -337,6 +339,9 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       error: null,
       when: values.start ? slotLabel(values.start, timeZone) : dayLabel(values.date, timeZone),
       meetingMethod: meeting,
+      ...(booking.data.manageToken && !values.isTest
+        ? { managePath: `/manage/${booking.data.manageToken}` }
+        : {}),
       ...(values.start
         ? {
             ics: bookingIcs({

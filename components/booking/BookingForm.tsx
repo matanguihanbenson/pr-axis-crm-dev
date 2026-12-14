@@ -158,6 +158,7 @@ export function BookingForm({
   const [queueEntering, setQueueEntering] = useState(false);
   const [confirmed, setConfirmed] = useState<{
     when: string;
+    managePath?: string | null;
     start: string | null;
     meetingMethod: MeetingMethod | null;
     ics: string | null;
@@ -431,6 +432,7 @@ export function BookingForm({
       setDetailOpen(false);
       setConfirmed({
         when: result.when ?? "",
+        managePath: result.managePath ?? null,
         start: start ?? null,
         meetingMethod: result.meetingMethod ?? null,
         ics: result.ics ?? null,
@@ -492,10 +494,21 @@ export function BookingForm({
         <p className="mt-5 text-sm break-words text-ink">
           {testMode
             ? "Nothing else happens, because this was a test."
-            : businessPhone
-              ? `The business has this booking. If you need to change it, call ${businessPhone}.`
-              : "The business has this booking in its calendar."}
+            : confirmed.managePath
+              ? "The business has this booking. Use the link below to change or cancel it."
+              : businessPhone
+                ? `The business has this booking. If you need to change it, call ${businessPhone}.`
+                : "The business has this booking in its calendar."}
         </p>
+
+        {confirmed.managePath ? (
+          <a
+            href={confirmed.managePath}
+            className="mt-4 inline-flex min-h-11 items-center text-sm text-accent hover:underline"
+          >
+            Change or cancel this booking
+          </a>
+        ) : null}
 
         {icsHref ? (
           <a
