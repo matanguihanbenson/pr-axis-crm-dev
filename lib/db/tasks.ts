@@ -1,0 +1,247 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { dayMonth } from "@/components/client/pipeline/deal-labels";
+import { AppError } from "@/lib/errors";
+import { query, type Result } from "./result";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export type TaskGroupKey = "overdue" | "today" | "later";
+
+export type Task = {
+  id: string;
+  tenant_id: string;
+  title: string;
+  note: string | null;
+  due_date: string;
+  owner: string | null;
+  status: "open" | "done";
+  done_at: string | null;
+  contact_id: string | null;
+  company_id: string | null;
+  opportunity_id: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type TaskListItem = Task & {
+  contact: { id: string; name: string } | null;
+  company: { id: string; name: string } | null;
+  opportunity: { id: string; title: string } | null;
+};
+
+export type TaskTarget = {
+  kind: "deal" | "person" | "company";
+  id: string;
+  label: string;
+  href: string;
+};
+
+export const TASK_GROUPS: Array<{ key: TaskGroupKey; label: string }> = [
+  { key: "overdue", label: "Overdue" },
+  { key: "today", label: "Today" },
+  { key: "later", label: "Later this week" },
+];
+
+export const TASK_EMPTY = {
+  overdue: "No task is overdue.",
+  today: "No task is due today.",
+  later: "No task is due later this week.",
+  all: "No task is open.",
+  person: "This person has no open task.",
+} as const;
+
+const TASK_SELECT = "*, contact:contacts(id,name), company:companies(id,name), opportunity:opportunities(id,title)";
+
+export const TASK_TARGET_KINDS = {
+  deal: "Deal",
+  person: "Person",
+  company: "Company",
+} as const;
+
+function daysBetween(today: string, date: string): number {
+  const at = (value: string) =>
+    Date.UTC(
+      Number(value.slice(0, 4)),
+      Number(value.slice(5, 7)) - 1,
+      Number(value.slice(8, 10)),
+    );
+  return Math.round((at(date) - at(today)) / DAY_MS);
+}
+
+/**
+ * The one link a row shows. A task may carry all three, and the deal wins,
+ * because it is the most specific place the work sits.
+ */
+export function taskTarget(task: TaskListItem | null | undefined): TaskTarget | null {
+  if (!task) return null;
+  if (task.opportunity) {
+    return {
+      kind: "deal",
+      id: task.opportunity.id,
+      label: task.opportunity.title,
+      href: `/pipeline/${task.opportunity.id}`,
+    };
+  }
+  if (task.contact) {
+    return {
+      kind: "person",
+      id: task.contact.id,
+      label: task.contact.name,
+      href: `/contacts/${task.contact.id}`,
+    };
+  }
+  if (task.company) {
+    return {
+      kind: "company",
+      id: task.company.id,
+      label: task.company.name,
+      href: `/companies/${task.company.id}`,
+    };
+  }
+  return null;
+}
+
+export function taskGroup(task: Pick<Task, "due_date">, today: string): TaskGroupKey {
+  if (task.due_date < today) return "overdue";
+  if (task.due_date === today) return "today";
+  return "later";
+}
+
+/** "3 days late", "Due today", "Tomorrow", "Due 20 Dec". */
+export function taskDueWords(task: Pick<Task, "due_date">, today: string): string {
+  const days = daysBetween(today, task.due_date);
+  if (days === 0) return "Due today";
+  if (days === 1) return "Tomorrow";
+  if (days < 0) {
+    const late = Math.abs(days);
+    return late === 1 ? "1 day late" : `${late} days late`;
+  }
+  return `Due ${dayMonth(task.due_date)}`;
+}
+
+export function taskCountWords(key: TaskGroupKey, count: number): string {
+  const tasks = count === 1 ? "1 task" : `${count} tasks`;
+  const verb = count === 1 ? "is" : "are";
+  if (key === "overdue") return `${tasks} ${verb} overdue`;
+  if (key === "today") return `${tasks} ${verb} due today`;
+  return `${tasks} ${verb} due later this week`;
+}
+
+export function groupTasks(
+  tasks: TaskListItem[],
+  today: string,
+): Record<TaskGroupKey, TaskListItem[]> {
+  const groups: Record<TaskGroupKey, TaskListItem[]> = { overdue: [], today: [], later: [] };
+  for (const task of tasks) groups[taskGroup(task, today)].push(task);
+  return groups;
+}
+
+/**
+ * The open tasks of this business, soonest first. One read: the row carries its
+ * person, company and deal, so a row never costs a second query. The tenant
+ * filter is here, so another business's id finds nothing.
+ */
+export async function listTasks(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { personId?: string } = {},
+): Promise<Result<TaskListItem[]>> {
+  return query<TaskListItem[]>(() => {
+    let request = supabase
+      .from("tasks")
+      .select(TASK_SELECT)
+      .eq("tenant_id", tenantId)
+      .eq("status", "open");
+    if (options.personId) request = request.eq("contact_id", options.personId);
+    return request
+      .order("due_date", { ascending: true })
+      .order("created_at", { ascending: true });
+  });
+}
+
+export type NewTask = {
+  title: string;
+  dueDate: string;
+  note?: string | null;
+  owner?: string | null;
+  contactId?: string | null;
+  companyId?: string | null;
+  opportunityId?: string | null;
+};
+
+/** The trigger refuses a link or an owner from another business in plain words. */
+function plainTaskReason(error: AppError): AppError {
+  const thrown = typeof error.detail.thrown === "string" ? error.detail.thrown : "";
+  const marker = "CRM_VALIDATION_FAILED: ";
+  const at = thrown.indexOf(marker);
+  if (at >= 0) {
+    return new AppError("CRM_VALIDATION_FAILED", {
+      detail: error.detail,
+      message: thrown.slice(at + marker.length).trim(),
+    });
+  }
+  return error;
+}
+
+export async function createTask(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: NewTask,
+): Promise<Result<Task>> {
+  const result = await query<Task>(
+    () =>
+      supabase
+        .from("tasks")
+        .insert({
+          tenant_id: tenantId,
+          title: input.title,
+          note: input.note ?? null,
+          due_date: input.dueDate,
+          owner: input.owner ?? null,
+          contact_id: input.contactId ?? null,
+          company_id: input.companyId ?? null,
+          opportunity_id: input.opportunityId ?? null,
+        })
+        .select("*")
+        .single<Task>(),
+    "CRM_VALIDATION_FAILED",
+  );
+  if (!result.ok) return { ok: false, error: plainTaskReason(result.error) };
+  return result;
+}
+
+/**
+ * The tick. A row that belongs to another business updates nothing, so the
+ * caller gets a refusal instead of a silent success.
+ */
+export async function setTaskDone(
+  supabase: SupabaseClient,
+  tenantId: string,
+  taskId: string,
+  done: boolean,
+): Promise<Result<{ id: string }>> {
+  const result = await query<Array<{ id: string }>>(() =>
+    supabase
+      .from("tasks")
+      .update(
+        done
+          ? { status: "done", done_at: new Date().toISOString() }
+          : { status: "open", done_at: null },
+      )
+      .eq("tenant_id", tenantId)
+      .eq("id", taskId)
+      .select("id"),
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  const row = result.data[0];
+  if (!row) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        detail: { reason: "That task is not in this business." },
+        message: "That task is not in this business.",
+      }),
+    };
+  }
+  return { ok: true, data: row };
+}

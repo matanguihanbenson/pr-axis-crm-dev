@@ -1,0 +1,414 @@
+import { afterAll, beforeAll, mock, test } from "bun:test";
+import assert from "node:assert/strict";
+import { createClient } from "@supabase/supabase-js";
+
+mock.module("server-only", () => ({}));
+
+/**
+ * One place for what to do today. A business reads only its own tasks, a task
+ * points at one person, company or deal, a done task leaves the open list, and
+ * neither another business nor an admin reads a tenant's tasks.
+ */
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!url || !anonKey || !serviceKey) {
+  console.log("SKIP tasks test: Supabase environment is not set.");
+} else {
+  const {
+    createTask,
+    groupTasks,
+    listTasks,
+    setTaskDone,
+    taskCountWords,
+    taskDueWords,
+    taskGroup,
+    taskTarget,
+    TASK_EMPTY,
+  } = await import("@/lib/db/tasks");
+
+  const service = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const stamp = Date.now();
+  const tenants = [];
+  const users = [];
+  let tenantA;
+  let tenantB;
+  let clientA;
+  let clientB;
+  let adminClient;
+  let personA;
+  let companyA;
+  let dealA;
+
+  const day = (offset) => {
+    const at = new Date();
+    at.setUTCDate(at.getUTCDate() + offset);
+    return at.toISOString().slice(0, 10);
+  };
+
+  async function makeTenant(label) {
+    const { data, error } = await service
+      .from("tenants")
+      .insert({
+        business_name: `Tasks QA ${label} ${stamp}`,
+        slug: `tasks-qa-${label}-${stamp}`,
+        status: "active",
+        plan: "crm_system",
+        provider: "plivo",
+        a2p_status: "not_required",
+      })
+      .select("id")
+      .single();
+    assert.equal(error, null, String(error));
+    tenants.push(data.id);
+    return data.id;
+  }
+
+  async function makeUser(tenantId, label) {
+    const email = `tasks-${label}-${stamp}@example.com`;
+    const password = `Tasks-${stamp}`;
+    const created = await service.auth.admin.createUser({ email, password, email_confirm: true });
+    assert.equal(created.error, null, String(created.error));
+    users.push(created.data.user.id);
+    if (tenantId) {
+      const member = await service
+        .from("tenant_members")
+        .insert({ tenant_id: tenantId, user_id: created.data.user.id, role: "client_admin" });
+      assert.equal(member.error, null, String(member.error));
+      const profile = await service
+        .from("profiles")
+        .update({ tenant_id: tenantId, active_tenant_id: tenantId })
+        .eq("id", created.data.user.id);
+      assert.equal(profile.error, null, String(profile.error));
+    } else {
+      const profile = await service
+        .from("profiles")
+        .update({ role: "praxis_admin" })
+        .eq("id", created.data.user.id);
+      assert.equal(profile.error, null, String(profile.error));
+    }
+    const signed = createClient(url, anonKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    const signIn = await signed.auth.signInWithPassword({ email, password });
+    assert.equal(signIn.error, null, String(signIn.error));
+    return { client: signed, userId: created.data.user.id, email };
+  }
+
+  async function defaultStage(tenantId) {
+    const { data: pipeline, error } = await service
+      .from("pipelines")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("is_default", true)
+      .single();
+    assert.equal(error, null, String(error));
+    const { data: stage, error: stageError } = await service
+      .from("pipeline_stages")
+      .select("id")
+      .eq("pipeline_id", pipeline.id)
+      .order("position")
+      .limit(1)
+      .single();
+    assert.equal(stageError, null, String(stageError));
+    return { pipelineId: pipeline.id, stageId: stage.id };
+  }
+
+  let ownerAId;
+  let ownerBId;
+
+  beforeAll(async () => {
+    tenantA = await makeTenant("a");
+    tenantB = await makeTenant("b");
+    const ownerA = await makeUser(tenantA, "a");
+    const ownerB = await makeUser(tenantB, "b");
+    const admin = await makeUser(null, "admin");
+    clientA = ownerA.client;
+    clientB = ownerB.client;
+    adminClient = admin.client;
+    ownerAId = ownerA.userId;
+    ownerBId = ownerB.userId;
+
+    const { data: company, error: companyError } = await service
+      .from("companies")
+      .insert({ tenant_id: tenantA, name: `Tasks Co ${stamp}` })
+      .select("id")
+      .single();
+    assert.equal(companyError, null, String(companyError));
+    companyA = company.id;
+
+    const { data: person, error: personError } = await service
+      .from("contacts")
+      .insert({
+        tenant_id: tenantA,
+        name: "Task Person A",
+        phone: `+1668${String(stamp).slice(-6)}`,
+        source: "manual",
+        lifecycle: "lead",
+        company_id: companyA,
+      })
+      .select("id")
+      .single();
+    assert.equal(personError, null, String(personError));
+    personA = person.id;
+
+    const { pipelineId, stageId } = await defaultStage(tenantA);
+    const { data: deal, error: dealError } = await service
+      .from("opportunities")
+      .insert({
+        tenant_id: tenantA,
+        pipeline_id: pipelineId,
+        stage_id: stageId,
+        contact_id: personA,
+        title: "Task Deal A",
+        next_action: "Call back",
+      })
+      .select("id")
+      .single();
+    assert.equal(dealError, null, String(dealError));
+    dealA = deal.id;
+  });
+
+  afterAll(async () => {
+    if (clientA) await clientA.auth.signOut();
+    if (clientB) await clientB.auth.signOut();
+    if (adminClient) await adminClient.auth.signOut();
+    for (const id of tenants) {
+      await service.from("tasks").delete().eq("tenant_id", id);
+      await service.from("opportunities").delete().eq("tenant_id", id);
+      await service.from("contacts").delete().eq("tenant_id", id);
+      await service.from("companies").delete().eq("tenant_id", id);
+    }
+    for (const id of users) await service.auth.admin.deleteUser(id);
+    for (const id of tenants) await service.from("tenants").delete().eq("id", id);
+  });
+
+  test("a business reads only its own tasks", async () => {
+    const mine = await createTask(clientA, tenantA, {
+      title: "Ring the supplier",
+      dueDate: day(1),
+      owner: ownerAId,
+    });
+    assert.equal(mine.ok, true, JSON.stringify(mine));
+
+    const foreign = await service.from("tasks").insert({
+      tenant_id: tenantB,
+      title: "Another business task",
+      due_date: day(1),
+    });
+    assert.equal(foreign.error, null, String(foreign.error));
+
+    const listA = await listTasks(clientA, tenantA);
+    assert.equal(listA.ok, true, JSON.stringify(listA));
+    if (!listA.ok) return;
+    assert.deepEqual(listA.data.map((row) => row.title), ["Ring the supplier"]);
+
+    const listB = await listTasks(clientB, tenantB);
+    assert.equal(listB.ok, true, JSON.stringify(listB));
+    if (!listB.ok) return;
+    assert.deepEqual(listB.data.map((row) => row.title), ["Another business task"]);
+  });
+
+  test("another business's task id reads nothing and cannot be marked done", async () => {
+    const { data: foreign } = await service
+      .from("tasks")
+      .insert({ tenant_id: tenantB, title: "Closed door", due_date: day(2) })
+      .select("id")
+      .single();
+
+    const read = await clientA.from("tasks").select("id").eq("id", foreign.id);
+    assert.deepEqual(read.data, []);
+
+    const marked = await setTaskDone(clientA, tenantA, foreign.id, true);
+    assert.equal(marked.ok, false, "a cross-business mark is refused");
+
+    const direct = await clientA
+      .from("tasks")
+      .update({ status: "done", done_at: new Date().toISOString() })
+      .eq("id", foreign.id)
+      .select("id");
+    assert.deepEqual(direct.data, []);
+
+    const { data: after } = await service
+      .from("tasks")
+      .select("status, done_at")
+      .eq("id", foreign.id)
+      .single();
+    assert.equal(after.status, "open");
+    assert.equal(after.done_at, null);
+
+    // The owner of that business reads and marks its own task.
+    const own = await clientB.from("tasks").select("id").eq("id", foreign.id);
+    assert.equal(own.data?.length, 1);
+  });
+
+  test("a task with a contact, company and deal shows the right link for each", async () => {
+    const personTask = await createTask(clientA, tenantA, {
+      title: "Call the person",
+      dueDate: day(0),
+      contactId: personA,
+    });
+    assert.equal(personTask.ok, true, JSON.stringify(personTask));
+    const companyTask = await createTask(clientA, tenantA, {
+      title: "Visit the company",
+      dueDate: day(0),
+      companyId: companyA,
+    });
+    assert.equal(companyTask.ok, true, JSON.stringify(companyTask));
+    const dealTask = await createTask(clientA, tenantA, {
+      title: "Send the quote",
+      dueDate: day(0),
+      opportunityId: dealA,
+    });
+    assert.equal(dealTask.ok, true, JSON.stringify(dealTask));
+
+    const all = await listTasks(clientA, tenantA);
+    assert.equal(all.ok, true, JSON.stringify(all));
+    if (!all.ok) return;
+    const byTitle = new Map(all.data.map((row) => [row.title, row]));
+
+    assert.deepEqual(taskTarget(byTitle.get("Call the person")), {
+      kind: "person",
+      id: personA,
+      label: "Task Person A",
+      href: `/contacts/${personA}`,
+    });
+    assert.deepEqual(taskTarget(byTitle.get("Visit the company")), {
+      kind: "company",
+      id: companyA,
+      label: `Tasks Co ${stamp}`,
+      href: `/companies/${companyA}`,
+    });
+    assert.deepEqual(taskTarget(byTitle.get("Send the quote")), {
+      kind: "deal",
+      id: dealA,
+      label: "Task Deal A",
+      href: `/pipeline/${dealA}`,
+    });
+
+    // One row may carry all three; the deal is the one it shows.
+    const every = await createTask(clientA, tenantA, {
+      title: "Everything at once",
+      dueDate: day(0),
+      contactId: personA,
+      companyId: companyA,
+      opportunityId: dealA,
+    });
+    assert.equal(every.ok, true, JSON.stringify(every));
+    const all2 = await listTasks(clientA, tenantA);
+    if (!all2.ok) return;
+    const everyRow = all2.data.find((row) => row.title === "Everything at once");
+    assert.equal(taskTarget(everyRow)?.kind, "deal");
+  });
+
+  test("an overdue task lands in Overdue with the right words and not in Today", () => {
+    const today = "2026-12-14";
+    const task = {
+      id: "t1",
+      title: "Late one",
+      note: null,
+      due_date: "2026-12-11",
+      owner: null,
+      status: "open",
+      done_at: null,
+      contact_id: null,
+      company_id: null,
+      opportunity_id: null,
+      created_at: "",
+      updated_at: "",
+      contact: null,
+      company: null,
+      opportunity: null,
+    };
+    assert.equal(taskGroup(task, today), "overdue");
+    assert.equal(taskDueWords(task, today), "3 days late");
+
+    const groups = groupTasks([task], today);
+    assert.deepEqual(groups.overdue.map((row) => row.id), ["t1"]);
+    assert.deepEqual(groups.today, []);
+    assert.deepEqual(groups.later, []);
+
+    assert.equal(taskCountWords("overdue", 1), "1 task is overdue");
+    assert.equal(taskCountWords("overdue", 2), "2 tasks are overdue");
+    assert.equal(taskCountWords("today", 1), "1 task is due today");
+    assert.equal(taskCountWords("later", 4), "4 tasks are due later this week");
+    assert.equal(TASK_EMPTY.overdue, "No task is overdue.");
+    assert.equal(TASK_EMPTY.today, "No task is due today.");
+    assert.equal(TASK_EMPTY.later, "No task is due later this week.");
+
+    // Tomorrow and a later day keep their own words.
+    assert.equal(taskDueWords({ ...task, due_date: "2026-12-15" }, today), "Tomorrow");
+    assert.equal(taskDueWords({ ...task, due_date: "2026-12-20" }, today), "Due 20 Dec");
+    assert.equal(taskDueWords({ ...task, due_date: "2026-12-14" }, today), "Due today");
+  });
+
+  test("ticking a task sets status done and done_at and removes it from the open list", async () => {
+    const made = await createTask(clientA, tenantA, {
+      title: "Tick me",
+      dueDate: day(3),
+      owner: ownerAId,
+    });
+    assert.equal(made.ok, true, JSON.stringify(made));
+    if (!made.ok) return;
+
+    const before = await listTasks(clientA, tenantA);
+    assert.equal(before.ok, true);
+    if (!before.ok) return;
+    assert.equal(before.data.some((row) => row.id === made.data.id), true);
+
+    const marked = await setTaskDone(clientA, tenantA, made.data.id, true);
+    assert.equal(marked.ok, true, JSON.stringify(marked));
+
+    const { data: row, error } = await service
+      .from("tasks")
+      .select("status, done_at")
+      .eq("id", made.data.id)
+      .single();
+    assert.equal(error, null, String(error));
+    assert.equal(row.status, "done");
+    assert.equal(typeof row.done_at, "string");
+
+    const after = await listTasks(clientA, tenantA);
+    assert.equal(after.ok, true);
+    if (!after.ok) return;
+    assert.equal(after.data.some((item) => item.id === made.data.id), false);
+
+    // The opposite press puts it back.
+    const reopened = await setTaskDone(clientA, tenantA, made.data.id, false);
+    assert.equal(reopened.ok, true, JSON.stringify(reopened));
+    const back = await listTasks(clientA, tenantA);
+    if (!back.ok) return;
+    assert.equal(back.data.some((item) => item.id === made.data.id), true);
+  });
+
+  test("the admin role reads no tenant tasks", async () => {
+    const read = await adminClient.from("tasks").select("id, title");
+    assert.equal(read.error, null, String(read.error));
+    assert.equal((read.data ?? []).length, 0, `admin read ${read.data?.length ?? "no"} row(s)`);
+
+    const { data: all } = await service.from("tasks").select("id").eq("tenant_id", tenantA);
+    assert.equal((all ?? []).length > 0, true, "there are tenant rows to hide");
+
+    const insert = await adminClient
+      .from("tasks")
+      .insert({ tenant_id: tenantA, title: "Admin made", due_date: day(1) })
+      .select("id");
+    assert.equal((insert.data ?? []).length, 0, `admin inserted ${insert.data?.length ?? "no"} row(s)`);
+
+    const update = await adminClient
+      .from("tasks")
+      .update({ title: "Admin changed" })
+      .eq("tenant_id", tenantA)
+      .select("id");
+    assert.equal((update.data ?? []).length, 0, `admin changed ${update.data?.length ?? "no"} row(s)`);
+
+    // An owner still reads them, so the refusal above is not an empty database.
+    const owner = await clientA.from("tasks").select("id").eq("tenant_id", tenantA);
+    assert.equal((owner.data ?? []).length > 0, true);
+  });
+}

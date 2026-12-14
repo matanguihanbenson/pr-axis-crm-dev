@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Opportunity, OpportunityCard, OpportunityContact } from "./types";
 import { valueFields, type OpportunityValueInput } from "@/lib/pipeline-value";
 import { quietDaysLast } from "@/components/client/pipeline/deal-labels";
+import { escapeOrValue } from "@/lib/utils/postgrest";
 import { readActivityPage } from "./contacts";
 import { followUpAssignees } from "./follow-up";
 import { nextPosition } from "./pipeline";
@@ -105,6 +106,26 @@ export async function listContactOpportunities(
       stage_name: row.stage?.name ?? "",
     })),
   };
+}
+
+/** The open deals a picker offers, newest first, held to this business. */
+export function listDealChoices(
+  supabase: SupabaseClient,
+  tenantId: string,
+  search: string,
+) {
+  return query<Array<{ id: string; title: string }>>(() => {
+    let request = supabase
+      .from("opportunities")
+      .select("id,title")
+      .eq("tenant_id", tenantId)
+      .is("closed_at", null)
+      .order("updated_at", { ascending: false })
+      .order("id")
+      .limit(50);
+    if (search.trim()) request = request.ilike("title", `%${escapeOrValue(search.trim())}%`);
+    return request;
+  });
 }
 
 export type NewOpportunity = {
