@@ -5090,6 +5090,39 @@ Status: pending riv
 Outcome: `lib/db/contacts.ts`; `app/(client)/contacts/actions.ts`; `components/client/AddPersonDialog.tsx`; `components/client/ContactPageBlocks.tsx`; `app/(client)/contacts/[id]/page.tsx`; `tests/contacts-duplicates.test.mjs` (7 proofs).
 Source: `create_lead` and `lead_duplicate_match` in `supabase/migrations/20261210000700_create_lead.sql`; `createLead` and `createPerson` in `lib/db/contacts.ts`.
 
+ID: D-424
+Date: 2026-12-14
+Owner: benny
+Area: contacts import
+Problem: Every new business arrives with a list in a spreadsheet, and the app had no way to read one, so each person was typed in by hand.
+Decision: `/contacts/import` reads a comma-separated file or pasted text in one place, `lib/db/contacts-import.ts`. The first row holds the column names; the person chooses which column is the name, the phone, the email, the company and the tags, and name is required. The first five rows are shown with **New**, **Already on your list** or **No name** before anything is written. A save reads the business's people once (`readPeopleIndex`), plans the rows against it and against each other, and writes only the rows marked new, so a file can never make a second Ana and two rows with one phone make one person. The end sentence counts what was added and skipped, and every skipped row names the person it matched with a link. A file over 2,000 rows is refused with the number found, and a file with no name column is refused before any write. A company name is created only when the exact name (ci) is absent, and a similar name is a different company.
+Why: An owner with a spreadsheet must be able to put it on Contacts without typing each row and without making duplicate people.
+Status: pending riv
+Outcome: `lib/db/contacts-import.ts`; `lib/db/contacts.ts` (`readPeopleIndex`, `buildPeopleIndex`, `lookupPersonIndex`); `app/(client)/contacts/import/`; `components/client/ImportPeople.tsx`; `app/(client)/contacts/page.tsx`; `lib/guides-content.ts`; `tests/contacts-import.test.mjs` (8 proofs).
+Source: `createPerson` and `findPersonMatch` in `lib/db/contacts.ts`; `createCompany` in `lib/db/companies.ts`; `contacts` table in `supabase/migrations/20261127000000_initial_schema.sql`.
+
+ID: D-425
+Date: 2026-12-14
+Owner: benny
+Area: services and prices
+Problem: A service existed only as a word. tenants.services held names written by onboarding and an appointment carried a title, so a business could not say what it sells or what it charges, and every money number had to guess.
+Decision: The priced catalog is its own table, public.services, with price_cents as an integer, length_minutes in minutes, a description, an offered flag and one unique name per business (lower-cased and trimmed). tenants.services stays as the onboarding name list, because the admin client screen and the onboarding step read it, so the two stores answer two different jobs. An appointment names the service it was for through appointments.service_id, added in the same migration and nullable, because a booking taken before this table has no service to point at. The page counts real bookings this year only, in the business's own time zone: a test booking, a deleted appointment and an appointment with no service do not count. Row money is the current price times those bookings, because no per-booking amount is stored. One policy on tenant_id = public.app_current_tenant_id(), and no admin policy.
+Why: A price must be a whole number of cents and a count must come from the appointment rows, or the band and the money column are a guess.
+Status: pending riv
+Outcome: supabase/migrations/20261214000500_services.sql; lib/db/services.ts; lib/services-words.ts; app/(client)/services/; components/client/services/; lib/modules.ts (core_crm route and feature "services"); components/client/AppShell.tsx; tests/services.test.mjs (7 proofs).
+Source: supabase/migrations/20261214000400_tasks.sql (table shape); tenants.services in supabase/migrations/20261127000005_onboarding.sql; app/(admin)/admin/clients/[id]/page.tsx (parseServices).
+
+ID: D-426
+Date: 2026-12-14
+Owner: benny
+Area: reviews
+Problem: The app knew a review was left and nothing else: contacts.review_left and contacts.review_link_sent_at. There was no star rating, no words, no arrival day and no place for a customer to answer, and the mail always pointed at a Google link the app cannot read.
+Decision: public.reviews holds the whole answer: a rating from 1 to 5, the reviewer name, the body up to 2,000 characters, arrived_at, one private token per request, token_used_at and a source word of ours or google. Every review column is nullable, so a stars-only review is a real row and an old request stays valid. tenants.review_mode (default ours) chooses where the mail sends people: our page at /review/<token>, or the business's Google link after the https and real-domain check. A token is 24 random bytes in hex, written to the request row before the mail leaves and taken away again when the send fails. One update with token_used_at is null is what makes it single use, so a second send matches no row and writes nothing; the same write marks contacts.review_left. The public page reads its row with the service role, because a visitor has no session, and shows only the business and the first name that row names. The writes to tenants and reviews go through grants and one function each, because a client can read its tenants row but not write it: set_review_settings checks the session's own business, the client_admin role and the link. With Google chosen no review row is created: the mail carries the Google link and the app records the request on the contact only. The settings block says in one line that Google reviews stay on Google and that the app does not read them.
+Why: A customer must be able to answer once, a failed save must keep what they typed, and the app must never suggest it reads or posts a Google review.
+Status: pending riv
+Outcome: supabase/migrations/20261214000600_reviews.sql; lib/db/reviews.ts; lib/review-words.ts; app/(client)/reviews/ask.ts; app/review/[token]/; components/review/ReviewForm.tsx; app/(client)/settings/review-actions.ts; components/client/ReviewSettingsCard.tsx; app/(client)/settings/page.tsx; components/client/reviews/ReviewsContent.tsx; tests/review-form.test.mjs (9 proofs); tests/reviews-ask.test.mjs (updated for the chosen mode).
+Source: contacts.review_left and review_link_sent_at in supabase/migrations/20261127000000_initial_schema.sql; update_tenant_settings in the same file (the client cannot write tenants directly); lib/mail/send.ts; lib/onboarding.ts (APP_ORIGIN).
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
