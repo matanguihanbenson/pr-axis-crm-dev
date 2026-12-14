@@ -1227,14 +1227,22 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The line under the fields: **A phone number or an email is enough. One of the two.**",
       },
       {
-        text: "Press **Add person**.",
-        see: "The toast **Person added** and **Name is on your Contacts page.**",
+        text: "Press **Add person**. If a person on your list already has that phone number or email, the app does not save a second person. It says: **Ana Cruz is already on your list with this phone number. Open her card, or add this person anyway.** The same sentence reads **with this email address** when the email matched.",
+        see: "The sentence above the fields, and two buttons: **Open her card** and **Add anyway**.",
+      },
+      {
+        text: "Press **Open her card** to read the person you already have. Press **Add anyway** only when this really is a different person with the same number or email.",
+        see: "The person's contact page, or the toast **Person added** after an Add anyway.",
+      },
+      {
+        text: "When two people on your list share a phone number or an email, the contact page says so above the blocks: **Another person on your list has this phone number: Ana Cruz.** Press the name to open the other card.",
+        see: "The sentence with the other person's name as a link.",
       },
     ],
     ifThisDoesNotWork: [
       "If **Contacts** is empty, read **No contacts yet**, then press **Go to the Pipeline** and win a lead.",
-      "If the panel reads **This person is already on your list**, press **Open the record** to read the person. Do not make a second record.",
-      "If a person is missing after an import, ask pr-axis for the skipped rows. A skipped row is not on your list.",
+      "If you see **This person is already on your list with this phone number**, press **Open her card** to read the person. Do not make a second record unless it is a different person.",
+      "If a person is missing after an import, read the skipped rows at the end of the import. A skipped row is already on your list.",
     ],
     whatHappensNext:
       "Read [[contacts-companies/the-companies-page]] to see the company behind the person, or [[contacts-companies/the-contact-page]] to see what the new record holds.",
@@ -1255,6 +1263,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Win a lead on the Pipeline page, and the person appears here.",
       "Go to the Pipeline",
       "The people you work with, and the company behind each one.",
+      "Add person",
+      "Open her card",
+      "Add anyway",
+      "A phone number or an email is enough. One of the two.",
+      "Another person on your list has this phone number: ",
     ],
     routes: ["/contacts", "/pipeline"],
   },

@@ -5057,6 +5057,39 @@ Status: pending riv
 Outcome: `lib/db/leads-content.ts`; `components/client/leads/`; `app/(client)/leads/page.tsx`; the action `markLeadContactedAction` in `app/(client)/leads/actions.ts`; `tests/leads-content.test.mjs` (6 proofs).
 Source: `lib/db/contacts.ts` (`updateContact`); `lib/db/leads.ts`; `supabase/migrations/20261127000000_initial_schema.sql` (`contacts`).
 
+ID: D-421
+Date: 2026-12-14
+Owner: benny
+Area: the reports page
+Problem: A won lead deletes its deal card, so the open-deals table holds no won row and a report had nothing to sum for money won.
+Decision: Reports reads money won from the deal archive. A won lead deletes its card, so `opportunity_archive` (filtered to `contact_lifecycle = 'won'`, dated by `archived_at`) is the only record of money won; `/reports` uses it, counts a cancelled appointment as not kept, and prints a comparison only when the earlier range has a won deal.
+Why: The archive trigger is the one writer of a closed deal's value, so a sum over the open table would always read zero.
+Status: pending riv
+Outcome: `lib/db/reports.ts`; `app/(client)/reports/page.tsx`; `tests/reports.test.mjs` (7 proofs).
+Source: `supabase/migrations/20261211001100_opportunity_archive.sql`; `lib/db/opportunity-archive.ts`; `supabase/migrations/20261211000000_leads_review_fixes.sql` (`win_lead`).
+
+ID: D-422
+Date: 2026-12-14
+Owner: benny
+Area: the tasks module
+Problem: `/tasks` had no registry entry, so no signed-in person could reach the page from the menu without typing the address.
+Decision: The Tasks page hangs on core CRM. `/tasks` is a route and feature of `core_crm` rather than a new module id, because a new id would be off for every existing business until a `tenant_modules` row exists. A separate module key needs a seed migration.
+Why: A menu link that most businesses cannot see is worse than a feature they can switch off, and `loadEnabledModuleIds` reads a missing module row as off.
+Status: pending riv
+Outcome: `lib/modules.ts`; `components/client/AppShell.tsx`; `lib/db/tasks.ts`; `app/(client)/tasks/`; `components/client/tasks/`; `lib/guides-content.ts`; `tests/tasks.test.mjs`.
+Source: `lib/modules.ts` (`core_crm`); `lib/auth/session.ts` (`loadEnabledModuleIds`).
+
+ID: D-423
+Date: 2026-12-14
+Owner: benny
+Area: contact saves and bookings
+Problem: Add person compared a phone number as typed, so "0917 123 4567" and "+63 917 123 4567" made two people for one person. The lead writer compared it the same way, so a booking with a different spelling made a second row.
+Decision: One rule, `phoneKey` (the last ten digits) and `emailKey` (trimmed and lowercased), in `readPeopleIndex`, `buildPeopleIndex` and `lookupPersonIndex` in `lib/db/contacts.ts`. `findPersonMatch` reads the index, `createPerson` refuses a match unless the owner presses Add anyway and names the matched person, and `createLead` runs the same lookup before the database writer, so a booking or a form attaches to the match and still goes through. The contact page reads `findSamePersonPeers` and names another person who holds the same phone or email. Existing pairs are kept, never merged.
+Why: The same person must not become two cards, and a booking must never wait on a question no one is there to answer.
+Status: pending riv
+Outcome: `lib/db/contacts.ts`; `app/(client)/contacts/actions.ts`; `components/client/AddPersonDialog.tsx`; `components/client/ContactPageBlocks.tsx`; `app/(client)/contacts/[id]/page.tsx`; `tests/contacts-duplicates.test.mjs` (7 proofs).
+Source: `create_lead` and `lead_duplicate_match` in `supabase/migrations/20261210000700_create_lead.sql`; `createLead` and `createPerson` in `lib/db/contacts.ts`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
