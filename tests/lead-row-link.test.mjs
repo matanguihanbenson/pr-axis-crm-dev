@@ -36,14 +36,16 @@ test("a press outside every row opens nothing", () => {
   assert.equal(rowLinkTarget(null), null);
 });
 
-test("the Leads table wires the whole row and keeps one focus stop", () => {
+test("the Leads list links each person and the table keeps one focus stop", () => {
   const page = readFileSync("app/(client)/leads/page.tsx", "utf8");
+  const list = readFileSync("components/client/leads/LeadsList.tsx", "utf8");
   const table = readFileSync("components/shared/DataTable.tsx", "utf8");
 
-  assert.match(page, /rowHref=\{\(row\) => `\/leads\/\$\{row\.id\}`\}/);
-  assert.match(page, /<RowNavigator>/);
-  assert.doesNotMatch(page, /href=\{`\/leads\/\$\{row\.id\}`\}/, "the name is not a second link");
-  assert.match(table, /tabIndex=\{href \? 0 : undefined\}/, "the row is the one stop");
+  // The grouped list replaced the table on this page, so each row's name is
+  // the link to the person, built once in the reader.
+  assert.match(page, /<LeadsList/);
+  assert.match(list, /href=\{row\.href\}/);
+  assert.match(table, /tabIndex=\{href \? 0 : undefined\}/, "the table row is the one stop");
 });
 
 test("the navigator reads its href and its guard from the one rule", () => {

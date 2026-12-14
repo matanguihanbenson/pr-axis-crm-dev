@@ -5046,6 +5046,17 @@ Status: pending riv
 Outcome: named in the build report; a field such as `contacts.first_visit_at` or `appointments.is_first_visit` would be needed.
 Source: a search over `supabase/migrations/` and `lib/db/` for `first_visit`.
 
+ID: D-420
+Date: 2026-12-14
+Owner: benny
+Area: the leads page
+Problem: The page was a table of columns, so the owner counted this week's inquiries by hand, could not see where each came from in words, and had no way to record that a first reply went out.
+Decision: A band states the week's leads and each source that brought one, then how many wait and the oldest wait in days. The list groups by source, newest first, and each row carries the person, the company, when it came in, the line they wrote, the revisit date and a waiting mark. Tabs are **All**, **Waiting for a first reply**, **Revisit set** and **Not contacted**. **Mark contacted** writes `contacts.replied` through the contact writer the app already has. The page reads in two queries: the people, then which of them has a message, so a lead with no activity date stays listed but never joins a count.
+Why: An inquiry page must say what arrived, from where, and who is still unanswered.
+Status: pending riv
+Outcome: `lib/db/leads-content.ts`; `components/client/leads/`; `app/(client)/leads/page.tsx`; the action `markLeadContactedAction` in `app/(client)/leads/actions.ts`; `tests/leads-content.test.mjs` (6 proofs).
+Source: `lib/db/contacts.ts` (`updateContact`); `lib/db/leads.ts`; `supabase/migrations/20261127000000_initial_schema.sql` (`contacts`).
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

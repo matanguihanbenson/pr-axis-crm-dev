@@ -5,7 +5,7 @@ import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
-import { createLead } from "@/lib/db/contacts";
+import { createLead, updateContact } from "@/lib/db/contacts";
 import { closeLead, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
 import { LEAD_LOST_REASONS, LEAD_NOT_ADDED, leadFieldErrors, leadRefused, type LeadAddResult } from "@/lib/leads";
 import { AppError } from "@/lib/errors";
@@ -291,6 +291,37 @@ export async function reopenLeadsAction(ids: string[]): Promise<{ error: string 
 }
 
 /** Saves the Add panel fields on one lead. A save with no change writes nothing. */
+/**
+ * A first reply went out. The person is marked as answered through the contact
+ * writer the app already has, so the waiting tab and the dashboard agree.
+ */
+export async function markLeadContactedAction(
+  leadId: string,
+): Promise<{ error: string | null }> {
+  const session = await getClientSession();
+  if (!session.ok) return { error: "Your session ended. Sign in and try again." };
+  if (!can(session.data.role, "contacts.write")) {
+    return { error: "Your role cannot change a lead." };
+  }
+  const parsed = z.uuid().safeParse(leadId);
+  if (!parsed.success) return { error: "That lead could not be found. Refresh and try again." };
+
+  const supabase = await getServerSupabase();
+  if (!supabase) return { error: "The app is not configured. Contact pr-axis." };
+  const tenantId = session.data.tenant.id;
+
+  const result = await updateContact(supabase, tenantId, parsed.data, { replied: true });
+  if (!result.ok) {
+    await failAction(result.error, { tenantId, module: "leads" });
+    return { error: "The lead was not marked. Nothing changed. Try again." };
+  }
+
+  revalidatePath("/leads");
+  revalidatePath(`/leads/${parsed.data}`);
+  revalidatePath("/dashboard");
+  return { error: null };
+}
+
 export async function updateLeadAction(
   id: string,
   input: z.infer<typeof leadEdit>,
