@@ -4947,6 +4947,28 @@ Status: pending riv
 Outcome: `supabase/migrations/20261214000300_appointment_manage.sql`; `lib/db/appointment-manage.ts`; `tests/manage-booking.test.mjs` reads the row back.
 Source: `supabase/migrations/20261127000000_initial_schema.sql` (`audit_log`); `supabase/migrations/20261129000200_audit_write_rpc.sql`; `lib/db/audit.ts`.
 
+ID: D-411
+Date: 2026-12-14
+Owner: benny
+Area: a staff cancel that left no audit row
+Problem: A staff cancel in the calendar changed the status and wrote nothing, while the customer's own link wrote `appointment.cancelled`, so the two paths that cancel one booking left different traces.
+Decision: A staff cancel writes `appointment.cancelled` with the staff actor id and role, the target appointment, and the detail field `by: staff`. The action, target and detail shape are the customer link's.
+Why: If a change is recorded at all, it is recorded the same way whichever path made it.
+Status: pending riv
+Outcome: `app/(client)/calendar/actions.ts`; `tests/calendar-cancel-audit.test.mjs` reads the row back, and fails with the write removed.
+Source: `app/(client)/calendar/actions.ts`; `lib/db/audit.ts`; `tests/calendar-cancel-audit.test.mjs`.
+
+ID: D-412
+Date: 2026-12-14
+Owner: benny
+Area: the top of the dashboard
+Problem: The dashboard was four number cards, so it told the owner how much there was and not what to do next, and the detail pages behind the numbers stayed unused.
+Decision: One block, **What needs you now**, holds four groups of real rows with a count each: **Today's bookings**, **Waiting for a reply**, **New leads this week**, and **Deals with no activity for 7 days**. A row is a link to the record with the next step in one word. A group with nothing says so in one sentence. The block uses only existing tables and existing readers' definitions.
+Why: The first screen answers the one question the owner opens it with.
+Status: pending riv
+Outcome: `lib/db/dashboard-now.ts`; `components/client/NeedsNowCard.tsx`; `app/(client)/dashboard/page.tsx`; the help article `start-here/the-dashboard`; `agents/reports/page-content-inventory.md`.
+Source: `lib/db/dashboard.ts`; `lib/db/follow-up.ts`; `supabase/migrations/20261127000000_initial_schema.sql`; `supabase/migrations/20261209000000_pipeline_opportunities.sql`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

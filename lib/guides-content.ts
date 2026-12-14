@@ -1658,15 +1658,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. It shows where your business stands today: the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
+      "The **Dashboard** is the first screen after sign-in. Its top block, **What needs you now**, lists the work for today as real rows. Below it are the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
     steps: [
       {
-        text: "Read the **Setup** card first. It lists the jobs left before the account is ready, and each row opens its screen.",
-        see: "The setup sentence and the rows, each with its own press.",
+        text: "Start with **What needs you now**. It has four groups: **Today's bookings**, **Waiting for a reply**, **New leads this week**, and **Deals with no activity for 7 days**. Each row opens the record and names the next step: **Open**, **Reply** or **Book**.",
+        see: "A count on each group and up to three rows. A group with nothing says so in one sentence, as in **No message is waiting for a reply.**",
       },
       {
-        text: "Read the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
-        see: "A number on each card. The small question mark on a card explains what it counts.",
+        text: "Then read the **Setup** card and the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
+        see: "The setup sentence with its rows, then a number on each card. The small question mark on a card explains what it counts.",
       },
       {
         text: "Work the **Follow-ups** card, from top to bottom. It is grouped as **Overdue**, **Due today**, **Upcoming** and **No next action**.",
@@ -1689,8 +1689,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
     shots: [
-      { step: 1, width: 1440, src: "/help/start-here/the-dashboard/step-1-1440.png", alt: "The Dashboard with the Setup card open at the top." },
-      { step: 1, width: 390, src: "/help/start-here/the-dashboard/step-1-390.png", alt: "The Dashboard on a phone, with the Setup card first." },
+      { step: 1, width: 1440, src: "/help/start-here/the-dashboard/step-1-1440.png", alt: "The Dashboard with What needs you now at the top, above the Setup card." },
+      { step: 1, width: 390, src: "/help/start-here/the-dashboard/step-1-390.png", alt: "The Dashboard on a phone, with What needs you now first." },
       { step: 2, width: 1440, src: "/help/start-here/the-dashboard/step-2-1440.png", alt: "The four count cards: New leads today, Replies waiting, Bookings today and Jobs done this week." },
       { step: 2, width: 390, src: "/help/start-here/the-dashboard/step-2-390.png", alt: "The count cards stacked on a phone." },
       { step: 3, width: 1440, src: "/help/start-here/the-dashboard/step-3-1440.png", alt: "The Follow-ups card with No open opportunities and the Open pipeline press." },

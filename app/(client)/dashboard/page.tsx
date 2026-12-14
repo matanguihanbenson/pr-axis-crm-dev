@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { NeedsNowCard, type Group } from "@/components/client/NeedsNowCard";
+import { getNeedsNow } from "@/lib/db/dashboard-now";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
@@ -76,6 +78,71 @@ function PanelSkeleton({ label }: { label: string }) {
 async function SectionFailure({ error, tenantId }: { error: AppError; tenantId: string }) {
   const failure = await logPageFailure(error, { tenantId, module: "core_crm" });
   return <PanelError failure={failure} />;
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+async function NeedsNow({
+  tenantId,
+  enabled,
+  timeZone,
+}: {
+  tenantId: string;
+  enabled: string[];
+  timeZone: string;
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const now = await getNeedsNow(db, tenantId, enabled, timeZone);
+  const failure = [now.bookings, now.waiting, now.leads, now.quiet].find(
+    (block) => !block.ok,
+  );
+  if (failure && !failure.ok) {
+    return <SectionFailure error={failure.error} tenantId={tenantId} />;
+  }
+  if (!now.bookings.ok || !now.waiting.ok || !now.leads.ok || !now.quiet.ok) {
+    return <SectionFailure error={new AppError("CRM_DATA_FAILED")} tenantId={tenantId} />;
+  }
+  const groups: Group[] = [
+    {
+      key: "bookings",
+      title: "Today's bookings",
+      count: plural(now.bookings.data.count, "booking today", "bookings today"),
+      empty: "No booking is left today.",
+      block: now.bookings.data,
+    },
+    {
+      key: "waiting",
+      title: "Waiting for a reply",
+      count: plural(now.waiting.data.count, "message waiting", "messages waiting"),
+      empty: "No message is waiting for a reply.",
+      block: now.waiting.data,
+    },
+    {
+      key: "leads",
+      title: "New leads this week",
+      count: plural(now.leads.data.count, "new lead this week", "new leads this week"),
+      empty: "No new lead arrived this week.",
+      block: now.leads.data,
+    },
+    {
+      key: "quiet",
+      title: "Deals with no activity for 7 days",
+      count: now.quiet.data.count === 1
+        ? "1 deal has gone quiet"
+        : `${now.quiet.data.count} deals have gone quiet`,
+      empty: "No deal has gone quiet this week.",
+      block: now.quiet.data,
+    },
+  ];
+  return (
+    <NeedsNowCard
+      groups={groups}
+      nothing={groups.every((group) => group.block.items.length === 0)}
+    />
+  );
 }
 
 async function DashboardSummary({
@@ -349,6 +416,16 @@ export default async function DashboardPage({searchParams}: {searchParams:Promis
           ) : null
         }
       />
+
+      <div className="mb-6">
+        <Suspense fallback={<PanelSkeleton label="Loading what needs you now" />}>
+          <NeedsNow
+            tenantId={tenant.id}
+            enabled={enabled}
+            timeZone={tenant.timezone ?? "Asia/Manila"}
+          />
+        </Suspense>
+      </div>
 
       <Suspense fallback={<CardsSkeleton />}>
         <DashboardSummary
