@@ -8,7 +8,7 @@ import { ReviewsContent } from "@/components/client/reviews/ReviewsContent";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { getReviewsContent, REVIEW_TABS, tabLabel } from "@/lib/db/reviews";
+import { getReviewsContent, listServedUnasked, REVIEW_TABS, tabLabel } from "@/lib/db/reviews";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { info as reviewInfo } from "@/features/review_request/info";
 
@@ -36,9 +36,14 @@ export default async function ReviewsPage({
 
   const tab = tabSchema.parse(params.tab);
   const timeZone = tenant.timezone ?? "Asia/Manila";
-  const content = await getReviewsContent(supabase, tenant.id, tab, timeZone);
+  const [content, unasked] = await Promise.all([
+    getReviewsContent(supabase, tenant.id, tab, timeZone),
+    listServedUnasked(supabase, tenant.id),
+  ]);
   if (!content.ok)
     return <ClientPageFailure error={content.error} tenantId={tenant.id} module="review_request" />;
+  if (!unasked.ok)
+    return <ClientPageFailure error={unasked.error} tenantId={tenant.id} module="review_request" />;
 
   const { counts } = content.data;
 
@@ -68,6 +73,8 @@ export default async function ReviewsPage({
         timeZone={timeZone}
         reviewLink={tenant.review_link}
         canWrite={canWrite}
+        unasked={unasked.data}
+        canAsk={can(role, "contacts.write")}
       />
 
       {role === "client_user" ? (

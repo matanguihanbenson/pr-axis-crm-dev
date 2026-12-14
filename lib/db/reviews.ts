@@ -46,7 +46,177 @@ export const REVIEW_EMPTY = {
   answered: "No one has left a review yet.",
   waiting: "Everyone you asked has left a review.",
   followUp: "No one is waiting for an answer to a review request.",
+  unasked: "Everyone you served has been asked for a review.",
 } as const;
+
+/** The words the ask button and its confirmation use. */
+export function askAllLabel(count: number): string {
+  return `Ask all ${count}`;
+}
+
+export function askAllQuestion(count: number): string {
+  return `Ask ${count} ${count === 1 ? "person" : "people"} for a review?`;
+}
+
+export function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0] || "there";
+}
+
+/**
+ * The email a customer gets. The business name and its own review link come
+ * from the tenant; the sentence around them is app copy riv has not worded yet.
+ */
+export function reviewRequestSubject(businessName: string): string {
+  return `A quick review for ${businessName}`;
+}
+
+export function reviewRequestBody(input: {
+  firstName: string;
+  businessName: string;
+  reviewLink: string;
+}): string {
+  return [
+    `Hi ${input.firstName},`,
+    "",
+    `Thank you for choosing ${input.businessName}. Would you leave a short review? It helps other people find us.`,
+    "",
+    input.reviewLink,
+  ].join("\n");
+}
+
+export type UnaskedPerson = {
+  id: string;
+  name: string;
+  email: string | null;
+  href: string;
+  jobDoneAt: string | null;
+  jobDoneWords: string | null;
+};
+
+type ServedRow = { id: string; name: string; email: string | null };
+
+/**
+ * The people whose job is done and who were never asked. The job date is their
+ * latest completed appointment, because no column stores the day a job closed.
+ */
+export async function listServedUnasked(
+  supabase: SupabaseClient,
+  tenantId: string,
+  now = new Date(),
+): Promise<Result<UnaskedPerson[]>> {
+  const people = await query<ServedRow[]>(() =>
+    supabase
+      .from("contacts")
+      .select("id, name, email")
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
+      .eq("job_done", true)
+      .is("review_link_sent_at", null)
+      .order("name", { ascending: true })
+      .limit(PAGE_ROWS),
+  );
+  if (!people.ok) return people;
+  if (people.data.length === 0) return { ok: true, data: [] };
+
+  const ids = people.data.map((row) => row.id);
+  const done = await query<Array<{ contact_id: string; starts_at: string }>>(() =>
+    supabase
+      .from("appointments")
+      .select("contact_id, starts_at")
+      .eq("tenant_id", tenantId)
+      .in("contact_id", ids)
+      .eq("status", "completed")
+      .order("starts_at", { ascending: false })
+      .limit(PAGE_ROWS * 4),
+  );
+  if (!done.ok) return done;
+
+  const jobDone = new Map<string, string>();
+  for (const row of done.data) {
+    if (!jobDone.has(row.contact_id)) jobDone.set(row.contact_id, row.starts_at);
+  }
+
+  return {
+    ok: true,
+    data: people.data.map((row) => {
+      const at = jobDone.get(row.id) ?? null;
+      return {
+        id: row.id,
+        name: row.name,
+        email: row.email,
+        href: `/contacts/${row.id}`,
+        jobDoneAt: at,
+        jobDoneWords: at ? relativeWords(at, now) : null,
+      };
+    }),
+  };
+}
+
+export type ReviewTarget = {
+  id: string;
+  name: string;
+  email: string | null;
+  jobDone: boolean;
+  reviewLinkSentAt: string | null;
+};
+
+/** One person, held to this business, for the ask action. */
+export async function getReviewTarget(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<Result<ReviewTarget | null>> {
+  const row = await query<{
+    id: string;
+    name: string;
+    email: string | null;
+    job_done: boolean;
+    review_link_sent_at: string | null;
+  } | null>(() =>
+    supabase
+      .from("contacts")
+      .select("id, name, email, job_done, review_link_sent_at")
+      .eq("tenant_id", tenantId)
+      .eq("id", contactId)
+      .is("deleted_at", null)
+      .maybeSingle(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: true, data: null };
+  return {
+    ok: true,
+    data: {
+      id: row.data.id,
+      name: row.data.name,
+      email: row.data.email,
+      jobDone: row.data.job_done,
+      reviewLinkSentAt: row.data.review_link_sent_at,
+    },
+  };
+}
+
+/**
+ * The request date is written once. A second send finds the row already set, so
+ * a race cannot overwrite the day the first request went out.
+ */
+export async function markReviewRequested(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  at: string,
+): Promise<Result<boolean>> {
+  return query<boolean>(async () => {
+    const { data, error } = await supabase
+      .from("contacts")
+      .update({ review_link_sent_at: at })
+      .eq("tenant_id", tenantId)
+      .eq("id", contactId)
+      .is("review_link_sent_at", null)
+      .select("id");
+    if (error) return { data: null, error };
+    return { data: (data ?? []).length === 1, error: null };
+  });
+}
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const PAGE_ROWS = 50;

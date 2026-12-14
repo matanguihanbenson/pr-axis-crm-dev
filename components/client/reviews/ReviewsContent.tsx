@@ -3,7 +3,14 @@ import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { CopyButton } from "@/components/shared/CopyButton";
-import { REVIEW_EMPTY, tabEmpty, type ReviewRequest, type ReviewsContent } from "@/lib/db/reviews";
+import { AskAllButton, AskForReviewButton } from "./AskForReview";
+import {
+  REVIEW_EMPTY,
+  tabEmpty,
+  type ReviewRequest,
+  type ReviewsContent,
+  type UnaskedPerson,
+} from "@/lib/db/reviews";
 import { formatDate } from "@/lib/utils/format";
 
 function Rows({ rows, timeZone }: { rows: ReviewRequest[]; timeZone: string }) {
@@ -44,11 +51,15 @@ export function ReviewsContent({
   timeZone,
   reviewLink,
   canWrite,
+  unasked,
+  canAsk,
 }: {
   data: ReviewsContent;
   timeZone: string;
   reviewLink: string | null;
   canWrite: boolean;
+  unasked: UnaskedPerson[];
+  canAsk: boolean;
 }) {
   const { counts } = data;
   const tabCount =
@@ -57,6 +68,53 @@ export function ReviewsContent({
 
   return (
     <div className="space-y-4">
+      <Card>
+        <CardHeader
+          title="Served, never asked"
+          description="Their job is done and no review request has gone out yet."
+          action={
+            canAsk && unasked.length > 1 ? (
+              <AskAllButton contactIds={unasked.map((person) => person.id)} />
+            ) : null
+          }
+        />
+        <CardBody className="border-t border-hairline">
+          {unasked.length === 0 ? (
+            <p className="text-sm text-muted">{REVIEW_EMPTY.unasked}</p>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {unasked.map((person) => (
+                <li
+                  key={person.id}
+                  className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2.5"
+                >
+                  <span className="min-w-0">
+                    <Link
+                      href={person.href}
+                      className="block break-words font-medium text-ink underline-offset-2 hover:underline"
+                    >
+                      {person.name}
+                    </Link>
+                    <span className="block text-xs text-muted">
+                      {person.jobDoneAt
+                        ? `Job done ${formatDate(person.jobDoneAt, timeZone)} · ${person.jobDoneWords}`
+                        : "No job date is recorded."}
+                    </span>
+                  </span>
+                  {canAsk && person.email ? (
+                    <AskForReviewButton contactId={person.id} name={person.name} />
+                  ) : (
+                    <span className="text-xs text-muted">
+                      {person.email ? "You cannot ask from this account." : "No email address on file."}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
       <Card>
         <CardBody className="space-y-1">
           <p className="text-base font-semibold text-ink">{data.summary}</p>

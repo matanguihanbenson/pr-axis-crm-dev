@@ -257,7 +257,7 @@ test("no read returns a row from another business, in either direction", async (
 
 test("every empty sentence is plain and the words are exact", () => {
   const sentences = Object.values(REVIEW_EMPTY);
-  assert.equal(sentences.length, 4);
+  assert.equal(sentences.length, 5);
   for (const sentence of sentences) {
     assert.ok(sentence.endsWith("."), `plain sentence: ${sentence}`);
     assert.ok(!sentence.includes("—"), "no em dash in the empty state");
