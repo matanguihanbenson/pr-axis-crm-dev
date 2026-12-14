@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
+import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -10,7 +11,9 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { loadConnections } from "@/lib/db/connections";
 import { getMetaApp } from "@/lib/oauth/apps";
+import { getReviewSettings } from "@/lib/db/reviews";
 import { connectionItems } from "@/lib/providers/connection-view";
+import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -30,6 +33,9 @@ export default async function SettingsPage({
     getMetaApp(),
     getEnabledModuleIds(tenant.id),
   ]);
+
+  const supabase = await getServerSupabase();
+  const reviewSettings = supabase ? await getReviewSettings(supabase, tenant.id) : null;
 
   const items = connectionItems(connections.views);
 
@@ -72,6 +78,12 @@ export default async function SettingsPage({
           tenant={tenant}
           canWrite={can(role, "settings.write")}
           bookingEnabled={enabled.includes("booking_page")}
+        />
+
+        <ReviewSettingsCard
+          mode={reviewSettings?.ok ? reviewSettings.data.mode : "ours"}
+          link={reviewSettings?.ok ? reviewSettings.data.link : null}
+          canWrite={can(role, "settings.write")}
         />
 
         <Card>

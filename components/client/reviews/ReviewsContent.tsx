@@ -11,6 +11,7 @@ import {
   type ReviewsContent,
   type UnaskedPerson,
 } from "@/lib/db/reviews";
+import { REVIEW_RECEIVED_EMPTY } from "@/lib/review-words";
 import { formatDate } from "@/lib/utils/format";
 
 function Rows({ rows, timeZone }: { rows: ReviewRequest[]; timeZone: string }) {
@@ -122,6 +123,39 @@ export function ReviewsContent({
             A rating, the review text and a reply are not saved yet, so this page shows the request
             and whether a review came back.
           </p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="What came back"
+          description="Newest first. The stars, the name to show and the words the customer wrote."
+        />
+        <CardBody className="border-t border-hairline">
+          {data.received.length === 0 ? (
+            <p className="text-sm text-muted">{REVIEW_RECEIVED_EMPTY}</p>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {data.received.map((review) => (
+                <li key={review.id} className="space-y-1 py-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                    <p className="text-sm font-medium text-ink">
+                      {review.ratingWords}
+                      {review.reviewerName ? (
+                        <span className="font-normal text-muted"> · {review.reviewerName}</span>
+                      ) : null}
+                    </p>
+                    <p className="text-xs text-muted">
+                      Arrived {formatDate(review.arrivedAt, timeZone)}
+                    </p>
+                  </div>
+                  <blockquote className="border-l-2 border-hairline pl-3 text-sm text-ink">
+                    {review.bodyWords}
+                  </blockquote>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardBody>
       </Card>
 

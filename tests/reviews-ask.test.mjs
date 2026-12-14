@@ -99,6 +99,7 @@ beforeAll(async () => {
       plan: "crm_system",
       provider: "plivo",
       timezone: ZONE,
+      review_mode: "google",
       review_link: "https://g.page/r/ask-qa",
       a2p_status: "not_required",
     })

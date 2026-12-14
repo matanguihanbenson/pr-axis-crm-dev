@@ -4,13 +4,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { dateInZone } from "@/lib/booking";
 import { createOutboundMessage, markMessageResult } from "@/lib/db/messages";
 import {
+  dropReviewRequest,
   firstName,
+  getReviewSettings,
   getReviewTarget,
   markReviewRequested,
+  openReviewRequest,
   reviewRequestBody,
   reviewRequestSubject,
   type ReviewTarget,
 } from "@/lib/db/reviews";
+import { APP_ORIGIN } from "@/lib/onboarding";
 import type { Tenant } from "@/lib/db/types";
 import { userMessage } from "@/lib/errors";
 import { sendMail, type MailSendReason } from "@/lib/mail/send";
@@ -82,8 +86,12 @@ export async function askForReview(
 
   if (!person.jobDone) return failed(contactId, "This job is not marked as done.");
   if (!person.email) return failed(contactId, "This person has no email address.");
-  if (!input.tenant.review_link) {
-    return failed(contactId, "No review link is set, so no customer gets a review request.");
+
+  const settings = await getReviewSettings(admin, input.tenant.id);
+  if (!settings.ok) return failed(contactId, SEND_FAILED());
+  const google = settings.data.mode === "google";
+  if (google && !settings.data.link) {
+    return failed(contactId, "No Google review link is set in Settings.");
   }
 
   const today = dateInZone(now, timeZone);
@@ -91,10 +99,18 @@ export async function askForReview(
     return alreadyAsked(contactId);
   }
 
+  // The token lives on the request row, so the mail can carry it before the
+  // send. A failed send takes the row away again and leaves no open link.
+  const invite = google ? null : await openReviewRequest(admin, input.tenant.id, contactId);
+  if (invite && !invite.ok) return failed(contactId, SEND_FAILED());
+  const reviewLink = google
+    ? settings.data.link!
+    : `${APP_ORIGIN.replace(/\/+$/, "")}/review/${invite!.ok ? invite!.data.token : ""}`;
+
   const body = reviewRequestBody({
     firstName: firstName(person.name),
     businessName: input.tenant.business_name,
-    reviewLink: input.tenant.review_link,
+    reviewLink,
   });
   const subject = reviewRequestSubject(input.tenant.business_name);
 
@@ -127,6 +143,7 @@ export async function askForReview(
       status: "failed",
       providerError: sent.message,
     });
+    if (invite?.ok) await dropReviewRequest(admin, input.tenant.id, invite.data.id);
     return failed(contactId, sent.message);
   }
 

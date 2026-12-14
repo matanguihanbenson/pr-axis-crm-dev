@@ -1,5 +1,16 @@
+import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
+import { AppError, toAppError } from "@/lib/errors";
+import {
+  REVIEW_FORM,
+  REVIEW_RECEIVED_EMPTY,
+  REVIEW_SETTINGS,
+  ratingWords,
+  reviewBodyWords,
+  validGoogleReviewLink,
+  type ReviewMode,
+} from "@/lib/review-words";
 import { query, type Result } from "./result";
 
 export type ReviewTab = "all" | "answered" | "waiting";
@@ -32,12 +43,23 @@ export type ReviewCounts = {
   askedThisMonth: number;
 };
 
+export type ReturnedReview = {
+  id: string;
+  rating: number;
+  ratingWords: string;
+  reviewerName: string | null;
+  body: string | null;
+  bodyWords: string;
+  arrivedAt: string;
+};
+
 export type ReviewsContent = {
   tab: ReviewTab;
   rows: ReviewRequest[];
   counts: ReviewCounts;
   summary: string;
   followUp: ReviewRequest[];
+  received: ReturnedReview[];
 };
 
 export const REVIEW_EMPTY = {
@@ -301,7 +323,7 @@ export async function getReviewsContent(
 
   const { start, end } = monthBounds(now, timeZone);
 
-  const [rows, askedCount, answeredCount, monthCount, followUp] = await Promise.all([
+  const [rows, askedCount, answeredCount, monthCount, followUp, received] = await Promise.all([
     query<Row[]>(() => {
       let request = supabase
         .from("contacts")
@@ -342,6 +364,7 @@ export async function getReviewsContent(
         .order("id", { ascending: true })
         .limit(PAGE_ROWS),
     ),
+    listReturnedReviews(supabase, tenantId),
   ]);
 
   if (!rows.ok) return rows;
@@ -349,6 +372,7 @@ export async function getReviewsContent(
   if (!answeredCount.ok) return answeredCount;
   if (!monthCount.ok) return monthCount;
   if (!followUp.ok) return followUp;
+  if (!received.ok) return received;
 
   const counts: ReviewCounts = {
     asked: askedCount.data,
@@ -365,6 +389,254 @@ export async function getReviewsContent(
       counts,
       summary: reviewSummary(counts),
       followUp: followUp.data.map((row) => toRow(row, now)),
+      received: received.data,
     },
+  };
+}
+
+/**
+ * The copy and the link check live in lib/review-words.ts, so the public form and
+ * this reader say the same thing. They are passed on for the server callers that
+ * already import this file.
+ */
+export {
+  REVIEW_FORM,
+  REVIEW_RECEIVED_EMPTY,
+  REVIEW_SETTINGS,
+  ratingWords,
+  reviewBodyWords,
+  validGoogleReviewLink,
+};
+export type { ReviewMode };
+
+export type ReviewSettings = { mode: ReviewMode; link: string | null };
+
+export type ReviewInvite =
+  | { state: "open"; businessName: string; firstName: string; reviewerName: string }
+  | { state: "used" }
+  | { state: "unknown" };
+
+export type ReviewSave =
+  | { saved: true }
+  | { saved: false; reason: "rating" | "name" | "used" | "unknown" };
+
+export async function getReviewSettings(
+  client: SupabaseClient,
+  tenantId: string,
+): Promise<Result<ReviewSettings>> {
+  const row = await query<{ review_mode: ReviewMode | null; review_link: string | null } | null>(() =>
+    client
+      .from("tenants")
+      .select("review_mode, review_link")
+      .eq("id", tenantId)
+      .maybeSingle<{ review_mode: ReviewMode | null; review_link: string | null }>(),
+  );
+  if (!row.ok) return row;
+  return {
+    ok: true,
+    data: {
+      mode: row.data?.review_mode === "google" ? "google" : "ours",
+      link: row.data?.review_link ?? null,
+    },
+  };
+}
+
+export async function setReviewSettings(
+  client: SupabaseClient,
+  tenantId: string,
+  input: { mode: ReviewMode; link: string | null },
+): Promise<Result<{ saved: boolean; reason?: "link" }>> {
+  const link = input.link?.trim() || null;
+  if (input.mode === "google" && (!link || !validGoogleReviewLink(link))) {
+    return { ok: true, data: { saved: false, reason: "link" } };
+  }
+
+  // The client can read its tenants row but not write it, so the write goes
+  // through the function that checks the session's own business and role.
+  const saved = await query<null>(async () => {
+    const { error } = await client.rpc("set_review_settings", {
+      p_tenant_id: tenantId,
+      p_mode: input.mode,
+      p_link: input.mode === "google" ? link : null,
+    });
+    return { data: null, error };
+  });
+  if (!saved.ok) {
+    if (saved.error.message.includes("CRM_VALIDATION_FAILED")) {
+      return { ok: true, data: { saved: false, reason: "link" } };
+    }
+    return saved;
+  }
+  return { ok: true, data: { saved: true } };
+}
+
+/**
+ * One private token for one request. The token is the only key the public page
+ * trusts, so it is read from the row and never from the person's own record.
+ */
+export async function openReviewRequest(
+  admin: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<Result<{ id: string; token: string }>> {
+  const token = randomBytes(24).toString("hex");
+  const row = await query<{ id: string; token: string } | null>(() =>
+    admin
+      .from("reviews")
+      .insert({ tenant_id: tenantId, contact_id: contactId, token, source: "ours" })
+      .select("id, token")
+      .maybeSingle<{ id: string; token: string }>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) {
+    return { ok: false, error: new AppError("CRM_DATA_FAILED", { detail: { table: "reviews" } }) };
+  }
+  return { ok: true, data: row.data };
+}
+
+/** A request whose mail never left leaves no open token behind. */
+export async function dropReviewRequest(
+  admin: SupabaseClient,
+  tenantId: string,
+  reviewId: string,
+): Promise<void> {
+  await admin.from("reviews").delete().eq("tenant_id", tenantId).eq("id", reviewId);
+}
+
+type InviteRow = {
+  token_used_at: string | null;
+  contact: { name: string } | { name: string }[] | null;
+  tenant: { business_name: string } | { business_name: string }[] | null;
+};
+
+/** One token, one request. Nothing but that request's own business is returned. */
+export async function getReviewInvite(
+  admin: SupabaseClient,
+  token: string,
+): Promise<Result<ReviewInvite>> {
+  if (!/^[a-f0-9]{32,64}$/i.test(token)) return { ok: true, data: { state: "unknown" } };
+
+  // A visitor has no session, so the service role reads the one row this token
+  // names. The row carries its own business, which is what the page shows.
+  const row = await query<InviteRow | null>(() =>
+    admin
+      .from("reviews")
+      .select("token_used_at, contact:contacts(name), tenant:tenants(business_name)")
+      .eq("token", token)
+      .maybeSingle<InviteRow>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: true, data: { state: "unknown" } };
+  if (row.data.token_used_at) return { ok: true, data: { state: "used" } };
+
+  const contact = Array.isArray(row.data.contact) ? row.data.contact[0] : row.data.contact;
+  const tenant = Array.isArray(row.data.tenant) ? row.data.tenant[0] : row.data.tenant;
+  if (!contact || !tenant) return { ok: true, data: { state: "unknown" } };
+
+  return {
+    ok: true,
+    data: {
+      state: "open",
+      businessName: tenant.business_name,
+      firstName: firstName(contact.name),
+      reviewerName: contact.name,
+    },
+  };
+}
+
+/**
+ * The one write that saves a review. `token_used_at is null` in the same update
+ * is what stops a second send: a second press matches no row and writes nothing.
+ */
+export async function savePublicReview(
+  admin: SupabaseClient,
+  token: string,
+  input: { rating: number; name: string; body: string | null },
+): Promise<Result<ReviewSave>> {
+  if (!Number.isInteger(input.rating) || input.rating < 1 || input.rating > 5) {
+    return { ok: true, data: { saved: false, reason: "rating" } };
+  }
+  const name = input.name.trim();
+  if (!name || name.length > 120) return { ok: true, data: { saved: false, reason: "name" } };
+  const body = input.body?.trim() ? input.body.trim().slice(0, 2000) : null;
+  if (!/^[a-f0-9]{32,64}$/i.test(token)) return { ok: true, data: { saved: false, reason: "unknown" } };
+
+  // A visitor has no session, so the service role writes the one row the token
+  // names. The token is the credential, and the row says which business it is.
+  const at = new Date().toISOString();
+  const saved = await query<{ id: string; tenant_id: string; contact_id: string | null } | null>(() =>
+    admin
+      .from("reviews")
+      .update({
+        rating: input.rating,
+        reviewer_name: name,
+        body,
+        arrived_at: at,
+        token_used_at: at,
+      })
+      .eq("token", token)
+      .is("token_used_at", null)
+      .select("id, tenant_id, contact_id")
+      .maybeSingle<{ id: string; tenant_id: string; contact_id: string | null }>(),
+  );
+  if (!saved.ok) return saved;
+  if (!saved.data) {
+    const used = await admin.from("reviews").select("id").eq("token", token).maybeSingle();
+    if (used.error) return { ok: false, error: toAppError(used.error) };
+    return { ok: true, data: { saved: false, reason: used.data ? "used" : "unknown" } };
+  }
+
+  if (saved.data.contact_id) {
+    const marked = await query<null>(async () => {
+      const { error } = await admin
+        .from("contacts")
+        .update({ review_left: true })
+        .eq("tenant_id", saved.data!.tenant_id)
+        .eq("id", saved.data!.contact_id!);
+      return { data: null, error };
+    });
+    if (!marked.ok) return marked;
+  }
+
+  return { ok: true, data: { saved: true } };
+}
+
+/** What came back, newest first. A review with no words keeps its stars. */
+export async function listReturnedReviews(
+  client: SupabaseClient,
+  tenantId: string,
+): Promise<Result<ReturnedReview[]>> {
+  const rows = await query<
+    Array<{
+      id: string;
+      rating: number;
+      reviewer_name: string | null;
+      body: string | null;
+      arrived_at: string;
+    }>
+  >(() =>
+    client
+      .from("reviews")
+      .select("id, rating, reviewer_name, body, arrived_at")
+      .eq("tenant_id", tenantId)
+      .not("arrived_at", "is", null)
+      .not("rating", "is", null)
+      .order("arrived_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(PAGE_ROWS),
+  );
+  if (!rows.ok) return rows;
+
+  return {
+    ok: true,
+    data: rows.data.map((row) => ({
+      id: row.id,
+      rating: row.rating,
+      ratingWords: ratingWords(row.rating),
+      reviewerName: row.reviewer_name,
+      body: row.body,
+      bodyWords: reviewBodyWords(row.body),
+      arrivedAt: row.arrived_at,
+    })),
   };
 }
