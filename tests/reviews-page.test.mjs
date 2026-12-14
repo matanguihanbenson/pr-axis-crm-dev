@@ -269,3 +269,27 @@ test("every empty sentence is plain and the words are exact", () => {
   assert.equal(relativeWords("2026-12-14T01:00:00Z", NOW), "Today");
   assert.equal(relativeWords("2026-12-13T01:00:00Z", NOW), "Yesterday");
 });
+
+test("the waiting list pages tied request dates in a stable order", async () => {
+  const seeded = await service.from("contacts").insert(
+    Array.from({ length: 51 }, (_, index) => ({
+      tenant_id: tenantB,
+      name: `Waiting ${index}`,
+      phone: `+12025550${String(index).padStart(3, "0")}`,
+      source: "manual",
+      review_left: false,
+      review_link_sent_at: NOW.toISOString(),
+    })),
+  ).select("id");
+  assert.equal(seeded.error, null);
+  const ids = [];
+  for (const page of [1, 2]) {
+    const result = await getReviewsContent(service, tenantB, "waiting", ZONE, NOW, "requests", page);
+    assert.equal(result.ok, true);
+    assert.equal(result.data.counts.waiting, 51);
+    assert.equal(result.data.followUp.length, page === 1 ? 50 : 1);
+    assert.deepEqual(result.data.rows, []);
+    ids.push(...result.data.followUp.map(({ id }) => id));
+  }
+  assert.deepEqual(ids, seeded.data.map(({ id }) => id).sort());
+});

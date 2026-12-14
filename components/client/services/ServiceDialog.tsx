@@ -1,5 +1,6 @@
 "use client";
 
+import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/shared/Modal";
@@ -7,6 +8,7 @@ import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Input, Textarea } from "@/components/ui/Input";
 import { createServiceAction, updateServiceAction } from "@/app/(client)/services/actions";
+import { toastFailed } from "@/lib/toast";
 import { parsePriceToCents, priceWords, type ServiceRow } from "@/lib/services-words";
 
 /**
@@ -81,6 +83,7 @@ export function ServiceDialog({
         : await createServiceAction(input);
       if (result.error) {
         setError(result.error);
+        toast.show(toastFailed(editing ? "update the service" : "add the service", result.error));
         return;
       }
       toast.success(editing ? "Service changed" : "Service added");
@@ -105,6 +108,7 @@ export function ServiceDialog({
       <Button
         size="sm"
         variant={editing ? "ghost" : "primary"}
+        icon={editing ? <Pencil aria-hidden /> : <Plus aria-hidden />}
         onClick={() => setOpen(true)}
         aria-label={editing ? `Edit ${service!.name}` : undefined}
       >

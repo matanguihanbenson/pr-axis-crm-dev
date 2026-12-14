@@ -1,3 +1,5 @@
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { ContactMethods } from "@/components/shared/ContactMethods";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArchiveRestore, Upload, Users } from "lucide-react";
@@ -22,7 +24,7 @@ import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import type { Contact } from "@/lib/db/types";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { formatDate, formatRelative } from "@/lib/utils/format";
+import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 import { info as coreInfo } from "@/features/core_crm/info";
 
 export const metadata: Metadata = { title: "Contacts" };
@@ -114,6 +116,7 @@ export default async function ContactsPage({
     companies.ok ? companies.data.map((company) => [company.id, company.name]) : [],
   );
 
+  const filtering = Boolean(params.q || params.company || params.tag);
   const pageCount = total.ok ? Math.max(1, Math.ceil(total.data / PAGE_SIZE)) : 1;
   const pageHref = (target: number) => {
     const query = new URLSearchParams();
@@ -138,9 +141,13 @@ export default async function ContactsPage({
       render: (row) => (
         <Link
           href={`/contacts/${row.id}`}
-          className="font-semibold wrap-anywhere text-ink underline-offset-2 hover:underline"
+          className="inline-flex max-w-full items-center gap-2.5 text-left font-semibold wrap-anywhere text-ink hover:text-accent"
         >
-          {row.name}
+          <Avatar name={row.name} alt="" tooltip={false} size="sm" />
+          <span className="min-w-0">
+            {row.name}
+            <small className="block text-xs font-normal text-muted">{sourceLabel(row.source)}</small>
+          </span>
           {row.deleted_at ? (
             <span className="ml-2 align-middle">
               <Badge tone="warn">Deleted</Badge>
@@ -155,20 +162,17 @@ export default async function ContactsPage({
       sortValue: (row) =>
         (row.company_id ? companyNames.get(row.company_id) ?? "" : "").toLowerCase(),
       render: (row) => (
-        <span className="text-muted">
-          {row.company_id ? companyNames.get(row.company_id) ?? "No company" : "No company"}
-        </span>
+        row.company_id && companyNames.has(row.company_id) ? (
+          <Link className="text-accent hover:underline" href={`/companies/${row.company_id}`}>
+            {companyNames.get(row.company_id)}
+          </Link>
+        ) : <span className="text-muted">No company</span>
       ),
     },
     {
-      key: "phone",
-      header: "Phone",
-      render: (row) => <span className="tabular-nums wrap-anywhere text-ink">{row.phone ?? "None"}</span>,
-    },
-    {
-      key: "email",
-      header: "Email",
-      render: (row) => <span className="wrap-anywhere text-muted">{row.email ?? "None"}</span>,
+      key: "contact",
+      header: "Phone and email",
+      render: (row) => <ContactMethods phone={row.phone} email={row.email} />,
     },
     {
       key: "activity",
@@ -203,11 +207,13 @@ export default async function ContactsPage({
       />
 
       <Card className="@container">
-        <CardBody flush className="space-y-3 p-3 @sm:p-4">
-          {filtersPanel}
+        <CardBody flush className="divide-y divide-hairline">
+          <header className="px-4 py-3">{filtersPanel}</header>
 
           {contacts.ok ? (
             <DataTable
+              embedded
+              rowHref={(row) => `/contacts/${row.id}`}
               columns={columns}
               rows={contacts.data}
               getRowKey={(row) => row.id}
@@ -218,14 +224,14 @@ export default async function ContactsPage({
                 <EmptyState
                   headingLevel={2}
                   icon={showDeleted ? ArchiveRestore : Users}
-                  title={showDeleted ? "No deleted contacts" : "No contacts yet"}
+                  title={filtering ? "No matching contacts" : showDeleted ? "No deleted contacts" : "No contacts yet"}
                   description={
-                    showDeleted
+                    filtering ? "Try another search or clear the filters." : showDeleted
                       ? "Deleted contacts stay here for 30 days and can be restored from their record."
                       : "Win a lead on the Pipeline page, and the person appears here."
                   }
                   action={
-                    showDeleted ? undefined : (
+                    filtering ? <Button href="/contacts">Clear filters</Button> : showDeleted ? undefined : (
                       <Button href="/pipeline">Go to the Pipeline</Button>
                     )
                   }
@@ -242,7 +248,7 @@ export default async function ContactsPage({
           )}
 
           {contacts.ok && (!total.ok || total.data > 0) ? (
-            <footer className="flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums text-muted">
+            <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs tabular-nums text-muted">
               {total.ok ? (
                 <>
                   <p>

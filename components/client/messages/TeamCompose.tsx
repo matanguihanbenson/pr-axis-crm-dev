@@ -1,5 +1,6 @@
 "use client";
 
+import { Send } from "lucide-react";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
@@ -32,12 +33,13 @@ export function TeamCompose() {
     <div className="mt-4 space-y-2 border-t border-hairline pt-4">
       <Textarea
         label="Team message"
+        isDisabled={pending}
         rows={2}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         maxLength={4000}
       />
-      <Button size="sm" onClick={send} disabled={pending || !draft.trim()}>
+      <Button size="sm" variant="primary" icon={<Send aria-hidden />} onClick={send} disabled={pending || !draft.trim()}>
         {pending ? "Sending…" : "Send"}
       </Button>
     </div>

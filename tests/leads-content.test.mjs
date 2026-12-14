@@ -218,3 +218,30 @@ test("a lead id from another business reads nothing", async () => {
   const ids = other.data.groups.flatMap((group) => group.rows.map((row) => row.id));
   assert.equal(ids.includes(otherLead), false);
 });
+
+test("lead source totals cover the whole directory and tied rows page without gaps", async () => {
+  const inserted = await service.from("contacts").insert(
+    Array.from({ length: 52 }, (_, index) => ({
+      tenant_id: tenantB,
+      name: `New lead ${index}`,
+      phone: `+12025550${String(index).padStart(3, "0")}`,
+      source: "manual",
+      lifecycle: "lead",
+      created_at: iso(2 * DAY),
+    })),
+  ).select("id");
+  assert.equal(inserted.error, null);
+  const expected = inserted.data.map(({ id }) => id).sort().reverse();
+  const ids = [];
+  for (const page of [1, 2]) {
+    const result = await getLeadsPage(service, tenantB, "not_contacted", "UTC", NOW, page);
+    assert.equal(result.ok, true, JSON.stringify(result));
+    assert.equal(result.data.tabs.not_contacted, 53);
+    assert.equal(result.data.band.weekTotal, 53);
+    const rows = result.data.groups.flatMap((group) => group.rows);
+    assert.equal(rows.length, page === 1 ? 50 : 3);
+    ids.push(...rows.map(({ id }) => id));
+  }
+  assert.ok(ids.includes(otherLead));
+  assert.deepEqual(ids.filter((id) => id !== otherLead), expected);
+});

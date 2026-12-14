@@ -576,6 +576,7 @@ export async function readActivityPage(
   enabledModuleIds: readonly string[],
   cursor?: ActivityCursor,
   newer = false,
+  previewSize?: number,
 ) {
   const enabled = new Set(enabledModuleIds);
   const workflows = new Set(MODULES.flatMap(module => module.workflows));
@@ -584,8 +585,8 @@ export async function readActivityPage(
     return owner && !enabled.has(owner.id);
   });
   const company = "companyId" in scope;
-  const result = await query<(TimelineItem & { has_more: boolean })[]>(() =>
-    supabase.rpc(company ? "company_activity_page" : "contact_activity_page", {
+  const result = await query<(TimelineItem & { has_more: boolean })[]>(() => {
+    const request = supabase.rpc(company ? "company_activity_page" : "contact_activity_page", {
       p_tenant: tenantId,
       ...(company ? { p_company: scope.companyId } : { p_contact: scope.contactId }),
       p_messages: enabled.has("instant_reply") || enabled.has("review_request"),
@@ -595,8 +596,9 @@ export async function readActivityPage(
       p_id: cursor?.id ?? null,
       p_kind: cursor?.kind ?? null,
       p_newer: newer,
-    }),
-  );
+    });
+    return previewSize ? request.limit(previewSize) : request;
+  });
   if (!result.ok) return result;
   const rows = result.data;
   const more = rows[0]?.has_more ?? false;

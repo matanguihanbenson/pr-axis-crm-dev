@@ -1,11 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { getContact, getContactTimeline } from "./contacts";
+import { getContact, readActivityPage } from "./contacts";
 import { listContactOpportunities } from "./opportunities";
 import { query, type Result } from "./result";
 import type { Contact } from "./types";
 
 /** The body of a message never leaves this module unmapped. */
 const PREVIEW_LIMIT = 80;
+const RECENT_EVENTS = 5;
 
 export type ContactMessage = {
   id: string;
@@ -31,6 +32,8 @@ export type ContactDeal = {
   amount: number | null;
   currency: string | null;
   quietDays: number;
+  nextAction: string | null;
+  actionDue: string | null;
 };
 
 export type ContactActivityLine = {
@@ -141,11 +144,6 @@ type MessageRow = {
   created_at: string;
 };
 
-/**
- * The whole person in five reads: the row, the next booking, the last five
- * messages, the deals, and the activity page. The contact id is filtered by
- * tenant in every read, so another business's id finds nothing.
- */
 export async function getContactPage(
   supabase: SupabaseClient,
   tenantId: string,
@@ -153,6 +151,7 @@ export async function getContactPage(
   enabledModuleIds: readonly string[],
   timeZone: string,
   now = new Date(),
+  { hasMessages = enabledModuleIds.includes("instant_reply"), hasPipeline = enabledModuleIds.includes("core_crm") } = {},
 ): Promise<Result<ContactPage | null>> {
   const contact = await getContact(supabase, tenantId, contactId);
   if (!contact.ok) return contact;
@@ -170,20 +169,21 @@ export async function getContactPage(
             .maybeSingle<{ id: string; name: string }>(),
         )
       : Promise.resolve({ ok: true as const, data: null }),
-    query<BookingRow | null>(() =>
+    enabledModuleIds.includes("booking_page") || enabledModuleIds.includes("appointment") ? query<BookingRow | null>(() =>
       supabase
         .from("appointments")
         .select("id, starts_at, status, meeting_method")
         .eq("tenant_id", tenantId)
         .eq("contact_id", contactId)
         .is("deleted_at", null)
-        .neq("status", "cancelled")
+        .eq("is_test", false)
+        .in("status", ["booked", "confirmed"])
         .gte("starts_at", now.toISOString())
         .order("starts_at", { ascending: true })
         .limit(1)
         .maybeSingle<BookingRow>(),
-    ),
-    query<MessageRow[]>(() =>
+    ) : Promise.resolve({ ok: true as const, data: null }),
+    hasMessages ? query<MessageRow[]>(() =>
       supabase
         .from("messages")
         .select("id, direction, channel, body, sent_at, created_at")
@@ -192,9 +192,9 @@ export async function getContactPage(
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
         .limit(5),
-    ),
-    listContactOpportunities(supabase, tenantId, contactId),
-    getContactTimeline(supabase, tenantId, contactId, enabledModuleIds),
+    ) : Promise.resolve({ ok: true as const, data: [] }),
+    hasPipeline ? listContactOpportunities(supabase, tenantId, contactId) : Promise.resolve({ ok: true as const, data: [] }),
+    readActivityPage(supabase, tenantId, { contactId }, enabledModuleIds, undefined, false, RECENT_EVENTS),
   ]);
 
   if (!company.ok) return company;
@@ -217,10 +217,10 @@ export async function getContactPage(
     kind: item.kind,
     text: item.description ? `${item.title}: ${previewOf(item.description, 70)}` : item.title,
     href:
-      item.kind === "appointment"
+      item.kind === "appointment" && enabledModuleIds.includes("booking_page")
         ? `/booking/details/${item.id}`
-        : item.kind === "message"
-          ? `/messages?q=${encodeURIComponent(row.name)}`
+        : item.kind === "message" && hasMessages
+          ? `/messages?c=${row.id}`
           : null,
     failed: item.failed,
   }));
@@ -233,7 +233,7 @@ export async function getContactPage(
       text: deal.closed_at
         ? `Deal closed: ${deal.title} · ${deal.stage_name}`
         : `Deal moved to ${deal.stage_name}: ${deal.title}`,
-      href: `/pipeline?pipeline=${deal.pipeline_id}&q=${encodeURIComponent(deal.title)}`,
+      href: `/pipeline/${deal.id}`,
       failed: false,
     });
   }
@@ -281,8 +281,10 @@ export async function getContactPage(
       deals: dealRows.map((deal) => ({
         id: deal.id,
         title: deal.title,
-        href: `/pipeline?pipeline=${deal.pipeline_id}&q=${encodeURIComponent(deal.title)}`,
+        href: `/pipeline/${deal.id}`,
         stage: deal.stage_name,
+        nextAction: deal.closed_at ? null : deal.next_action,
+        actionDue: deal.closed_at ? null : deal.action_due,
         amount: deal.value_amount == null ? null : Number(deal.value_amount),
         currency: deal.value_currency_code,
         quietDays: quietDays(deal.updated_at, now),
@@ -291,7 +293,7 @@ export async function getContactPage(
       tags: row.tags ?? [],
       activity: activity
         .toSorted((left, right) => right.at.localeCompare(left.at))
-        .slice(0, 12),
+        .slice(0, RECENT_EVENTS),
       status: statusWords(row, timeZone),
       company: company.data,
     },

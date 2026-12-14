@@ -1,19 +1,26 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import { z } from "zod";
+import { Pagination } from "@/components/shared/Pagination";
+import { InfoPopover } from "@/components/shared/InfoPopover";
+import { ServiceDetails } from "@/components/client/services/ServiceDetails";
+import { ServiceDialog } from "@/components/client/services/ServiceDialog";
 import { ServicesContent } from "@/components/client/services/ServicesContent";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
-import { getClientSession } from "@/lib/auth/session";
-import { getServicesPage } from "@/lib/db/services";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { getServicesPage, SERVICES_PER_PAGE } from "@/lib/db/services";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Services" };
 
-export default async function ServicesPage() {
+export default async function ServicesPage({ searchParams }: {
+  searchParams: Promise<{ service?: string; page?: string }>;
+}) {
   const session = await getClientSession();
   if (!session.ok) {
     const failure = await logPageFailure(
@@ -39,7 +46,16 @@ export default async function ServicesPage() {
     );
   }
 
-  const content = await getServicesPage(supabase, tenant.id);
+  const params = await searchParams;
+  const selected = z.uuid().optional().safeParse(params.service);
+  if (!selected.success) notFound();
+  const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
+  const modules = await getEnabledModuleIds(tenant.id);
+  const bookingLinks = modules.includes("booking_page");
+  const bookingsEnabled = bookingLinks || modules.includes("appointment");
+  const content = await getServicesPage(supabase, tenant.id, new Date(), {
+    page, serviceId: selected.data, bookingsEnabled, business: tenant,
+  });
   if (!content.ok) {
     return (
       <PanelError
@@ -48,19 +64,46 @@ export default async function ServicesPage() {
     );
   }
 
+  const data = content.data;
+  const canWrite = can(role, "settings.write");
+  const href = (index: number) => index > 1 ? `/services?page=${index}` : "/services";
+  if (selected.data) {
+    const service = data.rows[0];
+    if (!service) notFound();
+    return (
+      <>
+        <PageHeader
+          backHref={href(page)}
+          breadcrumbs={[{ label: "Services", href: href(page) }, { label: service.name }]}
+          actions={canWrite ? <ServiceDialog service={service} currency={data.currency} /> : undefined}
+        />
+        <ServiceDetails
+          service={service}
+          currency={data.currency}
+          detail={data.detail}
+          timeZone={tenant.timezone ?? "UTC"}
+          bookingLinks={bookingLinks}
+        />
+      </>
+    );
+  }
+  const pages = Math.ceil(data.total / SERVICES_PER_PAGE);
+  if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
+
   return (
     <>
       <PageHeader
         title="Services"
-        description="What you sell, what it costs and what it earned."
+        description="Prices, duration and availability for the work you offer."
+        info={<InfoPopover title="Services" body="Open a service to see its full description and pricing. You can keep a service on file when you stop offering it." />}
+        actions={canWrite ? <ServiceDialog currency={data.currency} /> : undefined}
       />
-      <ServicesContent
-        rows={content.data.rows}
-        band={content.data.band}
-        mostBooked={content.data.mostBooked}
-        currency={content.data.currency}
-        canWrite={can(role, "settings.write")}
-      />
+      <ServicesContent {...data} page={page} bookingsEnabled={bookingsEnabled} canWrite={canWrite} />
+      {pages > 1 && (
+        <footer className="mt-3 flex justify-center text-xs">
+          <Pagination page={page} pages={pages} href={href} />
+        </footer>
+      )}
     </>
   );
 }

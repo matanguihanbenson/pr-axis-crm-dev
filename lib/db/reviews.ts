@@ -11,7 +11,7 @@ import {
   validGoogleReviewLink,
   type ReviewMode,
 } from "@/lib/review-words";
-import { query, type Result } from "./result";
+import { query, queryPage, type Result } from "./result";
 
 export type ReviewTab = "all" | "answered" | "waiting";
 
@@ -21,11 +21,7 @@ export const REVIEW_TABS: ReadonlyArray<{ value: ReviewTab; label: string }> = [
   { value: "waiting", label: "No review yet" },
 ];
 
-/**
- * The app stores two review facts per person: the day the request went out and
- * whether a review came back. There is no rating, review text or reply column,
- * so this page never shows one and never guesses one.
- */
+/** Request status comes from contacts. Stars and written feedback come from submitted reviews. */
 export type ReviewRequest = {
   id: string;
   name: string;
@@ -60,6 +56,7 @@ export type ReviewsContent = {
   summary: string;
   followUp: ReviewRequest[];
   received: ReturnedReview[];
+  receivedTotal: number;
 };
 
 export const REVIEW_EMPTY = {
@@ -115,7 +112,12 @@ export type UnaskedPerson = {
   jobDoneWords: string | null;
 };
 
-type ServedRow = { id: string; name: string; email: string | null };
+type ServedRow = {
+  id: string;
+  name: string;
+  email: string | null;
+  latest: { starts_at: string }[];
+};
 
 /**
  * The people whose job is done and who were never asked. The job date is their
@@ -125,43 +127,32 @@ export async function listServedUnasked(
   supabase: SupabaseClient,
   tenantId: string,
   now = new Date(),
-): Promise<Result<UnaskedPerson[]>> {
-  const people = await query<ServedRow[]>(() =>
+  page = 1,
+): Promise<Result<UnaskedPerson[]> & { total?: number }> {
+  const people = await queryPage<ServedRow>(() =>
     supabase
       .from("contacts")
-      .select("id, name, email")
+      .select("id, name, email, latest:appointments(starts_at)", { count: "exact" })
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
       .eq("job_done", true)
       .is("review_link_sent_at", null)
-      .order("name", { ascending: true })
-      .limit(PAGE_ROWS),
+      .eq("latest.tenant_id", tenantId)
+      .eq("latest.status", "completed")
+      .order("starts_at", { referencedTable: "latest", ascending: false })
+      .limit(1, { referencedTable: "latest" })
+      .order("name")
+      .order("id")
+      .range((page - 1) * REVIEW_PAGE_SIZE, page * REVIEW_PAGE_SIZE - 1)
+      .returns<ServedRow[]>(),
   );
   if (!people.ok) return people;
-  if (people.data.length === 0) return { ok: true, data: [] };
-
-  const ids = people.data.map((row) => row.id);
-  const done = await query<Array<{ contact_id: string; starts_at: string }>>(() =>
-    supabase
-      .from("appointments")
-      .select("contact_id, starts_at")
-      .eq("tenant_id", tenantId)
-      .in("contact_id", ids)
-      .eq("status", "completed")
-      .order("starts_at", { ascending: false })
-      .limit(PAGE_ROWS * 4),
-  );
-  if (!done.ok) return done;
-
-  const jobDone = new Map<string, string>();
-  for (const row of done.data) {
-    if (!jobDone.has(row.contact_id)) jobDone.set(row.contact_id, row.starts_at);
-  }
 
   return {
     ok: true,
-    data: people.data.map((row) => {
-      const at = jobDone.get(row.id) ?? null;
+    total: people.data.total,
+    data: people.data.rows.map((row) => {
+      const at = row.latest[0]?.starts_at ?? null;
       return {
         id: row.id,
         name: row.name,
@@ -241,7 +232,7 @@ export async function markReviewRequested(
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const PAGE_ROWS = 50;
+export const REVIEW_PAGE_SIZE = 50;
 
 /** "Today", "Yesterday", "12 days ago", from the day the request went out. */
 export function relativeWords(iso: string, now: Date): string {
@@ -301,17 +292,14 @@ function monthBounds(now: Date, timeZone: string): { start: Date; end: Date } {
   };
 }
 
-/**
- * Five reads for the whole page: the rows of the chosen tab, three counts taken
- * by the database, and the follow-up list oldest first. Every read names the
- * business, so another business's rows never appear.
- */
 export async function getReviewsContent(
   supabase: SupabaseClient,
   tenantId: string,
   tab: ReviewTab,
   timeZone: string,
   now = new Date(),
+  view?: "received" | "requests" | "ask",
+  page = 1,
 ): Promise<Result<ReviewsContent>> {
   const asked = () =>
     supabase
@@ -323,7 +311,7 @@ export async function getReviewsContent(
 
   const { start, end } = monthBounds(now, timeZone);
 
-  const [rows, askedCount, answeredCount, monthCount, followUp, received] = await Promise.all([
+  const requests = (filter: ReviewTab, ascending: boolean) =>
     query<Row[]>(() => {
       let request = supabase
         .from("contacts")
@@ -331,13 +319,15 @@ export async function getReviewsContent(
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
         .not("review_link_sent_at", "is", null)
-        .order("review_link_sent_at", { ascending: false })
-        .order("id", { ascending: false })
-        .limit(PAGE_ROWS);
-      if (tab === "answered") request = request.eq("review_left", true);
-      if (tab === "waiting") request = request.eq("review_left", false);
+        .order("review_link_sent_at", { ascending })
+        .order("id", { ascending })
+        .range((page - 1) * REVIEW_PAGE_SIZE, page * REVIEW_PAGE_SIZE - 1);
+      if (filter !== "all") request = request.eq("review_left", filter === "answered");
       return request;
-    }),
+    });
+  const empty = { ok: true as const, data: [], total: 0 };
+  const [rows, askedCount, answeredCount, monthCount, followUp, received] = await Promise.all([
+    !view || (view === "requests" && tab !== "waiting") ? requests(tab, false) : empty,
     query<number>(async () => {
       const { count, error } = await asked();
       return { data: error ? null : (count ?? 0), error };
@@ -352,19 +342,8 @@ export async function getReviewsContent(
         .lt("review_link_sent_at", end.toISOString());
       return { data: error ? null : (count ?? 0), error };
     }),
-    query<Row[]>(() =>
-      supabase
-        .from("contacts")
-        .select("id, name, review_left, review_link_sent_at, company:companies(id, name)")
-        .eq("tenant_id", tenantId)
-        .is("deleted_at", null)
-        .not("review_link_sent_at", "is", null)
-        .eq("review_left", false)
-        .order("review_link_sent_at", { ascending: true })
-        .order("id", { ascending: true })
-        .limit(PAGE_ROWS),
-    ),
-    listReturnedReviews(supabase, tenantId),
+    !view || (view === "requests" && tab === "waiting") ? requests("waiting", true) : empty,
+    !view || view === "received" ? listReturnedReviews(supabase, tenantId, page) : empty,
   ]);
 
   if (!rows.ok) return rows;
@@ -390,6 +369,7 @@ export async function getReviewsContent(
       summary: reviewSummary(counts),
       followUp: followUp.data.map((row) => toRow(row, now)),
       received: received.data,
+      receivedTotal: received.total ?? 0,
     },
   };
 }
@@ -605,31 +585,31 @@ export async function savePublicReview(
 export async function listReturnedReviews(
   client: SupabaseClient,
   tenantId: string,
-): Promise<Result<ReturnedReview[]>> {
-  const rows = await query<
-    Array<{
-      id: string;
-      rating: number;
-      reviewer_name: string | null;
-      body: string | null;
-      arrived_at: string;
-    }>
-  >(() =>
+  page = 1,
+): Promise<Result<ReturnedReview[]> & { total?: number }> {
+  const rows = await queryPage<{
+    id: string;
+    rating: number;
+    reviewer_name: string | null;
+    body: string | null;
+    arrived_at: string;
+  }>(() =>
     client
       .from("reviews")
-      .select("id, rating, reviewer_name, body, arrived_at")
+      .select("id, rating, reviewer_name, body, arrived_at", { count: "exact" })
       .eq("tenant_id", tenantId)
       .not("arrived_at", "is", null)
       .not("rating", "is", null)
       .order("arrived_at", { ascending: false })
       .order("id", { ascending: false })
-      .limit(PAGE_ROWS),
+      .range((page - 1) * REVIEW_PAGE_SIZE, page * REVIEW_PAGE_SIZE - 1),
   );
   if (!rows.ok) return rows;
 
   return {
     ok: true,
-    data: rows.data.map((row) => ({
+    total: rows.data.total,
+    data: rows.data.rows.map((row) => ({
       id: row.id,
       rating: row.rating,
       ratingWords: ratingWords(row.rating),

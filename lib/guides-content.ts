@@ -1270,15 +1270,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page shows the whole person: their next booking, their recent messages, every deal they are on, their note and tags, what has happened with them, and their status marks. The blocks run from the top of the page, so one scroll answers a phone call.",
+      "Open a contact to see what needs attention next. Switch to **Activity** for the full timeline.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
-        see: "The page bar with the name, the **Contact** badge, the phone, the email, and the source.",
+        see: "The name and contact details. **Next follow-up** shows the earliest scheduled action. Press it to open the deal.",
       },
       {
-        text: "Read **Next booking**.",
-        see: "The time in words, as in **Tomorrow, 9:00 AM**, the meeting type and the status, and the booking link. A plain sentence says so when there is none, and **Book them in** opens the booking page.",
+        text: "If bookings are on, read **Next booking**.",
+        see: "Press the booking to open it. When the person has no booking, **Open bookings** takes you to the booking list.",
       },
       {
         text: "Read **Recent messages**. It holds the last five.",
@@ -1293,11 +1293,11 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The note with the date it was saved, and the tags as labels. Tags are read only for now.",
       },
       {
-        text: "Read **Activity**.",
-        see: "One line for each booking, message, deal change and review, newest first, with how long ago.",
+        text: "Press **Open timeline** under **Recent activity**, or choose **Activity**.",
+        see: "The newest events first. Load the next 50 to go back further.",
       },
       {
-        text: "Read **Status at a glance**. It says the marks in words.",
+        text: "Return to **Overview** and read **Status at a glance**.",
         see: "**Has a booking**, **Job done**, **Left a review**, **Has replied**, and the company link.",
       },
       {
@@ -1306,7 +1306,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "If a block is missing, reload the page. The other blocks stay on the screen.",
+      "Some sections appear only when your business uses that feature.",
       "If a deal is missing, clear the board filters, or open **Pipeline** and search the deal title.",
     ],
     whatHappensNext:
@@ -1331,7 +1331,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Save note",
       "Activity",
       "Status at a glance",
-      "Book them in",
+      "Overview",
+      "Next follow-up",
+      "Open bookings",
+      "Recent activity",
+      "Open timeline",
       "Company",
       "Edit details",
       "Name",
@@ -1738,11 +1742,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Tasks** in the menu on the left.",
-        see: "Four groups: **Overdue**, **Today**, **Later this week** and **Later**. Each group says how many tasks it holds, as in **2 tasks are overdue**.",
+        see: "**Open** groups tasks by due date. Only groups with tasks appear. **History** shows completed tasks, newest first.",
       },
       {
-        text: "To add a task, fill **Task** with what to do, set **Due**, pick **Owner**, and pick a row under **Belongs to** if the task points at a person, a company or a deal.",
-        see: "The form above the groups. **Belongs to** is optional, and so is **Owner**.",
+        text: "Press **Add task**. Fill in **Task** and **Due**.",
+        see: "Choose **Owner** to assign it. Use **Belongs to** to link a person, company or deal. Both are optional.",
       },
       {
         text: "Press **Add task**.",
@@ -1750,19 +1754,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "To finish a task, press the tick beside its title.",
-        see: "The row leaves the list at once, the count goes down by one, and the toast **Task done**.",
+        see: "The task moves to **History**. To put it back in **Open** with the same due date, press the reopen button on its row.",
       },
       {
-        text: "To see the tasks of one person, open the person's contact page and press **Tasks**, or add **?person=<the person's id>** to the address of the page.",
+        text: "To see one person's tasks, open their contact page and press **Tasks**.",
         see: "**Tasks for** the person's name above the rows, and **Show all tasks** to go back.",
       },
       {
         text: "Press **Show all tasks** to read every task again.",
-        see: "The whole list, with the form to add another task.",
+        see: "The selected list opens for all contacts.",
       },
     ],
     ifThisDoesNotWork: [
-      "If a group reads **No task is overdue.** or **No task is due today.**, that group has no open task. The other groups stay on the screen.",
+      "If a task is missing, check both **Open** and **History**. Clear the person filter with **Show all tasks**.",
       "If a tick does not save, the row comes back and the toast reads **Not saved**. Press **Retry** in the toast.",
       "If the page reads **No task is open.**, every task is done or none was added yet.",
     ],
@@ -1786,7 +1790,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Task added",
       "Task done",
       "No task is open.",
-      "No task is overdue.",
+      "History",
+      "Open",
     ],
     routes: ["/tasks"],
   },
@@ -2081,22 +2086,22 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Calendar**.",
-        see: "**Your bookings for the month.** with **Month** and **Week**, **Today**, and **Copy booking link**.",
+        see: "The week opens with the selected day highlighted. Use **Copy booking link** to share your booking page when it is available.",
       },
       {
         text: "Press **Month** or **Week**.",
-        see: "The month grid, or **The next seven days of bookings.**",
+        see: "A month grid or a row of seven dates. In **Week**, each date shows how many visits it has.",
       },
       {
-        text: "Use the arrow presses to move a month, or press **Today** to come back.",
-        see: "The month name changes and the bookings for that month load.",
+        text: "Use the arrows to move by a week or month. Press **Today** to come back.",
+        see: "The date range changes with the bookings.",
       },
       {
         text: "Press a day to read its bookings.",
         see: "The day with its times, the customer and the service.",
       },
       {
-        text: "Read **Upcoming bookings** under the grid.",
+        text: "In **Month**, read **Upcoming bookings** under the grid.",
         see: "The next five bookings, or **No upcoming bookings**.",
       },
       {
@@ -2112,7 +2117,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/reviews]] to ask for a review after a job, or [[booking/the-booking-page]] to see the page a customer books on.",
     related: ["calendar-reviews/reviews", "booking/the-booking-page", "account/settings"],
     source:
-      "app/(client)/calendar/page.tsx; components/client/AppointmentMonth.tsx; components/client/AppointmentWeek.tsx",
+      "app/(client)/calendar/page.tsx; components/client/AppointmentMonth.tsx; components/client/calendar/CalendarContent.tsx",
     labels: [
       "Calendar",
       "Your bookings for the month.",
@@ -2120,7 +2125,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Week",
       "Today",
       "Copy booking link",
-      "The next seven days of bookings.",
+      "Select a day to see bookings and availability.",
       "Upcoming bookings",
       "No upcoming bookings",
       "No bookings this month",
@@ -2139,45 +2144,50 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Reviews",
     title: "Reviews after a job",
     answer:
-      "**Reviews** shows who you asked for a Google review and who followed through. The request goes out when a job is marked done, with a reminder on day 1 and day 3.",
+      "**Reviews** separates customer feedback, past requests and people you can ask. Reviews left on Google stay on Google.",
     steps: [
       {
         text: "Open **Reviews**.",
-        see: "**Who you asked for a review, and who followed through.**",
+        see: "**Received** shows the newest ratings first. Use **Read full review** to expand a long answer.",
       },
       {
-        text: "Read **Your Google review link**.",
-        see: "The link a customer receives, and its copy press.",
+        text: "Choose **Requests** to see who you asked and when.",
+        see: "Choose **Left a review** for answers or **No review yet** for outstanding requests.",
       },
       {
-        text: "Read the list. **Customer** and **Requested** show who was asked and when.",
-        see: "**Review** reads **Waiting** or **Left a review**.",
+        text: "To check a saved Google link, expand **Google review link**.",
+        see: "The address and a button to copy it.",
       },
       {
-        text: "To change the link, open **Settings** and edit **Review link** on the **Links** card.",
-        see: "The **Review link** field on the **Links** card.",
+        text: "If you manage reviews, press **Review settings**.",
+        see: "Choose where customers leave a review.",
       },
     ],
     ifThisDoesNotWork: [
-      "If the list reads **No review requests yet**, no job has been marked done. A request goes out after that.",
-      "If the card reads **No review link is set, so no customer gets a review request.**, ask pr-axis to add it, or press **Add your review link**.",
+      "If the list is empty, check **Ask for reviews** for people you can ask.",
+      "If the Google link is missing, ask the business owner to check **Review settings**.",
       "If you see **Ask the business owner to change the review link or message wording.**, your role cannot change it.",
     ],
     whatHappensNext:
       "Read [[calendar-reviews/your-calendar]] to see the bookings a review follows, or [[account/settings]] to change the link.",
     related: ["calendar-reviews/your-calendar", "account/settings", "pipeline/won-and-lost"],
-    source: "app/(client)/reviews/page.tsx; features/review_request/server.ts; lib/toast.ts",
+    source: "app/(client)/reviews/page.tsx; components/client/reviews/ReviewsContent.tsx; lib/db/reviews.ts",
     labels: [
       "Reviews",
       "Who you asked for a review, and who followed through.",
-      "Your Google review link",
+      "Received",
+      "Read full review",
+      "Requests",
+      "Ask for reviews",
+      "Google review link",
       "Customer",
       "Requested",
       "Review",
       "Waiting",
       "Left a review",
       "No review requests yet",
-      "No review link is set, so no customer gets a review request.",
+      "No review yet",
+      "Review settings",
       "Review link",
       "Links",
       "Settings",
@@ -2193,10 +2203,10 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Reviews",
     title: "Ask for a review and read the answer",
     answer:
-      "**Reviews** shows who you served and have not asked yet. Press **Ask for a review** and the person gets one email with one link. Their answer comes back under **What came back**.",
+      "Use **Ask for reviews** to find people you served but have not asked yet. Each person gets one email with a link.",
     steps: [
       {
-        text: "Open **Reviews** and read **Served, never asked**.",
+        text: "Open **Reviews**, choose **Ask for reviews** and read **Served, never asked**.",
         see: "Each person shows the day the job was done.",
       },
       {
@@ -2208,7 +2218,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Already asked today.** means the request went out today, so nothing is sent twice.",
       },
       {
-        text: "Read **What came back**. The stars, the name and the words show each answer.",
+        text: "Choose **Received** to read answers left on your own review page.",
         see: "A review with stars and no words says **Only stars, no words.**",
       },
     ],
@@ -2234,7 +2244,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Already asked today.",
       "Not sent",
       "Try again",
-      "What came back",
+      "Received",
+      "Ask for reviews",
       "Only stars, no words.",
       "No review has come back yet.",
     ],
@@ -2301,7 +2312,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Quotes** and press **New quote**.",
-        see: "**Your quotes** with the title, the person, the total and the status of each one.",
+        see: "Start in **All** or choose a status. Each row shows the person, amount and status. Unanswered quotes past their end date appear in **Expired**.",
       },
       {
         text: "Type a **Title**, choose the **Person**, then press **Save as draft**.",
@@ -2330,14 +2341,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the customer's link reads **This quote has already been answered.**, the answer is saved. Read it on the quote in the app.",
     ],
     whatHappensNext:
-      "The lines can start from a price you already keep. Open **Services and prices** at /services, add the price there, then choose that service on a new quote and it fills the first line.",
+      "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The estimate uses today's price and includes cancellations. Choose a service on a new quote to fill its first line.",
     related: ["calendar-reviews/reviews", "account/settings"],
     source:
       "app/(client)/quotes/; components/client/quotes/; lib/quotes-words.ts; lib/db/quotes.ts",
     labels: [
       "Quotes",
       "New quote",
-      "Your quotes",
+      "All",
+      "Expired",
+      "Services",
+      "Service catalog",
       "Title",
       "Person",
       "Save as draft",

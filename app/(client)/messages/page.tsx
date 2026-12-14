@@ -1,4 +1,10 @@
 import type { Metadata } from "next";
+import { Inbox, Mail, MessageCircle, UsersRound } from "lucide-react";
+import { TeamCompose } from "@/components/client/messages/TeamCompose";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { can } from "@/lib/auth/roles";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { AddPlatformDialog } from "@/components/client/messages/AddPlatformDialog";
@@ -39,7 +45,9 @@ export default async function MessagesPage({
     return <ClientPageFailure error={conversations.error} tenantId={tenant.id} module="instant_reply" />;
   }
   const rows = conversations.data;
-  const activeKey = rows.some((row) => row.key === chosen) ? chosen : (rows[0]?.key ?? "");
+  const canSend = can(session.data.role, "messages.send");
+  const wantsTeam = chosen === "team" && !search && filter === "all" && canSend;
+  const activeKey = wantsTeam ? "team" : rows.some((row) => row.key === chosen) ? chosen : (rows[0]?.key ?? "");
   const thread = activeKey
     ? await getConversation(supabase, tenant.id, activeKey, timeZone)
     : null;
@@ -47,7 +55,7 @@ export default async function MessagesPage({
     return <ClientPageFailure error={thread.error} tenantId={tenant.id} module="instant_reply" />;
   }
 
-  const nothingAtAll = rows.length === 0 && !search && filter === "all";
+  const startTeam = !search && filter === "all" && (!rows.length || wantsTeam);
   const listEmpty = search
     ? "No conversation matches that search."
     : filter === "unread"
@@ -60,46 +68,68 @@ export default async function MessagesPage({
     <>
       <PageHeader
         title="Messages"
-        description="Every conversation with the people who write to you."
-        actions={<AddPlatformDialog />}
-      />
-
-      {nothingAtAll ? (
-        <p className="text-sm text-muted">
-          No message has arrived yet. A text or an email from a customer appears here.
-        </p>
-      ) : (
-        <div
-          aria-label="Message center"
-          className="grid gap-4 lg:grid-cols-[22rem_minmax(0,1fr)] xl:grid-cols-[22rem_minmax(0,1fr)_18rem]"
-        >
-          <ConversationsList
-            rows={rows}
-            filter={filter}
-            search={search}
-            activeKey={activeKey || null}
-            emptySearch={listEmpty}
-          />
-
-          <div className="min-w-0 space-y-4">
-            {thread && thread.data ? (
-              <ConversationView
-                thread={thread.data}
-                timeZone={timeZone}
-                contactHref={thread.data.contact ? `/contacts/${thread.data.contact.id}` : undefined}
-              />
-            ) : (
-              <p className="text-sm text-muted">Choose a conversation to read it.</p>
+        description="Customer conversations and messages for your team."
+        actions={
+          <>
+            {canSend && rows.length > 0 && activeKey !== "team" && (
+              <Button size="sm" href="/messages?c=team" icon={<UsersRound aria-hidden />}>Team messages</Button>
             )}
-          </div>
-
-          {thread && thread.data?.side ? (
-            <div className="min-w-0 xl:col-start-3">
-              <ConversationSide side={thread.data.side} />
-            </div>
-          ) : null}
-        </div>
-      )}
+            <AddPlatformDialog />
+          </>
+        }
+      />
+      <section
+        aria-label="Message center"
+        className={`grid min-w-0 items-start gap-4 lg:grid-cols-[20rem_minmax(0,1fr)] ${thread?.data?.side ? "xl:grid-cols-[20rem_minmax(0,1fr)_18rem]" : ""}`}
+      >
+        <ConversationsList
+          rows={rows}
+          filter={filter}
+          search={search}
+          activeKey={activeKey || null}
+        />
+        {thread?.data ? (
+          <ConversationView
+            thread={thread.data}
+            timeZone={timeZone}
+            canSend={canSend}
+            contactHref={thread.data.contact ? `/contacts/${thread.data.contact.id}` : undefined}
+          />
+        ) : startTeam ? (
+          <Card>
+            <CardHeader
+              title="Team messages"
+              icon={<UsersRound className="size-4" aria-hidden />}
+              description="A shared conversation for the people in your workspace."
+            />
+            <CardBody className="border-t border-hairline">
+              <section className="flex flex-col items-center gap-3 rounded-control bg-raised px-4 py-6 text-center">
+                <p className="flex items-center gap-3 text-muted" aria-hidden>
+                  <Mail className="size-5" />
+                  <MessageCircle className="size-11 rounded-full border border-hairline bg-surface p-2 text-accent" />
+                  <Inbox className="size-5" />
+                </p>
+                <h3 className="text-sm font-semibold text-ink">Start a team conversation</h3>
+                <p className="max-w-prose text-xs text-muted">
+                  Team messages stay inside this workspace. You can use them before connecting a customer inbox.
+                </p>
+              </section>
+              {canSend && <TeamCompose />}
+            </CardBody>
+          </Card>
+        ) : (
+          <Card>
+            <EmptyState
+              headingLevel={2}
+              icon={Inbox}
+              title={search ? "No matches" : "You’re all caught up"}
+              description={listEmpty}
+              action={<Button size="sm" href="/messages">All conversations</Button>}
+            />
+          </Card>
+        )}
+        {thread?.data?.side && <ConversationSide side={thread.data.side} />}
+      </section>
     </>
   );
 }

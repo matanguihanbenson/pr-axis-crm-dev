@@ -1,5 +1,6 @@
 "use client";
 
+import { Plus } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/shared/Modal";
@@ -8,7 +9,7 @@ export function AddPlatformDialog() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
+      <Button size="sm" icon={<Plus aria-hidden />} variant="secondary" onClick={() => setOpen(true)}>
         Add platform
       </Button>
       <Modal

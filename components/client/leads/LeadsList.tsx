@@ -1,3 +1,6 @@
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { CalendarClock } from "lucide-react";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -47,20 +50,15 @@ export function LeadsList({
     <Card className="@container">
       <h2 className="sr-only">Leads</h2>
       <CardBody flush>
-        <nav aria-label="Lead views" className="flex flex-wrap gap-1 border-b border-hairline p-2">
-          {LEAD_TABS.map((value) => (
-            <Link
-              key={value}
-              href={value === "all" ? "/leads" : `/leads?tab=${value}`}
-              aria-current={tab === value ? "page" : undefined}
-              className={`flex min-h-11 items-center rounded-control px-3 text-sm tabular-nums ${
-                tab === value ? "bg-raised font-semibold text-ink" : "text-muted hover:text-ink"
-              }`}
-            >
-              {TAB_LABELS[value]} ({tabs[value]})
-            </Link>
-          ))}
-        </nav>
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline p-3">
+          <ViewSwitcher label="Lead views" items={LEAD_TABS.map((value) => ({
+            value,
+            href: value === "all" ? "/leads" : `/leads?tab=${value}`,
+            label: `${TAB_LABELS[value]} (${tabs[value]})`,
+            isActive: tab === value,
+          }))} />
+          <p className="text-xs text-muted">Grouped by source</p>
+        </header>
 
         {groups.length === 0 ? (
           <p className="p-4 text-sm text-muted">{empty}</p>
@@ -81,8 +79,9 @@ export function LeadsList({
                 ) : (
                   <ul className="divide-y divide-hairline">
                     {group.rows.map((row) => (
-                      <li key={row.id} className="flex flex-col items-start gap-2 px-4 py-3 @sm:flex-row @sm:items-center @sm:justify-between">
-                        <div className="w-full min-w-0 space-y-1 @sm:flex-1">
+                      <li key={row.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-raised">
+                        <Avatar name={row.name} alt="" size="sm" tooltip={false} />
+                        <div className="min-w-0 flex-1 space-y-0.5">
                           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <Link
                               href={row.href}
@@ -96,9 +95,9 @@ export function LeadsList({
                             {row.waiting ? <Badge tone="warn">Waiting for a reply</Badge> : null}
                           </div>
                           <p className="text-xs text-muted">{row.cameWords}</p>
-                          {row.note ? <p className="truncate text-sm text-muted">{row.note}</p> : null}
+                          {row.note ? <p className="line-clamp-2 text-xs wrap-anywhere text-muted">{row.note}</p> : null}
                           {row.revisitWords ? (
-                            <p className="text-xs font-medium text-ink">{row.revisitWords}</p>
+                            <p className="flex items-center gap-1.5 text-xs font-medium text-ink"><CalendarClock className="size-3.5" aria-hidden />{row.revisitWords}</p>
                           ) : null}
                         </div>
                         {row.waiting ? (

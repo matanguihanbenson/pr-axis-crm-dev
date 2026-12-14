@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { addDays, dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { query, type Result } from "./result";
 
 export type LeadTabKey = "all" | "waiting" | "revisit" | "not_contacted";
@@ -61,28 +62,20 @@ type Row = {
   company: { name: string } | { name: string }[] | null;
 };
 
-/** Each source reads in the owner's words: where the person actually came in. */
-export function sourceBucket(source: string): { key: string; label: string; phrase: string } {
-  switch (source) {
-    case "booking":
-      return { key: "booking", label: "From the booking page", phrase: "from the booking page" };
-    case "text":
-    case "email":
-    case "webchat":
-    case "social":
-      return { key: "message", label: "From a message", phrase: "from a message" };
-    case "form":
-      return { key: "form", label: "From a form", phrase: "from a form" };
-    case "phone":
-      return { key: "phone", label: "From a call", phrase: "from a call" };
-    case "import":
-      return { key: "import", label: "Imported", phrase: "from an import" };
-    default:
-      return { key: "hand", label: "Added by hand", phrase: "by hand" };
-  }
-}
+const SOURCES = [
+  { key: "booking", values: ["booking"], label: "From the booking page", phrase: "from the booking page" },
+  { key: "message", values: ["text", "email", "webchat", "social"], label: "From a message", phrase: "from a message" },
+  { key: "form", values: ["form"], label: "From a form", phrase: "from a form" },
+  { key: "phone", values: ["phone", "missed_call"], label: "From a call", phrase: "from a call" },
+  { key: "import", values: ["import"], label: "Imported", phrase: "from an import" },
+];
+const HAND = { key: "hand", label: "Added by hand", phrase: "by hand" };
+export const SOURCE_ORDER = [...SOURCES.map(({ key }) => key), HAND.key];
 
-export const SOURCE_ORDER = ["booking", "message", "form", "phone", "import", "hand"];
+export function sourceBucket(source: string) {
+  const { key, label, phrase } = SOURCES.find((bucket) => bucket.key === source || bucket.values.includes(source)) ?? HAND;
+  return { key, label, phrase };
+}
 
 export function oneLine(value: string | null, limit = 90): string | null {
   if (!value) return null;
@@ -142,134 +135,96 @@ function companyName(value: Row["company"]): string | null {
   return Array.isArray(value) ? (value[0]?.name ?? null) : value.name;
 }
 
-function startOfWeek(now: Date, timeZone: string): Date {
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
-  return new Date(new Date(`${day}T12:00:00Z`).getTime() - 6 * DAY_MS);
-}
+export const LEAD_PAGE_SIZE = 50;
 
-/**
- * The leads page in two reads whatever the number of rows: the open and later
- * people, then which of them has ever had a message. The band, the tab counts
- * and the groups all come from those rows, so no number can disagree.
- */
+type LeadCounts = Record<string, { count: number }[]> & {
+  oldest: { last_activity_at: string }[];
+};
+
 export async function getLeadsPage(
   supabase: SupabaseClient,
   tenantId: string,
   tab: LeadTabKey,
   timeZone: string,
   now = new Date(),
+  page = 1,
 ): Promise<Result<LeadsPage>> {
-  const people = await query<Row[]>(() =>
-    supabase
-      .from("contacts")
-      .select(
-        "id, name, source, lifecycle, last_activity_at, created_at, notes, later_until, replied, company:companies(name)",
-      )
-      .eq("tenant_id", tenantId)
-      .is("deleted_at", null)
-      .in("lifecycle", ["lead", "later"])
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(300),
-  );
-  if (!people.ok) return people;
+  const start = zonedTimeToUtc(addDays(dateInZone(now, timeZone), -6), "00:00", timeZone).toISOString();
+  const aliases = [...LEAD_TABS, ...SOURCE_ORDER];
+  // The database counts the entire directory independently of the current 50 rows.
+  const summary = query<LeadCounts>(() => {
+    const columns = aliases.map((key) => `${key}:contacts(count${key === "not_contacted" ? ",messages()" : ""})`);
+    let read = supabase.from("tenants")
+      .select([...columns, "oldest:contacts(last_activity_at)"].join(","))
+      .eq("id", tenantId);
+    for (const key of [...aliases, "oldest"]) {
+      read = read.eq(`${key}.tenant_id`, tenantId).is(`${key}.deleted_at`, null);
+      if (key === "waiting" || key === "oldest") {
+        read = read.eq(`${key}.lifecycle`, "lead").eq(`${key}.replied`, false).not(`${key}.last_activity_at`, "is", null);
+      } else {
+        read = read.in(`${key}.lifecycle`, ["lead", "later"]);
+      }
+    }
+    for (const { key, values } of SOURCES) {
+      read = read.gte(`${key}.created_at`, start).in(`${key}.source`, values);
+    }
+    return read
+      .gte("hand.created_at", start)
+      .not("hand.source", "in", `(${SOURCES.flatMap((bucket) => bucket.values).join(",")})`)
+      .not("revisit.later_until", "is", null)
+      .is("not_contacted.messages", null)
+      .order("last_activity_at", { referencedTable: "oldest" })
+      .limit(1, { referencedTable: "oldest" })
+      .single<LeadCounts>();
+  });
+  const people = query<Row[]>(() => {
+    let request = supabase.from("contacts")
+      .select("id, name, source, lifecycle, last_activity_at, created_at, notes, later_until, replied, company:companies(name), messages()")
+      .eq("tenant_id", tenantId).is("deleted_at", null);
+    request = tab === "waiting"
+      ? request.eq("lifecycle", "lead").eq("replied", false).not("last_activity_at", "is", null)
+      : request.in("lifecycle", ["lead", "later"]);
+    if (tab === "revisit") request = request.not("later_until", "is", null);
+    if (tab === "not_contacted") request = request.is("messages", null);
+    return request.order("created_at", { ascending: false }).order("id", { ascending: false })
+      .range((page - 1) * LEAD_PAGE_SIZE, page * LEAD_PAGE_SIZE - 1);
+  });
 
-  const ids = people.data.map((row) => row.id);
-  const messages = ids.length
-    ? await query<Array<{ contact_id: string }>>(() =>
-        supabase
-          .from("messages")
-          .select("contact_id")
-          .eq("tenant_id", tenantId)
-          .in("contact_id", ids)
-          .limit(1000),
-      )
-    : { ok: true as const, data: [] as Array<{ contact_id: string }> };
-  if (!messages.ok) return messages;
-  const contacted = new Set(messages.data.map((row) => row.contact_id));
-
-  const weekStart = startOfWeek(now, timeZone).getTime();
-  const buckets = new Map<string, number>();
-  let weekTotal = 0;
-
-  const items = people.data.map((row) => {
-        const waiting = row.lifecycle === "lead" && row.replied === false && row.last_activity_at !== null;
-        const created = new Date(row.created_at).getTime();
-        if (created >= weekStart) {
-          weekTotal += 1;
-          const bucket = sourceBucket(row.source).key;
-          buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
-        }
-        return {
-          row,
-          item: {
-            id: row.id,
-            name: row.name,
-            href: `/contacts/${row.id}`,
-            company: companyName(row.company),
-            cameWords: cameWords(row.created_at, timeZone, now),
-            note: oneLine(row.notes),
-            revisitWords: revisitWords(row.later_until),
-            waiting,
-          } satisfies LeadItem,
-        };
-      });
-
-  const waitingRows = items.filter(({ item }) => item.waiting);
-  const revisits = items.filter(({ item }) => item.revisitWords !== null);
-  const notContacted = items.filter(({ row }) => !contacted.has(row.id));
-
-  const band: LeadsBand = {
-    weekTotal,
-    buckets: SOURCE_ORDER.filter((key) => (buckets.get(key) ?? 0) > 0).map((key) => ({
-      key,
-      count: buckets.get(key) ?? 0,
-    })),
-    waiting: waitingRows.length,
-    oldestWaitDays: oldestWait(
-      items.map(({ row, item }) => ({ lastActivityAt: row.last_activity_at, waiting: item.waiting })),
-      now,
-    ),
-  };
-
-  const visible =
-    tab === "waiting"
-      ? waitingRows
-      : tab === "revisit"
-        ? revisits
-        : tab === "not_contacted"
-          ? notContacted
-          : items;
-
+  const [counts, rows] = await Promise.all([summary, people]);
+  if (!counts.ok) return counts;
+  if (!rows.ok) return rows;
+  const total = (key: string) => counts.data[key]?.[0]?.count ?? 0;
+  const buckets = SOURCE_ORDER.map((key) => ({ key, count: total(key) })).filter((entry) => entry.count > 0);
   const grouped = new Map<string, LeadItem[]>();
-  for (const { row, item } of visible) {
+  for (const row of rows.data) {
     const key = sourceBucket(row.source).key;
     const list = grouped.get(key) ?? [];
-    list.push(item);
+    list.push({
+      id: row.id,
+      name: row.name,
+      href: `/contacts/${row.id}`,
+      company: companyName(row.company),
+      cameWords: cameWords(row.created_at, timeZone, now),
+      note: oneLine(row.notes),
+      revisitWords: revisitWords(row.later_until),
+      waiting: row.lifecycle === "lead" && !row.replied && row.last_activity_at !== null,
+    });
     grouped.set(key, list);
   }
-
-  const groups: LeadGroup[] = SOURCE_ORDER.filter((key) => (grouped.get(key)?.length ?? 0) > 0).map(
-    (key) => ({
-      key,
-      label: sourceBucket(
-        key === "booking" ? "booking" : key === "message" ? "text" : key === "form" ? "form" : key === "phone" ? "phone" : key === "import" ? "import" : "manual",
-      ).label,
-      count: grouped.get(key)?.length ?? 0,
-      rows: grouped.get(key) ?? [],
-    }),
-  );
-
+  const groups = SOURCE_ORDER.flatMap((key) => {
+    const items = grouped.get(key);
+    return items ? [{ key, label: sourceBucket(key).label, count: items.length, rows: items }] : [];
+  });
   return {
     ok: true,
     data: {
-      band,
-      tabs: {
-        all: items.length,
-        waiting: waitingRows.length,
-        revisit: revisits.length,
-        not_contacted: notContacted.length,
+      band: {
+        weekTotal: buckets.reduce((sum, bucket) => sum + bucket.count, 0),
+        buckets,
+        waiting: total("waiting"),
+        oldestWaitDays: waitDays(counts.data.oldest[0]?.last_activity_at ?? null, now),
       },
+      tabs: { all: total("all"), waiting: total("waiting"), revisit: total("revisit"), not_contacted: total("not_contacted") },
       groups,
     },
   };
@@ -279,9 +234,7 @@ export async function getLeadsPage(
 export function bandSentence(band: LeadsBand): string {
   const parts = band.buckets.map(
     (bucket) =>
-      `${bucket.count} ${sourceBucket(
-        bucket.key === "booking" ? "booking" : bucket.key === "message" ? "text" : bucket.key === "form" ? "form" : bucket.key === "phone" ? "phone" : bucket.key === "import" ? "import" : "manual",
-      ).phrase}`,
+      `${bucket.count} ${sourceBucket(bucket.key).phrase}`,
   );
   const head = `${band.weekTotal} new ${band.weekTotal === 1 ? "lead" : "leads"}`;
   return parts.length ? `This week: ${head}, ${parts.join(", ")}.` : `This week: ${head}.`;

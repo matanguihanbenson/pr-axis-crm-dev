@@ -1,7 +1,9 @@
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { ContactMethods } from "@/components/shared/ContactMethods";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Building2 } from "lucide-react";
+import { Building2, UsersRound } from "lucide-react";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -78,9 +80,13 @@ export default async function CompaniesPage({
       render: (row) => (
         <Link
           href={`/companies/${row.id}`}
-          className="font-semibold wrap-anywhere text-ink underline-offset-2 hover:underline"
+          className="inline-flex max-w-full items-center gap-2.5 text-left font-semibold wrap-anywhere text-ink hover:text-accent"
         >
-          {row.name}
+          <Avatar name={row.name} alt="" tooltip={false} size="sm" />
+          <span className="min-w-0">
+            {row.name}
+            {row.website && <small className="block text-xs font-normal text-muted">{row.website}</small>}
+          </span>
         </Link>
       ),
     },
@@ -89,20 +95,15 @@ export default async function CompaniesPage({
       header: "People",
       sortValue: (row) => row.people_count,
       render: (row) => (
-        <span className={row.people_count === 0 ? "text-muted" : "text-ink"}>
-          {companyPeopleLine(row.people_count)}
-        </span>
+        <Link href={`/companies/${row.id}`} className="inline-flex items-center gap-1.5 tabular-nums text-ink hover:text-accent hover:underline">
+          <UsersRound aria-hidden className="size-4 shrink-0 text-muted" />{companyPeopleLine(row.people_count)}
+        </Link>
       ),
     },
     {
-      key: "phone",
-      header: "Phone",
-      render: (row) => <span className="tabular-nums wrap-anywhere text-ink">{row.phone ?? "None"}</span>,
-    },
-    {
-      key: "email",
-      header: "Email",
-      render: (row) => <span className="wrap-anywhere text-muted">{row.email ?? "None"}</span>,
+      key: "contact",
+      header: "Phone and email",
+      render: (row) => <ContactMethods phone={row.phone} email={row.email} />,
     },
   ];
 
@@ -121,8 +122,8 @@ export default async function CompaniesPage({
       />
 
       <Card className="@container">
-        <CardBody flush className="space-y-3 p-3 @sm:p-4">
-          <header>
+        <CardBody flush className="divide-y divide-hairline">
+          <header className="flex flex-wrap items-end justify-between gap-3 px-4 py-3">
             <LiveSearchField
               param="q"
               initial={search}
@@ -131,11 +132,14 @@ export default async function CompaniesPage({
               showLabel
               className="w-full max-w-md"
             />
+            {companies.ok && <p className="pb-1 text-xs tabular-nums text-muted">{companies.data.total} {companies.data.total === 1 ? "company" : "companies"}</p>}
           </header>
 
           {companies.ok ? (
             <>
               <DataTable
+              embedded
+              rowHref={(row) => `/companies/${row.id}`}
                 columns={columns}
                 rows={companies.data.rows}
                 getRowKey={(row) => row.id}
@@ -155,14 +159,14 @@ export default async function CompaniesPage({
                   />
                 }
               />
-              <footer className="flex flex-wrap items-center justify-between gap-3 text-xs tabular-nums text-muted">
+              {pageCount > 1 && <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs tabular-nums text-muted">
                 <p>
                   {companies.data.total === 0
                     ? "No companies"
                     : `Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, companies.data.total)} of ${companies.data.total}`}
                 </p>
                 <Pagination page={page} pages={pageCount} href={pageHref} label="Company pages" />
-              </footer>
+              </footer>}
             </>
           ) : (
             <PanelError

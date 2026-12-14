@@ -7,7 +7,8 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { SearchablePicker } from "@/components/shared/SearchablePicker";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Plus } from "lucide-react";
+import { Modal } from "@/components/shared/Modal";
 import { Input, Select } from "@/components/ui/Input";
 import { createTaskAction, searchTaskTargets } from "@/app/(client)/tasks/actions";
 import { toastFailed } from "@/lib/toast";
@@ -16,18 +17,18 @@ type TargetChoice = { id: string; label: string; description?: string };
 
 const NO_OWNER = { value: "", label: "No owner" };
 
-/**
- * One plain form. Every field is a native control or the shared picker, so a
- * keyboard alone fills it and a 320 wide screen stacks it without a sideways
- * scroll.
- */
 export function TaskForm({
   today,
   owners,
+  person,
+  openHref,
 }: {
   today: string;
+  person?: TargetChoice;
+  openHref: string;
   owners: Array<{ id: string; label: string }>;
 }) {
+  const [open, setOpen] = useState(false);
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
@@ -44,7 +45,7 @@ export function TaskForm({
       setError("Add a title for this task.");
       return;
     }
-    const [kind, id] = target ? target.id.split(":") : [];
+    const [kind, id] = (person ?? target)?.id.split(":") ?? [];
     start(async () => {
       const result = await createTaskAction({
         title,
@@ -65,18 +66,32 @@ export function TaskForm({
       setTarget(null);
       setOwner("");
       setDue(today);
+      setOpen(false);
+      router.push(openHref);
       router.refresh();
     });
   }
 
   return (
-    <Card>
-      <CardHeader
+    <>
+      <Button size="sm" variant="primary" icon={<Plus aria-hidden />} onClick={() => setOpen(true)}>
+        Add task
+      </Button>
+      <Modal
+        open={open}
+        onClose={() => { if (!pending) setOpen(false); }}
         title="Add a task"
-        description="What to do, the day it is due, and who owns it."
-      />
-      <CardBody className="border-t border-hairline">
-        <form onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+        description={person ? `For ${person.label}` : "What to do, the day it is due, and who owns it."}
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
+            <Button type="submit" form="new-task" variant="primary" disabled={pending}>
+              {pending ? "Adding" : "Add task"}
+            </Button>
+          </>
+        }
+      >
+        <form id="new-task" onSubmit={submit} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
           <Input
             label="Task"
             value={title}
@@ -98,28 +113,21 @@ export function TaskForm({
             options={[NO_OWNER, ...owners.map((row) => ({ value: row.id, label: row.label }))]}
             onChange={setOwner}
           />
-          <div className="sm:col-span-2">
-            <SearchablePicker
-              label="Belongs to"
-              placeholder="No link"
-              value={target}
-              load={searchTaskTargets}
-              onSelect={setTarget}
-              hint="A person, a company or a deal. Optional."
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-            <Button type="submit" variant="primary" disabled={pending}>
-              {pending ? "Adding" : "Add task"}
-            </Button>
-            {error ? (
-              <p role="alert" className="text-xs text-danger">
-                {error}
-              </p>
-            ) : null}
-          </div>
+          {!person && (
+            <section className="sm:col-span-2">
+              <SearchablePicker
+                label="Belongs to"
+                placeholder="No link"
+                value={target}
+                load={searchTaskTargets}
+                onSelect={setTarget}
+                hint="A person, a company or a deal. Optional."
+              />
+            </section>
+          )}
+          {error && <p role="alert" className="text-xs text-danger sm:col-span-2">{error}</p>}
         </form>
-      </CardBody>
-    </Card>
+      </Modal>
+    </>
   );
 }

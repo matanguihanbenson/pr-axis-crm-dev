@@ -157,7 +157,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(made.ok, true, JSON.stringify(made));
     assert.equal(made.data.saved, true);
 
-    const listA = await listQuotes(clientA, tenantA.id);
+    const listA = await listQuotes(clientA, tenantA.id, "2026-12-31", { status: "draft" });
     assert.equal(listA.ok, true, JSON.stringify(listA));
     if (!listA.ok) return;
     const row = listA.data.find((entry) => entry.id === made.data.id);
@@ -166,6 +166,16 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(row.contactName, "Quinn Buyer");
     assert.equal(row.statusWords, QuoteStatusWords.draft);
     assert.equal(row.validUntil, "2026-12-31");
+
+    const past = "2027-01-01";
+    const expired = await listQuotes(clientA, tenantA.id, past, { status: "expired" });
+    assert.equal(expired.ok, true);
+    assert.equal(expired.total, 1);
+    assert.equal(expired.data[0].id, row.id);
+    assert.equal(expired.data[0].expired, true);
+    const drafts = await listQuotes(clientA, tenantA.id, past, { status: "draft" });
+    assert.equal(drafts.total, 0);
+    assert.deepEqual(drafts.data, []);
 
     const listB = await listQuotes(clientB, tenantB.id);
     assert.equal(listB.ok, true);

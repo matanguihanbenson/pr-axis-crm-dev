@@ -11,7 +11,7 @@ import {
   type QuoteStatus,
   type QuoteSummary,
 } from "@/lib/quotes-words";
-import { query, type Result } from "./result";
+import { query, queryPage, type Result } from "./result";
 
 export type QuoteInput = {
   title: string;
@@ -88,45 +88,55 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
  * One read for the list. A quote with no line still lists, at nothing, because
  * a draft the owner has not finished is a real draft.
  */
+export const QUOTE_PAGE_SIZE = 50;
+
 export async function listQuotes(
   client: SupabaseClient,
   tenantId: string,
   today: string = new Date().toISOString().slice(0, 10),
-): Promise<Result<QuoteSummary[]>> {
-  const rows = await query<ListRow[]>(() =>
-    client
-      .from("quotes")
-      .select(LIST_SELECT)
-      .eq("tenant_id", tenantId)
+  { page = 1, status }: { page?: number; status?: QuoteStatus } = {},
+): Promise<Result<QuoteSummary[]> & { total?: number }> {
+  const rows = await queryPage(() => {
+    let request = client.from("quotes").select(LIST_SELECT, { count: "exact" }).eq("tenant_id", tenantId);
+    // As in quoteView, an answered quote retains its answer after its end date.
+    if (status === "expired") {
+      request = request.or(`status.eq.expired,and(status.in.(draft,sent),valid_until.lt.${today})`);
+    } else if (status) {
+      request = request.eq("status", status);
+      if (status === "draft" || status === "sent") request = request.or(`valid_until.is.null,valid_until.gte.${today}`);
+    }
+    return request
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
-      .limit(50),
-  );
+      .range((page - 1) * QUOTE_PAGE_SIZE, page * QUOTE_PAGE_SIZE - 1)
+      .returns<ListRow[]>();
+  });
   if (!rows.ok) return rows;
 
   return {
     ok: true,
-    data: rows.data.map((row) => {
+    total: rows.data.total,
+    data: rows.data.rows.map((row) => {
       const view = quoteView(row.status, row.valid_until, today, row.answer_source);
       return {
-      id: row.id,
-      number: row.number,
-      title: row.title,
-      contactName: one(row.contact)?.name ?? null,
-      status: view.status,
-      statusWords: view.statusWords,
-      expired: view.expired,
-      answered: row.status === "accepted" || row.status === "declined",
-      answerSource: row.answer_source,
-      answeredAt: row.decided_at,
-      totalCents: quoteTotalCents(
-        (row.lines ?? []).map((line) => ({
-          description: "",
-          quantity: Number(line.quantity),
-          unitPriceCents: line.unit_price_cents,
-        })),
-      ),
-      validUntil: row.valid_until,
+        id: row.id,
+        number: row.number,
+        title: row.title,
+        contactName: one(row.contact)?.name ?? null,
+        status: view.status,
+        statusWords: view.statusWords,
+        expired: view.expired,
+        answered: row.status === "accepted" || row.status === "declined",
+        answerSource: row.answer_source,
+        answeredAt: row.decided_at,
+        totalCents: quoteTotalCents(
+          (row.lines ?? []).map((line) => ({
+            description: "",
+            quantity: Number(line.quantity),
+            unitPriceCents: line.unit_price_cents,
+          })),
+        ),
+        validUntil: row.valid_until,
       };
     }),
   };

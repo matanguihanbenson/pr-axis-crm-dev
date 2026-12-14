@@ -108,7 +108,7 @@ export async function setTaskDoneAction(
   try {
     const { session, supabase } = await context();
     tenantId = session.tenant.id;
-    if (!z.uuid().safeParse(taskId).success) {
+    if (!z.uuid().safeParse(taskId).success || !z.boolean().safeParse(done).success) {
       return {
         error: await failAction(
           new AppError("CRM_VALIDATION_FAILED", { detail: { field: "task" } }),
@@ -117,7 +117,20 @@ export async function setTaskDoneAction(
       };
     }
 
-    const result = await setTaskDone(supabase, tenantId, taskId, done);
+    const guarded = await guardAction(
+      {
+        scope: "task",
+        key: session.userId,
+        limit: 60,
+        windowMs: 60_000,
+        maxBytes: 1024,
+        payload: { taskId, done },
+        timeoutMs: 15_000,
+      },
+      () => setTaskDone(supabase, session.tenant.id, taskId, done),
+    );
+    if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_CHANGED, tenantId) };
+    const result = guarded.value;
     if (!result.ok) return { error: await caught(result.error, NOT_CHANGED, tenantId) };
 
     revalidatePath("/tasks");

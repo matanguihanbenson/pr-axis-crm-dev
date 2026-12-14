@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { z } from "zod";
+import { Pagination } from "@/components/shared/Pagination";
+import { notFound, redirect } from "next/navigation";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
 import { LeadsBand } from "@/components/client/leads/LeadsBand";
 import { LeadsList } from "@/components/client/leads/LeadsList";
@@ -10,7 +12,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { getLeadsPage, LEAD_TABS, type LeadTabKey } from "@/lib/db/leads-content";
+import { getLeadsPage, LEAD_TABS, LEAD_PAGE_SIZE, type LeadTabKey } from "@/lib/db/leads-content";
 import { listLeadSources, pickUpLaterLeads } from "@/lib/db/leads";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -21,7 +23,7 @@ export const metadata: Metadata = { title: "Leads" };
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; page?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -43,11 +45,12 @@ export default async function LeadsPage({
 
   const params = await searchParams;
   const tab: LeadTabKey = LEAD_TABS.find((value) => value === params.tab) ?? "all";
+  const index = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const timeZone = tenant.timezone ?? "Asia/Manila";
   await pickUpLaterLeads(supabase, tenant.id);
 
   const [page, sources] = await Promise.all([
-    getLeadsPage(supabase, tenant.id, tab, timeZone),
+    getLeadsPage(supabase, tenant.id, tab, timeZone, new Date(), index),
     listLeadSources(supabase, tenant.id),
   ]);
   if (!page.ok) {
@@ -58,6 +61,9 @@ export default async function LeadsPage({
     );
   }
 
+  const pages = Math.ceil(page.data.tabs[tab] / LEAD_PAGE_SIZE);
+  const href = (target: number) => `/leads?tab=${tab}&page=${target}`;
+  if (index > 1 && index > pages) redirect(href(Math.max(1, pages)));
   return (
     <>
       <PageHeader
@@ -79,6 +85,11 @@ export default async function LeadsPage({
 
       <LeadsBand band={page.data.band} />
       <LeadsList groups={page.data.groups} tabs={page.data.tabs} tab={tab} />
+      {pages > 1 && (
+        <footer className="mt-3 flex justify-center text-xs">
+          <Pagination page={index} pages={pages} href={href} />
+        </footer>
+      )}
     </>
   );
 }

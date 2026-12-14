@@ -24,6 +24,19 @@ export async function query<T>(
   }
 }
 
+export function queryPage<T>(
+  run: () => PromiseLike<{
+    data: T[] | null;
+    count: number | null;
+    error: { message: string; details?: string; code?: string; hint?: string } | null;
+  }>,
+): Promise<Result<{ rows: T[]; total: number }>> {
+  return query(async () => {
+    const { data, count, error } = await run();
+    return { data: { rows: data ?? [], total: count ?? 0 }, error };
+  });
+}
+
 /**
  * A read that must never break the screen it feeds. A failure is logged with
  * the caller's label and reads as null, so the caller keeps its own fallback

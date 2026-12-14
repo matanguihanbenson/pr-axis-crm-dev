@@ -206,12 +206,12 @@ if (!url || !anonKey || !serviceKey) {
     const listA = await listTasks(clientA, tenantA);
     assert.equal(listA.ok, true, JSON.stringify(listA));
     if (!listA.ok) return;
-    assert.deepEqual(listA.data.map((row) => row.title), ["Ring the supplier"]);
+    assert.deepEqual(listA.data.rows.map((row) => row.title), ["Ring the supplier"]);
 
     const listB = await listTasks(clientB, tenantB);
     assert.equal(listB.ok, true, JSON.stringify(listB));
     if (!listB.ok) return;
-    assert.deepEqual(listB.data.map((row) => row.title), ["Another business task"]);
+    assert.deepEqual(listB.data.rows.map((row) => row.title), ["Another business task"]);
   });
 
   test("another business's task id reads nothing and cannot be marked done", async () => {
@@ -270,7 +270,7 @@ if (!url || !anonKey || !serviceKey) {
     const all = await listTasks(clientA, tenantA);
     assert.equal(all.ok, true, JSON.stringify(all));
     if (!all.ok) return;
-    const byTitle = new Map(all.data.map((row) => [row.title, row]));
+    const byTitle = new Map(all.data.rows.map((row) => [row.title, row]));
 
     assert.deepEqual(taskTarget(byTitle.get("Call the person")), {
       kind: "person",
@@ -302,7 +302,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(every.ok, true, JSON.stringify(every));
     const all2 = await listTasks(clientA, tenantA);
     if (!all2.ok) return;
-    const everyRow = all2.data.find((row) => row.title === "Everything at once");
+    const everyRow = all2.data.rows.find((row) => row.title === "Everything at once");
     assert.equal(taskTarget(everyRow)?.kind, "deal");
   });
 
@@ -366,7 +366,7 @@ if (!url || !anonKey || !serviceKey) {
     const before = await listTasks(clientA, tenantA);
     assert.equal(before.ok, true);
     if (!before.ok) return;
-    assert.equal(before.data.some((row) => row.id === made.data.id), true);
+    assert.equal(before.data.rows.some((row) => row.id === made.data.id), true);
 
     const marked = await setTaskDone(clientA, tenantA, made.data.id, true);
     assert.equal(marked.ok, true, JSON.stringify(marked));
@@ -383,14 +383,40 @@ if (!url || !anonKey || !serviceKey) {
     const after = await listTasks(clientA, tenantA);
     assert.equal(after.ok, true);
     if (!after.ok) return;
-    assert.equal(after.data.some((item) => item.id === made.data.id), false);
+    assert.equal(after.data.rows.some((item) => item.id === made.data.id), false);
+
+    const history = await listTasks(clientA, tenantA, { history: true });
+    assert.equal(history.ok, true);
+    assert.equal(history.data.rows[0].id, made.data.id);
+    assert.ok(history.data.rows[0].done_at);
 
     // The opposite press puts it back.
     const reopened = await setTaskDone(clientA, tenantA, made.data.id, false);
     assert.equal(reopened.ok, true, JSON.stringify(reopened));
     const back = await listTasks(clientA, tenantA);
     if (!back.ok) return;
-    assert.equal(back.data.some((item) => item.id === made.data.id), true);
+    assert.equal(back.data.rows.some((item) => item.id === made.data.id), true);
+  });
+
+  test("history paginates tied completion times, scoped to one person and business", async () => {
+    const entries = Array.from({ length: 51 }, (_, i) => ({
+      tenant_id: tenantA, contact_id: personA, title: `Archive ${i}`, due_date: day(1),
+      status: "done", done_at: "2026-12-10T06:30:00Z",
+    }));
+    entries[50].done_at = "2026-12-11T06:30:00Z";
+    const saved = await service.from("tasks").insert(entries).select("id");
+    assert.equal(saved.error, null);
+    const options = { personId: personA, history: true };
+    const first = await listTasks(clientA, tenantA, options);
+    const last = await listTasks(clientA, tenantA, { ...options, page: 2 });
+    assert.equal(first.data.total, 51);
+    assert.equal(first.data.rows.length, 50);
+    assert.equal(first.data.rows[0].title, "Archive 50");
+    assert.equal(last.data.rows.length, 1);
+    const ids = [...first.data.rows, ...last.data.rows].map((row) => row.id);
+    assert.deepEqual(ids.sort(), saved.data.map((row) => row.id).sort());
+    const foreign = await listTasks(clientB, tenantB, options);
+    assert.equal(foreign.data.total, 0);
   });
 
   test("the admin role reads no tenant tasks", async () => {

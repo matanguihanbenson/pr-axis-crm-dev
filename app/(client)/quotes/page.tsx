@@ -1,24 +1,34 @@
+import { FileText, Plus } from "lucide-react";
+import { z } from "zod";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Pagination } from "@/components/shared/Pagination";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { DataTable } from "@/components/shared/DataTable";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Card, CardBody } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { listQuotes, todayIn } from "@/lib/db/quotes";
-import { QUOTE_EMPTY, quoteTotalWords, validUntilWords } from "@/lib/quotes-words";
+import { listQuotes, todayIn, QUOTE_PAGE_SIZE } from "@/lib/db/quotes";
+import { QUOTE_STATUS, QUOTE_EMPTY, quoteTotalWords } from "@/lib/quotes-words";
+import { formatDate } from "@/lib/utils/format";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Quotes" };
 
-export default async function QuotesPage() {
+const views = ["all", "draft", "sent", "accepted", "declined", "expired"] as const;
+
+export default async function QuotesPage({ searchParams }: {
+  searchParams: Promise<{ status?: string; page?: string }>;
+}) {
   const session = await getClientSession();
   if (!session.ok) {
     const failure = await logPageFailure(
@@ -45,7 +55,12 @@ export default async function QuotesPage() {
   }
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
-  const quotes = await listQuotes(supabase, tenant.id, todayIn(timeZone));
+  const params = await searchParams;
+  const status = z.enum(views).catch("all").parse(params.status);
+  const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
+  const quotes = await listQuotes(supabase, tenant.id, todayIn(timeZone), {
+    page, status: status === "all" ? undefined : status,
+  });
   if (!quotes.ok) {
     return (
       <PanelError
@@ -54,6 +69,9 @@ export default async function QuotesPage() {
     );
   }
 
+  const pages = Math.ceil((quotes.total ?? 0) / QUOTE_PAGE_SIZE);
+  const href = (index: number) => `/quotes?status=${status}&page=${index}`;
+  if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
   const canWrite = can(role, "settings.write");
 
@@ -62,51 +80,50 @@ export default async function QuotesPage() {
       <PageHeader
         title="Quotes"
         description="What you have priced, and where each quote stands."
+        actions={canWrite ? (
+          <Button href="/quotes/new" variant="primary" size="sm" icon={<Plus aria-hidden />}>New quote</Button>
+        ) : undefined}
       />
-
       <Card>
-        <CardHeader
-          title="Your quotes"
-          description="Newest first. Open one to read it as the customer will."
-          action={
-            canWrite && quotes.data.length > 0 ? (
-              <Button href="/quotes/new" variant="primary" size="sm">
-                New quote
-              </Button>
-            ) : null
-          }
-        />
-        <CardBody className="border-t border-hairline">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
+          <ViewSwitcher label="Quote status" items={views.map((value) => ({
+            value, label: value === "all" ? "All" : QUOTE_STATUS[value],
+            href: value === "all" ? "/quotes" : `/quotes?status=${value}`, isActive: value === status,
+          }))} />
+          <p className="text-xs tabular-nums text-muted">{quotes.total} {quotes.total === 1 ? "quote" : "quotes"} · Newest first</p>
+        </header>
+        <CardBody flush className="border-t border-hairline">
           {quotes.data.length === 0 ? (
-            <div className="space-y-3">
-              <p className="text-sm text-muted">{QUOTE_EMPTY.list}</p>
-              {canWrite ? (
-                <Button href="/quotes/new" variant="primary">
-                  New quote
-                </Button>
-              ) : null}
-            </div>
+            <EmptyState
+              icon={FileText}
+              title={status === "all" ? "No quotes yet" : "No matching quotes"}
+              headingLevel={2}
+              description={status === "all" ? QUOTE_EMPTY.list : "Choose another status or open all quotes."}
+              action={status !== "all" && <Button href="/quotes">All quotes</Button>}
+            />
           ) : (
             <DataTable
+              embedded
+              rowHref={(quote) => `/quotes/${quote.id}`}
               rows={quotes.data}
               getRowKey={(quote) => quote.id}
               columns={[
                 {
                   key: "title",
-                  header: "Title",
+                  header: "Quote",
                   render: (quote) => (
                     <Link
                       href={`/quotes/${quote.id}`}
                       className="flex min-h-11 flex-col justify-center text-left font-medium text-ink underline-offset-2 hover:underline focus-visible:underline wrap-anywhere"
                     >
+                      <small className="text-xs font-normal tabular-nums text-muted">{quote.number}</small>
                       {quote.title}
-                      <small className="text-xs font-normal text-muted">{quote.number}</small>
                     </Link>
                   ),
                 },
                 {
                   key: "person",
-                  header: "Person",
+                  header: "Customer",
                   className: "text-muted wrap-anywhere",
                   render: (quote) => quote.contactName ?? "No person",
                 },
@@ -114,7 +131,7 @@ export default async function QuotesPage() {
                   key: "status",
                   header: "Status",
                   render: (quote) => (
-                    <Badge tone={quote.status === "accepted" ? "ok" : "neutral"}>
+                    <Badge tone={quote.status === "accepted" ? "ok" : quote.status === "declined" ? "danger" : quote.expired ? "warn" : "neutral"}>
                       {quote.statusWords}
                     </Badge>
                   ),
@@ -123,11 +140,12 @@ export default async function QuotesPage() {
                   key: "validUntil",
                   header: "Valid until",
                   className: "text-muted tabular-nums",
-                  render: (quote) => quote.validUntil ? validUntilWords(quote.validUntil) : "No end date",
+                  render: (quote) => quote.validUntil ? formatDate(quote.validUntil, "UTC") : "No end date",
                 },
                 {
                   key: "total",
                   header: "Total",
+                  numeric: true,
                   className: "font-medium tabular-nums text-ink wrap-anywhere",
                   render: (quote) => quoteTotalWords(quote.totalCents, currency),
                 },
@@ -135,6 +153,11 @@ export default async function QuotesPage() {
             />
           )}
         </CardBody>
+        {pages > 1 && (
+          <footer className="flex justify-center border-t border-hairline py-3 text-xs">
+            <Pagination page={page} pages={pages} href={href} />
+          </footer>
+        )}
       </Card>
     </>
   );

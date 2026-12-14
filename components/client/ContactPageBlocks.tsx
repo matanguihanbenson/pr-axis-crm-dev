@@ -1,8 +1,9 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, CalendarDays, History, MessagesSquare, StickyNote, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { ContactOverview } from "./ContactOverview";
 import { ContactNoteForm } from "./ContactNoteForm";
 import { CONTACT_EMPTY, type ContactPage } from "@/lib/db/contact-page";
 import { formatDate, formatRelative, titleCase } from "@/lib/utils/format";
@@ -28,17 +29,23 @@ export function ContactPageBlocks({
   data,
   timeZone,
   canBook,
+  hasTasks,
+  hasMessages,
+  hasPipeline,
   peers = [],
   children,
 }: {
   data: ContactPage;
   timeZone: string;
   canBook: boolean;
+  hasTasks: boolean;
+  hasMessages: boolean;
+  hasPipeline: boolean;
   peers?: Array<{ id: string; name: string; matchedOn: "phone" | "email" }>;
   children?: React.ReactNode;
 }) {
   const { contact } = data;
-  const messageSearch = `/messages?q=${encodeURIComponent(contact.name)}`;
+  const messageSearch = `/messages?c=${contact.id}`;
   const totalLabel = data.totals.length
     ? data.totals.map((total) => formatMoney(total.amount, total.currency)).join(" + ")
     : null;
@@ -63,11 +70,12 @@ export function ContactPageBlocks({
         </Card>
       ) : null}
 
-      <Card>
-        <CardHeader title="Next booking" />
+      {hasPipeline && <ContactOverview deals={data.deals} contactId={contact.id} hasTasks={hasTasks} />}
+      {(canBook || data.nextBooking) && <Card>
+        <CardHeader title="Next booking" icon={<CalendarDays className="size-4" aria-hidden />} />
         <CardBody className="border-t border-hairline">
           {data.nextBooking ? (
-            <Row href={`/booking/details/${data.nextBooking.id}`}>
+            <Row href={canBook ? `/booking/details/${data.nextBooking.id}` : `/contacts/${contact.id}?tab=visits`}>
               <span className="min-w-0">
                 <span className="block font-medium text-ink">{data.nextBooking.until}</span>
                 <span className="block text-xs text-muted">
@@ -80,16 +88,18 @@ export function ContactPageBlocks({
               <Empty>{CONTACT_EMPTY.booking}</Empty>
               {canBook ? (
                 <Button size="sm" variant="secondary" href="/booking">
-                  Book them in
+                  Open bookings
                 </Button>
               ) : null}
             </div>
           )}
         </CardBody>
-      </Card>
+      </Card>}
 
       <Card>
-        <CardHeader title="Status at a glance" />
+        <CardHeader title="Status at a glance" icon={<UserRound className="size-4" aria-hidden />}
+          action={!hasPipeline && hasTasks && <Button href={`/tasks?person=${contact.id}`} size="sm">Tasks</Button>}
+        />
         <CardBody className="border-t border-hairline">
           {data.company ? (
             <p className="mb-3 text-sm text-ink">
@@ -113,8 +123,9 @@ export function ContactPageBlocks({
         </CardBody>
       </Card>
 
-      <Card>
+      {hasPipeline && <Card>
         <CardHeader
+          icon={<BriefcaseBusiness className="size-4" aria-hidden />}
           title="Deals"
           description={totalLabel ? `Open value: ${totalLabel}` : undefined}
         />
@@ -142,10 +153,10 @@ export function ContactPageBlocks({
             </ul>
           )}
         </CardBody>
-      </Card>
+      </Card>}
 
       <Card>
-        <CardHeader title="Notes and tags" />
+        <CardHeader title="Notes and tags" icon={<StickyNote className="size-4" aria-hidden />} />
         <CardBody className="space-y-4 border-t border-hairline">
           <div>
             <h3 className="text-sm font-medium text-ink">Note</h3>
@@ -188,8 +199,9 @@ export function ContactPageBlocks({
 
       {children}
 
-      <Card>
+      {hasMessages && <Card>
         <CardHeader
+          icon={<MessagesSquare className="size-4" aria-hidden />}
           title="Recent messages"
           action={
             data.messages.length ? (
@@ -223,11 +235,13 @@ export function ContactPageBlocks({
             </ul>
           )}
         </CardBody>
-      </Card>
+      </Card>}
 
-      <Card>
+      <Card className="lg:col-span-2">
         <CardHeader
-          title="Activity"
+          title="Recent activity"
+          icon={<History className="size-4" aria-hidden />}
+          action={<Link className="text-xs text-accent hover:underline" href={`/contacts/${contact.id}?tab=activity`}>Open timeline</Link>}
           description="Bookings, messages, deals and reviews, newest first."
         />
         <CardBody className="border-t border-hairline">

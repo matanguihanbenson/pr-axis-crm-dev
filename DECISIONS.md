@@ -5144,6 +5144,16 @@ Status: agent's call — pending riv
 Outcome: docs/product-design.md describes the patterns, limits and review checklist. agents/reports/T-169.md records the scope and checks. tests/dashboard-sections.test.mjs and tests/presentation.test.mjs cover calendar boundaries, source bars, record facts and shareable ranges.
 Source: Owner brief for T-169, 15 Dec 2026, D-121, D-207, D-311, D-348, D-349, D-412, D-413 and D-421. Reproduced on the local build against the dev tenant.
 
+ID: D-429
+Date: 2026-12-15
+Area: T-170, client directories, tasks, services, scheduling, messages, feedback and quotes
+Problem: Completed tasks disappeared from daily work. Service names led only to maintenance. A full week and three review lists competed for attention. Short mobile table bodies left unused space. A truncated lead query could understate totals.
+Decision: Keep the D-413 and D-428 contact facts. Lead with the next dated follow-up and booking, provide a short activity preview and keep the full timeline on Activity. Preserve D-420 source grouping and waiting rules, with a database summary and a separately paged list. Organize D-422 tasks as Open and History using the existing completion state. Let a user reopen a completed task. Open D-425 service details from the catalog and label booking value at current price. Apply the business date to quote filters. Keep the D-418 week measures in a seven-date selector with one agenda. Use a date column for bookings. Offer a team draft on the empty inbox and split reviews into Received, Requests and Ask for reviews. Keep the compact Astryx shell.
+Why: People need the next action beside its record, reliable counts and a way back to completed work. Reopening clears done_at. Task History therefore describes current completions only. Booking counts include cancellations and do not establish revenue. No new integration, table, price, route or delivery behavior is implied.
+Status: agent's call — pending riv
+Outcome: The shared table owns stacked mobile rows. ContactMethods owns directory contact links and queryPage keeps the exact total with each page. A dev owner completed and reopened a task, added a task from the person queue, opened service details and reached the edit form. The product guide and agents/reports/T-170.md describe the patterns and verification limits.
+Source: Owner request and continuation on 15 Dec 2026. D-311, D-346, D-349, D-413 through D-420, D-422 and D-425 through D-428. Dev tenant checks and tests for tasks, contact previews, services, leads, quotes, calendar and reviews.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

@@ -9,10 +9,12 @@ export function ConversationView({
   thread,
   timeZone,
   contactHref,
+  canSend,
 }: {
   thread: ConversationThread;
   timeZone: string;
   contactHref?: string;
+  canSend: boolean;
 }) {
   return (
     <Card>
@@ -54,7 +56,7 @@ export function ConversationView({
             })}
           </ol>
         )}
-        {thread.kind === "team" ? <TeamCompose /> : null}
+        {thread.kind === "team" && canSend ? <TeamCompose /> : null}
       </CardBody>
     </Card>
   );

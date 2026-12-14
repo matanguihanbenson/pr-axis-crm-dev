@@ -288,6 +288,22 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(SERVICES_EMPTY.page, "No service is set up yet. Add the first one and your booking page can offer it.");
   });
 
+  test("service detail shows its own year and hides foreign and disabled booking data", async () => {
+    const detail = await getServicesPage(clientA, tenantA, NOW, { serviceId: tuneUpA });
+    assert.equal(detail.ok, true, JSON.stringify(detail));
+    assert.equal(detail.data.rows.length, 1);
+    assert.equal(detail.data.rows[0].id, tuneUpA);
+    assert.equal(detail.data.rows[0].bookings, 2);
+    assert.equal(detail.data.detail.statuses.completed, 2);
+    assert.equal(detail.data.detail.recent.length, 2);
+    const hidden = await getServicesPage(clientA, tenantA, NOW, { serviceId: tuneUpA, bookingsEnabled: false });
+    assert.equal(hidden.data.detail, null);
+    assert.equal(hidden.data.rows[0].bookings, 0);
+    const foreign = await getServicesPage(clientA, tenantA, NOW, { serviceId: tuneUpB });
+    assert.deepEqual(foreign.data.rows, []);
+    assert.equal(foreign.data.detail, null);
+  });
+
   test("a duplicate name in the same business is refused", async () => {
     const again = await createService(clientA, tenantA, {
       name: `  bike TUNE-UP ${stamp}  `,

@@ -290,3 +290,13 @@ test("an appointment id from another business reads nothing", async () => {
   assert.deepEqual(ids, [otherBusinessAppointment]);
   assert.equal(fromOther.data.selected.blocks.every((block) => block.id !== busy.blocks[0].id), true);
 });
+
+test("the first visible day includes bookings from the previous UTC date at local midnight", async () => {
+  const localDay = DAYS[2];
+  const result = await getCalendarWeek(
+    service, tenantA, "Pacific/Kiritimati", [localDay], OPEN_ALL_WEEK, 30, localDay, NOW,
+  );
+  assert.equal(result.ok, true);
+  assert.equal(result.data.selected.blocks.length, 3);
+  assert.equal(result.data.week.counts.visits, 3);
+});

@@ -13,6 +13,8 @@ export type ServiceRow = {
   lengthMinutes: number;
   description: string | null;
   active: boolean;
+  createdAt: string;
+  updatedAt: string;
   /** Bookings this year, real ones only: a test booking does not count. */
   bookings: number;
   /** What those bookings came to at today's price. */

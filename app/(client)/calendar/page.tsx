@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { z } from "zod";
+import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppointmentMonth } from "@/components/client/AppointmentMonth";
-import { DaySide, WeekBand, WeekGrid } from "@/components/client/calendar/CalendarContent";
+import { WeekAgenda } from "@/components/client/calendar/CalendarContent";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -21,10 +23,8 @@ import { upcomingAppointments } from "@/features/appointment/schedule";
 import {
   isDayKey,
   isMonthKey,
-  monthKey,
   monthRange,
   shiftMonth,
-  todayKey,
 } from "@/lib/utils/calendar-week";
 import { formatMonth } from "@/lib/utils/format";
 
@@ -35,7 +35,7 @@ const UPCOMING_LIMIT = 5;
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; month?: string; day?: string }>;
+  searchParams: Promise<{ view?: string; month?: string; day?: string; week?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) return <ClientPageFailure error={session.error} />;
@@ -51,10 +51,12 @@ export default async function CalendarPage({
 
   const params = await searchParams;
   const view = params.view === "month" ? "month" : "week";
-  const month = isMonthKey(params.month) ? params.month : monthKey();
   const timeZone = tenant.timezone ?? "Asia/Manila";
-  const today = todayKey();
-  const dayKeys = weekDayKeys(new Date(), timeZone);
+  const now = new Date();
+  const today = dateInZone(now, timeZone);
+  const month = isMonthKey(params.month) ? params.month : today.slice(0, 7);
+  const weekStart = z.iso.date().catch(today).parse(params.week);
+  const dayKeys = weekDayKeys(zonedTimeToUtc(weekStart, "12:00", timeZone), timeZone);
   const selectedKey = isDayKey(params.day) && dayKeys.includes(params.day) ? params.day : dayKeys[0];
 
   const [calendarTokens, enabled] = await Promise.all([
@@ -67,7 +69,7 @@ export default async function CalendarPage({
   const bookingOpen = enabled.includes("booking_page");
   const bookingHref = bookingOpen && tenant.booking_link ? `/booking/${tenant.slug}` : null;
 
-  const week = await getCalendarWeek(
+  const week = view === "week" ? await getCalendarWeek(
     supabase,
     tenantId,
     timeZone,
@@ -75,8 +77,9 @@ export default async function CalendarPage({
     tenant.business_hours,
     tenant.booking_slot_minutes,
     selectedKey ?? null,
-  );
-  if (!week.ok) {
+    now,
+  ) : null;
+  if (week && !week.ok) {
     return <ClientPageFailure error={week.error} tenantId={tenantId} module="appointment" />;
   }
 
@@ -144,7 +147,7 @@ export default async function CalendarPage({
       <PageHeader
         title="Calendar"
         description={
-          view === "week" ? "The next seven days of bookings." : "Your bookings for the month."
+          view === "week" ? "Select a day to see bookings and availability." : "Your bookings for the month."
         }
         info={<InfoPopover title={appointmentInfo.title} label="Calendar" body={appointmentInfo.body} />}
         actions={
@@ -161,7 +164,7 @@ export default async function CalendarPage({
                 },
               ]}
             />
-            <Button size="sm" href={view === "month" ? "/calendar" : "/calendar"}>
+            <Button size="sm" href={view === "month" ? `/calendar?view=month&month=${today.slice(0, 7)}&day=${today}` : "/calendar"}>
               Today
             </Button>
             {bookingOpen && tenant.booking_link ? (
@@ -187,27 +190,7 @@ export default async function CalendarPage({
         </p>
       )}
 
-      {view === "month" ? (
-        monthView
-      ) : (
-        <>
-          <WeekBand week={week.data.week} />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
-            <div className="min-w-0">
-              <WeekGrid
-                week={week.data.week}
-                selectedKey={selectedKey ?? null}
-                baseHref="/calendar"
-              />
-            </div>
-            {week.data.selected ? (
-              <div className="min-w-0">
-                <DaySide day={week.data.selected} />
-              </div>
-            ) : null}
-          </div>
-        </>
-      )}
+      {week?.ok ? <WeekAgenda week={week.data.week} selected={week.data.selected} canBook={bookingOpen} /> : monthView}
     </>
   );
 }

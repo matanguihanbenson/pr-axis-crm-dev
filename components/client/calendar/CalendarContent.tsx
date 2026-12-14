@@ -1,152 +1,111 @@
 import Link from "next/link";
+import { CalendarDays, ChevronLeft, ChevronRight, Clock } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import type { CalendarBlock, CalendarDay, CalendarWeek } from "@/lib/db/calendar-content";
-import { CALENDAR_EMPTY, freeSlotWords } from "@/lib/db/calendar-content";
+import { STATUS_TONE, statusLegendLabel } from "@/features/appointment/schedule";
+import { addDays } from "@/lib/booking";
+import { CALENDAR_EMPTY, freeSlotWords, type CalendarDay, type CalendarWeek } from "@/lib/db/calendar-content";
+import { formatDate } from "@/lib/utils/format";
 
-const STATUS_TONE: Record<CalendarBlock["status"], "neutral" | "ok" | "warn" | "danger"> = {
-  booked: "neutral",
-  confirmed: "ok",
-  completed: "ok",
-  no_show: "danger",
-  cancelled: "warn",
-};
-
-const STATUS_WORD: Record<CalendarBlock["status"], string> = {
-  booked: "Booked",
-  confirmed: "Confirmed",
-  completed: "Completed",
-  no_show: "No-show",
-  cancelled: "Cancelled",
-};
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
-}
-
-/** The week in words: what is booked, and the day that carries the most. */
-export function WeekBand({ week }: { week: CalendarWeek }) {
-  const { counts } = week;
-  const sentence = `This week: ${plural(counts.visits, "visit", "visits")}, ${counts.confirmed} confirmed, ${plural(counts.noShow, "no-show", "no-shows")}, ${plural(counts.cancelled, "cancelled visit", "cancelled visits")}.`;
-  const busiest = week.busiest
-    ? `${week.busiest.label} is your busiest day, with ${plural(week.busiest.count, "visit", "visits")}.`
-    : null;
-
-  return (
-    <Card className="mb-4">
-      <CardHeader title="This week" />
-      <CardBody className="border-t border-hairline">
-        {counts.visits === 0 ? (
-          <p className="text-sm text-muted">{CALENDAR_EMPTY.week}</p>
-        ) : (
-          <div className="space-y-1">
-            <p className="text-sm text-ink">{sentence}</p>
-            {busiest ? <p className="text-sm text-muted">{busiest}</p> : null}
-          </div>
-        )}
-      </CardBody>
-    </Card>
-  );
-}
-
-export function WeekGrid({
-  week,
-  selectedKey,
-  baseHref,
-}: {
+export function WeekAgenda({ week, selected, canBook }: {
   week: CalendarWeek;
-  selectedKey: string | null;
-  baseHref: string;
+  selected: CalendarDay | null;
+  canBook: boolean;
 }) {
-  const nothing = week.counts.visits === 0;
-  if (nothing) {
-    return (
-      <Card>
-        <CardBody>
-          <p className="text-sm text-muted">{CALENDAR_EMPTY.page}</p>
-        </CardBody>
-      </Card>
-    );
-  }
+  const first = week.days[0];
+  if (!first) return null;
+  const day = selected ?? first;
+  const { counts } = week;
+  const href = (key: string) => `/calendar?week=${week.from}&day=${key}`;
+  const otherDays = week.days.filter((item) => item.key !== day.key && item.blocks.length);
 
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-      {week.days.map((day) => (
-        <Card key={day.key}>
-          <CardHeader
-            title={
-              <span className="flex items-center gap-2">
-                {day.weekday} {day.label}
-                {day.isToday ? <Badge tone="ok">Today</Badge> : null}
-              </span>
-            }
-            description={plural(day.blocks.length, "visit", "visits")}
-            action={
+    <section className="@container space-y-4">
+      <Card>
+        <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-3">
+          <nav aria-label="Week navigation" className="flex min-w-0 flex-1 items-center gap-2">
+            <Button size="sm" iconOnly aria-label="Previous week" href={`/calendar?week=${addDays(week.from, -7)}`} icon={<ChevronLeft aria-hidden />} />
+            <h2 className="text-center text-sm font-semibold text-ink">
+              {first.label} – {formatDate(week.to, "UTC")}
+            </h2>
+            <Button size="sm" iconOnly aria-label="Next week" href={`/calendar?week=${addDays(week.from, 7)}`} icon={<ChevronRight aria-hidden />} />
+          </nav>
+          <p className="flex flex-wrap gap-x-3 gap-y-1 text-xs tabular-nums text-muted">
+            {counts.visits ? (
+              <>
+                <strong className="text-ink">{counts.visits} {counts.visits === 1 ? "visit" : "visits"}</strong>
+                {counts.confirmed} confirmed or completed · {counts.noShow} no-show · {counts.cancelled} canceled
+              </>
+            ) : CALENDAR_EMPTY.week}
+          </p>
+        </header>
+        <nav aria-label="Select a day" className="grid grid-cols-7 divide-x divide-hairline border-t border-hairline">
+          {week.days.map((item) => {
+            const current = day.key === item.key;
+            const count = item.blocks.length;
+            return (
               <Link
-                href={`${baseHref}${baseHref.includes("?") ? "&" : "?"}day=${day.key}`}
-                aria-current={selectedKey === day.key ? "true" : undefined}
-                className="flex min-h-11 items-center px-2 text-xs text-accent hover:underline"
+                key={item.key}
+                href={href(item.key)}
+                scroll={false}
+                aria-current={current ? "date" : undefined}
+                aria-label={`${item.weekday}, ${item.label}${item.isToday ? ", today" : ""}, ${count} visits`}
+                className={`grid min-w-0 justify-items-center gap-1 border-b-2 py-3 text-xs tabular-nums hover:bg-raised ${current ? "border-b-accent bg-raised text-ink" : "border-b-transparent text-muted"}`}
               >
-                {selectedKey === day.key ? "Open" : "See day"}
+                <p className={item.isToday ? "font-semibold text-accent" : ""}>{item.weekday.slice(0, 3)}</p>
+                <time dateTime={item.key} className="text-base font-semibold text-ink">{Number(item.key.slice(-2))}</time>
+                <p className={count ? "font-semibold text-accent" : "text-muted"}>{count || "·"}</p>
               </Link>
-            }
+            );
+          })}
+        </nav>
+      </Card>
+      <section className={`grid items-start gap-4 ${otherDays.length ? "@4xl:grid-cols-3" : ""}`}>
+        <Card className={otherDays.length ? "@4xl:col-span-2" : undefined}>
+          <CardHeader
+            title={`${day.weekday}, ${day.label}${day.isToday ? " · Today" : ""}`}
+            icon={<CalendarDays className="size-4" aria-hidden />}
+            description={freeSlotWords(day)}
           />
-          <CardBody className="space-y-2 border-t border-hairline">
+          <CardBody flush className="border-t border-hairline">
             {day.blocks.length === 0 ? (
-              <p className="text-sm text-muted">{CALENDAR_EMPTY.day}</p>
+              <p className="px-4 py-5 text-sm text-muted">{CALENDAR_EMPTY.day}</p>
             ) : (
-              day.blocks.map((block) => (
-                <Link
-                  key={block.id}
-                  href={block.href}
-                  className="block min-h-11 rounded-control border border-hairline p-2 hover:bg-raised"
-                >
-                  <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="truncate text-sm font-medium text-ink">{block.name}</span>
-                    <Badge tone={STATUS_TONE[block.status]}>{STATUS_WORD[block.status]}</Badge>
-                  </span>
-                  <span className="mt-0.5 block text-xs text-muted">
-                    {block.method} · {block.timeRange}
-                  </span>
-                  <span className="block text-xs text-muted">{block.bookedAgo}</span>
-                </Link>
-              ))
+              <ul className="divide-y divide-hairline">
+                {day.blocks.map((block) => (
+                  <li key={block.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <p className="flex items-center gap-1.5 text-xs font-medium tabular-nums text-ink @2xl:w-44">
+                      <Clock className="size-3.5 text-muted" aria-hidden />{block.timeRange}
+                    </p>
+                    <section className="min-w-36 flex-1 wrap-anywhere">
+                      <Link href={block.href} className="font-medium text-ink hover:text-accent">{block.name}</Link>
+                      <p className="text-xs text-muted">{block.method} · {block.bookedAgo}</p>
+                    </section>
+                    <Badge tone={STATUS_TONE[block.status]}>{statusLegendLabel(block.status)}</Badge>
+                    {canBook && <Link className="text-xs text-accent hover:underline" href={`/booking/details/${block.appointmentId}`}>View booking</Link>}
+                  </li>
+                ))}
+              </ul>
             )}
           </CardBody>
         </Card>
-      ))}
-    </div>
-  );
-}
-
-export function DaySide({ day }: { day: CalendarDay }) {
-  return (
-    <Card>
-      <CardHeader
-        title={day.weekday ? `${day.weekday} ${day.label}` : day.label}
-        description={freeSlotWords(day)}
-      />
-      <CardBody className="border-t border-hairline">
-        {day.blocks.length === 0 ? (
-          <p className="text-sm text-muted">{CALENDAR_EMPTY.day}</p>
-        ) : (
-          <ul className="divide-y divide-hairline">
-            {day.blocks.map((block) => (
-              <li key={block.id}>
-                <Link
-                  href={block.href}
-                  className="flex min-h-11 flex-wrap items-baseline justify-between gap-2 py-2 text-sm hover:text-accent"
-                >
-                  <span className="min-w-0 truncate font-medium text-ink">{block.name}</span>
-                  <span className="text-xs text-muted">
-                    {block.timeRange} · {block.method}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+        {otherDays.length > 0 && (
+          <Card>
+            <CardHeader title="Other booked days" description={week.busiest ? `Busiest day · ${week.busiest.label}` : undefined} />
+            <ul className="divide-y divide-hairline border-t border-hairline">
+              {otherDays.map((item) => (
+                <li key={item.key}>
+                  <Link href={href(item.key)} scroll={false} className="flex items-center justify-between gap-2 px-4 py-3 text-sm hover:bg-raised">
+                    <p className="text-ink">{item.weekday} · {item.label}</p>
+                    <p className="text-xs text-muted">{item.blocks.length} {item.blocks.length === 1 ? "visit" : "visits"}</p>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
-      </CardBody>
-    </Card>
+      </section>
+    </section>
   );
 }

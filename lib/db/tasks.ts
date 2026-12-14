@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dayMonth } from "@/components/client/pipeline/deal-labels";
 import { AppError } from "@/lib/errors";
-import { query, type Result } from "./result";
+import { query, queryPage, type Result } from "./result";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -149,26 +149,28 @@ export function groupTasks(
   return groups;
 }
 
-/**
- * The open tasks of this business, soonest first. One read: the row carries its
- * person, company and deal, so a row never costs a second query. The tenant
- * filter is here, so another business's id finds nothing.
- */
+export const TASK_PAGE_SIZE = 50;
+
 export async function listTasks(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { personId?: string } = {},
-): Promise<Result<TaskListItem[]>> {
-  return query<TaskListItem[]>(() => {
+  { personId, history = false, page = 1 }: { personId?: string; history?: boolean; page?: number } = {},
+): Promise<Result<{ rows: TaskListItem[]; total: number }>> {
+  return queryPage(() => {
+    const from = (page - 1) * TASK_PAGE_SIZE;
     let request = supabase
       .from("tasks")
-      .select(TASK_SELECT)
+      .select(TASK_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId)
-      .eq("status", "open");
-    if (options.personId) request = request.eq("contact_id", options.personId);
+      .eq("status", history ? "done" : "open");
+    if (personId) request = request.eq("contact_id", personId);
+    request = history
+      ? request.order("done_at", { ascending: false, nullsFirst: false })
+      : request.order("due_date").order("created_at");
     return request
-      .order("due_date", { ascending: true })
-      .order("created_at", { ascending: true });
+      .order("id")
+      .range(from, from + TASK_PAGE_SIZE - 1)
+      .returns<TaskListItem[]>();
   });
 }
 
@@ -243,6 +245,7 @@ export async function setTaskDone(
       )
       .eq("tenant_id", tenantId)
       .eq("id", taskId)
+      .eq("status", done ? "open" : "done")
       .select("id"),
   );
   if (!result.ok) return { ok: false, error: result.error };
@@ -251,8 +254,8 @@ export async function setTaskDone(
     return {
       ok: false,
       error: new AppError("CRM_VALIDATION_FAILED", {
-        detail: { reason: "That task is not in this business." },
-        message: "That task is not in this business.",
+        detail: { reason: "This task changed or is unavailable. Refresh Tasks and try again." },
+        message: "This task changed or is unavailable. Refresh Tasks and try again.",
       }),
     };
   }

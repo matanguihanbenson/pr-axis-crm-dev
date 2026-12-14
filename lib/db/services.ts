@@ -1,6 +1,8 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { STATUS_ORDER } from "@/features/appointment/schedule";
+import type { Appointment, AppointmentStatus } from "./types";
 import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import {
   SERVICES_EMPTY,
@@ -17,7 +19,7 @@ import {
   type ServiceSave,
   type ServicesPageData,
 } from "@/lib/services-words";
-import { query, type Result } from "./result";
+import { query, queryPage, type Result } from "./result";
 
 /**
  * Services live in tenants.services as a JSON array of names. The column is
@@ -106,7 +108,21 @@ export {
 };
 export type { ServiceInput, ServiceRow, ServiceSave, ServicesPageData };
 
-type ServiceRowDb = {
+type ServiceBooking = Pick<Appointment, "id" | "title" | "starts_at" | "booking_date" | "status">;
+type Count = { count: number }[];
+
+export const SERVICES_PER_PAGE = 50;
+
+export type ServiceDetail = {
+  statuses: Record<AppointmentStatus, number>;
+  recent: ServiceBooking[];
+};
+
+type ServiceRowDb = Partial<Record<AppointmentStatus, Count>> & {
+  appointments?: Count;
+  recent?: ServiceBooking[];
+  created_at: string;
+  updated_at: string;
   id: string;
   name: string;
   price_cents: number;
@@ -115,7 +131,7 @@ type ServiceRowDb = {
   is_active: boolean;
 };
 
-const SERVICE_SELECT = "id, name, price_cents, length_minutes, description, is_active";
+const SERVICE_SELECT = "id, name, price_cents, length_minutes, description, is_active, created_at, updated_at";
 
 function normalizeName(name: string): string {
   return name.trim().toLowerCase();
@@ -144,79 +160,82 @@ async function nameTaken(
   };
 }
 
-/**
- * Every service this business has, offered or not, with the bookings each one
- * brought in this year. The year is the business's own, so a job done late on
- * 31 December counts in the year the owner calls it.
- */
 export async function getServicesPage(
   client: SupabaseClient,
   tenantId: string,
   now: Date = new Date(),
-): Promise<Result<ServicesPageData>> {
-  const tenant = await query<{ timezone: string | null; currency_code: string | null } | null>(
-    () =>
-      client
-        .from("tenants")
-        .select("timezone, currency_code")
-        .eq("id", tenantId)
-        .maybeSingle<{ timezone: string | null; currency_code: string | null }>(),
-  );
-  if (!tenant.ok) return tenant;
-  const zone = tenant.data?.timezone ?? "UTC";
-  const currency = tenant.data?.currency_code ?? null;
-
-  const services = await query<ServiceRowDb[]>(() =>
-    client
-      .from("services")
-      .select(SERVICE_SELECT)
-      .eq("tenant_id", tenantId)
-      .order("is_active", { ascending: false })
-      .order("name"),
-  );
-  if (!services.ok) return services;
-
+  { page = 1, serviceId, bookingsEnabled = true, business }: {
+    page?: number;
+    serviceId?: string;
+    bookingsEnabled?: boolean;
+    business?: { timezone: string | null; currency_code: string | null };
+  } = {},
+): Promise<Result<ServicesPageData & { total: number; detail: ServiceDetail | null }>> {
+  if (!business) {
+    const tenant = await query<{ timezone: string | null; currency_code: string | null } | null>(() =>
+      client.from("tenants").select("timezone, currency_code").eq("id", tenantId).maybeSingle(),
+    );
+    if (!tenant.ok) return tenant;
+    business = tenant.data ?? undefined;
+  }
+  const zone = business?.timezone ?? "UTC";
+  const currency = business?.currency_code ?? null;
   const year = Number(dateInZone(now, zone).slice(0, 4));
-  const startIso = zonedTimeToUtc(`${year}-01-01`, "00:00", zone).toISOString();
-  const nextIso = zonedTimeToUtc(`${year + 1}-01-01`, "00:00", zone).toISOString();
-  const startDate = `${year}-01-01`;
-  const nextDate = `${year + 1}-01-01`;
+  const start = `${year}-01-01`;
+  const end = `${year + 1}-01-01`;
+  const after = zonedTimeToUtc(start, "00:00", zone).toISOString();
+  const before = zonedTimeToUtc(end, "00:00", zone).toISOString();
+  // A date-only booking belongs to the business calendar without any UTC conversion.
+  const period = `and(starts_at.gte.${after},starts_at.lt.${before}),and(starts_at.is.null,booking_date.gte.${start},booking_date.lt.${end})`;
 
-  const timed = await query<Array<{ service_id: string }>>(() =>
-    client
-      .from("appointments")
-      .select("service_id")
-      .eq("tenant_id", tenantId)
-      .not("service_id", "is", null)
-      .eq("is_test", false)
-      .is("deleted_at", null)
-      .gte("starts_at", startIso)
-      .lt("starts_at", nextIso),
-  );
-  if (!timed.ok) return timed;
-
-  // An appointment may hold only a booking date, with no time yet.
-  const dated = await query<Array<{ service_id: string }>>(() =>
-    client
-      .from("appointments")
-      .select("service_id")
-      .eq("tenant_id", tenantId)
-      .not("service_id", "is", null)
-      .eq("is_test", false)
-      .is("deleted_at", null)
-      .is("starts_at", null)
-      .gte("booking_date", startDate)
-      .lt("booking_date", nextDate),
-  );
-  if (!dated.ok) return dated;
-
-  const counts = new Map<string, number>();
-  for (const row of [...timed.data, ...dated.data]) {
-    counts.set(row.service_id, (counts.get(row.service_id) ?? 0) + 1);
+  const fields = [SERVICE_SELECT];
+  const relations: string[] = [];
+  if (bookingsEnabled) {
+    if (serviceId) {
+      fields.push("recent:appointments(id,title,starts_at,booking_date,status)");
+      fields.push(...STATUS_ORDER.map((status) => `${status}:appointments(count)`));
+      relations.push("recent", ...STATUS_ORDER);
+    } else {
+      fields.push("appointments(count)");
+      relations.push("appointments");
+    }
   }
 
-  const rows: ServiceRow[] = services.data.map((row) => {
-    const bookings = counts.get(row.id) ?? 0;
+  const result = await queryPage(() => {
+    let request = client.from("services").select(fields.join(","), { count: "exact" }).eq("tenant_id", tenantId);
+    for (const relation of relations) {
+      request = request
+        .eq(`${relation}.tenant_id`, tenantId)
+        .eq(`${relation}.is_test`, false)
+        .is(`${relation}.deleted_at`, null)
+        .or(period, { referencedTable: relation });
+      if (relation === "recent") {
+        request = request.order("created_at", { referencedTable: relation, ascending: false })
+          .order("id", { referencedTable: relation }).limit(5, { referencedTable: relation });
+      } else if (relation !== "appointments") {
+        request = request.eq(`${relation}.status`, relation);
+      }
+    }
+    if (serviceId) request = request.eq("id", serviceId);
+    const from = serviceId ? 0 : (page - 1) * SERVICES_PER_PAGE;
+    return request
+      .order("is_active", { ascending: false })
+      .order("name").order("id")
+      .range(from, serviceId ? 0 : from + SERVICES_PER_PAGE - 1)
+      .returns<ServiceRowDb[]>();
+  });
+  if (!result.ok) return result;
+
+  const first = result.data.rows[0];
+  const detail = first && serviceId && bookingsEnabled ? {
+    statuses: Object.fromEntries(STATUS_ORDER.map((status) => [status, first[status]?.[0]?.count ?? 0])) as Record<AppointmentStatus, number>,
+    recent: first.recent ?? [],
+  } : null;
+
+  const rows: ServiceRow[] = result.data.rows.map((row) => {
+    const bookings = detail
+      ? Object.values(detail.statuses).reduce((sum, count) => sum + count, 0)
+      : row.appointments?.[0]?.count ?? 0;
     const moneyCents = bookings * row.price_cents;
     return {
       id: row.id,
@@ -225,6 +244,8 @@ export async function getServicesPage(
       lengthMinutes: row.length_minutes,
       description: row.description,
       active: row.is_active,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
       bookings,
       moneyCents,
       bookingsWords: bookingsWords(bookings),
@@ -232,14 +253,18 @@ export async function getServicesPage(
     };
   });
 
-  const mostBooked =
-    rows
-      .filter((row) => row.bookings > 0)
-      .sort((a, b) => b.bookings - a.bookings || a.name.localeCompare(b.name))[0] ?? null;
+  const complete = !serviceId && result.data.total === rows.length;
+  const mostBooked = complete
+    ? rows.filter((row) => row.bookings > 0)
+        .sort((a, b) => b.bookings - a.bookings || a.name.localeCompare(b.name))[0] ?? null
+    : null;
 
   return {
     ok: true,
-    data: { rows, band: servicesBand(rows, currency), mostBooked, currency },
+    data: {
+      rows, detail, total: result.data.total, currency, mostBooked,
+      band: complete ? servicesBand(rows, currency) : `${result.data.total} services`,
+    },
   };
 }
 

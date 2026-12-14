@@ -153,14 +153,14 @@ export function DataTable<T>({
           <TableCell
             key={column.key}
             className={cn(
-              "box-border flex min-w-0 flex-col items-start gap-1 max-xl:w-full max-xl:max-w-full max-xl:whitespace-normal sm:flex-row sm:items-start sm:justify-between sm:gap-4 xl:table-cell xl:flex-nowrap",
+              "box-border flex min-w-0 items-start justify-between gap-3 max-xl:w-full max-xl:max-w-full max-xl:whitespace-normal sm:gap-4 xl:table-cell",
               column.className,
               column.numeric && "tabular-nums xl:text-right",
             )}
           >
             {/* A stacked row keeps the checkbox on the name line, not in a band
                 of its own, so a reader knows which row it selects. */}
-            <span className="flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
+            <span className="flex max-w-1/3 items-center gap-2 wrap-anywhere max-xl:shrink-0">
               {select && index === 0 ? (
                 <span className="xl:hidden">
                   <SelectRowCheckbox
@@ -171,7 +171,7 @@ export function DataTable<T>({
               ) : null}
               <span className="text-xs text-muted xl:hidden">{column.header}</span>
             </span>
-            <span className="min-w-0 max-w-full wrap-anywhere max-xl:whitespace-normal sm:max-xl:text-right">{column.render(row)}</span>
+            <span className="min-w-0 max-w-full wrap-anywhere max-xl:whitespace-normal max-xl:text-right">{column.render(row)}</span>
           </TableCell>
         ))}
       </TableRow>
@@ -235,7 +235,7 @@ export function DataTable<T>({
             })}
           </TableRow>
         </TableHeader>
-        <TableBody>
+        <TableBody className="block w-full xl:table-row-group">
           {buckets
             ? buckets.map((bucket) => (
                 <Fragment key={bucket.key}>

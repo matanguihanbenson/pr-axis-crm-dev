@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
 import { PageError, PanelError } from "@/components/shared/PageError";
+import { InfoPopover } from "@/components/shared/InfoPopover";
+import { Pagination } from "@/components/shared/Pagination";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import { Card } from "@/components/ui/Card";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { isClientRole } from "@/lib/auth/roles";
+import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import { getContact } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
-import { TASK_EMPTY, listTasks } from "@/lib/db/tasks";
+import { TASK_PAGE_SIZE, listTasks } from "@/lib/db/tasks";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -22,7 +26,7 @@ export const metadata: Metadata = { title: "Tasks" };
 export default async function TasksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ person?: string }>;
+  searchParams: Promise<{ person?: string; view?: string; page?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -51,10 +55,20 @@ export default async function TasksPage({
 
   const params = await searchParams;
   const personId = z.uuid().safeParse(params.person).success ? params.person : undefined;
-  const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
+  const timeZone = tenant.timezone ?? "UTC";
+  const today = dateInZone(new Date(), timeZone);
+  const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
+  const history = params.view === "history";
+  function href(completed: boolean, index = 1, person = personId) {
+    const search = new URLSearchParams();
+    if (person) search.set("person", person);
+    if (completed) search.set("view", "history");
+    if (index > 1) search.set("page", String(index));
+    return search.size ? `/tasks?${search}` : "/tasks";
+  }
 
   const [tasks, members, person] = await Promise.all([
-    listTasks(supabase, tenant.id, { personId }),
+    listTasks(supabase, tenant.id, { personId, history, page }),
     followUpAssignees(supabase),
     personId ? getContact(supabase, tenant.id, personId) : Promise.resolve(null),
   ]);
@@ -69,59 +83,64 @@ export default async function TasksPage({
   if (personId && person && person.ok && !person.data) notFound();
   const personRow = person && person.ok ? person.data : null;
 
+  const canWrite = can(role, "contacts.write");
+  const pages = tasks.ok ? Math.ceil(tasks.data.total / TASK_PAGE_SIZE) : 0;
+  if (tasks.ok && page > 1 && page > pages) redirect(href(history, Math.max(1, pages)));
+  const owners = members.ok ? members.data.map(({ id, label }) => ({ id, label })) : [];
+
   return (
     <>
       <PageHeader
         title="Tasks"
         description="What to do today, and who owns it."
-        backHref={personId ? "/tasks" : undefined}
-        breadcrumbs={
-          personId
-            ? [{ label: "Tasks", href: "/tasks" }, { label: personRow?.name ?? "Not found" }]
-            : undefined
-        }
-      />
-
-      <div className="space-y-4">
-        {personRow ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-hairline bg-surface px-4 py-3">
-            <p className="text-sm text-ink">
-              Tasks for <span className="font-medium">{personRow.name}</span>
-            </p>
-            <Link href="/tasks" className="text-xs text-accent underline-offset-2 hover:underline">
-              Show all tasks
-            </Link>
-          </div>
-        ) : null}
-
-        {!personId ? (
+        info={<InfoPopover title="Tasks" body="Mark a task done to move it to History. Reopen it there to return it to its original due date." />}
+        actions={canWrite && members.ok ? (
           <TaskForm
             today={today}
-            owners={members.ok ? members.data.map((row) => ({ id: row.id, label: row.label })) : []}
+            owners={owners}
+            openHref={href(false)}
+            person={personRow ? { id: `person:${personRow.id}`, label: personRow.name } : undefined}
           />
         ) : null}
-
+      />
+      {!members.ok && <PanelError failure={await logPageFailure(members.error, { tenantId: tenant.id, module: "tasks" })} />}
+      <Card>
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
+          <ViewSwitcher label="Task lists" items={[
+            { value: "open", label: "Open", href: href(false), isActive: !history },
+            { value: "history", label: "History", href: href(true), isActive: history },
+          ]} />
+          {personRow && (
+            <p className="text-xs wrap-anywhere text-ink">
+              Tasks for <Link className="font-medium text-accent" href={`/contacts/${personRow.id}`}>{personRow.name}</Link>
+              <Link className="ml-3 underline" href={href(history, 1, "")}>Show all tasks</Link>
+            </p>
+          )}
+          {tasks.ok && (
+            <p className="text-xs tabular-nums text-muted">
+              {tasks.data.total} {history ? "completed" : "open"} · {history ? "Newest first" : "By due date"}
+            </p>
+          )}
+        </header>
         {tasks.ok ? (
-          tasks.data.length === 0 && personId ? (
-            <p className="text-sm text-muted">{TASK_EMPTY.person}</p>
-          ) : (
-            <TaskList
-              tasks={tasks.data}
-              today={today}
-              ownerLabels={Object.fromEntries(
-                members.ok ? members.data.map((row) => [row.id, row.label]) : [],
-              )}
-            />
-          )
-        ) : (
-          <PanelError
-            failure={await logPageFailure(tasks.error, {
-              tenantId: tenant.id,
-              module: "tasks",
-            })}
+          <TaskList
+            key={href(history, page)}
+            tasks={tasks.data.rows}
+            today={today}
+            timeZone={timeZone}
+            history={history}
+            canWrite={canWrite}
+            ownerLabels={Object.fromEntries(owners.map(({ id, label }) => [id, label]))}
           />
+        ) : (
+          <PanelError failure={await logPageFailure(tasks.error, { tenantId: tenant.id, module: "tasks" })} />
         )}
-      </div>
+        {pages > 1 && (
+          <footer className="flex justify-center border-t border-hairline py-3 text-xs">
+            <Pagination page={page} pages={pages} href={(p) => href(history, p)} />
+          </footer>
+        )}
+      </Card>
     </>
   );
 }

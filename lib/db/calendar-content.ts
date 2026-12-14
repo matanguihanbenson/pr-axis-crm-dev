@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DAYS } from "@/lib/onboarding-fields";
-import { dateInZone } from "@/lib/booking";
+import { addDays, dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { query, type Result } from "./result";
 
 export type CalendarStatus = "booked" | "confirmed" | "completed" | "no_show" | "cancelled";
@@ -26,6 +26,7 @@ export type CalendarDay = {
   blocks: CalendarBlock[];
   freeSlots: number;
   hoursLabel: string | null;
+  closed: boolean;
 };
 
 export type CalendarWeek = {
@@ -89,7 +90,7 @@ export function freeSlots(
 }
 
 export function freeSlotWords(day: CalendarDay): string {
-  if (!day.hoursLabel) return CALENDAR_EMPTY.freeClosed;
+  if (!day.hoursLabel) return day.closed ? CALENDAR_EMPTY.freeClosed : "Opening hours not set.";
   if (day.freeSlots === 1) return `1 slot left, ${day.hoursLabel}`;
   return `${day.freeSlots} slots left, ${day.hoursLabel}`;
 }
@@ -175,8 +176,8 @@ export async function getCalendarWeek(
 ): Promise<Result<CalendarPageData>> {
   const first = days[0] ?? dateInZone(now, timeZone);
   const last = days[days.length - 1] ?? first;
-  const windowStart = new Date(`${first}T00:00:00Z`);
-  const windowEnd = new Date(`${last}T23:59:59Z`);
+  const windowStart = zonedTimeToUtc(first, "00:00", timeZone);
+  const windowEnd = zonedTimeToUtc(addDays(last, 1), "00:00", timeZone);
 
   const appointments = await query<Row[]>(() =>
     supabase
@@ -186,7 +187,7 @@ export async function getCalendarWeek(
       .is("deleted_at", null)
       .eq("is_test", false)
       .gte("starts_at", windowStart.toISOString())
-      .lte("starts_at", windowEnd.toISOString())
+      .lt("starts_at", windowEnd.toISOString())
       .order("starts_at", { ascending: true }),
   );
   if (!appointments.ok) return appointments;
@@ -239,6 +240,7 @@ export async function getCalendarWeek(
       blocks,
       freeSlots: freeSlots(hours, slotMinutes, held),
       hoursLabel,
+      closed: hours?.closed === true,
     };
   });
 

@@ -83,9 +83,43 @@ A collection normally reads in this order.
 | Reviews and support | Request or subject, state, age and response | Distinct received reviews, follow-up actions, ticket detail and Help access |
 | Messages | Person, unread state, last useful line, reply | Existing channel switcher and conversation context |
 
+### Customer directories and the contact record
+
+Lead with identity. In Companies put the name and website together, then show the number of linked people and the available ways to reach the company. In Contacts pair the name and source. Keep Company, Last activity and Contact since separate so a new relationship can be distinguished from a recent conversation. Use `ContactMethods` for phone and email links. A click on a method must never activate the surrounding record link. On phones the label stays next to its own value. Test with one short record as well as with a long address. An intrinsic-width table body can leave half the panel empty even when no overflow test fails.
+
+Open a person with one identity strip and the existing actions. On Overview, surface the earliest dated action on an open opportunity and the next eligible booking. Show an explicit empty line when a connected capability has no work. The action opens its own opportunity. Tasks opens the person's queue and carries the person into Add task. Keep status and linked company close to the deals, followed by notes, custom fields, recent messages and a five-event preview. Activity opens the shared cursor timeline, 50 events at a time. The overview can also include deal and review summaries. Keep the timeline reader's event types distinct. Offer Visits only with the calendar feature. Load only the selected view.
+
+In Leads, show a seven-day source comparison with both bars and counts. Next to it show who still needs a first reply, including the oldest wait. The age of this queue can exceed seven days. A source heading groups the current page of people. The tabs and bars use database totals across pages. Keep the most useful action, Mark contacted, beside the waiting person. A lead can lack an activity date and still belong in All.
+
+### Tasks and history
+
+Open is a due-date queue. Hide empty groups. Preserve the task title, the linked record, the owner and a readable due date. Use a date-only formatter for the due day. Overdue work needs a text cue as well as a color. Keep creation in the header and the fields in the shared modal, with no second form above the queue.
+
+History is a list of completed tasks, sorted by completion instant with a deterministic ID tie-breaker. Use the business time zone for that instant. Reopening restores the original due date and clears the completion timestamp. Earlier completions are not retained as an audit trail. Keep a selected person when switching views. Show all tasks clears that filter. Treat completion and reopening as reversible, with the existing rollback, Retry and server-confirmed feedback.
+
+### Services and quotes
+
+Keep the service name and duration together. Align prices numerically and show whether the business still offers each service. A row opens `/services?service=<id>`. Preserve the list page on the return path. Put Edit in the shared header for an authorized user. Give the service one heading, a short facts section, the full description and record dates. In businesses using bookings, pair the status breakdown with up to five recently added visits for the current business year. Only offer a booking link if the user can open the list.
+
+Label the estimate **Value at current price**. It multiplies this year's linked bookings by the current service price, including cancellations. Exclude test and deleted appointments. It cannot establish payments or historic revenue. Show the chart's numbers beside the bars and explain the estimate in the info popover. With bookings off, reclaim the extra column and skip appointment reads.
+
+In Quotes, scan the number and title together. Leave the customer, status, expiration date and total as distinct fields. Filters reset the page. The business date determines expiry of an unanswered quote. Sent and draft views exclude expired quotes. Accepted and declined quotes keep the customer's answer. Preserve the existing price calculation from the lines.
+
+### Scheduling
+
+Use a seven-date selector, one selected agenda and links to other booked days. The date number and visit count need different visual weights. Indicate the selected date with the active surface, underline and accessible date state. Keep today identifiable even when another day is selected. Give both arrows names and preserve the range in the URL. Today restores the current business date. Derive the query bounds from local midnights, including across daylight-saving changes. A date with no hours configured needs different wording from an explicitly closed day.
+
+On Booking and Appointments, keep the search and filters in the list header. Put the date in a consistent first column. Group the name with the time range, pair the meeting method with its icon and keep the status readable on narrow screens. Pass the filter state to booking details. Keep the configuration tabs in Booking settings.
+
+### Messages and reviews
+
+A new inbox can still be used for internal work. Explain who can read the team thread. Give people with send access a composer and a direct path to start the conversation. Keep the channel and unread or reply indicators in the list. Explain planned connections in Add platform. An empty search and a cleared unread list need different recovery actions from a first visit. The connection shortcut must never start third-party authorization on its own.
+
+Use Received for submitted feedback, Requests for delivery history and Ask for reviews for eligible people. The summary stays at the top, but only the active list is loaded. Give stars a spoken rating. Use native disclosure for long feedback and keep stars-only ratings visible. Order unanswered requests by longest wait and let users page within a filter. Ask all uses only the current page's eligible addresses and confirms the count before sending. Keep Google feedback separate from ratings submitted here.
+
 ### Records, settings and admin
 
-Keep one identity block. When a breadcrumb bar stands alone, put the record heading immediately below it. Booking details use this pattern with the time and status together. Keep Appointment and Customer icons on the left. Contact Overview puts the next booking and status first, then commercial context, notes and custom fields, messages and history. Keep Visits and Activity reachable when provided. Company details pair business and people, then deals and bookings. Lead and opportunity details prioritize next work. Preserve the link back to the person.
+Keep one identity block. When a breadcrumb bar stands alone, put the record heading immediately below it. Booking details use this pattern with the time and status together. Keep Appointment and Customer icons on the left. Contact Overview leads with the next follow-up and booking, followed by status and commercial context. Keep Visits and Activity reachable when provided. Company details pair business and people, then deals and bookings. Lead and opportunity details prioritize next work. Preserve the link back to the person.
 
 Use `FactList` for label/value pairs. In narrow containers let the label sit above its value. In a wider panel align labels and values in columns. Keep long emails and custom fields readable. Never truncate the only copy of an important number or name. A value may contain a control. For example, the Account panel keeps the A2P badge and its help button together in one value. At a viewport width of 1024 the account column had only 194 CSS pixels for its content. Check the actual panel width before deciding a row can sit side by side.
 

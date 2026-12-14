@@ -2,6 +2,8 @@
 
 One line per agent. An agent writes only its own line.
 
+- workspace pages: done T-170, 15 Dec 2026. Reworked eleven CRM areas, including task History, service details, booking and review lists, week navigation and the empty inbox. Dev owner and staff checks passed, including 17 owner views from 320 to 2560, 306 leads without repeats and 51 completed tasks across two pages. See D-429, docs/product-design.md and agents/reports/T-170.md for verification and open release gates. No deployment.
+
 - product layout: done with T-169 implementation, 15 Dec 2026. D-428. Account entry and onboarding, Dashboard, Reports, Leads, Contacts, Companies, Pipeline, Tasks, Calendar, Messages, Bookings, Quotes, Services, Reviews, Settings, Users, Support, Help, public booking, admin overview, clients, preview, System, module and audit views checked in Edge at 320, 360, 390, 414, 768, 1024, 1280, 1440, 1920 and 2560. Build, typecheck, test suite and dev RLS passed. See docs/product-design.md and agents/reports/T-169.md for route scope, focused reruns and remaining platform gates.
 
 - opportunity picker layout: done with T-153 and T-154, 12 Dec 2026. Production build, TypeScript and Edge layout at three widths passed. D-385. Push pending the existing clean-checkout prerequisite fixes.

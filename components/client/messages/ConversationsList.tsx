@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { Avatar } from "@astryxdesign/core/Avatar";
+import { Inbox } from "lucide-react";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -24,17 +27,15 @@ export function ConversationsList({
   filter,
   search,
   activeKey,
-  emptySearch,
 }: {
   rows: ConversationSummary[];
   filter: ConversationFilter;
   search: string;
   activeKey: string | null;
-  emptySearch: string;
 }) {
   return (
     <Card>
-      <CardHeader title="Conversations" />
+      <CardHeader title="Conversations" icon={<Inbox className="size-4" aria-hidden />} />
       <CardBody className="space-y-3 border-t border-hairline">
         <form action="/messages" method="get" className="flex gap-2">
           {filter !== "all" ? <input type="hidden" name="view" value={filter} /> : null}
@@ -46,30 +47,22 @@ export function ConversationsList({
             name="q"
             defaultValue={search}
             placeholder="Search a name or a message…"
-            className="min-h-11 min-w-0 flex-1 rounded-control border border-hairline bg-surface px-3 text-sm text-ink placeholder:text-muted"
+            className="min-w-0 flex-1 rounded-control border border-hairline bg-bg px-2 text-sm text-ink placeholder:text-muted"
           />
           <Button size="sm" type="submit" variant="secondary">
             Search
           </Button>
         </form>
 
-        <nav aria-label="Inbox views" className="flex flex-wrap gap-1">
-          {TABS.map((tab) => (
-            <Link
-              key={tab.id}
-              href={href(tab.id, search)}
-              aria-current={filter === tab.id ? "page" : undefined}
-              className={`flex min-h-11 items-center rounded-control px-3 text-sm ${
-                filter === tab.id ? "bg-raised font-semibold text-ink" : "text-muted hover:text-ink"
-              }`}
-            >
-              {tab.label}
-            </Link>
-          ))}
-        </nav>
+        <ViewSwitcher
+          label="Inbox views"
+          items={TABS.map((tab) => ({ value: tab.id, label: tab.label, href: href(tab.id, search), isActive: filter === tab.id }))}
+        />
 
         {rows.length === 0 ? (
-          <p className="py-2 text-sm text-muted">{emptySearch}</p>
+          <p className="rounded-control border border-dashed border-hairline p-3 text-xs text-muted">
+            {filter !== "all" || search ? "Try another view or search." : "Incoming texts and emails will appear here. Use Add platform to see available connections."}
+          </p>
         ) : (
           <ul className="-mx-2 divide-y divide-hairline">
             {rows.map((row) => (
@@ -81,6 +74,7 @@ export function ConversationsList({
                     activeKey === row.key ? "bg-raised" : ""
                   }`}
                 >
+                  <Avatar name={row.name} alt="" tooltip={false} size="sm" />
                   <span className="min-w-0 flex-1">
                     <span className="flex flex-wrap items-center gap-x-2">
                       <span className="truncate text-sm font-medium text-ink">{row.name}</span>
@@ -88,7 +82,8 @@ export function ConversationsList({
                         <span className="truncate text-xs text-muted">{row.company}</span>
                       ) : null}
                     </span>
-                    <span className="mt-0.5 block truncate text-sm text-muted">{row.preview}</span>
+                    <span className="mt-0.5 block truncate text-xs text-muted">{row.preview}</span>
+                    <small className="block text-xs text-muted">{row.kind === "team" ? "Team" : row.channel === "sms" ? "Text" : row.channel === "email" ? "Email" : row.channel}</small>
                   </span>
                   <span className="shrink-0 text-right text-xs text-muted">
                     <span className="block">{formatRelative(row.at)}</span>
