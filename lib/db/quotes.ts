@@ -1,0 +1,294 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  QUOTE_STATUS,
+  lineTotalCents,
+  quoteTotalCents,
+  type QuoteDetail,
+  type QuoteLineInput,
+  type QuoteStatus,
+  type QuoteSummary,
+} from "@/lib/quotes-words";
+import { query, type Result } from "./result";
+
+export type QuoteInput = {
+  title: string;
+  contactId: string | null;
+  serviceId: string | null;
+  validUntil: string | null;
+  note: string | null;
+  lines: QuoteLineInput[];
+};
+
+export type QuoteSave =
+  | { saved: true; id: string }
+  | {
+      saved: false;
+      reason: "no-line" | "title" | "person" | "service";
+    };
+
+type Link = { name: string } | { name: string }[] | null;
+
+type ListRow = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  valid_until: string | null;
+  contact: Link;
+  lines: Array<{ quantity: number; unit_price_cents: number }> | null;
+};
+
+type DetailRow = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  valid_until: string | null;
+  note: string | null;
+  sent_at: string | null;
+  decided_at: string | null;
+  contact: Link;
+  service: { name: string } | { name: string }[] | null;
+  lines: Array<{
+    id: string;
+    description: string;
+    quantity: number;
+    unit_price_cents: number;
+    position: number;
+  }> | null;
+};
+
+function one<T>(value: T | T[] | null): T | null {
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+const LIST_SELECT =
+  "id, number, title, status, valid_until, created_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)";
+
+const DETAIL_SELECT =
+  "id, number, title, status, valid_until, note, sent_at, decided_at, created_at, contact:contacts(name), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+
+/**
+ * One read for the list. A quote with no line still lists, at nothing, because
+ * a draft the owner has not finished is a real draft.
+ */
+export async function listQuotes(
+  client: SupabaseClient,
+  tenantId: string,
+): Promise<Result<QuoteSummary[]>> {
+  const rows = await query<ListRow[]>(() =>
+    client
+      .from("quotes")
+      .select(LIST_SELECT)
+      .eq("tenant_id", tenantId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(50),
+  );
+  if (!rows.ok) return rows;
+
+  return {
+    ok: true,
+    data: rows.data.map((row) => ({
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      contactName: one(row.contact)?.name ?? null,
+      status: row.status,
+      statusWords: QUOTE_STATUS[row.status],
+      totalCents: quoteTotalCents(
+        (row.lines ?? []).map((line) => ({
+          description: "",
+          quantity: Number(line.quantity),
+          unitPriceCents: line.unit_price_cents,
+        })),
+      ),
+      validUntil: row.valid_until,
+    })),
+  };
+}
+
+/** One quote, held to this business, with its lines in the order they were typed. */
+export async function getQuote(
+  client: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<QuoteDetail | null>> {
+  const row = await query<DetailRow | null>(() =>
+    client
+      .from("quotes")
+      .select(DETAIL_SELECT)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle<DetailRow>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: true, data: null };
+
+  const data = row.data;
+  const lines = (data.lines ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((line) => ({
+      id: line.id,
+      description: line.description,
+      quantity: Number(line.quantity),
+      unitPriceCents: line.unit_price_cents,
+      position: line.position,
+      lineTotalCents: lineTotalCents(Number(line.quantity), line.unit_price_cents),
+    }));
+
+  return {
+    ok: true,
+    data: {
+      id: data.id,
+      number: data.number,
+      title: data.title,
+      contactName: one(data.contact)?.name ?? null,
+      status: data.status,
+      statusWords: QUOTE_STATUS[data.status],
+      totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
+      validUntil: data.valid_until,
+      serviceName: one(data.service)?.name ?? null,
+      note: data.note,
+      sentAt: data.sent_at,
+      decidedAt: data.decided_at,
+      lines,
+    },
+  };
+}
+
+async function linkInTenant(
+  client: SupabaseClient,
+  table: "contacts" | "services",
+  tenantId: string,
+  id: string,
+): Promise<Result<boolean>> {
+  const found = await query<{ id: string } | null>(() =>
+    client.from(table).select("id").eq("tenant_id", tenantId).eq("id", id).maybeSingle<{ id: string }>(),
+  );
+  if (!found.ok) return found;
+  return { ok: true, data: Boolean(found.data) };
+}
+
+/**
+ * A quote is saved as a draft with its lines in one go. A quote with no line is
+ * refused here, because a price with nothing in it says nothing to a customer.
+ */
+export async function createQuote(
+  client: SupabaseClient,
+  tenantId: string,
+  input: QuoteInput,
+): Promise<Result<QuoteSave>> {
+  const title = input.title.trim();
+  if (!title) return { ok: true, data: { saved: false, reason: "title" } };
+
+  const lines = input.lines
+    .map((line) => ({
+      description: line.description.trim(),
+      quantity: Number(line.quantity),
+      unit_price_cents: Math.round(line.unitPriceCents),
+    }))
+    .filter((line) => line.description.length > 0);
+  if (lines.length === 0) return { ok: true, data: { saved: false, reason: "no-line" } };
+
+  if (input.contactId) {
+    const person = await linkInTenant(client, "contacts", tenantId, input.contactId);
+    if (!person.ok) return person;
+    if (!person.data) return { ok: true, data: { saved: false, reason: "person" } };
+  }
+  if (input.serviceId) {
+    const service = await linkInTenant(client, "services", tenantId, input.serviceId);
+    if (!service.ok) return service;
+    if (!service.data) return { ok: true, data: { saved: false, reason: "service" } };
+  }
+
+  const quote = await query<{ id: string } | null>(() =>
+    client
+      .from("quotes")
+      .insert({
+        tenant_id: tenantId,
+        contact_id: input.contactId,
+        service_id: input.serviceId,
+        title,
+        status: "draft",
+        valid_until: input.validUntil,
+        note: input.note?.trim() ? input.note.trim() : null,
+      })
+      .select("id")
+      .maybeSingle<{ id: string }>(),
+  );
+  if (!quote.ok) return quote;
+  if (!quote.data) return { ok: true, data: { saved: false, reason: "title" } };
+
+  const saved = await query<null>(async () => {
+    const { error } = await client.from("quote_lines").insert(
+      lines.map((line, index) => ({
+        quote_id: quote.data!.id,
+        description: line.description,
+        quantity: line.quantity,
+        unit_price_cents: line.unit_price_cents,
+        position: index,
+      })),
+    );
+    return { data: null, error };
+  });
+  if (!saved.ok) {
+    // A quote with no line says nothing to a customer, so a half saved quote
+    // must not stay behind.
+    await client.from("quotes").delete().eq("tenant_id", tenantId).eq("id", quote.data.id);
+    return saved;
+  }
+
+  return { ok: true, data: { saved: true, id: quote.data.id } };
+}
+
+/** The one write a status button makes: the status, and the day it happened. */
+export async function markQuote(
+  client: SupabaseClient,
+  tenantId: string,
+  id: string,
+  status: Exclude<QuoteStatus, "draft" | "expired">,
+  now: Date = new Date(),
+): Promise<Result<boolean>> {
+  const at = now.toISOString();
+  const patch =
+    status === "sent"
+      ? { status, sent_at: at }
+      : { status, decided_at: at };
+
+  return query<boolean>(async () => {
+    const { data, error } = await client
+      .from("quotes")
+      .update(patch)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .select("id");
+    if (error) return { data: null, error };
+    return { data: (data ?? []).length === 1, error: null };
+  });
+}
+
+export type ServiceChoice = { id: string; name: string; priceCents: number };
+
+/** The menu of services a new quote can start from, offered or not. */
+export async function listServiceChoices(
+  client: SupabaseClient,
+  tenantId: string,
+): Promise<Result<ServiceChoice[]>> {
+  const rows = await query<Array<{ id: string; name: string; price_cents: number }>>(() =>
+    client
+      .from("services")
+      .select("id, name, price_cents")
+      .eq("tenant_id", tenantId)
+      .order("is_active", { ascending: false })
+      .order("name"),
+  );
+  if (!rows.ok) return rows;
+  return {
+    ok: true,
+    data: rows.data.map((row) => ({ id: row.id, name: row.name, priceCents: row.price_cents })),
+  };
+}

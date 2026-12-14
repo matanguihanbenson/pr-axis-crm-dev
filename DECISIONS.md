@@ -5123,6 +5123,17 @@ Status: pending riv
 Outcome: supabase/migrations/20261214000600_reviews.sql; lib/db/reviews.ts; lib/review-words.ts; app/(client)/reviews/ask.ts; app/review/[token]/; components/review/ReviewForm.tsx; app/(client)/settings/review-actions.ts; components/client/ReviewSettingsCard.tsx; app/(client)/settings/page.tsx; components/client/reviews/ReviewsContent.tsx; tests/review-form.test.mjs (9 proofs); tests/reviews-ask.test.mjs (updated for the chosen mode).
 Source: contacts.review_left and review_link_sent_at in supabase/migrations/20261127000000_initial_schema.sql; update_tenant_settings in the same file (the client cannot write tenants directly); lib/mail/send.ts; lib/onboarding.ts (APP_ORIGIN).
 
+ID: D-427
+Date: 2026-12-14
+Owner: benny
+Area: quotes and estimates
+Problem: A business could say what a service costs, but not give one person a price for a piece of work before it started. Every price had to be typed into a message by hand, and nothing recorded what was offered or whether the customer took it.
+Decision: public.quotes holds a quote for one person and one job, with a short number per business, a title, a status of draft, sent, accepted, declined or expired, an optional end date, a note and the day it was sent or decided. Its money lives in public.quote_lines: a description, a quantity of 1 or more to three decimals, a unit price in whole cents and a position. No total is stored, so the total is always the sum of the lines and cannot disagree with them. The number is assigned by a trigger under a lock on the business, so two quotes saved at once cannot take Q-014 twice. A quote with no line is refused, because a price with nothing in it says nothing to a customer. One policy on tenant_id = public.app_current_tenant_id() for quotes, and a line is admitted only through the quote that names the business; no admin policy on either. A quote is never deleted from the app, so quotes has no delete grant, while a line can be added, changed and taken out while the quote is a draft. Money reads in the business's own currency and a zero unit price reads Free, using the same price words the services page uses.
+Why: A customer needs to see each line, the quantity and the total before the work starts, and the owner needs one record of what was offered and what was decided.
+Status: pending riv
+Outcome: supabase/migrations/20261214000700_quotes.sql; lib/db/quotes.ts; lib/quotes-words.ts; app/(client)/quotes/ (list, new, detail, actions); components/client/quotes/QuoteForm.tsx; components/client/quotes/QuoteStatusButtons.tsx; tests/quotes.test.mjs (8 proofs).
+Source: public.services and public.contacts in supabase/migrations/20261214000500_services.sql and 20261127000000_initial_schema.sql; lib/services-words.ts (priceWords); tenants.currency_code in supabase/migrations/20261209000000_pipeline_opportunities.sql; update_tenant_settings in 20261127000000_initial_schema.sql (the client cannot write tenants directly).
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
