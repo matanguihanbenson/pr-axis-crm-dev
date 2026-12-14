@@ -4,7 +4,7 @@ import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { DeletedRecordsCard } from "@/components/admin/clients/DeletedRecordsCard";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getAdminSession } from "@/lib/auth/session";
-import { listDeletedTenantRecords } from "@/lib/db/deleted-records";
+import { listDeletedTenantRecordCounts } from "@/lib/db/deleted-records";
 import { getTenantById } from "@/lib/db/tenants";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -26,14 +26,14 @@ export default async function DeletedRecordsPage({
   if (!tenant.ok) return <AdminPageFailure error={tenant.error} />;
   if (!tenant.data) return <AdminPageFailure error={{ code: "CRM_TENANT_NOT_FOUND" }} />;
 
-  const records = await listDeletedTenantRecords(tenantId);
-  if (!records.ok) return <AdminPageFailure error={records.error} tenantId={tenantId} />;
+  const counts = await listDeletedTenantRecordCounts(tenantId);
+  if (!counts.ok) return <AdminPageFailure error={counts.error} tenantId={tenantId} />;
 
   return (
     <>
       <PageHeader
         title="Deleted records"
-        description={`Soft-deleted records for ${tenant.data.business_name}. Restoring a record brings it back with all its data.`}
+        description={`Deleted records for ${tenant.data.business_name}, counted by type. The client restores a record from its own Trash.`}
         backHref={`/admin/clients/${tenantId}?tab=actions`}
         breadcrumbs={[
           { label: "Admin", href: "/admin" },
@@ -51,7 +51,7 @@ export default async function DeletedRecordsPage({
         }
       />
 
-      <DeletedRecordsCard tenantId={tenantId} records={records.data} />
+      <DeletedRecordsCard counts={counts.data} />
     </>
   );
 }

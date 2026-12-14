@@ -15,16 +15,17 @@ export type ImportContact = {
 export type ImportSkipped = {
   /** The spreadsheet row, counting the header as row 1. */
   row: number;
-  name: string;
   reason: string;
 };
 
+/**
+ * D-312: the report counts rows and names the row numbers. It never carries a
+ * person's name, email or phone, because that screen is the staff face.
+ */
 export type ImportReport = {
   total: number;
   ready: number;
   skipped: ImportSkipped[];
-  /** The first five rows as they will be imported, for the preview step. */
-  sample: ImportContact[];
 };
 
 const SKIP_REASON: Record<string, string> = {

@@ -413,10 +413,10 @@ export const TOAST_COPY = {
     message: `All automations are running again for ${businessName}.`,
     icon: Play,
   }),
-  messageResent: (leadName: string, channel: string): ToastInput => ({
+  messageResent: (channel: string): ToastInput => ({
     type: "success",
     title: "Message resent",
-    message: `Sent to ${leadName} by ${channel}.`,
+    message: `Sent by ${channel}.`,
     icon: Send,
   }),
   testMessageSent: (businessName: string): ToastInput => ({
@@ -472,22 +472,10 @@ export const TOAST_COPY = {
     message: `${duplicateName} was merged into ${primaryName}.`,
     icon: GitMerge,
   }),
-  exportReady: (filename: string): ToastInput => ({
-    type: "success",
-    title: "Export ready",
-    message: `${filename} downloaded.`,
-    icon: Download,
-  }),
-  customerDataExported: (contactName: string): ToastInput => ({
-    type: "success",
-    title: "Customer data exported",
-    message: `${contactName}'s data downloaded.`,
-    icon: Download,
-  }),
-  customerDataDeleted: (contactName: string): ToastInput => ({
+  customerDataDeleted: (): ToastInput => ({
     type: "success",
     title: "Customer data deleted",
-    message: `${contactName} and their data were deleted.`,
+    message: "The customer and their data were deleted.",
     icon: Trash2,
   }),
   setupDuplicated: (businessName: string, view: () => void): ToastInput => ({
@@ -502,12 +490,6 @@ export const TOAST_COPY = {
     title: "Integration reset",
     message: `${integration} was disconnected for ${businessName}. The client will reconnect it on the next call.`,
     icon: PlugZap,
-  }),
-  recordRestored: (name: string): ToastInput => ({
-    type: "success",
-    title: "Record restored",
-    message: `${name} is back in the account.`,
-    icon: Undo2,
   }),
   tenantAccountOpened: (): ToastInput => ({
     type: "success",

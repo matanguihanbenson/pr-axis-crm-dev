@@ -151,8 +151,8 @@ export function ImportContactsDialog({
     download(
       `skipped-rows-${new Date().toISOString().slice(0, 10)}.csv`,
       toCsv([
-        ["Row", "Name", "Reason"],
-        ...report.skipped.map((row) => [row.row, row.name, row.reason]),
+        ["Row", "Reason"],
+        ...report.skipped.map((row) => [row.row, row.reason]),
       ]),
       "text/csv;charset=utf-8",
     );
@@ -270,30 +270,9 @@ export function ImportContactsDialog({
             <span>{report.skipped.length} will be skipped</span>
           </div>
 
-          {report.sample.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="text-left text-muted">
-                    <th className="border-b border-hairline px-2 py-1">Name</th>
-                    <th className="border-b border-hairline px-2 py-1">Email</th>
-                    <th className="border-b border-hairline px-2 py-1">Phone</th>
-                    <th className="border-b border-hairline px-2 py-1">Notes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.sample.map((row, index) => (
-                    <tr key={`${row.name}-${index}`}>
-                      <td className="border-b border-hairline px-2 py-1">{row.name}</td>
-                      <td className="border-b border-hairline px-2 py-1">{row.email ?? ""}</td>
-                      <td className="border-b border-hairline px-2 py-1">{row.phone ?? ""}</td>
-                      <td className="border-b border-hairline px-2 py-1">{row.notes ?? ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : null}
+          <p className="text-xs text-muted">
+            The file is checked by row number only. No name, email, phone or company is shown here.
+          </p>
 
           {report.skipped.length > 0 ? (
             <div className="space-y-1">
@@ -301,7 +280,7 @@ export function ImportContactsDialog({
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs text-muted">
                 {report.skipped.map((row) => (
                   <li key={`${row.row}-${row.reason}`}>
-                    Row {row.row}: {row.name || "No name"}, {row.reason.toLowerCase()}
+                    Row {row.row}: {row.reason.toLowerCase()}
                   </li>
                 ))}
               </ul>
@@ -321,7 +300,7 @@ export function ImportContactsDialog({
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs text-muted">
                 {report.skipped.map((row) => (
                   <li key={`${row.row}-${row.reason}`}>
-                    Row {row.row}: {row.name || "No name"}, {row.reason.toLowerCase()}
+                    Row {row.row}: {row.reason.toLowerCase()}
                   </li>
                 ))}
               </ul>

@@ -9,7 +9,6 @@ import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import type { ContactMergeInfo, ContactPick } from "@/lib/contact-import";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
-import { formatDate } from "@/lib/utils/format";
 
 export function MergeContactsDialog({
   tenantId,
@@ -125,7 +124,6 @@ export function MergeContactsDialog({
                 <p>{[contact.email, contact.phone].filter(Boolean).join(" · ") || "No email or phone"}</p>
                 {detail ? (
                   <p>
-                    Created {formatDate(detail.contact.created_at)} ·{" "}
                     {detail.messages} messages · {detail.appointments} appointments
                   </p>
                 ) : null}

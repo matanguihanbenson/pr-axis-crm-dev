@@ -13,7 +13,7 @@ import { OnboardingCard } from "@/components/admin/clients/onboarding/Onboarding
 import { PreviewCard } from "@/components/admin/clients/onboarding/PreviewCard";
 import { ReviewCard } from "@/components/admin/clients/onboarding/ReviewCard";
 import { RecentActivityCard } from "@/components/admin/clients/RecentActivityCard";
-import { AppointmentWeek } from "@/components/client/AppointmentWeek";
+import { BookingCountsCard } from "@/components/admin/clients/BookingCountsCard";
 import { ServicesCard } from "@/components/admin/clients/ServicesCard";
 import { StatusActions } from "@/components/admin/clients/StatusActions";
 import { TenantHealthCard } from "@/components/admin/clients/TenantHealthCard";
@@ -24,7 +24,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { getAdminSession } from "@/lib/auth/session";
 import { STATUS_LABEL, statusTone } from "@/lib/clients/status";
-import { listTenantWeekAppointments } from "@/lib/db/admin-bookings";
+import { countTenantWeekVisits } from "@/lib/db/admin-bookings";
 import { getTenantDetail } from "@/lib/db/clients";
 import { loadConnections } from "@/lib/db/connections";
 import { listTenantIntegrations } from "@/lib/db/integrations";
@@ -127,9 +127,9 @@ export default async function AdminClientDetailPage({
     activeTab === "actions" ? await listTenantIntegrations(tenantId) : null;
   const invoices = activeTab === "actions" ? await listTenantInvoices(tenantId) : null;
   const week = weekRange();
-  const weekAppointments =
+  const weekVisits =
     activeTab === "bookings"
-      ? await listTenantWeekAppointments(tenant.id, { from: week.from, to: week.to })
+      ? await countTenantWeekVisits(tenant.id, { from: week.from, to: week.to })
       : null;
   const enabledModuleIds = [
     ...MODULES.filter((module) => module.alwaysOn).map((module) => module.id),
@@ -224,17 +224,11 @@ export default async function AdminClientDetailPage({
             />
           ) : null}
 
-          {activeTab === "bookings" && weekAppointments ? (
-            weekAppointments.ok ? (
-              <AppointmentWeek
-                weekStart={week.start}
-                appointments={weekAppointments.data}
-                names={new Map<string, string>()}
-                timeZone={tenant.timezone ?? undefined}
-                readOnly
-              />
+          {activeTab === "bookings" && weekVisits ? (
+            weekVisits.ok ? (
+              <BookingCountsCard visits={weekVisits.data} />
             ) : (
-              <AdminPanelFailure error={weekAppointments.error} tenantId={tenant.id} />
+              <AdminPanelFailure error={weekVisits.error} tenantId={tenant.id} />
             )
           ) : null}
 

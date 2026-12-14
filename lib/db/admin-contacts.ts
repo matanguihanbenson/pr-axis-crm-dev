@@ -10,6 +10,7 @@ import {
   type ImportReport,
   type ImportSkipped,
 } from "@/lib/contact-import";
+import { maskEmail, maskName, maskPhone } from "@/lib/clients/mask";
 import { AppError, type ErrorCode } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { createLead } from "./contacts";
@@ -55,6 +56,10 @@ function codeFromFunction(error: AppError, fallback: ErrorCode): AppError {
   return new AppError(fallback, { detail: error.detail });
 }
 
+/**
+ * D-312. The picker tells two people apart without naming either one: the mask
+ * is built here, so the full name, email and phone never leave the server.
+ */
 export async function searchTenantContacts(
   tenantId: string,
   search: string,
@@ -75,7 +80,64 @@ export async function searchTenantContacts(
       request = request.or(`name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
     }
 
-    return await query<ContactPick[]>(() => request, "CRM_CONTACT_NOT_FOUND");
+    const found = await query<ContactPick[]>(() => request, "CRM_CONTACT_NOT_FOUND");
+    if (!found.ok) return found;
+    return {
+      ok: true,
+      data: found.data.map((contact) => ({
+        id: contact.id,
+        name: maskName(contact.name),
+        email: maskEmail(contact.email),
+        phone: maskPhone(contact.phone),
+      })),
+    };
+  } catch (cause) {
+    if (cause instanceof AppError) return { ok: false, error: cause };
+    throw cause;
+  }
+}
+
+/**
+ * D-312. A staff delete names its target by a value only the client's own
+ * customer would know, so the panel can do the job without listing or showing
+ * anyone. Only the id comes back, so the answer cannot describe the person.
+ */
+export async function findTenantCustomerByIdentity(
+  tenantId: string,
+  identity: string,
+): Promise<Result<{ id: string } | null>> {
+  try {
+    const value = identity.trim();
+    if (!value) return { ok: true, data: null };
+
+    const admin = client();
+    const byEmail = value.includes("@");
+    const digits = phoneKey(value);
+    if (!byEmail && !digits) return { ok: true, data: null };
+    const phoneTail = digits ? digits.slice(-7) : "";
+
+    const request = admin
+      .from("contacts")
+      .select("id, name, email, phone")
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
+      .limit(50);
+
+    const found = await query<Array<{ id: string; name: string; email: string | null; phone: string | null }>>(
+      () =>
+        byEmail
+          ? request.ilike("email", value)
+          : request.ilike("phone", `%${phoneTail}%`),
+      "CRM_CONTACT_NOT_FOUND",
+    );
+    if (!found.ok) return found;
+
+    const match = found.data.find((row) =>
+      byEmail
+        ? (row.email ?? "").trim().toLowerCase() === value.toLowerCase()
+        : phoneKey(row.phone) === digits,
+    );
+    return { ok: true, data: match ? { id: match.id } : null };
   } catch (cause) {
     if (cause instanceof AppError) return { ok: false, error: cause };
     throw cause;
@@ -117,7 +179,13 @@ export async function getContactMergeInfo(
     return {
       ok: true,
       data: {
-        contact: contact.data,
+        contact: {
+          id: contact.data.id,
+          name: maskName(contact.data.name),
+          email: maskEmail(contact.data.email),
+          phone: maskPhone(contact.data.phone),
+          created_at: contact.data.created_at,
+        },
         messages: messages.count ?? 0,
         appointments: appointments.count ?? 0,
       },
@@ -176,30 +244,30 @@ async function planImport(
       const notes = read("notes");
 
       if (!name) {
-        skipped.push({ row: rowNumber, name: email || phone, reason: "Missing name" });
+        skipped.push({ row: rowNumber, reason: "Missing name" });
         return;
       }
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        skipped.push({ row: rowNumber, name, reason: "Invalid email" });
+        skipped.push({ row: rowNumber, reason: "Invalid email" });
         return;
       }
 
       const emailId = emailKey(email);
       const phoneId = phoneKey(phone);
       if (emailId && fileEmails.has(emailId)) {
-        skipped.push({ row: rowNumber, name, reason: "Duplicate email in the file" });
+        skipped.push({ row: rowNumber, reason: "Duplicate email in the file" });
         return;
       }
       if (phoneId && filePhones.has(phoneId)) {
-        skipped.push({ row: rowNumber, name, reason: "Duplicate phone in the file" });
+        skipped.push({ row: rowNumber, reason: "Duplicate phone in the file" });
         return;
       }
       if (emailId && knownEmails.has(emailId)) {
-        skipped.push({ row: rowNumber, name, reason: "Email already on another contact" });
+        skipped.push({ row: rowNumber, reason: "Email already on another contact" });
         return;
       }
       if (phoneId && knownPhones.has(phoneId)) {
-        skipped.push({ row: rowNumber, name, reason: "Phone already on another contact" });
+        skipped.push({ row: rowNumber, reason: "Phone already on another contact" });
         return;
       }
 
@@ -237,7 +305,6 @@ export async function previewTenantContactImport(
       total: planned.data.total,
       ready: planned.data.ready.length,
       skipped: planned.data.skipped,
-      sample: planned.data.ready.slice(0, 5),
     },
   };
 }
@@ -274,7 +341,6 @@ export async function importTenantContactRows(
     } else {
       skipped.push({
         row: skipped.length + 2,
-        name: row.name,
         reason: "Already on your list",
       });
     }
@@ -286,7 +352,6 @@ export async function importTenantContactRows(
       total: planned.data.total,
       ready: created,
       skipped,
-      sample: [],
     },
   };
 }

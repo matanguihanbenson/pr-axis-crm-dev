@@ -64,66 +64,38 @@ export async function listMessagesForContact(
   );
 }
 
-export type FailedMessage = {
+/**
+ * D-312. The staff resend list shows that a send failed, on which channel and
+ * when. The body, the subject and the recipient are the client's content, and
+ * the resend reads them again from the row it is given, so this list never
+ * carries them.
+ */
+export type FailedMessageSummary = {
   id: string;
   channel: Message["channel"];
-  body: string;
-  subject: string | null;
   status: Message["status"];
-  provider_error: string | null;
   created_at: string;
-  contact_id: string;
-  contact_name: string;
-  contact_phone: string | null;
-  contact_email: string | null;
 };
 
-type JoinedFailed = Message & {
-  contacts: Pick<Contact, "name" | "phone" | "email"> | null;
-};
-
-/** The resend dialog's list: the last 7 days of failed or bounced sends. */
 export async function listFailedMessages(
   supabase: SupabaseClient,
   tenantId: string,
   days = 7,
-): Promise<Result<FailedMessage[]>> {
+): Promise<Result<FailedMessageSummary[]>> {
   const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
-  return query<FailedMessage[]>(async () => {
-    const { data, error } = await supabase
+  return query<FailedMessageSummary[]>(() =>
+    supabase
       .from("messages")
-      .select(
-        "id, channel, body, subject, status, provider_error, created_at, contact_id, contacts(name, phone, email)",
-      )
+      .select("id, channel, status, created_at")
       .eq("tenant_id", tenantId)
       .in("status", ["failed", "bounced"])
       .gte("created_at", since)
       .is("deleted_at", null)
       .order("created_at", { ascending: false })
       .limit(50)
-      .returns<JoinedFailed[]>();
-
-    if (error) return { data: null, error };
-
-    const rows = (data ?? [])
-      .filter((row) => row.contact_id !== null)
-      .map((row) => ({
-        id: row.id,
-        channel: row.channel,
-        body: row.body,
-        subject: row.subject,
-        status: row.status,
-        provider_error: row.provider_error,
-        created_at: row.created_at,
-        contact_id: row.contact_id as string,
-        contact_name: row.contacts?.name ?? "Unknown contact",
-        contact_phone: row.contacts?.phone ?? null,
-        contact_email: row.contacts?.email ?? null,
-      }));
-
-    return { data: rows, error: null };
-  });
+      .returns<FailedMessageSummary[]>(),
+  );
 }
 
 /** A resend is a new row that points back at the one that failed. */

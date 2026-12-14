@@ -11,6 +11,7 @@ import {
 } from "@/lib/auth/password-reset";
 import {
   deleteTenantCustomerData,
+  findTenantCustomerByIdentity,
   getContactMergeInfo,
   importTenantContactRows,
   mergeTenantContacts,
@@ -22,12 +23,9 @@ import {
 import type { ContactMergeInfo } from "@/lib/contact-import";
 import { recordAuditOrThrow } from "@/lib/db/audit";
 import { markTenantReviewed } from "@/lib/db/client-review";
-import { restoreDeletedTenantRecord } from "@/lib/db/deleted-records";
-import { DELETED_RECORD_TYPES, type DeletedRecordType } from "@/lib/deleted-records";
 import { resetTenantIntegration, type IntegrationId } from "@/lib/db/integrations";
 import { linkMembership } from "@/lib/db/membership";
 import { duplicateTenantSetup } from "@/lib/db/tenant-duplicate";
-import { tenantExportFilename } from "@/lib/db/tenant-export";
 import { getTenantCredential, saveTenantCredentialValue } from "@/lib/db/credentials";
 import { resolveHealthEvent } from "@/lib/db/health";
 import { setTenantModuleEnabled } from "@/lib/db/modules";
@@ -2205,12 +2203,8 @@ export async function setTenantWorkflowsPaused(
 export type FailedMessageRow = {
   id: string;
   channel: "sms" | "email";
-  body: string;
-  subject: string | null;
   status: string;
-  provider_error: string | null;
   created_at: string;
-  contact_name: string;
 };
 
 export async function listFailedMessagesForAdmin(
@@ -2225,13 +2219,9 @@ export async function listFailedMessagesForAdmin(
       error: null,
       messages: failed.data.map((row) => ({
         id: row.id,
-        channel: row.channel,
-        body: row.body,
-        subject: row.subject,
+        channel: row.channel as "sms" | "email",
         status: row.status,
-        provider_error: row.provider_error,
         created_at: row.created_at,
-        contact_name: row.contact_name,
       })),
     };
   } catch (cause) {
@@ -2652,27 +2642,30 @@ export async function mergeContacts(
   }
 }
 
+/**
+ * D-312. The staff member types the customer's full email address or phone
+ * number, and the panel answers with one sentence whatever the value matches.
+ * Nothing about the customer is read back to the screen.
+ */
+const NO_CUSTOMER =
+  "No customer matches that email address or phone number.";
+
 export async function deleteCustomerData(
   tenantId: string,
-  contactId: string,
-  confirmName: string,
+  identity: string,
 ): Promise<{ error: string | null }> {
   try {
     const { session } = await requireAdminContext();
-    const ids = z
-      .object({ tenantId: z.string().uuid(), contactId: z.string().uuid() })
-      .safeParse({ tenantId, contactId });
-    if (!ids.success) return { error: firstIssue(ids.error) };
+    const parsed = z
+      .object({ tenantId: z.string().uuid(), identity: z.string().trim().min(3).max(254) })
+      .safeParse({ tenantId, identity });
+    if (!parsed.success) return { error: NO_CUSTOMER };
 
-    const info = await getContactMergeInfo(tenantId, contactId);
-    if (!info.ok) return { error: info.error.message };
-    // The typed name is checked here as well as in the dialog, so a direct
-    // call cannot skip the confirmation §4.4.5 requires.
-    if (confirmName.trim() !== info.data.contact.name) {
-      return { error: "Type the contact's name to confirm." };
-    }
+    const found = await findTenantCustomerByIdentity(tenantId, parsed.data.identity);
+    if (!found.ok) return { error: found.error.message };
+    if (!found.data) return { error: NO_CUSTOMER };
 
-    const removed = await deleteTenantCustomerData(tenantId, contactId);
+    const removed = await deleteTenantCustomerData(tenantId, found.data.id);
     if (!removed.ok) return { error: removed.error.message };
 
     await recordAuditOrThrow({
@@ -2681,14 +2674,14 @@ export async function deleteCustomerData(
       actorRole: session.profile.role,
       action: "tenant.customer_data_deleted",
       targetType: "contact",
-      targetId: contactId,
-      detail: { name: info.data.contact.name, ...removed.data },
+      targetId: found.data.id,
+      detail: { contactId: found.data.id, ...removed.data },
     });
 
     revalidateClient(tenantId);
     return { error: null };
   } catch (cause) {
-    return { error: cause instanceof AppError ? describeError(cause) : "The customer's data was not deleted." };
+    return { error: cause instanceof AppError ? describeError(cause) : NO_CUSTOMER };
   }
 }
 
@@ -2768,97 +2761,6 @@ export async function resetIntegration(
     return { error: cause instanceof AppError ? describeError(cause) : "The integration was not reset." };
   }
 }
-
-export async function restoreDeletedRecord(
-  tenantId: string,
-  recordType: DeletedRecordType,
-  recordId: string,
-): Promise<{ error: string | null; name: string | null }> {
-  try {
-    const { supabase } = await requireAdminContext();
-    const parsed = z
-      .object({
-        tenantId: z.string().uuid(),
-        recordType: z.enum(DELETED_RECORD_TYPES),
-        recordId: z.string().uuid(),
-      })
-      .safeParse({ tenantId, recordType, recordId });
-    if (!parsed.success) return { error: firstIssue(parsed.error), name: null };
-
-    const restored = await restoreDeletedTenantRecord(
-      supabase,
-      tenantId,
-      recordType,
-      recordId,
-    );
-    if (!restored.ok) return { error: restored.error.message, name: null };
-
-    revalidateClient(tenantId);
-    revalidatePath(`/admin/clients/${tenantId}/deleted`);
-    return { error: null, name: restored.data.name };
-  } catch (cause) {
-    return {
-      error: cause instanceof AppError ? describeError(cause) : "The record was not restored.",
-      name: null,
-    };
-  }
-}
-
-/** A download URL and its filename, so the caller's toast names the file. */
-export async function prepareTenantExport(
-  tenantId: string,
-  format: "contacts" | "backup",
-): Promise<{ error: string | null; url: string | null; filename: string | null }> {
-  try {
-    const { supabase } = await requireAdminContext();
-    const parsed = z
-      .object({ tenantId: z.string().uuid(), format: z.enum(["contacts", "backup"]) })
-      .safeParse({ tenantId, format });
-    if (!parsed.success) {
-      return { error: firstIssue(parsed.error), url: null, filename: null };
-    }
-
-    const tenant = await getTenantById(supabase, tenantId);
-    if (!tenant.ok) return { error: tenant.error.message, url: null, filename: null };
-    if (!tenant.data) throw new AppError("CRM_TENANT_NOT_FOUND");
-
-    return {
-      error: null,
-      url: `/admin/clients/${tenantId}/export/tenant?format=${format}`,
-      filename: tenantExportFilename(tenant.data.slug, format),
-    };
-  } catch (cause) {
-    return {
-      error: cause instanceof AppError ? describeError(cause) : "The export could not be prepared.",
-      url: null,
-      filename: null,
-    };
-  }
-}
-
-export async function prepareCustomerExport(
-  tenantId: string,
-  contactId: string,
-): Promise<{ error: string | null; url: string | null }> {
-  try {
-    await requireAdminContext();
-    const parsed = z
-      .object({ tenantId: z.string().uuid(), contactId: z.string().uuid() })
-      .safeParse({ tenantId, contactId });
-    if (!parsed.success) return { error: firstIssue(parsed.error), url: null };
-
-    return {
-      error: null,
-      url: `/admin/clients/${tenantId}/export/customer?contactId=${contactId}`,
-    };
-  } catch (cause) {
-    return {
-      error: cause instanceof AppError ? describeError(cause) : "The export could not be prepared.",
-      url: null,
-    };
-  }
-}
-
 
 // ---------------------------------------------------------------------------
 // Billing (spec §4.6)

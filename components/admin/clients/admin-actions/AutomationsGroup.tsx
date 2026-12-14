@@ -207,13 +207,7 @@ export function AutomationsGroup({
                 selected
                   ? run(
                       () => resendFailedMessage(tenantId, selected.id),
-                      () =>
-                        toast.show(
-                          TOAST_COPY.messageResent(
-                            selected.contact_name,
-                            CHANNEL_LABEL[selected.channel],
-                          ),
-                        ),
+                      () => toast.show(TOAST_COPY.messageResent(CHANNEL_LABEL[selected.channel])),
                       "resend the message",
                     )
                   : undefined
@@ -244,12 +238,12 @@ export function AutomationsGroup({
                   }`}
                 >
                   <span className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-sm text-ink">{message.contact_name}</span>
+                    <span className="text-sm text-ink">
+                      Failed {formatDateTime(message.created_at)}
+                    </span>
                     <Badge tone="neutral">{CHANNEL_LABEL[message.channel]}</Badge>
                   </span>
-                  <span className="mt-1 block text-xs text-muted">
-                    {formatDateTime(message.created_at)} · Last status {message.status}
-                  </span>
+                  <span className="mt-1 block text-xs text-muted">Last status {message.status}</span>
                 </button>
               </li>
             ))}
@@ -258,11 +252,13 @@ export function AutomationsGroup({
 
         {selected ? (
           <div className="mt-3 space-y-1 rounded-control border border-hairline px-3 py-2">
-            <p className="text-xs text-muted">Message text</p>
-            <p className="whitespace-pre-wrap text-sm text-ink">{selected.body}</p>
-            {selected.provider_error ? (
-              <p className="text-xs text-danger">Last attempt: {selected.provider_error}</p>
-            ) : null}
+            <p className="text-sm text-ink">
+              The {CHANNEL_LABEL[selected.channel]} to the customer failed at{" "}
+              {formatDateTime(selected.created_at)}.
+            </p>
+            <p className="text-xs text-muted">
+              Resend the same message? The body and the recipient are not shown.
+            </p>
           </div>
         ) : null}
 
