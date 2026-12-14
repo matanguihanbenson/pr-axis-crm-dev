@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getClientSession } from "@/lib/auth/session";
 import { setAppointmentStatus } from "@/lib/db/appointments";
+import { recordAudit } from "@/lib/db/audit";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import {
@@ -76,6 +77,22 @@ export async function setAppointmentStatusAction(input: {
           );
         }
       }
+    }
+
+    // The customer's own link writes this row too, with the role `customer`.
+    // A failed audit row is logged and never reports a cancel that did happen
+    // as a failure.
+    if (status === "cancelled") {
+      await recordAudit({
+        tenantId: appointment.tenant_id,
+        actorId: session.data.userId,
+        actorRole: session.data.role,
+        action: "appointment.cancelled",
+        targetType: "appointment",
+        targetId: appointment.id,
+        detail: { by: "staff" },
+        module: "calendar",
+      });
     }
 
     revalidatePath("/calendar");
