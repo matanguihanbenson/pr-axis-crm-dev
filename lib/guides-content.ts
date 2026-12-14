@@ -61,14 +61,7 @@ export type HelpShot = {
  */
 export type NotBuiltExemption = { article: string; match: string; reason: string };
 
-export const INTENTIONAL_NOT_BUILT: NotBuiltExemption[] = [
-  {
-    article: "contacts-companies/how-a-person-gets-on-the-list",
-    match: "The admin import is not open to clients",
-    reason:
-      "The import exists in the admin app only. A client cannot import a list on purpose, and pr-axis does it for them.",
-  },
-];
+export const INTENTIONAL_NOT_BUILT: NotBuiltExemption[] = [];
 
 export type HelpTopic = {
   id: string;
@@ -1207,7 +1200,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Add one",
     title: "How a person gets on the list",
     answer:
-      "A person gets on **Contacts** in two ways. Win a lead and press **Add to Contacts**, or press **Add person** on **Contacts** and type the person in. Importing a list is in the admin app only.",
+      "A person gets on **Contacts** in three ways. Win a lead and press **Add to Contacts**, press **Add person** on **Contacts** and type the person in, or press **Import people** and read a whole file at once.",
     stepsTitle: "The ways in",
     steps: [
       {
@@ -1251,10 +1244,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-contact-page",
       "contacts-companies/the-companies-page",
     ],
-    notBuilt:
-      "The admin import is not open to clients, so **Contacts** has no import press. Only pr-axis can put a list on **Contacts** today.",
     source:
-      "app/(client)/contacts/page.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/actions.ts; agents/specs/leads-companies.md step 7",
+      "app/(client)/contacts/page.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/actions.ts; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; agents/specs/leads-companies.md step 7",
     labels: [
       "Contacts",
       "Pipeline",
@@ -1264,6 +1255,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Go to the Pipeline",
       "The people you work with, and the company behind each one.",
       "Add person",
+      "Import people",
       "Open her card",
       "Add anyway",
       "A phone number or an email is enough. One of the two.",

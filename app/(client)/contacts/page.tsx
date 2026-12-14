@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArchiveRestore, Users } from "lucide-react";
+import { ArchiveRestore, Upload, Users } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
@@ -193,7 +193,14 @@ export default async function ContactsPage({
         title="Contacts"
         description="The people you work with, and the company behind each one."
         info={<InfoPopover title={coreInfo.title} label="Contacts" body={coreInfo.body} />}
-        actions={<AddPersonDialog />}
+        actions={
+          <>
+            <Button variant="secondary" href="/contacts/import" icon={<Upload className="size-4" aria-hidden />}>
+              Import people
+            </Button>
+            <AddPersonDialog />
+          </>
+        }
       />
 
       {filtersPanel}

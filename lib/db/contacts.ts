@@ -261,6 +261,68 @@ export type PersonMatch = {
   matchedOn: "phone" | "email";
 };
 
+/** The people of one business, keyed the way a phone number and an email read. */
+export type PeopleIndex = {
+  byPhone: Map<string, PersonMatch>;
+  byEmail: Map<string, PersonMatch>;
+};
+
+export type PersonIndexRow = {
+  id: string;
+  name: string;
+  lifecycle: string;
+  source: string;
+  phone: string | null;
+  email: string | null;
+};
+
+/** Oldest first, so the first save of a person is the one a later save names. */
+export function buildPeopleIndex(rows: PersonIndexRow[]): PeopleIndex {
+  const byPhone = new Map<string, PersonMatch>();
+  const byEmail = new Map<string, PersonMatch>();
+  for (const row of rows) {
+    const phone = phoneKey(row.phone);
+    const email = emailKey(row.email);
+    if (phone && !byPhone.has(phone)) {
+      byPhone.set(phone, { id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "phone" });
+    }
+    if (email && !byEmail.has(email)) {
+      byEmail.set(email, { id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "email" });
+    }
+  }
+  return { byPhone, byEmail };
+}
+
+export function lookupPersonIndex(
+  index: PeopleIndex,
+  input: { phone?: string | null; email?: string | null; excludeId?: string },
+): PersonMatch | null {
+  const phone = phoneKey(input.phone);
+  const email = emailKey(input.email);
+  const found = (phone ? index.byPhone.get(phone) : undefined) ?? (email ? index.byEmail.get(email) : undefined);
+  if (!found) return null;
+  if (input.excludeId && found.id === input.excludeId) return null;
+  return found;
+}
+
+/** One read of this business's people, for a check that must run many times. */
+export async function readPeopleIndex(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<PeopleIndex>> {
+  const rows = await query<PersonIndexRow[]>(() =>
+    supabase
+      .from("contacts")
+      .select("id, name, lifecycle, source, phone, email")
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true })
+      .limit(2000),
+  );
+  if (!rows.ok) return rows;
+  return { ok: true, data: buildPeopleIndex(rows.data) };
+}
+
 /**
  * The person in this business who already holds this phone or this email, read
  * oldest first so two Anas always answer with the first one. A row outside the
@@ -271,39 +333,9 @@ export async function findPersonMatch(
   tenantId: string,
   input: { phone?: string | null; email?: string | null; excludeId?: string },
 ): Promise<Result<PersonMatch | null>> {
-  const phone = phoneKey(input.phone);
-  const email = emailKey(input.email);
-  if (!phone && !email) return { ok: true, data: null };
-
-  const rows = await query<
-    Array<{ id: string; name: string; lifecycle: string; source: string; phone: string | null; email: string | null }>
-  >(() =>
-    supabase
-      .from("contacts")
-      .select("id, name, lifecycle, source, phone, email")
-      .eq("tenant_id", tenantId)
-      .is("deleted_at", null)
-      .order("created_at", { ascending: true })
-      .limit(2000),
-  );
-  if (!rows.ok) return rows;
-
-  for (const row of rows.data) {
-    if (input.excludeId && row.id === input.excludeId) continue;
-    if (phone && phoneKey(row.phone) === phone) {
-      return {
-        ok: true,
-        data: { id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "phone" },
-      };
-    }
-    if (email && emailKey(row.email) === email) {
-      return {
-        ok: true,
-        data: { id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "email" },
-      };
-    }
-  }
-  return { ok: true, data: null };
+  const index = await readPeopleIndex(supabase, tenantId);
+  if (!index.ok) return index;
+  return { ok: true, data: lookupPersonIndex(index.data, input) };
 }
 
 /** Every other person in this business who holds this phone or this email. */
