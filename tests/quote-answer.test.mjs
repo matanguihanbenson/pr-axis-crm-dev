@@ -33,6 +33,28 @@ if (!url || !anonKey || !serviceKey) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const MAIL_SETTINGS = [
+    "mail_minute_limit",
+    "mail_tenant_day_limit",
+    "mail_plan_day_crm_system",
+    "mail_plan_day_full_automate",
+    "mail_global_day_limit",
+    "mail_cost_micros",
+    "mail_warn_percent",
+    "mail_global_paused",
+  ];
+  const mailDefaults = {
+    mail_minute_limit: "10",
+    mail_tenant_day_limit: "100",
+    mail_plan_day_crm_system: "50",
+    mail_plan_day_full_automate: "500",
+    mail_global_day_limit: "30",
+    mail_cost_micros: "250",
+    mail_warn_percent: "80",
+    mail_global_paused: "false",
+  };
+  const savedSettings = new Map();
+
   const stamp = Date.now();
   const TODAY = "2026-12-14";
   const NOW = new Date("2026-12-14T04:00:00Z");
@@ -129,6 +151,15 @@ if (!url || !anonKey || !serviceKey) {
     clientBForTest = await makeUser(tenantB.id, "b");
     personA = await makePerson(tenantA.id, "Quinn Buyer", `+1680${String(stamp).slice(-6)}`);
     personB = await makePerson(tenantB.id, "Other Buyer", `+1681${String(stamp).slice(-6)}`);
+
+    const { data } = await service
+      .from("system_settings")
+      .select("key, value")
+      .in("key", MAIL_SETTINGS);
+    for (const row of data ?? []) savedSettings.set(row.key, row.value);
+    for (const [key, value] of Object.entries(mailDefaults)) {
+      await service.from("system_settings").upsert({ key, value }, { onConflict: "key" });
+    }
   });
 
   afterAll(async () => {
@@ -140,6 +171,9 @@ if (!url || !anonKey || !serviceKey) {
     }
     for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
+    for (const [key, value] of savedSettings) {
+      await service.from("system_settings").upsert({ key, value }, { onConflict: "key" });
+    }
   });
 
   test("a quote past its end date reads Expired and its presses are closed", async () => {
