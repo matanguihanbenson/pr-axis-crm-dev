@@ -12,7 +12,7 @@ if (!url || !serviceKey) {
   process.exit(0);
 }
 
-const { listTenantWeekAppointments } = await import("@/lib/db/admin-bookings");
+const { countTenantWeekVisits } = await import("@/lib/db/admin-bookings");
 const { weekRange } = await import("@/lib/utils/calendar-week");
 
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
@@ -72,7 +72,7 @@ afterAll(async () => {
   if (tenants.length > 0) await service.from("tenants").delete().in("id", tenants);
 });
 
-test("the admin week reader returns only the route tenant's live bookings", async () => {
+test("the admin week counts only the route tenant's live bookings, by status", async () => {
   const tenantA = await createTenant("a");
   const tenantB = await createTenant("b");
   const week = weekRange();
@@ -82,23 +82,23 @@ test("the admin week reader returns only the route tenant's live bookings", asyn
   const contactA = await createContact(tenantA.id, "a");
   const contactB = await createContact(tenantB.id, "b");
 
-  const wanted = await createAppointment(tenantA.id, contactA.id, "Booking: Inside A", inside);
+  await createAppointment(tenantA.id, contactA.id, "Booking: Inside A", inside);
   await createAppointment(tenantA.id, contactA.id, "Booking: Deleted A", inside, new Date().toISOString());
   await createAppointment(tenantA.id, contactA.id, "Booking: Outside A", outside);
   const otherTenant = await createAppointment(tenantB.id, contactB.id, "Booking: Inside B", inside);
 
-  const result = await listTenantWeekAppointments(tenantA.id, { from: week.from, to: week.to });
+  const result = await countTenantWeekVisits(tenantA.id, { from: week.from, to: week.to });
 
   assert.equal(result.ok, true, result.ok ? "" : result.error.code);
-  assert.deepEqual(
-    result.data.map((row) => row.id),
-    [wanted.id],
-  );
+  assert.equal(result.data.total, 1, "one live booking in this tenant's week");
+  assert.equal(result.data.byStatus.booked, 1);
+  assert.equal(result.data.byStatus.cancelled, 0);
+  assert.equal(result.data.byStatus.no_show, 0);
 
   const { count } = await service
     .from("appointments")
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantB.id);
   assert.equal(count, 1, "the second tenant's booking must exist, or the scoping check passes for the wrong reason");
-  assert.notEqual(otherTenant.id, wanted.id);
+  assert.ok(otherTenant.id);
 });

@@ -133,7 +133,11 @@ test("the staff export is gone and the panel says why", () => {
     "utf8",
   );
   assert.ok(payment.includes("Staff cannot download a client"));
-  assert.ok(payment.includes("Ask the client to export it from Settings, Data."));
+  assert.ok(
+    payment.includes(
+      "a client who wants it asks on a support call and gets it from their own account.",
+    ),
+  );
 });
 
 test("a staff delete finds a person by an exact value and returns only an id", async () => {

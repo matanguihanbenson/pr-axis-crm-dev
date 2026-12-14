@@ -4903,6 +4903,28 @@ Status: pending riv
 Outcome: The rule is `agents/specs/billing-invoices.md`, BI1 to BI45, and tasks T-164 to T-168 carry it. T-125 to T-127 keep the monthly bill, the slot purchase and the removal credit. No app code changed and no price changed. The line table, the two price keys, the slot row, the billing function, the monthly run, the client billing screen and the correction path are not built, and section 9 of the spec names each one.
 Source: `agents/specs/businesses.md` B13, B14, B15, B25, B27 and B29; `supabase/migrations/20261128000000_admin_actions.sql` (`invoices`); `lib/db/invoices.ts`; `lib/invoices.ts`; `components/admin/clients/admin-actions/BillingGroup.tsx`; `lib/guides-content.ts` lines 660 to 690.
 
+ID: D-407
+Date: 2026-12-14
+Owner: benny
+Area: the pipeline card read and a tenant delete
+Problem: Two QA gates were red for app reasons. `lib/db/opportunities.ts` reads its cards through `contact_card_stats`, and the surface sweep of `20261213000000` granted that function to `authenticated` only, so every service-role card read failed with 42501. Separately, deleting a tenant cascaded to its opportunities, and `archive_opportunity_row` ran for each one after the tenant row was already gone, so the foreign key refused the archive insert and the whole delete failed.
+Decision: `contact_card_stats` is granted to `service_role` as well as `authenticated`. The archive trigger skips its write when the parent tenant no longer exists, because an archive row with no tenant has no reader and the cascade removes it anyway.
+Why: The admin app and the server jobs read cards with the service role, and a tenant that cannot be deleted leaves a QA fixture and a real offboarding stuck forever.
+Status: pending riv
+Outcome: Migrations `20261214000100_contact_card_stats_service_role.sql` and `20261214000200_archive_skip_tenant_delete.sql`, both applied to the dev database in this session. `tests/leads-fixes.test.mjs` (17 pass) and `tests/core-crm.test.mjs` (30 pass) went from red to green with no test change. `tests/appointment-template.test.mjs` also went green.
+Source: `lib/db/opportunities.ts`; `supabase/migrations/20261213000000_close_function_surface.sql`; `supabase/migrations/20261211001100_opportunity_archive.sql`; error `permission denied for function contact_card_stats`, code 42501; error `opportunity_archive_tenant_id_fkey`.
+
+ID: D-408
+Date: 2026-12-14
+Owner: benny
+Area: `npm test`, its one-minute limit, and the two admin gate files
+Problem: `npm test` gave eight red files that nobody could read. Five causes: three files were stale, one limit was too tight for the dev database, and two files built their admin client with an Authorization header only. That client answers `getUser` and leaves `getSession` empty, so the SEC-101 revocation read treated a signed-in admin as revoked and the guard redirected to `/login`; the guard was right.
+Decision: The suite runs each file with a 120 s test limit and a 180 s process cap, and a file stopped at the cap is named in a `!!` line and in the run summary instead of stalling the run. Two files run at a time, because serially the suite takes about 16 minutes and three at once exhaust the dev pooler's 15 session clients. A file that reads a figure no other test owns (a rate-limit count, a mail day limit, a reply token, the call claim) runs alone after the pool. A test that drives an admin action builds its client with `tests/support/admin-session.mjs`, which holds the session in its own storage so both reads answer, and it registers the request client before it imports the action.
+Why: A red gate must mean a defect, so the limit moves for the server, and a guard that is correct must not be worked around inside the app.
+Status: pending riv
+Outcome: `scripts/test-all.mjs`; `tests/support/admin-session.mjs`; `tests/module-features.test.mjs` and `tests/client-preview-admin.test.mjs` register the stand-in before the import. `tests/admin-bookings.test.mjs` reads `countTenantWeekVisits` (D-312) instead of the removed `listTenantWeekAppointments`. `tests/staff-data-policy.test.mjs` asserts the sentence the Data panel shows now. The full run is 84 of 84 files in 7 minutes 26 seconds.
+Source: `scripts/test-all.mjs`; `tests/support/admin-session.mjs`; `lib/auth/session-security.ts`; `lib/auth/session.ts`; `lib/db/admin-bookings.ts`; `components/admin/clients/admin-actions/DataGroup.tsx`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { buildNav, featureKey, getModule } from "@/lib/modules";
+import { sessionClient } from "./support/admin-session.mjs";
 import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 
 /**
@@ -26,6 +27,14 @@ mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 const db = connectDatabase(databaseUrl);
+
+// The admin actions reach the request client through the session guard, and
+// they are imported below, so the stand-in must be registered first.
+let serverClient = null;
+mock.module("@/lib/supabase/server", () => ({
+  getServerSupabase: async () => serverClient,
+}));
+
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
 const anon = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
 
@@ -91,13 +100,13 @@ beforeAll(async () => {
     password: adminPassword,
   });
   assert.equal(signIn.error, null, String(signIn.error));
-  adminClient = createClient(url, anonKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${signIn.data.session.access_token}` } },
+  adminClient = await sessionClient({
+    url,
+    anonKey,
+    accessToken: signIn.data.session.access_token,
+    refreshToken: signIn.data.session.refresh_token,
   });
-  mock.module("@/lib/supabase/server", () => ({
-    getServerSupabase: async () => adminClient,
-  }));
+  serverClient = adminClient;
 
   tenantId = (await createTenant("a")).id;
   secondTenantId = (await createTenant("b")).id;

@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { readdirSync } from "node:fs";
 
 // Bun's mock.module is process-wide, so one file's mocks change the next file's
@@ -9,21 +9,107 @@ const files = readdirSync("tests")
   .filter((name) => name.endsWith(".test.mjs"))
   .sort();
 
-const failures = [];
+// A test that touches the dev database waits on a server it does not own. Two
+// files (core-crm, trigger-run-id) run past a minute on a good day, and a slow
+// photo finish at 60 s turned a passing gate red, so a test limit is 120 s. The
+// process gets 60 s more than the test: a file that hangs on startup or in a
+// hook still ends, and the run names it instead of stalling.
+const TEST_LIMIT_MS = 120_000;
+const PROCESS_LIMIT_MS = TEST_LIMIT_MS + 60_000;
+// Two files at a time. Serially the suite takes about 16 minutes, and most of a
+// single file's time is a wait on the database, so two in flight fit under the
+// twelve-minute budget. Three did not: the dev pooler allows 15 session clients
+// and the third lane pushed several files over it (EMAXCONNSESSION), which
+// failed files that had no fault of their own. A file whose result depends on
+// a figure no other
+// test owns, such as a rate-limit count, a mail day limit, a booking cleanup
+// sweep or the call claim, would read its neighbour's rows, so those files run
+// alone after the other lanes are done.
+const LANES = 2;
+const ALONE = [
+  "booking-page-limit.test.mjs",
+  "core-crm.test.mjs",
+  "login-lockout-pair.test.mjs",
+  "login-rate-limit.test.mjs",
+  "module-features.test.mjs",
+  "n8n-writeback-contact.test.mjs",
+  "request-guard.test.mjs",
+  "session-revoke-immediate.test.mjs",
+  "support-audit.test.mjs",
+  "telephony-webhook.test.mjs",
+  "trigger-run-id.test.mjs",
+];
 
-for (const file of files) {
-  process.stdout.write(`\n== ${file}\n`);
-  const run = spawnSync(
-    process.execPath,
-    ["test", "--timeout", "60000", `tests/${file}`],
-    { stdio: "inherit", env: process.env },
-  );
-  if (run.status !== 0) failures.push(file);
+/** A mail file reads and spends the platform's own keys, day limits and reply
+ * tokens, so two of them at once read each other's figures. */
+const runsAlone = (file) => file.startsWith("mail-") || ALONE.includes(file);
+
+function runFile(file) {
+  return new Promise((resolve) => {
+    const child = spawn(
+      process.execPath,
+      ["test", "--timeout", String(TEST_LIMIT_MS), `tests/${file}`],
+      { env: process.env, stdio: ["ignore", "pipe", "pipe"] },
+    );
+
+    let output = "";
+    let stopped = false;
+    const timer = setTimeout(() => {
+      stopped = true;
+      child.kill("SIGKILL");
+    }, PROCESS_LIMIT_MS);
+
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+    });
+    child.stderr.on("data", (chunk) => {
+      output += chunk;
+    });
+
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      process.stdout.write(`\n== ${file}\n${output}`);
+      if (stopped) {
+        process.stdout.write(
+          `!! ${file} did not finish in ${PROCESS_LIMIT_MS / 1000} s and was stopped.\n`,
+        );
+      }
+      resolve({ file, ok: code === 0 && !stopped, stopped });
+    });
+  });
 }
 
+const shared = files.filter((file) => !runsAlone(file));
+const alone = files.filter((file) => runsAlone(file));
+const queue = [...shared];
+const failures = [];
+const hung = [];
+
+async function lane() {
+  for (;;) {
+    const file = queue.shift();
+    if (!file) return;
+    const result = await runFile(file);
+    if (!result.ok) failures.push(result.file);
+    if (result.stopped) hung.push(result.file);
+  }
+}
+
+await Promise.all(Array.from({ length: LANES }, lane));
+
+for (const file of alone) {
+  const result = await runFile(file);
+  if (!result.ok) failures.push(result.file);
+  if (result.stopped) hung.push(result.file);
+}
+
+failures.sort();
 process.stdout.write(
   `\n${files.length - failures.length}/${files.length} test files passed.\n`,
 );
+if (hung.length > 0) {
+  process.stdout.write(`Stopped for running too long: ${hung.join(", ")}\n`);
+}
 if (failures.length > 0) {
   process.stdout.write(`Failed: ${failures.join(", ")}\n`);
   process.exit(1);
