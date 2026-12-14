@@ -1,0 +1,133 @@
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { CopyButton } from "@/components/shared/CopyButton";
+import { REVIEW_EMPTY, tabEmpty, type ReviewRequest, type ReviewsContent } from "@/lib/db/reviews";
+import { formatDate } from "@/lib/utils/format";
+
+function Rows({ rows, timeZone }: { rows: ReviewRequest[]; timeZone: string }) {
+  return (
+    <ul className="divide-y divide-hairline">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <Link
+            href={row.href}
+            className="flex min-h-11 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2.5 text-sm hover:text-accent"
+          >
+            <span className="min-w-0">
+              <span className="block break-words font-medium text-ink">{row.name}</span>
+              <span className="block text-xs text-muted">
+                {row.company ? `${row.company} · ` : ""}Asked{" "}
+                {formatDate(row.askedAt, timeZone)} · {row.askedWords}
+              </span>
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <Badge tone={row.answered ? "ok" : "neutral"}>
+                {row.answered ? "Left a review" : "No review yet"}
+              </Badge>
+              <ArrowRight aria-hidden className="size-3.5" />
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/**
+ * The reviews page body. The app stores the request date and whether a review
+ * came back, so every block below speaks only to those two facts.
+ */
+export function ReviewsContent({
+  data,
+  timeZone,
+  reviewLink,
+  canWrite,
+}: {
+  data: ReviewsContent;
+  timeZone: string;
+  reviewLink: string | null;
+  canWrite: boolean;
+}) {
+  const { counts } = data;
+  const tabCount =
+    data.tab === "answered" ? counts.answered : data.tab === "waiting" ? counts.waiting : counts.asked;
+  const hiddenRows = tabCount - data.rows.length;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardBody className="space-y-1">
+          <p className="text-base font-semibold text-ink">{data.summary}</p>
+          <p className="text-xs text-muted">
+            A rating, the review text and a reply are not saved yet, so this page shows the request
+            and whether a review came back.
+          </p>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Review requests"
+          description="Newest request first. Open a person to send them a message."
+        />
+        <CardBody className="border-t border-hairline">
+          {data.rows.length === 0 ? (
+            <p className="text-sm text-muted">{tabEmpty(data.tab)}</p>
+          ) : (
+            <>
+              <Rows rows={data.rows} timeZone={timeZone} />
+              {hiddenRows > 0 ? (
+                <p className="mt-3 text-xs text-muted">
+                  Showing the newest {data.rows.length} of {tabCount}.
+                </p>
+              ) : null}
+            </>
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Asked, no answer"
+          description="The longest wait first. These people were asked for a review and none has come back."
+        />
+        <CardBody className="border-t border-hairline">
+          {data.followUp.length === 0 ? (
+            <p className="text-sm text-muted">{REVIEW_EMPTY.followUp}</p>
+          ) : (
+            <Rows rows={data.followUp} timeZone={timeZone} />
+          )}
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Your Google review link"
+          description="This is the link customers receive after a finished job."
+        />
+        <CardBody className="border-t border-hairline">
+          {reviewLink ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <a
+                href={reviewLink}
+                target="_blank"
+                rel="noreferrer"
+                className="min-h-11 min-w-0 break-all text-sm text-accent hover:underline"
+              >
+                {reviewLink}
+              </a>
+              <CopyButton value={reviewLink} />
+            </div>
+          ) : (
+            <p className="text-sm text-muted">
+              No review link is set, so no customer gets a review request.
+              {canWrite ? null : " Ask the business owner to add it in Settings."}
+            </p>
+          )}
+        </CardBody>
+      </Card>
+    </div>
+  );
+}
