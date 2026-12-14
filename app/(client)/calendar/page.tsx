@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppointmentMonth } from "@/components/client/AppointmentMonth";
-import { AppointmentWeek } from "@/components/client/AppointmentWeek";
+import { DaySide, WeekBand, WeekGrid } from "@/components/client/calendar/CalendarContent";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { listAppointments } from "@/lib/db/appointments";
+import { getCalendarWeek, weekDayKeys } from "@/lib/db/calendar-content";
 import { listContacts } from "@/lib/db/contacts";
 import { getConnectionTokens } from "@/lib/db/connections";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -24,7 +25,6 @@ import {
   monthRange,
   shiftMonth,
   todayKey,
-  weekRange,
 } from "@/lib/utils/calendar-week";
 import { formatMonth } from "@/lib/utils/format";
 
@@ -50,21 +50,12 @@ export default async function CalendarPage({
   await requireFeatureEnabled(tenantId, "appointment", "calendar");
 
   const params = await searchParams;
-  const view = params.view === "week" ? "week" : "month";
+  const view = params.view === "month" ? "month" : "week";
   const month = isMonthKey(params.month) ? params.month : monthKey();
-  const week = view === "week" ? weekRange() : null;
-  const range = week ?? monthRange(month);
-
-  const [appointments, contacts] = await Promise.all([
-    listAppointments(supabase, tenantId, { from: range.from, to: range.to }),
-    listContacts(supabase, tenantId),
-  ]);
-
-  if (!appointments.ok)
-    return <ClientPageFailure error={appointments.error} tenantId={tenantId} module="appointment" />;
-  if (!contacts.ok) return <ClientPageFailure error={contacts.error} tenantId={tenantId} />;
-
-  const names = new Map(contacts.data.map((contact) => [contact.id, contact.name]));
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = todayKey();
+  const dayKeys = weekDayKeys(new Date(), timeZone);
+  const selectedKey = isDayKey(params.day) && dayKeys.includes(params.day) ? params.day : dayKeys[0];
 
   const [calendarTokens, enabled] = await Promise.all([
     getConnectionTokens({ kind: "tenant", tenantId }, "google"),
@@ -74,34 +65,79 @@ export default async function CalendarPage({
   // Booking off means the public page returns not-found, so the page never
   // offers a link to it, even though the stored link stays in the database.
   const bookingOpen = enabled.includes("booking_page");
-  const timeZone = tenant.timezone ?? undefined;
   const bookingHref = bookingOpen && tenant.booking_link ? `/booking/${tenant.slug}` : null;
-  const openDay = isDayKey(params.day) && params.day.startsWith(`${month}-`) ? params.day : undefined;
 
-  let upcoming: typeof appointments.data = [];
-  if (!week) {
+  const week = await getCalendarWeek(
+    supabase,
+    tenantId,
+    timeZone,
+    dayKeys,
+    tenant.business_hours,
+    tenant.booking_slot_minutes,
+    selectedKey ?? null,
+  );
+  if (!week.ok) {
+    return <ClientPageFailure error={week.error} tenantId={tenantId} module="appointment" />;
+  }
+
+  let monthView: React.ReactNode = null;
+  if (view === "month") {
+    const range = monthRange(month);
+    const [appointments, contacts] = await Promise.all([
+      listAppointments(supabase, tenantId, { from: range.from, to: range.to }),
+      listContacts(supabase, tenantId),
+    ]);
+    if (!appointments.ok)
+      return <ClientPageFailure error={appointments.error} tenantId={tenantId} module="appointment" />;
+    if (!contacts.ok) return <ClientPageFailure error={contacts.error} tenantId={tenantId} />;
+
+    const names = new Map(contacts.data.map((contact) => [contact.id, contact.name]));
     let pool = appointments.data;
-    if (upcomingAppointments(pool, todayKey(), UPCOMING_LIMIT).length < UPCOMING_LIMIT) {
+    if (upcomingAppointments(pool, today, UPCOMING_LIMIT).length < UPCOMING_LIMIT) {
       const next = monthRange(shiftMonth(month, 1));
       const extra = await listAppointments(supabase, tenantId, { from: next.from, to: next.to });
       if (!extra.ok)
         return <ClientPageFailure error={extra.error} tenantId={tenantId} module="appointment" />;
       pool = [...pool, ...extra.data];
     }
-    upcoming = upcomingAppointments(pool, todayKey(), UPCOMING_LIMIT);
+    const monthHref = (value: string) => `/calendar?view=month&month=${value}`;
+    monthView = (
+      <AppointmentMonth
+        month={month}
+        monthNav={
+          <div className="mb-3 flex items-center gap-2">
+            <Button
+              size="sm"
+              href={monthHref(shiftMonth(month, -1))}
+              aria-label="Previous month"
+              iconOnly
+              icon={<ChevronLeft className="size-4" aria-hidden />}
+            />
+            <h2 className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">
+              {formatMonth(month)}
+            </h2>
+            <Button
+              size="sm"
+              href={monthHref(shiftMonth(month, 1))}
+              aria-label="Next month"
+              iconOnly
+              icon={<ChevronRight className="size-4" aria-hidden />}
+            />
+          </div>
+        }
+        appointments={appointments.data}
+        upcoming={upcomingAppointments(pool, today, UPCOMING_LIMIT)}
+        names={names}
+        timeZone={timeZone}
+        initialOpenDay={
+          isDayKey(params.day) && params.day.startsWith(`${month}-`) ? params.day : undefined
+        }
+        bookingHref={bookingHref}
+        bookingLink={tenant.booking_link}
+        weekHref="/calendar"
+      />
+    );
   }
-
-  const monthHref = (value: string) => `/calendar?view=month&month=${value}`;
-
-  const viewToggle = (
-    <ViewSwitcher
-      label="Calendar view"
-      items={[
-        { value: "month", label: "Month", href: monthHref(month), isActive: view === "month" },
-        { value: "week", label: "Week", href: "/calendar?view=week", isActive: view === "week" },
-      ]}
-    />
-  );
 
   return (
     <>
@@ -113,8 +149,19 @@ export default async function CalendarPage({
         info={<InfoPopover title={appointmentInfo.title} label="Calendar" body={appointmentInfo.body} />}
         actions={
           <>
-            {viewToggle}
-            <Button size="sm" href={view === "week" ? "/calendar?view=week" : "/calendar"}>
+            <ViewSwitcher
+              label="Calendar view"
+              items={[
+                { value: "week", label: "Week", href: "/calendar", isActive: view === "week" },
+                {
+                  value: "month",
+                  label: "Month",
+                  href: `/calendar?view=month&month=${month}`,
+                  isActive: view === "month",
+                },
+              ]}
+            />
+            <Button size="sm" href={view === "month" ? "/calendar" : "/calendar"}>
               Today
             </Button>
             {bookingOpen && tenant.booking_link ? (
@@ -140,46 +187,26 @@ export default async function CalendarPage({
         </p>
       )}
 
-      {week ? (
-        <AppointmentWeek
-          weekStart={week.start}
-          appointments={appointments.data}
-          names={names}
-          timeZone={timeZone}
-        />
+      {view === "month" ? (
+        monthView
       ) : (
-        <AppointmentMonth
-          month={month}
-          monthNav={
-            <div className="mb-3 flex items-center gap-2">
-              <Button
-                size="sm"
-                href={monthHref(shiftMonth(month, -1))}
-                aria-label="Previous month"
-                iconOnly
-                icon={<ChevronLeft className="size-4" aria-hidden />}
-              />
-              <h2 className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">
-                {formatMonth(month)}
-              </h2>
-              <Button
-                size="sm"
-                href={monthHref(shiftMonth(month, 1))}
-                aria-label="Next month"
-                iconOnly
-                icon={<ChevronRight className="size-4" aria-hidden />}
+        <>
+          <WeekBand week={week.data.week} />
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="min-w-0">
+              <WeekGrid
+                week={week.data.week}
+                selectedKey={selectedKey ?? null}
+                baseHref="/calendar"
               />
             </div>
-          }
-          appointments={appointments.data}
-          upcoming={upcoming}
-          names={names}
-          timeZone={timeZone}
-          initialOpenDay={openDay}
-          bookingHref={bookingHref}
-          bookingLink={tenant.booking_link}
-          weekHref="/calendar?view=week"
-        />
+            {week.data.selected ? (
+              <div className="min-w-0">
+                <DaySide day={week.data.selected} />
+              </div>
+            ) : null}
+          </div>
+        </>
       )}
     </>
   );
