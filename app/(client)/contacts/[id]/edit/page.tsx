@@ -11,6 +11,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { getCompany } from "@/lib/db/companies";
 import { getContact } from "@/lib/db/contacts";
+import { readRecordFields } from "@/lib/db/custom-fields";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatDateTime, formatRelative } from "@/lib/utils/format";
 
@@ -43,6 +44,15 @@ export default async function ContactEditPage({
     : { ok: true as const, data: null };
   if (!company.ok) return <ErrorBox error={company.error} showCode={role === "praxis_admin"} />;
 
+  const fields = await readRecordFields(
+    supabase,
+    tenant.id,
+    "person",
+    record.id,
+    tenant.currency_code,
+  );
+  if (!fields.ok) return <ErrorBox error={fields.error} showCode={role === "praxis_admin"} />;
+
   // Facts the form does not carry. Name and contact details are editable on
   // the left, so the rail does not restate them.
   const details: Array<[string, string]> = [
@@ -67,7 +77,12 @@ export default async function ContactEditPage({
         <Card className="lg:col-span-2">
           <CardHeader title="Contact details" />
           <CardBody className="border-t border-hairline">
-            <ContactForm contact={record} companyName={company.data?.name ?? ""} />
+            <ContactForm
+              contact={record}
+              companyName={company.data?.name ?? ""}
+              fields={fields.data.fields}
+              currency={tenant.currency_code}
+            />
           </CardBody>
         </Card>
 

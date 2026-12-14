@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { createPerson, setContactDeleted, updateContact } from "@/lib/db/contacts";
+import { checkWrites, listFieldDefs, saveRecordFields } from "@/lib/db/custom-fields";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -136,6 +137,18 @@ export async function updateContactAction(
       return { error: firstIssue(parsed.error), fields: {} };
     }
 
+    const defs = await listFieldDefs(supabase, session.tenant.id, "person");
+    if (!defs.ok) {
+      await failAction(defs.error, { tenantId: session.tenant.id, module: "contacts" });
+      return { error: "The contact could not be updated. Check the fields and try again.", fields: {} };
+    }
+    const raw: Record<string, string> = {};
+    for (const [key, value] of formData.entries()) {
+      if (key.startsWith("field:") && typeof value === "string") raw[key.slice("field:".length)] = value;
+    }
+    const writes = checkWrites(defs.data.active, raw);
+    if (!writes.ok) return { error: writes.error.message, fields: {} };
+
     const result = await updateContact(supabase, session.tenant.id, contactId, {
       name: parsed.data.name,
       phone: parsed.data.phone,
@@ -150,6 +163,14 @@ export async function updateContactAction(
 
     if (formData.has("companyName")) {
       await applyCompany(supabase, session.tenant.id, contactId, parsed.data.companyName);
+    }
+
+    if (writes.data.length) {
+      const saved = await saveRecordFields(supabase, session.tenant.id, writes.data, contactId);
+      if (!saved.ok) {
+        await failAction(saved.error, { tenantId: session.tenant.id, module: "contacts" });
+        return { error: "The contact was saved, but a field value was not. Try again.", fields: {} };
+      }
     }
 
     revalidatePath("/contacts");

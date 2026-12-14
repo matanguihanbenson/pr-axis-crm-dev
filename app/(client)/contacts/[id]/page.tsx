@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ContactDetailActions } from "@/components/client/ContactDetailActions";
+import { ContactFields } from "@/components/client/ContactFields";
 import { ContactIdentityCard } from "@/components/client/ContactIdentityCard";
 import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
 import { ContactTabs } from "@/components/client/ContactTabs";
@@ -12,6 +13,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { getContactPage } from "@/lib/db/contact-page";
 import { contactTabs, getContactVisits } from "@/lib/db/contact-visits";
+import { readRecordFields } from "@/lib/db/custom-fields";
 import { findSamePersonPeers } from "@/lib/db/contacts";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { AppError } from "@/lib/errors";
@@ -82,6 +84,10 @@ export default async function ContactDetailPage({
       <PageError failure={await logPageFailure(visits.error, { tenantId, module: "contacts" })} />
     );
   }
+  const fields = active === "overview" ? await readRecordFields(supabase, tenantId, "person", record.id, tenant.currency_code) : null;
+  if (fields && !fields.ok) {
+    return <PageError failure={await logPageFailure(fields.error, { tenantId, module: "contacts" })} />;
+  }
 
   return (
     <>
@@ -102,12 +108,17 @@ export default async function ContactDetailPage({
       {visits && visits.ok ? (
         <ContactVisits data={visits.data} />
       ) : (
-        <ContactPageBlocks
-          data={page.data}
-          timeZone={timeZone}
-          canBook={enabled.includes("booking_page")}
-          peers={peers.ok ? peers.data : []}
-        />
+        <>
+          <ContactPageBlocks
+            data={page.data}
+            timeZone={timeZone}
+            canBook={enabled.includes("booking_page")}
+            peers={peers.ok ? peers.data : []}
+          />
+          {fields && fields.ok ? (
+            <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />
+          ) : null}
+        </>
       )}
     </>
   );

@@ -5,9 +5,10 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
-import { Input, Textarea } from "@/components/ui/Input";
+import { Input, Select, Textarea } from "@/components/ui/Input";
 import { updateContactAction } from "@/app/(client)/contacts/actions";
 import { EMPTY_CONTACT_STATE, type ContactFormState } from "@/lib/forms/states";
+import { FIELDS_EMPTY, moneyWords, type FieldWithValue } from "@/lib/fields-words";
 import type { Contact } from "@/lib/db/types";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 
@@ -15,9 +16,13 @@ import { TOAST_COPY, toastFailed } from "@/lib/toast";
 export function ContactForm({
   contact,
   companyName = "",
+  fields = [],
+  currency = null,
 }: {
   contact: Contact;
   companyName?: string;
+  fields?: FieldWithValue[];
+  currency?: string | null;
 }) {
   const [state, formAction, pending] = useActionState<ContactFormState, FormData>(
     updateContactAction,
@@ -93,6 +98,88 @@ export function ContactForm({
         placeholder="Anything you want to remember about this person."
         error={fieldError("notes")}
       />
+
+      {fields.length ? (
+        <fieldset className="space-y-4 rounded-control border border-hairline p-4">
+          <legend className="px-1 text-sm font-medium text-ink">Your fields</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            {fields.map((field) => {
+              const name = `field:${field.id}`;
+              const hint = field.is_required ? "Required" : undefined;
+              if (field.type === "money") {
+                return (
+                  <Input
+                    key={field.id}
+                    label={field.label}
+                    name={name}
+                    defaultValue={field.value ? String(Number(field.value) / 100) : ""}
+                    hint={field.value ? moneyWords(Number(field.value), currency) : hint}
+                    inputMode="decimal"
+                  />
+                );
+              }
+              if (field.type === "date") {
+                return (
+                  <label key={field.id} className="space-y-1.5 text-sm text-ink">
+                    <span className="block font-medium">{field.label}</span>
+                    <input
+                      type="date"
+                      name={name}
+                      defaultValue={field.value ?? ""}
+                      className="min-h-11 w-full rounded-control border border-hairline bg-surface px-3 text-sm text-ink"
+                    />
+                    {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
+                  </label>
+                );
+              }
+              if (field.type === "number") {
+                return (
+                  <Input
+                    key={field.id}
+                    label={field.label}
+                    name={name}
+                    inputMode="decimal"
+                    defaultValue={field.value ?? ""}
+                    hint={hint}
+                  />
+                );
+              }
+              if (field.type === "yesno" || field.type === "choice") {
+                const options =
+                  field.type === "yesno"
+                    ? [
+                        { value: "", label: FIELDS_EMPTY.emptyValue },
+                        { value: "yes", label: "Yes" },
+                        { value: "no", label: "No" },
+                      ]
+                    : [
+                        { value: "", label: FIELDS_EMPTY.emptyValue },
+                        ...field.choices.map((choice) => ({ value: choice, label: choice })),
+                      ];
+                return (
+                  <Select
+                    key={field.id}
+                    label={field.label}
+                    name={name}
+                    options={options}
+                    defaultValue={field.value ?? ""}
+                  />
+                );
+              }
+              return (
+                <Input
+                  key={field.id}
+                  label={field.label}
+                  name={name}
+                  defaultValue={field.value ?? ""}
+                  maxLength={2000}
+                  hint={hint}
+                />
+              );
+            })}
+          </div>
+        </fieldset>
+      ) : null}
 
       {state.error ? (
         <p role="alert" className="text-xs text-danger">
