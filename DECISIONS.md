@@ -4991,6 +4991,28 @@ Status: pending riv
 Outcome: the gap is named in `tests/contact-page.test.mjs` through the absence of the field; no schema change shipped.
 Source: `supabase/migrations/20261127000000_initial_schema.sql` (`contacts`); a search over `supabase/migrations/` for `reviews` and `consent`.
 
+ID: D-415
+Date: 2026-12-14
+Owner: benny
+Area: the messages page
+Problem: The page listed single messages by platform (team, text, email), so a staff member read one line at a time and never saw a conversation, a person's booking, or which thread was waiting for an answer.
+Decision: One row per person, newest first, with the last line cut to 80 characters, how long ago, the unread count, the channel and a reply mark. Tabs **All**, **Unread** and **Needs a reply**, where a reply is needed only when the newest message came in. A conversation view shows every message in order with the full body and a link to the person; the team thread keeps its send box as one row. A side block shows the next booking, the open deal and the last thing. The list reads in two queries and the thread in four; the team read failing never hides the customer conversations.
+Why: A phone call and a reply both start from a conversation, not from a single row.
+Status: pending riv
+Outcome: `lib/db/conversations.ts`; `components/client/messages/`; `app/(client)/messages/page.tsx`; `tests/messages-page.test.mjs` (6 proofs).
+Source: `supabase/migrations/20261127000000_initial_schema.sql` (`messages`); `supabase/migrations/20261209000900_team_inbox.sql`.
+
+ID: D-416
+Date: 2026-12-14
+Owner: benny
+Area: two things the messages page was asked for that the schema does not hold
+Problem: The task asked for a message marked as being about a booking, linked to that booking. `messages` has no appointment column and no booking id in `workflow` that names one. The service role also has no grant on `team_messages`, so a reader that fails there must not fail the page.
+Decision: No booking link is invented. The side block carries the next booking with its link instead. A refused team read is treated as an empty team row.
+Why: A link to the wrong booking is worse than no link, and one missing grant must not blank the inbox.
+Status: pending riv
+Outcome: named in this entry and in the build report; a field such as `messages.appointment_id` would be needed to link a message to its booking.
+Source: `supabase/migrations/20261127000000_initial_schema.sql` (`messages`); `supabase/migrations/20261209000900_team_inbox.sql` (grants).
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
