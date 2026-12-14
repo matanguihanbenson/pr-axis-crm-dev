@@ -237,15 +237,121 @@ function plainLeadReason(error: AppError): AppError {
  * person. A match is returned, never written over, so the screen can offer the
  * existing record.
  */
+/**
+ * One rule for "the same person", used by every save path. A phone compares as
+ * its last ten digits, so "0917 123 4567", "+63 917 123 4567" and "917-123-4567"
+ * are one number. An email compares without its capitals or outer spaces.
+ */
+export function phoneKey(value?: string | null): string | null {
+  const digits = value?.replace(/\D+/g, "") ?? "";
+  if (digits.length < 7) return null;
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
+export function emailKey(value?: string | null): string | null {
+  const flat = value?.trim().toLowerCase();
+  return flat ? flat : null;
+}
+
+export type PersonMatch = {
+  id: string;
+  name: string;
+  lifecycle: string;
+  source: string;
+  matchedOn: "phone" | "email";
+};
+
+/**
+ * The person in this business who already holds this phone or this email, read
+ * oldest first so two Anas always answer with the first one. A row outside the
+ * business is never seen.
+ */
+export async function findPersonMatch(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: { phone?: string | null; email?: string | null; excludeId?: string },
+): Promise<Result<PersonMatch | null>> {
+  const phone = phoneKey(input.phone);
+  const email = emailKey(input.email);
+  if (!phone && !email) return { ok: true, data: null };
+
+  const rows = await query<
+    Array<{ id: string; name: string; lifecycle: string; source: string; phone: string | null; email: string | null }>
+  >(() =>
+    supabase
+      .from("contacts")
+      .select("id, name, lifecycle, source, phone, email")
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
+      .order("created_at", { ascending: true })
+      .limit(2000),
+  );
+  if (!rows.ok) return rows;
+
+  for (const row of rows.data) {
+    if (input.excludeId && row.id === input.excludeId) continue;
+    if (phone && phoneKey(row.phone) === phone) {
+      return {
+        ok: true,
+        data: { id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "phone" },
+      };
+    }
+    if (email && emailKey(row.email) === email) {
+      return {
+        ok: true,
+        data: { id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "email" },
+      };
+    }
+  }
+  return { ok: true, data: null };
+}
+
+/** Every other person in this business who holds this phone or this email. */
+export async function findSamePersonPeers(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contact: { id: string; phone?: string | null; email?: string | null },
+): Promise<Result<PersonMatch[]>> {
+  const phone = phoneKey(contact.phone);
+  const email = emailKey(contact.email);
+  if (!phone && !email) return { ok: true, data: [] };
+
+  const rows = await query<
+    Array<{ id: string; name: string; lifecycle: string; source: string; phone: string | null; email: string | null }>
+  >(() =>
+    supabase
+      .from("contacts")
+      .select("id, name, lifecycle, source, phone, email")
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
+      .neq("id", contact.id)
+      .order("created_at", { ascending: true })
+      .limit(2000),
+  );
+  if (!rows.ok) return rows;
+
+  const peers: PersonMatch[] = [];
+  for (const row of rows.data) {
+    if (phone && phoneKey(row.phone) === phone) {
+      peers.push({ id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "phone" });
+    } else if (email && emailKey(row.email) === email) {
+      peers.push({ id: row.id, name: row.name, lifecycle: row.lifecycle, source: row.source, matchedOn: "email" });
+    }
+  }
+  return { ok: true, data: peers };
+}
+
 export type NewPerson = {
   name: string;
   phone: string | null;
   email: string | null;
+  /** Add anyway: the person asked for, even though one already matches. */
+  allowDuplicate?: boolean;
 };
 
 export type PersonIntake =
   | { created: true; id: string; name: string }
-  | { created: false; duplicate: { id: string; name: string; lifecycle: string } };
+  | { created: false; duplicate: { id: string; name: string; lifecycle: string; matchedOn: "phone" | "email" } };
 
 /** A person added by hand is a contact, so they start won and on no board. */
 export async function createPerson(
@@ -256,32 +362,14 @@ export async function createPerson(
   const phone = input.phone?.trim() || null;
   const email = input.email?.trim().toLowerCase() || null;
 
-  const findMatch = async (): Promise<Result<PersonIntake | null>> => {
-    if (!phone && !email) return { ok: true, data: null };
-    const filters = [
-      ...(phone ? [`phone.eq.${phone}`] : []),
-      ...(email ? [`email.ilike.${email}`] : []),
-    ];
-    return query<PersonIntake | null>(async () => {
-      const { data, error } = await supabase
-        .from("contacts")
-        .select("id, name, lifecycle")
-        .eq("tenant_id", tenantId)
-        .is("deleted_at", null)
-        .or(filters.join(","))
-        .limit(1);
-      if (error) return { data: null, error };
-      const row = data?.[0];
-      return {
-        data: row ? { created: false, duplicate: row } : null,
-        error: null,
-      };
-    });
-  };
-
-  const existing = await findMatch();
-  if (!existing.ok) return existing;
-  if (existing.data) return { ok: true, data: existing.data };
+  if (!input.allowDuplicate) {
+    const existing = await findPersonMatch(supabase, tenantId, { phone, email });
+    if (!existing.ok) return existing;
+    if (existing.data) {
+      const { id, name, lifecycle, matchedOn } = existing.data;
+      return { ok: true, data: { created: false, duplicate: { id, name, lifecycle, matchedOn } } };
+    }
+  }
 
   const now = new Date().toISOString();
   const { data, error } = await supabase
@@ -302,11 +390,6 @@ export async function createPerson(
   if (!error && data) {
     return { ok: true, data: { created: true, id: data.id, name: data.name } };
   }
-  if (error?.code === "23505") {
-    const raced = await findMatch();
-    if (!raced.ok) return raced;
-    if (raced.data) return { ok: true, data: raced.data };
-  }
   return {
     ok: false,
     error: new AppError("CRM_CONTACT_SAVE_FAILED", {
@@ -320,6 +403,29 @@ export async function createLead(
   tenantId: string,
   input: NewLead,
 ): Promise<Result<LeadIntake>> {
+  // The same-person rule runs before the database writer, because that writer
+  // compares the phone as written. A booking or a form then attaches to the
+  // person it matched, and no second person appears.
+  const matched = await findPersonMatch(supabase, tenantId, {
+    phone: input.phone,
+    email: input.email ?? null,
+  });
+  if (!matched.ok) return matched;
+  if (matched.data) {
+    return {
+      ok: true,
+      data: {
+        created: false,
+        duplicate: {
+          id: matched.data.id,
+          name: matched.data.name,
+          lifecycle: matched.data.lifecycle,
+          source: matched.data.source,
+        },
+      },
+    };
+  }
+
   const result = await query<
     Array<{
       created: boolean;

@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { getContactPage } from "@/lib/db/contact-page";
+import { findSamePersonPeers } from "@/lib/db/contacts";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -53,6 +54,11 @@ export default async function ContactDetailPage({
   }
   if (!page.data) notFound();
   const record = page.data.contact;
+  const peers = await findSamePersonPeers(supabase, tenantId, {
+    id: record.id,
+    phone: record.phone,
+    email: record.email,
+  });
 
   return (
     <>
@@ -72,6 +78,7 @@ export default async function ContactDetailPage({
         data={page.data}
         timeZone={timeZone}
         canBook={enabled.includes("booking_page")}
+        peers={peers.ok ? peers.data : []}
       />
     </>
   );

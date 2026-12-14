@@ -53,7 +53,7 @@ async function contactCatch(cause: unknown, fallbackCopy: string): Promise<strin
 export type CreatePersonResult = {
   error: string | null;
   created?: boolean;
-  duplicate?: { id: string; name: string; lifecycle: string };
+  duplicate?: { id: string; name: string; lifecycle: string; matchedOn: "phone" | "email" };
   companyError?: string;
 };
 
@@ -63,6 +63,8 @@ export async function createPersonAction(input: {
   phone: string;
   email: string;
   company: string;
+  /** Add anyway: the owner chose the second row. */
+  allowDuplicate?: boolean;
 }): Promise<CreatePersonResult> {
   try {
     const { session, supabase } = await context();
@@ -82,6 +84,7 @@ export async function createPersonAction(input: {
       name,
       phone: phone || null,
       email: email || null,
+      allowDuplicate: input.allowDuplicate === true,
     });
     if (!person.ok) {
       await failAction(person.error, { tenantId: session.tenant.id, module: "contacts" });

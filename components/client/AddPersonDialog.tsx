@@ -9,10 +9,18 @@ import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { leadStateLabel } from "@/lib/leads";
 import { personFieldErrors } from "@/lib/people";
 
-type Duplicate = { id: string; name: string; lifecycle: string };
+type Duplicate = { id: string; name: string; lifecycle: string; matchedOn: "phone" | "email" };
+
+/**
+ * The one sentence a duplicate shows. It names the person, says which detail
+ * matched, and offers the two ways on: open her card, or add this person anyway.
+ */
+export function duplicateSentence(duplicate: Duplicate): string {
+  const detail = duplicate.matchedOn === "email" ? "this email address" : "this phone number";
+  return `${duplicate.name} is already on your list with ${detail}. Open her card, or add this person anyway.`;
+}
 
 /** Add person: the same panel shape as Add lead, with one way to reach them. */
 export function AddPersonDialog() {
@@ -43,15 +51,16 @@ export function AddPersonDialog() {
     setOpen(false);
   }
 
-  async function submit() {
+  async function submit(allowDuplicate = false) {
     setError(null);
+    if (!allowDuplicate) setDuplicate(null);
     const checked = personFieldErrors({ name, phone, email });
     setFields(checked);
     if (Object.keys(checked).length > 0) return;
 
     setPending(true);
     try {
-      const result = await createPersonAction({ name, phone, email, company });
+      const result = await createPersonAction({ name, phone, email, company, allowDuplicate });
       if (result.error) {
         setError(result.error);
         toast.error("Not saved", result.error);
@@ -59,6 +68,10 @@ export function AddPersonDialog() {
       }
       if (!result.created && result.duplicate) {
         setDuplicate(result.duplicate);
+        return;
+      }
+      if (!result.created) {
+        setError("The person was not added. Try again.");
         return;
       }
       if (result.companyError) toast.error("Not saved", result.companyError);
@@ -87,14 +100,28 @@ export function AddPersonDialog() {
         title="Add a person"
         width="38.75rem"
         footer={
-          <>
-            <Button variant="ghost" onClick={close} disabled={pending}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={submit} disabled={pending}>
-              {pending ? "Adding" : "Add person"}
-            </Button>
-          </>
+          duplicate ? (
+            <>
+              <Button variant="ghost" onClick={() => setDuplicate(null)} disabled={pending}>
+                Cancel
+              </Button>
+              <Button variant="secondary" href={`/contacts/${duplicate.id}`}>
+                Open her card
+              </Button>
+              <Button variant="primary" onClick={() => submit(true)} disabled={pending}>
+                {pending ? "Adding" : "Add anyway"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="ghost" onClick={close} disabled={pending}>
+                Cancel
+              </Button>
+              <Button variant="primary" onClick={() => submit()} disabled={pending}>
+                {pending ? "Adding" : "Add person"}
+              </Button>
+            </>
+          )
         }
       >
         <div className="space-y-4">
@@ -140,46 +167,17 @@ export function AddPersonDialog() {
             maxLength={120}
           />
           <p className="text-xs text-muted">A company of the same name is reused.</p>
+          {duplicate ? (
+            <p role="status" className="rounded-control bg-raised p-3 text-sm text-ink">
+              {duplicateSentence(duplicate)}
+            </p>
+          ) : null}
           {error ? (
             <p role="alert" className="text-xs text-danger">
               {error}
             </p>
           ) : null}
         </div>
-      </Modal>
-
-      <Modal
-        open={duplicate !== null}
-        onClose={() => setDuplicate(null)}
-        title="This person is already on your list"
-        purpose="info"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setDuplicate(null)}>
-              Close
-            </Button>
-            {duplicate ? (
-              <Button
-                variant="primary"
-                href={
-                  duplicate.lifecycle === "won"
-                    ? `/contacts/${duplicate.id}`
-                    : `/leads/${duplicate.id}`
-                }
-                onClick={() => setDuplicate(null)}
-              >
-                Open the record
-              </Button>
-            ) : null}
-          </>
-        }
-      >
-        <p className="text-sm text-ink">
-          {duplicate?.name}, {duplicate ? leadStateLabel(duplicate.lifecycle) : ""}
-        </p>
-        <p className="mt-2 text-sm text-muted">
-          Add a note on their record, so the history stays in one place.
-        </p>
       </Modal>
     </>
   );

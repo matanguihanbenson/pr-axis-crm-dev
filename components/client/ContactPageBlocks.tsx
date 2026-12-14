@@ -41,10 +41,12 @@ export function ContactPageBlocks({
   data,
   timeZone,
   canBook,
+  peers = [],
 }: {
   data: ContactPage;
   timeZone: string;
   canBook: boolean;
+  peers?: Array<{ id: string; name: string; matchedOn: "phone" | "email" }>;
 }) {
   const { contact } = data;
   const messageSearch = `/messages?q=${encodeURIComponent(contact.name)}`;
@@ -54,6 +56,24 @@ export function ContactPageBlocks({
 
   return (
     <div className="space-y-4">
+      {peers.length ? (
+        <Card>
+          <CardBody className="space-y-1">
+            {peers.map((peer) => (
+              <p key={peer.id} className="text-sm text-ink">
+                {peer.matchedOn === "email"
+                  ? "Another person on your list has this email address: "
+                  : "Another person on your list has this phone number: "}
+                <Link href={`/contacts/${peer.id}`} className="font-medium text-accent hover:underline">
+                  {peer.name}
+                </Link>
+                .
+              </p>
+            ))}
+          </CardBody>
+        </Card>
+      ) : null}
+
       <Card>
         <CardHeader title="Next booking" />
         <CardBody className="border-t border-hairline">
