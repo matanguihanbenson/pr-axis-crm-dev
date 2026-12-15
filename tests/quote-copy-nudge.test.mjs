@@ -213,7 +213,7 @@ if (!url || !anonKey || !serviceKey) {
       ],
     });
     const token = `k1${stamp}${"0".repeat(20)}`.slice(0, 48);
-    await writeQuoteLink(service, tenantA.id, originalId, token, NOW);
+    await writeQuoteLink(service, tenantA.id, originalId, token, new Date("2026-11-28T04:00:00Z"));
     const answered = await answerQuoteByToken(service, token, "accepted", "2026-11-29", NOW);
     assert.equal(answered.ok, true);
     if (answered.ok) assert.equal(answered.data, "saved");
@@ -308,7 +308,7 @@ if (!url || !anonKey || !serviceKey) {
       note: "Cold quote.",
     });
     const token = `l1${stamp}${"0".repeat(20)}`.slice(0, 48);
-    await writeQuoteLink(service, tenantA.id, originalId, token, NOW);
+    await writeQuoteLink(service, tenantA.id, originalId, token, new Date("2026-11-28T04:00:00Z"));
     const answered = await answerQuoteByToken(service, token, "declined", "2026-11-29", NOW);
     assert.equal(answered.ok, true);
     if (answered.ok) assert.equal(answered.data, "saved");

@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   lineTotalCents,
+  quoteClosed,
   quoteView,
   type QuoteAnswerSource,
   type QuoteLineView,
@@ -115,8 +116,9 @@ export async function getQuoteForSend(
 }
 
 /**
- * The link a send writes. The newest token replaces the one before it, so an
- * older link stops working the moment a quote is sent again.
+ * Write a new link only when the quote is live, its old token is unused and
+ * not expired, and the new token is different. A closed quote refuses here,
+ * even if a caller raced a customer's accept between its read and this write.
  */
 export async function writeQuoteLink(
   admin: SupabaseClient,
@@ -124,35 +126,73 @@ export async function writeQuoteLink(
   id: string,
   token: string,
   now: Date,
+  today: string = now.toISOString().slice(0, 10),
 ): Promise<Result<boolean>> {
   return query<boolean>(async () => {
-    const { data, error } = await admin
-      .from("quotes")
-      .update({
-        token,
-        token_used_at: null,
-        status: "sent",
-        sent_at: now.toISOString(),
-        answer_source: null,
-      })
-      .eq("tenant_id", tenantId)
-      .eq("id", id)
-      .select("id");
+    const { data, error } = await admin.rpc("write_quote_link", {
+      p_tenant_id: tenantId,
+      p_quote_id: id,
+      p_token: token,
+      p_now: now.toISOString(),
+      p_today: today,
+    });
     if (error) return { data: null, error };
-    return { data: (data ?? []).length === 1, error: null };
+    return { data: data === true, error: null };
   });
 }
 
-/** A failed send puts the quote back the way it was, token and all. */
+/** Whether the quote still has a link the customer can open. */
+export async function quoteHasLiveLink(
+  client: SupabaseClient,
+  tenantId: string,
+  id: string,
+  today: string,
+): Promise<Result<boolean>> {
+  const row = await query<{
+    status: QuoteStatus;
+    valid_until: string | null;
+    token: string | null;
+    token_used_at: string | null;
+    answer_source: QuoteAnswerSource | null;
+  } | null>(() =>
+    client
+      .from("quotes")
+      .select("status, valid_until, token, token_used_at, answer_source")
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (!row.ok) return row;
+  const quote = row.data;
+  if (!quote || !quote.token || quote.token_used_at) return { ok: true, data: false };
+  return {
+    ok: true,
+    data: !quoteClosed(quote.status, quote.valid_until, today, quote.answer_source),
+  };
+}
+
+/** A failed send puts back every column the link write changed. */
 export async function restoreQuoteBeforeSend(
   admin: SupabaseClient,
   tenantId: string,
   id: string,
-  previous: { token: string | null; status: QuoteStatus; sentAt: string | null },
+  previous: {
+    token: string | null;
+    tokenUsedAt: string | null;
+    status: QuoteStatus;
+    sentAt: string | null;
+    answerSource: QuoteAnswerSource | null;
+  },
 ): Promise<void> {
   await admin
     .from("quotes")
-    .update({ token: previous.token, status: previous.status, sent_at: previous.sentAt })
+    .update({
+      token: previous.token,
+      token_used_at: previous.tokenUsedAt,
+      status: previous.status,
+      sent_at: previous.sentAt,
+      answer_source: previous.answerSource,
+    })
     .eq("tenant_id", tenantId)
     .eq("id", id);
 }

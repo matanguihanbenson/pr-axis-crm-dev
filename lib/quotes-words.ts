@@ -100,6 +100,7 @@ export function quoteTotalWords(totalCents: number, currency: string | null): st
 export const QUOTE_SEND = {
   press: "Send to customer",
   again: "Send again",
+  newLink: "Make a new link",
   sent: "The quote is sent to the customer. The link works once.",
   noEmail: "This person has no email address. Add one before you send.",
   answered: "The customer already answered this quote. It cannot be sent again.",

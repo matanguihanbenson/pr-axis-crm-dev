@@ -168,8 +168,10 @@ export async function markQuoteAction(
   }
 }
 
-/** One press sends the quote to the person on it, with one link. */
-export async function sendQuoteAction(quoteId: string): Promise<{ error: string | null }> {
+async function sendQuote(
+  quoteId: string,
+  newLink: boolean,
+): Promise<{ error: string | null }> {
   let tenantId: string | undefined;
   try {
     const { session } = await context();
@@ -186,6 +188,7 @@ export async function sendQuoteAction(quoteId: string): Promise<{ error: string 
       quoteId,
       from,
       today: todayIn(session.tenant.timezone ?? "Asia/Manila"),
+      newLink,
     });
     if (result.status === "failed") return { error: result.message };
 
@@ -195,6 +198,16 @@ export async function sendQuoteAction(quoteId: string): Promise<{ error: string 
   } catch (cause) {
     return { error: await caught(cause, QUOTE_SEND.failed, tenantId) };
   }
+}
+
+/** One press sends the quote, reusing a live link when there is one. */
+export async function sendQuoteAction(quoteId: string): Promise<{ error: string | null }> {
+  return sendQuote(quoteId, false);
+}
+
+/** The explicit new-link press replaces a live link with a fresh one. */
+export async function makeNewQuoteLinkAction(quoteId: string): Promise<{ error: string | null }> {
+  return sendQuote(quoteId, true);
 }
 
 /** The person picker on the new quote form. */

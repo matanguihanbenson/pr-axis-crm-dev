@@ -16,6 +16,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getQuote, todayIn } from "@/lib/db/quotes";
+import { quoteHasLiveLink } from "@/lib/db/quote-links";
 import {
   QUOTE_EMPTY,
   QUOTE_SEND,
@@ -85,6 +86,8 @@ export default async function QuoteDetailPage({
   const closed = quoteClosed(data.status, data.validUntil, today, data.answerSource)
     ? QUOTE_SEND.closed
     : null;
+  const liveLink = await quoteHasLiveLink(supabase, tenant.id, id, today);
+  const hasLiveLink = liveLink.ok ? liveLink.data : false;
 
   return (
     <>
@@ -195,6 +198,7 @@ export default async function QuoteDetailPage({
               canWrite={canWrite}
               sent={Boolean(data.sentAt)}
               closed={closed}
+              hasLiveLink={hasLiveLink}
             />
             <QuoteStatusButtons
               quoteId={data.id}

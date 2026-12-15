@@ -4,27 +4,29 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
-import { sendQuoteAction } from "@/app/(client)/quotes/actions";
+import { makeNewQuoteLinkAction, sendQuoteAction } from "@/app/(client)/quotes/actions";
 import { QUOTE_SEND } from "@/lib/quotes-words";
 
 /**
- * One press sends the quote to the person on it. The mail carries one link, and
- * a press after a send replaces the old link with a new one.
+ * A second send reuses the live link. Only Make a new link replaces it, and a
+ * closed quote keeps both presses away.
  */
 export function SendQuoteButton({
   quoteId,
   canWrite,
   sent,
   closed,
+  hasLiveLink,
 }: {
   quoteId: string;
   canWrite: boolean;
   sent: boolean;
   closed: string | null;
+  hasLiveLink: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState<"send" | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (!canWrite) return null;
@@ -33,11 +35,13 @@ export function SendQuoteButton({
     return <p className="text-sm text-muted">{closed}</p>;
   }
 
-  async function send() {
+  async function run(newLink: boolean) {
     setError(null);
-    setPending(true);
+    setPending(newLink ? "new" : "send");
     try {
-      const result = await sendQuoteAction(quoteId);
+      const result = newLink
+        ? await makeNewQuoteLinkAction(quoteId)
+        : await sendQuoteAction(quoteId);
       if (result.error) {
         setError(result.error);
         toast.error("Not sent", result.error);
@@ -46,15 +50,22 @@ export function SendQuoteButton({
       toast.success(QUOTE_SEND.sent);
       router.refresh();
     } finally {
-      setPending(false);
+      setPending(null);
     }
   }
 
   return (
     <div className="space-y-2">
-      <Button variant="primary" onClick={send} disabled={pending}>
-        {pending ? "Sending" : sent ? QUOTE_SEND.again : QUOTE_SEND.press}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" onClick={() => run(false)} disabled={pending !== null}>
+          {pending === "send" ? "Sending" : sent ? QUOTE_SEND.again : QUOTE_SEND.press}
+        </Button>
+        {hasLiveLink ? (
+          <Button variant="secondary" onClick={() => run(true)} disabled={pending !== null}>
+            {pending === "new" ? "Sending" : QUOTE_SEND.newLink}
+          </Button>
+        ) : null}
+      </div>
       {error ? (
         <p role="alert" className="text-xs text-danger">
           {error}

@@ -53,7 +53,7 @@ if (!url || !anonKey || !serviceKey) {
   );
   const { quoteSheet } = await import("@/lib/quote-sheet");
   const { sendQuoteToCustomer } = await import("@/app/(client)/quotes/send");
-  const { sendQuoteAction } = await import("@/app/(client)/quotes/actions");
+  const { makeNewQuoteLinkAction, sendQuoteAction } = await import("@/app/(client)/quotes/actions");
   const { createTestProvider } = await import("@/lib/mail/providers/test");
 
   const MAIL_SETTINGS = [
@@ -303,7 +303,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(QUOTE_CUSTOMER.accepted, "Thank you. Your answer is saved. The business will see it and get in touch.");
   });
 
-  test("a resend puts a new link and the old link stops working", async () => {
+  test("a new link replaces the old one and the old link stops working", async () => {
     const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Resend ${stamp}`);
     const first = `b1${stamp}${"0".repeat(20)}`.slice(0, 48);
     await writeQuoteLink(service, tenantA.id, id, first, NOW);
@@ -563,7 +563,13 @@ if (!url || !anonKey || !serviceKey) {
   test("an expired quote prints and says Expired, and an answered quote keeps its state and day", async () => {
     const expiredId = await makeQuote(tenantA.id, personA.id, "2026-12-01", `Sheet ended ${stamp}`);
     const expiredToken = `h1${stamp}${"0".repeat(20)}`.slice(0, 48);
-    await writeQuoteLink(service, tenantA.id, expiredId, expiredToken, NOW);
+    await writeQuoteLink(
+      service,
+      tenantA.id,
+      expiredId,
+      expiredToken,
+      new Date("2026-11-30T04:00:00Z"),
+    );
     const ended = await getQuoteByToken(service, expiredToken, TODAY);
     assert.equal(ended.ok, true);
     if (!ended.ok) return;
@@ -598,6 +604,285 @@ if (!url || !anonKey || !serviceKey) {
     assert.ok(declinedSheet);
     assert.equal(declinedSheet.stateWords, "Declined");
     assert.equal(declinedSheet.stateLine, "Declined on Dec 14, 2026");
+  });
+
+  test("a send on an accepted quote refuses with its sentence and changes nothing", async () => {
+    const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Accepted send ${stamp}`);
+    const token = `m1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, id, token, NOW);
+    const answered = await answerQuoteByToken(service, token, "accepted", TODAY, NOW);
+    assert.equal(answered.ok, true);
+    if (answered.ok) assert.equal(answered.data, "saved");
+
+    const before = (
+      await service
+        .from("quotes")
+        .select("status, token, token_used_at, sent_at, answer_source, decided_at")
+        .eq("id", id)
+        .single()
+    ).data;
+    const provider = createTestProvider({ ok: true, providerMessageId: "accepted-nope" });
+    const refused = await sendQuoteToCustomer(service, {
+      tenant: {
+        id: tenantA.id,
+        business_name: tenantA.business_name,
+        currency_code: "USD",
+      },
+      quoteId: id,
+      from: "shop@example.com",
+      today: TODAY,
+      now: NOW,
+      provider,
+    });
+    assert.equal(refused.status, "failed");
+    assert.equal(refused.message, QUOTE_SEND.closed);
+    assert.equal(provider.calls.length, 0, "no mail leaves for an accepted quote");
+    const after = (
+      await service
+        .from("quotes")
+        .select("status, token, token_used_at, sent_at, answer_source, decided_at")
+        .eq("id", id)
+        .single()
+    ).data;
+    assert.deepEqual(after, before, "the accepted quote is unchanged");
+  });
+
+  test("a second send reuses the live link", async () => {
+    const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Reuse link ${stamp}`);
+    const tenant = {
+      id: tenantA.id,
+      business_name: tenantA.business_name,
+      currency_code: "USD",
+    };
+    const first = createTestProvider({ ok: true, providerMessageId: "reuse-1" });
+    const sentFirst = await sendQuoteToCustomer(service, {
+      tenant,
+      quoteId: id,
+      from: "shop@example.com",
+      today: TODAY,
+      now: NOW,
+      provider: first,
+    });
+    assert.equal(sentFirst.status, "sent", JSON.stringify(sentFirst));
+    const { data: firstRow } = await service
+      .from("quotes")
+      .select("token, status")
+      .eq("id", id)
+      .single();
+    assert.ok(firstRow.token);
+
+    const second = createTestProvider({ ok: true, providerMessageId: "reuse-2" });
+    const sentAgain = await sendQuoteToCustomer(service, {
+      tenant,
+      quoteId: id,
+      from: "shop@example.com",
+      today: TODAY,
+      now: new Date("2026-12-14T05:00:00Z"),
+      provider: second,
+    });
+    assert.equal(sentAgain.status, "sent", JSON.stringify(sentAgain));
+    assert.ok(first.calls[0].text.includes(`/q/${firstRow.token}`));
+    const { data: secondRow } = await service
+      .from("quotes")
+      .select("token, status, token_used_at")
+      .eq("id", id)
+      .single();
+    assert.equal(secondRow.token, firstRow.token, "the live token is kept, not replaced");
+    assert.equal(secondRow.status, "sent");
+    assert.equal(secondRow.token_used_at, null);
+
+    const open = await getQuoteByToken(service, firstRow.token, TODAY);
+    assert.equal(open.ok, true);
+    if (open.ok) assert.equal(open.data.state, "open", "the reused link still works");
+  });
+
+  test("Make a new link refuses on a closed quote and replaces a live link", async () => {
+    const closedId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `New link closed ${stamp}`);
+    const closedToken = `n1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, closedId, closedToken, NOW);
+    await answerQuoteByToken(service, closedToken, "accepted", TODAY, NOW);
+    const before = (
+      await service
+        .from("quotes")
+        .select("status, token, token_used_at, sent_at, answer_source, decided_at")
+        .eq("id", closedId)
+        .single()
+    ).data;
+
+    sessionForAction = {
+      ok: true,
+      data: {
+        tenant: {
+          id: tenantA.id,
+          business_name: tenantA.business_name,
+          currency_code: "USD",
+          timezone: "Asia/Manila",
+        },
+        role: "client_admin",
+      },
+    };
+    const refusedAction = await makeNewQuoteLinkAction(closedId);
+    assert.equal(refusedAction.error, QUOTE_SEND.closed, "the action refuses a closed quote");
+    const afterClosed = (
+      await service
+        .from("quotes")
+        .select("status, token, token_used_at, sent_at, answer_source, decided_at")
+        .eq("id", closedId)
+        .single()
+    ).data;
+    assert.deepEqual(afterClosed, before, "the closed quote is unchanged");
+
+    const liveId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `New link live ${stamp}`);
+    const tenant = {
+      id: tenantA.id,
+      business_name: tenantA.business_name,
+      currency_code: "USD",
+    };
+    const firstProvider = createTestProvider({ ok: true, providerMessageId: "live-1" });
+    const first = await sendQuoteToCustomer(service, {
+      tenant,
+      quoteId: liveId,
+      from: "shop@example.com",
+      today: TODAY,
+      now: NOW,
+      provider: firstProvider,
+    });
+    assert.equal(first.status, "sent", JSON.stringify(first));
+    const { data: firstRow } = await service
+      .from("quotes")
+      .select("token")
+      .eq("id", liveId)
+      .single();
+
+    const secondProvider = createTestProvider({ ok: true, providerMessageId: "live-2" });
+    const made = await sendQuoteToCustomer(service, {
+      tenant,
+      quoteId: liveId,
+      from: "shop@example.com",
+      today: TODAY,
+      now: new Date("2026-12-14T05:00:00Z"),
+      provider: secondProvider,
+      newLink: true,
+    });
+    assert.equal(made.status, "sent", JSON.stringify(made));
+    const { data: secondRow } = await service
+      .from("quotes")
+      .select("token")
+      .eq("id", liveId)
+      .single();
+    assert.notEqual(secondRow.token, firstRow.token, "a new token is written");
+    assert.ok(secondProvider.calls[0].text.includes(`/q/${secondRow.token}`));
+    const old = await getQuoteByToken(service, firstRow.token, TODAY);
+    assert.equal(old.ok, true);
+    if (old.ok) assert.equal(old.data.state, "unknown", "the old link is dead");
+    const fresh = await getQuoteByToken(service, secondRow.token, TODAY);
+    assert.equal(fresh.ok, true);
+    if (fresh.ok) assert.equal(fresh.data.state, "open");
+  });
+
+  test("a failed send restores every column the link write changed", async () => {
+    const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Restore all ${stamp}`);
+    const oldToken = `o1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    const oldSent = "2026-12-13T01:00:00+00:00";
+    const { error } = await service
+      .from("quotes")
+      .update({
+        status: "sent",
+        token: oldToken,
+        token_used_at: null,
+        sent_at: oldSent,
+        answer_source: "owner",
+      })
+      .eq("id", id);
+    assert.equal(error, null, String(error));
+    const before = (
+      await service
+        .from("quotes")
+        .select("status, token, token_used_at, sent_at, answer_source")
+        .eq("id", id)
+        .single()
+    ).data;
+
+    const bad = createTestProvider({ ok: false, reason: "rejected" });
+    const failed = await sendQuoteToCustomer(service, {
+      tenant: {
+        id: tenantA.id,
+        business_name: tenantA.business_name,
+        currency_code: "USD",
+      },
+      quoteId: id,
+      from: "shop@example.com",
+      today: TODAY,
+      now: new Date("2026-12-14T05:00:00Z"),
+      provider: bad,
+      newLink: true,
+    });
+    assert.equal(failed.status, "failed", JSON.stringify(failed));
+    const after = (
+      await service
+        .from("quotes")
+        .select("status, token, token_used_at, sent_at, answer_source")
+        .eq("id", id)
+        .single()
+    ).data;
+    assert.deepEqual(after, before, "status, token, token_used_at, sent_at and answer_source are restored");
+  });
+
+  test("a used token cannot be moved to another quote", async () => {
+    const usedId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Used token ${stamp}`);
+    const otherId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Other token ${stamp}`);
+    const token = `p1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, usedId, token, NOW);
+    await answerQuoteByToken(service, token, "accepted", TODAY, NOW);
+
+    const cleared = await service
+      .from("quotes")
+      .update({ token: `p2${stamp}${"0".repeat(20)}`.slice(0, 48) })
+      .eq("id", usedId);
+    assert.ok(cleared.error, "a used quote cannot swap its token");
+
+    const moved = await service.from("quotes").update({ token }).eq("id", otherId);
+    assert.ok(moved.error, "another quote cannot take a used token");
+
+    const { data: kept } = await service
+      .from("quotes")
+      .select("token, token_used_at, status")
+      .eq("id", usedId)
+      .single();
+    assert.equal(kept.token, token);
+    assert.ok(kept.token_used_at);
+    assert.equal(kept.status, "accepted");
+  });
+
+  test("an accepted quote cannot return to sent through the definer function or a direct update", async () => {
+    const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `No return ${stamp}`);
+    const token = `r1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, id, token, NOW);
+    await answerQuoteByToken(service, token, "accepted", TODAY, NOW);
+
+    const freshToken = `r2${stamp}${"0".repeat(20)}`.slice(0, 48);
+    const rpc = await service.rpc("write_quote_link", {
+      p_tenant_id: tenantA.id,
+      p_quote_id: id,
+      p_token: freshToken,
+      p_now: NOW.toISOString(),
+      p_today: TODAY,
+    });
+    assert.equal(rpc.error, null, String(rpc.error));
+    assert.equal(rpc.data, false, "the definer function refuses an accepted quote");
+
+    const direct = await service.from("quotes").update({ status: "sent" }).eq("id", id);
+    assert.ok(direct.error, "the trigger refuses a direct accepted-to-sent update");
+
+    const { data: kept } = await service
+      .from("quotes")
+      .select("status, token, token_used_at, answer_source")
+      .eq("id", id)
+      .single();
+    assert.equal(kept.status, "accepted");
+    assert.equal(kept.token, token);
+    assert.ok(kept.token_used_at);
+    assert.equal(kept.answer_source, "customer");
   });
 
   test("the print press sits with the details, not inside the accept area", () => {
