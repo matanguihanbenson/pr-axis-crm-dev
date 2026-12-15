@@ -227,12 +227,14 @@ if (!url || !anonKey || !serviceKey) {
     });
     assert.equal(messageError, null, String(messageError));
 
+    const bookingStart = new Date(day(-4));
+    const bookingEnd = new Date(bookingStart.getTime() + 60 * 60_000);
     const { error: bookingError } = await service.from("appointments").insert({
       tenant_id: tenantA,
       contact_id: contactId,
       title: "Walkthrough",
-      starts_at: day(-4),
-      ends_at: day(-4).replace(/T\d\d:/, "T23:"),
+      starts_at: bookingStart.toISOString(),
+      ends_at: bookingEnd.toISOString(),
       status: "cancelled",
       created_at: day(-5),
     });

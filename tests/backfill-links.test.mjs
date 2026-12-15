@@ -69,13 +69,19 @@ test("the backfill fills only empty links and a second run fills nothing", async
   assert.equal(filled.booking_link, bookingPageLink(empty.slug, origin));
   assert.equal(untouched.booking_link, "https://custom.example.test/book");
 
-  const second = await backfillBookingLinks(service, origin);
-  assert.equal(second.updated, 0, "the second run changes nothing");
+  const { data: beforeSecond } = await service.from("tenants").select("id, booking_link");
+  const linksBefore = new Map((beforeSecond ?? []).map((tenant) => [tenant.id, tenant.booking_link]));
 
-  const { data: afterSecond } = await service
-    .from("tenants")
-    .select("id, booking_link")
-    .in("id", [empty.id, custom.id]);
+  await backfillBookingLinks(service, origin);
+
+  const { data: afterSecond } = await service.from("tenants").select("id, booking_link");
+  // Another test can add a business with no link while this test runs, so the
+  // count is not zero here. No link that was already stored may change.
+  for (const tenant of afterSecond ?? []) {
+    const before = linksBefore.get(tenant.id);
+    if (before === undefined || before === null || String(before).trim() === "") continue;
+    assert.equal(tenant.booking_link, before, "a stored link is never replaced on a second run");
+  }
   assert.equal(
     afterSecond.find((tenant) => tenant.id === empty.id).booking_link,
     filled.booking_link,

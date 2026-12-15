@@ -248,5 +248,5 @@ test("the contact page names the other person with the same phone", async () => 
   assert.match(blocks, /Another person on your list has this phone number: /);
   const page = readFileSync("app/(client)/contacts/[id]/page.tsx", "utf8");
   assert.match(page, /findSamePersonPeers/);
-  assert.match(page, /peers=\{peers\.ok \? peers\.data : \[\]\}/, "the page passes the pair to the blocks");
+  assert.match(page, /peers=\{peers\?\.ok \? peers\.data : \[\]\}/, "the page passes the pair to the blocks");
 });
