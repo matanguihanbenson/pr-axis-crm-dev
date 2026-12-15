@@ -16,8 +16,6 @@ import {
   importTenantContactRows,
   mergeTenantContacts,
   previewTenantContactImport,
-  searchTenantContacts,
-  type ContactPick,
   type ImportReport,
 } from "@/lib/db/admin-contacts";
 import type { ContactMergeInfo } from "@/lib/contact-import";
@@ -2253,7 +2251,7 @@ export async function resendFailedMessage(
 
     const { data: original, error } = await supabase
       .from("messages")
-      .select("id, channel, body, subject, status, contact_id, contacts(name, phone, email)")
+      .select("id, channel, body, subject, status, contact_id")
       .eq("id", messageId)
       .eq("tenant_id", tenantId)
       .maybeSingle<{
@@ -2263,7 +2261,6 @@ export async function resendFailedMessage(
         subject: string | null;
         status: string;
         contact_id: string | null;
-        contacts: { name: string; phone: string | null; email: string | null } | null;
       }>();
 
     if (error) return { error: `The message was not read. ${error.message}` };
@@ -2274,7 +2271,15 @@ export async function resendFailedMessage(
     if (!original.contact_id) return { error: "That message has no lead to send to." };
 
     const channel = original.channel;
-    const recipient = channel === "sms" ? original.contacts?.phone : original.contacts?.email;
+    const { data: contact, error: contactError } = await supabase
+      .from("contacts")
+      .select(channel === "sms" ? "id, phone" : "id, email")
+      .eq("tenant_id", tenantId)
+      .eq("id", original.contact_id)
+      .maybeSingle<{ id: string; phone?: string | null; email?: string | null }>();
+    if (contactError) return { error: `The message was not read. ${contactError.message}` };
+
+    const recipient = channel === "sms" ? contact?.phone : contact?.email;
     if (!recipient) {
       return {
         error:
@@ -2363,7 +2368,7 @@ export async function resendFailedMessage(
       action: "admin.message_resent",
       targetType: "message",
       targetId: original.id,
-      detail: { channel, to: original.contacts?.name ?? null, copyId: created.data.id },
+      detail: { channel, contactId: original.contact_id, copyId: created.data.id },
     });
 
     revalidateClient(tenantId);
@@ -2503,24 +2508,29 @@ function importArgs(input: unknown): { error: string | null; args: ImportArgs | 
   return { error: null, args: parsed.data };
 }
 
-export async function searchContactsForAdmin(
+/**
+ * D-312 amendment (15 Dec 2026). The merge screen names each contact by the
+ * email or phone the staff member types and gets one id back, or nothing. It
+ * reads no contact name, email or phone row.
+ */
+export async function findContactByIdentityForAdmin(
   tenantId: string,
-  search: string,
-): Promise<{ error: string | null; contacts: ContactPick[] }> {
+  identity: string,
+): Promise<{ error: string | null; id: string | null }> {
   try {
     await requireAdminContext();
     const parsed = z
-      .object({ tenantId: z.string().uuid(), search: z.string().max(120) })
-      .safeParse({ tenantId, search });
-    if (!parsed.success) return { error: firstIssue(parsed.error), contacts: [] };
+      .object({ tenantId: z.string().uuid(), identity: z.string().trim().min(3).max(254) })
+      .safeParse({ tenantId, identity });
+    if (!parsed.success) return { error: null, id: null };
 
-    const found = await searchTenantContacts(tenantId, search);
-    if (!found.ok) return { error: found.error.message, contacts: [] };
-    return { error: null, contacts: found.data };
+    const found = await findTenantCustomerByIdentity(tenantId, parsed.data.identity);
+    if (!found.ok) return { error: found.error.message, id: null };
+    return { error: null, id: found.data?.id ?? null };
   } catch (cause) {
     return {
-      error: cause instanceof AppError ? describeError(cause) : "The contacts could not be read.",
-      contacts: [],
+      error: cause instanceof AppError ? describeError(cause) : "The contact could not be found.",
+      id: null,
     };
   }
 }

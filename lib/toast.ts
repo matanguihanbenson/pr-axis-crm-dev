@@ -466,10 +466,10 @@ export const TOAST_COPY = {
     message: `${imported} contacts imported, ${skipped} skipped.`,
     icon: Upload,
   }),
-  contactsMerged: (duplicateName: string, primaryName: string): ToastInput => ({
+  contactsMerged: (): ToastInput => ({
     type: "success",
     title: "Contacts merged",
-    message: `${duplicateName} was merged into ${primaryName}.`,
+    message: "The duplicate contact was merged into the one you kept.",
     icon: GitMerge,
   }),
   customerDataDeleted: (): ToastInput => ({

@@ -5174,6 +5174,14 @@ Status: agent's call — pending riv
 Outcome: Local changes apply the shared action treatment and add edit/delete/restore overflow actions to Contacts and Edit/website actions to Companies. Typecheck passed. The built-output doctor and live menu check remain blocked; see agents/reports/T-172.md.
 Source: Owner request on 15 Dec 2026; T-172; D-430; existing ContactDetailActions and CompanyEditDialog; Astryx Core 0.7.17 DropdownMenu API.
 
+### Amendment to D-312 (no id), 15 Dec 2026
+Area: Admin access, staff reads of tenant contacts and messages
+Context: `agents/reports/code-review-6.md` section 9 item 1; `agents/reports/staff-data-policy.md`; D-312
+Decision: A staff person must not read a business's contact or message content at all, not even masked. Masking is not an allowed substitute: a masked name, email, phone or message is still client content. The staff face never returns a tenant's contact name, email, phone, note, message subject or message body, and never returns a masked value in their place. Where a staff screen only showed masked content, it shows nothing there instead. Where a staff screen needs to answer a question, the database returns a count or a yes/no and never the rows. A staff action that must use client content on the server to do its job, such as resending a failed message to its stored recipient, must not return that content to the staff screen and must not write a person's name into the audit detail; audit detail identifies records by id.
+Why: D-312 already rejected masked client content as still client content, but the staff face still read tenant contacts and messages and masked the result, and the resend wrote the full contact name into the audit detail. This entry removes the mask allowance and the remaining reads.
+Status: owner's decision, 15 Dec 2026
+Source: Owner decision in this chat, 15 Dec 2026; D-312; `agents/reports/code-review-6.md` section 9 item 1; `agents/reports/staff-data-policy.md`
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

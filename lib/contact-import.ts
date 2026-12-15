@@ -55,15 +55,11 @@ export function importSummary(imported: number, skipped: ImportSkipped[]): strin
   return `${rows} ${skipped.length} skipped: ${parts.join(", ")}.`;
 }
 
-export type ContactPick = {
-  id: string;
-  name: string;
-  email: string | null;
-  phone: string | null;
-};
-
+/**
+ * D-312 amendment (15 Dec 2026): the merge screen gets counts only. It never
+ * gets the contact row, a masked value or the created date.
+ */
 export type ContactMergeInfo = {
-  contact: ContactPick & { created_at: string };
   messages: number;
   appointments: number;
 };

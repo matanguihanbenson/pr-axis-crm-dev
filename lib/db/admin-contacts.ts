@@ -3,14 +3,13 @@ import "server-only";
 import {
   IMPORT_ROW_LIMIT,
   type ContactMergeInfo,
-  type ContactPick,
   type ImportContact,
   type ImportField,
   type ImportMapping,
   type ImportReport,
   type ImportSkipped,
 } from "@/lib/contact-import";
-import { maskEmail, maskName, maskPhone } from "@/lib/clients/mask";
+import { emailKey, phoneKey } from "./contacts";
 import { AppError, type ErrorCode } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { createLead } from "./contacts";
@@ -18,7 +17,6 @@ import { query, type Result } from "./result";
 
 export type {
   ContactMergeInfo,
-  ContactPick,
   IMPORT_ROW_LIMIT,
   ImportContact,
   ImportField,
@@ -31,16 +29,6 @@ function client() {
   const admin = getAdminSupabase();
   if (!admin) throw new AppError("CRM_CONFIG_MISSING");
   return admin;
-}
-
-function emailKey(value: string | null): string | null {
-  const email = value?.trim().toLowerCase();
-  return email ? email : null;
-}
-
-function phoneKey(value: string | null): string | null {
-  const digits = value?.replace(/\D/g, "") ?? "";
-  return digits.length > 0 ? digits : null;
 }
 
 /** The merge and delete functions raise their own code in the message. */
@@ -57,50 +45,10 @@ function codeFromFunction(error: AppError, fallback: ErrorCode): AppError {
 }
 
 /**
- * D-312. The picker tells two people apart without naming either one: the mask
- * is built here, so the full name, email and phone never leave the server.
- */
-export async function searchTenantContacts(
-  tenantId: string,
-  search: string,
-): Promise<Result<ContactPick[]>> {
-  try {
-    const term = search.trim().replace(/[%_,]/g, (match) => `\\${match}`);
-    const admin = client();
-
-    let request = admin
-      .from("contacts")
-      .select("id, name, email, phone")
-      .eq("tenant_id", tenantId)
-      .is("deleted_at", null)
-      .order("name", { ascending: true })
-      .limit(8);
-
-    if (term) {
-      request = request.or(`name.ilike.%${term}%,email.ilike.%${term}%,phone.ilike.%${term}%`);
-    }
-
-    const found = await query<ContactPick[]>(() => request, "CRM_CONTACT_NOT_FOUND");
-    if (!found.ok) return found;
-    return {
-      ok: true,
-      data: found.data.map((contact) => ({
-        id: contact.id,
-        name: maskName(contact.name),
-        email: maskEmail(contact.email),
-        phone: maskPhone(contact.phone),
-      })),
-    };
-  } catch (cause) {
-    if (cause instanceof AppError) return { ok: false, error: cause };
-    throw cause;
-  }
-}
-
-/**
- * D-312. A staff delete names its target by a value only the client's own
- * customer would know, so the panel can do the job without listing or showing
- * anyone. Only the id comes back, so the answer cannot describe the person.
+ * D-312 amendment (15 Dec 2026). A staff delete or merge names its target by a
+ * value only the client's own customer would know. The database compares the
+ * typed email or phone and returns one id, never the contact's name, email or
+ * phone. The answer cannot describe the person.
  */
 export async function findTenantCustomerByIdentity(
   tenantId: string,
@@ -112,58 +60,43 @@ export async function findTenantCustomerByIdentity(
 
     const admin = client();
     const byEmail = value.includes("@");
-    const digits = phoneKey(value);
-    if (!byEmail && !digits) return { ok: true, data: null };
-    const phoneTail = digits ? digits.slice(-7) : "";
+    const email = byEmail ? emailKey(value) : null;
+    const phone = byEmail ? null : phoneKey(value);
+    if (!email && !phone) return { ok: true, data: null };
 
-    const request = admin
-      .from("contacts")
-      .select("id, name, email, phone")
-      .eq("tenant_id", tenantId)
-      .is("deleted_at", null)
-      .limit(50);
-
-    const found = await query<Array<{ id: string; name: string; email: string | null; phone: string | null }>>(
+    const found = await query<string | null>(
       () =>
-        byEmail
-          ? request.ilike("email", value)
-          : request.ilike("phone", `%${phoneTail}%`),
+        admin.rpc("find_tenant_contact_id_by_identity", {
+          p_tenant_id: tenantId,
+          p_email: email,
+          p_phone_key: phone,
+        }),
       "CRM_CONTACT_NOT_FOUND",
     );
     if (!found.ok) return found;
-
-    const match = found.data.find((row) =>
-      byEmail
-        ? (row.email ?? "").trim().toLowerCase() === value.toLowerCase()
-        : phoneKey(row.phone) === digits,
-    );
-    return { ok: true, data: match ? { id: match.id } : null };
+    return { ok: true, data: found.data ? { id: found.data } : null };
   } catch (cause) {
     if (cause instanceof AppError) return { ok: false, error: cause };
     throw cause;
   }
 }
 
+/**
+ * D-312 amendment (15 Dec 2026). The merge screen gets two counts and nothing
+ * about the contact: no name, email, phone or created date, masked or full.
+ */
 export async function getContactMergeInfo(
   tenantId: string,
   contactId: string,
 ): Promise<Result<ContactMergeInfo>> {
   try {
     const admin = client();
-    const contact = await query<ContactMergeInfo["contact"] | null>(
-      () =>
-        admin
-          .from("contacts")
-          .select("id, name, email, phone, created_at")
-          .eq("tenant_id", tenantId)
-          .eq("id", contactId)
-          .maybeSingle<ContactMergeInfo["contact"]>(),
-      "CRM_CONTACT_NOT_FOUND",
-    );
-    if (!contact.ok) return contact;
-    if (!contact.data) return { ok: false, error: new AppError("CRM_CONTACT_NOT_FOUND") };
-
-    const [messages, appointments] = await Promise.all([
+    const [exists, messages, appointments] = await Promise.all([
+      admin
+        .from("contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId)
+        .eq("id", contactId),
       admin
         .from("messages")
         .select("id", { count: "exact", head: true })
@@ -176,16 +109,21 @@ export async function getContactMergeInfo(
         .eq("contact_id", contactId),
     ]);
 
+    if (exists.error || (exists.count ?? 0) === 0) {
+      return { ok: false, error: new AppError("CRM_CONTACT_NOT_FOUND") };
+    }
+    if (messages.error || appointments.error) {
+      return {
+        ok: false,
+        error: new AppError("CRM_CONTACT_NOT_FOUND", {
+          detail: { message: (messages.error ?? appointments.error)?.message },
+        }),
+      };
+    }
+
     return {
       ok: true,
       data: {
-        contact: {
-          id: contact.data.id,
-          name: maskName(contact.data.name),
-          email: maskEmail(contact.data.email),
-          phone: maskPhone(contact.data.phone),
-          created_at: contact.data.created_at,
-        },
         messages: messages.count ?? 0,
         appointments: appointments.count ?? 0,
       },
@@ -217,31 +155,51 @@ async function planImport(
       return { ok: false, error: new AppError("CRM_IMPORT_TOO_LARGE") };
     }
 
-    const existing = await query<Array<{ email: string | null; phone: string | null }>>(
-      () => admin.from("contacts").select("email, phone").eq("tenant_id", tenantId),
-      "CRM_IMPORT_INVALID",
-    );
-    if (!existing.ok) return existing;
+    const readCell = (cells: string[], field: ImportField) => {
+      const column = used.indexOf(field);
+      return column === -1 ? "" : (cells[column] ?? "").trim();
+    };
 
-    const knownEmails = new Set(existing.data.map((row) => emailKey(row.email)).filter(Boolean));
-    const knownPhones = new Set(existing.data.map((row) => phoneKey(row.phone)).filter(Boolean));
+    const parsed = rows.map((cells, index) => ({
+      rowNumber: index + 2,
+      name: readCell(cells, "name"),
+      email: readCell(cells, "email"),
+      phone: readCell(cells, "phone"),
+      notes: readCell(cells, "notes"),
+    }));
+
+    const emailKeys = [...new Set(parsed.map((row) => emailKey(row.email)).filter(Boolean))] as string[];
+    const phoneKeys = [...new Set(parsed.map((row) => phoneKey(row.phone)).filter(Boolean))] as string[];
+    const knownEmails = new Set<string>();
+    const knownPhones = new Set<string>();
+
+    if (emailKeys.length > 0 || phoneKeys.length > 0) {
+      const matches = await query<{ emails: boolean[]; phones: boolean[] } | null>(
+        () =>
+          admin.rpc("tenant_import_identity_matches", {
+            p_tenant_id: tenantId,
+            p_emails: emailKeys,
+            p_phones: phoneKeys,
+          }),
+        "CRM_IMPORT_INVALID",
+      );
+      if (!matches.ok) return matches;
+      emailKeys.forEach((key, index) => {
+        if (matches.data?.emails?.[index]) knownEmails.add(key);
+      });
+      phoneKeys.forEach((key, index) => {
+        if (matches.data?.phones?.[index]) knownPhones.add(key);
+      });
+    }
+
     const fileEmails = new Set<string>();
     const filePhones = new Set<string>();
 
     const ready: ImportContact[] = [];
     const skipped: ImportSkipped[] = [];
 
-    rows.forEach((cells, index) => {
-      const rowNumber = index + 2;
-      const read = (field: ImportField) => {
-        const column = used.indexOf(field);
-        return column === -1 ? "" : (cells[column] ?? "").trim();
-      };
-
-      const name = read("name");
-      const email = read("email");
-      const phone = read("phone");
-      const notes = read("notes");
+    parsed.forEach((row) => {
+      const { rowNumber, name, email, phone, notes } = row;
 
       if (!name) {
         skipped.push({ row: rowNumber, reason: "Missing name" });
