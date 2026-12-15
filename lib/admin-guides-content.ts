@@ -37,6 +37,11 @@ export const ADMIN_TOPICS: readonly HelpTopic[] = [
     summary: "Add a client, then review what the client sent.",
   },
   {
+    id: "reports",
+    title: "Reports",
+    summary: "Platform totals for money, recurring revenue, plan changes, churn, failed payments, and slots.",
+  },
+  {
     id: "system",
     title: "System",
     summary: "The modules, the run charts, and the provider setup.",
@@ -704,6 +709,61 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
       "Set up two-factor",
     ],
     routes: ["/admin/account/two-factor"],
+  },
+  {
+    topic: "reports",
+    slug: "the-reports-page",
+    section: "Every day",
+    title: "The Reports page",
+    answer:
+      "Reports shows platform totals for money, recurring revenue, plan changes, churn, failed payments, and slots. It never shows a client's contacts, messages, notes or record content.",
+    steps: [
+      {
+        text: "Open **Reports** in the admin menu. The range control at the top has **This month**, **Last month**, and **Last 6 months**.",
+        see: "A plain line under the title says this page shows totals, not client content.",
+      },
+      {
+        text: "Pick one range. Every section below uses that range, and the line beside the control names the period and the period it is compared with.",
+      },
+      {
+        text: "Read **Money this month and last month** for money in by currency, payment fees, money kept, and the peso and dollar split.",
+        see: "Money in comes from paid payment orders. Payment fees and money kept say Not tracked yet when no fee rate is saved.",
+      },
+      {
+        text: "Read **Recurring revenue** for active accounts on each plan and monthly recurring revenue. Prices come from system_settings, never from code.",
+      },
+      {
+        text: "Read **Plans changing**, **Churn**, **Where they stop**, **Failed payments**, and **Slots and store**. A number that cannot be read from saved data says Not tracked yet.",
+      },
+      {
+        text: "Read the two lines at the bottom for six-month revenue and six-month churn. An empty section shows the shared empty state instead of a guessed line.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "The page refuses you. Only a platform admin can open Reports. A client or a tenant member cannot reach the page or its data.",
+      "A fee or churn number says Not tracked yet. That is expected until the fee rate and renewal history are stored in the data.",
+      "A total looks quiet. Zeros are shown honestly for a quiet month, and the range line names the exact period.",
+    ],
+    whatHappensNext:
+      "Use the range control to compare another month or the last six months. The page is read-only and never edits a client record.",
+    related: ["system/the-system-page", "clients/the-client-list"],
+    source: "app/(admin)/admin/reports; supabase/migrations/20261215020000_admin_reports.sql",
+    labels: [
+      "Reports",
+      "This month",
+      "Last month",
+      "Last 6 months",
+      "Money in",
+      "Recurring revenue",
+      "Plans changing",
+      "Churn",
+      "Where they stop",
+      "Failed payments",
+      "Slots and store",
+      "Not tracked yet",
+      "No store purchase records yet",
+    ],
+    routes: ["/admin/reports"],
   },
 ] as const;
 

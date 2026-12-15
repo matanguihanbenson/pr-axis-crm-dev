@@ -3,6 +3,7 @@
 import { Icon } from "@astryxdesign/core/Icon";
 import {
   Building2,
+  ChartColumn,
   CircleHelp,
   KeyRound,
   LayoutDashboard,
@@ -16,10 +17,11 @@ import type { AdminNavBadges } from "@/lib/db/admin-nav-badges";
 import { ADMIN_NOTIFICATIONS_HREF, type AppNotification } from "@/lib/notifications";
 
 // One array. Adding a screen means adding one object here.
-// Workflows and Reports join this list when their pages land (build spec §6, §7).
+// Workflows joins this list when its page lands (build spec §6).
 const LINKS: ShellNavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/clients", label: "Clients", icon: Building2 },
+  { href: "/admin/reports", label: "Reports", icon: ChartColumn },
   { href: "/admin/system", label: "System", icon: Settings2 },
   // Staff help only. A client never loads this shell, and the link never leaves the admin app.
   { href: "/admin/help", label: "Help", icon: CircleHelp },
