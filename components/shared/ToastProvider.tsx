@@ -24,7 +24,7 @@ import {
 export type ToastContextValue = {
   toasts: ToastRecord[];
   exiting: ReadonlySet<string>;
-  show: (input: ToastInput) => void;
+  show: (input: ToastInput) => string | undefined;
   dismiss: (id: string) => void;
 };
 
@@ -85,11 +85,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     exitTimers.current.set(id, timer);
   }, []);
 
-  const show = useCallback((input: ToastInput) => {
+  const show = useCallback((input: ToastInput): string | undefined => {
     const title = input.title?.trim();
     if (!title) {
       console.error("A toast was dropped because it has no title.", input);
-      return;
+      return undefined;
     }
 
     const record: ToastRecord = {
@@ -108,6 +108,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       );
       return [record, ...others].slice(0, TOAST_MAX);
     });
+    return record.id;
   }, []);
 
   const value = useMemo<ToastContextValue>(

@@ -5245,6 +5245,16 @@ Why: One transaction enforces the money rule and the owner rule, so a used-up sl
 Status: owner's decision, 15 Dec 2026
 Source: Owner request in this chat, 15 Dec 2026; `agents/specs/businesses.md` sections 2 and 3; `supabase/migrations/20261215009500_business_add.sql`; `lib/db/businesses.ts`; `lib/auth/business-actions.ts`; `components/client/AddBusinessDialog.tsx`; `tests/businesses-add.test.mjs`
 
+ID: D-434
+Date: 2026-12-15
+Area: Saving actions, loading toast and optimistic rollback
+Problem: Saves gave no sign that work was still running, and some reversible actions such as the booking status badge waited for the server round trip before changing.
+Decision: Add a delayed named loading toast to the toast system and one shared `useOptimisticSave` helper beside `useOptimisticMutation`. The helper shows a spinner toast after 0.5 seconds only while the save is still running, dismisses it before the existing outcome toast, and rolls back the optimistic value on refusal. Apply it to the booking status toggle in `AppointmentRow`, the contact note and contact edit forms, the company edit dialog, the review settings card, and the settings and booking settings forms. Keep existing outcome toast copy. Record the rule in `agents/specs/ui-consistency.md` section 3.8.
+Why: Fast saves show only their normal toast; slow saves name the job. Reversible changes appear at once and never keep a rejected value. Money, booking final states other than the harmless booking status badge, invoice sending and irreversible actions still wait for the server.
+Status: agent's call — pending riv
+Outcome: `components/shared/useOptimisticSave.ts` and the loading toast type are wired into the listed forms. Typecheck and build results are reported in the chat; unrelated invoice and storage files held by another chat failed typecheck during this batch.
+Source: Owner request in this chat, 15 Dec 2026; `lib/toast.ts`; `components/shared/ToastStack.tsx`; `components/shared/ToastProvider.tsx`; `components/shared/useToast.ts`; `components/shared/useOptimisticMutation.ts`; `components/shared/useOptimisticSave.ts`; `agents/specs/ui-consistency.md`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

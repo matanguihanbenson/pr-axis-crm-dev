@@ -7,7 +7,7 @@ import type { ToastInput, ToastType } from "@/lib/toast";
 type Extras = Pick<ToastInput, "icon" | "duration" | "action">;
 
 export type ToastApi = {
-  show: (input: ToastInput) => void;
+  show: (input: ToastInput) => string | undefined;
   dismiss: (id: string) => void;
   success: (title: string, message?: string, extras?: Extras) => void;
   error: (title: string, message?: string, extras?: Extras) => void;
@@ -35,13 +35,13 @@ export function useToast(): ToastApi {
   const dismiss = context?.dismiss;
 
   return useMemo<ToastApi>(() => {
-    const emit =
-      show ??
-      ((input: ToastInput) => {
-        console.error(
-          `useToast was called outside ToastProvider, so this toast was not shown: ${input.title}`,
-        );
-      });
+    const emit = (input: ToastInput): string | undefined => {
+      if (show) return show(input);
+      console.error(
+        `useToast was called outside ToastProvider, so this toast was not shown: ${input.title}`,
+      );
+      return undefined;
+    };
 
     const shorthand =
       (type: ToastType) => (title: string, message?: string, extras?: Extras) =>

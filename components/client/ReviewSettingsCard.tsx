@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -31,26 +32,32 @@ export function ReviewSettingsCard({
   const toast = useToast();
   const [choice, setChoice] = useState<ReviewMode>(mode);
   const [googleLink, setGoogleLink] = useState(link ?? "");
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  async function save() {
-    setError(null);
-    setPending(true);
-    try {
+  const { isPending: pending, mutate } = useOptimisticSave<{ mode: ReviewMode; link: string }>({
+    value: { mode, link: link ?? "" },
+    loading: "Saving the review settings…",
+    action: async (next) => {
       const result = await saveReviewSettingsAction({
-        mode: choice,
-        link: choice === "google" ? googleLink : null,
+        mode: next.mode,
+        link: next.mode === "google" ? next.link : null,
       });
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
+      return { error: result.error, value: next };
+    },
+    onSuccess: () => {
       toast.success("Review settings saved");
       router.refresh();
-    } finally {
-      setPending(false);
-    }
+    },
+    onError: (detail) => {
+      setChoice(mode);
+      setGoogleLink(link ?? "");
+      setError(detail);
+      toast.error("Not saved", detail);
+    },
+  });
+
+  function save() {
+    setError(null);
+    mutate({ mode: choice, link: googleLink });
   }
 
   return (

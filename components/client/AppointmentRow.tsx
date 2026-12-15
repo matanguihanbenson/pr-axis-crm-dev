@@ -1,8 +1,9 @@
 "use client";
 
-import { useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { setAppointmentStatusAction } from "@/app/(client)/calendar/actions";
 import { STATUS_TONE, statusLabel } from "@/features/appointment/schedule";
@@ -26,27 +27,41 @@ export function AppointmentRow({
   /** The calendar form for this visit, or undefined where nothing may write. */
   editHref?: string;
 }) {
-  const [pending, startTransition] = useTransition();
+  const router = useRouter();
   const toast = useToast();
   const method = appointment.meeting_method ? workMethodDisplay(appointment.meeting_method) : null;
+  const when = appointment.starts_at
+    ? formatDateTime(appointment.starts_at, timeZone)
+    : formatDate(`${appointment.booking_date}T12:00:00Z`, timeZone);
 
-  function setStatus(status: "completed" | "no_show") {
-    const when = appointment.starts_at
-      ? formatDateTime(appointment.starts_at, timeZone)
-      : formatDate(`${appointment.booking_date}T12:00:00Z`, timeZone);
-
-    startTransition(async () => {
-      const result = await setAppointmentStatusAction({ appointmentId: appointment.id, status });
-      if (result.error) {
-        toast.show(toastFailed("update the appointment", result.error));
-        return;
+  const {
+    value: status,
+    isPending: pending,
+    mutate,
+  } = useOptimisticSave<Appointment["status"]>({
+    value: appointment.status,
+    loading: "Saving the booking…",
+    action: async (next) => {
+      if (next !== "completed" && next !== "no_show") {
+        return { error: "The appointment was not identified. Reload the page and try again." };
       }
+      const result = await setAppointmentStatusAction({
+        appointmentId: appointment.id,
+        status: next,
+      });
+      return { error: result.error, value: next };
+    },
+    onError: (error) => {
+      toast.show(toastFailed("update the appointment", error));
+    },
+    onSuccess: (next) => {
       toast.success(
-        status === "completed" ? "Appointment completed" : "Appointment marked no show",
+        next === "completed" ? "Appointment completed" : "Appointment marked no show",
         `${name} on ${when}.`,
       );
-    });
-  }
+      router.refresh();
+    },
+  });
 
   return (
     <div className="rounded-control border border-hairline p-2.5">
@@ -83,12 +98,12 @@ export function AppointmentRow({
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1">
           {appointment.is_test ? <Badge tone="warn">Test</Badge> : null}
-          <Badge tone={STATUS_TONE[appointment.status]}>
-            {statusLabel(appointment.status)}
+          <Badge tone={STATUS_TONE[status]}>
+            {statusLabel(status)}
           </Badge>
         </div>
       </div>
-      {!readOnly && (appointment.status === "booked" || appointment.status === "confirmed") ? (
+      {!readOnly && (status === "booked" || status === "confirmed") ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
           {editHref ? (
             <Button size="sm" variant="ghost" href={editHref}>
@@ -100,7 +115,7 @@ export function AppointmentRow({
             size="sm"
             variant="secondary"
             disabled={pending}
-            onClick={() => setStatus("completed")}
+            onClick={() => mutate("completed")}
           >
             Mark done
           </Button>
@@ -109,7 +124,7 @@ export function AppointmentRow({
             size="sm"
             variant="ghost"
             disabled={pending}
-            onClick={() => setStatus("no_show")}
+            onClick={() => mutate("no_show")}
           >
             No show
           </Button>

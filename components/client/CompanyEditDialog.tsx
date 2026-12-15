@@ -1,12 +1,13 @@
 "use client";
 
 import { PhoneInput } from "@/components/ui/PhoneInput";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 import { updateCompanyAction } from "@/app/(client)/companies/actions";
 import { FieldInputs } from "@/components/client/fields/FieldInputs";
 import { Modal } from "@/components/shared/Modal";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -49,7 +50,37 @@ export function CompanyEditDialog({
     fieldInputValues(fields),
   );
   const [error, setError] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
+  const serverFieldErrors = useRef<Record<string, string>>({});
+
+  const { isPending: pending, mutate } = useOptimisticSave<
+    typeof form,
+    { fieldValues: Record<string, string> }
+  >({
+    value: form,
+    loading: "Saving the company…",
+    action: async (next, args) => {
+      const result = await updateCompanyAction(company.id, {
+        ...next,
+        fields: args.fieldValues,
+      });
+      serverFieldErrors.current = result.fields ?? {};
+      const firstFieldError = Object.values(serverFieldErrors.current)[0];
+      return { error: result.error ?? firstFieldError ?? null, value: next };
+    },
+    onError: (detail) => {
+      const nextFieldErrors = serverFieldErrors.current;
+      setFieldErrors(nextFieldErrors);
+      setError(Object.keys(nextFieldErrors).length ? null : detail);
+      setOpen(true);
+      toast.error("Not saved", detail);
+    },
+    onSuccess: (next) => {
+      setFieldErrors({});
+      setError(null);
+      toast.success("Company saved", `${next.name.trim()} was saved.`);
+      router.refresh();
+    },
+  });
 
   function close() {
     if (pending) return;
@@ -65,30 +96,15 @@ export function CompanyEditDialog({
     });
   }
 
-  async function save() {
+  function save() {
     setError(null);
     if (!form.name.trim()) {
       setFieldErrors({ name: "Add a company name." });
       return;
     }
-    setPending(true);
-    try {
-      const result = await updateCompanyAction(company.id, { ...form, fields: fieldValues });
-      if (result.fields) {
-        setFieldErrors(result.fields);
-        return;
-      }
-      if (result.error) {
-        setError(result.error);
-        toast.error("Not saved", result.error);
-        return;
-      }
-      toast.success("Company saved", `${form.name.trim()} was saved.`);
-      setOpen(false);
-      router.refresh();
-    } finally {
-      setPending(false);
-    }
+    serverFieldErrors.current = {};
+    setOpen(false);
+    mutate(form, { fieldValues });
   }
 
   return (

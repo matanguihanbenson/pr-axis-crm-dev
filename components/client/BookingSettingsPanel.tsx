@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { Clock3, LayoutGrid, MapPin, Settings, Text } from "lucide-react";
 import { VStack } from "@astryxdesign/core/VStack";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
@@ -12,6 +12,7 @@ import {
 } from "@/components/shared/BookingSettingsFields";
 import { MeetingMethodsFields } from "@/components/shared/MeetingMethodsFields";
 import { Modal } from "@/components/shared/Modal";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import type { BookingSettings } from "@/lib/booking";
@@ -31,20 +32,35 @@ export function BookingSettingsPanel({
 }) {
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("overview");
-  const [state, formAction, pending] = useActionState<SettingsState, FormData>(
-    saveBookingSettingsAction,
-    EMPTY_SETTINGS_STATE,
-  );
   const toast = useToast();
+  const [state, setState] = useState<SettingsState>(EMPTY_SETTINGS_STATE);
+  const serverFields = useRef<Record<string, string>>({});
+  const { isPending: pending, mutate } = useOptimisticSave<SettingsState, FormData>({
+    value: state,
+    loading: "Saving the booking settings…",
+    action: async (_next, formData) => {
+      const result = await saveBookingSettingsAction(EMPTY_SETTINGS_STATE, formData);
+      serverFields.current = result.fields ?? {};
+      return { error: result.error, value: result };
+    },
+    onSuccess: (result) => {
+      setState(result);
+      if (result.notice) {
+        toast.show(TOAST_COPY.settingsSaved());
+        setOpen(false);
+      }
+    },
+    onError: (error) => {
+      setState({ error, notice: null, fields: serverFields.current });
+      toast.show(toastFailed("save your booking settings", error));
+    },
+  });
 
-  useEffect(() => {
-    if (state.notice) {
-      toast.show(TOAST_COPY.settingsSaved());
-      setOpen(false);
-    }
-    if (state.error)
-      toast.show(toastFailed("save your booking settings", state.error));
-  }, [state, toast]);
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    mutate(EMPTY_SETTINGS_STATE, new FormData(event.currentTarget));
+  }
 
   return (
     <>
@@ -115,7 +131,7 @@ export function BookingSettingsPanel({
         {canWrite && (
           <form
             id={FORM_ID}
-            action={formAction}
+            onSubmit={submit}
             hidden={tab !== "settings"}
             className="space-y-5 pt-5"
           >

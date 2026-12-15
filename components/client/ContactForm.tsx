@@ -1,8 +1,9 @@
 "use client";
 
 import { PhoneInput } from "@/components/ui/PhoneInput";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Input";
@@ -25,33 +26,42 @@ export function ContactForm({
   fields?: FieldWithValue[];
   currency?: string | null;
 }) {
-  const [state, formAction, pending] = useActionState<ContactFormState, FormData>(
-    updateContactAction,
-    EMPTY_CONTACT_STATE,
-  );
   const toast = useToast();
   const router = useRouter();
+  const [state, setState] = useState<ContactFormState>(EMPTY_CONTACT_STATE);
   const [name, setName] = useState(contact.name);
   const [fieldValues, setFieldValues] = useState<Record<string, string>>(() =>
     fieldInputValues(fields),
   );
-  const settled = useRef(state);
 
-  useEffect(() => {
-    if (state === settled.current) return;
-    settled.current = state;
-    if (state.error) {
-      toast.show(toastFailed("update the contact", state.error));
-      return;
-    }
-    toast.show(TOAST_COPY.contactUpdated(name === "" ? contact.name : name));
-    router.push(`/contacts/${contact.id}`);
-  }, [state, name, contact, toast, router]);
+  const { isPending: pending, mutate } = useOptimisticSave<ContactFormState, FormData>({
+    value: state,
+    loading: "Saving the contact…",
+    action: async (_next, formData) => {
+      const result = await updateContactAction(EMPTY_CONTACT_STATE, formData);
+      return { error: result.error, value: result };
+    },
+    onSuccess: (result) => {
+      setState(result);
+      toast.show(TOAST_COPY.contactUpdated(name === "" ? contact.name : name));
+      router.push(`/contacts/${contact.id}`);
+    },
+    onError: (error) => {
+      setState({ error, fields: {} });
+      toast.show(toastFailed("update the contact", error));
+    },
+  });
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    mutate(EMPTY_CONTACT_STATE, new FormData(event.currentTarget));
+  }
 
   const fieldError = (key: string) => state.fields[key];
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4">
       <input type="hidden" name="contactId" value={contact.id} />
 
       <div className="grid gap-4 sm:grid-cols-2">

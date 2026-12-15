@@ -22,6 +22,7 @@ const ASTRYX_TYPE: Record<ToastType, "info" | "error"> = {
   success: "info",
   warning: "info",
   info: "info",
+  loading: "info",
   error: "error",
 };
 
@@ -217,7 +218,11 @@ function ToastCard({
               backgroundColor: `color-mix(in srgb, ${meta.colour} 16%, transparent)`,
             }}
           >
-            <Icon size={16} strokeWidth={2} />
+            <Icon
+              size={16}
+              strokeWidth={2}
+              className={toast.type === "loading" ? "animate-spin motion-reduce:animate-none" : undefined}
+            />
           </span>
 
           <span className="min-w-0">

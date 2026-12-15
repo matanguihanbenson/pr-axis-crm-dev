@@ -179,6 +179,13 @@ Named widths the `ui` agent must look at: 320, 360, 390, 414, 768, 1024, 1280, 1
 - Native first: use the platform element before writing JavaScript for it, per `rules.md` §12.
   No ARIA that the guidance did not ask for.
 
+### 3.8 Saving actions
+
+- A save that can be reversed shows its change at once and rolls back if the server refuses. Success waits for the server. Never show a success toast before the server confirms.
+- Every such save uses the shared save helper beside `useOptimisticMutation`. If the save is still running after about 0.5 seconds, show a loading toast with an animated spinner and a short label that names the job, such as "Saving the booking…". Never use a fixed "Loading…" label.
+- When the save finishes, dismiss the loading toast and show the existing success, error or warning toast. Keep those toast words exactly as they are.
+- Money, a booking's final state, invoice sending and actions that cannot be undone wait for the server, then confirm. The booking status badge is the exception because flipping it back is harmless.
+
 ## 4. Phases
 
 Each phase is one task in `agents/tasks.md`. One phase at a time, one agent. A phase reports

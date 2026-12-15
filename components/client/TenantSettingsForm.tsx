@@ -1,7 +1,8 @@
 "use client";
 
 import { PhoneInput } from "@/components/ui/PhoneInput";
-import { useActionState, useEffect } from "react";
+import { useRef, useState } from "react";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -24,21 +25,37 @@ export function TenantSettingsForm({
   /** The booking module is on, so its public page opens and its link is worth showing. */
   bookingEnabled: boolean;
 }) {
-  const [state, formAction, pending] = useActionState<SettingsState, FormData>(
-    updateSettingsAction,
-    EMPTY_SETTINGS_STATE,
-  );
   const toast = useToast();
+  const [state, setState] = useState<SettingsState>(EMPTY_SETTINGS_STATE);
+  const serverFields = useRef<Record<string, string>>({});
+  const { isPending: pending, mutate } = useOptimisticSave<SettingsState, FormData>({
+    value: state,
+    loading: "Saving the settings…",
+    action: async (_next, formData) => {
+      const result = await updateSettingsAction(EMPTY_SETTINGS_STATE, formData);
+      serverFields.current = result.fields ?? {};
+      return { error: result.error, value: result };
+    },
+    onSuccess: (result) => {
+      setState(result);
+      toast.show(TOAST_COPY.settingsSaved());
+    },
+    onError: (error) => {
+      setState({ error, notice: null, fields: serverFields.current });
+      toast.show(toastFailed("save your settings", error));
+    },
+  });
 
-  useEffect(() => {
-    if (state.notice) toast.show(TOAST_COPY.settingsSaved());
-    if (state.error) toast.show(toastFailed("save your settings", state.error));
-  }, [state, toast]);
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!canWrite || pending) return;
+    mutate(EMPTY_SETTINGS_STATE, new FormData(event.currentTarget));
+  }
 
   const fieldError = (key: string) => state.fields[key];
 
   return (
-    <form action={formAction} className="space-y-4">
+    <form onSubmit={submit} className="space-y-4">
       <fieldset id="work-word" disabled={!canWrite} className="min-w-0 scroll-mt-36 md:scroll-mt-24">
         <legend className="sr-only">What do you call the work?</legend>
         <Card>

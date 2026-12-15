@@ -16,6 +16,7 @@ import {
   LogOut,
   KeyRound,
   Layers,
+  Loader2,
   Mail,
   MailX,
   MonitorOff,
@@ -45,7 +46,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type ToastType = "success" | "error" | "warning" | "info";
+export type ToastType = "success" | "error" | "warning" | "info" | "loading";
 
 export type ToastAction = {
   label: "Undo" | "View" | "Retry";
@@ -83,6 +84,7 @@ export const TOAST_META: Record<
   error: { icon: XCircle, colour: "var(--color-error)", duration: null },
   warning: { icon: AlertTriangle, colour: "var(--color-warning)", duration: 8000 },
   info: { icon: Info, colour: "var(--color-info)", duration: 5000 },
+  loading: { icon: Loader2, colour: "var(--color-info)", duration: null },
 };
 
 /** Approved copy, admin app and client app (spec §6). Never write copy inline. */

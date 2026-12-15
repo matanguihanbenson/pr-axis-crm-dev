@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Input";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { updateContactAction } from "@/app/(client)/contacts/actions";
-import { TOAST_COPY } from "@/lib/toast";
+import { TOAST_COPY, toastFailed } from "@/lib/toast";
 import type { ContactFormState } from "@/lib/forms/states";
 
 const EMPTY: ContactFormState = { error: null, fields: {} };
@@ -18,60 +19,130 @@ export function ContactNoteForm({
   phone,
   email,
   note,
+  savedLabel,
+  emptySentence,
 }: {
   contactId: string;
   name: string;
   phone: string;
   email: string;
   note: string;
+  savedLabel: string | null;
+  emptySentence: string;
 }) {
-  const [open, setOpen] = useState(false);
-  const [state, formAction, pending] = useActionState(updateContactAction, EMPTY);
-  const [saved, setSaved] = useState(false);
-  const wasPending = useRef(false);
-  const toast = useToast();
   const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [savedNote, setSavedNote] = useState(note);
+  const [draft, setDraft] = useState(note);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (wasPending.current && !pending && !state.error) {
-      setSaved(true);
+    setSavedNote(note);
+    setDraft(note);
+  }, [note]);
+
+  const {
+    value: shownNote,
+    isPending: pending,
+    mutate,
+  } = useOptimisticSave<string>({
+    value: savedNote,
+    loading: "Saving the note…",
+    action: async (next) => {
+      const form = new FormData();
+      form.set("contactId", contactId);
+      form.set("name", name);
+      form.set("phone", phone);
+      form.set("email", email);
+      form.set("notes", next);
+      const result = await updateContactAction(EMPTY, form);
+      return { error: result.error, value: next };
+    },
+    onSuccess: (next) => {
+      setSavedNote(next);
+      setDraft(next);
       setOpen(false);
+      setSaved(true);
+      setError(null);
       toast.show(TOAST_COPY.contactUpdated(name));
       router.refresh();
-    }
-    wasPending.current = pending;
-  }, [pending, state.error, name, toast, router]);
+    },
+    onError: (detail, _args, attempted) => {
+      setDraft(attempted);
+      setOpen(true);
+      setError(detail);
+      toast.show(toastFailed("update the contact", detail));
+    },
+  });
+
+  function save(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    setSaved(false);
+    setError(null);
+    setOpen(false);
+    mutate(draft);
+  }
 
   return (
-    <form action={formAction} className="mt-2">
-      <input type="hidden" name="contactId" value={contactId} />
-      <input type="hidden" name="name" value={name} />
-      <input type="hidden" name="phone" value={phone} />
-      <input type="hidden" name="email" value={email} />
-      {open ? (
-        <div className="space-y-2">
-          <Textarea
-            label="Note"
-            name="notes"
-            rows={3}
-            defaultValue={note}
-            error={state.error ?? undefined}
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save note"}
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => setOpen(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
+    <>
+      {shownNote ? (
+        <>
+          <p className="mt-1 whitespace-pre-line text-sm text-ink">{shownNote}</p>
+          {!pending && savedLabel ? (
+            <p className="mt-1 text-xs text-muted">{savedLabel}</p>
+          ) : null}
+        </>
       ) : (
-        <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>
-          {note ? "Edit note" : "Add note"}
-        </Button>
+        <div className="mt-1">
+          <p className="text-sm text-muted">{emptySentence}</p>
+        </div>
       )}
-      {saved && !open ? <p className="mt-1 text-xs text-muted">Saved.</p> : null}
-    </form>
+      <form onSubmit={save} className="mt-2">
+        {open ? (
+          <div className="space-y-2">
+            <Textarea
+              label="Note"
+              value={draft}
+              rows={3}
+              onChange={(event) => setDraft(event.target.value)}
+              error={error ?? undefined}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" type="submit" disabled={pending}>
+                {pending ? "Saving…" : "Save note"}
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setOpen(false);
+                  setDraft(savedNote);
+                  setError(null);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={pending}
+            onClick={() => {
+              setDraft(shownNote);
+              setError(null);
+              setOpen(true);
+            }}
+          >
+            {savedNote ? "Edit note" : "Add note"}
+          </Button>
+        )}
+        {saved && !open ? <p className="mt-1 text-xs text-muted">Saved.</p> : null}
+      </form>
+    </>
   );
 }

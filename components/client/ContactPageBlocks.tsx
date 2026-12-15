@@ -180,22 +180,14 @@ export function ContactPageBlocks({
         <CardBody className="space-y-4 border-t border-hairline">
           <div>
             <h3 className="text-sm font-medium text-ink">Note</h3>
-            {contact.notes ? (
-              <>
-                <p className="mt-1 whitespace-pre-line text-sm text-ink">{contact.notes}</p>
-                <p className="mt-1 text-xs text-muted">Saved {formatDate(contact.updated_at, timeZone)}</p>
-              </>
-            ) : (
-              <div className="mt-1">
-                <Empty>{CONTACT_EMPTY.note}</Empty>
-              </div>
-            )}
             <ContactNoteForm
               contactId={contact.id}
               name={contact.name}
               phone={contact.phone ?? ""}
               email={contact.email ?? ""}
               note={contact.notes ?? ""}
+              savedLabel={contact.notes ? `Saved ${formatDate(contact.updated_at, timeZone)}` : null}
+              emptySentence={CONTACT_EMPTY.note}
             />
           </div>
           <div>
