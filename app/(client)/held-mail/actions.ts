@@ -4,7 +4,15 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { closeHeldMailRow, getHeldMailBody, getHeldMailRecord, markHeldMailSent, type HeldMailBody } from "@/lib/db/held-mail";
+import {
+  claimHeldMailRow,
+  closeHeldMailRow,
+  getHeldMailBody,
+  getHeldMailRecord,
+  markHeldMailSent,
+  releaseHeldMailClaim,
+  type HeldMailBody,
+} from "@/lib/db/held-mail";
 import { AppError } from "@/lib/errors";
 import { failAction, logHealthEvent } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
@@ -18,7 +26,7 @@ export type HeldMailActionResult =
   | { ok: true; status: "sent" | "closed"; message: string }
   | {
       ok: false;
-      status: "already_closed" | "already_gone" | "failed" | "denied" | "missing";
+      status: "already_closed" | "already_gone" | "sending" | "failed" | "denied" | "missing";
       message: string;
     };
 
@@ -49,9 +57,9 @@ function denied(message: string): HeldMailActionResult {
 }
 
 /**
- * Try one held message again. The send goes through the one forward path and
- * the outbox retry key. Once it sends, the row is marked sent and leaves
- * Waiting; a second press reads the already-gone sentence and sends nothing.
+ * Try one held message again. The row is claimed as sending before the
+ * provider call, so a close and a second retry see the claim and stop. A
+ * provider failure puts the row back in held with the reason.
  */
 export async function retryHeldMailAction(messageId: string): Promise<HeldMailActionResult> {
   const context = await actionContext();
@@ -90,7 +98,10 @@ export async function retryHeldMailAction(messageId: string): Promise<HeldMailAc
       const row = found.data;
       if (
         !row ||
-        (row.state !== "held" && row.resolution !== "closed" && row.resolution !== "sent")
+        (row.state !== "held" &&
+          row.state !== "sending" &&
+          row.resolution !== "closed" &&
+          row.resolution !== "sent")
       ) {
         return { ok: false, status: "missing", message: "This message could not be found." };
       }
@@ -102,12 +113,65 @@ export async function retryHeldMailAction(messageId: string): Promise<HeldMailAc
         revalidatePath("/held-mail");
         return { ok: false, status: "already_gone", message: HELD_COPY.alreadyGone };
       }
-      if (row.state !== "held" || row.closed_at !== null) {
+      if ((row.state !== "held" && row.state !== "sending") || row.closed_at !== null) {
         return { ok: false, status: "missing", message: "This message could not be found." };
       }
 
-      const sent = await deliverForward(admin, { tenantId: context.tenantId, row });
+      const claimed = await claimHeldMailRow(admin, {
+        tenantId: context.tenantId,
+        messageId: row.id,
+        claimedBy: context.userId,
+      });
+      if (!claimed.ok) {
+        const message = await failAction(
+          claimed.error,
+          { tenantId: context.tenantId, module: "mail" },
+          "This message could not be tried again. Reload the page and try again.",
+        );
+        return { ok: false, status: "failed", message };
+      }
+      switch (claimed.data) {
+        case "claimed":
+          break;
+        case "sending":
+          revalidatePath("/held-mail");
+          return { ok: false, status: "sending", message: HELD_COPY.alreadySending };
+        case "closed":
+          revalidatePath("/held-mail");
+          return { ok: false, status: "already_closed", message: HELD_COPY.alreadyClosed };
+        case "gone":
+          revalidatePath("/held-mail");
+          return { ok: false, status: "already_gone", message: HELD_COPY.alreadyGone };
+        case "missing":
+          return { ok: false, status: "missing", message: "This message could not be found." };
+        default:
+          return { ok: false, status: "failed", message: "This message could not be tried again." };
+      }
+
+      const sent = await deliverForward(admin, {
+        tenantId: context.tenantId,
+        row: { ...row, state: "held" as const },
+      });
       if (!sent.ok) {
+        const released = await releaseHeldMailClaim(admin, {
+          tenantId: context.tenantId,
+          messageId: row.id,
+          claimedBy: context.userId,
+          reason: sent.reason,
+        });
+        if (!released.ok || !released.data) {
+          await logHealthEvent(
+            admin,
+            new AppError("CRM_MAIL_FAILED", {
+              detail: {
+                stage: "held-mail-release",
+                messageId: row.id,
+                reason: released.ok ? "claim_not_released" : released.error.message,
+              },
+            }),
+            { tenantId: context.tenantId, module: "mail" },
+          );
+        }
         return {
           ok: false,
           status: "failed",
@@ -199,6 +263,9 @@ export async function closeHeldMailAction(messageId: string): Promise<HeldMailAc
         case "already_gone":
           revalidatePath("/held-mail");
           return { ok: false, status: "already_gone", message: HELD_COPY.alreadyGone };
+        case "sending":
+          revalidatePath("/held-mail");
+          return { ok: false, status: "sending", message: HELD_COPY.closeWhileSending };
         default:
           return { ok: false, status: "missing", message: "This message could not be found." };
       }
@@ -236,22 +303,42 @@ export async function openHeldMailAction(messageId: string): Promise<HeldMailBod
     return { ok: false, message: "The app is not configured. Contact pr-axis." };
   }
 
-  const found = await getHeldMailBody(admin, {
-    tenantId: session.data.tenant.id,
-    messageId: parsed.data,
-  });
-  if (!found.ok) {
+  const guarded = await guardAction(
+    {
+      scope: "held-mail-open",
+      key: session.data.userId,
+      limit: 20,
+      windowMs: 60_000,
+      maxBytes: 1024,
+      payload: { messageId: parsed.data },
+      timeoutMs: 20_000,
+    },
+    async (): Promise<HeldMailBodyResult> => {
+      const found = await getHeldMailBody(admin, {
+        tenantId: session.data.tenant.id,
+        messageId: parsed.data,
+      });
+      if (!found.ok) {
+        return {
+          ok: false,
+          message: await failAction(
+            found.error,
+            { tenantId: session.data.tenant.id, module: "mail" },
+            "The message could not be opened. Try again.",
+          ),
+        };
+      }
+      if (!found.data) {
+        return { ok: false, message: "This message could not be found." };
+      }
+      return { ok: true, mail: found.data };
+    },
+  );
+  if (!guarded.ok) {
     return {
       ok: false,
-      message: await failAction(
-        found.error,
-        { tenantId: session.data.tenant.id, module: "mail" },
-        "The message could not be opened. Try again.",
-      ),
+      message: "Too many requests. Wait a moment, then try again.",
     };
   }
-  if (!found.data) {
-    return { ok: false, message: "This message could not be found." };
-  }
-  return { ok: true, mail: found.data };
+  return guarded.value;
 }

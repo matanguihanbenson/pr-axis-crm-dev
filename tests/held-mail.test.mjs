@@ -30,11 +30,29 @@ mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () =
 const { createTestProvider } = await import("@/lib/mail/providers/test");
 let providerMode = "ok";
 let providerSeq = 0;
-const provider = createTestProvider(() =>
-  providerMode === "ok"
-    ? { ok: true, providerMessageId: `held-send-${++providerSeq}` }
-    : { ok: false, reason: "down", status: 503 },
-);
+let entryResolver = null;
+let holdResolver = null;
+function waitForProviderEntry() {
+  return new Promise((resolve) => {
+    entryResolver = resolve;
+  });
+}
+function releaseProvider() {
+  const resolve = holdResolver;
+  holdResolver = null;
+  resolve?.();
+}
+const provider = createTestProvider(async () => {
+  entryResolver?.();
+  entryResolver = null;
+  if (providerMode === "hold") {
+    await new Promise((resolve) => {
+      holdResolver = resolve;
+    });
+  }
+  if (providerMode === "fail") return { ok: false, reason: "down", status: 503 };
+  return { ok: true, providerMessageId: `held-send-${++providerSeq}` };
+});
 mock.module("@/lib/mail/providers", () => ({
   resolveMailProvider: async () => ({ ok: true, provider }),
 }));
@@ -94,6 +112,7 @@ let forwardRow;
 let quarantineRow;
 let retryRow;
 let failRow;
+let raceRow;
 let closeRow;
 let otherRow;
 
@@ -173,6 +192,7 @@ beforeAll(async () => {
     "20261211001300_mail_forward_failed.sql",
     "20261211001400_claim_outbox_retry.sql",
     "20261215002000_held_mail_screen.sql",
+    "20261215006000_held_mail_sending.sql",
   ]) {
     await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }
@@ -260,6 +280,10 @@ beforeAll(async () => {
   failRow = await insertMail(tenantA, {
     subject: "Fails once",
     received_at: new Date(baseTime - 5 * 60 * 60_000).toISOString(),
+  });
+  raceRow = await insertMail(tenantA, {
+    subject: "Race me",
+    received_at: new Date(baseTime - 7 * 60 * 60_000).toISOString(),
   });
   closeRow = await insertMail(tenantA, {
     subject: "Close me",
@@ -478,13 +502,16 @@ test("a failed Try again says why plainly and keeps the row waiting", async () =
 
   const stored = await service
     .from("mail_messages")
-    .select("state, closed_at, resolution")
+    .select("state, closed_at, resolution, held_reason, claimed_at, claimed_by")
     .eq("id", failRow.id)
     .single();
   assert.equal(stored.error, null, String(stored.error));
   assert.equal(stored.data.state, "held");
   assert.equal(stored.data.closed_at, null);
   assert.equal(stored.data.resolution, null);
+  assert.equal(stored.data.held_reason, "provider", "the failed row keeps the reason");
+  assert.equal(stored.data.claimed_at, null);
+  assert.equal(stored.data.claimed_by, null);
   const waiting = await listHeldMailPage(service, { tenantId: tenantA, view: "waiting", page: 1 });
   assert.equal(waiting.ok, true);
   assert.ok(waiting.data.items.some((item) => item.id === failRow.id), "still waiting after a failed retry");
@@ -493,6 +520,88 @@ test("a failed Try again says why plainly and keeps the row waiting", async () =
   const retried = await retryHeldMailAction(failRow.id);
   assert.equal(retried.ok, true, JSON.stringify(retried));
   assert.equal(provider.calls.length, callsBefore + 2, "a later try can send it once");
+});
+
+test("a close during a send refuses, and a second retry refuses, while the message leaves once", async () => {
+  signIn(tenantA);
+  providerMode = "hold";
+  const callsBefore = provider.calls.length;
+  const entered = waitForProviderEntry();
+  const sending = retryHeldMailAction(raceRow.id);
+  await entered;
+
+  const claimed = await service
+    .from("mail_messages")
+    .select("state, claimed_at, claimed_by, closed_at, resolution")
+    .eq("id", raceRow.id)
+    .single();
+  assert.equal(claimed.error, null, String(claimed.error));
+  assert.equal(claimed.data.state, "sending");
+  assert.equal(claimed.data.claimed_by, userId);
+  assert.ok(claimed.data.claimed_at);
+  assert.equal(claimed.data.closed_at, null);
+  assert.equal(claimed.data.resolution, null);
+
+  const closed = await closeHeldMailAction(raceRow.id);
+  assert.equal(closed.ok, false);
+  assert.equal(closed.status, "sending");
+  assert.equal(closed.message, HELD_COPY.closeWhileSending);
+  assert.match(closed.message, /cannot be closed/i);
+
+  const second = await retryHeldMailAction(raceRow.id);
+  assert.equal(second.ok, false);
+  assert.equal(second.status, "sending");
+  assert.equal(second.message, HELD_COPY.alreadySending);
+  assert.equal(provider.calls.length, callsBefore + 1, "only the first retry reaches the provider");
+
+  const page = await listHeldMailPage(service, { tenantId: tenantA, view: "waiting", page: 1 });
+  assert.equal(page.ok, true);
+  const sendingItem = page.data.items.find((item) => item.id === raceRow.id);
+  assert.ok(sendingItem, "the sending row stays visible while it is going out");
+  assert.equal(sendingItem.status, "sending");
+
+  releaseProvider();
+  const sent = await sending;
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.equal(sent.status, "sent");
+  assert.equal(provider.calls.length, callsBefore + 1, "the message leaves exactly once");
+
+  const stored = await service
+    .from("mail_messages")
+    .select("state, closed_at, closed_by, resolution")
+    .eq("id", raceRow.id)
+    .single();
+  assert.equal(stored.error, null, String(stored.error));
+  assert.equal(stored.data.state, "forwarded");
+  assert.equal(stored.data.resolution, "sent");
+  assert.equal(stored.data.closed_by, userId);
+  providerMode = "ok";
+});
+
+test("a stuck sending row older than five minutes can be claimed again", async () => {
+  signIn(tenantA);
+  providerMode = "ok";
+  const stale = await insertMail(tenantA, {
+    subject: "Stuck sending",
+    state: "sending",
+    claimed_at: new Date(Date.now() - 6 * 60_000).toISOString(),
+    claimed_by: userId,
+    received_at: new Date(baseTime - 8 * 60 * 60_000).toISOString(),
+  });
+
+  const sent = await retryHeldMailAction(stale.id);
+  assert.equal(sent.ok, true, JSON.stringify(sent));
+  assert.equal(sent.status, "sent");
+
+  const stored = await service
+    .from("mail_messages")
+    .select("state, resolution, closed_by")
+    .eq("id", stale.id)
+    .single();
+  assert.equal(stored.error, null, String(stored.error));
+  assert.equal(stored.data.state, "forwarded");
+  assert.equal(stored.data.resolution, "sent");
+  assert.equal(stored.data.closed_by, userId);
 });
 
 test("Mark as closed is atomic, leaves Waiting at once, and cannot be undone", async () => {
@@ -606,4 +715,18 @@ test("a staff admin cannot open a tenant's held mail body from here", async () =
   assert.doesNotMatch(JSON.stringify(opened), /window\.__ran/);
   assert.doesNotMatch(JSON.stringify(opened), /Hello/);
   assert.match(opened.message, /permission/i);
+});
+
+test("opening a held body has the same burst limit as retry and close", async () => {
+  signIn(tenantA);
+  let limited = null;
+  for (let index = 0; index < 25; index += 1) {
+    const opened = await openHeldMailAction(waitNew.id);
+    if (!opened.ok) {
+      limited = opened.message;
+      break;
+    }
+  }
+  assert.ok(limited, "the open action refuses after its burst limit");
+  assert.match(limited, /Too many requests/);
 });

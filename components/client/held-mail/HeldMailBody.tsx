@@ -1,5 +1,6 @@
 import { FactList } from "@/components/shared/FactList";
 import type { HeldMailBody as HeldMailBodyData } from "@/lib/db/held-mail";
+import { HELD_COPY } from "@/lib/mail/held";
 
 /**
  * The stored message shown as plain text. Every stored field is a React text
@@ -34,7 +35,9 @@ export function HeldMailBody({
           This is the message as it arrived. It is shown as text only.
         </p>
       </div>
-      {mail.status !== "waiting" ? (
+      {mail.status === "sending" ? (
+        <p className="text-xs text-muted">{HELD_COPY.sendingHint}</p>
+      ) : mail.status !== "waiting" ? (
         <p className="text-xs text-muted">
           {mail.status === "sent" ? "This message was sent." : "This message was marked as closed."}
         </p>

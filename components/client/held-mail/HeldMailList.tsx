@@ -21,6 +21,7 @@ import { HeldMailBody } from "./HeldMailBody";
 
 function statusLabel(row: HeldMailItem): string {
   if (row.status === "sent") return "Sent";
+  if (row.status === "sending") return HELD_COPY.sending;
   if (row.status === "closed") return "Marked as closed";
   return "Waiting to go out";
 }
@@ -102,6 +103,11 @@ export function HeldMailList({
         router.refresh();
         return;
       }
+      if (result.status === "sending") {
+        toast.info(result.message, "Nothing else was done.");
+        router.refresh();
+        return;
+      }
       if (result.status === "already_closed" || result.status === "already_gone") {
         toast.info(result.message, "Nothing else was done.");
         removeRow(row.id);
@@ -129,6 +135,11 @@ export function HeldMailList({
       if (result.ok) {
         toast.success("Message closed", result.message);
         removeRow(row.id);
+        router.refresh();
+        return;
+      }
+      if (result.status === "sending") {
+        toast.info(result.message, "Nothing else was done.");
         router.refresh();
         return;
       }
@@ -185,7 +196,9 @@ export function HeldMailList({
                           </h2>
                           <Badge tone={statusTone(row)}>{statusLabel(row)}</Badge>
                         </div>
-                        <p className="text-xs wrap-anywhere text-muted">{row.reasonText}</p>
+                        <p className="text-xs wrap-anywhere text-muted">
+                          {row.status === "sending" ? HELD_COPY.sendingHint : row.reasonText}
+                        </p>
                         <dl className="grid gap-x-4 gap-y-1 text-xs sm:grid-cols-2">
                           <div className="flex min-w-0 gap-1">
                             <dt className="shrink-0 text-muted">For</dt>
@@ -201,11 +214,24 @@ export function HeldMailList({
                           </div>
                           <div className="flex min-w-0 gap-1">
                             <dt className="shrink-0 text-muted">
-                              {row.status === "waiting" ? "Held" : "Dealt with"}
+                              {row.status === "waiting" || row.status === "sending"
+                                ? "Held"
+                                : "Dealt with"}
                             </dt>
                             <dd className="min-w-0 tabular-nums text-ink">
-                              <time dateTime={row.status === "waiting" ? row.heldAt : (row.handledAt ?? row.heldAt)}>
-                                {heldDateTimeText(row.status === "waiting" ? row.heldAt : (row.handledAt ?? row.heldAt), timeZone)}
+                              <time
+                                dateTime={
+                                  row.status === "waiting" || row.status === "sending"
+                                    ? row.heldAt
+                                    : (row.handledAt ?? row.heldAt)
+                                }
+                              >
+                                {heldDateTimeText(
+                                  row.status === "waiting" || row.status === "sending"
+                                    ? row.heldAt
+                                    : (row.handledAt ?? row.heldAt),
+                                  timeZone,
+                                )}
                               </time>
                             </dd>
                           </div>
@@ -233,7 +259,7 @@ export function HeldMailList({
                               variant="secondary"
                               icon={<RotateCcw aria-hidden className="size-4" />}
                               onClick={() => void retry(row)}
-                              disabled={busy}
+                              disabled={busy || row.status === "sending"}
                             >
                               {pending?.id === row.id && pending.action === "retry"
                                 ? "Trying"
@@ -244,7 +270,7 @@ export function HeldMailList({
                               variant="secondary"
                               icon={<XCircle aria-hidden className="size-4" />}
                               onClick={() => setConfirmId(row.id)}
-                              disabled={busy}
+                              disabled={busy || row.status === "sending"}
                             >
                               {HELD_COPY.markClosed}
                             </Button>

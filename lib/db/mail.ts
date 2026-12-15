@@ -23,6 +23,7 @@ export type MailRow = {
     | "failed"
     | "refused"
     | "held"
+    | "sending"
     | "forward_failed";
   sender_changed: boolean;
   refusal_reason: string | null;

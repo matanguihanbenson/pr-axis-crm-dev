@@ -17,7 +17,7 @@ import { query, queryPage, type Result } from "./result";
  */
 
 export type HeldMailView = "waiting" | "closed";
-export type HeldMailStatus = "waiting" | "closed" | "sent";
+export type HeldMailStatus = "waiting" | "sending" | "closed" | "sent";
 
 export type HeldMailItem = {
   id: string;
@@ -46,6 +46,8 @@ export type HeldMailPage = {
 export type HeldMailFullRow = MailRow & {
   closed_at: string | null;
   closed_by: string | null;
+  claimed_at: string | null;
+  claimed_by: string | null;
   resolution: string | null;
 };
 
@@ -77,7 +79,10 @@ type HeldMailListRow = {
   resolution: string | null;
 };
 
-function statusOf(row: Pick<HeldMailListRow, "state" | "closed_at" | "resolution">): HeldMailStatus {
+function statusOf(
+  row: Pick<HeldMailListRow, "state" | "closed_at" | "resolution">,
+): HeldMailStatus {
+  if (row.state === "sending") return "sending";
   if (row.resolution === "sent") return "sent";
   if (row.resolution === "closed" || row.closed_at !== null) return "closed";
   return "waiting";
@@ -122,7 +127,7 @@ export async function listHeldMailPage(
       const filtered =
         view === "closed"
           ? base.in("resolution", ["closed", "sent"]).not("closed_at", "is", null)
-          : base.eq("state", "held").is("closed_at", null);
+          : base.in("state", ["held", "sending"]).is("closed_at", null);
       return filtered
         .order("received_at", { ascending: false })
         .order("id", { ascending: false })
@@ -134,7 +139,7 @@ export async function listHeldMailPage(
       .from("mail_messages")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", input.tenantId)
-      .eq("state", "held")
+      .in("state", ["held", "sending"])
       .is("closed_at", null);
     return { data: error ? null : (count ?? 0), error };
   });
@@ -145,7 +150,7 @@ export async function listHeldMailPage(
       .from("mail_messages")
       .select("received_at")
       .eq("tenant_id", input.tenantId)
-      .eq("state", "held")
+      .in("state", ["held", "sending"])
       .is("closed_at", null)
       .order("received_at", { ascending: true })
       .order("id", { ascending: true })
@@ -195,7 +200,12 @@ export async function getHeldMailBody(
   if (!found.ok) return found;
   const row = found.data;
   if (!row) return { ok: true, data: null };
-  if (row.state !== "held" && row.resolution !== "closed" && row.resolution !== "sent") {
+  if (
+    row.state !== "held" &&
+    row.state !== "sending" &&
+    row.resolution !== "closed" &&
+    row.resolution !== "sent"
+  ) {
     return { ok: true, data: null };
   }
   const status = statusOf({ state: row.state, closed_at: row.closed_at, resolution: row.resolution });
@@ -236,7 +246,8 @@ export async function markHeldMailSent(
       })
       .eq("tenant_id", input.tenantId)
       .eq("id", input.messageId)
-      .eq("state", "held")
+      .eq("state", "sending")
+      .eq("claimed_by", input.closedBy)
       .is("closed_at", null)
       .select("id"),
   );
@@ -244,7 +255,65 @@ export async function markHeldMailSent(
   return { ok: true, data: updated.data.length === 1 };
 }
 
-export type CloseHeldMailResult = "closed" | "already_closed" | "already_gone" | "missing" | "unchanged";
+export type ClaimHeldMailResult =
+  | "claimed"
+  | "sending"
+  | "closed"
+  | "gone"
+  | "missing"
+  | "unchanged";
+
+/** One atomic claim, scoped to the caller's own open held row. */
+export async function claimHeldMailRow(
+  admin: SupabaseClient,
+  input: { tenantId: string; messageId: string; claimedBy: string },
+): Promise<Result<ClaimHeldMailResult>> {
+  const claimed = await query<{ result: string } | null>(() =>
+    admin
+      .rpc("claim_held_mail", {
+        p_tenant_id: input.tenantId,
+        p_message_id: input.messageId,
+        p_claimed_by: input.claimedBy,
+      })
+      .maybeSingle<{ result: string }>(),
+  );
+  if (!claimed.ok) return claimed;
+  const value = claimed.data?.result;
+  if (
+    value === "claimed" ||
+    value === "sending" ||
+    value === "closed" ||
+    value === "gone" ||
+    value === "missing" ||
+    value === "unchanged"
+  ) {
+    return { ok: true, data: value };
+  }
+  return { ok: true, data: "unchanged" };
+}
+
+/** Put a failed claim back in held with the reason, so a real retry can send. */
+export async function releaseHeldMailClaim(
+  admin: SupabaseClient,
+  input: { tenantId: string; messageId: string; claimedBy: string; reason: string },
+): Promise<Result<boolean>> {
+  return query<boolean>(() =>
+    admin.rpc("release_held_mail", {
+      p_tenant_id: input.tenantId,
+      p_message_id: input.messageId,
+      p_claimed_by: input.claimedBy,
+      p_reason: input.reason,
+    }),
+  );
+}
+
+export type CloseHeldMailResult =
+  | "closed"
+  | "already_closed"
+  | "already_gone"
+  | "sending"
+  | "missing"
+  | "unchanged";
 
 /** One atomic close, scoped to the caller's own open held row. */
 export async function closeHeldMailRow(
@@ -266,6 +335,7 @@ export async function closeHeldMailRow(
     value === "closed" ||
     value === "already_closed" ||
     value === "already_gone" ||
+    value === "sending" ||
     value === "missing" ||
     value === "unchanged"
   ) {

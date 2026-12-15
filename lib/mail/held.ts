@@ -13,6 +13,7 @@ export const HELD_COPY = {
   pageDescription:
     "Messages we received for your business but did not forward yet. Try one again, or close it.",
   waiting: "Waiting",
+  sending: "Sending",
   closed: "Closed",
   tryAgain: "Try again",
   markClosed: "Mark as closed",
@@ -20,6 +21,9 @@ export const HELD_COPY = {
   closeWarning: "It will not be sent. This cannot be undone.",
   alreadyClosed: "This message is already closed.",
   alreadyGone: "This message has already gone.",
+  alreadySending: "This message is going out. Wait a moment, then look again.",
+  closeWhileSending: "This message is going out and cannot be closed.",
+  sendingHint: "This message is going out now. It cannot be closed while it is sending.",
   emptyWaitingTitle: "No held mail",
   emptyWaitingDescription:
     "A message appears here if the mail service has to hold it.",
@@ -37,6 +41,7 @@ const HELD_REASON_TEXT: Record<string, string> = {
     "The mail service reached its daily incoming limit, so the message was held.",
   config: "A mail setting is missing, so the message was held.",
   store: "The mail service could not check its incoming limit, so the message was held.",
+  provider: "The mail service did not accept this message on the last try, so it was held again.",
 };
 
 const HELD_REASON_FALLBACK = "The mail service held this message and did not forward it.";
