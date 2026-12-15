@@ -66,7 +66,7 @@ export function BusinessSwitcher({
             id: "plan-payment",
             label: "Plan and payment",
             icon: <Icon icon={CreditCard} size="sm" />,
-            onClick: () => router.push("/settings/plan"),
+            onClick: () => router.push("/settings?tab=money"),
           },
           {
             id: "add-business",

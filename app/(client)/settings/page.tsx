@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { CalendarDays, CreditCard, ListChecks, Mail, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
+import { PlanUsageCard } from "@/components/client/PlanUsageCard";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
 import { SettingsTabs } from "@/components/client/SettingsTabs";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
@@ -13,7 +14,9 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { loadConnections } from "@/lib/db/connections";
+import { readPlanLimitState } from "@/lib/db/limits";
 import { getMetaApp } from "@/lib/oauth/apps";
+import { readPaymentCatalog } from "@/lib/payments/prices";
 import { getReviewSettings } from "@/lib/db/reviews";
 import { PLAN_LABEL } from "@/lib/plans";
 import { connectionItems } from "@/lib/providers/connection-view";
@@ -46,7 +49,11 @@ export default async function SettingsPage({
   ]);
 
   const supabase = await getServerSupabase();
-  const reviewSettings = supabase ? await getReviewSettings(supabase, tenant.id) : null;
+  const [reviewSettings, planState, paymentCatalog] = await Promise.all([
+    supabase ? getReviewSettings(supabase, tenant.id) : Promise.resolve(null),
+    supabase ? readPlanLimitState(supabase, tenant.id) : Promise.resolve(null),
+    readPaymentCatalog().catch(() => null),
+  ]);
 
   const items = connectionItems(connections.views);
 
@@ -132,33 +139,39 @@ export default async function SettingsPage({
     {
       id: "money",
       content: (
-        <Card>
-          <CardHeader
-            title="Plan"
-            description={`Current plan: ${PLAN_LABEL[tenant.plan]}`}
-            icon={<CreditCard className="size-4" aria-hidden />}
+        <>
+          <PlanUsageCard
+            state={planState?.ok ? planState.data : null}
+            catalog={paymentCatalog}
           />
-          <CardBody className="border-t border-hairline pt-4">
-            {role === "client_admin" ? (
-              <>
-                <p className="text-xs text-muted">
-                  Move to another plan or buy an extra business slot.
-                </p>
-                <div className="mt-3">
-                  <Button
-                    href="/settings/plan"
-                    size="sm"
-                    icon={<CreditCard className="size-4" aria-hidden />}
-                  >
-                    Open Plan and payment
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <p className="text-xs text-muted">Only the business owner can change the plan.</p>
-            )}
-          </CardBody>
-        </Card>
+          <Card>
+            <CardHeader
+              title="Plan"
+              description={`Current plan: ${PLAN_LABEL[tenant.plan]}`}
+              icon={<CreditCard className="size-4" aria-hidden />}
+            />
+            <CardBody className="border-t border-hairline pt-4">
+              {role === "client_admin" ? (
+                <>
+                  <p className="text-xs text-muted">
+                    Move to another plan or buy an extra business slot.
+                  </p>
+                  <div className="mt-3">
+                    <Button
+                      href="/settings/plan"
+                      size="sm"
+                      icon={<CreditCard className="size-4" aria-hidden />}
+                    >
+                      Open Plan and payment
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-muted">Only the business owner can change the plan.</p>
+              )}
+            </CardBody>
+          </Card>
+        </>
       ),
     },
     {

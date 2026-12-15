@@ -908,7 +908,7 @@ test("the return page reads status only and the browser never receives the secre
 
   const switcher = readFileSync("components/client/BusinessSwitcher.tsx", "utf8");
   assert.match(switcher, /Plan and payment/);
-  assert.match(switcher, /\/settings\/plan/);
+  assert.match(switcher, /\/settings\?tab=money/);
   const settingsPage = readFileSync("app/(client)/settings/page.tsx", "utf8");
   assert.match(settingsPage, /\/settings\/plan/);
   assert.match(settingsPage, /PLAN_LABEL\[tenant\.plan\]/);
