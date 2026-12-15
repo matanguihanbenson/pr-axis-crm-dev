@@ -3,11 +3,9 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  QUOTE_CUSTOMER,
   QUOTE_SEND,
-  dateWords,
+  quoteClosed,
   quoteTotalWords,
-  quoteView,
   validUntilWords,
 } from "@/lib/quotes-words";
 import {
@@ -45,12 +43,8 @@ export async function sendQuoteToCustomer(
   if (!found.data) return { status: "failed", message: QUOTE_SEND.failed };
 
   const quote = found.data;
-  const view = quoteView(quote.status, quote.validUntil, input.today, quote.answerSource);
-  if (view.expired && quote.validUntil) {
-    return { status: "failed", message: QUOTE_CUSTOMER.ended(dateWords(quote.validUntil)) };
-  }
-  if (quote.answerSource || quote.status === "accepted" || quote.status === "declined") {
-    return { status: "failed", message: QUOTE_SEND.answered };
+  if (quoteClosed(quote.status, quote.validUntil, input.today, quote.answerSource)) {
+    return { status: "failed", message: QUOTE_SEND.closed };
   }
   if (!quote.contactEmail) return { status: "failed", message: QUOTE_SEND.noEmail };
 

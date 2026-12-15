@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
 mock.module("server-only", () => ({}));
@@ -20,18 +21,40 @@ if (!url || !anonKey || !serviceKey) {
 } else {
   process.env.NODE_ENV = "test";
   process.env.MAIL_REPLY_DOMAIN = "mail.example.test";
+  process.env.PLATFORM_EMAIL_FROM = "shop@example.com";
+
+  const service = createClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
+  let sessionForAction = null;
+  const sessionModule = await import("@/lib/auth/session");
+  mock.module("@/lib/auth/session", () => ({
+    ...sessionModule,
+    getClientSession: async () => sessionForAction,
+    getEnabledFeatureKeys: async () => ["core_crm:quotes"],
+    getEnabledModuleIds: async () => ["core_crm"],
+  }));
+  const supabaseServerModule = await import("@/lib/supabase/server");
+  mock.module("@/lib/supabase/server", () => ({
+    ...supabaseServerModule,
+    getServerSupabase: async () => service,
+  }));
+  const adminModule = await import("@/lib/supabase/admin");
+  mock.module("@/lib/supabase/admin", () => ({ ...adminModule, getAdminSupabase: () => service }));
 
   const { createQuote, getQuote, listQuotes, markQuote } = await import("@/lib/db/quotes");
   const { answerQuoteByToken, getQuoteByToken, writeQuoteLink } = await import(
     "@/lib/db/quote-links"
   );
-  const { QUOTE_CUSTOMER, quoteView } = await import("@/lib/quotes-words");
+  const { QUOTE_CUSTOMER, QUOTE_SEND, QUOTE_SHEET, quoteClosed, quoteView } = await import(
+    "@/lib/quotes-words"
+  );
+  const { quoteSheet } = await import("@/lib/quote-sheet");
   const { sendQuoteToCustomer } = await import("@/app/(client)/quotes/send");
+  const { sendQuoteAction } = await import("@/app/(client)/quotes/actions");
   const { createTestProvider } = await import("@/lib/mail/providers/test");
-
-  const service = createClient(url, serviceKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
 
   const MAIL_SETTINGS = [
     "mail_minute_limit",
@@ -443,5 +466,212 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(wrote.ok, true);
     if (!wrote.ok) return;
     assert.equal(wrote.data, "unknown");
+  });
+
+  test("the print sheet carries every line and the total from the same reader as the page", async () => {
+    const made = await createQuote(clientA, tenantA.id, {
+      title: `Sheet ${stamp}`,
+      contactId: personA.id,
+      serviceId: null,
+      validUntil: "2026-12-31",
+      note: "Bring the keys.",
+      lines: [
+        { description: "Replace the lock", quantity: 1, unitPriceCents: 4200 },
+        { description: "Extra key", quantity: 2, unitPriceCents: 1500 },
+      ],
+    });
+    assert.equal(made.data.saved, true, JSON.stringify(made));
+    await service.from("quotes").update({ created_at: NOW.toISOString() }).eq("id", made.data.id);
+    const token = `f1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, made.data.id, token, NOW);
+
+    const viewed = await getQuoteByToken(service, token, TODAY);
+    assert.equal(viewed.ok, true);
+    if (!viewed.ok) return;
+    const sheet = quoteSheet(viewed.data);
+    assert.ok(sheet, "an open quote has a sheet");
+    assert.equal(sheet.businessName, tenantA.business_name);
+    assert.equal(sheet.number, viewed.data.number);
+    assert.equal(sheet.title, `Sheet ${stamp}`);
+    assert.equal(sheet.personName, "Quinn Buyer");
+    assert.equal(sheet.quoteDateWords, "Dec 14, 2026");
+    assert.equal(sheet.validUntilDate, "Dec 31, 2026");
+    assert.equal(sheet.stateWords, "Open");
+    assert.equal(sheet.stateLine, "Open");
+    assert.equal(sheet.note, "Bring the keys.");
+    assert.deepEqual(
+      sheet.lines.map((line) => ({ ...line, id: undefined })),
+      [
+        {
+          id: undefined,
+          description: "Replace the lock",
+          quantityWords: "1",
+          unitPriceWords: "$42.00",
+          amountWords: "$42.00",
+        },
+        {
+          id: undefined,
+          description: "Extra key",
+          quantityWords: "2",
+          unitPriceWords: "$15.00",
+          amountWords: "$30.00",
+        },
+      ],
+    );
+    assert.deepEqual(
+      sheet.lines.map((line) => line.id),
+      viewed.data.lines.map((line) => line.id),
+      "every line the page shows is on the sheet, in the same order",
+    );
+    assert.equal(sheet.totalWords, "$72.00");
+    assert.equal(sheet.totalWords, "$72.00", "the total is the sum of the sheet lines");
+  });
+
+  test("a line the page hides is not on the sheet", () => {
+    const hidden = {
+      id: "l1",
+      description: "Hidden line",
+      quantity: 1,
+      unitPriceCents: 4200,
+      position: 0,
+      lineTotalCents: 4200,
+    };
+    const base = {
+      state: "unknown",
+      answer: "open",
+      number: "Q-001",
+      title: "A quote",
+      businessName: "A business",
+      currency: "USD",
+      personName: null,
+      validUntil: "2026-12-31",
+      createdAt: NOW.toISOString(),
+      decidedAt: null,
+      timeZone: "Asia/Manila",
+      note: null,
+      totalCents: 4200,
+      lines: [hidden],
+    };
+    assert.equal(quoteSheet(base), null, "an unknown link has no sheet and no lines");
+    const shown = quoteSheet({ ...base, state: "open", lines: [] });
+    assert.ok(shown);
+    assert.deepEqual(shown.lines, [], "a line the page does not show is not on the sheet");
+    const one = quoteSheet({ ...base, state: "open" });
+    assert.deepEqual(one.lines.map((line) => line.description), ["Hidden line"]);
+  });
+
+  test("an expired quote prints and says Expired, and an answered quote keeps its state and day", async () => {
+    const expiredId = await makeQuote(tenantA.id, personA.id, "2026-12-01", `Sheet ended ${stamp}`);
+    const expiredToken = `h1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, expiredId, expiredToken, NOW);
+    const ended = await getQuoteByToken(service, expiredToken, TODAY);
+    assert.equal(ended.ok, true);
+    if (!ended.ok) return;
+    assert.equal(ended.data.state, "ended");
+    const endedSheet = quoteSheet(ended.data);
+    assert.ok(endedSheet, "an expired quote still prints");
+    assert.equal(endedSheet.stateWords, "Expired");
+    assert.equal(endedSheet.stateLine, "Expired on Dec 1, 2026");
+    assert.equal(endedSheet.lines.length, 1);
+    assert.equal(endedSheet.totalWords, "$42.00");
+
+    const acceptedId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Sheet accepted ${stamp}`);
+    const acceptedToken = `i1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, acceptedId, acceptedToken, NOW);
+    await answerQuoteByToken(service, acceptedToken, "accepted", TODAY, NOW);
+    const accepted = await getQuoteByToken(service, acceptedToken, TODAY);
+    assert.equal(accepted.ok, true);
+    if (!accepted.ok) return;
+    const acceptedSheet = quoteSheet(accepted.data);
+    assert.ok(acceptedSheet);
+    assert.equal(acceptedSheet.stateWords, "Accepted");
+    assert.equal(acceptedSheet.stateLine, "Accepted on Dec 14, 2026");
+
+    const declinedId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Sheet declined ${stamp}`);
+    const declinedToken = `j1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, declinedId, declinedToken, NOW);
+    await answerQuoteByToken(service, declinedToken, "declined", TODAY, NOW);
+    const declined = await getQuoteByToken(service, declinedToken, TODAY);
+    assert.equal(declined.ok, true);
+    if (!declined.ok) return;
+    const declinedSheet = quoteSheet(declined.data);
+    assert.ok(declinedSheet);
+    assert.equal(declinedSheet.stateWords, "Declined");
+    assert.equal(declinedSheet.stateLine, "Declined on Dec 14, 2026");
+  });
+
+  test("the print press sits with the details, not inside the accept area", () => {
+    const page = readFileSync("app/q/[token]/page.tsx", "utf8");
+    const answer = readFileSync("components/quote/QuoteAnswer.tsx", "utf8");
+    const print = readFileSync("components/quote/QuotePrintButton.tsx", "utf8");
+    const css = readFileSync("app/q/[token]/quote-print.css", "utf8");
+    assert.equal(QUOTE_SHEET.print, "Print or save this quote");
+    assert.ok(page.includes("<QuotePrintButton"));
+    assert.ok(page.includes("<QuoteAnswer token={token} />"), "the answer area takes the token only");
+    assert.equal(answer.includes("Print"), false, "the accept area has no print press");
+    assert.equal(answer.includes("QuotePrintButton"), false);
+    assert.ok(print.includes("window.print()"));
+    assert.ok(print.includes("QUOTE_SHEET.print"));
+    const printAt = page.indexOf("<QuotePrintButton");
+    const answerAt = page.indexOf("<QuoteAnswer");
+    assert.ok(printAt > 0 && answerAt > printAt, "the print press sits before the answer area");
+    assert.ok(css.includes("@media print"));
+    assert.ok(css.includes("break-inside: avoid"));
+    assert.ok(css.includes("tabular-nums"));
+    assert.ok(css.includes("[data-print-hide]"));
+  });
+
+  test("a closed quote has no Send again and the action refuses it when called directly", async () => {
+    assert.equal(QUOTE_SEND.closed, "This quote is closed. Make a new quote to send again.");
+    assert.equal(quoteClosed("sent", "2026-12-01", TODAY, "owner"), true);
+    assert.equal(quoteClosed("accepted", "2026-12-31", TODAY, "customer"), true);
+    assert.equal(quoteClosed("declined", "2026-12-31", TODAY, "owner"), true);
+    assert.equal(quoteClosed("expired", null, TODAY, null), true);
+    assert.equal(quoteClosed("sent", "2026-12-31", TODAY, "owner"), false);
+    assert.equal(quoteClosed("draft", null, TODAY, null), false);
+
+    const ownerPage = readFileSync("app/(client)/quotes/[id]/page.tsx", "utf8");
+    const sendButton = readFileSync("components/client/quotes/SendQuoteButton.tsx", "utf8");
+    assert.ok(ownerPage.includes("quoteClosed("));
+    assert.ok(ownerPage.includes("closed={closed}"));
+    assert.ok(sendButton.includes("if (closed)"), "a closed quote shows no send press");
+
+    sessionForAction = {
+      ok: true,
+      data: {
+        tenant: {
+          id: tenantA.id,
+          business_name: tenantA.business_name,
+          currency_code: "USD",
+          timezone: "Asia/Manila",
+        },
+        role: "client_admin",
+      },
+    };
+
+    const expiredId = await makeQuote(tenantA.id, personA.id, "2026-12-01", `Closed end ${stamp}`);
+    const expiredAction = await sendQuoteAction(expiredId);
+    assert.equal(expiredAction.error, QUOTE_SEND.closed, "the action refuses an ended quote");
+    const { data: expiredRow } = await service
+      .from("quotes")
+      .select("token, status")
+      .eq("id", expiredId)
+      .single();
+    assert.equal(expiredRow.token, null);
+    assert.equal(expiredRow.status, "draft");
+
+    const usedId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Closed used ${stamp}`);
+    const token = `g1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    await writeQuoteLink(service, tenantA.id, usedId, token, NOW);
+    await answerQuoteByToken(service, token, "declined", TODAY, NOW);
+    const usedAction = await sendQuoteAction(usedId);
+    assert.equal(usedAction.error, QUOTE_SEND.closed, "the action refuses a used quote");
+    const { data: usedRow } = await service
+      .from("quotes")
+      .select("token, status")
+      .eq("id", usedId)
+      .single();
+    assert.equal(usedRow.token, token, "no new link replaces the old one");
+    assert.equal(usedRow.status, "declined");
   });
 }

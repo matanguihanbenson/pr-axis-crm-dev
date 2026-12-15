@@ -14,10 +14,10 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getQuote, todayIn } from "@/lib/db/quotes";
 import {
-  QUOTE_ANSWERED,
   QUOTE_EMPTY,
   QUOTE_SEND,
   quantityWords,
+  quoteClosed,
   quotePriceWords,
   quoteTotalWords,
   validUntilWords,
@@ -63,7 +63,8 @@ export default async function QuoteDetailPage({
   }
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
-  const quote = await getQuote(supabase, tenant.id, id, todayIn(timeZone));
+  const today = todayIn(timeZone);
+  const quote = await getQuote(supabase, tenant.id, id, today);
   if (!quote.ok) {
     return (
       <PanelError
@@ -77,11 +78,9 @@ export default async function QuoteDetailPage({
   const currency = tenant.currency_code ?? null;
   const answeredByCustomer = data.answered && data.answerSource === "customer";
   const answeredWords = data.answeredAt ? formatDateTime(data.answeredAt, timeZone) : null;
-  const closed = answeredByCustomer
-    ? QUOTE_ANSWERED.customerNote
-    : data.status === "accepted" || data.status === "declined"
-      ? QUOTE_SEND.answered
-      : null;
+  const closed = quoteClosed(data.status, data.validUntil, today, data.answerSource)
+    ? QUOTE_SEND.closed
+    : null;
 
   return (
     <>

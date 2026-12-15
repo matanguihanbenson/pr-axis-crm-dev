@@ -8,6 +8,8 @@ import {
   type QuoteLineView,
   type QuoteStatus,
 } from "@/lib/quotes-words";
+import type { QuoteSheetState } from "@/lib/quote-sheet";
+import { todayIn } from "./quotes";
 import { query, type Result } from "./result";
 
 function one<T>(value: T | T[] | null): T | null {
@@ -157,12 +159,17 @@ export async function restoreQuoteBeforeSend(
 
 export type QuoteTokenView = {
   state: "open" | "used" | "ended" | "unknown";
+  answer: QuoteSheetState;
   number: string | null;
   title: string | null;
   businessName: string | null;
   currency: string | null;
   personName: string | null;
   validUntil: string | null;
+  createdAt: string | null;
+  decidedAt: string | null;
+  timeZone: string | null;
+  note: string | null;
   totalCents: number;
   lines: QuoteLineView[];
 };
@@ -175,25 +182,33 @@ type TokenRow = {
   valid_until: string | null;
   token_used_at: string | null;
   answer_source: QuoteAnswerSource | null;
+  created_at: string;
+  decided_at: string | null;
+  note: string | null;
   tenant:
-    | { business_name: string; currency_code: string | null }
-    | { business_name: string; currency_code: string | null }[]
+    | { business_name: string; currency_code: string | null; timezone: string | null }
+    | { business_name: string; currency_code: string | null; timezone: string | null }[]
     | null;
   contact: { name: string } | { name: string }[] | null;
   lines: LineRow[] | null;
 };
 
 const TOKEN_SELECT =
-  "id, number, title, status, valid_until, token_used_at, answer_source, tenant:tenants(business_name, currency_code), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, token_used_at, answer_source, created_at, decided_at, note, tenant:tenants(business_name, currency_code, timezone), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 const EMPTY_VIEW: QuoteTokenView = {
   state: "unknown",
+  answer: "open",
   number: null,
   title: null,
   businessName: null,
   currency: null,
   personName: null,
   validUntil: null,
+  createdAt: null,
+  decidedAt: null,
+  timeZone: null,
+  note: null,
   totalCents: 0,
   lines: [],
 };
@@ -204,15 +219,26 @@ function tokenView(row: TokenRow, today: string): QuoteTokenView {
   const answered =
     Boolean(row.token_used_at) || row.status === "accepted" || row.status === "declined";
   const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+  const answer: QuoteSheetState =
+    row.status === "accepted" || row.status === "declined"
+      ? row.status
+      : view.expired
+        ? "expired"
+        : "open";
 
   return {
     state: answered ? "used" : view.expired ? "ended" : "open",
+    answer,
     number: row.number,
     title: row.title,
     businessName: business?.business_name ?? null,
     currency: business?.currency_code ?? null,
     personName: one(row.contact)?.name ?? null,
     validUntil: row.valid_until,
+    createdAt: row.created_at,
+    decidedAt: row.decided_at,
+    timeZone: business?.timezone ?? null,
+    note: row.note,
     totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
     lines,
   };
@@ -226,14 +252,15 @@ function tokenView(row: TokenRow, today: string): QuoteTokenView {
 export async function getQuoteByToken(
   admin: SupabaseClient,
   token: string,
-  today: string = new Date().toISOString().slice(0, 10),
+  today?: string,
 ): Promise<Result<QuoteTokenView>> {
   const row = await query<TokenRow | null>(() =>
     admin.from("quotes").select(TOKEN_SELECT).eq("token", token).maybeSingle<TokenRow>(),
   );
   if (!row.ok) return row;
   if (!row.data) return { ok: true, data: EMPTY_VIEW };
-  return { ok: true, data: tokenView(row.data, today) };
+  const zone = one(row.data.tenant)?.timezone ?? "UTC";
+  return { ok: true, data: tokenView(row.data, today ?? todayIn(zone)) };
 }
 
 export type QuoteAnswer = "accepted" | "declined";
@@ -246,7 +273,7 @@ export async function answerQuoteByToken(
   admin: SupabaseClient,
   token: string,
   answer: QuoteAnswer,
-  today: string = new Date().toISOString().slice(0, 10),
+  today?: string,
   now: Date = new Date(),
 ): Promise<Result<"saved" | "used" | "unknown" | "ended">> {
   const seen = await getQuoteByToken(admin, token, today);

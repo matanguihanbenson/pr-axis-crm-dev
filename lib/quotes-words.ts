@@ -102,7 +102,26 @@ export const QUOTE_SEND = {
   sent: "The quote is sent to the customer. The link works once.",
   noEmail: "This person has no email address. Add one before you send.",
   answered: "The customer already answered this quote. It cannot be sent again.",
+  closed: "This quote is closed. Make a new quote to send again.",
   failed: "The quote did not send. Try again in a minute.",
+} as const;
+
+/** The sheet a customer keeps, on screen and on paper. */
+export const QUOTE_SHEET = {
+  print: "Print or save this quote",
+  open: "Open",
+  accepted: "Accepted",
+  declined: "Declined",
+  expired: "Expired",
+  quoteDate: "Quote date",
+  validUntil: "Valid until",
+  customer: "Customer",
+  status: "Status",
+  work: "Work",
+  quantity: "Quantity",
+  unitPrice: "Unit price",
+  amount: "Amount",
+  total: "Total",
 } as const;
 
 export const QUOTE_ANSWERED = {
@@ -155,6 +174,18 @@ export function quoteView(
   };
 }
 
+/** A quote is closed when it is answered or past its end date. */
+export function quoteClosed(
+  status: QuoteStatus,
+  validUntil: string | null,
+  today: string,
+  answerSource: QuoteAnswerSource | null,
+): boolean {
+  const view = quoteView(status, validUntil, today, answerSource);
+  const answered = status === "accepted" || status === "declined";
+  return view.expired || answered || status === "expired";
+}
+
 /** The date alone, for a sentence that already says what it means. */
 export function dateWords(validUntil: string): string {
   return new Intl.DateTimeFormat("en-US", {
@@ -163,6 +194,16 @@ export function dateWords(validUntil: string): string {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${validUntil}T12:00:00Z`));
+}
+
+/** The day of an instant in the business's own time zone. */
+export function dayWords(instant: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone,
+  }).format(new Date(instant));
 }
 
 export function validUntilWords(validUntil: string | null): string {

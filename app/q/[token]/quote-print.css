@@ -1,0 +1,90 @@
+/* Print rules for the customer quote page only. The sheet keeps the business
+   name, quote number and title, dates, customer, lines, total and state. The
+   shell, buttons, accept presses and decorative parts stay off the paper. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  html,
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  nav,
+  header,
+  footer,
+  aside,
+  button,
+  [data-print-hide] {
+    display: none !important;
+  }
+
+  main {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .quote-sheet-wrap {
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: white !important;
+  }
+
+  .quote-sheet,
+  .quote-sheet * {
+    color: black !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .quote-sheet {
+    font-size: 11pt;
+    line-height: 1.4;
+  }
+
+  .quote-sheet h1 {
+    font-size: 18pt;
+  }
+
+  .quote-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .quote-sheet thead {
+    display: table-header-group;
+  }
+
+  .quote-sheet tr,
+  .quote-sheet dl,
+  .quote-sheet p {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .quote-sheet th,
+  .quote-sheet td {
+    padding: 0.25rem 0.5rem 0.25rem 0;
+    border-bottom: 0.5pt solid black;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .quote-sheet th:not(:first-child),
+  .quote-sheet td:not(:first-child) {
+    text-align: right;
+  }
+
+  .quote-sheet .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

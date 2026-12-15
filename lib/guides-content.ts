@@ -2352,17 +2352,22 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "Read the answer when it comes back.",
         see: "**The customer answered this quote on** with the day and the time. The **Mark accepted** and **Mark declined** presses go away, so an owner cannot change the customer's answer.",
       },
+      {
+        text: "The customer can press **Print or save this quote** on the link to keep a copy or print it.",
+        see: "The printed sheet shows the business, quote number and title, the dates, the customer, the lines with quantity, unit price and amount, the total and the state: **Open**, **Accepted**, **Declined** or **Expired**.",
+      },
     ],
     ifThisDoesNotWork: [
       "If the send says **This person has no email address. Add one before you send.**, add the email on the person's card first.",
       "If a quote is past its end date, it reads **Expired** and the presses close. Make a new quote for the customer.",
+      "If a quote is answered, declined or past its end date, the send press goes away and the page reads **This quote is closed. Make a new quote to send again.**",
       "If the customer's link reads **This quote has already been answered.**, the answer is saved. Read it on the quote in the app.",
     ],
     whatHappensNext:
       "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The estimate uses today's price and includes cancellations. Choose a service on a new quote to fill its first line.",
     related: ["calendar-reviews/reviews", "account/settings"],
     source:
-      "app/(client)/quotes/; components/client/quotes/; lib/quotes-words.ts; lib/db/quotes.ts",
+      "app/(client)/quotes/; app/q/[token]/; components/client/quotes/; components/quote/; lib/quotes-words.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts",
     labels: [
       "Quotes",
       "New quote",
@@ -2384,6 +2389,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Mark accepted",
       "Mark declined",
       "Expired",
+      "Print or save this quote",
+      "Open",
+      "Accepted",
+      "Declined",
+      "This quote is closed. Make a new quote to send again.",
       "The customer answered this quote on",
       "The customer answered this quote. The accepted and declined buttons are closed so their answer stands.",
     ],
