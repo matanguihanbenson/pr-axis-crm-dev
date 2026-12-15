@@ -84,6 +84,27 @@ export function secretLastFour(value: string | null): string | null {
 }
 
 /**
+ * Server-owned settings such as Polar product ids. This bypasses the platform
+ * admin role check and must never be called from a client action; only the
+ * server-side payment provider uses it.
+ */
+export async function setSystemSettingInternal(key: string, value: string): Promise<void> {
+  const admin = getAdminSupabase();
+  if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+  const { error } = await admin.from("system_settings").upsert(
+    {
+      key,
+      value,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "key" },
+  );
+  if (error) {
+    throw new AppError("CRM_VALIDATION_FAILED", { detail: { reason: error.message } });
+  }
+}
+
+/**
  * The only write path to the table. Empty means clear, because a Settings
  * field treats an empty save as "remove the override".
  */

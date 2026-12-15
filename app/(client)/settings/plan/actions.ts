@@ -6,7 +6,12 @@ import { attachPaymentCheckout, failPaymentOrder, startPaymentOrder } from "@/li
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction, logHealthEvent } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
+import {
+  readPaymentMethodViews,
+  readPaymentMethodSwitches,
+} from "@/lib/payments/methods";
 import { getPaymentProvider } from "@/lib/payments/provider";
+import type { PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
 import { PLAN_LABEL } from "@/lib/plans";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -19,24 +24,54 @@ export type StartPaymentResult = {
 const startSchema = z.object({
   kind: z.enum(["plan_upgrade", "slot"]),
   plan: z.string().nullable().optional(),
+  provider: z.enum(["paymongo", "polar"]).optional(),
 });
 
 function planPriceMissing(error: AppError): string | null {
   if (error.detail.reason !== "price_missing") return null;
   const key = String(error.detail.key ?? "");
-  if (key === "plan_price_crm_system_php") {
+  if (key === "plan_price_crm_system_php" || key === "plan_price_crm_system") {
     return PAYMENT_COPY.planPriceNotSet("crm_system");
   }
-  if (key === "plan_price_full_automate_php") {
+  if (key === "plan_price_full_automate_php" || key === "plan_price_full_automate") {
     return PAYMENT_COPY.planPriceNotSet("full_automate");
   }
   return PAYMENT_COPY.slotPriceNotSet;
 }
 
+function noMethodLine(views: PaymentMethodView[]): string {
+  const enabledMissing = views.find((view) => view.enabled && view.missingLine);
+  if (enabledMissing?.missingLine) return enabledMissing.missingLine;
+  return PAYMENT_COPY.noMethod;
+}
+
+function chooseProvider(
+  requested: PaymentProviderId | undefined,
+  views: PaymentMethodView[],
+  switches: Record<PaymentProviderId, boolean>,
+): { ok: true; provider: PaymentProviderId } | { ok: false; error: string } {
+  if (requested) {
+    if (!switches[requested]) {
+      return { ok: false, error: PAYMENT_COPY.methodUnavailable };
+    }
+    const view = views.find((item) => item.id === requested);
+    if (!view?.configured) {
+      return { ok: false, error: view?.missingLine ?? PAYMENT_COPY.noMethod };
+    }
+    return { ok: true, provider: requested };
+  }
+
+  const available = views.find((view) => view.available);
+  if (available) return { ok: true, provider: available.id };
+  return { ok: false, error: noMethodLine(views) };
+}
+
 /**
  * Start hosted checkout for one plan upgrade or one extra business slot.
- * The browser sends only what to buy. The order amount comes from
- * system_settings inside the database, and the secret key stays on the server.
+ * The browser sends only what to buy and which enabled method to use. The
+ * order amount comes from system_settings inside the database, and the secret
+ * key stays on the server. A disabled method is refused even when a request is
+ * crafted by hand.
  */
 export async function startPaymentAction(input: unknown): Promise<StartPaymentResult> {
   let tenantId: string | null = null;
@@ -48,14 +83,22 @@ export async function startPaymentAction(input: unknown): Promise<StartPaymentRe
       return { error: PAYMENT_COPY.onlyOwner };
     }
 
-    const provider = getPaymentProvider("paymongo");
-    if (!provider.isConfigured()) {
-      return { error: PAYMENT_COPY.notSetUp };
-    }
-
     const parsed = startSchema.safeParse(input ?? {});
     if (!parsed.success) {
       return { error: PAYMENT_COPY.choose };
+    }
+
+    const [views, switches] = await Promise.all([
+      readPaymentMethodViews(),
+      readPaymentMethodSwitches(),
+    ]);
+    const selected = chooseProvider(parsed.data.provider, views, switches);
+    if (!selected.ok) return { error: selected.error };
+
+    const providerId = selected.provider;
+    const provider = getPaymentProvider(providerId);
+    if (!provider.isConfigured()) {
+      return { error: PAYMENT_COPY.methodUnavailable };
     }
 
     const kind = parsed.data.kind;
@@ -93,6 +136,7 @@ export async function startPaymentAction(input: unknown): Promise<StartPaymentRe
         const started = await startPaymentOrder(admin, {
           tenantId: session.data.tenant.id,
           userId,
+          provider: providerId,
           kind,
           plan,
         });

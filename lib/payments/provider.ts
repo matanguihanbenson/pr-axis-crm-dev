@@ -2,6 +2,7 @@ import "server-only";
 
 import type { PaymentKind, PaymentProviderId, PaymentWebhookEvent } from "./types";
 import { paymongoProvider } from "./paymongo";
+import { polarProvider } from "./polar";
 
 export type CreateCheckoutInput = {
   orderId: string;
@@ -33,6 +34,7 @@ export type WebhookVerificationResult =
         | "missing_signature"
         | "malformed_signature"
         | "signature_mismatch"
+        | "stale_timestamp"
         | "invalid_payload";
     };
 
@@ -42,11 +44,17 @@ export type PaymentProvider = {
   missingEnvKeys(): string[];
   isConfigured(): boolean;
   createCheckout(input: CreateCheckoutInput): Promise<CreateCheckoutResult>;
-  verifyWebhook(input: { rawBody: string; signature: string | null }): WebhookVerificationResult;
+  verifyWebhook(input: {
+    rawBody: string;
+    signature: string | null;
+    webhookId?: string | null;
+    webhookTimestamp?: string | null;
+  }): WebhookVerificationResult;
 };
 
 const PROVIDERS: Record<PaymentProviderId, PaymentProvider> = {
   paymongo: paymongoProvider,
+  polar: polarProvider,
 };
 
 /** The one lookup the app uses, so a second provider is a new file and one entry here. */

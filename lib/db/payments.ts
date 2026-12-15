@@ -41,7 +41,7 @@ function parseOrder(raw: unknown): PaymentOrder {
   const row = record(raw);
   const status: PaymentOrderStatus =
     row.status === "paid" || row.status === "failed" ? row.status : "pending";
-  const provider: PaymentProviderId = "paymongo";
+  const provider: PaymentProviderId = row.provider === "polar" ? "polar" : "paymongo";
   const kind: PaymentKind = row.kind === "plan_upgrade" ? "plan_upgrade" : "slot";
   return {
     id: String(row.id ?? ""),
@@ -101,6 +101,7 @@ export async function startPaymentOrder(
   input: {
     tenantId: string;
     userId: string;
+    provider: PaymentProviderId;
     kind: PaymentKind;
     plan: string | null;
   },
@@ -111,6 +112,7 @@ export async function startPaymentOrder(
       p_user_id: input.userId,
       p_kind: input.kind,
       p_plan: input.kind === "plan_upgrade" ? input.plan : null,
+      p_provider: input.provider,
     });
     if (error) return { ok: false, error: mapStartError(error) };
     const row = record(data);

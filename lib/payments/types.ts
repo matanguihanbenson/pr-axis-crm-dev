@@ -1,6 +1,15 @@
 export type PaymentKind = "plan_upgrade" | "slot";
-export type PaymentProviderId = "paymongo";
+export type PaymentProviderId = "paymongo" | "polar";
 export type PaymentOrderStatus = "pending" | "paid" | "failed";
+
+export type PaymentMethodView = {
+  id: PaymentProviderId;
+  label: string;
+  enabled: boolean;
+  configured: boolean;
+  available: boolean;
+  missingLine: string | null;
+};
 
 export type PaymentOrder = {
   id: string;

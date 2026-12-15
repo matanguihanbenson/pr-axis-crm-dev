@@ -89,6 +89,18 @@ export const TOAST_META: Record<
 
 /** Approved copy, admin app and client app (spec §6). Never write copy inline. */
 export const TOAST_COPY = {
+  paymentMethodOn: (methodName: string): ToastInput => ({
+    type: "success",
+    title: "Payment method turned on",
+    message: `${methodName} is now available on the pay screen.`,
+    icon: Power,
+  }),
+  paymentMethodOff: (methodName: string): ToastInput => ({
+    type: "success",
+    title: "Payment method turned off",
+    message: `${methodName} is now hidden from the pay screen and refused by the server.`,
+    icon: Power,
+  }),
   moduleOn: (moduleName: string, businessName: string): ToastInput => ({
     type: "success",
     title: "Module turned on",

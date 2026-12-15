@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AdminPageFailure, AdminPanelFailure } from "@/components/admin/AdminFailure";
 import { AuditLogPanel } from "@/components/admin/system/AuditLogPanel";
 import { ModulesPanel } from "@/components/admin/system/ModulesPanel";
+import { PaymentsPanel } from "@/components/admin/system/PaymentsPanel";
 import { RegistryPanel } from "@/components/admin/system/RegistryPanel";
 import { SettingsPanel } from "@/components/admin/system/SettingsPanel";
 import { SystemTabs, type SystemTab } from "@/components/admin/system/SystemTabs";
@@ -13,7 +14,7 @@ import { listProviders } from "@/lib/providers/registry";
 
 export const metadata: Metadata = { title: "System" };
 
-const TABS: SystemTab[] = ["modules", "audit-log", "settings", "providers"];
+const TABS: SystemTab[] = ["modules", "audit-log", "settings", "payments", "providers"];
 
 function resolveTab(value: string | undefined): SystemTab {
   return TABS.find((tab) => tab === value) ?? "modules";
@@ -71,6 +72,7 @@ export default async function AdminSystemPage({
       {tab === "modules" ? <ModulesPanel /> : null}
       {tab === "audit-log" ? <AuditLogPanel params={params} /> : null}
       {tab === "settings" ? <SettingsPanel /> : null}
+      {tab === "payments" ? <PaymentsPanel /> : null}
       {tab === "providers" ? <RegistryPanel providers={await listProviders()} /> : null}
     </>
   );

@@ -7,6 +7,7 @@ import {
   PLAN_LABEL,
   type PaymentPlanCode,
 } from "@/lib/plans";
+import type { PaymentMethodView, PaymentProviderId } from "./types";
 
 export type PaymentCatalog = {
   slotOnceCents: number | null;
@@ -24,6 +25,11 @@ export type PaymentCatalog = {
   >;
 };
 
+export type PaymentOption = {
+  provider: PaymentProviderId;
+  label: string;
+};
+
 export type PaymentPlanView = {
   value: PaymentPlanCode;
   label: string;
@@ -35,6 +41,7 @@ export type PaymentPlanView = {
   pricePhp: string;
   canUpgrade: boolean;
   upgradeLabel: string | null;
+  purchaseOptions: PaymentOption[];
   missingLine: string | null;
 };
 
@@ -42,6 +49,9 @@ export type PaymentScreenModel = {
   currentPlanLabel: string;
   setupLine: string | null;
   upgradeRule: string;
+  methods: PaymentMethodView[];
+  showUsd: boolean;
+  showPhp: boolean;
   plans: PaymentPlanView[];
   slot: {
     onceUsd: string;
@@ -50,6 +60,7 @@ export type PaymentScreenModel = {
     monthlyPhp: string;
     buyLabel: string;
     canBuy: boolean;
+    purchaseOptions: PaymentOption[];
     missingLine: string | null;
   };
 };
@@ -59,6 +70,8 @@ export const PAYMENT_COPY = {
   description: "Your current plan, the plans you can move to, and the price of a slot.",
   notSetUp:
     "Payments are not set up yet. Add PAYMONGO_SECRET_KEY, PAYMONGO_PUBLIC_KEY and PAYMONGO_WEBHOOK_SECRET to .env, then restart the app.",
+  methodUnavailable: "That payment method is not available. Choose another one.",
+  noMethod: "No payment method is turned on. Ask the platform admin to turn one on.",
   rateRefusal: "Too many requests. Try again in a minute.",
   onlyOwner: "Only the owner can pay for this business.",
   choose: "Choose what to pay for.",
@@ -68,14 +81,14 @@ export const PAYMENT_COPY = {
   planPriceNotSet: (plan: PaymentPlanCode) =>
     `Plan price is not set yet. Add plan_price_${plan} and plan_price_${plan}_php in system_settings, then try again.`,
   slotPriceNotSet:
-    "The slot price is not set yet. Add business_slot_price_php in system_settings, then try again.",
+    "The slot price is not set yet. Add business_slot_price and business_slot_price_php in system_settings, then try again.",
   upgradeRule:
     "A plan upgrade charges the full new-plan price today. The new plan starts at once. No credit is given for unused days on the old plan.",
   slotKept: "This slot is yours to keep. An empty slot costs nothing.",
   back: "Back to plan and payment",
   returnPendingTitle: "Thank you. Waiting for confirmation.",
   returnPendingBody:
-    "PayMongo has not confirmed this payment yet. This page reads the order status from the database. Reload the page to check again.",
+    "The payment has not been confirmed yet. This page reads the order status from the database. Reload the page to check again.",
   returnPaidTitle: "Thank you. Payment confirmed.",
   returnPaidSlotBody: "Your payment is confirmed and your slot is ready.",
   returnPaidPlanBody: "Your payment is confirmed and your new plan is active.",
@@ -107,13 +120,54 @@ function countLine(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+function purchaseLabel(input: {
+  phrase: string;
+  provider: PaymentProviderId;
+  showProvider: boolean;
+  usdCents?: number | null;
+  phpCentavos?: number | null;
+}): string | null {
+  const suffix = input.showProvider
+    ? input.provider === "polar"
+      ? " with Polar"
+      : " with PayMongo"
+    : "";
+  if (input.provider === "polar" && input.usdCents != null) {
+    return `${input.phrase}${suffix} for ${dollarsFromCents(input.usdCents)}`;
+  }
+  if (input.provider === "paymongo" && input.phpCentavos != null) {
+    return `${input.phrase}${suffix} for ${pesoFromCentavos(input.phpCentavos)}`;
+  }
+  return null;
+}
+
 export function paymentScreenModel(input: {
   currentPlan: TenantPlan;
   catalog: PaymentCatalog;
   configured: boolean;
+  methods?: PaymentMethodView[];
 }): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
+  const methods: PaymentMethodView[] = (
+    input.methods ?? [
+      {
+        id: "paymongo",
+        label: "PayMongo",
+        enabled: true,
+        configured,
+        available: configured,
+        missingLine: configured ? null : PAYMENT_COPY.notSetUp,
+      },
+    ]
+  ).filter((method) => method.enabled);
+  const available = methods.filter((method) => method.available);
+  const enabledMissing = methods.find((method) => method.enabled && method.missingLine);
+  const setupLine = available.length > 0 ? null : (enabledMissing?.missingLine ?? PAYMENT_COPY.noMethod);
+  const showUsd =
+    input.methods === undefined || methods.some((method) => method.id === "polar");
+  const showPhp =
+    input.methods === undefined || methods.some((method) => method.id === "paymongo");
 
   const plans = PAYMENT_PLAN_ORDER.map((value, index) => {
     const label = PAYMENT_PLAN_LABEL[value];
@@ -147,13 +201,25 @@ export function paymentScreenModel(input: {
       : phpCentavos === null
         ? PAYMENT_COPY.noPesoPrice
         : phpLine(phpCentavos, "a month per account");
-    const upgradeLabel =
-      !isFree && isHigher && configured && phpCentavos !== null
-        ? `Upgrade to ${label} for ${pesoFromCentavos(phpCentavos)}`
-        : null;
-    const canUpgrade = upgradeLabel !== null;
+
+    const purchaseOptions: PaymentOption[] = [];
+    if (!isFree && isHigher) {
+      for (const method of available) {
+        const optionLabel = purchaseLabel({
+          phrase: `Upgrade to ${label}`,
+          provider: method.id,
+          showProvider: available.length > 1,
+          usdCents: details.priceCents,
+          phpCentavos,
+        });
+        if (optionLabel) purchaseOptions.push({ provider: method.id, label: optionLabel });
+      }
+    }
+
+    const upgradeLabel = purchaseOptions[0]?.label ?? null;
+    const canUpgrade = purchaseOptions.length > 0;
     const missingLine =
-      !isFree && isHigher && phpCentavos === null
+      !isFree && isHigher && available.length > 0 && purchaseOptions.length === 0
         ? PAYMENT_COPY.planPriceNotSet(value)
         : null;
 
@@ -168,17 +234,38 @@ export function paymentScreenModel(input: {
       pricePhp,
       canUpgrade,
       upgradeLabel,
+      purchaseOptions,
       missingLine,
     };
   });
 
   const slotOncePhp = catalog.slotOncePhpCentavos;
   const slotMonthlyPhp = catalog.slotMonthlyPhpCentavos;
+  const slotPurchaseOptions: PaymentOption[] = [];
+  for (const method of available) {
+    const label = purchaseLabel({
+      phrase: "Buy a slot",
+      provider: method.id,
+      showProvider: available.length > 1,
+      usdCents: catalog.slotOnceCents,
+      phpCentavos: slotOncePhp,
+    });
+    if (label) slotPurchaseOptions.push({ provider: method.id, label });
+  }
+  const slotBuyLabel = slotPurchaseOptions[0]?.label ?? "Buy a slot";
+  const slotCanBuy = slotPurchaseOptions.length > 0;
+  const slotMissingLine =
+    available.length > 0 && slotPurchaseOptions.length === 0
+      ? PAYMENT_COPY.slotPriceNotSet
+      : null;
 
   return {
     currentPlanLabel: PLAN_LABEL[input.currentPlan],
-    setupLine: configured ? null : PAYMENT_COPY.notSetUp,
+    setupLine,
     upgradeRule: PAYMENT_COPY.upgradeRule,
+    methods,
+    showUsd,
+    showPhp,
     plans,
     slot: {
       onceUsd:
@@ -194,12 +281,11 @@ export function paymentScreenModel(input: {
         slotMonthlyPhp === null
           ? PAYMENT_COPY.noPesoPrice
           : phpLine(slotMonthlyPhp, "a month while a business uses it"),
-      buyLabel:
-        slotOncePhp === null
-          ? "Buy a slot"
-          : `Buy a slot for ${pesoFromCentavos(slotOncePhp)}`,
-      canBuy: configured && slotOncePhp !== null,
-      missingLine: slotOncePhp === null ? PAYMENT_COPY.slotPriceNotSet : null,
+      buyLabel: slotBuyLabel,
+      canBuy: slotCanBuy,
+      purchaseOptions: slotPurchaseOptions,
+      missingLine: slotMissingLine,
     },
   };
 }
+

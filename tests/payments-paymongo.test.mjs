@@ -54,6 +54,9 @@ const ENV_NAMES = [
   "PAYMONGO_PUBLIC_KEY",
   "PAYMONGO_WEBHOOK_SECRET",
   "NEXT_PUBLIC_APP_URL",
+  "POLAR_ACCESS_TOKEN",
+  "POLAR_WEBHOOK_SECRET",
+  "POLAR_SANDBOX",
 ];
 const savedEnv = new Map();
 const originalFetch = globalThis.fetch;
@@ -295,11 +298,17 @@ beforeAll(async () => {
   process.env.PAYMONGO_PUBLIC_KEY = TEST_PUBLIC_KEY;
   process.env.PAYMONGO_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
   process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
+  delete process.env.POLAR_ACCESS_TOKEN;
+  delete process.env.POLAR_WEBHOOK_SECRET;
+  process.env.POLAR_SANDBOX = "true";
 
   const seeded = await service.from("system_settings").select("key, value").in("key", SETTING_NAMES);
   assert.equal(seeded.error, null, String(seeded.error));
   for (const row of seeded.data ?? []) seededSettings.set(row.key, row.value);
   await resetSettings();
+  // These PayMongo tests run with PayMongo on and Polar off.
+  await setSetting("payment_method_paymongo_enabled", "true");
+  await setSetting("payment_method_polar_enabled", "false");
 
   globalThis.fetch = async (input, init) => {
     const target =
@@ -357,6 +366,8 @@ afterAll(async () => {
   for (const key of SETTING_NAMES) {
     await setSetting(key, SETTING_VALUES[key]);
   }
+  await setSetting("payment_method_paymongo_enabled", "false");
+  await setSetting("payment_method_polar_enabled", "true");
   for (const name of ENV_NAMES) {
     const value = savedEnv.get(name);
     if (value === undefined) delete process.env[name];

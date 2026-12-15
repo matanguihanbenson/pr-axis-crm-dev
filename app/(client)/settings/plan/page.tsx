@@ -4,7 +4,7 @@ import { PlanPaymentPanel } from "@/components/client/PlanPaymentPanel";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { getClientSession } from "@/lib/auth/session";
-import { getPaymentProvider } from "@/lib/payments/provider";
+import { readPaymentMethodViews } from "@/lib/payments/methods";
 import { readPaymentCatalog } from "@/lib/payments/prices";
 import { PAYMENT_COPY, paymentScreenModel } from "@/lib/payments/words";
 
@@ -15,12 +15,15 @@ export default async function PlanPaymentPage() {
   if (!session.ok) return <ClientPageFailure error={session.error} />;
   if (session.data.role !== "client_admin") notFound();
 
-  const catalog = await readPaymentCatalog();
-  const configured = getPaymentProvider().isConfigured();
+  const [catalog, methods] = await Promise.all([
+    readPaymentCatalog(),
+    readPaymentMethodViews(),
+  ]);
   const model = paymentScreenModel({
     currentPlan: session.data.tenant.plan,
     catalog,
-    configured,
+    configured: methods.some((method) => method.available),
+    methods,
   });
 
   return (

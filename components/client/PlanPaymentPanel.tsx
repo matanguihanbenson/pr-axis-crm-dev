@@ -4,7 +4,8 @@ import { useState } from "react";
 import { startPaymentAction } from "@/app/(client)/settings/plan/actions";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { PAYMENT_COPY, type PaymentScreenModel } from "@/lib/payments/words";
+import type { PaymentOption, PaymentScreenModel } from "@/lib/payments/words";
+import { PAYMENT_COPY } from "@/lib/payments/words";
 
 type PaymentRequest = { kind: "plan_upgrade"; plan: string } | { kind: "slot" };
 
@@ -12,12 +13,12 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function start(key: string, request: PaymentRequest) {
+  async function start(key: string, request: PaymentRequest, provider: PaymentOption["provider"]) {
     if (pending) return;
     setError(null);
     setPending(key);
     try {
-      const result = await startPaymentAction(request);
+      const result = await startPaymentAction({ ...request, provider });
       if (result.error || !result.checkoutUrl) {
         setError(result.error ?? PAYMENT_COPY.startFailed);
         return;
@@ -62,8 +63,8 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
                   <p className="text-sm text-ink">{plan.priceUsd}</p>
                 ) : (
                   <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    <p className="text-sm text-ink">{plan.priceUsd}</p>
-                    <p className="text-sm text-muted">{plan.pricePhp}</p>
+                    {model.showUsd ? <p className="text-sm text-ink">{plan.priceUsd}</p> : null}
+                    {model.showPhp ? <p className="text-sm text-muted">{plan.pricePhp}</p> : null}
                   </div>
                 )}
                 <p className="text-xs text-muted">{plan.limitLine}</p>
@@ -73,15 +74,29 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
                 {!plan.isCurrent && plan.missingLine ? (
                   <p className="text-xs text-muted">{plan.missingLine}</p>
                 ) : null}
-                {!plan.isCurrent && plan.canUpgrade && plan.upgradeLabel ? (
-                  <Button
-                    variant="primary"
-                    onClick={() => start(plan.value, { kind: "plan_upgrade", plan: plan.value })}
-                    disabled={pending !== null}
-                    isLoading={pending === plan.value}
-                  >
-                    {pending === plan.value ? "Opening checkout" : plan.upgradeLabel}
-                  </Button>
+                {!plan.isCurrent && plan.purchaseOptions.length > 0 ? (
+                  <div className="flex flex-wrap gap-2">
+                    {plan.purchaseOptions.map((option) => {
+                      const key = `${plan.value}:${option.provider}`;
+                      return (
+                        <Button
+                          key={key}
+                          variant="primary"
+                          onClick={() =>
+                            start(
+                              key,
+                              { kind: "plan_upgrade", plan: plan.value },
+                              option.provider,
+                            )
+                          }
+                          disabled={pending !== null}
+                          isLoading={pending === key}
+                        >
+                          {pending === key ? "Opening checkout" : option.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
                 ) : null}
               </CardBody>
             </Card>
@@ -96,25 +111,33 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
           <CardHeader title="Add another business" description={PAYMENT_COPY.slotKept} />
           <CardBody className="space-y-3 border-t border-hairline pt-4">
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <p className="text-sm text-ink">{model.slot.onceUsd}</p>
-              <p className="text-sm text-muted">{model.slot.oncePhp}</p>
+              {model.showUsd ? <p className="text-sm text-ink">{model.slot.onceUsd}</p> : null}
+              {model.showPhp ? <p className="text-sm text-muted">{model.slot.oncePhp}</p> : null}
             </div>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
-              <p className="text-sm text-ink">{model.slot.monthlyUsd}</p>
-              <p className="text-sm text-muted">{model.slot.monthlyPhp}</p>
+              {model.showUsd ? <p className="text-sm text-ink">{model.slot.monthlyUsd}</p> : null}
+              {model.showPhp ? <p className="text-sm text-muted">{model.slot.monthlyPhp}</p> : null}
             </div>
             {model.slot.missingLine ? (
               <p className="text-xs text-muted">{model.slot.missingLine}</p>
             ) : null}
-            {model.slot.canBuy ? (
-              <Button
-                variant="primary"
-                onClick={() => start("slot", { kind: "slot" })}
-                disabled={pending !== null}
-                isLoading={pending === "slot"}
-              >
-                {pending === "slot" ? "Opening checkout" : model.slot.buyLabel}
-              </Button>
+            {model.slot.purchaseOptions.length > 0 ? (
+              <div className="flex flex-wrap gap-2">
+                {model.slot.purchaseOptions.map((option) => {
+                  const key = `slot:${option.provider}`;
+                  return (
+                    <Button
+                      key={key}
+                      variant="primary"
+                      onClick={() => start(key, { kind: "slot" }, option.provider)}
+                      disabled={pending !== null}
+                      isLoading={pending === key}
+                    >
+                      {pending === key ? "Opening checkout" : option.label}
+                    </Button>
+                  );
+                })}
+              </div>
             ) : null}
           </CardBody>
         </Card>
