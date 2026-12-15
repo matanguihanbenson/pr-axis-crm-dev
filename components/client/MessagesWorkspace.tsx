@@ -304,7 +304,7 @@ export function MessagesWorkspace({
             Messenger, Instagram, Telegram, WhatsApp, and website inquiry
             inboxes are planned.
           </p>
-          <Button href="/settings#connections">Open connections</Button>
+          <Button href="/settings?tab=connections">Open connections</Button>
         </Modal>
         <Modal
           open={!!selected}

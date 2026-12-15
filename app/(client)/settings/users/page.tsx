@@ -13,7 +13,12 @@ import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Users" };
 
-export default async function UsersPage() {
+export default async function UsersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invite?: string }>;
+}) {
+  const params = await searchParams;
   const session = await getClientSession();
   if (!session.ok) {
     const failure = await logPageFailure(
@@ -88,6 +93,7 @@ export default async function UsersPage() {
           invites={pending}
           viewerId={session.data.userId}
           businessName={tenant.business_name}
+          initialInviteOpen={params.invite === "1"}
         />
         <p className="text-xs text-muted">{teamCountSentence(people.data.length)}</p>
       </div>

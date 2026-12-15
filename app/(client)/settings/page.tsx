@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
-import { CreditCard, ListChecks, Mail, Users } from "lucide-react";
+import type { ReactNode } from "react";
+import { CalendarDays, CreditCard, ListChecks, Mail, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
+import { SettingsTabs } from "@/components/client/SettingsTabs";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -15,6 +17,7 @@ import { getMetaApp } from "@/lib/oauth/apps";
 import { getReviewSettings } from "@/lib/db/reviews";
 import { PLAN_LABEL } from "@/lib/plans";
 import { connectionItems } from "@/lib/providers/connection-view";
+import { parseSettingsTab, type SettingsTabId } from "@/lib/settings-tabs";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Settings" };
@@ -22,7 +25,11 @@ export const metadata: Metadata = { title: "Settings" };
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ connected?: string; connect_error?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    connected?: string;
+    connect_error?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) return <ClientPageFailure error={session.error} />;
@@ -30,6 +37,7 @@ export default async function SettingsPage({
   const { tenant, role } = session.data;
   const canWrite = can(role, "settings.write");
   const params = await searchParams;
+  const tab = parseSettingsTab(params.tab);
 
   const [connections, metaApp, enabled] = await Promise.all([
     loadConnections({ kind: "tenant", tenantId: tenant.id }),
@@ -51,6 +59,199 @@ export default async function SettingsPage({
       : params.connect_error
     : null;
 
+  const panels: Array<{ id: SettingsTabId; content: ReactNode }> = [
+    {
+      id: "business",
+      content: (
+        <>
+          <TenantSettingsForm
+            tenant={tenant}
+            canWrite={canWrite}
+            bookingEnabled={enabled.includes("booking_page")}
+          />
+          {isClientRole(role) ? (
+            <Card>
+              <CardHeader
+                title="Your fields"
+                description="Extra details you track on a person, a company or a deal."
+                icon={<ListChecks className="size-4" aria-hidden />}
+              />
+              <CardBody className="border-t border-hairline pt-4">
+                <Button
+                  href="/settings/fields"
+                  size="sm"
+                  icon={<ListChecks className="size-4" aria-hidden />}
+                >
+                  Open Your fields
+                </Button>
+              </CardBody>
+            </Card>
+          ) : null}
+          <p className="text-xs text-muted">
+            Automated workflow wording, pipeline stage editing, data export, and two factor
+            authentication are managed by pr-axis during setup in this phase.
+          </p>
+        </>
+      ),
+    },
+    {
+      id: "team",
+      content: (
+        <Card>
+          <CardHeader
+            title="Team"
+            description="The people who sign in for this business, and what each one may do."
+            icon={<Users className="size-4" aria-hidden />}
+          />
+          <CardBody className="border-t border-hairline pt-4">
+            {canWrite && role === "client_admin" ? (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  href="/settings/users"
+                  size="sm"
+                  icon={<Users className="size-4" aria-hidden />}
+                >
+                  Open Users
+                </Button>
+                <Button
+                  href="/settings/users?invite=1"
+                  size="sm"
+                  variant="secondary"
+                  icon={<UserPlus className="size-4" aria-hidden />}
+                >
+                  Invite member
+                </Button>
+              </div>
+            ) : (
+              <p className="text-xs text-muted">Only the business owner can manage the team.</p>
+            )}
+          </CardBody>
+        </Card>
+      ),
+    },
+    {
+      id: "money",
+      content: (
+        <Card>
+          <CardHeader
+            title="Plan"
+            description={`Current plan: ${PLAN_LABEL[tenant.plan]}`}
+            icon={<CreditCard className="size-4" aria-hidden />}
+          />
+          <CardBody className="border-t border-hairline pt-4">
+            {role === "client_admin" ? (
+              <>
+                <p className="text-xs text-muted">
+                  Move to another plan or buy an extra business slot.
+                </p>
+                <div className="mt-3">
+                  <Button
+                    href="/settings/plan"
+                    size="sm"
+                    icon={<CreditCard className="size-4" aria-hidden />}
+                  >
+                    Open Plan and payment
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <p className="text-xs text-muted">Only the business owner can change the plan.</p>
+            )}
+          </CardBody>
+        </Card>
+      ),
+    },
+    {
+      id: "email",
+      content: (
+        <>
+          {isClientRole(role) ? (
+            <Card>
+              <CardHeader
+                title="Email templates"
+                description="The emails your business sends, with your logo and wording."
+                icon={<Mail className="size-4" aria-hidden />}
+              />
+              <CardBody className="border-t border-hairline pt-4">
+                <Button
+                  href="/settings/emails"
+                  size="sm"
+                  icon={<Mail className="size-4" aria-hidden />}
+                >
+                  Open Email templates
+                </Button>
+              </CardBody>
+            </Card>
+          ) : null}
+          {can(role, "contacts.write") ? (
+            <Card>
+              <CardHeader
+                title="Send a test message"
+                description="Send one message to yourself to check the wording and delivery."
+                icon={<Mail className="size-4" aria-hidden />}
+              />
+              <CardBody className="border-t border-hairline pt-4">
+                <Button
+                  href="/settings/test-message"
+                  size="sm"
+                  icon={<Mail className="size-4" aria-hidden />}
+                >
+                  Send a test message
+                </Button>
+              </CardBody>
+            </Card>
+          ) : null}
+          <ReviewSettingsCard
+            mode={reviewSettings?.ok ? reviewSettings.data.mode : "ours"}
+            link={reviewSettings?.ok ? reviewSettings.data.link : null}
+            canWrite={canWrite}
+          />
+        </>
+      ),
+    },
+    {
+      id: "bookings",
+      content: (
+        <Card>
+          <CardHeader
+            title="Bookings"
+            description="Opening hours, slot length, meeting options and the intro on your booking page."
+            icon={<CalendarDays className="size-4" aria-hidden />}
+          />
+          <CardBody className="border-t border-hairline pt-4">
+            {enabled.includes("booking_page") ? (
+              <Button
+                href="/booking"
+                size="sm"
+                icon={<CalendarDays className="size-4" aria-hidden />}
+              >
+                Open Booking and Appointments
+              </Button>
+            ) : (
+              <p className="text-xs text-muted">Bookings are off for this business.</p>
+            )}
+          </CardBody>
+        </Card>
+      ),
+    },
+    {
+      id: "connections",
+      content: (
+        <ConnectionsSection
+          layout="settings"
+          items={items}
+          scope="tenant"
+          returnTo="/settings?tab=connections"
+          canWrite={canWrite}
+          error={error}
+          notice={notice}
+          metaAppId={metaApp?.clientId ?? null}
+          whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
+        />
+      ),
+    },
+  ];
+
   return (
     <>
       <PageHeader
@@ -65,131 +266,7 @@ export default async function SettingsPage({
         }
       />
 
-      <nav aria-label="Settings" className="mb-4 space-y-2">
-        <ul className="flex flex-wrap gap-2">
-          {canWrite && role === "client_admin" ? (
-            <li>
-              <Button href="/settings/users" size="sm" icon={<Users className="size-4" aria-hidden />}>
-                Open Users
-              </Button>
-            </li>
-          ) : null}
-          {role === "client_admin" ? (
-            <li>
-              <Button
-                href="/settings/plan"
-                size="sm"
-                icon={<CreditCard className="size-4" aria-hidden />}
-              >
-                Plan and payment
-              </Button>
-            </li>
-          ) : null}
-          {isClientRole(role) ? (
-            <li>
-              <Button href="/settings/fields" size="sm" icon={<ListChecks className="size-4" aria-hidden />}>
-                Open Your fields
-              </Button>
-            </li>
-          ) : null}
-          {isClientRole(role) ? (
-            <li>
-              <Button href="/settings/emails" size="sm" icon={<Mail className="size-4" aria-hidden />}>
-                Email templates
-              </Button>
-            </li>
-          ) : null}
-          {can(role, "contacts.write") ? (
-            <li>
-              <Button href="/settings/test-message" size="sm" icon={<Mail className="size-4" aria-hidden />}>
-                Send a test message
-              </Button>
-            </li>
-          ) : null}
-        </ul>
-        <ul className="flex flex-wrap gap-x-4 border-t border-hairline pt-1 text-xs font-medium text-muted">
-          {(role === "client_admin"
-            ? [
-                ["plan", "Plan and payment"],
-                ["connections", "Connected accounts"],
-                ["business-details", "Business details"],
-                ["notifications", "Notifications"],
-                ["links", "Links"],
-                ["reviews", "Where people leave a review"],
-              ]
-            : [
-                ["connections", "Connected accounts"],
-                ["business-details", "Business details"],
-                ["notifications", "Notifications"],
-                ["links", "Links"],
-                ["reviews", "Where people leave a review"],
-              ]
-          ).map(([id, label]) => (
-            <li key={id}>
-              <a href={`#${id}`} className="inline-flex min-h-11 items-center py-2 hover:text-ink hover:underline sm:min-h-0">
-                {label}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      {role === "client_admin" ? (
-        <section id="plan" aria-label="Plan and payment" className="mb-4 scroll-mt-36 md:scroll-mt-24">
-          <Card>
-            <CardHeader
-              title="Plan"
-              description={`Current plan: ${PLAN_LABEL[tenant.plan]}`}
-            />
-            <CardBody className="border-t border-hairline pt-4">
-              <p className="text-xs text-muted">
-                Move to another plan or buy an extra business slot.
-              </p>
-              <div className="mt-3">
-                <Button
-                  href="/settings/plan"
-                  size="sm"
-                  icon={<CreditCard className="size-4" aria-hidden />}
-                >
-                  Open Plan and payment
-                </Button>
-              </div>
-            </CardBody>
-          </Card>
-        </section>
-      ) : null}
-
-      <section id="connections" aria-label="Connected accounts" className="mb-4 scroll-mt-36 md:scroll-mt-24">
-        <ConnectionsSection
-          items={items}
-          scope="tenant"
-          returnTo="/settings"
-          canWrite={canWrite}
-          error={error}
-          notice={notice}
-          metaAppId={metaApp?.clientId ?? null}
-          whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
-        />
-      </section>
-
-      <TenantSettingsForm
-        tenant={tenant}
-        canWrite={canWrite}
-        bookingEnabled={enabled.includes("booking_page")}
-      />
-
-      <section id="reviews" aria-label="Where people leave a review" className="mt-4 scroll-mt-36 md:scroll-mt-24">
-        <ReviewSettingsCard
-          mode={reviewSettings?.ok ? reviewSettings.data.mode : "ours"}
-          link={reviewSettings?.ok ? reviewSettings.data.link : null}
-          canWrite={canWrite}
-        />
-      </section>
-
-      <p className="mt-6 text-xs text-muted">
-        Automated workflow wording, pipeline stage editing, data export, and two factor authentication
-        are managed by pr-axis during setup in this phase.
-      </p>
+      <SettingsTabs initialTab={tab} panels={panels} />
     </>
   );
 }

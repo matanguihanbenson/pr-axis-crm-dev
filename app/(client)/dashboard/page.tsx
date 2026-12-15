@@ -7,11 +7,25 @@ import { dueGroup } from "@/lib/follow-up";
 import { can } from "@/lib/auth/roles";
 import { listLeadSources } from "@/lib/db/leads";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
+import { AddPersonDialog } from "@/components/client/AddPersonDialog";
+import { DashboardQuickActions } from "@/components/client/DashboardQuickActions";
 import { ComparisonBars } from "@/components/shared/ComparisonBars";
 import { cn } from "@/lib/utils/cn";
 import { z } from "zod";
-import { Suspense } from "react";
-import { CalendarDays, ChartColumn, CheckCircle2, Inbox, ListChecks, MessagesSquare, UserRoundPlus, type LucideIcon } from "lucide-react";
+import { Suspense, type ReactNode } from "react";
+import {
+  CalendarDays,
+  CalendarPlus,
+  ChartColumn,
+  CheckCircle2,
+  Inbox,
+  ListChecks,
+  MessagesSquare,
+  ReceiptText,
+  UserPlus,
+  UserRoundPlus,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
@@ -74,15 +88,97 @@ async function SectionFailure({ error, tenantId }: { error: AppError; tenantId: 
   return <PanelError failure={failure} />;
 }
 
-async function LeadAction({ tenantId }: { tenantId: string }) {
-  const db = await getServerSupabase();
-  if (!db) return null;
-  const sources = await listLeadSources(db, tenantId);
-  if (!sources.ok) {
-    await logPageFailure(sources.error, { tenantId, module: "leads" });
-    return <Button href="/leads" variant="secondary" size="sm">Leads</Button>;
+async function QuickActions({
+  tenantId,
+  canAddContact,
+  canAddLead,
+  canInvoice,
+  canBook,
+  canInvite,
+}: {
+  tenantId: string;
+  canAddContact: boolean;
+  canAddLead: boolean;
+  canInvoice: boolean;
+  canBook: boolean;
+  canInvite: boolean;
+}) {
+  const actions: ReactNode[] = [];
+
+  if (canAddContact) {
+    actions.push(
+      <AddPersonDialog
+        key="contact"
+        triggerLabel="Add contact"
+        triggerVariant="secondary"
+        triggerClassName="min-h-11 w-full justify-start lg:w-auto"
+      />,
+    );
   }
-  return <AddLeadDialog sources={sources.data} />;
+
+  if (canAddLead) {
+    const db = await getServerSupabase();
+    if (db) {
+      const sources = await listLeadSources(db, tenantId);
+      if (sources.ok) {
+        actions.push(
+          <AddLeadDialog
+            key="lead"
+            sources={sources.data}
+            triggerVariant="secondary"
+            triggerClassName="min-h-11 w-full justify-start lg:w-auto"
+          />,
+        );
+      } else {
+        await logPageFailure(sources.error, { tenantId, module: "leads" });
+      }
+    }
+  }
+
+  if (canInvoice) {
+    actions.push(
+      <Button
+        key="invoice"
+        href="/quotes?status=accepted"
+        variant="secondary"
+        icon={<ReceiptText className="size-4" aria-hidden />}
+        className="min-h-11 w-full justify-start lg:w-auto"
+      >
+        New invoice
+      </Button>,
+    );
+  }
+
+  if (canBook) {
+    actions.push(
+      <Button
+        key="booking"
+        href="/calendar?new=1"
+        variant="secondary"
+        icon={<CalendarPlus className="size-4" aria-hidden />}
+        className="min-h-11 w-full justify-start lg:w-auto"
+      >
+        Add booking
+      </Button>,
+    );
+  }
+
+  if (canInvite) {
+    actions.push(
+      <Button
+        key="invite"
+        href="/settings/users?invite=1"
+        variant="secondary"
+        icon={<UserPlus className="size-4" aria-hidden />}
+        className="min-h-11 w-full justify-start lg:w-auto"
+      >
+        Invite member
+      </Button>,
+    );
+  }
+
+  if (actions.length === 0) return null;
+  return <DashboardQuickActions>{actions}</DashboardQuickActions>;
 }
 
 async function NeedsNow({
@@ -416,6 +512,10 @@ export default async function DashboardPage({
   const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
   const today = dateInZone(asOf, timeZone);
   const canAddLead = features.includes(featureKey("core_crm", "leads")) && can(role, "contacts.write");
+  const canAddContact = contacts && can(role, "contacts.write");
+  const canInvoice = invoicesOn && can(role, "settings.write");
+  const canBook = features.includes(featureKey("appointment", "calendar"));
+  const canInvite = role === "client_admin";
 
   return (
     <>
@@ -429,14 +529,19 @@ export default async function DashboardPage({
             body="Open a row to take the next step. The counts below come from your business records."
           />
         }
-        actions={canAddLead && (
-          <Suspense fallback={null}>
-            <LeadAction tenantId={tenant.id} />
-          </Suspense>
-        )}
       />
 
       <section aria-label="Dashboard" className="grid grid-cols-1 gap-4">
+        <Suspense fallback={<PanelSkeleton label="Loading quick actions" compact />}>
+          <QuickActions
+            tenantId={tenant.id}
+            canAddContact={canAddContact}
+            canAddLead={canAddLead}
+            canInvoice={canInvoice}
+            canBook={canBook}
+            canInvite={canInvite}
+          />
+        </Suspense>
         {invoicesOn && (
           <Suspense fallback={<PanelSkeleton label="Loading money" compact />}>
             <MoneySection

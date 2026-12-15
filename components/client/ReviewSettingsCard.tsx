@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
+import { useSettingsDirty } from "@/components/client/SettingsTabs";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -33,6 +34,8 @@ export function ReviewSettingsCard({
   const [choice, setChoice] = useState<ReviewMode>(mode);
   const [googleLink, setGoogleLink] = useState(link ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [dirty, setDirty] = useState(false);
+  useSettingsDirty("email", dirty);
   const { isPending: pending, mutate } = useOptimisticSave<{ mode: ReviewMode; link: string }>({
     value: { mode, link: link ?? "" },
     loading: "Saving the review settings…",
@@ -44,12 +47,14 @@ export function ReviewSettingsCard({
       return { error: result.error, value: next };
     },
     onSuccess: () => {
+      setDirty(false);
       toast.success("Review settings saved");
       router.refresh();
     },
     onError: (detail) => {
       setChoice(mode);
       setGoogleLink(link ?? "");
+      setDirty(false);
       setError(detail);
       toast.error("Not saved", detail);
     },
@@ -71,7 +76,10 @@ export function ReviewSettingsCard({
           label="Where should people go?"
           options={MODE_OPTIONS}
           value={choice}
-          onChange={(value) => setChoice(value === "google" ? "google" : "ours")}
+          onChange={(value) => {
+            setChoice(value === "google" ? "google" : "ours");
+            setDirty(true);
+          }}
           disabled={!canWrite}
         />
 
@@ -79,7 +87,10 @@ export function ReviewSettingsCard({
           <Input
             label="Your Google review link"
             value={googleLink}
-            onChange={(event) => setGoogleLink(event.target.value)}
+            onChange={(event) => {
+              setGoogleLink(event.target.value);
+              setDirty(true);
+            }}
             placeholder="https://g.page/r/your-business/review"
             inputMode="url"
             maxLength={500}

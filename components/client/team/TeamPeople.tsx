@@ -26,15 +26,17 @@ export function TeamPeople({
   invites,
   viewerId,
   businessName,
+  initialInviteOpen = false,
 }: {
   people: TeamPerson[];
   invites: PendingInvite[];
   viewerId: string;
   businessName: string;
+  initialInviteOpen?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(initialInviteOpen);
   const [promoting, setPromoting] = useState<{ userId: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
   const [typedName, setTypedName] = useState("");

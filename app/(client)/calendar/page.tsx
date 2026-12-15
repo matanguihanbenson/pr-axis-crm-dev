@@ -271,14 +271,14 @@ export default async function CalendarPage({
       {calendarTokens === null ? (
         <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-muted">
           <span>Connect your calendar to sync bookings.</span>
-          <Button size="sm" href="/settings">
+          <Button size="sm" href="/settings?tab=connections">
             Connect
           </Button>
         </div>
       ) : (
         <p className="mb-4 text-sm text-muted">
           Google Calendar connected.{" "}
-          <Link href="/settings" className="text-ink underline underline-offset-2">
+          <Link href="/settings?tab=connections" className="text-ink underline underline-offset-2">
             Open Settings, Connections
           </Link>
         </p>

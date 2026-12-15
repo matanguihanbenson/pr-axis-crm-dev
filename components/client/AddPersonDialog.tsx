@@ -26,9 +26,13 @@ export function duplicateSentence(duplicate: Duplicate): string {
 export function AddPersonDialog({
   defaultCompany = "",
   triggerLabel = "Add person",
+  triggerVariant = "primary",
+  triggerClassName,
 }: {
   defaultCompany?: string;
   triggerLabel?: string;
+  triggerVariant?: "primary" | "secondary" | "ghost";
+  triggerClassName?: string;
 } = {}) {
   const router = useRouter();
   const toast = useToast();
@@ -93,7 +97,8 @@ export function AddPersonDialog({
   return (
     <>
       <Button
-        variant="primary"
+        variant={triggerVariant}
+        className={triggerClassName}
         icon={<UserPlus className="size-4" aria-hidden />}
         onClick={() => {
           setCompany(defaultCompany);

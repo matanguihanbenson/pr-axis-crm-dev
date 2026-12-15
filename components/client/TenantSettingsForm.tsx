@@ -3,6 +3,7 @@
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useRef, useState } from "react";
 import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
+import { useSettingsDirty } from "@/components/client/SettingsTabs";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -27,6 +28,8 @@ export function TenantSettingsForm({
 }) {
   const toast = useToast();
   const [state, setState] = useState<SettingsState>(EMPTY_SETTINGS_STATE);
+  const [dirty, setDirty] = useState(false);
+  useSettingsDirty("business", dirty);
   const serverFields = useRef<Record<string, string>>({});
   const { isPending: pending, mutate } = useOptimisticSave<SettingsState, FormData>({
     value: state,
@@ -38,6 +41,7 @@ export function TenantSettingsForm({
     },
     onSuccess: (result) => {
       setState(result);
+      setDirty(false);
       toast.show(TOAST_COPY.settingsSaved());
     },
     onError: (error) => {
@@ -55,7 +59,7 @@ export function TenantSettingsForm({
   const fieldError = (key: string) => state.fields[key];
 
   return (
-    <form onSubmit={submit} className="space-y-4">
+    <form onSubmit={submit} onChange={() => setDirty(true)} className="space-y-4">
       <fieldset id="work-word" disabled={!canWrite} className="min-w-0 scroll-mt-36 md:scroll-mt-24">
         <legend className="sr-only">What do you call the work?</legend>
         <Card>

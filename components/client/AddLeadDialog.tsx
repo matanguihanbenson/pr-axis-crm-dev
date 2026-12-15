@@ -16,8 +16,12 @@ type Duplicate = { id: string; name: string; lifecycle: string };
 /** The Add lead panel from spec 2.2. A match opens the one duplicate dialog. */
 export function AddLeadDialog({
   sources: choices,
+  triggerVariant = "primary",
+  triggerClassName,
 }: {
   sources: Array<{ key: string; label: string } | { value: string; label: string }>;
+  triggerVariant?: "primary" | "secondary" | "ghost";
+  triggerClassName?: string;
 }) {
   const sources = choices.map((row) => "key" in row ? { value: row.key, label: row.label } : row);
   const router = useRouter();
@@ -96,7 +100,8 @@ export function AddLeadDialog({
   return (
     <>
       <Button
-        variant="primary"
+        variant={triggerVariant}
+        className={triggerClassName}
         icon={<Plus className="size-4" aria-hidden />}
         onClick={() => setOpen(true)}
       >

@@ -63,7 +63,7 @@ export default async function ReviewsPage({
     <>
       <PageHeader
         title="Reviews"
-        actions={canWrite ? <Button size="sm" href="/settings#reviews" icon={<Settings2 aria-hidden />}>Review settings</Button> : undefined}
+        actions={canWrite ? <Button size="sm" href="/settings?tab=email" icon={<Settings2 aria-hidden />}>Review settings</Button> : undefined}
         description="Who you asked for a review, and who followed through."
         info={<InfoPopover title={reviewInfo.title} label="Reviews" body={reviewInfo.body} />}
       />
