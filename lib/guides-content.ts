@@ -187,8 +187,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The stage counts above the list, and **Add project** to add the first one.",
       },
       {
-        text: "Open **Settings** to change your business details, the word for the work, your alert addresses, your links, and your fields.",
-        see: "Cards for **What do you call the work?**, **Business details**, **Notifications**, and **Links**, and the presses **Open Your fields** and **Send a test message**.",
+        text: "Open **Settings** to change your business details, the word for the work, your alert addresses, your links, your fields, and your connected accounts.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **Plan and payment**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -229,6 +229,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Business details",
       "Notifications",
       "Links",
+      "Business",
+      "Team",
+      "Money",
+      "Email",
+      "Bookings",
+      "Connections",
+      "Open Users",
+      "Plan and payment",
+      "Email templates",
+      "Where people leave a review",
+      "Connected accounts",
     ],
     routes: [
       "/dashboard",
@@ -245,6 +256,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "/projects",
       "/settings",
       "/settings/fields",
+      "/settings/emails",
+      "/settings/plan",
     ],
   },
   {
@@ -787,6 +800,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The name on the **Contacts** page, with the date the person became a contact.",
       },
       {
+        text: "Tick one or more rows to archive or remove them together.",
+        see: "The bar offers **Archive**, **Remove**, and **Clear selection**. **Archive** hides the leads from the list and keeps their data. **Remove** moves them to the bin for 30 days. Archived contacts do not count toward your contact limit.",
+      },
+      {
         text: "A card on the **Pipeline** is one deal linked to one person. The deal is not a second person, and the person is not a second deal.",
       },
     ],
@@ -817,6 +834,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Came in",
       "Contacts",
       "Pipeline",
+      "Archive",
+      "Remove",
+      "Clear selection",
     ],
     routes: ["/leads", "/contacts", "/pipeline"],
   },
@@ -956,7 +976,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "Find clients on the map",
     answer:
-      "**Find clients** searches the free public map for a kind of business in a place. Each row has a score and a reason. Press **Save as lead** to add a place to your leads with the **Found** source.",
+      "**Find clients** searches the free public map for a kind of business in a place. Each plan sets how many searches you get each day. Each row has a score and a reason. Press **Save as lead** to add a place to your leads with the **Found** source.",
     steps: [
       {
         text: "Open **Leads** and choose the **Find clients** tab.",
@@ -968,7 +988,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Find clients**.",
-        see: "While it runs, the button says **Searching**. A new search uses one of today's 20. A saved answer reads **Saved answer. This search did not use one of today's 20.** and costs no search. When the daily count is used, read **You have used your 20 searches for today. Try again tomorrow.**",
+        see: "While it runs, the button says **Searching**. A new search uses one of today's daily searches, and the page shows how many remain, such as **1 search left today.** A saved answer reads **Saved answer. This search did not use one of today's searches.** and costs no search. When the daily count is used, read the line that says what is full and which plan raises it.",
       },
       {
         text: "Read each row: the name, **Score**, address, phone, distance, and the reason sentence.",
@@ -982,7 +1002,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If the place is not on the map, read **We could not find that place on the map. Check the spelling or try a nearby town.**",
       "If the list is empty, read **Nothing new nearby. Try a wider range or another place.** and **The free map is thin in small towns, so a small town can show few or no places.**",
-      "If the search does not run, read **You have used your 20 searches for today. Try again tomorrow.** or **Add a kind of business, a place, and a range from 1 to 25 km.**",
+      "If the search does not run, read the line under the search. It says when today's search count is used and which plan raises it, or **Add a kind of business, a place, and a range from 1 to 25 km.**",
       "If you cannot search, read **You do not have permission to find leads.** Ask the business owner for a role that can change contacts.",
       "If saving fails, read the toast **Not saved** and the line under the search. Try the row again.",
     ],
@@ -1007,8 +1027,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Found",
       "No places to show",
       "Nothing new nearby. Try a wider range or another place.",
-      "Saved answer. This search did not use one of today's 20.",
-      "You have used your 20 searches for today. Try again tomorrow.",
+      "Saved answer. This search did not use one of today's searches.",
+      "1 search left today.",
       "We could not find that place on the map. Check the spelling or try a nearby town.",
       "The free map is thin in small towns, so a small town can show few or no places.",
       "A higher score is a better cold lead.",
@@ -1337,6 +1357,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The list narrows as you type or pick, and the line under it counts the rows, such as **Showing 1 to 4 of 4**.",
       },
       {
+        text: "Tick one or more rows to archive or remove them together.",
+        see: "The bar offers **Archive**, **Remove**, and **Clear selection**. **Archive** hides the contacts from the list and keeps their data. **Remove** moves them to the bin for 30 days. Archived contacts do not count toward your contact limit.",
+      },
+      {
         text: "Press **Show deleted** to read the people removed in the last 30 days. Each deleted name carries a **Deleted** mark.",
       },
       {
@@ -1384,6 +1408,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Person added",
       "This person is already on your list",
       "Open the record",
+      "Archive",
+      "Remove",
+      "Clear selection",
     ],
     routes: ["/contacts", "/contacts/import"],
   },
@@ -1766,6 +1793,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "Press **List** to read the same cards as rows.",
         see: "One row per deal, with **Opportunity**, **Company**, **Contact**, **Stage**, **Value**, **Expected close**, **Last activity** and **Created**.",
       },
+      {
+        text: "Open the menu on a deal and choose **Archive** or **Remove**. On **Leads** and **Contacts**, you can also tick one or more rows to archive or remove them together.",
+        see: "**Archive** hides the deal from the board and keeps its data. **Remove** moves it to the bin for 30 days. Archived contacts do not count toward your contact limit.",
+      },
     ],
     ifThisDoesNotWork: [
       "If a card is missing, clear the filters. Each filter starts at **Any source**, **Any tag**, **Any activity** and **Any stage**, and **Clear all** brings the board back.",
@@ -1794,6 +1825,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Any activity",
       "Any stage",
       "Clear all",
+      "Archive",
+      "Remove",
     ],
     routes: ["/pipeline", "/leads"],
   },
@@ -1935,8 +1968,12 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. When Quotes is on, the top card is **Money**. Under it, **What needs you now** lists the work for today as real rows. Below are the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
+      "The **Dashboard** is the first screen after sign-in. At the top, **Quick actions** holds the presses you use most. When Quotes is on, the next card is **Money**. Under it, **What needs you now** lists the work for today as real rows. Below are the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
     steps: [
+      {
+        text: "Use **Quick actions** at the top of the Dashboard to add a contact, add a lead, start an invoice, add a booking, or invite a member.",
+        see: "The presses are **Add contact**, **Add lead**, **New invoice**, **Add booking**, and **Invite member**. You see only the actions your role and your plan allow.",
+      },
       {
         text: "If the business has Quotes on, start with **Money**. It adds up what customers still owe on sent invoices.",
         see: "**Still owed**, **Unpaid invoices**, **Past the due day** and **Paid last 30 days**, then the unpaid invoices oldest due day first, each with its due day, a late badge when it is late and what is still owed. Press an invoice to open it, or press **Invoices**. When nothing is owed, read **Nothing is unpaid right now.** or **No invoices have been made yet.** and press **Send an invoice** to open accepted quotes. The question mark reads **Money counts sent invoices that still have a balance. Draft, paid and void invoices are not counted as owed. Paid last 30 days adds the payments you recorded in the last 30 days.**",
@@ -1973,6 +2010,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "app/(client)/dashboard/page.tsx; components/client/MoneyCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts",
     labels: [
       "Dashboard",
+      "Quick actions",
+      "Add contact",
+      "Add lead",
+      "New invoice",
+      "Add booking",
+      "Invite member",
       "Setup",
       "New leads today",
       "Replies waiting",
@@ -2305,7 +2348,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Settings**.",
-        see: "The presses **Open Users**, **Open Your fields**, **Email templates** and **Send a test message** at the top, then **Connected accounts**, **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Where people leave a review**.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **Plan and payment**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
       {
         text: "Choose **Visit**, **Session**, **Call**, **Project** or **Booking** under **What do you call the work?**",
@@ -2328,16 +2371,20 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The toast **Settings saved** and **Your settings were saved.**.",
       },
       {
-        text: "To write an email with your logo and words, press **Email templates** and read [[account/email-templates]].",
-        see: "The **Email templates** page.",
+        text: "To write an email with your logo and words, choose the **Email** tab and press **Open Email templates**. Read [[account/email-templates]].",
+        see: "The **Email templates** page with **Your templates**, **Start from a sample**, and the editor.",
       },
       {
-        text: "To try the email your customer gets, press **Send a test message** and read [[setup/send-a-test-message]].",
+        text: "To try the email your customer gets, choose the **Email** tab and press **Send a test message**. Read [[setup/send-a-test-message]].",
         see: "The **Send a test message** screen.",
       },
       {
-        text: "To add a fact of your own on every person, press **Open Your fields** and read [[account/fields]].",
+        text: "To add a fact of your own on every person, choose the **Business** tab and press **Open Your fields**. Read [[account/fields]].",
         see: "The **Your fields** page.",
+      },
+      {
+        text: "To see your plan and pay, choose the **Money** tab and press **Plan and payment**. Read [[account/plan-and-payment]].",
+        see: "The **Plan and payment** page with **Current plan**, **Plans**, and **Extra business slot**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -2346,14 +2393,22 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If your role cannot change settings, the fields are read only. Ask the business owner. **Only the business owner can change these settings.**",
     ],
     whatHappensNext:
-      "Read [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
-    related: ["account/email-templates", "account/fields", "setup/send-a-test-message", "inbox-messages/held-mail"],
+      "Read [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, [[account/plan-and-payment]] to see your plan and pay, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
+    related: ["account/email-templates", "account/fields", "account/plan-and-payment", "account/plans-and-limits", "setup/send-a-test-message"],
     source:
       "app/(client)/settings/page.tsx; app/(client)/settings/emails/; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts",
     labels: [
       "Settings",
+      "Business",
+      "Team",
+      "Money",
+      "Email",
+      "Bookings",
+      "Connections",
       "Open Users",
       "Open Your fields",
+      "Open Email templates",
+      "Plan and payment",
       "Email templates",
       "Connected accounts",
       "What do you call the work?",
@@ -2385,7 +2440,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Send a test message",
       "That connection did not complete. Try again.",
     ],
-    routes: ["/settings", "/settings/emails", "/settings/test-message", "/settings/fields", "/held-mail"],
+    routes: ["/settings", "/settings/emails", "/settings/test-message", "/settings/fields", "/settings/plan", "/held-mail"],
   },
 
   {
@@ -2397,7 +2452,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a sample or write your own, then press **Save template**. A test email goes only to you.",
     steps: [
       {
-        text: "Open **Settings** and press **Email templates**.",
+        text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
         see: "The **Email templates** page with **Your templates**, **Start from a sample**, and the editor.",
       },
       {
@@ -2443,6 +2498,9 @@ export const ARTICLES: readonly HelpArticle[] = [
     source:
       "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailTemplatesWorkspace.tsx; lib/email-templates.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql",
     labels: [
+      "Settings",
+      "Email",
+      "Open Email templates",
       "Email templates",
       "Your templates",
       "Start from a sample",
@@ -2495,7 +2553,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "**Your fields** holds the facts your business tracks on a person that the app does not ask for, such as a bike size or a serial number. Add up to 20 fields, set one aside to hide it, or restore it within 30 days.",
     steps: [
       {
-        text: "Open **Settings** and press **Open Your fields**.",
+        text: "Open **Settings**, choose the **Business** tab, and press **Open Your fields**.",
         see: "The **Your fields** page with **Keep the facts you already track on a person, inside the CRM.** and a counter such as **0 of 20 fields used.**",
       },
       {
@@ -2531,6 +2589,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     source:
       "app/(client)/settings/fields/page.tsx; app/(client)/settings/fields/actions.ts; components/client/fields/FieldsEditor.tsx; lib/db/custom-fields.ts; lib/fields-words.ts",
     labels: [
+      "Settings",
+      "Business",
       "Your fields",
       "Add a field",
       "Field name",
@@ -2561,6 +2621,102 @@ export const ARTICLES: readonly HelpArticle[] = [
     routes: ["/settings/fields", "/settings", "/contacts/[id]"],
   },
 
+  {
+    topic: "account",
+    slug: "plans-and-limits",
+    section: "Plan and bill",
+    title: "Plans and limits",
+    answer:
+      "Each plan sets how many businesses, team seats, contacts, custom fields, files, emails and daily searches you get. You can always read and export everything you already have.",
+    steps: [
+      {
+        text: "Open **Settings**, choose the **Money** tab, and press **Plan and payment**.",
+        see: "The **Plan and payment** page with **Current plan** and **Plans**.",
+      },
+      {
+        text: "Read the **Plans** cards to see what each plan sets: how many businesses, team seats, contacts, custom fields, files, emails and daily searches you get.",
+        see: "Each plan card shows its price and what it includes. The plan you are on reads **You are on this plan.**",
+      },
+      {
+        text: "When you pass a ceiling, adding stops and you read one line saying what is full and which plan raises it.",
+        see: "The line names what is full and the plan that raises it, such as **You have used all 200 contacts on Starter; upgrade to Growth for 2,000 contacts.** When a higher plan exists, the line offers **Upgrade** to open **Plan and payment**.",
+      },
+      {
+        text: "You can always read and export everything you already have.",
+        see: "A full ceiling stops a new record. It does not hide your existing records.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If you do not see **Plan and payment**, ask the business owner. Only the owner can pay for the business.",
+      "If a line says **contact pr-axis to raise it**, the plan you have cannot raise that ceiling. Ask pr-axis support for help.",
+    ],
+    whatHappensNext:
+      "Read [[account/plan-and-payment]] to pay for a higher plan, or [[businesses/how-many-businesses]] to add a business with a slot.",
+    related: ["account/plan-and-payment", "businesses/how-many-businesses", "account/fields"],
+    source:
+      "lib/limits.ts; components/shared/PlanLimitLine.tsx; lib/plans.ts; lib/payments/words.ts; agents/specs/plan-limits.md; D-384; owner request 15 Dec 2026",
+    labels: [
+      "Settings",
+      "Money",
+      "Plan and payment",
+      "Current plan",
+      "Plans",
+      "You are on this plan.",
+      "Upgrade",
+    ],
+    routes: ["/settings", "/settings/plan"],
+  },
+  {
+    topic: "account",
+    slug: "plan-and-payment",
+    section: "Plan and bill",
+    title: "Pay for a plan",
+    answer:
+      "Open **Settings**, choose the **Money** tab, and press **Plan and payment** to see your plan and pay. You pay by card. Your card details go to the payment provider, never to this app. A paid plan starts as soon as the payment is confirmed.",
+    steps: [
+      {
+        text: "Open **Settings**, choose the **Money** tab, and press **Plan and payment**.",
+        see: "The **Plan and payment** page with **Current plan**, **Plans**, and **Extra business slot**.",
+      },
+      {
+        text: "Under **Plans**, choose the plan you want.",
+        see: "Each plan shows its price and what it includes. The plan you are on reads **You are on this plan.** A higher plan shows a press with its name and the payment provider.",
+      },
+      {
+        text: "Press the plan press to pay by card.",
+        see: "**Opening checkout** shows while the page opens the payment provider. You pay by card. Your card details go to the payment provider, never to this app.",
+      },
+      {
+        text: "Finish the payment on the provider page, then return to the app.",
+        see: "A paid plan starts as soon as the payment is confirmed. If the page reads **Thank you. Waiting for confirmation.**, wait for the payment to be confirmed. The new plan then shows under **Current plan**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page says **Payments are not set up yet.** or **No payment method is turned on.**, ask the platform admin to turn on a payment method.",
+      "If you see **Only the owner can pay for this business.**, ask the business owner to pay.",
+      "If the payment was not started, read the line on the page. Nothing was charged. Try again.",
+    ],
+    whatHappensNext:
+      "Read [[account/plans-and-limits]] to see what your plan sets, or [[account/settings]] to change your business details.",
+    related: ["account/plans-and-limits", "account/settings", "businesses/what-a-slot-costs"],
+    source:
+      "app/(client)/settings/plan/page.tsx; components/client/PlanPaymentPanel.tsx; lib/payments/words.ts; lib/payments/methods.ts; lib/payments/grace.ts; agents/specs/payments.md; owner request 15 Dec 2026",
+    labels: [
+      "Settings",
+      "Money",
+      "Plan and payment",
+      "Current plan",
+      "Plans",
+      "Extra business slot",
+      "You are on this plan.",
+      "Opening checkout",
+      "Thank you. Waiting for confirmation.",
+      "Payments are not set up yet.",
+      "No payment method is turned on.",
+      "Only the owner can pay for this business.",
+    ],
+    routes: ["/settings", "/settings/plan"],
+  },
   {
     topic: "account",
     slug: "support",
@@ -2937,11 +3093,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Reviews",
     title: "Where a review is left",
     answer:
-      "In **Settings**, the card **Where people leave a review** chooses the page a customer answers on. Pick **Our review page**, or pick **Your Google review page** and paste your link.",
+      "In **Settings**, on the **Email** tab, the card **Where people leave a review** chooses the page a customer answers on. Pick **Our review page**, or pick **Your Google review page** and paste your link.",
     steps: [
       {
-        text: "Open **Settings** and find **Where people leave a review**.",
-        see: "The card sits with your other business settings.",
+        text: "Open **Settings**, choose the **Email** tab, and find **Where people leave a review**.",
+        see: "The card sits under the **Email** tab with your other email settings.",
       },
       {
         text: "Choose **Our review page** or **Your Google review page** under **Where should people go?**.",
@@ -2970,6 +3126,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     source:
       "components/client/ReviewSettingsCard.tsx; app/(client)/settings/review-actions.ts; supabase/migrations/20261214000600_reviews.sql",
     labels: [
+      "Settings",
+      "Email",
       "Where people leave a review",
       "Where should people go?",
       "Our review page",
@@ -3128,7 +3286,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open **Invoices** to see every invoice, newest first.",
-        see: "Each row shows the number, customer, issue day, due day, total, **Still owed** and state. Choose **All**, **Draft**, **Sent**, **Paid** or **Void** to filter the list. The summary line adds only open invoices, for example **4 open, $5,200 unpaid. 2 sent past the due day.** Only a sent invoice past its due day counts as past due; a draft is never past due.",
+        see: "Each row shows the number, customer, issue day, due day, total, **Still owed** and state. Choose **All**, **Draft**, **Sent**, **Paid** or **Void** to filter the list. The summary line adds only open invoices, for example **4 open, $5,200 unpaid. 2 sent past the due day.** A sent invoice with money still owed shows **Overdue by 6 days** on its page and in the list. A draft is never overdue.",
       },
       {
         text: "Open an invoice to read the quote it came from, its payments, and what is still owed.",
@@ -3145,7 +3303,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the customer's link says **This invoice was cancelled. You do not need to pay it.**, the invoice is void or the link is wrong. Send a valid invoice again.",
     ],
     whatHappensNext:
-      "Press **Send this invoice** to email the customer a link. When the customer pays in part or in full, press **Record a payment** on the invoice, or **Mark as paid** for the whole invoice. Read [[calendar-reviews/invoices-page]] and [[calendar-reviews/invoice-page]].",
+      "Press **Send this invoice** to email the customer a link. When the customer pays in part or in full, press **Record a payment** on the invoice, or **Mark as paid** for the whole invoice. When a sent invoice is late, open it and press **Send a reminder**. Read [[calendar-reviews/invoices-page]] and [[calendar-reviews/invoice-page]].",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoice-page", "calendar-reviews/quotes", "contacts-companies/the-companies-page"],
     source:
       "app/(client)/invoices/; app/(client)/quotes/[id]/page.tsx; app/i/[token]/; components/client/invoices/; components/invoice/; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/invoice-sheet.ts; supabase/migrations/20261215001000_customer_invoices.sql; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql",
@@ -3153,6 +3311,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Invoices",
       "Make an invoice",
       "Send this invoice",
+      "Send a reminder",
       "Mark as sent",
       "Mark as paid",
       "Void this invoice",
@@ -3205,12 +3364,16 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Quotes** at the top, then the invoice state filters **All**, **Draft**, **Sent**, **Paid** and **Void**, and a summary line such as **4 open, $5,200 unpaid. 2 sent past the due day.**",
       },
       {
+        text: "Under **Automatic reminders**, choose **Off** (default), **Remind me to send a nudge**, or **Send one reminder 3 days after the due day**, then press **Save reminder setting**.",
+        see: "The line reads **Off by default. A reminder uses the same invoice link and counts as email use.** When you choose **Remind me to send a nudge**, the card counts the late invoices that need a nudge. The toast reads **Reminder setting saved**.",
+      },
+      {
         text: "Read a row: **Number**, **Customer**, **Issue day**, **Due day**, **Total**, **Still owed** and **State**.",
-        see: "**No customer** when the person is missing, and **Past due** under the due day for a sent invoice past its due day.",
+        see: "**No customer** when the person is missing. A sent invoice with money still owed shows **Overdue by 6 days** under the due day. The line shows **Overdue by 1 day** for one day late.",
       },
       {
         text: "Choose a state filter to narrow the list to one state.",
-        see: "Only invoices in that state show. The summary line still counts open invoices, and a sent invoice past the due day shows as past due.",
+        see: "Only invoices in that state show. The summary line still counts open invoices, and a sent invoice past the due day shows **Overdue by 6 days**.",
       },
       {
         text: "Press an invoice number to open the invoice, or use the row menu for **Open invoice** or **Copy invoice number**.",
@@ -3227,7 +3390,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the summary says no invoice is open, every invoice is **Paid** or **Void**. Choose **All** to see them.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoice-page]] to record a payment, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
+      "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder**, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/quotes"],
     source:
       "app/(client)/invoices/page.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql",
@@ -3248,9 +3411,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Total",
       "Still owed",
       "State",
-      "Past due",
+      "Overdue by 1 day",
       "Open invoice",
       "Copy invoice number",
+      "Automatic reminders",
+      "When an invoice is late",
+      "Off",
+      "Remind me to send a nudge",
+      "Send one reminder 3 days after the due day",
+      "Save reminder setting",
+      "Reminder setting saved",
+      "Send a reminder",
       "No invoices yet",
       "No matching invoices",
       "Choose another state or open all invoices.",
@@ -3274,7 +3445,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the customer copy: the customer, **Issue day**, **Due day**, the lines with **Work**, **Quantity**, **Unit price** and **Line total**, and **Total**.",
-        see: "The customer's name, or **No customer**, and **No lines are on this invoice.** when it has no lines.",
+        see: "The customer's name, or **No customer**, and **No lines are on this invoice.** when it has no lines. A sent invoice with money still owed shows **Overdue by 6 days** on its page and in the list.",
       },
       {
         text: "Read the **Payments** section under the total.",
@@ -3291,6 +3462,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Press **Send this invoice** on a draft to email the customer a link, or **Mark as sent** if you sent it yourself.",
         see: "The customer gets an email with a link to the invoice page and a PDF copy attached. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment.",
+      },
+      {
+        text: "When a sent invoice is past its due day and has money still owed, press **Send a reminder** in **Reminders**.",
+        see: "The customer gets an email with the invoice number, what is still owed, the due day and the same invoice link. The toast reads **Reminder sent** and **The customer has the invoice link again.** A reminder is sent at most once per invoice per day. If one was sent today, the line reads **A reminder for this invoice is already set for today.**",
       },
       {
         text: "Press **Mark as paid** when the whole invoice was paid without recorded payments.",
@@ -3310,9 +3485,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the amount is refused, read the line beside **Amount**: **The amount is zero. Enter an amount above zero, up to what is still owed.** or **That amount is above what is still owed. Enter the amount still owed or less.**",
       "If **Send this invoice** says the customer has no email, add one on the person's card first. If sending fails, the invoice stays a draft.",
       "If a paid or void invoice shows no state presses, that is expected. The invoice cannot go back.",
+      "If **Send a reminder** is missing, the invoice is not sent or is not past its due day, or nothing is still owed. If the customer has no email, add one on the person's card first. A reminder can be sent at most once per invoice per day.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoices-page]] to find another invoice, or [[calendar-reviews/invoices]] to make one from an accepted quote.",
+      "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, or [[calendar-reviews/invoices]] to make one from an accepted quote.",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/quotes"],
     source:
       "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceStateButtons.tsx; app/(client)/invoices/actions.ts; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql",
@@ -3351,6 +3527,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Payment removed",
       "No payment is recorded yet.",
       "Send this invoice",
+      "Send a reminder",
+      "Reminders",
+      "Reminder sent",
+      "The customer has the invoice link again.",
+      "A reminder for this invoice is already set for today.",
       "Mark as sent",
       "Mark as paid",
       "Void this invoice",

@@ -461,10 +461,11 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     section: "Platform",
     title: "System and provider setup",
     answer:
-      "System holds the platform itself: the modules, the platform audit log, the settings, and the provider setup. Use it to see whether a part is healthy and what it is doing for every client.",
+      "System holds the platform itself: the modules, the platform audit log, the settings, the payment methods, and the provider setup. Use it to see whether a part is healthy and what it is doing for every client.",
     steps: [
       {
-        text: "Open **System**. The tabs are **Modules**, **Audit log**, **Settings**, and **Providers**.",
+        text: "Open **System**. The tabs are **Modules**, **Audit log**, **Settings**, **Payments**, and **Providers**. Open **Payments** to manage payment methods and failed-payment grace.",
+        see: "**Payment methods** shows **Polar** and **PayMongo**, one switch for each. A method that is off does not appear to clients. **PayMongo** stays off until live keys from a registered business are in place. The card **Checkout providers** says **Polar starts on. PayMongo starts off until live keys exist.** Under it, **Failed payment grace** lists accounts whose payment failed. Such an account keeps full access for 7 days, then drops to **Starter** rules. Its data stays readable. When no account failed, read **No accounts are in a failed-payment grace period.**",
       },
       {
         text: "On **Modules**, read one card per module: its features, its tenants, and its run chart. Pick a run window with **Hourly**, **Daily**, **Weekly**, **Monthly**, or **Yearly**.",
@@ -493,7 +494,7 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
         step: 1,
         width: 1440,
         src: "/help/system/the-system-page/step-1-1440.png",
-        alt: "The System page: the four tabs, the run window, and the module cards.",
+        alt: "The System page: the five tabs, the run window, and the module cards.",
       },
       {
         step: 1,
@@ -556,6 +557,16 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
       "Modules",
       "Audit log",
       "Settings",
+      "Payments",
+      "Payment methods",
+      "Checkout providers",
+      "Polar",
+      "PayMongo",
+      "Polar starts on. PayMongo starts off until live keys exist.",
+      "Failed payment grace",
+      "Accounts in grace",
+      "Starter",
+      "No accounts are in a failed-payment grace period.",
       "Providers",
       "Provider setup",
       "Hourly",
