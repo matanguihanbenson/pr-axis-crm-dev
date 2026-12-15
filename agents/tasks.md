@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [ ] T-172 Improve table action button spacing, contrast, and labeled overflow separators (owner). Core UI is implemented and typechecked; completion awaits the required built-output doctor and signed-in visual check. See agents/reports/T-172.md.
+
 - [x] T-171 Add attributed task history and details, confirmed task actions and consistent icon actions across all data tables (owner). See D-430 and agents/reports/T-171.md.
 
 - [x] T-170 Redesign the customer, work, scheduling and communication pages, including task history and comprehensive service details (owner). See D-429 and agents/reports/T-170.md.

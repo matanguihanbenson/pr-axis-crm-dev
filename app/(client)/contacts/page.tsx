@@ -15,7 +15,7 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
-import { RowActions } from "@/components/shared/RowActions";
+import { ContactRowActions } from "@/components/client/contacts/ContactRowActions";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { countContacts, listContacts, listContactTags } from "@/lib/db/contacts";
@@ -216,16 +216,9 @@ export default async function ContactsPage({
               embedded
               rowHref={(row) => `/contacts/${row.id}`}
               actions={(row) => (
-                <RowActions
-                  name={row.name}
-                  items={[
-                    { label: "Open contact", icon: "view", href: `/contacts/${row.id}` },
-                    row.company_id && companyNames.has(row.company_id)
-                      ? { label: "Open company", icon: "company", href: `/companies/${row.company_id}` }
-                      : null,
-                    row.phone ? { label: "Call contact", icon: "phone", href: `tel:${row.phone}` } : null,
-                    row.email ? { label: "Email contact", icon: "mail", href: `mailto:${row.email}` } : null,
-                  ]}
+                <ContactRowActions
+                  contact={row}
+                  companyName={row.company_id ? companyNames.get(row.company_id) : undefined}
                 />
               )}
               columns={columns}

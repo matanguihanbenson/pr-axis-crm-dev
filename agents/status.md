@@ -2,7 +2,7 @@
 
 One line per agent. An agent writes only its own line.
 
-- task history and table actions: done, T-171, 15 Dec 2026. See agents/reports/T-171.md and D-430.
+- task history and table actions: blocked on QA for T-172, 15 Dec 2026. Owns components/shared/RowActions.tsx, components/client/services/ServiceDialog.tsx, components/admin/clients/ClientRowActions.tsx, components/client/contacts/**, components/client/companies/CompanyRowActions.tsx, components/client/ContactDetailActions.tsx, components/client/CompanyEditDialog.tsx, app/(client)/contacts/page.tsx, app/(client)/companies/page.tsx, agents/tasks.md, agents/status.md, DECISIONS.md, agents/decisions-one.txt and agents/reports/T-172.md. Typecheck passes. Built-output doctor stalled, the signed-in visual check was interrupted by concurrent browser input, and Modern Web Guidance package retrieval/legacy scan were blocked by automatic review's critical risk flag. Owner requested commit/push with QA gates open; T-172 remains incomplete until those gates pass.
 
 - workspace pages: done T-170, 15 Dec 2026. Reworked eleven CRM areas, including task History, service details, booking and review lists, week navigation and the empty inbox. Dev owner and staff checks passed, including 17 owner views from 320 to 2560, 306 leads without repeats and 51 completed tasks across two pages. See D-429, docs/product-design.md and agents/reports/T-170.md for verification and open release gates. No deployment.
 

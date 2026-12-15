@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Stack } from "@astryxdesign/core/Stack";
 import {
   Archive,
@@ -68,6 +68,31 @@ export type RowActionItem = {
   };
 };
 
+export type RowActionTone = "neutral" | "accent" | "success" | "warning" | "destructive";
+
+const ROW_ACTION_BUTTON_BASE =
+  "touch-target size-8 shrink-0 rounded-control border p-0 transition-colors disabled:cursor-not-allowed disabled:opacity-60";
+
+const ROW_ACTION_TONE_CLASSES: Record<RowActionTone, string> = {
+  neutral: "border-hairline bg-raised text-ink hover:border-accent/40 hover:bg-accent/10 hover:text-accent active:bg-accent/15 aria-expanded:border-accent/40 aria-expanded:bg-accent/10 aria-expanded:text-accent",
+  accent: "border-accent/35 bg-accent/10 text-accent hover:bg-accent/15 active:bg-accent/20",
+  success: "border-ok/30 bg-ok/10 text-ok hover:bg-ok/15 active:bg-ok/20",
+  warning: "border-warn/30 bg-warn/10 text-warn hover:bg-warn/15 active:bg-warn/20",
+  destructive: "border-danger/30 bg-danger/10 text-danger hover:bg-danger/15 active:bg-danger/20",
+};
+
+export function rowActionButtonClass(tone: RowActionTone = "neutral") {
+  return `${ROW_ACTION_BUTTON_BASE} ${ROW_ACTION_TONE_CLASSES[tone]}`;
+}
+
+function rowActionTone(item: Pick<RowActionItem, "icon" | "destructive">): RowActionTone {
+  if (item.destructive || item.icon === "delete") return "destructive";
+  if (item.icon === "complete") return "success";
+  if (item.icon === "pause") return "warning";
+  if (item.icon === "restore") return "accent";
+  return "neutral";
+}
+
 export function splitRowActions(items: Array<RowActionItem | null | false>) {
   const available = items.filter((item): item is RowActionItem => Boolean(item));
   return { primary: available.slice(0, 3), secondary: available.slice(3) };
@@ -123,23 +148,26 @@ export function RowActions({ name, items }: { name: string; items: Array<RowActi
     await item.onSelect?.();
   }
 
-  const menuItems = secondary.map((item, index) => ({
-    id: `${item.label}-${index}`,
-    label: item.label,
-    icon: <ActionGlyph name={item.icon} />,
-    href: item.confirm || item.copyText !== undefined ? undefined : item.href,
-    target: item.target,
-    rel: item.rel,
-    isDisabled: item.disabled,
-    variant: item.destructive ? "destructive" as const : "default" as const,
-    ...(item.href && !item.confirm && item.copyText === undefined
-      ? {}
-      : { onClick: () => void run(item) }),
-  }));
+  const menuItems: DropdownMenuOption[] = secondary.flatMap((item, index) => [
+    ...(index > 0 ? [{ type: "divider" as const }] : []),
+    {
+      id: `${item.label}-${index}`,
+      label: item.label,
+      icon: <ActionGlyph name={item.icon} />,
+      href: item.confirm || item.copyText !== undefined ? undefined : item.href,
+      target: item.target,
+      rel: item.rel,
+      isDisabled: item.disabled,
+      variant: item.destructive || item.icon === "delete" ? "destructive" : "default",
+      ...(item.href && !item.confirm && item.copyText === undefined
+        ? {}
+        : { onClick: () => void run(item) }),
+    },
+  ]);
 
   return (
     <>
-      <Stack as="span" direction="horizontal" gap={0.5} align="center" data-no-row-nav>
+      <Stack as="span" direction="horizontal" gap={1.5} align="center" data-no-row-nav>
         {primary.map((item, index) => (
           item.control ? (
             <Stack key={`${item.label}-${index}`} as="span" direction="horizontal" align="center" data-no-row-nav>
@@ -163,7 +191,7 @@ export function RowActions({ name, items }: { name: string; items: Array<RowActi
               href={item.href && !item.confirm && item.copyText === undefined ? item.href : undefined}
               target={item.target}
               rel={item.rel}
-              className={`touch-target size-8 rounded-control border border-hairline p-0 ${item.destructive ? "text-danger" : "text-muted hover:text-ink"}`}
+              className={rowActionButtonClass(rowActionTone(item))}
               onClick={item.href && !item.confirm && item.copyText === undefined ? undefined : () => void run(item)}
             />
           )
@@ -186,7 +214,7 @@ export function RowActions({ name, items }: { name: string; items: Array<RowActi
                 icon={<MoreHorizontal aria-hidden className="size-4" />}
                 aria-label={`More actions for ${name}`}
                 title="More actions"
-                className="touch-target size-8 rounded-control border border-hairline p-0 text-muted hover:text-ink"
+                className={rowActionButtonClass()}
               />
             )}
           />

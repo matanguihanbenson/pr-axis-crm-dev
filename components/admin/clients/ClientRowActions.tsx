@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { ExternalLink } from "lucide-react";
 import { changeTenantStatus } from "@/app/(admin)/admin/clients/actions";
 import { OpenTenantAccountButton } from "@/components/admin/clients/OpenTenantAccountButton";
-import { RowActions } from "@/components/shared/RowActions";
+import { RowActions, rowActionButtonClass } from "@/components/shared/RowActions";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/shared/useToast";
 import type { TenantStatus } from "@/lib/db/types";
@@ -87,7 +87,7 @@ export function ClientRowActions({
                   aria-label={`Open tenant account for ${name}`}
                   title="Open tenant account"
                   disabled={disabled}
-                  className="touch-target size-8 rounded-control border border-hairline p-0 text-muted hover:text-ink"
+                  className={rowActionButtonClass("accent")}
                   onClick={onClick}
                 />
               )}

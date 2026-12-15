@@ -13,6 +13,8 @@ import { Input } from "@/components/ui/Input";
 /** The one company editor. The company page owns the press and the fields. */
 export function CompanyEditDialog({
   company,
+  open: controlledOpen,
+  onOpenChange,
 }: {
   company: {
     id: string;
@@ -21,10 +23,15 @@ export function CompanyEditDialog({
     email: string | null;
     website: string | null;
   };
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
+  const hasExternalTrigger = controlledOpen !== undefined || onOpenChange !== undefined;
   const [form, setForm] = useState({
     name: company.name,
     phone: company.phone ?? "",
@@ -76,9 +83,11 @@ export function CompanyEditDialog({
 
   return (
     <>
-      <Button variant="secondary" icon={<Pencil className="size-4" aria-hidden />} onClick={() => setOpen(true)}>
-        Edit
-      </Button>
+      {hasExternalTrigger ? null : (
+        <Button variant="secondary" icon={<Pencil className="size-4" aria-hidden />} onClick={() => setOpen(true)}>
+          Edit
+        </Button>
+      )}
 
       <Modal
         open={open}

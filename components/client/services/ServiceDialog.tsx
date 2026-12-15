@@ -4,6 +4,7 @@ import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Modal } from "@/components/shared/Modal";
+import { rowActionButtonClass } from "@/components/shared/RowActions";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Input, Textarea } from "@/components/ui/Input";
@@ -115,7 +116,7 @@ export function ServiceDialog({
         onClick={() => setOpen(true)}
         aria-label={editing ? `Edit ${service!.name}` : undefined}
         title={iconOnly ? "Edit service" : undefined}
-        className={iconOnly ? "touch-target size-8 rounded-control border border-hairline p-0 text-muted hover:text-ink" : undefined}
+        className={iconOnly ? rowActionButtonClass("accent") : undefined}
       >
         {iconOnly ? undefined : editing ? "Edit" : "Add a service"}
       </Button>

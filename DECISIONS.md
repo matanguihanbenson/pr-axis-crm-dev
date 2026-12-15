@@ -5164,6 +5164,16 @@ Status: agent's call — pending riv
 Outcome: The dev migration and task integration tests confirm tenant isolation, actor attribution across all five event types, note redaction, newest-first 50-event paging without skips or repeats, and the existing completed-task behavior. The task details route and the shared RowActions component implement the presentation. The T-171 report records the full-suite failures and remaining copy approvals.
 Source: Owner request on 15 Dec 2026; T-171; D-422 and D-429.
 
+ID: D-431
+Date: 2026-12-15
+Area: T-172, consistent data-table actions
+Problem: Table actions used low-contrast icon buttons with little separation, and contacts and companies had no labeled overflow actions for editing or recovery.
+Decision: Use a shared token-backed button treatment with neutral, accent, success, warning and destructive states, plus 1.5 spacing between controls. Keep at most three direct icon actions and place the remaining actions in the Astryx DropdownMenu with an icon, label and hairline separator. Reuse the existing contact edit route, soft-delete action and company editor; share the contact deletion handler between list and detail.
+Why: A visible control surface and action-specific color make row actions easier to find, while labeled overflow choices reduce guesswork and preserve the compact table.
+Status: agent's call — pending riv
+Outcome: Local changes apply the shared action treatment and add edit/delete/restore overflow actions to Contacts and Edit/website actions to Companies. Typecheck passed. The built-output doctor and live menu check remain blocked; see agents/reports/T-172.md.
+Source: Owner request on 15 Dec 2026; T-172; D-430; existing ContactDetailActions and CompanyEditDialog; Astryx Core 0.7.17 DropdownMenu API.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
