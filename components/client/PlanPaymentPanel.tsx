@@ -56,12 +56,17 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
         <div className="grid gap-4 md:grid-cols-2">
           {model.plans.map((plan) => (
             <Card key={plan.value}>
-              <CardHeader title={plan.label} description={plan.limitLine} />
+              <CardHeader title={plan.label} description={plan.audience} />
               <CardBody className="space-y-3 border-t border-hairline pt-4">
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
+                {plan.isFree ? (
                   <p className="text-sm text-ink">{plan.priceUsd}</p>
-                  <p className="text-sm text-muted">{plan.pricePhp}</p>
-                </div>
+                ) : (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <p className="text-sm text-ink">{plan.priceUsd}</p>
+                    <p className="text-sm text-muted">{plan.pricePhp}</p>
+                  </div>
+                )}
+                <p className="text-xs text-muted">{plan.limitLine}</p>
                 {plan.isCurrent ? (
                   <p className="text-xs text-muted">You are on this plan.</p>
                 ) : null}

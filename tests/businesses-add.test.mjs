@@ -177,6 +177,16 @@ beforeAll(async () => {
   assert.equal(saved.error, null, String(saved.error));
   for (const row of saved.data ?? []) originalSettings.set(row.key, row.value);
 
+  // This suite checks the old one-and-three limits; Growth now seeds 3 and Agency 10.
+  const legacyLimits = await service.from("system_settings").upsert(
+    [
+      { key: "business_limit_crm_system", value: "1" },
+      { key: "business_limit_full_automate", value: "3" },
+    ],
+    { onConflict: "key" },
+  );
+  assert.equal(legacyLimits.error, null, String(legacyLimits.error));
+
   tenantEntry = await makeTenant("entry", {
     plan: "crm_system",
     timezone: "Europe/London",

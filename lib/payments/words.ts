@@ -1,6 +1,12 @@
 import { dollarsFromCents } from "@/lib/business-words";
 import type { TenantPlan } from "@/lib/db/types";
-import { PLAN_LABEL, PLANS } from "@/lib/plans";
+import {
+  PAYMENT_PLAN_LABEL,
+  PAYMENT_PLAN_ORDER,
+  PLAN_AUDIENCE,
+  PLAN_LABEL,
+  type PaymentPlanCode,
+} from "@/lib/plans";
 
 export type PaymentCatalog = {
   slotOnceCents: number | null;
@@ -8,9 +14,10 @@ export type PaymentCatalog = {
   slotOncePhpCentavos: number | null;
   slotMonthlyPhpCentavos: number | null;
   plans: Record<
-    TenantPlan,
+    PaymentPlanCode,
     {
       limit: number | null;
+      staffLimit: number | null;
       priceCents: number | null;
       pricePhpCentavos: number | null;
     }
@@ -18,8 +25,10 @@ export type PaymentCatalog = {
 };
 
 export type PaymentPlanView = {
-  value: TenantPlan;
+  value: PaymentPlanCode;
   label: string;
+  audience: string;
+  isFree: boolean;
   isCurrent: boolean;
   limitLine: string;
   priceUsd: string;
@@ -56,7 +65,7 @@ export const PAYMENT_COPY = {
   notUpgrade: "This business cannot move to that plan.",
   startFailed: "The payment could not be started. Nothing was charged. Try again.",
   noPesoPrice: "No peso price is set.",
-  planPriceNotSet: (plan: TenantPlan) =>
+  planPriceNotSet: (plan: PaymentPlanCode) =>
     `Plan price is not set yet. Add plan_price_${plan} and plan_price_${plan}_php in system_settings, then try again.`,
   slotPriceNotSet:
     "The slot price is not set yet. Add business_slot_price_php in system_settings, then try again.",
@@ -94,38 +103,65 @@ function phpLine(centavos: number, suffix: string): string {
   return `${pesoFromCentavos(centavos)} ${suffix}`;
 }
 
+function countLine(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
 export function paymentScreenModel(input: {
   currentPlan: TenantPlan;
   catalog: PaymentCatalog;
   configured: boolean;
 }): PaymentScreenModel {
-  const currentIndex = PLANS.findIndex((plan) => plan.value === input.currentPlan);
+  const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
 
-  const plans = PLANS.map((plan, index) => {
-    const details = catalog.plans[plan.value];
-    const isCurrent = plan.value === input.currentPlan;
+  const plans = PAYMENT_PLAN_ORDER.map((value, index) => {
+    const label = PAYMENT_PLAN_LABEL[value];
+    const audience = PLAN_AUDIENCE[value];
+    const details = catalog.plans[value];
+    const isCurrent = value === input.currentPlan;
+    const isFree = value === "starter";
     const isHigher = currentIndex >= 0 && index > currentIndex;
-    const limitLine =
+
+    const businessLine =
       details.limit === null
-        ? "The business limit is not set."
-        : `Includes ${details.limit} ${details.limit === 1 ? "business" : "businesses"}.`;
-    const priceUsd =
-      details.priceCents === null ? "Plan price is not set." : usdLine(details.priceCents, "a month");
+        ? null
+        : countLine(details.limit, "business", "businesses");
+    const seatLine =
+      details.staffLimit === null
+        ? null
+        : countLine(details.staffLimit, "staff seat", "staff seats");
+    const limitLine =
+      businessLine !== null && seatLine !== null
+        ? `Includes ${businessLine} and ${seatLine}.`
+        : "The plan limits are not set.";
+
+    const priceUsd = isFree
+      ? "Free"
+      : details.priceCents === null
+        ? "Plan price is not set."
+        : usdLine(details.priceCents, "a month per account");
     const phpCentavos = details.pricePhpCentavos;
-    const pricePhp =
-      phpCentavos === null ? PAYMENT_COPY.noPesoPrice : phpLine(phpCentavos, "a month");
+    const pricePhp = isFree
+      ? "Free"
+      : phpCentavos === null
+        ? PAYMENT_COPY.noPesoPrice
+        : phpLine(phpCentavos, "a month per account");
     const upgradeLabel =
-      isHigher && configured && phpCentavos !== null
-        ? `Upgrade to ${plan.label} for ${pesoFromCentavos(phpCentavos)}`
+      !isFree && isHigher && configured && phpCentavos !== null
+        ? `Upgrade to ${label} for ${pesoFromCentavos(phpCentavos)}`
         : null;
     const canUpgrade = upgradeLabel !== null;
     const missingLine =
-      isHigher && details.pricePhpCentavos === null ? PAYMENT_COPY.planPriceNotSet(plan.value) : null;
+      !isFree && isHigher && phpCentavos === null
+        ? PAYMENT_COPY.planPriceNotSet(value)
+        : null;
 
     return {
-      value: plan.value,
-      label: plan.label ?? PLAN_LABEL[plan.value],
+      value,
+      label,
+      audience,
+      isFree,
       isCurrent,
       limitLine,
       priceUsd,

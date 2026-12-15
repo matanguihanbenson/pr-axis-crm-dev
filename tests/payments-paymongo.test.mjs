@@ -59,19 +59,25 @@ const savedEnv = new Map();
 const originalFetch = globalThis.fetch;
 
 const SETTING_VALUES = {
-  business_limit_crm_system: "1",
-  business_limit_full_automate: "3",
+  plan_price_starter: "0",
+  plan_price_starter_php: "0",
+  plan_price_crm_system: "1900",
+  plan_price_crm_system_php: "109900",
+  plan_price_full_automate: "4900",
+  plan_price_full_automate_php: "279900",
+  business_limit_starter: "1",
+  business_limit_crm_system: "3",
+  business_limit_full_automate: "10",
+  staff_seat_limit_starter: "1",
+  staff_seat_limit_crm_system: "3",
+  staff_seat_limit_full_automate: "10",
   business_slot_price: "2500",
   business_slot_monthly: "1500",
-  business_slot_price_php: "150000",
-  business_slot_monthly_php: "90000",
-  plan_price_crm_system: "4900",
-  plan_price_crm_system_php: "250000",
-  plan_price_full_automate: "9900",
-  plan_price_full_automate_php: "550000",
+  business_slot_price_php: "145000",
+  business_slot_monthly_php: "85000",
 };
 const SETTING_NAMES = Object.keys(SETTING_VALUES);
-const originalSettings = new Map();
+const seededSettings = new Map();
 
 const tenants = [];
 const users = [];
@@ -252,7 +258,7 @@ function failedEvent(orderId, eventType) {
         data: {
           id: `pay_test_failed_${stamp}`,
           type: "payment",
-          attributes: { reference_number: orderId, amount: 150000, currency: "PHP" },
+          attributes: { reference_number: orderId, amount: 145000, currency: "PHP" },
         },
       },
     },
@@ -280,6 +286,7 @@ function signedRequest(rawBody, options = {}) {
 beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261215009500_business_add.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261215012500_payment_orders.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261215013000_plan_prices.sql", "utf8"));
 
   for (const name of ENV_NAMES) {
     savedEnv.set(name, process.env[name]);
@@ -289,9 +296,9 @@ beforeAll(async () => {
   process.env.PAYMONGO_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
   process.env.NEXT_PUBLIC_APP_URL = "http://localhost:3000";
 
-  const saved = await service.from("system_settings").select("key, value").in("key", SETTING_NAMES);
-  assert.equal(saved.error, null, String(saved.error));
-  for (const row of saved.data ?? []) originalSettings.set(row.key, row.value);
+  const seeded = await service.from("system_settings").select("key, value").in("key", SETTING_NAMES);
+  assert.equal(seeded.error, null, String(seeded.error));
+  for (const row of seeded.data ?? []) seededSettings.set(row.key, row.value);
   await resetSettings();
 
   globalThis.fetch = async (input, init) => {
@@ -348,11 +355,7 @@ afterAll(async () => {
     await service.auth.admin.deleteUser(userId).catch(() => undefined);
   }
   for (const key of SETTING_NAMES) {
-    if (originalSettings.has(key)) {
-      await setSetting(key, originalSettings.get(key));
-    } else {
-      await setSetting(key, null);
-    }
+    await setSetting(key, SETTING_VALUES[key]);
   }
   for (const name of ENV_NAMES) {
     const value = savedEnv.get(name);
@@ -363,6 +366,9 @@ afterAll(async () => {
 });
 
 test("the pay screen prices come from system_settings and missing peso says so plainly", async () => {
+  for (const [key, value] of Object.entries(SETTING_VALUES)) {
+    assert.equal(seededSettings.get(key), value, `migration seeded ${key}`);
+  }
   await resetSettings();
   const catalog = await readPaymentCatalog();
   const model = paymentScreenModel({
@@ -371,20 +377,47 @@ test("the pay screen prices come from system_settings and missing peso says so p
     configured: true,
   });
 
-  assert.equal(model.currentPlanLabel, "CRM System");
+  assert.equal(model.currentPlanLabel, "Growth");
   assert.equal(model.slot.onceUsd, "$25 once");
-  assert.equal(model.slot.oncePhp, "\u20b11,500 once");
+  assert.equal(model.slot.oncePhp, "\u20b11,450 once");
   assert.equal(model.slot.monthlyUsd, "$15 a month while a business uses it");
-  assert.equal(model.slot.monthlyPhp, "\u20b1900 a month while a business uses it");
+  assert.equal(model.slot.monthlyPhp, "\u20b1850 a month while a business uses it");
   assert.equal(model.slot.canBuy, true);
   assert.equal(model.slot.missingLine, null);
 
+  assert.deepEqual(
+    model.plans.map((plan) => plan.label),
+    ["Starter", "Growth", "Agency"],
+    "the screen names the three approved plans",
+  );
+  const starter = model.plans.find((plan) => plan.value === "starter");
+  assert.ok(starter);
+  assert.equal(starter.isFree, true);
+  assert.equal(starter.priceUsd, "Free");
+  assert.equal(starter.pricePhp, "Free");
+  assert.equal(starter.canUpgrade, false, "no one buys Starter");
+  assert.equal(starter.upgradeLabel, null);
+  assert.equal(starter.missingLine, null);
+  assert.equal(starter.limitLine, "Includes 1 business and 1 staff seat.");
+  assert.equal(starter.audience, "For a single business getting started.");
+
+  const growth = model.plans.find((plan) => plan.value === "crm_system");
+  assert.ok(growth);
+  assert.equal(growth.isCurrent, true);
+  assert.equal(growth.priceUsd, "$19 a month per account");
+  assert.equal(growth.pricePhp, "\u20b11,099 a month per account");
+  assert.equal(growth.limitLine, "Includes 3 businesses and 3 staff seats.");
+  assert.equal(growth.audience, "For a growing team that runs more than one business.");
+
   const full = model.plans.find((plan) => plan.value === "full_automate");
   assert.ok(full);
-  assert.equal(full.priceUsd, "$99 a month");
-  assert.equal(full.pricePhp, "\u20b15,500 a month");
+  assert.equal(full.label, "Agency");
+  assert.equal(full.priceUsd, "$49 a month per account");
+  assert.equal(full.pricePhp, "\u20b12,799 a month per account");
+  assert.equal(full.limitLine, "Includes 10 businesses and 10 staff seats.");
+  assert.equal(full.audience, "For a larger team that manages many businesses.");
   assert.equal(full.canUpgrade, true);
-  assert.equal(full.upgradeLabel, "Upgrade to Full Automate for \u20b15,500");
+  assert.equal(full.upgradeLabel, "Upgrade to Agency for \u20b12,799");
   assert.equal(full.missingLine, null);
 
   // Changing settings changes the screen without a code change.
@@ -414,6 +447,10 @@ test("the pay screen prices come from system_settings and missing peso says so p
   assert.equal(noPeso.slot.monthlyPhp, PAYMENT_COPY.noPesoPrice);
   assert.equal(noPeso.slot.canBuy, false);
   assert.equal(noPeso.slot.missingLine, PAYMENT_COPY.slotPriceNotSet);
+  const noPesoStarter = noPeso.plans.find((plan) => plan.value === "starter");
+  assert.ok(noPesoStarter);
+  assert.equal(noPesoStarter.isFree, true, "Starter stays free without peso keys");
+  assert.equal(noPesoStarter.canUpgrade, false);
   const fullNoPeso = noPeso.plans.find((plan) => plan.value === "full_automate");
   assert.ok(fullNoPeso);
   assert.equal(fullNoPeso.pricePhp, PAYMENT_COPY.noPesoPrice);
@@ -472,7 +509,7 @@ test("a tampered browser amount is ignored, the server prices the order, and a d
   assert.equal(slotOrder.status, "pending");
   assert.equal(slotOrder.kind, "slot");
   assert.equal(slotOrder.plan, null);
-  assert.equal(slotOrder.amount_cents, 150000, "amount comes from system_settings, not the browser");
+  assert.equal(slotOrder.amount_cents, 145000, "amount comes from system_settings, not the browser");
   assert.equal(slotOrder.currency, "PHP");
   assert.equal(slotOrder.tenant_id, tenantA.id);
   assert.equal(slotOrder.user_id, ownerA.id);
@@ -481,7 +518,7 @@ test("a tampered browser amount is ignored, the server prices the order, and a d
 
   assert.equal(captured.length, 1, "one checkout session was opened");
   const requestBody = captured[0].requestBody;
-  assert.equal(requestBody.data.attributes.line_items[0].amount, 150000);
+  assert.equal(requestBody.data.attributes.line_items[0].amount, 145000);
   assert.equal(requestBody.data.attributes.line_items[0].currency, "PHP");
   assert.equal(requestBody.data.attributes.line_items[0].quantity, 1);
   assert.equal(requestBody.data.attributes.reference_number, slotOrder.id);
@@ -539,7 +576,7 @@ test("another business cannot see or change the order, and staff cannot pay", as
     .single();
   assert.equal(stillPending.error, null, String(stillPending.error));
   assert.equal(stillPending.data.status, "pending");
-  assert.equal(stillPending.data.amount_cents, 150000);
+  assert.equal(stillPending.data.amount_cents, 145000);
 
   const staffRows = await staffA.client
     .from("payment_orders")
@@ -574,7 +611,7 @@ test("a wrong or missing signature is refused and changes nothing", async () => 
   const beforeSlots = (await slotsFor(ownerA.id)).length;
   const beforeAudit = (await paymentAuditFor(tenantA.id)).length;
   const raw = paidEvent(slotOrder.id, {
-    amount: 150000,
+    amount: 145000,
     checkoutId: slotOrder.provider_checkout_id,
     paymentId: "pay_wrong_signature",
   });
@@ -589,7 +626,7 @@ test("a wrong or missing signature is refused and changes nothing", async () => 
   assert.equal(missingHeader.status, 401);
 
   const timestamp = String(Math.floor(Date.now() / 1000));
-  const tampered = raw.replace("150000", "1");
+  const tampered = raw.replace("145000", "1");
   const signatureForOriginal = `t=${timestamp},te=${createHmac("sha256", TEST_WEBHOOK_SECRET)
     .update(`${timestamp}.${raw}`)
     .digest("hex")}`;
@@ -622,7 +659,7 @@ test("a wrong or missing signature is refused and changes nothing", async () => 
 
 test("a signed paid webhook pays a slot once; a replay changes nothing", async () => {
   const raw = paidEvent(slotOrder.id, {
-    amount: 150000,
+    amount: 145000,
     checkoutId: slotOrder.provider_checkout_id,
     paymentId: "pay_slot_1",
   });
@@ -656,7 +693,7 @@ test("a signed paid webhook pays a slot once; a replay changes nothing", async (
   assert.equal(audit[0].target_id, slotOrder.id);
   assert.equal(audit[0].actor_id, ownerA.id);
   assert.equal(audit[0].detail.kind, "slot");
-  assert.equal(audit[0].detail.amount_cents, 150000);
+  assert.equal(audit[0].detail.amount_cents, 145000);
   assert.equal(audit[0].detail.currency, "PHP");
   assert.equal(audit[0].detail.provider_payment_id, "pay_slot_1");
   assert.equal(audit[0].detail.slot_id, slots[0].id);
@@ -752,7 +789,7 @@ test("plan upgrade is blocked until the peso plan price is set, then paid once a
     "a blocked upgrade writes no order",
   );
 
-  await setSetting("plan_price_full_automate_php", "550000");
+  await setSetting("plan_price_full_automate_php", "279900");
   const started = await startPaymentAction({
     kind: "plan_upgrade",
     plan: "full_automate",
@@ -763,16 +800,18 @@ test("plan upgrade is blocked until the peso plan price is set, then paid once a
   assert.equal(planOrders.length, 1);
   planOrder = planOrders[0];
   assert.equal(planOrder.plan, "full_automate");
-  assert.equal(planOrder.amount_cents, 550000, "plan amount comes from system_settings");
+  assert.equal(planOrder.amount_cents, 279900, "plan amount comes from system_settings");
   assert.equal(planOrder.currency, "PHP");
   assert.equal(planOrder.status, "pending");
   assert.equal(
     captured[captured.length - 1].requestBody.data.attributes.line_items[0].amount,
-    550000,
+    279900,
   );
 
   const sidegrade = await startPaymentAction({ kind: "plan_upgrade", plan: "crm_system" });
   assert.equal(sidegrade.error, PAYMENT_COPY.notUpgrade);
+  const starterBuy = await startPaymentAction({ kind: "plan_upgrade", plan: "starter" });
+  assert.equal(starterBuy.error, PAYMENT_COPY.notUpgrade, "nobody can buy Starter");
 
   const beforeAudit = (await paymentAuditFor(tenantA.id)).length;
   const shortPaid = await POST(
@@ -800,7 +839,7 @@ test("plan upgrade is blocked until the peso plan price is set, then paid once a
   assert.equal((await paymentAuditFor(tenantA.id)).length, beforeAudit);
 
   const raw = paidEvent(planOrder.id, {
-    amount: 550000,
+    amount: 279900,
     checkoutId: planOrder.provider_checkout_id,
     paymentId: "pay_plan_1",
   });
@@ -829,7 +868,7 @@ test("plan upgrade is blocked until the peso plan price is set, then paid once a
   assert.equal(lastAudit.target_id, planOrder.id);
   assert.equal(lastAudit.detail.kind, "plan_upgrade");
   assert.equal(lastAudit.detail.plan, "full_automate");
-  assert.equal(lastAudit.detail.amount_cents, 550000);
+  assert.equal(lastAudit.detail.amount_cents, 279900);
 
   const replay = await POST(signedRequest(raw));
   assert.equal(replay.status, 200);

@@ -22,8 +22,8 @@ import { createClientSchema } from "@/lib/utils/validation";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 
 const PLANS: Array<{ value: TenantPlan; label: string }> = [
-  { value: "crm_system", label: "CRM System" },
-  { value: "full_automate", label: "Full Automate" },
+  { value: "crm_system", label: "Growth" },
+  { value: "full_automate", label: "Agency" },
 ];
 
 const PHONE_MODES = [
