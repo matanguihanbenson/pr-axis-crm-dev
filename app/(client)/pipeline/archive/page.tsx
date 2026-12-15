@@ -15,6 +15,9 @@ import { can } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import { listContactNames } from "@/lib/db/contacts";
+import { listContactCompanies } from "@/lib/db/projects";
+import { ProjectDialog } from "@/components/client/projects/ProjectDialog";
+import { projectPrefillFromDeal } from "@/lib/projects";
 import {
   archivePerson,
   archiveReasonLine,
@@ -78,6 +81,11 @@ export default async function ArchivedDealsPage({
   const liveIds = liveContacts.ok ? new Set(liveContacts.data.map((row) => row.id)) : null;
   const features = await getEnabledFeatureKeys(tenant.id);
   const hasContacts = features.includes(featureKey("core_crm", "contacts"));
+  const projectsOn = features.includes(featureKey("core_crm", "projects"));
+  const contactCompanies = projectsOn && deals.length
+    ? await listContactCompanies(supabase, tenant.id, deals.map((row) => row.contact_id))
+    : null;
+  const companies = contactCompanies?.ok ? contactCompanies.data : {};
   const rows = deals.map((row) => {
     const person = archivePerson(row, liveIds);
     return { ...row, person: hasContacts ? person : { ...person, href: null } };
@@ -181,6 +189,21 @@ export default async function ArchivedDealsPage({
               <RowActions
                 name={row.title}
                 items={[
+                  row.contact_lifecycle === "won" && projectsOn
+                    ? {
+                        label: "Start a project",
+                        icon: "view",
+                        control: (
+                          <ProjectDialog
+                            defaults={projectPrefillFromDeal(row, companies[row.contact_id] ?? null)}
+                            currency={tenant.currency_code ?? null}
+                            triggerLabel="Start a project"
+                            triggerVariant="secondary"
+                            triggerSize="sm"
+                          />
+                        ),
+                      }
+                    : null,
                   row.person.href ? { label: "Open contact", icon: "user", href: row.person.href } : null,
                   { label: "Copy deal title", icon: "copy", copyText: row.title },
                 ]}

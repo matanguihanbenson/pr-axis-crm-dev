@@ -5,7 +5,10 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { ContactOverview } from "./ContactOverview";
 import { ContactNoteForm } from "./ContactNoteForm";
+import { ProjectsBlock } from "./projects/ProjectsBlock";
 import { CONTACT_EMPTY, type ContactPage } from "@/lib/db/contact-page";
+import type { Project } from "@/lib/db/projects";
+import { PROJECTS_EMPTY } from "@/lib/projects";
 import { formatDate, formatRelative, titleCase } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 
@@ -32,6 +35,9 @@ export function ContactPageBlocks({
   hasTasks,
   hasMessages,
   hasPipeline,
+  hasProjects = false,
+  projects = [],
+  currency = null,
   peers = [],
   children,
 }: {
@@ -41,6 +47,9 @@ export function ContactPageBlocks({
   hasTasks: boolean;
   hasMessages: boolean;
   hasPipeline: boolean;
+  hasProjects?: boolean;
+  projects?: Project[];
+  currency?: string | null;
   peers?: Array<{ id: string; name: string; matchedOn: "phone" | "email" }>;
   children?: React.ReactNode;
 }) {
@@ -68,6 +77,17 @@ export function ContactPageBlocks({
             ))}
           </CardBody>
         </Card>
+      ) : null}
+
+      {hasProjects ? (
+        <ProjectsBlock
+          className="lg:col-span-2"
+          projects={projects}
+          timeZone={timeZone}
+          currency={currency}
+          emptyLine={PROJECTS_EMPTY.person}
+          defaultContact={{ id: contact.id, label: contact.name }}
+        />
       ) : null}
 
       {hasPipeline && <ContactOverview deals={data.deals} contactId={contact.id} hasTasks={hasTasks} />}

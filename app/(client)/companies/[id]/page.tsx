@@ -6,13 +6,17 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
+import { ProjectsBlock } from "@/components/client/projects/ProjectsBlock";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { customerSinceWords, getCompanyContent } from "@/lib/db/company-content";
+import { listProjectsForCompany } from "@/lib/db/projects";
+import { featureKey } from "@/lib/modules";
+import { PROJECTS_EMPTY } from "@/lib/projects";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -72,6 +76,12 @@ export default async function CompanyPage({ params, searchParams }: {
   const { before, after } = options.parse(await searchParams);
   const activity = await readActivityPage(supabase, tenant.id, { companyId: id }, enabled, before ?? after, !before && !!after);
   const activityFailure = activity.ok ? null : await logPageFailure(activity.error, { tenantId: tenant.id, module: "companies" });
+  const features = await getEnabledFeatureKeys(tenant.id);
+  const projectsOn = features.includes(featureKey("core_crm", "projects"));
+  const projects = projectsOn ? await listProjectsForCompany(supabase, tenant.id, id) : null;
+  const projectsFailure = projects && !projects.ok
+    ? await logPageFailure(projects.error, { tenantId: tenant.id, module: "projects" })
+    : null;
 
   return (
     <>
@@ -94,6 +104,19 @@ export default async function CompanyPage({ params, searchParams }: {
       />
 
       <div className="space-y-4">
+        {projectsOn && (
+          projects?.ok ? (
+            <ProjectsBlock
+              projects={projects.data}
+              timeZone={timeZone}
+              currency={tenant.currency_code ?? null}
+              emptyLine={PROJECTS_EMPTY.company}
+              defaultCompany={{ id: record.id, label: record.name }}
+            />
+          ) : projectsFailure ? (
+            <PanelError failure={projectsFailure} />
+          ) : null
+        )}
         <CompanyContentBlocks data={content.data} timeZone={timeZone} enabled={enabled} />
 
         {activity.ok ? (

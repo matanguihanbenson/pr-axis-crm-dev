@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { getContactPage } from "@/lib/db/contact-page";
+import { listProjectsForContact } from "@/lib/db/projects";
 import { contactTabs, getContactVisits } from "@/lib/db/contact-visits";
 import { WORK_TAB_KEY } from "@/lib/visit-words";
 import { readRecordFields } from "@/lib/db/custom-fields";
@@ -65,6 +66,7 @@ export default async function ContactDetailPage({
   const hasMessages = features.includes(featureKey("instant_reply", "messages"));
   const hasPipeline = features.includes(featureKey("core_crm", "pipeline"));
   const hasCalendar = features.includes(featureKey("appointment", "calendar"));
+  const hasProjects = features.includes(featureKey("core_crm", "projects"));
   const tabs = [...contactTabs(hasCalendar, tenant.work_word), { key: "activity", label: "Activity" }];
   const active = tabs.find((tab) => tab.key === options.tab)?.key ?? "overview";
   const page = active === "overview"
@@ -76,13 +78,14 @@ export default async function ContactDetailPage({
   const record = page?.data?.contact ?? person?.data;
   if (!record) notFound();
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity] = await Promise.all([
+  const [peers, fields, visits, activity, projects] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
     active === "activity" ? getContactTimeline(supabase, tenantId, id, enabled, before ?? after, !before && !!after) : null,
+    page && hasProjects ? listProjectsForContact(supabase, tenantId, id) : null,
   ]);
-  for (const result of [fields, visits, activity]) {
+  for (const result of [fields, visits, activity, projects]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
 
@@ -107,6 +110,9 @@ export default async function ContactDetailPage({
           hasMessages={hasMessages}
           hasPipeline={hasPipeline}
           hasTasks={features.includes(featureKey("core_crm", "tasks"))}
+          hasProjects={hasProjects}
+          projects={projects?.ok ? projects.data : []}
+          currency={tenant.currency_code ?? null}
           peers={peers?.ok ? peers.data : []}
         >
           {fields?.ok && <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />}
