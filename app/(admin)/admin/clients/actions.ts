@@ -20,6 +20,11 @@ import {
 } from "@/lib/db/admin-contacts";
 import type { ContactMergeInfo } from "@/lib/contact-import";
 import { recordAuditOrThrow } from "@/lib/db/audit";
+import {
+  claimMailOutbox,
+  completeMailOutbox,
+  failMailOutbox,
+} from "@/lib/db/mail-outbox";
 import { markTenantReviewed } from "@/lib/db/client-review";
 import { resetTenantIntegration, type IntegrationId } from "@/lib/db/integrations";
 import { linkMembership } from "@/lib/db/membership";
@@ -86,6 +91,7 @@ import { saveBookingCapacity } from "@/lib/db/booking-settings";
 import type { TenantStatus } from "@/lib/db/types";
 import { sendLoginInvite } from "@/lib/auth/login-invite";
 import { AppError, describeError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
 import type { NoteState, SettingsState } from "@/lib/forms/states";
 import { featureIsAlwaysOn, getModule, getModuleFeature } from "@/lib/modules";
 import { sendBusinessSms } from "@/lib/providers";
@@ -101,6 +107,7 @@ import {
 } from "@/lib/utils/validation";
 
 const PLATFORM_OFF_NOTE = "Switched off for all clients in System → Modules.";
+const RESEND_ALREADY_GONE = "This message has already gone.";
 const MODULE_OFF_NOTE = "This module is off. Turn it on to change its features.";
 
 function revalidateClient(tenantId: string, moduleId?: string) {
@@ -2302,11 +2309,8 @@ export async function resendFailedMessage(
       };
     }
 
-    const credential = await getTenantCredential(
-      admin,
-      tenantId,
-      channel === "sms" ? tenant.provider : "resend",
-    );
+    const providerName = channel === "sms" ? tenant.provider : "resend";
+    const credential = await getTenantCredential(admin, tenantId, providerName);
     if (!credential) {
       return {
         error:
@@ -2316,6 +2320,50 @@ export async function resendFailedMessage(
       };
     }
 
+    const claimed = await claimMailOutbox(admin, {
+      tenantId,
+      messageKey: `resent:${original.id}`,
+      reason: "resend",
+    });
+    if (!claimed.ok) {
+      await logHealthEvent(
+        admin,
+        new AppError("CRM_DATA_FAILED", {
+          detail: { stage: "admin-message-resend-claim", reason: claimed.error.message },
+        }),
+        { tenantId, module: "mail" },
+      );
+      return { error: "The message was not resent. Try again." };
+    }
+    if (
+      claimed.data.state === "sent" ||
+      claimed.data.state === "in_flight" ||
+      !claimed.data.outboxId
+    ) {
+      return { error: RESEND_ALREADY_GONE };
+    }
+    const outboxId = claimed.data.outboxId;
+    const releaseClaim = async (error: string) => {
+      const failed = await failMailOutbox(admin, {
+        tenantId,
+        outboxId,
+        provider: providerName,
+        error,
+      });
+      if (!failed.ok) {
+        await logHealthEvent(
+          admin,
+          new AppError("CRM_DATA_FAILED", {
+            detail: {
+              stage: "admin-message-resend-release",
+              reason: failed.error.message,
+            },
+          }),
+          { tenantId, module: "mail" },
+        );
+      }
+    };
+
     const created = await createResentMessage(supabase, tenantId, {
       contactId: original.contact_id,
       channel,
@@ -2323,7 +2371,10 @@ export async function resendFailedMessage(
       subject: original.subject,
       resentFrom: original.id,
     });
-    if (!created.ok) return { error: created.error.message };
+    if (!created.ok) {
+      await releaseClaim("message row not created");
+      return { error: created.error.message };
+    }
 
     try {
       const sent =
@@ -2340,12 +2391,34 @@ export async function resendFailedMessage(
               body: original.body,
             });
 
+      const completed = await completeMailOutbox(admin, {
+        tenantId,
+        outboxId,
+        provider: providerName,
+        providerMessageId: sent.providerMessageId ?? "",
+      });
+      if (!completed.ok) {
+        await logHealthEvent(
+          admin,
+          new AppError("CRM_MAIL_SEND_FAILED", {
+            detail: {
+              stage: "admin-message-resend-record",
+              outboxId,
+              providerMessageId: sent.providerMessageId,
+              reason: completed.error.message,
+            },
+          }),
+          { tenantId, module: "mail" },
+        );
+      }
+
       await markMessageResult(supabase, created.data.id, {
         status: "sent",
         providerMessageId: sent.providerMessageId,
       });
     } catch (cause) {
       const reason = cause instanceof AppError ? describeError(cause) : "The provider rejected the send.";
+      await releaseClaim(reason);
       await markMessageResult(supabase, created.data.id, { status: "failed", providerError: reason });
 
       await recordAuditOrThrow({

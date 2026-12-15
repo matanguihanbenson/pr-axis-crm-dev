@@ -17,6 +17,7 @@ export type CleanMail = {
   readonly subjectText: string;
   readonly text: string;
   readonly replyTo: string | null;
+  readonly headers: Readonly<Record<string, string>>;
 };
 
 export type MailEnvelope = {
@@ -50,6 +51,8 @@ export type OutboundDraft = {
   /** A mailbox we control, so the answer comes back through the token check. */
   replyTo?: string;
   date?: Date;
+  /** Marks a forward so an automatic reply does not start a mail loop. */
+  autoSubmitted?: boolean;
 };
 
 const RECIPIENT_LIMIT = 50;
@@ -115,6 +118,9 @@ export function buildOutboundMessage(draft: OutboundDraft): BuildResult {
   const date = draft.date ?? new Date();
   if (Number.isNaN(date.getTime())) return { ok: false, reason: "date" };
 
+  const headers: Record<string, string> = draft.autoSubmitted
+    ? { "Auto-Submitted": "auto-forwarded" }
+    : {};
   const lines = [
     `From: ${from.value}`,
     `To: ${to.value.join(", ")}`,
@@ -123,6 +129,7 @@ export function buildOutboundMessage(draft: OutboundDraft): BuildResult {
     `Subject: ${subject.value}`,
     ...(replyTo === null ? [] : [`Reply-To: ${replyTo}`]),
     `Date: ${date.toUTCString()}`,
+    ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
     "MIME-Version: 1.0",
     "Content-Type: text/plain; charset=utf-8",
     "Content-Transfer-Encoding: 8bit",
@@ -140,6 +147,7 @@ export function buildOutboundMessage(draft: OutboundDraft): BuildResult {
     subjectText: subjectPlain.value,
     text: draft.text,
     replyTo,
+    headers,
   } as CleanMail;
 
   return { ok: true, message };

@@ -2,7 +2,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { encodeSubject } from "@/lib/mail/headers";
 import { buildOutboundMessage } from "@/lib/mail/outbound";
-import { planForward } from "@/lib/mail/forward";
+import { FORWARD_ADDRESS_REFUSAL, planForward } from "@/lib/mail/forward";
 import { planReply, replyAddressFor } from "@/lib/mail/reply";
 
 /**
@@ -131,23 +131,50 @@ test("a valid message comes out byte for byte", () => {
   );
 });
 
-test("the forward path builds only a forwarded row and cleans the subject", () => {
+test("the forward path builds only a forwarded row to a listed address and cleans the subject", () => {
   const forwarded = {
     state: "forwarded",
     subject: "Quote",
     body_text: "Body",
     sender: "bob@example.com",
   };
-  const planned = planForward({ row: forwarded, from, to: ["carol@example.com"], date: fixedDate });
+  const planned = planForward({
+    row: forwarded,
+    from,
+    to: ["carol@example.com"],
+    allowed: ["carol@example.com"],
+    date: fixedDate,
+  });
   assert.equal(planned.ok, true);
   const built = buildOutboundMessage(planned.draft);
   assert.equal(built.ok, true);
   assert.match(built.message.raw, /^Subject: Fwd: Quote\r\n/m);
+  assert.match(built.message.raw, /^Auto-Submitted: auto-forwarded\r\n/m);
+  assert.equal(built.message.headers["Auto-Submitted"], "auto-forwarded");
+  assert.equal(FORWARD_ADDRESS_REFUSAL, "Add this address before you forward to it.");
+
+  const unlisted = planForward({
+    row: forwarded,
+    from,
+    to: ["stranger@example.com"],
+    allowed: ["carol@example.com"],
+    date: fixedDate,
+  });
+  assert.deepEqual(unlisted, { ok: false, reason: "address_not_allowed" });
+
+  const noList = planForward({
+    row: forwarded,
+    from,
+    to: ["carol@example.com"],
+    date: fixedDate,
+  });
+  assert.deepEqual(noList, { ok: false, reason: "address_not_allowed" });
 
   const quarantined = planForward({
     row: { ...forwarded, state: "quarantined", subject: "Quote\r\nBcc: eve@example.com" },
     from,
     to: ["carol@example.com"],
+    allowed: ["carol@example.com"],
     date: fixedDate,
   });
   assert.deepEqual(quarantined, { ok: false, reason: "not_forwarded" });
@@ -179,6 +206,15 @@ test("the reply path runs the loop guard and uses only the stored sender", () =>
     date: fixedDate,
   });
   assert.deepEqual(auto, { ok: false, reason: "auto_submitted" });
+  const autoForwarded = planReply({
+    row,
+    from,
+    verified,
+    text: "Hi",
+    autoSubmitted: "auto-forwarded",
+    date: fixedDate,
+  });
+  assert.deepEqual(autoForwarded, { ok: false, reason: "auto_submitted" });
 
   const capped = planReply({
     row,

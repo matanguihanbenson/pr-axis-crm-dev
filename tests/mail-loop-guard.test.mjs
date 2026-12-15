@@ -38,6 +38,7 @@ test("only three passes verify a message", () => {
 
 test("an auto-submitted header is dropped, and `no` is not", () => {
   assert.equal(isAutoSubmitted("auto-replied"), true);
+  assert.equal(isAutoSubmitted("auto-forwarded"), true);
   assert.equal(isAutoSubmitted("Auto-Generated; from=system"), true);
   assert.equal(isAutoSubmitted("no"), false);
   assert.equal(isAutoSubmitted(""), false);

@@ -5,7 +5,7 @@ import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import type { MailRow } from "@/lib/db/mail";
 import { platformFromAddress } from "./test-message";
-import { planForward } from "./forward";
+import { FORWARD_ADDRESS_REFUSAL, planForward } from "./forward";
 import { sendMail } from "./send";
 import type { MailProvider } from "./providers/types";
 
@@ -15,12 +15,13 @@ export type ForwardDelivery =
 
 /**
  * A row that passed every inbound check goes out here, through the one send
- * path. The place it goes is the business's notify address; a business without
- * one gets a failure record, never a row that reads as sent.
+ * path. A forward goes only to the business's saved alert address; any other
+ * destination is refused before a provider is called. A business without an
+ * address gets a failure record, never a row that reads as sent.
  */
 export async function deliverForward(
   admin: SupabaseClient,
-  input: { tenantId: string; row: MailRow },
+  input: { tenantId: string; row: MailRow; to?: string | readonly string[] },
   options: { provider?: MailProvider } = {},
 ): Promise<ForwardDelivery> {
   const fail = async (
@@ -31,7 +32,13 @@ export async function deliverForward(
     await logHealthEvent(
       admin,
       new AppError("CRM_MAIL_SEND_FAILED", {
-        detail: { stage: "mail-forward", reason, mailId: input.row.id, ...detail },
+        detail: {
+          stage: "mail-forward",
+          reason,
+          mailId: input.row.id,
+          ...detail,
+          ...(message ? { message } : {}),
+        },
       }),
       { tenantId: input.tenantId, module: "mail" },
     );
@@ -48,15 +55,27 @@ export async function deliverForward(
   const from = platformFromAddress();
   if (!from) return fail("sender_not_set");
 
-  const to = tenant.data.notify_email?.trim() ?? "";
-  if (to === "") return fail("no_forward_address");
+  const saved = tenant.data.notify_email?.trim() ?? "";
+  if (input.to === undefined && saved === "") return fail("no_forward_address");
 
+  const destinations =
+    input.to === undefined
+      ? [saved]
+      : Array.isArray(input.to)
+        ? [...input.to]
+        : [input.to as string];
   const planned = planForward({
     row: input.row,
     from: { address: from, name: tenant.data.business_name },
-    to: [to],
+    to: destinations,
+    allowed: saved === "" ? [] : [saved],
   });
-  if (!planned.ok) return fail("not_forwarded", { state: input.row.state });
+  if (!planned.ok) {
+    if (planned.reason === "address_not_allowed") {
+      return fail("address_not_allowed", { to: destinations.join(", ") }, FORWARD_ADDRESS_REFUSAL);
+    }
+    return fail("not_forwarded", { state: input.row.state });
+  }
 
   const sent = await sendMail(
     admin,

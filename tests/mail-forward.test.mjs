@@ -37,6 +37,7 @@ mock.module("@/lib/mail/providers", () => ({
 
 const { POST } = await import("@/app/api/mail/inbound/route");
 const { deliverForward } = await import("@/lib/mail/forward-delivery");
+const { FORWARD_ADDRESS_REFUSAL } = await import("@/lib/mail/forward");
 
 const db = connectDatabase(databaseUrl);
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
@@ -183,6 +184,8 @@ test("the inbound route sends a forwarded mail to the business address", async (
   assert.equal(sent.envelope.to[0], notify, "the message goes to the business address");
   assert.equal(sent.envelope.from, "onboarding@example.test", "the platform sender sends it");
   assert.match(sent.subjectText, /^Fwd: Hello from a friend$/);
+  assert.match(sent.raw, /^Auto-Submitted: auto-forwarded\r\n/m);
+  assert.equal(sent.headers["Auto-Submitted"], "auto-forwarded");
 
   const outbox = await service
     .from("mail_outbox")
@@ -193,6 +196,72 @@ test("the inbound route sends a forwarded mail to the business address", async (
   assert.equal(outbox.error, null, String(outbox.error));
   assert.equal(outbox.data.state, "sent");
   assert.equal(outbox.data.provider_message_id, "forward-1");
+});
+
+test("a forward to an address not on the business list is refused with its sentence", async () => {
+  const row = await forwardedRow(tenantId, `mail-forward-${stamp}-unlisted`);
+  const provider = createTestProvider({ ok: true, providerMessageId: "never" });
+
+  const sent = await deliverForward(service, { tenantId, row, to: friend }, { provider });
+
+  assert.equal(sent.ok, false);
+  assert.equal(sent.reason, "address_not_allowed");
+  assert.equal(sent.message, FORWARD_ADDRESS_REFUSAL);
+  assert.equal(sent.message, "Add this address before you forward to it.");
+  assert.equal(provider.calls.length, 0, "no provider is called for an unlisted address");
+  const outbox = await service
+    .from("mail_outbox")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("message_key", `forward:${row.provider_message_id}`);
+  assert.equal(outbox.error, null, String(outbox.error));
+  assert.equal(outbox.data.length, 0, "no outbox row is made for an unlisted address");
+});
+
+test("a forward to the listed address goes out once", async () => {
+  const row = await forwardedRow(tenantId, `mail-forward-${stamp}-listed`);
+  const provider = createTestProvider({ ok: true, providerMessageId: "listed-once" });
+
+  const first = await deliverForward(service, { tenantId, row, to: notify }, { provider });
+  const second = await deliverForward(service, { tenantId, row, to: notify }, { provider });
+
+  assert.equal(first.ok, true);
+  assert.equal(second.ok, true);
+  assert.equal(second.ok && second.duplicate, true);
+  assert.equal(provider.calls.length, 1, "the listed address gets the mail once");
+  assert.equal(provider.calls[0].envelope.to[0], notify);
+  assert.match(provider.calls[0].raw, /^Auto-Submitted: auto-forwarded\r\n/m);
+});
+
+test("an auto-forwarded reply is quarantined and starts no loop", async () => {
+  const messageId = `mail-forward-${stamp}-auto-forwarded`;
+  const callsBefore = sharedProvider.calls.length;
+  const response = await POST(
+    new Request("http://localhost/api/mail/inbound", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-mail-key": "mail-key-for-test" },
+      body: JSON.stringify({
+        to: `${slug}-main@mail.example.test`,
+        from: friend,
+        subject: "Automatic reply",
+        text: "Out of office.",
+        providerMessageId: messageId,
+        mailCheck: { spf: "pass", dkim: "pass", dmarc: "pass" },
+        autoSubmitted: "auto-forwarded",
+      }),
+    }),
+  );
+  const body = await response.json();
+
+  assert.equal(body.state, "quarantined");
+  assert.equal(sharedProvider.calls.length, callsBefore, "no forward is sent");
+  const row = await service
+    .from("mail_messages")
+    .select("state")
+    .eq("provider_message_id", messageId)
+    .single();
+  assert.equal(row.error, null, String(row.error));
+  assert.equal(row.data.state, "quarantined");
 });
 
 test("a failed forward stops reading forwarded and a retry sends it", async () => {

@@ -1,5 +1,6 @@
 import { userMessage } from "@/lib/errors";
 import { replyTokenFromAddress } from "./address";
+import { FORWARD_ADDRESS_REFUSAL } from "./forward";
 
 /**
  * The words the held-mail screen uses. A hold reason is a sentence a person
@@ -95,6 +96,8 @@ export function heldRetryFailureText(reason: string, detail?: string | null): st
       return "This message was not sent because the business settings could not be read. Try again in a minute.";
     case "not_forwarded":
       return "This message was not sent because it did not pass the earlier mail checks.";
+    case "address_not_allowed":
+      return FORWARD_ADDRESS_REFUSAL;
     case "cap":
       return detail?.trim() || userMessage("CRM_MAIL_OVER_PLAN");
     case "paused":

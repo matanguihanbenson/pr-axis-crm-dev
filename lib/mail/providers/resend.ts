@@ -32,6 +32,7 @@ export function createResendProvider(input: {
             subject: message.subjectText,
             text: message.text,
             ...(message.replyTo === null ? {} : { reply_to: message.replyTo }),
+            ...(Object.keys(message.headers).length === 0 ? {} : { headers: message.headers }),
           }),
           signal: AbortSignal.timeout(input.timeoutMs ?? 10_000),
         });

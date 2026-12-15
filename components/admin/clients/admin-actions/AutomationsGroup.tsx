@@ -41,6 +41,7 @@ export function AutomationsGroup({
   const [failedLoading, setFailedLoading] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [pendingTest, setPendingTest] = useState(false);
+  const [pendingResend, setPendingResend] = useState(false);
 
   const selected = failed.find((row) => row.id === selectedId) ?? null;
 
@@ -202,16 +203,16 @@ export function AutomationsGroup({
             </Button>
             <Button
               variant="primary"
-              disabled={!selected}
-              onClick={() =>
-                selected
-                  ? run(
-                      () => resendFailedMessage(tenantId, selected.id),
-                      () => toast.show(TOAST_COPY.messageResent(CHANNEL_LABEL[selected.channel])),
-                      "resend the message",
-                    )
-                  : undefined
-              }
+              disabled={!selected || pendingResend}
+              onClick={() => {
+                if (!selected) return;
+                setPendingResend(true);
+                void run(
+                  () => resendFailedMessage(tenantId, selected.id),
+                  () => toast.show(TOAST_COPY.messageResent(CHANNEL_LABEL[selected.channel])),
+                  "resend the message",
+                ).finally(() => setPendingResend(false));
+              }}
             >
               Resend
             </Button>

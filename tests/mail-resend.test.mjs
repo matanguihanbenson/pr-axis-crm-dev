@@ -33,7 +33,7 @@ afterAll(() => {
   server.stop(true);
 });
 
-function message() {
+function message(autoSubmitted = false) {
   const built = buildOutboundMessage({
     from: { address: "shop@example.com", name: "Ana's Shop" },
     to: ["customer@example.com"],
@@ -42,6 +42,7 @@ function message() {
     text: "Hello from the shop.",
     replyTo: "reply+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@mail.example.test",
     date: fixedDate,
+    ...(autoSubmitted ? { autoSubmitted: true } : {}),
   });
   assert.equal(built.ok, true);
   return built.message;
@@ -73,6 +74,14 @@ test("a provider refusal comes back as a reason, not a throw", async () => {
   assert.equal(result.reason, "http_422");
   assert.equal(result.status, 422);
   assert.equal(JSON.stringify(result).includes(KEY), false);
+});
+
+test("a forwarded message carries Auto-Submitted through the adapter", async () => {
+  const provider = createResendProvider({ apiKey: KEY, baseUrl });
+  const result = await provider.send(message(true));
+
+  assert.equal(result.ok, true);
+  assert.deepEqual(seen.body.headers, { "Auto-Submitted": "auto-forwarded" });
 });
 
 test("a network failure comes back as a reason, not a throw", async () => {
