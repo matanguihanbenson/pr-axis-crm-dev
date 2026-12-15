@@ -7,11 +7,16 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { todayIn } from "@/lib/db/quotes";
 import {
+  addCustomerInvoiceFiles,
+  removeCustomerInvoiceFile,
+} from "@/lib/db/customer-invoice-files";
+import {
   createInvoiceFromQuote,
   recordCustomerInvoicePayment,
   removeCustomerInvoicePayment,
   setCustomerInvoiceState,
 } from "@/lib/db/customer-invoices";
+import { INVOICE_FILE } from "@/lib/invoice-files";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import {
@@ -200,6 +205,64 @@ export async function recordInvoicePaymentAction(
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_PAYMENT.failed, tenantId) };
+  }
+}
+
+export async function addInvoiceFilesAction(
+  invoiceId: string,
+  formData: FormData,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_FILE.notInvoice };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const files = formData.getAll("files").filter((entry): entry is File => entry instanceof File);
+    const result = await addCustomerInvoiceFiles(
+      admin,
+      tenantId,
+      invoiceId,
+      session.userId,
+      files,
+    );
+    if (!result.ok) {
+      if (result.cause) await failAction(result.cause, { tenantId, module: "quotes" });
+      return { error: result.error };
+    }
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_FILE.failed, tenantId) };
+  }
+}
+
+export async function removeInvoiceFileAction(
+  fileId: string,
+): Promise<{ error: string | null; invoiceId?: string }> {
+  let tenantId: string | undefined;
+  try {
+    const { session } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(fileId).success) return { error: INVOICE_FILE.fileNotFound };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const result = await removeCustomerInvoiceFile(admin, tenantId, fileId);
+    if (!result.ok) {
+      if (result.cause) await failAction(result.cause, { tenantId, module: "quotes" });
+      return { error: result.error };
+    }
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${result.data.invoiceId}`);
+    return { error: null, invoiceId: result.data.invoiceId };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_FILE.removeFailed, tenantId) };
   }
 }
 

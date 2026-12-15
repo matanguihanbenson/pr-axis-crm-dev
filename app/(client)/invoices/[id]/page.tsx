@@ -8,12 +8,14 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
+import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getCustomerInvoice } from "@/lib/db/customer-invoices";
+import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -75,6 +77,17 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
+  const files = await listCustomerInvoiceFiles(supabase, tenant.id, data.id);
+  if (!files.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(files.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
   const canWrite = can(role, "settings.write");
   const currency = data.currency;
 
@@ -188,6 +201,11 @@ export default async function InvoiceDetailPage({
               payments={data.payments}
               canWrite={canWrite}
               today={today}
+            />
+            <InvoiceFiles
+              invoiceId={data.id}
+              files={files.data}
+              canWrite={canWrite}
             />
             {data.pastDue ? (
               <p className="text-xs text-danger">Past the due day.</p>
