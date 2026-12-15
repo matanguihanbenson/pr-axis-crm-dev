@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { downloadCustomerInvoiceFile } from "@/lib/db/customer-invoice-files";
-import { getAdminSupabase } from "@/lib/supabase/admin";
+import { createCustomerInvoiceFileLink } from "@/lib/db/customer-invoice-files";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
@@ -17,19 +16,10 @@ function notFound(): Response {
   });
 }
 
-function contentDisposition(name: string): string {
-  const fallback = name
-    .replace(/[^\x20-\x7e]/g, "_")
-    .replace(/["\\]/g, "_")
-    .slice(0, 180);
-  const encoded = encodeURIComponent(name)
-    .replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `attachment; filename="${fallback || "file"}"; filename*=UTF-8''${encoded}`;
-}
-
 /**
- * Private invoice file download. The address is not a key: the signed-in
- * business must own the row, and a file id from another business reads as 404.
+ * Private invoice file link. The address is not a key: the signed-in business
+ * must own the invoice and file, then the route redirects to one five-minute
+ * signed R2 link. Another business, an outsider or an old-storage row gets 404.
  */
 export async function GET(
   _request: Request,
@@ -42,25 +32,21 @@ export async function GET(
   if (!z.uuid().safeParse(fileId).success) return notFound();
 
   const supabase = await getServerSupabase();
-  const admin = getAdminSupabase();
-  if (!supabase || !admin) return notFound();
+  if (!supabase) return notFound();
 
-  const result = await downloadCustomerInvoiceFile(
+  const result = await createCustomerInvoiceFileLink(
     supabase,
-    admin,
     session.data.tenant.id,
     fileId,
   );
   if (!result.ok || !result.data) return notFound();
 
-  const { file, bytes } = result.data;
-  return new Response(bytes, {
-    status: 200,
+  return new Response(null, {
+    status: 302,
     headers: {
-      "Content-Type": file.mimeType,
-      "Content-Length": String(bytes.byteLength),
-      "Content-Disposition": contentDisposition(file.name),
+      Location: result.data.url,
       "Cache-Control": "private, no-store",
+      "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
     },
   });

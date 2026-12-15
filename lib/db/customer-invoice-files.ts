@@ -3,12 +3,16 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  INVOICE_FILE,
-  INVOICE_FILE_BUCKET,
-  validateInvoiceFile,
-} from "@/lib/invoice-files";
+  createSignedTenantFileUrl,
+  deleteTenantFileObject,
+  isFileStorageConfigured,
+  putTenantFileObject,
+} from "@/lib/file-storage";
+import { INVOICE_FILE, validateInvoiceFile } from "@/lib/invoice-files";
 import { AppError } from "@/lib/errors";
 import { query, type Result } from "./result";
+
+export type CustomerInvoiceFileStorage = "r2" | "supabase";
 
 export type CustomerInvoiceFile = {
   id: string;
@@ -18,23 +22,36 @@ export type CustomerInvoiceFile = {
   mimeType: string;
   addedOn: string;
   createdAt: string;
+  storageBackend: CustomerInvoiceFileStorage;
 };
 
 export type InvoiceFileResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; cause?: AppError };
 
+export type CustomerInvoiceFileLink = {
+  file: CustomerInvoiceFile;
+  url: string;
+  expiresInSeconds: number;
+};
+
 type FileRow = {
   id: string;
   invoice_id: string;
   storage_path: string;
+  storage_backend: CustomerInvoiceFileStorage | null;
   name: string;
   size_bytes: number | string;
   mime_type: string;
   created_at: string;
 };
 
-const FILE_SELECT = "id, invoice_id, storage_path, name, size_bytes, mime_type, created_at";
+const FILE_SELECT =
+  "id, invoice_id, storage_path, storage_backend, name, size_bytes, mime_type, created_at";
+
+function backendOf(value: string | null): CustomerInvoiceFileStorage {
+  return value === "r2" ? "r2" : "supabase";
+}
 
 function mapFile(row: FileRow): CustomerInvoiceFile {
   return {
@@ -45,12 +62,14 @@ function mapFile(row: FileRow): CustomerInvoiceFile {
     mimeType: row.mime_type,
     addedOn: row.created_at.slice(0, 10),
     createdAt: row.created_at,
+    storageBackend: backendOf(row.storage_backend),
   };
 }
 
-function safeStorageName(name: string): string {
-  const cleaned = name.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "");
-  return (cleaned || "file").slice(-100);
+function notConfiguredCause(stage: string): AppError {
+  return new AppError("CRM_CONFIG_MISSING", {
+    detail: { stage, storage: "r2", missing: "R2 file storage keys" },
+  });
 }
 
 /** A tenant-scoped read: RLS and the tenant filter both point at one business. */
@@ -91,9 +110,9 @@ export async function findCustomerInvoiceFile(
 }
 
 /**
- * Validate every file first, then upload to the private bucket and write the
- * metadata rows. A failure removes any object already uploaded, so a refused
- * or partial attempt leaves nothing behind.
+ * Validate every file first, then upload to R2 and write the metadata rows. A
+ * failure removes any object already uploaded, so a refused or partial attempt
+ * leaves nothing behind.
  */
 export async function addCustomerInvoiceFiles(
   admin: SupabaseClient,
@@ -126,48 +145,65 @@ export async function addCustomerInvoiceFiles(
   const invalid = checked.find((entry) => !entry.check.ok);
   if (invalid && !invalid.check.ok) return { ok: false, error: invalid.check.error };
 
-  const prepared = checked.map(({ file, check }) => {
-    const id = randomUUID();
-    const mimeType = check.ok ? check.mimeType : file.type;
-    return {
-      id,
-      file,
-      mimeType,
-      storagePath: `${tenantId}/${invoiceId}/${id}-${safeStorageName(file.name)}`,
-    };
-  });
+  if (!isFileStorageConfigured()) {
+    return { ok: false, error: INVOICE_FILE.notConfigured, cause: notConfiguredCause("invoice-file-upload") };
+  }
+
+  const prepared = checked.map(({ file, check }) => ({
+    id: randomUUID(),
+    file,
+    mimeType: check.ok ? check.mimeType : file.type,
+  }));
   const uploaded: string[] = [];
 
+  const cleanup = async () => {
+    for (const key of uploaded) {
+      await deleteTenantFileObject(tenantId, key);
+    }
+  };
+
   for (const entry of prepared) {
-    const { error } = await admin.storage
-      .from(INVOICE_FILE_BUCKET)
-      .upload(entry.storagePath, entry.file, {
-        contentType: entry.mimeType,
-        upsert: false,
-      });
-    if (error) {
-      if (uploaded.length > 0) {
-        await admin.storage.from(INVOICE_FILE_BUCKET).remove(uploaded);
+    const stored = await putTenantFileObject({
+      tenantId,
+      invoiceId,
+      fileId: entry.id,
+      contentType: entry.mimeType,
+      body: new Uint8Array(await entry.file.arrayBuffer()),
+    });
+    if (!stored.ok) {
+      await cleanup();
+      if (stored.reason === "not_configured") {
+        return {
+          ok: false,
+          error: INVOICE_FILE.notConfigured,
+          cause: notConfiguredCause("invoice-file-upload"),
+        };
       }
       return {
         ok: false,
         error: INVOICE_FILE.failed,
         cause: new AppError("CRM_DATA_FAILED", {
-          detail: { bucket: INVOICE_FILE_BUCKET, added: uploaded.length, thrown: error.message },
+          detail: {
+            stage: "invoice-file-upload",
+            added: uploaded.length,
+            storageReason: stored.reason,
+            status: stored.status ?? null,
+          },
         }),
       };
     }
-    uploaded.push(entry.storagePath);
+    uploaded.push(stored.data.key);
   }
 
   const inserted = await admin
     .from("customer_invoice_files")
     .insert(
-      prepared.map((entry) => ({
+      prepared.map((entry, index) => ({
         id: entry.id,
         tenant_id: tenantId,
         invoice_id: invoiceId,
-        storage_path: entry.storagePath,
+        storage_path: uploaded[index],
+        storage_backend: "r2",
         name: entry.file.name,
         size_bytes: entry.file.size,
         mime_type: entry.mimeType,
@@ -176,9 +212,7 @@ export async function addCustomerInvoiceFiles(
     )
     .select(FILE_SELECT);
   if (inserted.error || !inserted.data) {
-    if (uploaded.length > 0) {
-      await admin.storage.from(INVOICE_FILE_BUCKET).remove(uploaded);
-    }
+    await cleanup();
     return {
       ok: false,
       error: INVOICE_FILE.failed,
@@ -206,7 +240,7 @@ export async function removeCustomerInvoiceFile(
   // reads as not found and nothing is removed.
   const found = await admin
     .from("customer_invoice_files")
-    .select("id, invoice_id, storage_path")
+    .select("id, invoice_id, storage_path, storage_backend")
     .eq("tenant_id", tenantId)
     .eq("id", fileId)
     .maybeSingle();
@@ -220,21 +254,36 @@ export async function removeCustomerInvoiceFile(
     };
   }
   if (!found.data) return { ok: false, error: INVOICE_FILE.fileNotFound };
+  if (backendOf(found.data.storage_backend) !== "r2") {
+    return { ok: false, error: INVOICE_FILE.unavailable };
+  }
+  if (!isFileStorageConfigured()) {
+    return { ok: false, error: INVOICE_FILE.notConfigured, cause: notConfiguredCause("invoice-file-delete") };
+  }
 
-  const removedObject = await admin.storage
-    .from(INVOICE_FILE_BUCKET)
-    .remove([found.data.storage_path]);
-  if (removedObject.error) {
+  const removedObject = await deleteTenantFileObject(tenantId, found.data.storage_path);
+  if (!removedObject.ok) {
+    if (removedObject.reason === "not_configured") {
+      return {
+        ok: false,
+        error: INVOICE_FILE.notConfigured,
+        cause: notConfiguredCause("invoice-file-delete"),
+      };
+    }
     return {
       ok: false,
-      error: INVOICE_FILE.removeFailed,
-      cause: new AppError("CRM_DATA_FAILED", {
-        detail: {
-          bucket: INVOICE_FILE_BUCKET,
-          fileId,
-          thrown: removedObject.error.message,
-        },
-      }),
+      error: removedObject.reason === "invalid_key" ? INVOICE_FILE.fileNotFound : INVOICE_FILE.removeFailed,
+      cause:
+        removedObject.reason === "invalid_key"
+          ? undefined
+          : new AppError("CRM_DATA_FAILED", {
+              detail: {
+                stage: "invoice-file-delete",
+                fileId,
+                storageReason: removedObject.reason,
+                status: removedObject.status ?? null,
+              },
+            }),
     };
   }
 
@@ -257,15 +306,14 @@ export async function removeCustomerInvoiceFile(
 }
 
 /**
- * The tenant-scoped row is checked with the signed-in client first, then the
- * service role reads the private bucket object. Another business gets null.
+ * The signed-in client checks the file row and the invoice belong to this
+ * business, then R2 signs a five-minute download link for that one object.
  */
-export async function downloadCustomerInvoiceFile(
+export async function createCustomerInvoiceFileLink(
   supabase: SupabaseClient,
-  admin: SupabaseClient,
   tenantId: string,
   fileId: string,
-): Promise<Result<{ file: CustomerInvoiceFile; bytes: ArrayBuffer } | null>> {
+): Promise<InvoiceFileResult<CustomerInvoiceFileLink | null>> {
   const found = await query<FileRow | null>(() =>
     supabase
       .from("customer_invoice_files")
@@ -274,27 +322,49 @@ export async function downloadCustomerInvoiceFile(
       .eq("id", fileId)
       .maybeSingle(),
   );
-  if (!found.ok) return found;
-  if (!found.data) return { ok: true, data: null };
+  if (!found.ok) return { ok: false, error: INVOICE_FILE.failed, cause: found.error };
+  const row = found.data;
+  if (!row) return { ok: true, data: null };
 
-  const object = await admin.storage
-    .from(INVOICE_FILE_BUCKET)
-    .download(found.data.storage_path);
-  if (object.error || !object.data) {
+  const invoice = await query<{ id: string } | null>(() =>
+    supabase
+      .from("customer_invoices")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("id", row.invoice_id)
+      .maybeSingle(),
+  );
+  if (!invoice.ok) return { ok: false, error: INVOICE_FILE.failed, cause: invoice.error };
+  if (!invoice.data) return { ok: true, data: null };
+  if (backendOf(row.storage_backend) !== "r2") return { ok: true, data: null };
+
+  const signed = await createSignedTenantFileUrl(tenantId, row.storage_path);
+  if (!signed.ok) {
+    if (signed.reason === "not_configured") {
+      return {
+        ok: false,
+        error: INVOICE_FILE.notConfigured,
+        cause: notConfiguredCause("invoice-file-link"),
+      };
+    }
+    if (signed.reason === "invalid_key") {
+      return { ok: false, error: INVOICE_FILE.fileNotFound };
+    }
     return {
       ok: false,
-      error: new AppError("CRM_DATA_FAILED", {
-        detail: {
-          bucket: INVOICE_FILE_BUCKET,
-          fileId,
-          thrown: object.error?.message ?? "empty download",
-        },
+      error: INVOICE_FILE.failed,
+      cause: new AppError("CRM_DATA_FAILED", {
+        detail: { stage: "invoice-file-link", fileId, status: signed.status ?? null },
       }),
     };
   }
 
   return {
     ok: true,
-    data: { file: mapFile(found.data), bytes: await object.data.arrayBuffer() },
+    data: {
+      file: mapFile(row),
+      url: signed.data.url,
+      expiresInSeconds: signed.data.expiresInSeconds,
+    },
   };
 }

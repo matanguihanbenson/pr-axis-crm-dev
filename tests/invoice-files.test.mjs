@@ -7,16 +7,16 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@supabase/supabase-js";
 
 /**
- * Invoice files. A business can add PDF, PNG, JPEG and CSV files up to 10 MB,
- * list them, download them and remove them together with the stored object.
- * A wrong type or an oversized file stores nothing. Another business cannot
- * list, download or remove the file by id or path. The public invoice link
- * shows no files.
+ * Invoice files on Cloudflare R2. A business can add PDF, PNG, JPEG and CSV
+ * files up to 10 MB, list them, get a five-minute signed link and remove them
+ * with the stored object. Wrong types and oversized files store nothing.
+ * Another business cannot list, link, remove or forge a key. A missing R2 key
+ * shows a plain line, and rows from the old Supabase bucket show unavailable.
+ * The public invoice link shows no files.
  */
 
 let routeSession = null;
 let routeUserClient = null;
-let routeAdminClient = null;
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -29,7 +29,7 @@ if (!url || !anonKey || !serviceKey) {
   mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
   mock.module("@/lib/auth/session", () => ({ getClientSession: async () => routeSession }));
   mock.module("@/lib/supabase/server", () => ({ getServerSupabase: async () => routeUserClient }));
-  mock.module("@/lib/supabase/admin", () => ({ getAdminSupabase: () => routeAdminClient }));
+  mock.module("@/lib/supabase/admin", () => ({ getAdminSupabase: () => service }));
   mock.module("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
   mock.module("@/components/shared/useToast", () => ({
     useToast: () => ({ success() {}, error() {}, show() {} }),
@@ -41,15 +41,23 @@ if (!url || !anonKey || !serviceKey) {
 
   const {
     addCustomerInvoiceFiles,
-    downloadCustomerInvoiceFile,
+    createCustomerInvoiceFileLink,
     findCustomerInvoiceFile,
     listCustomerInvoiceFiles,
     removeCustomerInvoiceFile,
   } = await import("@/lib/db/customer-invoice-files");
   const {
+    buildTenantFileKey,
+    createSignedTenantFileUrl,
+    deleteTenantFileObject,
+    isFileStorageConfigured,
+    isTenantFileKey,
+    missingFileStorageVars,
+    FILE_SIGNED_URL_TTL_SECONDS,
+  } = await import("@/lib/file-storage");
+  const {
     formatFileSize,
     INVOICE_FILE,
-    INVOICE_FILE_BUCKET,
     INVOICE_FILE_MAX_BYTES,
     validateInvoiceFile,
   } = await import("@/lib/invoice-files");
@@ -62,7 +70,70 @@ if (!url || !anonKey || !serviceKey) {
   const service = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  routeAdminClient = service;
+
+  const R2_ACCOUNT_ID = "qa-account";
+  const R2_BUCKET = "qa-invoice-files";
+  const R2_ORIGIN = `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`;
+  const R2_ENV = [
+    "R2_ACCOUNT_ID",
+    "R2_ACCESS_KEY_ID",
+    "R2_SECRET_ACCESS_KEY",
+    "R2_BUCKET_NAME",
+  ];
+  const originalR2 = Object.fromEntries(R2_ENV.map((name) => [name, process.env[name]]));
+  const r2Objects = new Map();
+  const r2Requests = [];
+  let realFetch;
+
+  async function fakeR2(request) {
+    const parsed = new URL(request.url);
+    const segments = parsed.pathname
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => decodeURIComponent(segment));
+    assert.equal(segments[0], R2_BUCKET);
+    const key = segments.slice(1).join("/");
+    const method = request.method.toUpperCase();
+    const body = method === "PUT" ? new Uint8Array(await request.arrayBuffer()) : undefined;
+    r2Requests.push({ method, key, url: request.url, headers: request.headers, body });
+    if (method === "PUT") {
+      r2Objects.set(key, {
+        bytes: body ?? new Uint8Array(),
+        contentType: request.headers.get("content-type") ?? "application/octet-stream",
+      });
+      return new Response(null, { status: 200 });
+    }
+    if (method === "DELETE") {
+      r2Objects.delete(key);
+      return new Response(null, { status: 204 });
+    }
+    if (method === "GET") {
+      if (!parsed.searchParams.has("X-Amz-Signature")) {
+        return new Response("Forbidden", { status: 403 });
+      }
+      const object = r2Objects.get(key);
+      if (!object) return new Response("Not found", { status: 404 });
+      return new Response(object.bytes, {
+        status: 200,
+        headers: { "content-type": object.contentType },
+      });
+    }
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  function setR2Env() {
+    process.env.R2_ACCOUNT_ID = R2_ACCOUNT_ID;
+    process.env.R2_ACCESS_KEY_ID = "qa-access-key";
+    process.env.R2_SECRET_ACCESS_KEY = "qa-secret-key";
+    process.env.R2_BUCKET_NAME = R2_BUCKET;
+  }
+
+  function restoreR2Env() {
+    for (const name of R2_ENV) {
+      if (originalR2[name] === undefined) delete process.env[name];
+      else process.env[name] = originalR2[name];
+    }
+  }
 
   const stamp = Date.now();
   const tenants = [];
@@ -80,6 +151,7 @@ if (!url || !anonKey || !serviceKey) {
   let invoiceValidation;
   let invoiceForeign;
   let invoicePublic;
+  let invoiceLegacy;
 
   async function makeTenant(label) {
     const { data, error } = await service
@@ -165,6 +237,18 @@ if (!url || !anonKey || !serviceKey) {
   }
 
   beforeAll(async () => {
+    realFetch = globalThis.fetch.bind(globalThis);
+    globalThis.fetch = async (input, init) => {
+      const target =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (target.startsWith(R2_ORIGIN)) {
+        const request = input instanceof Request ? input : new Request(input, init);
+        return fakeR2(request);
+      }
+      return realFetch(input, init);
+    };
+    setR2Env();
+
     tenantA = await makeTenant("a");
     tenantB = await makeTenant("b");
     ownerA = await makeUser(tenantA, "owner-a");
@@ -177,27 +261,20 @@ if (!url || !anonKey || !serviceKey) {
     invoiceFlow = await makeInvoice(tenantA, `FILE-FLOW-${stamp}`);
     invoiceValidation = await makeInvoice(tenantA, `FILE-CHECK-${stamp}`);
     invoiceForeign = await makeInvoice(tenantA, `FILE-FOREIGN-${stamp}`);
+    invoiceLegacy = await makeInvoice(tenantA, `FILE-LEGACY-${stamp}`);
     const token = `${randomUUID().replace(/-/g, "")}${randomUUID().replace(/-/g, "")}`.slice(0, 48);
     invoicePublic = await makeInvoice(tenantA, `FILE-PUBLIC-${stamp}`, { token });
   });
 
   afterAll(async () => {
-    if (service) {
-      const { data } = await service
-        .from("customer_invoice_files")
-        .select("storage_path")
-        .in("tenant_id", tenants);
-      const paths = (data ?? []).map((row) => row.storage_path);
-      if (paths.length > 0) {
-        await service.storage.from(INVOICE_FILE_BUCKET).remove(paths);
-      }
-    }
+    globalThis.fetch = realFetch;
+    restoreR2Env();
     for (const client of clients) await client.auth.signOut();
     for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
   });
 
-  test("a file can be added, listed, downloaded and removed, and removing deletes the stored object", async () => {
+  test("a file can be added, listed, linked with a five-minute signed link and removed from R2", async () => {
     const pdfBytes = new TextEncoder().encode("%PDF-1.4\nproposal bytes\n");
     const csvBytes = new TextEncoder().encode("item,total\nWork,100\n");
     const pdf = new File([pdfBytes], `Proposal ${stamp}.pdf`, { type: "application/pdf" });
@@ -217,6 +294,7 @@ if (!url || !anonKey || !serviceKey) {
       added.data.map((file) => file.name).sort(),
       [pdf.name, csv.name].sort(),
     );
+    assert.equal(added.data.every((file) => file.storageBackend === "r2"), true);
     const pdfRow = added.data.find((file) => file.name === pdf.name);
     const csvRow = added.data.find((file) => file.name === csv.name);
     assert.ok(pdfRow && csvRow);
@@ -230,19 +308,8 @@ if (!url || !anonKey || !serviceKey) {
     const listed = await listCustomerInvoiceFiles(clientA, tenantA, invoiceFlow.id);
     assert.equal(listed.ok, true, listed.ok ? "" : JSON.stringify(listed.error));
     if (listed.ok) {
-      assert.deepEqual(
-        listed.data
-          .map((file) => ({
-            name: file.name,
-            size: file.sizeBytes,
-            type: file.mimeType,
-          }))
-          .sort((a, b) => a.name.localeCompare(b.name)),
-        [
-          { name: pdf.name, size: pdfBytes.byteLength, type: "application/pdf" },
-          { name: csv.name, size: csvBytes.byteLength, type: "text/csv" },
-        ].sort((a, b) => a.name.localeCompare(b.name)),
-      );
+      assert.equal(listed.data.length, 2);
+      assert.equal(listed.data.every((file) => file.storageBackend === "r2"), true);
       assert.match(listed.data[0].addedOn, /^\d{4}-\d{2}-\d{2}$/, "the added day is listed");
     }
 
@@ -252,20 +319,36 @@ if (!url || !anonKey || !serviceKey) {
       assert.equal(memberList.data.length, 2, "a Member sees files on the invoice");
     }
 
-    const { data: stored } = await service
+    const { data: storedRows, error: storedError } = await service
       .from("customer_invoice_files")
-      .select("storage_path")
-      .eq("id", pdfRow.id)
-      .single();
-    const path = stored.storage_path;
-    assert.ok(
-      path.startsWith(`${tenantA}/${invoiceFlow.id}/`),
-      "the object sits under this business and invoice",
+      .select("id, storage_path, storage_backend")
+      .eq("invoice_id", invoiceFlow.id);
+    assert.equal(storedError, null, String(storedError));
+    const storedPdf = storedRows.find((row) => row.id === pdfRow.id);
+    assert.ok(storedPdf);
+    assert.equal(storedPdf.storage_backend, "r2");
+    assert.match(
+      storedPdf.storage_path,
+      new RegExp(`^${tenantA}/${invoiceFlow.id}/[0-9a-f-]{36}$`),
+      "the key is business, invoice, then a random id",
     );
-
-    const ownObject = await clientA.storage.from(INVOICE_FILE_BUCKET).download(path);
-    assert.equal(ownObject.error, null, ownObject.error?.message);
-    assert.ok(ownObject.data, "the business can read its own private object");
+    assert.equal(storedPdf.storage_path, buildTenantFileKey(tenantA, invoiceFlow.id, pdfRow.id));
+    assert.equal(isTenantFileKey(tenantA, storedPdf.storage_path), true);
+    assert.equal(
+      r2Objects.get(storedPdf.storage_path)?.bytes.byteLength,
+      pdfBytes.byteLength,
+      "the uploaded bytes are in R2 under the generated key",
+    );
+    assert.equal(
+      r2Requests.some(
+        (request) =>
+          request.method === "PUT" &&
+          request.key === storedPdf.storage_path &&
+          request.headers.get("content-type") === "application/pdf",
+      ),
+      true,
+      "the upload is a signed PUT to the private bucket",
+    );
 
     routeSession = sessionFor(tenantA, ownerA.userId, "client_admin");
     routeUserClient = clientA;
@@ -273,13 +356,25 @@ if (!url || !anonKey || !serviceKey) {
       new Request(`http://localhost/invoices/files/${pdfRow.id}`),
       { params: Promise.resolve({ fileId: pdfRow.id }) },
     );
-    assert.equal(download.status, 200);
-    assert.equal(download.headers.get("content-type"), "application/pdf");
-    assert.match(download.headers.get("content-disposition") ?? "", /^attachment;/);
-    assert.match(download.headers.get("content-disposition") ?? "", /Proposal/);
+    assert.equal(download.status, 302);
+    const location = download.headers.get("location");
+    assert.ok(location, "the route returns a signed link");
+    const signed = new URL(location);
+    assert.equal(signed.origin, R2_ORIGIN);
+    assert.equal(signed.pathname, `/${R2_BUCKET}/${storedPdf.storage_path}`);
+    assert.equal(signed.searchParams.get("X-Amz-Expires"), String(FILE_SIGNED_URL_TTL_SECONDS));
+    assert.equal(signed.searchParams.get("X-Amz-Expires"), "300");
+    assert.equal(signed.searchParams.get("X-Amz-Algorithm"), "AWS4-HMAC-SHA256");
+    assert.match(signed.searchParams.get("X-Amz-Signature") ?? "", /^[0-9a-f]{64}$/);
+    assert.equal(signed.searchParams.has("public"), false, "the link is signed, not public");
+    assert.equal(location.includes("supabase"), false, "the link is not a Supabase link");
     assert.equal(download.headers.get("cache-control"), "private, no-store");
-    const body = new Uint8Array(await download.arrayBuffer());
-    assert.deepEqual(Array.from(body), Array.from(pdfBytes));
+    assert.equal(download.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(await download.text(), "");
+
+    const fetched = await fetch(location);
+    assert.equal(fetched.status, 200);
+    assert.deepEqual(Array.from(new Uint8Array(await fetched.arrayBuffer())), Array.from(pdfBytes));
 
     routeSession = sessionFor(tenantA, memberA.userId, "client_user");
     routeUserClient = memberClient;
@@ -287,18 +382,15 @@ if (!url || !anonKey || !serviceKey) {
       new Request(`http://localhost/invoices/files/${csvRow.id}`),
       { params: Promise.resolve({ fileId: csvRow.id }) },
     );
-    assert.equal(memberDownload.status, 200, "a Member can download a file on an invoice they see");
+    assert.equal(memberDownload.status, 302, "a Member gets a signed link on an invoice they see");
 
-    const libDownload = await downloadCustomerInvoiceFile(
-      clientA,
-      service,
-      tenantA,
-      pdfRow.id,
-    );
-    assert.equal(libDownload.ok, true, libDownload.ok ? "" : JSON.stringify(libDownload.error));
-    if (libDownload.ok && libDownload.data) {
-      assert.equal(libDownload.data.file.name, pdf.name);
-      assert.equal(libDownload.data.bytes.byteLength, pdfBytes.byteLength);
+    const link = await createCustomerInvoiceFileLink(clientA, tenantA, pdfRow.id);
+    assert.equal(link.ok, true, link.ok ? "" : JSON.stringify(link.error));
+    if (link.ok && link.data) {
+      assert.equal(link.data.file.name, pdf.name);
+      assert.equal(link.data.expiresInSeconds, 300);
+      assert.equal(new URL(link.data.url).searchParams.get("X-Amz-Expires"), "300");
+      assert.equal(new URL(link.data.url).searchParams.has("public"), false);
     }
 
     const removed = await removeCustomerInvoiceFile(service, tenantA, pdfRow.id);
@@ -321,8 +413,14 @@ if (!url || !anonKey || !serviceKey) {
       .maybeSingle();
     assert.equal(rowAfter.error, null, String(rowAfter.error));
     assert.equal(rowAfter.data, null, "the row is removed");
-    const objectAfter = await service.storage.from(INVOICE_FILE_BUCKET).download(path);
-    assert.ok(objectAfter.error || !objectAfter.data, "the stored object is removed too");
+    assert.equal(r2Objects.has(storedPdf.storage_path), false, "the R2 object is removed too");
+    assert.equal(
+      r2Requests.some(
+        (request) => request.method === "DELETE" && request.key === storedPdf.storage_path,
+      ),
+      true,
+      "removal is a signed DELETE",
+    );
 
     routeSession = sessionFor(tenantA, ownerA.userId, "client_admin");
     routeUserClient = clientA;
@@ -330,13 +428,14 @@ if (!url || !anonKey || !serviceKey) {
       new Request(`http://localhost/invoices/files/${pdfRow.id}`),
       { params: Promise.resolve({ fileId: pdfRow.id }) },
     );
-    assert.equal(removedDownload.status, 404, "a removed file has no download");
+    assert.equal(removedDownload.status, 404, "a removed file has no signed link");
   });
 
-  test("a wrong type and an oversized file are refused and store nothing", async () => {
+  test("a wrong type and an oversized file are refused and store nothing in R2", async () => {
     const before = await listCustomerInvoiceFiles(clientA, tenantA, invoiceValidation.id);
     assert.equal(before.ok, true);
     if (before.ok) assert.deepEqual(before.data, []);
+    const requestsBefore = r2Requests.length;
 
     const wrongType = new File(["plain text"], "notes.txt", { type: "text/plain" });
     const wrong = await addCustomerInvoiceFiles(
@@ -377,14 +476,15 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(mixed.ok, false, "one bad file refuses the whole set before storing anything");
     if (!mixed.ok) assert.equal(mixed.error, INVOICE_FILE.badType);
 
+    assert.equal(r2Requests.length, requestsBefore, "no R2 request is made for a refused upload");
     const after = await listCustomerInvoiceFiles(clientA, tenantA, invoiceValidation.id);
     assert.equal(after.ok, true);
     if (after.ok) assert.deepEqual(after.data, [], "no metadata row is stored");
-    const objects = await service.storage
-      .from(INVOICE_FILE_BUCKET)
-      .list(`${tenantA}/${invoiceValidation.id}`);
-    assert.equal(objects.error, null, String(objects.error));
-    assert.equal((objects.data ?? []).length, 0, "no bucket object is stored");
+    assert.equal(
+      [...r2Objects.keys()].some((key) => key.startsWith(`${tenantA}/${invoiceValidation.id}/`)),
+      false,
+      "no R2 object is stored",
+    );
 
     assert.equal(validateInvoiceFile({ name: "x.csv", size: 10, type: "text/csv" }).ok, true);
     assert.equal(validateInvoiceFile({ name: "x.jpg", size: 10, type: "image/jpeg" }).ok, true);
@@ -392,7 +492,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(validateInvoiceFile({ name: "x.pdf", size: 10, type: "text/plain" }).ok, false);
   });
 
-  test("another business cannot list, download or remove a file even with its id and path", async () => {
+  test("another business cannot list, link, remove or forge a key, and a signed link never leaks", async () => {
     const file = new File(["secret proposal bytes"], "Secret proposal.pdf", {
       type: "application/pdf",
     });
@@ -412,7 +512,7 @@ if (!url || !anonKey || !serviceKey) {
       .select("storage_path")
       .eq("id", fileId)
       .single();
-    const path = stored.storage_path;
+    const key = stored.storage_path;
 
     const direct = await clientB
       .from("customer_invoice_files")
@@ -429,6 +529,10 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(findB.ok, true);
     if (findB.ok) assert.equal(findB.data, null);
 
+    const linkB = await createCustomerInvoiceFileLink(clientB, tenantB, fileId);
+    assert.equal(linkB.ok, true, "a foreign file reads as no file, not a signed link");
+    if (linkB.ok) assert.equal(linkB.data, null);
+
     const directDelete = await clientB
       .from("customer_invoice_files")
       .delete()
@@ -439,30 +543,15 @@ if (!url || !anonKey || !serviceKey) {
       "a client cannot delete a file row directly",
     );
 
-    const storageB = await clientB.storage.from(INVOICE_FILE_BUCKET).download(path);
-    assert.ok(
-      storageB.error || !storageB.data,
-      "the other business cannot download the stored object directly",
-    );
-
-    const libDownloadB = await downloadCustomerInvoiceFile(
-      clientB,
-      service,
-      tenantB,
-      fileId,
-    );
-    assert.equal(libDownloadB.ok, true);
-    if (libDownloadB.ok) assert.equal(libDownloadB.data, null);
-
     routeSession = sessionFor(tenantB, ownerB.userId, "client_admin");
     routeUserClient = clientB;
     const routeB = await route.GET(
       new Request(`http://localhost/invoices/files/${fileId}`),
       { params: Promise.resolve({ fileId }) },
     );
-    assert.equal(routeB.status, 404, "the other business gets no file by address");
-    const routeBody = await routeB.text();
-    assert.equal(routeBody.includes("Secret proposal"), false);
+    assert.equal(routeB.status, 404, "the other business gets no signed link");
+    assert.equal(routeB.headers.get("location"), null);
+    assert.equal((await routeB.text()).includes("Secret proposal"), false);
 
     routeSession = { ok: false, error: new Error("no session") };
     routeUserClient = null;
@@ -470,11 +559,24 @@ if (!url || !anonKey || !serviceKey) {
       new Request(`http://localhost/invoices/files/${fileId}`),
       { params: Promise.resolve({ fileId }) },
     );
-    assert.equal(outsider.status, 404, "a person outside the business gets no file");
+    assert.equal(outsider.status, 404, "a person outside the business gets no signed link");
+    assert.equal(outsider.headers.get("location"), null);
 
     const removeB = await removeCustomerInvoiceFile(service, tenantB, fileId);
     assert.equal(removeB.ok, false, "the other business cannot remove the file");
     if (!removeB.ok) assert.equal(removeB.error, INVOICE_FILE.fileNotFound);
+
+    const callsBefore = r2Requests.length;
+    const foreignDelete = await deleteTenantFileObject(tenantB, key);
+    assert.deepEqual(foreignDelete, { ok: false, reason: "invalid_key" });
+    const foreignSign = await createSignedTenantFileUrl(tenantB, key);
+    assert.deepEqual(foreignSign, { ok: false, reason: "invalid_key" });
+    assert.equal(isTenantFileKey(tenantA, `${tenantA}/../${tenantB}/x`), false);
+    assert.deepEqual(
+      await deleteTenantFileObject(tenantA, `${tenantA}/../${tenantB}/x`),
+      { ok: false, reason: "invalid_key" },
+    );
+    assert.equal(r2Requests.length, callsBefore, "a foreign or traversing key makes no R2 call");
 
     const stillRow = await service
       .from("customer_invoice_files")
@@ -483,9 +585,7 @@ if (!url || !anonKey || !serviceKey) {
       .maybeSingle();
     assert.equal(stillRow.error, null, String(stillRow.error));
     assert.ok(stillRow.data, "the file row is still there");
-    const stillObject = await service.storage.from(INVOICE_FILE_BUCKET).download(path);
-    assert.equal(stillObject.error, null, stillObject.error?.message);
-    assert.ok(stillObject.data, "the stored object is still there");
+    assert.equal(r2Objects.has(key), true, "the stored object is still there");
 
     routeSession = sessionFor(tenantA, ownerA.userId, "client_admin");
     routeUserClient = clientA;
@@ -493,7 +593,147 @@ if (!url || !anonKey || !serviceKey) {
       new Request(`http://localhost/invoices/files/${fileId}`),
       { params: Promise.resolve({ fileId }) },
     );
-    assert.equal(routeA.status, 200, "the owning business still downloads its file");
+    assert.equal(routeA.status, 302, "the owning business still gets a signed link");
+    const linkA = routeA.headers.get("location");
+    assert.ok(linkA);
+    const signedA = new URL(linkA);
+    assert.equal(signedA.pathname, `/${R2_BUCKET}/${key}`, "the signed link names only this file");
+    assert.equal(signedA.searchParams.get("X-Amz-Expires"), "300");
+    assert.equal(signedA.searchParams.has("public"), false);
+    assert.equal(linkA.includes(tenantB), false, "the signed link carries no other business");
+    assert.equal(linkA.includes("supabase"), false);
+    assert.equal(routeA.headers.get("location")?.includes("Secret proposal"), false);
+  });
+
+  test("a missing R2 key shows a plain line and refuses upload and signed link without calling R2", async () => {
+    for (const name of R2_ENV) {
+      const previous = process.env[name];
+      delete process.env[name];
+      try {
+        assert.deepEqual(missingFileStorageVars(), [name]);
+        assert.equal(isFileStorageConfigured(), false);
+      } finally {
+        if (previous === undefined) delete process.env[name];
+        else process.env[name] = previous;
+      }
+    }
+    assert.equal(missingFileStorageVars().length, 0);
+    assert.equal(isFileStorageConfigured(), true);
+
+    const file = new File(["kept file"], "Kept.pdf", { type: "application/pdf" });
+    const added = await addCustomerInvoiceFiles(
+      service,
+      tenantA,
+      invoiceValidation.id,
+      ownerA.userId,
+      [file],
+    );
+    assert.equal(added.ok, true, added.ok ? "" : added.error);
+    if (!added.ok) return;
+    const fileId = added.data[0].id;
+
+    const saved = Object.fromEntries(R2_ENV.map((name) => [name, process.env[name]]));
+    for (const name of R2_ENV) delete process.env[name];
+    try {
+      const callsBefore = r2Requests.length;
+      const upload = await addCustomerInvoiceFiles(
+        service,
+        tenantA,
+        invoiceValidation.id,
+        ownerA.userId,
+        [new File(["another"], "Another.pdf", { type: "application/pdf" })],
+      );
+      assert.equal(upload.ok, false);
+      if (!upload.ok) assert.equal(upload.error, INVOICE_FILE.notConfigured);
+      assert.equal(r2Requests.length, callsBefore, "a missing key makes no R2 call");
+
+      const link = await createCustomerInvoiceFileLink(clientA, tenantA, fileId);
+      assert.equal(link.ok, false);
+      if (!link.ok) assert.equal(link.error, INVOICE_FILE.notConfigured);
+
+      routeSession = sessionFor(tenantA, ownerA.userId, "client_admin");
+      routeUserClient = clientA;
+      const routeNoKeys = await route.GET(
+        new Request(`http://localhost/invoices/files/${fileId}`),
+        { params: Promise.resolve({ fileId }) },
+      );
+      assert.equal(routeNoKeys.status, 404);
+      assert.equal(routeNoKeys.headers.get("location"), null);
+
+      const html = renderToStaticMarkup(
+        createElement(InvoiceFiles, {
+          invoiceId: invoiceValidation.id,
+          files: added.data,
+          canWrite: true,
+          storageReady: false,
+        }),
+      );
+      assert.ok(html.includes(INVOICE_FILE.notConfigured));
+      assert.match(html, /File storage is not set up yet\. Add the storage keys and try again\./);
+      assert.doesNotMatch(html, /Add files|Download|Remove/);
+    } finally {
+      for (const name of R2_ENV) {
+        if (saved[name] === undefined) delete process.env[name];
+        else process.env[name] = saved[name];
+      }
+    }
+
+    const pageSource = readFileSync("app/(client)/invoices/[id]/page.tsx", "utf8");
+    assert.match(pageSource, /isFileStorageConfigured/);
+    assert.match(pageSource, /storageReady=\{isFileStorageConfigured\(\)\}/);
+  });
+
+  test("a row from the old Supabase storage lists with a plain unavailable line and no link", async () => {
+    const legacyId = randomUUID();
+    const legacyPath = `${tenantA}/${invoiceLegacy.id}/${randomUUID()}-old.pdf`;
+    const inserted = await service.from("customer_invoice_files").insert({
+      id: legacyId,
+      tenant_id: tenantA,
+      invoice_id: invoiceLegacy.id,
+      storage_path: legacyPath,
+      storage_backend: "supabase",
+      name: "Old storage.pdf",
+      size_bytes: 123,
+      mime_type: "application/pdf",
+      added_by: ownerA.userId,
+    });
+    assert.equal(inserted.error, null, String(inserted.error));
+
+    const listed = await listCustomerInvoiceFiles(clientA, tenantA, invoiceLegacy.id);
+    assert.equal(listed.ok, true, listed.ok ? "" : JSON.stringify(listed.error));
+    if (!listed.ok) return;
+    assert.equal(listed.data.length, 1);
+    assert.equal(listed.data[0].storageBackend, "supabase");
+
+    const link = await createCustomerInvoiceFileLink(clientA, tenantA, legacyId);
+    assert.equal(link.ok, true);
+    if (link.ok) assert.equal(link.data, null, "an old-storage row has no signed link");
+
+    routeSession = sessionFor(tenantA, ownerA.userId, "client_admin");
+    routeUserClient = clientA;
+    const routeLegacy = await route.GET(
+      new Request(`http://localhost/invoices/files/${legacyId}`),
+      { params: Promise.resolve({ fileId: legacyId }) },
+    );
+    assert.equal(routeLegacy.status, 404);
+    assert.equal(routeLegacy.headers.get("location"), null);
+
+    const removed = await removeCustomerInvoiceFile(service, tenantA, legacyId);
+    assert.equal(removed.ok, false);
+    if (!removed.ok) assert.equal(removed.error, INVOICE_FILE.unavailable);
+
+    const html = renderToStaticMarkup(
+      createElement(InvoiceFiles, {
+        invoiceId: invoiceLegacy.id,
+        files: listed.data,
+        canWrite: true,
+        storageReady: true,
+      }),
+    );
+    assert.match(html, /Old storage\.pdf/);
+    assert.ok(html.includes(INVOICE_FILE.unavailable));
+    assert.doesNotMatch(html, new RegExp(`href="/invoices/files/${legacyId}"`));
+    assert.doesNotMatch(html, /Download|Remove/);
   });
 
   test("the public invoice link lists and serves no files", async () => {
@@ -542,6 +782,7 @@ if (!url || !anonKey || !serviceKey) {
       mimeType: "application/pdf",
       addedOn: "2026-12-15",
       createdAt: "2026-12-15T04:00:00.000Z",
+      storageBackend: "r2",
     };
 
     const ownerHtml = renderToStaticMarkup(
@@ -549,6 +790,7 @@ if (!url || !anonKey || !serviceKey) {
         invoiceId: invoiceFlow.id,
         files: [file],
         canWrite: true,
+        storageReady: true,
       }),
     );
     assert.match(ownerHtml, /Proposal\.pdf/);
@@ -568,6 +810,7 @@ if (!url || !anonKey || !serviceKey) {
         invoiceId: invoiceFlow.id,
         files: [file],
         canWrite: false,
+        storageReady: true,
       }),
     );
     assert.match(memberHtml, /Proposal\.pdf/);
@@ -579,6 +822,7 @@ if (!url || !anonKey || !serviceKey) {
         invoiceId: invoiceFlow.id,
         files: [],
         canWrite: true,
+        storageReady: true,
       }),
     );
     assert.match(emptyHtml, /No files are on this invoice yet\./);

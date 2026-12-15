@@ -26,10 +26,12 @@ export function InvoiceFiles({
   invoiceId,
   files,
   canWrite,
+  storageReady = true,
 }: {
   invoiceId: string;
   files: CustomerInvoiceFile[];
   canWrite: boolean;
+  storageReady?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -95,7 +97,7 @@ export function InvoiceFiles({
           <h2 className="text-sm font-semibold text-ink">{INVOICE_FILE.title}</h2>
           <p className="text-xs text-muted">{INVOICE_FILE.support}</p>
         </div>
-        {canWrite ? (
+        {canWrite && storageReady ? (
           <>
             <input
               ref={inputRef}
@@ -121,45 +123,59 @@ export function InvoiceFiles({
         ) : null}
       </div>
 
+      {!storageReady ? (
+        <p role="status" className="text-xs text-muted">
+          {INVOICE_FILE.notConfigured}
+        </p>
+      ) : null}
+
       {files.length === 0 ? (
         <p className="text-xs text-muted">{INVOICE_FILE.empty}</p>
       ) : (
         <ul className="divide-y divide-hairline rounded-control border border-hairline">
-          {files.map((file) => (
-            <li
-              key={file.id}
-              className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
-            >
-              <div className="min-w-0">
-                <p className="font-medium text-ink wrap-anywhere">{file.name}</p>
-                <p className="text-xs tabular-nums text-muted">
-                  {formatFileSize(file.sizeBytes)} · Added {formatDate(file.addedOn, "UTC")}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                <Button
-                  href={`/invoices/files/${file.id}`}
-                  size="sm"
-                  variant="secondary"
-                  className="min-h-11 sm:min-h-0"
-                >
-                  {INVOICE_FILE.download}
-                </Button>
-                {canWrite ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    className="min-h-11 sm:min-h-0"
-                    onClick={() => setConfirmFile(file)}
-                    disabled={pending}
-                  >
-                    {INVOICE_FILE.remove}
-                  </Button>
+          {files.map((file) => {
+            const unavailable = file.storageBackend !== "r2";
+            return (
+              <li
+                key={file.id}
+                className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium text-ink wrap-anywhere">{file.name}</p>
+                  <p className="text-xs tabular-nums text-muted">
+                    {formatFileSize(file.sizeBytes)} · Added {formatDate(file.addedOn, "UTC")}
+                  </p>
+                  {unavailable ? (
+                    <p className="text-xs text-muted">{INVOICE_FILE.unavailable}</p>
+                  ) : null}
+                </div>
+                {storageReady && !unavailable ? (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <Button
+                      href={`/invoices/files/${file.id}`}
+                      size="sm"
+                      variant="secondary"
+                      className="min-h-11 sm:min-h-0"
+                    >
+                      {INVOICE_FILE.download}
+                    </Button>
+                    {canWrite ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-11 sm:min-h-0"
+                        onClick={() => setConfirmFile(file)}
+                        disabled={pending}
+                      >
+                        {INVOICE_FILE.remove}
+                      </Button>
+                    ) : null}
+                  </div>
                 ) : null}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -169,7 +185,7 @@ export function InvoiceFiles({
         </p>
       ) : null}
 
-      {canWrite ? (
+      {canWrite && storageReady && files.some((file) => file.storageBackend === "r2") ? (
         <ConfirmDialog
           open={confirmFile !== null}
           title={INVOICE_FILE.removeTitle}

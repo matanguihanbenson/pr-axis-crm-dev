@@ -1,6 +1,5 @@
 /** Copy and pure checks for files attached to an invoice. */
 
-export const INVOICE_FILE_BUCKET = "invoice-files";
 export const INVOICE_FILE_MAX_BYTES = 10 * 1024 * 1024;
 export const INVOICE_FILE_TYPES = [
   "application/pdf",
@@ -26,6 +25,8 @@ export const INVOICE_FILE = {
   removed: "File removed",
   removedDetail: "The file is gone from this invoice and storage.",
   failed: "The files were not saved. Try again.",
+  notConfigured: "File storage is not set up yet. Add the storage keys and try again.",
+  unavailable: "This file is stored in the old storage and is not available. Add it again to use the new storage.",
   notInvoice: "That invoice is not in this business.",
   fileNotFound: "That file is not in this business.",
   choose: "Choose at least one file to add.",

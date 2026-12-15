@@ -19,6 +19,7 @@ import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
+import { isFileStorageConfigured } from "@/lib/file-storage";
 import {
   INVOICE_EMPTY,
   INVOICE_PAYMENT_NOTE,
@@ -206,6 +207,7 @@ export default async function InvoiceDetailPage({
               invoiceId={data.id}
               files={files.data}
               canWrite={canWrite}
+              storageReady={isFileStorageConfigured()}
             />
             {data.pastDue ? (
               <p className="text-xs text-danger">Past the due day.</p>
