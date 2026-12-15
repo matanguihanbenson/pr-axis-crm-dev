@@ -5,6 +5,7 @@ import { addDays } from "@/lib/booking";
 import {
   INVOICE_PAYMENT_METHOD_LABEL,
   INVOICE_STATE,
+  invoiceOverdueDaysFor,
   type CustomerInvoiceState,
   type InvoicePaymentMethod,
 } from "@/lib/invoice-words";
@@ -27,6 +28,7 @@ export type CustomerInvoiceListRow = {
   state: CustomerInvoiceState;
   stateWords: string;
   pastDue: boolean;
+  overdueDays: number | null;
 };
 
 export type CustomerInvoiceLine = {
@@ -74,6 +76,7 @@ export type CustomerInvoiceDetail = {
   voidedAt: string | null;
   createdAt: string;
   pastDue: boolean;
+  overdueDays: number | null;
   lines: CustomerInvoiceLine[];
   payments: CustomerInvoicePayment[];
 };
@@ -119,6 +122,8 @@ function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
   const company = one(row.company);
   const totalCents = Number(row.total_cents);
   const paidCents = sumPayments(row.payments);
+  const owedCents = owedCentsFor(row.state, totalCents, paidCents);
+  const overdueDays = invoiceOverdueDaysFor(row.state, row.due_date, owedCents, today);
   return {
     id: row.id,
     number: row.number,
@@ -129,10 +134,11 @@ function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
     currency: row.currency,
     totalCents,
     paidCents,
-    owedCents: owedCentsFor(row.state, totalCents, paidCents),
+    owedCents,
     state: row.state,
     stateWords: INVOICE_STATE[row.state],
-    pastDue: row.state === "sent" && row.due_date < today,
+    pastDue: overdueDays !== null,
+    overdueDays,
   };
 }
 
@@ -288,6 +294,8 @@ export async function getCustomerInvoice(
     );
   const totalCents = Number(row.total_cents);
   const paidCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
+  const owedCents = owedCentsFor(row.state, totalCents, paidCents);
+  const overdueDays = invoiceOverdueDaysFor(row.state, row.due_date, owedCents, today);
 
   return {
     ok: true,
@@ -309,13 +317,14 @@ export async function getCustomerInvoice(
       stateWords: INVOICE_STATE[row.state],
       totalCents,
       paidCents,
-      owedCents: owedCentsFor(row.state, totalCents, paidCents),
+      owedCents,
       paidByPayments: Boolean(row.paid_by_payments),
       sentAt: row.sent_at,
       paidAt: row.paid_at,
       voidedAt: row.voided_at,
       createdAt: row.created_at,
-      pastDue: row.state === "sent" && row.due_date < today,
+      pastDue: overdueDays !== null,
+      overdueDays,
       lines,
       payments,
     },

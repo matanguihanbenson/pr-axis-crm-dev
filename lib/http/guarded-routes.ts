@@ -144,6 +144,14 @@ export const GUARDED_ROUTES: readonly GuardedRoute[] = [
     limit: 10,
     windowSeconds: 60,
   },
+  {
+    scope: "invoice-reminders",
+    match: /^\/api\/cron\/invoice-reminders\/?$/,
+    methods: ["POST"],
+    maxBytes: 2 * 1024,
+    limit: 10,
+    windowSeconds: 60,
+  },
   // Public token doors. The budget is keyed on the address alone, so rotating
   // the token in the path cannot buy a fresh budget, and every method spends
   // it so a POST to a read-only page cannot skip the guard.

@@ -254,3 +254,25 @@ export function invoiceSummaryWords(
 export function invoiceOpen(state: CustomerInvoiceState): boolean {
   return state === "draft" || state === "sent";
 }
+
+export function invoiceOverdueDays(today: string, dueDate: string): number {
+  const todayAt = Date.parse(`${today}T00:00:00.000Z`);
+  const dueAt = Date.parse(`${dueDate}T00:00:00.000Z`);
+  if (Number.isNaN(todayAt) || Number.isNaN(dueAt)) return 0;
+  return Math.max(0, Math.floor((todayAt - dueAt) / 86_400_000));
+}
+
+export function invoiceOverdueWords(days: number): string {
+  return days === 1 ? "Overdue by 1 day" : `Overdue by ${days} days`;
+}
+
+export function invoiceOverdueDaysFor(
+  state: CustomerInvoiceState,
+  dueDate: string,
+  owedCents: number,
+  today: string,
+): number | null {
+  if (state !== "sent" || owedCents <= 0) return null;
+  const days = invoiceOverdueDays(today, dueDate);
+  return days > 0 ? days : null;
+}

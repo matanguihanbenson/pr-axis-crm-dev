@@ -9,17 +9,10 @@ import {
   releaseCustomerInvoiceSend,
 } from "@/lib/db/customer-invoice-links";
 import type { Tenant } from "@/lib/db/types";
-import {
-  buildInvoicePdf,
-  invoicePdfFacts,
-  invoicePdfFilename,
-  loadInvoiceLogo,
-  PDF_ATTACHMENT_TYPE,
-} from "@/lib/invoice-pdf";
+import { buildInvoiceAttachment } from "@/lib/invoice-pdf";
 import { INVOICE_SEND, invoiceTotalWords } from "@/lib/invoice-words";
 import { dateWords } from "@/lib/quotes-words";
 import { sendInvoiceMail } from "@/lib/mail/invoice-send";
-import type { OutboundAttachment } from "@/lib/mail/outbound";
 import type { MailProvider } from "@/lib/mail/providers/types";
 
 export type SendInvoiceResult = { status: "sent" | "failed"; message: string };
@@ -55,44 +48,27 @@ export async function sendInvoiceToCustomer(
   }
   if (!invoice.contactEmail) return { status: "failed", message: INVOICE_SEND.noEmail };
 
-  let attachment: OutboundAttachment;
-  try {
-    const logo = await loadInvoiceLogo(invoice.brand.logoUrl);
-    const facts = invoicePdfFacts(
-      {
-        number: invoice.number,
-        customerName: invoice.contactName ?? invoice.companyName,
-        companyName: invoice.companyName,
-        issueDate: invoice.issueDate,
-        dueDate: invoice.dueDate,
-        currency: invoice.currency,
-        note: invoice.note,
-        state: invoice.state,
-        totalCents: invoice.totalCents,
-        paidCents: invoice.paidCents,
-        owedCents: invoice.owedCents,
-        lines: invoice.lines,
-      },
-      {
-        businessName: invoice.brand.businessName ?? input.tenant.business_name,
-        logoUrl: invoice.brand.logoUrl,
-        theme: invoice.brand.theme,
-        mode: invoice.brand.mode,
-      },
-      logo,
-    );
-    const bytes = await buildInvoicePdf(facts);
-    attachment = {
-      filename: invoicePdfFilename(
-        invoice.number,
-        invoice.contactName ?? invoice.companyName,
-      ),
-      contentType: PDF_ATTACHMENT_TYPE,
-      content: bytes,
-    };
-  } catch {
-    return { status: "failed", message: INVOICE_SEND.failed };
-  }
+  const attachment = await buildInvoiceAttachment({
+    number: invoice.number,
+    customerName: invoice.contactName ?? invoice.companyName,
+    companyName: invoice.companyName,
+    issueDate: invoice.issueDate,
+    dueDate: invoice.dueDate,
+    currency: invoice.currency,
+    note: invoice.note,
+    state: invoice.state,
+    totalCents: invoice.totalCents,
+    paidCents: invoice.paidCents,
+    owedCents: invoice.owedCents,
+    lines: invoice.lines,
+    brand: {
+      business_name: invoice.brand.businessName ?? input.tenant.business_name,
+      logo_url: invoice.brand.logoUrl,
+      theme: invoice.brand.theme,
+      mode: invoice.brand.mode,
+    },
+  });
+  if (!attachment) return { status: "failed", message: INVOICE_SEND.failed };
 
   const token = randomBytes(24).toString("hex");
   const claimed = await claimCustomerInvoiceSend(admin, input.tenant.id, invoice.id, token);

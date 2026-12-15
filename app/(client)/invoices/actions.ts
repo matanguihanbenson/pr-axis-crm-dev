@@ -20,7 +20,14 @@ import {
   createCustomerInvoiceRepeat,
   setCustomerInvoiceRepeatState,
 } from "@/lib/db/customer-invoice-repeats";
+import { setCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
 import { INVOICE_FILE } from "@/lib/invoice-files";
+import { sendCustomerInvoiceReminder } from "@/lib/invoice-reminder-send";
+import {
+  INVOICE_REMINDER,
+  isInvoiceReminderMode,
+  type InvoiceReminderMode,
+} from "@/lib/invoice-reminders";
 import {
   INVOICE_REPEAT,
   isInvoiceRepeatFrequency,
@@ -150,6 +157,58 @@ export async function sendInvoiceAction(invoiceId: string): Promise<{ error: str
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_SEND.failed, tenantId) };
+  }
+}
+
+export async function sendInvoiceReminderAction(
+  invoiceId: string,
+): Promise<{ error: string | null; sent?: boolean }> {
+  let tenantId: string | undefined;
+  try {
+    const { session } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REMINDER.notFound };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const from = platformFromAddress();
+    if (!from) return { error: INVOICE_REMINDER.failed };
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+
+    const result = await sendCustomerInvoiceReminder(admin, {
+      tenantId,
+      invoiceId,
+      day: today,
+      from,
+      actorId: session.userId,
+    });
+    if (!result.ok) return { error: result.error, sent: false };
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null, sent: true };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_REMINDER.failed, tenantId), sent: false };
+  }
+}
+
+export async function setInvoiceReminderModeAction(
+  mode: InvoiceReminderMode,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!isInvoiceReminderMode(mode)) return { error: INVOICE_REMINDER.settingFailed };
+
+    const result = await setCustomerInvoiceReminderMode(supabase, tenantId, mode);
+    if (!result.ok) return { error: await caught(result.error, INVOICE_REMINDER.settingFailed, tenantId) };
+
+    revalidatePath("/invoices");
+    revalidatePath("/invoices/[id]", "page");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_REMINDER.settingFailed, tenantId) };
   }
 }
 

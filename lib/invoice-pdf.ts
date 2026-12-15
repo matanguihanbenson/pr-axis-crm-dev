@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { OutboundAttachment } from "@/lib/mail/outbound";
 import { getCustomerInvoice } from "@/lib/db/customer-invoices";
 import type { Result } from "@/lib/db/result";
 import type { Tenant } from "@/lib/db/types";
@@ -673,6 +674,66 @@ export type InvoicePdfDownload = {
   fileName: string;
   bytes: Buffer;
 };
+
+/**
+ * Reusable mail attachment for an invoice. A failure returns null, so the
+ * caller can send the plain invoice link instead of stopping the mail.
+ */
+export async function buildInvoiceAttachment(input: {
+  number: string;
+  customerName: string | null;
+  companyName: string | null;
+  issueDate: string;
+  dueDate: string;
+  currency: string;
+  note: string | null;
+  state: CustomerInvoiceState;
+  totalCents: number;
+  paidCents: number;
+  owedCents: number;
+  lines: QuoteLineView[];
+  brand: {
+    business_name: string | null;
+    logo_url: string | null;
+    theme: ThemeId | null;
+    mode: ModeId | null;
+  };
+}): Promise<OutboundAttachment | null> {
+  try {
+    const logo = await loadInvoiceLogo(input.brand.logo_url);
+    const facts = invoicePdfFacts(
+      {
+        number: input.number,
+        customerName: input.customerName,
+        companyName: input.companyName,
+        issueDate: input.issueDate,
+        dueDate: input.dueDate,
+        currency: input.currency,
+        note: input.note,
+        state: input.state,
+        totalCents: input.totalCents,
+        paidCents: input.paidCents,
+        owedCents: input.owedCents,
+        lines: input.lines,
+      },
+      {
+        businessName: input.brand.business_name ?? "",
+        logoUrl: input.brand.logo_url,
+        theme: input.brand.theme,
+        mode: input.brand.mode,
+      },
+      logo,
+    );
+    const bytes = await buildInvoicePdf(facts);
+    return {
+      filename: invoicePdfFilename(input.number, input.customerName ?? input.companyName),
+      contentType: PDF_ATTACHMENT_TYPE,
+      content: bytes,
+    };
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Read one invoice in one business and draw its PDF. An invoice id from

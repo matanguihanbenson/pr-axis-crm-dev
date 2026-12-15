@@ -13,14 +13,16 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { isClientRole } from "@/lib/auth/roles";
+import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import {
   getCustomerInvoiceSummary,
   INVOICE_PAGE_SIZE,
   listCustomerInvoices,
 } from "@/lib/db/customer-invoices";
+import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -29,6 +31,7 @@ import {
   INVOICE_STATE,
   INVOICE_STATE_TONE,
   INVOICE_STATES,
+  invoiceOverdueWords,
   invoiceSummaryWords,
   invoiceTotalWords,
   type CustomerInvoiceState,
@@ -98,6 +101,15 @@ export default async function InvoicesPage({
       />
     );
   }
+  const reminderMode = await getCustomerInvoiceReminderMode(supabase, tenant.id);
+  if (!reminderMode.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(reminderMode.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  const canWrite = can(role, "settings.write");
 
   const total = invoices.data.total;
   const pages = Math.ceil(total / INVOICE_PAGE_SIZE);
@@ -141,6 +153,12 @@ export default async function InvoicesPage({
             </Button>
           </div>
         }
+      />
+      <div className="space-y-4">
+      <InvoiceReminderSetting
+        mode={reminderMode.data}
+        canWrite={canWrite}
+        lateCount={summary.data.pastDueCount}
       />
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
@@ -227,7 +245,11 @@ export default async function InvoicesPage({
                   render: (invoice) => (
                     <span className="flex flex-col">
                       <span>{formatDate(invoice.dueDate, "UTC")}</span>
-                      {invoice.pastDue ? <span className="text-xs text-danger">Past due</span> : null}
+                      {invoice.overdueDays !== null ? (
+                        <span className="text-xs text-danger">
+                          {invoiceOverdueWords(invoice.overdueDays)}
+                        </span>
+                      ) : null}
                     </span>
                   ),
                 },
@@ -262,6 +284,7 @@ export default async function InvoicesPage({
           </footer>
         )}
       </Card>
+      </div>
     </>
   );
 }

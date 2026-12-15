@@ -10,6 +10,7 @@ import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateBu
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
+import { InvoiceReminders } from "@/components/client/invoices/InvoiceReminders";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -17,6 +18,7 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getCustomerInvoice } from "@/lib/db/customer-invoices";
 import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
+import { listCustomerInvoiceReminders } from "@/lib/db/customer-invoice-reminders";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
@@ -26,6 +28,7 @@ import {
   INVOICE_EMPTY,
   INVOICE_PAYMENT_NOTE,
   INVOICE_STATE_TONE,
+  invoiceOverdueWords,
   invoiceTotalWords,
 } from "@/lib/invoice-words";
 import { quantityWords, quotePriceWords } from "@/lib/quotes-words";
@@ -80,9 +83,10 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
-  const [files, repeats] = await Promise.all([
+  const [files, repeats, reminders] = await Promise.all([
     listCustomerInvoiceFiles(supabase, tenant.id, data.id),
     listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
+    listCustomerInvoiceReminders(supabase, tenant.id, data.id),
   ]);
   if (!files.ok) {
     return (
@@ -98,6 +102,16 @@ export default async function InvoiceDetailPage({
     return (
       <PanelError
         failure={await logPageFailure(repeats.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
+  if (!reminders.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(reminders.error, {
           tenantId: tenant.id,
           module: "quotes",
         })}
@@ -224,8 +238,8 @@ export default async function InvoiceDetailPage({
               canWrite={canWrite}
               storageReady={isFileStorageConfigured()}
             />
-            {data.pastDue ? (
-              <p className="text-xs text-danger">Past the due day.</p>
+            {data.overdueDays !== null ? (
+              <p className="text-xs text-danger">{invoiceOverdueWords(data.overdueDays)}</p>
             ) : null}
             {data.sentAt ? (
               <p className="text-xs text-muted">Sent on {formatDateTime(data.sentAt, timeZone)}.</p>
@@ -260,6 +274,12 @@ export default async function InvoiceDetailPage({
               </p>
             </CardBody>
           </Card>
+          <InvoiceReminders
+            invoiceId={data.id}
+            canWrite={canWrite}
+            canRemind={data.overdueDays !== null}
+            reminders={reminders.data}
+          />
           <InvoiceRepeats
             repeats={repeats.data}
             canWrite={canWrite}
