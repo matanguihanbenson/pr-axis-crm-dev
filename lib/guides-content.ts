@@ -2469,6 +2469,73 @@ export const ARTICLES: readonly HelpArticle[] = [
     routes: ["/quotes", "/quotes/new", "/services"],
   },
   {
+    topic: "calendar-reviews",
+    slug: "invoices",
+    section: "Invoices",
+    title: "Make an invoice from an accepted quote",
+    answer:
+      "**Invoices** holds the bills you make from accepted quotes. Press **Make an invoice** on an accepted quote to copy its lines, then press **Mark as sent** when it goes to the customer. The app does not take money.",
+    steps: [
+      {
+        text: "Open **Quotes**, then open a quote that reads **Accepted**.",
+        see: "The quote page shows **Make an invoice** above the quote.",
+      },
+      {
+        text: "Press **Make an invoice**.",
+        see: "A draft invoice opens under the next invoice number, for example **INV-0007**, with the customer, company, lines and prices copied. The issue day is today and the due day is 14 days later. The quote stays **Accepted** and is not changed.",
+      },
+      {
+        text: "Press **Mark as sent** when the invoice goes to the customer.",
+        see: "The state reads **Sent** and the page shows the day it changed. The invoice stays open for payment.",
+      },
+      {
+        text: "Press **Mark as paid** when the customer pays.",
+        see: "The state reads **Paid**. This records what you tell it; the app does not take the money itself. A paid invoice cannot go back.",
+      },
+      {
+        text: "Press **Void this invoice** to close an invoice you will not collect.",
+        see: "The state reads **Void** and the invoice stays in the list. A void invoice cannot go back or be deleted, and a sent invoice is never deleted.",
+      },
+      {
+        text: "Open **Invoices** to see every invoice, newest first.",
+        see: "Each row shows the number, customer, issue day, due day, total and state. Choose **All**, **Draft**, **Sent**, **Paid** or **Void** to filter the list. The summary line adds only open invoices, for example **4 open, $5,200 unpaid. 2 past the due day.**",
+      },
+      {
+        text: "Open an invoice to read the quote it came from.",
+        see: "**From quote** with a link back to the quote. The quote can be invoiced more than once.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Make an invoice** is missing, the quote is not **Accepted** yet. Send the quote and wait for the answer, or press **Mark accepted**.",
+      "If a paid or void invoice shows no presses, that is expected. The invoice cannot go back.",
+    ],
+    whatHappensNext:
+      "Send the invoice to the customer yourself, then press **Mark as sent**. When the customer pays, press **Mark as paid**.",
+    related: ["calendar-reviews/quotes", "contacts-companies/the-companies-page", "account/settings"],
+    source:
+      "app/(client)/invoices/; app/(client)/quotes/[id]/page.tsx; components/client/invoices/; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215001000_customer_invoices.sql",
+    labels: [
+      "Invoices",
+      "Make an invoice",
+      "Mark as sent",
+      "Mark as paid",
+      "Void this invoice",
+      "Accepted",
+      "Draft",
+      "Sent",
+      "Paid",
+      "Void",
+      "All",
+      "From quote",
+      "Issue day",
+      "Due day",
+      "Invoice state",
+      "Accepted quotes",
+      "The app does not take money. Mark as paid only records what you tell it.",
+    ],
+    routes: ["/invoices", "/invoices/[id]"],
+  },
+  {
     topic: "booking",
     slug: "the-booking-page",
     section: "Booking",

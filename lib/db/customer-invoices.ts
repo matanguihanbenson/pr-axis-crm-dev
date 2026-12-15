@@ -1,0 +1,306 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { addDays } from "@/lib/booking";
+import {
+  INVOICE_STATE,
+  type CustomerInvoiceState,
+} from "@/lib/invoice-words";
+import { AppError } from "@/lib/errors";
+import { query, queryPage, type Result } from "./result";
+
+export const INVOICE_PAGE_SIZE = 50;
+
+export type CustomerInvoiceListRow = {
+  id: string;
+  number: string;
+  customerName: string | null;
+  companyName: string | null;
+  issueDate: string;
+  dueDate: string;
+  currency: string;
+  totalCents: number;
+  state: CustomerInvoiceState;
+  stateWords: string;
+  pastDue: boolean;
+};
+
+export type CustomerInvoiceLine = {
+  id: string;
+  description: string;
+  quantity: number;
+  unitPriceCents: number;
+  amountCents: number;
+  position: number;
+};
+
+export type CustomerInvoiceDetail = {
+  id: string;
+  number: string;
+  companyId: string | null;
+  contactId: string | null;
+  quoteId: string | null;
+  quoteNumber: string | null;
+  quoteTitle: string | null;
+  customerName: string | null;
+  companyName: string | null;
+  issueDate: string;
+  dueDate: string;
+  currency: string;
+  note: string | null;
+  state: CustomerInvoiceState;
+  stateWords: string;
+  totalCents: number;
+  sentAt: string | null;
+  paidAt: string | null;
+  voidedAt: string | null;
+  createdAt: string;
+  pastDue: boolean;
+  lines: CustomerInvoiceLine[];
+};
+
+export type CustomerInvoiceSummary = {
+  openCount: number;
+  openCents: number;
+  pastDueCount: number;
+};
+
+type Joined<T> = T | T[] | null;
+
+function one<T>(value: Joined<T>): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? value[0] ?? null : value;
+}
+
+type ListRow = {
+  id: string;
+  number: string;
+  issue_date: string;
+  due_date: string;
+  currency: string;
+  state: CustomerInvoiceState;
+  total_cents: number | string;
+  created_at: string;
+  contact: Joined<{ name: string | null }>;
+  company: Joined<{ name: string | null }>;
+};
+
+function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
+  const contact = one(row.contact);
+  const company = one(row.company);
+  return {
+    id: row.id,
+    number: row.number,
+    customerName: contact?.name ?? company?.name ?? null,
+    companyName: company?.name ?? null,
+    issueDate: row.issue_date,
+    dueDate: row.due_date,
+    currency: row.currency,
+    totalCents: Number(row.total_cents),
+    state: row.state,
+    stateWords: INVOICE_STATE[row.state],
+    pastDue: (row.state === "draft" || row.state === "sent") && row.due_date < today,
+  };
+}
+
+export async function listCustomerInvoices(
+  supabase: SupabaseClient,
+  tenantId: string,
+  today: string,
+  options: { state?: CustomerInvoiceState; page?: number } = {},
+): Promise<Result<{ rows: CustomerInvoiceListRow[]; total: number; page: number }>> {
+  const page = Math.max(1, options.page ?? 1);
+  const from = (page - 1) * INVOICE_PAGE_SIZE;
+  const to = from + INVOICE_PAGE_SIZE - 1;
+
+  const result = await queryPage<ListRow>(() => {
+    let request = supabase
+      .from("customer_invoices")
+      .select(
+        "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name)",
+        { count: "exact" },
+      )
+      .eq("tenant_id", tenantId);
+    if (options.state) request = request.eq("state", options.state);
+    return request
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, to);
+  });
+
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: {
+      rows: result.data.rows.map((row) => mapListRow(row, today)),
+      total: result.data.total,
+      page,
+    },
+  };
+}
+
+export async function getCustomerInvoiceSummary(
+  supabase: SupabaseClient,
+  today: string,
+): Promise<Result<CustomerInvoiceSummary>> {
+  type SummaryRow = {
+    open_count: number | string;
+    open_cents: number | string;
+    past_due_count: number | string;
+  };
+  const result = await query<SummaryRow[] | SummaryRow | null>(async () => {
+    const { data, error } = await supabase.rpc("customer_invoice_summary", { p_today: today });
+    return { data: data as SummaryRow[] | SummaryRow | null, error };
+  });
+  if (!result.ok) return result;
+  const rows = Array.isArray(result.data) ? result.data : result.data ? [result.data] : [];
+  const row = rows[0];
+  return {
+    ok: true,
+    data: {
+      openCount: Number(row?.open_count ?? 0),
+      openCents: Number(row?.open_cents ?? 0),
+      pastDueCount: Number(row?.past_due_count ?? 0),
+    },
+  };
+}
+
+type DetailRow = {
+  id: string;
+  number: string;
+  company_id: string | null;
+  contact_id: string | null;
+  quote_id: string | null;
+  issue_date: string;
+  due_date: string;
+  currency: string;
+  note: string | null;
+  state: CustomerInvoiceState;
+  total_cents: number | string;
+  sent_at: string | null;
+  paid_at: string | null;
+  voided_at: string | null;
+  created_at: string;
+  contact: Joined<{ name: string | null }>;
+  company: Joined<{ name: string | null }>;
+  quote: Joined<{ number: string | null; title: string | null }>;
+  lines: Array<{
+    id: string;
+    description: string;
+    quantity: number | string;
+    unit_price_cents: number | string;
+    amount_cents: number | string;
+    position: number;
+  }> | null;
+};
+
+export async function getCustomerInvoice(
+  supabase: SupabaseClient,
+  tenantId: string,
+  id: string,
+  today: string,
+): Promise<Result<CustomerInvoiceDetail | null>> {
+  const result = await query<DetailRow | null>(() =>
+    supabase
+      .from("customer_invoices")
+      .select(
+        "id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, sent_at, paid_at, voided_at, created_at, contact:contacts(name), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)",
+      )
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (!result.ok) return result;
+  if (!result.data) return { ok: true, data: null };
+
+  const row = result.data;
+  const contact = one(row.contact);
+  const company = one(row.company);
+  const quote = one(row.quote);
+  const lines = (row.lines ?? [])
+    .map((line) => ({
+      id: line.id,
+      description: line.description,
+      quantity: Number(line.quantity),
+      unitPriceCents: Number(line.unit_price_cents),
+      amountCents: Number(line.amount_cents),
+      position: line.position,
+    }))
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+
+  return {
+    ok: true,
+    data: {
+      id: row.id,
+      number: row.number,
+      companyId: row.company_id,
+      contactId: row.contact_id,
+      quoteId: row.quote_id,
+      quoteNumber: quote?.number ?? null,
+      quoteTitle: quote?.title ?? null,
+      customerName: contact?.name ?? company?.name ?? null,
+      companyName: company?.name ?? null,
+      issueDate: row.issue_date,
+      dueDate: row.due_date,
+      currency: row.currency,
+      note: row.note,
+      state: row.state,
+      stateWords: INVOICE_STATE[row.state],
+      totalCents: Number(row.total_cents),
+      sentAt: row.sent_at,
+      paidAt: row.paid_at,
+      voidedAt: row.voided_at,
+      createdAt: row.created_at,
+      pastDue: (row.state === "draft" || row.state === "sent") && row.due_date < today,
+      lines,
+    },
+  };
+}
+
+export async function createInvoiceFromQuote(
+  supabase: SupabaseClient,
+  tenantId: string,
+  quoteId: string,
+  today: string,
+): Promise<Result<{ id: string; number: string }>> {
+  const dueDate = addDays(today, 14);
+  const made = await query<string>(async () => {
+    const { data, error } = await supabase.rpc("create_invoice_from_quote", {
+      p_tenant: tenantId,
+      p_quote: quoteId,
+      p_issue_date: today,
+      p_due_date: dueDate,
+    });
+    return { data: (data as string | null) ?? null, error };
+  });
+  if (!made.ok) return made;
+  if (!made.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+
+  const saved = await query<{ id: string; number: string } | null>(() =>
+    supabase
+      .from("customer_invoices")
+      .select("id, number")
+      .eq("tenant_id", tenantId)
+      .eq("id", made.data)
+      .maybeSingle(),
+  );
+  if (!saved.ok) return saved;
+  if (!saved.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: saved.data };
+}
+
+export async function setCustomerInvoiceState(
+  supabase: SupabaseClient,
+  tenantId: string,
+  invoiceId: string,
+  state: "sent" | "paid" | "void",
+): Promise<Result<boolean>> {
+  return query<boolean>(async () => {
+    const { data, error } = await supabase.rpc("set_customer_invoice_state", {
+      p_tenant: tenantId,
+      p_invoice: invoiceId,
+      p_state: state,
+    });
+    return { data: Boolean(data), error };
+  });
+}

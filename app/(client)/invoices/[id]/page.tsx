@@ -1,0 +1,219 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { z } from "zod";
+import { DataTable } from "@/components/shared/DataTable";
+import { RowActions } from "@/components/shared/RowActions";
+import { PageError, PanelError } from "@/components/shared/PageError";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
+import { Badge } from "@/components/ui/Badge";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
+import { can, isClientRole } from "@/lib/auth/roles";
+import { getClientSession } from "@/lib/auth/session";
+import { getCustomerInvoice } from "@/lib/db/customer-invoices";
+import { todayIn } from "@/lib/db/quotes";
+import { AppError } from "@/lib/errors";
+import { logPageFailure } from "@/lib/errors/page";
+import {
+  INVOICE_EMPTY,
+  INVOICE_PAYMENT_NOTE,
+  INVOICE_STATE_TONE,
+  invoiceTotalWords,
+} from "@/lib/invoice-words";
+import { quantityWords, quotePriceWords } from "@/lib/quotes-words";
+import { formatDate, formatDateTime } from "@/lib/utils/format";
+import { getServerSupabase } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "Invoice" };
+
+export default async function InvoiceDetailPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const session = await getClientSession();
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError ? session.error : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "quotes" },
+    );
+    return <PageError failure={failure} />;
+  }
+
+  const { tenant, role } = session.data;
+  if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "quotes");
+
+  const { id } = await params;
+  if (!z.uuid().safeParse(id).success) notFound();
+
+  const supabase = await getServerSupabase();
+  if (!supabase) {
+    return (
+      <PanelError
+        failure={await logPageFailure(new AppError("CRM_CONFIG_MISSING"), {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
+
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = todayIn(timeZone);
+  const invoice = await getCustomerInvoice(supabase, tenant.id, id, today);
+  if (!invoice.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(invoice.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  if (!invoice.data) notFound();
+
+  const data = invoice.data;
+  const canWrite = can(role, "settings.write");
+  const currency = data.currency;
+
+  return (
+    <>
+      <PageHeader
+        title={data.number}
+        description={`${tenant.business_name} · ${data.stateWords}`}
+        backHref="/invoices"
+        breadcrumbs={[{ label: "Invoices", href: "/invoices" }, { label: data.number }]}
+      />
+
+      <div className="grid min-w-0 items-start gap-4 wrap-anywhere xl:grid-cols-3">
+        <Card className="min-w-0 xl:col-span-2">
+          <CardHeader
+            title={tenant.business_name}
+            description="This is what your customer reads."
+            action={<Badge tone={INVOICE_STATE_TONE[data.state]}>{data.stateWords}</Badge>}
+          />
+          <CardBody className="space-y-4 border-t border-hairline">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-ink">{data.customerName ?? "No customer"}</p>
+                {data.companyName && data.companyName !== data.customerName ? (
+                  <p className="text-xs text-muted">{data.companyName}</p>
+                ) : null}
+                <p className="text-xs tabular-nums text-muted">{data.number}</p>
+              </div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+                <div>
+                  <dt className="text-muted">Issue day</dt>
+                  <dd className="tabular-nums text-ink">{formatDate(data.issueDate, "UTC")}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted">Due day</dt>
+                  <dd className="tabular-nums text-ink">{formatDate(data.dueDate, "UTC")}</dd>
+                </div>
+              </dl>
+            </div>
+
+            {data.quoteId ? (
+              <p className="text-xs text-muted">
+                From quote{" "}
+                <Link
+                  href={`/quotes/${data.quoteId}`}
+                  className="inline-flex min-h-11 items-center font-medium text-ink underline-offset-2 hover:underline focus-visible:underline sm:min-h-0"
+                >
+                  {data.quoteNumber ?? "View quote"}
+                </Link>
+                {data.quoteTitle ? ` · ${data.quoteTitle}` : null}
+              </p>
+            ) : null}
+
+            {data.lines.length === 0 ? (
+              <p className="text-sm text-muted">{INVOICE_EMPTY.lines}</p>
+            ) : (
+              <DataTable
+                rows={data.lines}
+                getRowKey={(line) => line.id}
+                actions={(line) => (
+                  <RowActions
+                    name={line.description}
+                    items={[{ label: "Copy line description", icon: "copy", copyText: line.description }]}
+                  />
+                )}
+                columns={[
+                  {
+                    key: "work",
+                    header: "Work",
+                    className: "text-ink wrap-anywhere",
+                    render: (line) => line.description,
+                  },
+                  {
+                    key: "quantity",
+                    header: "Quantity",
+                    className: "tabular-nums text-muted",
+                    render: (line) => quantityWords(line.quantity),
+                  },
+                  {
+                    key: "unitPrice",
+                    header: "Unit price",
+                    className: "tabular-nums text-muted wrap-anywhere",
+                    render: (line) => quotePriceWords(line.unitPriceCents, currency),
+                  },
+                  {
+                    key: "lineTotal",
+                    header: "Line total",
+                    className: "font-medium tabular-nums text-ink wrap-anywhere",
+                    render: (line) => invoiceTotalWords(line.amountCents, currency),
+                  },
+                ]}
+              />
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
+              <p className="text-sm font-medium text-ink">Total</p>
+              <p className="text-sm font-semibold tabular-nums text-ink">
+                {invoiceTotalWords(data.totalCents, currency)}
+              </p>
+            </div>
+
+            {data.note ? <p className="text-sm text-muted">{data.note}</p> : null}
+            {data.pastDue ? (
+              <p className="text-xs text-danger">Past the due day.</p>
+            ) : null}
+            {data.sentAt ? (
+              <p className="text-xs text-muted">
+                Marked sent on {formatDateTime(data.sentAt, timeZone)}.
+              </p>
+            ) : null}
+            {data.paidAt ? (
+              <p className="text-xs text-muted">
+                Marked paid on {formatDateTime(data.paidAt, timeZone)}.
+              </p>
+            ) : null}
+            {data.voidedAt ? (
+              <p className="text-xs text-muted">
+                Voided on {formatDateTime(data.voidedAt, timeZone)}.
+              </p>
+            ) : null}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Where this invoice stands"
+            description="A press writes the state and the day it changed."
+          />
+          <CardBody className="space-y-4 border-t border-hairline">
+            {canWrite ? (
+              <InvoiceStateButtons invoiceId={data.id} state={data.state} />
+            ) : (
+              <p className="text-sm text-muted">{data.stateWords}</p>
+            )}
+            <p className="border-t border-hairline pt-3 text-xs text-muted">
+              {INVOICE_PAYMENT_NOTE}
+            </p>
+          </CardBody>
+        </Card>
+      </div>
+    </>
+  );
+}

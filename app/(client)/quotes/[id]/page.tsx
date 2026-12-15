@@ -6,9 +6,11 @@ import { z } from "zod";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
 import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
+import { MakeInvoiceButton } from "@/components/client/invoices/MakeInvoiceButton";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -91,7 +93,15 @@ export default async function QuoteDetailPage({
         description={`${data.number} · ${data.statusWords}`}
         backHref="/quotes"
         breadcrumbs={[{ label: "Quotes", href: "/quotes" }, { label: data.number }]}
-        actions={canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : undefined}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite && data.status === "accepted" ? <MakeInvoiceButton quoteId={data.id} /> : null}
+            {canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : null}
+            <Button href="/invoices" variant="secondary" size="sm">
+              Invoices
+            </Button>
+          </div>
+        }
       />
 
       <div className="grid min-w-0 items-start gap-4 wrap-anywhere xl:grid-cols-3">
