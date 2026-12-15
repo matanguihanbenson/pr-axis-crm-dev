@@ -1,14 +1,23 @@
+"use client";
+
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { CalendarClock } from "lucide-react";
-import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { loadLeadsTabAction } from "@/app/(client)/leads/actions";
+import { FoundLeads } from "@/components/client/leads/FoundLeads";
+import { LeadsBand } from "@/components/client/leads/LeadsBand";
+import { MarkContactedButton } from "@/components/client/leads/MarkContactedButton";
+import { useCachedViews } from "@/components/client/useCachedViews";
+import { Pagination } from "@/components/shared/Pagination";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
-import { MarkContactedButton } from "./MarkContactedButton";
 import {
+  LEAD_PAGE_SIZE,
   LEAD_TABS,
   LEADS_EMPTY,
-  type LeadGroup,
+  type LeadsPage,
   type LeadTabKey,
 } from "@/lib/db/leads-content";
 
@@ -30,90 +39,214 @@ const GROUP_EMPTY: Record<string, string> = {
   hand: "No lead was added by hand.",
 };
 
+type LeadListTab = Exclude<LeadTabKey, "found">;
+const LIST_TABS: LeadListTab[] = ["all", "waiting", "revisit", "not_contacted"];
+
+function leadsKey(tab: LeadTabKey, page: number) {
+  return `${tab}:${page}`;
+}
+
+function leadsHref(tab: LeadTabKey, page = 1) {
+  if (page > 1) return `/leads?tab=${tab}&page=${page}`;
+  return tab === "all" ? "/leads" : `/leads?tab=${tab}`;
+}
+
+function leadsStateFromSearch(search: string) {
+  const params = new URLSearchParams(search);
+  const requested = params.get("tab");
+  const tab = LEAD_TABS.find((value) => value === requested) ?? "all";
+  const parsed = Number.parseInt(params.get("page") ?? "1", 10);
+  const page = Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, 1_000_000) : 1;
+  return { tab, page };
+}
+
 export function LeadsList({
-  groups,
-  tabs,
-  tab,
+  initialTab,
+  initialPage,
+  initialData,
 }: {
-  groups: LeadGroup[];
-  tabs: Record<LeadTabKey, number>;
-  tab: LeadTabKey;
+  initialTab: LeadTabKey;
+  initialPage: number;
+  initialData: LeadsPage;
 }) {
+  const [state, setState] = useState({ tab: initialTab, page: initialPage });
+  const stateRef = useRef(state);
+  const { data, loading, error, select, prefetch, retry } = useCachedViews<LeadsPage>({
+    initialKey: leadsKey(initialTab, initialPage),
+    initialData,
+    load: async (key) => {
+      const [tab, pageText] = key.split(":");
+      if (tab === "found") return { ok: true, data: initialData };
+      return loadLeadsTabAction({
+        tab: tab as LeadListTab,
+        page: Math.max(1, Number.parseInt(pageText ?? "1", 10) || 1),
+      });
+    },
+    fallbackError: "Leads could not load. Try again.",
+  });
+
+  const applyState = useCallback(
+    (next: { tab: LeadTabKey; page: number }, history: "push" | "replace" | "none") => {
+      const previousKey = leadsKey(stateRef.current.tab, stateRef.current.page);
+      const nextKey = leadsKey(next.tab, next.page);
+      stateRef.current = next;
+      setState(next);
+      if (next.tab !== "found" && nextKey !== previousKey) select(nextKey);
+      if (history === "push") {
+        window.history.pushState(window.history.state, "", leadsHref(next.tab, next.page));
+      } else if (history === "replace") {
+        window.history.replaceState(window.history.state, "", leadsHref(next.tab, next.page));
+      }
+    },
+    [select],
+  );
+
+  useEffect(() => {
+    function onPopState() {
+      applyState(leadsStateFromSearch(window.location.search), "none");
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [applyState]);
+
+  useEffect(() => {
+    if (state.tab === "found") return;
+    const index = LIST_TABS.indexOf(state.tab);
+    for (const offset of [-1, 1]) {
+      const adjacent = LIST_TABS[index + offset];
+      if (adjacent) prefetch(leadsKey(adjacent, 1));
+    }
+    const pages = Math.ceil(data.tabs[state.tab] / LEAD_PAGE_SIZE);
+    if (state.page < pages) prefetch(leadsKey(state.tab, state.page + 1));
+  }, [state, data, prefetch]);
+
+  function onSamePageClick(event: ReactMouseEvent<HTMLDivElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const element = event.target instanceof Element ? event.target.closest("a[href]") : null;
+    if (!(element instanceof HTMLAnchorElement)) return;
+    const url = new URL(element.href, window.location.href);
+    if (url.pathname !== "/leads") return;
+    event.preventDefault();
+    event.stopPropagation();
+    applyState(leadsStateFromSearch(url.search), "push");
+  }
+
   const empty =
-    tab === "waiting"
+    state.tab === "waiting"
       ? LEADS_EMPTY.waiting
-      : tab === "revisit"
+      : state.tab === "revisit"
         ? LEADS_EMPTY.revisit
-        : tab === "not_contacted"
+        : state.tab === "not_contacted"
           ? LEADS_EMPTY.notContacted
           : LEADS_EMPTY.page;
+  const pages =
+    state.tab === "found" ? 0 : Math.ceil(data.tabs[state.tab] / LEAD_PAGE_SIZE);
 
   return (
-    <Card className="@container">
-      <h2 className="sr-only">Leads</h2>
-      <CardBody flush>
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline p-3">
-          <ViewSwitcher label="Lead views" items={LEAD_TABS.map((value) => ({
-            value,
-            href: value === "all" ? "/leads" : `/leads?tab=${value}`,
-            label: `${TAB_LABELS[value]} (${tabs[value]})`,
-            isActive: tab === value,
-          }))} />
-          <p className="text-xs text-muted">Grouped by source</p>
-        </header>
+    <div onClickCapture={onSamePageClick}>
+      {state.tab === "found" ? (
+        <FoundLeads />
+      ) : (
+        <>
+          <LeadsBand band={data.band} />
+          {loading ? (
+            <p role="status" aria-live="polite" className="mb-2 text-xs text-muted">
+              Loading…
+            </p>
+          ) : null}
+          {error ? (
+            <p role="alert" className="mb-2 flex flex-wrap items-center gap-2 text-xs text-danger">
+              <span>{error}</span>
+              <button type="button" onClick={retry} className="text-accent hover:underline">
+                Try again
+              </button>
+            </p>
+          ) : null}
+          <Card className="@container">
+            <h2 className="sr-only">Leads</h2>
+            <CardBody flush>
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline p-3">
+                <ViewSwitcher
+                  label="Lead views"
+                  items={LEAD_TABS.map((value) => ({
+                    value,
+                    href: leadsHref(value),
+                    label: `${TAB_LABELS[value]} (${data.tabs[value]})`,
+                    isActive: state.tab === value,
+                  }))}
+                />
+                <p className="text-xs text-muted">Grouped by source</p>
+              </header>
 
-        {groups.length === 0 ? (
-          <p className="p-4 text-sm text-muted">{empty}</p>
-        ) : (
-          <>
-            {groups.map((group) => (
-              <section key={group.key} aria-label={group.label}>
-                <header className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-hairline bg-raised px-4 py-2">
-                  <h3 className="text-sm font-semibold text-ink">{group.label}</h3>
-                  <p className="text-xs tabular-nums text-muted">
-                    {group.count} {group.count === 1 ? "lead" : "leads"}
-                  </p>
-                </header>
-                {group.rows.length === 0 ? (
-                  <p className="px-4 py-3 text-sm text-muted">
-                    {GROUP_EMPTY[group.key] ?? LEADS_EMPTY.all}
-                  </p>
-                ) : (
-                  <ul className="divide-y divide-hairline">
-                    {group.rows.map((row) => (
-                      <li key={row.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-raised">
-                        <Avatar name={row.name} alt="" size="sm" tooltip={false} />
-                        <div className="min-w-0 flex-1 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <Link
-                              href={row.href}
-                              className="inline-flex min-h-11 items-center wrap-anywhere @sm:min-h-7 text-sm font-semibold text-ink underline-offset-2 hover:underline"
-                            >
-                              {row.name}
-                            </Link>
-                            {row.company ? (
-                              <span className="wrap-anywhere text-xs text-muted">{row.company}</span>
-                            ) : null}
-                            {row.waiting ? <Badge tone="warn">Waiting for a reply</Badge> : null}
-                          </div>
-                          <p className="text-xs text-muted">{row.cameWords}</p>
-                          {row.note ? <p className="line-clamp-2 text-xs wrap-anywhere text-muted">{row.note}</p> : null}
-                          {row.revisitWords ? (
-                            <p className="flex items-center gap-1.5 text-xs font-medium text-ink"><CalendarClock className="size-3.5" aria-hidden />{row.revisitWords}</p>
-                          ) : null}
-                        </div>
-                        {row.waiting ? (
-                          <MarkContactedButton leadId={row.id} name={row.name} />
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            ))}
-          </>
-        )}
-      </CardBody>
-    </Card>
+              {data.groups.length === 0 ? (
+                <p className="p-4 text-sm text-muted">{empty}</p>
+              ) : (
+                <>
+                  {data.groups.map((group) => (
+                    <section key={group.key} aria-label={group.label}>
+                      <header className="flex flex-wrap items-baseline justify-between gap-x-3 border-b border-hairline bg-raised px-4 py-2">
+                        <h3 className="text-sm font-semibold text-ink">{group.label}</h3>
+                        <p className="text-xs tabular-nums text-muted">
+                          {group.count} {group.count === 1 ? "lead" : "leads"}
+                        </p>
+                      </header>
+                      {group.rows.length === 0 ? (
+                        <p className="px-4 py-3 text-sm text-muted">
+                          {GROUP_EMPTY[group.key] ?? LEADS_EMPTY.all}
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-hairline">
+                          {group.rows.map((row) => (
+                            <li key={row.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-raised">
+                              <Avatar name={row.name} alt="" size="sm" tooltip={false} />
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                  <Link
+                                    href={row.href}
+                                    className="inline-flex min-h-11 items-center wrap-anywhere @sm:min-h-7 text-sm font-semibold text-ink underline-offset-2 hover:underline"
+                                  >
+                                    {row.name}
+                                  </Link>
+                                  {row.company ? (
+                                    <span className="wrap-anywhere text-xs text-muted">{row.company}</span>
+                                  ) : null}
+                                  {row.waiting ? <Badge tone="warn">Waiting for a reply</Badge> : null}
+                                </div>
+                                <p className="text-xs text-muted">{row.cameWords}</p>
+                                {row.note ? <p className="line-clamp-2 text-xs wrap-anywhere text-muted">{row.note}</p> : null}
+                                {row.revisitWords ? (
+                                  <p className="flex items-center gap-1.5 text-xs font-medium text-ink"><CalendarClock className="size-3.5" aria-hidden />{row.revisitWords}</p>
+                                ) : null}
+                              </div>
+                              {row.waiting ? (
+                                <MarkContactedButton leadId={row.id} name={row.name} />
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  ))}
+                </>
+              )}
+            </CardBody>
+          </Card>
+          {pages > 1 && (
+            <footer className="mt-3 flex justify-center text-xs">
+              <Pagination page={state.page} pages={pages} href={(target) => leadsHref(state.tab, target)} />
+            </footer>
+          )}
+        </>
+      )}
+    </div>
   );
 }

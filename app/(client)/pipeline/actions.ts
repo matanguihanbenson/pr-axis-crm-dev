@@ -44,12 +44,19 @@ import { createCompany, listCompanyChoices, setContactCompany, updateCompany } f
 import { createLead, listContactChoices } from "@/lib/db/contacts";
 import {
   createOpportunity,
+  listOpportunityCards,
   moveOpportunity,
   updateOpportunity,
 } from "@/lib/db/opportunities";
 import {
+  openPipelineCards,
+  pipelineTags,
+  type PipelineBoardData,
+} from "@/lib/db/opportunities-board";
+import {
   checkWrites,
   listFieldDefs,
+  readFieldValuesForRecords,
   saveRecordFields,
   type FieldWrite,
 } from "@/lib/db/custom-fields";
@@ -60,6 +67,7 @@ import {
   deletePipeline,
   deleteStage,
   getTenantCurrency,
+  listPipelines,
   listStagesForPipeline,
   makePipelineDefault,
   moveContactToStage,
@@ -68,7 +76,7 @@ import {
   setTenantCurrency,
   updateStage,
 } from "@/lib/db/pipeline";
-import { AppError, userMessage } from "@/lib/errors";
+import { AppError, toAppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 import type { Company } from "@/lib/db/types";
@@ -795,5 +803,72 @@ export async function createContactInlineAction(
     };
   } catch (cause) {
     return { error: await caught(cause, "pipeline", NOT_SAVED, tenantId) };
+  }
+}
+
+const pipelineViewInput = z.object({ pipelineId: z.uuid() });
+
+/** One pipeline's open cards and field values, checked against this business. */
+export async function loadPipelineViewAction(input: {
+  pipelineId: string;
+}): Promise<{ ok: true; data: PipelineBoardData } | { ok: false; error: string }> {
+  const parsed = pipelineViewInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Choose a pipeline from your list." };
+
+  let tenantId: string | undefined;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    await requireFeatureEnabled(tenantId, "core_crm", "pipeline");
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const all = await listPipelines(supabase, tenantId);
+    if (!all.ok) throw all.error;
+    const pipeline = all.data.find(
+      (row) => row.archived_at === null && row.id === parsed.data.pipelineId,
+    );
+    if (!pipeline) return { ok: false, error: "That pipeline is not in this business." };
+
+    const [stages, cards, dealFields] = await Promise.all([
+      listStagesForPipeline(supabase, pipeline.id),
+      listOpportunityCards(supabase, pipeline.id, { openLeadsOnly: true }),
+      listFieldDefs(supabase, tenantId, "deal"),
+    ]);
+    if (!stages.ok) throw stages.error;
+    if (!cards.ok) throw cards.error;
+    if (!dealFields.ok) throw dealFields.error;
+
+    const openCards = openPipelineCards(cards.data, stages.data);
+    const allTags = pipelineTags(cards.data);
+    const values = await readFieldValuesForRecords(
+      supabase,
+      tenantId,
+      dealFields.data.active.map((field) => field.id),
+      openCards.map((card) => card.id),
+    );
+    if (!values.ok) throw values.error;
+
+    return {
+      ok: true,
+      data: {
+        stages: stages.data,
+        cards: openCards,
+        allTags,
+        dealFieldValues: values.data,
+      },
+    };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_DATA_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "pipeline" },
+        "The pipeline could not load. Try again.",
+      ),
+    };
   }
 }

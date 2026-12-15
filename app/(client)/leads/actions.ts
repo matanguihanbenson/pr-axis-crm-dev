@@ -2,13 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { createLead, updateContact } from "@/lib/db/contacts";
-import { closeLead, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
+import { closeLead, pickUpLaterLeads, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
+import { getLeadsPage, type LeadsPage } from "@/lib/db/leads-content";
 import { LEAD_LOST_REASONS, LEAD_NOT_ADDED, leadFieldErrors, leadRefused, type LeadAddResult } from "@/lib/leads";
-import { AppError } from "@/lib/errors";
+import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -354,4 +356,53 @@ export async function updateLeadAction(
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
   return { error: null };
+}
+
+const leadsTabInput = z.object({
+  tab: z.enum(["all", "waiting", "revisit", "not_contacted"]),
+  page: z.number().int().positive().max(1_000_000),
+});
+
+/** One Leads tab page, read with the same tenant scope and 50-row cap. */
+export async function loadLeadsTabAction(input: {
+  tab: string;
+  page: number;
+}): Promise<{ ok: true; data: LeadsPage } | { ok: false; error: string }> {
+  const parsed = leadsTabInput.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Choose a lead view." };
+
+  let tenantId: string | undefined;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    const { tenant } = session.data;
+    tenantId = tenant.id;
+    await requireFeatureEnabled(tenantId, "core_crm", "leads");
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    await pickUpLaterLeads(supabase, tenantId);
+    const timeZone = tenant.timezone ?? "Asia/Manila";
+    const page = await getLeadsPage(
+      supabase,
+      tenantId,
+      parsed.data.tab,
+      timeZone,
+      new Date(),
+      parsed.data.page,
+    );
+    if (!page.ok) throw page.error;
+    return { ok: true, data: page.data };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_DATA_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "leads" },
+        "Leads could not load. Try again.",
+      ),
+    };
+  }
 }

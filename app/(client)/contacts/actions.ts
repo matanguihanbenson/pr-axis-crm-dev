@@ -1,12 +1,15 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } from "@/lib/contacts-list";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
-import { createPerson, setContactDeleted, updateContact } from "@/lib/db/contacts";
+import { countContacts, createPerson, listContacts, setContactDeleted, updateContact } from "@/lib/db/contacts";
 import { checkWrites, listFieldDefs, saveRecordFields } from "@/lib/db/custom-fields";
-import { AppError, userMessage } from "@/lib/errors";
+import { AppError, toAppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { contactInputSchema, firstIssue } from "@/lib/utils/validation";
@@ -221,6 +224,64 @@ export async function setContactDeletedAction(
       error: await contactCatch(
         cause,
         "The contact could not be changed. Try again. If it keeps happening, contact pr-axis.",
+      ),
+    };
+  }
+}
+
+const contactsListQuery = z.object({
+  q: z.string().trim().max(500),
+  company: z.string().trim().max(200),
+  tag: z.string().trim().max(200),
+  showDeleted: z.boolean(),
+  page: z.number().int().positive().max(1_000_000),
+});
+
+/** One filtered Contacts page, read with the same tenant scope and 50-row cap. */
+export async function loadContactsPageAction(
+  input: ContactsListQuery,
+): Promise<{ ok: true; data: ContactsListData } | { ok: false; error: string }> {
+  const parsed = contactsListQuery.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Check the filters and try again." };
+
+  let tenantId: string | undefined;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    await requireFeatureEnabled(tenantId, "core_crm", "contacts");
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const page = parsed.data.page;
+    const filters = {
+      search: parsed.data.q || undefined,
+      lifecycle: "won" as const,
+      companyId: parsed.data.company || undefined,
+      tag: parsed.data.tag || undefined,
+      includeDeleted: parsed.data.showDeleted,
+    };
+    const [contacts, total] = await Promise.all([
+      listContacts(supabase, tenantId, {
+        ...filters,
+        limit: CONTACTS_PAGE_SIZE,
+        offset: (page - 1) * CONTACTS_PAGE_SIZE,
+      }),
+      countContacts(supabase, tenantId, filters),
+    ]);
+    if (!contacts.ok) throw contacts.error;
+    if (!total.ok) throw total.error;
+
+    return { ok: true, data: { rows: contacts.data, total: total.data } };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_DATA_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "contacts" },
+        "Contacts could not load. Try again.",
       ),
     };
   }

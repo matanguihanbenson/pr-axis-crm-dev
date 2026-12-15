@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
 import { z } from "zod";
-import { Pagination } from "@/components/shared/Pagination";
 import { notFound, redirect } from "next/navigation";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
-import { FoundLeads } from "@/components/client/leads/FoundLeads";
-import { LeadsBand } from "@/components/client/leads/LeadsBand";
 import { LeadsList } from "@/components/client/leads/LeadsList";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -84,19 +81,7 @@ export default async function LeadsPage({
         }
       />
 
-      {tab === "found" ? (
-        <FoundLeads />
-      ) : (
-        <>
-          <LeadsBand band={page.data.band} />
-          <LeadsList groups={page.data.groups} tabs={page.data.tabs} tab={tab} />
-          {pages > 1 && (
-            <footer className="mt-3 flex justify-center text-xs">
-              <Pagination page={index} pages={pages} href={href} />
-            </footer>
-          )}
-        </>
-      )}
+      <LeadsList initialTab={tab} initialPage={index} initialData={page.data} />
     </>
   );
 }

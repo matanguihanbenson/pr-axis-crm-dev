@@ -1,6 +1,6 @@
 import { dayMonth, hasNextStep } from "@/components/client/pipeline/deal-labels";
 import { formatMoney } from "@/lib/utils/money";
-import type { OpportunityCard } from "./types";
+import type { OpportunityCard, PipelineStage } from "./types";
 
 /**
  * The words the Pipeline board says above and across its columns. Every number
@@ -14,6 +14,75 @@ export const CLOSING_SOON_DAYS = 7;
 export const QUIET_BLOCK_DAYS = 14;
 
 export type StageLike = { id: string; name: string; is_won: boolean; is_lost: boolean };
+
+export type OpportunityFilters = {
+  q: string;
+  source: string;
+  tag: string;
+  stage: string;
+  activity: string;
+};
+
+export type PipelineBoardData = {
+  stages: PipelineStage[];
+  cards: OpportunityCard[];
+  allTags: string[];
+  dealFieldValues: Record<string, Record<string, string>>;
+};
+
+const NEEDS_ATTENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The same filter rule the Pipeline page always used, now run on the loaded rows. */
+export function matchesOpportunity(
+  card: OpportunityCard,
+  filters: OpportunityFilters,
+  now = Date.now(),
+): boolean {
+  const q = filters.q.trim().toLowerCase();
+  if (q) {
+    const haystack = [
+      card.title,
+      card.contact.name,
+      card.contact.company?.name ?? "",
+      card.contact.phone ?? "",
+      card.contact.email ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!haystack.includes(q)) return false;
+  }
+  if (filters.source && card.contact.source !== filters.source) return false;
+  if (filters.tag && !card.tags.some((tag) => tag.toLowerCase() === filters.tag.toLowerCase())) {
+    return false;
+  }
+  if (filters.stage && card.stage_id !== filters.stage) return false;
+
+  if (filters.activity) {
+    const activity = card.contact.last_activity_at
+      ? new Date(card.contact.last_activity_at).getTime()
+      : 0;
+    const needs = !activity || now - activity > NEEDS_ATTENTION_MS;
+    if (filters.activity === "needs" && !needs) return false;
+    if (filters.activity === "recent" && needs) return false;
+  }
+
+  return true;
+}
+
+/** Open-stage cards only, as the board query and server previously narrowed them. */
+export function openPipelineCards(
+  cards: OpportunityCard[],
+  stages: Array<Pick<PipelineStage, "id" | "is_won" | "is_lost">>,
+): OpportunityCard[] {
+  const closeStages = new Set(
+    stages.filter((stage) => stage.is_won || stage.is_lost).map((stage) => stage.id),
+  );
+  return cards.filter((card) => !closeStages.has(card.stage_id));
+}
+
+export function pipelineTags(cards: OpportunityCard[]): string[] {
+  return [...new Set(cards.flatMap((card) => card.tags))].sort((a, b) => a.localeCompare(b));
+}
 
 export type BoardColumn = {
   id: string;

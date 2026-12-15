@@ -5255,6 +5255,16 @@ Status: agent's call — pending riv
 Outcome: `components/shared/useOptimisticSave.ts` and the loading toast type are wired into the listed forms. Typecheck and build results are reported in the chat; unrelated invoice and storage files held by another chat failed typecheck during this batch.
 Source: Owner request in this chat, 15 Dec 2026; `lib/toast.ts`; `components/shared/ToastStack.tsx`; `components/shared/ToastProvider.tsx`; `components/shared/useToast.ts`; `components/shared/useOptimisticMutation.ts`; `components/shared/useOptimisticSave.ts`; `agents/specs/ui-consistency.md`.
 
+ID: D-435
+Date: 2026-12-15
+Area: Leads, Contacts and Pipeline filter speed
+Problem: Changing a Leads tab, a Contacts filter or the Pipeline tab, pipeline or filter reloaded the whole server page and waited for a new query each time.
+Decision: Keep the initial list on the server and move tab, filter, search, sort and pipeline changes into client state backed by a page-lifetime in-memory cache. Contacts and Leads read a changed view through tenant-scoped server actions that keep the existing 50-row page cap and counts; Pipeline filters and the Board/List tab filter the open cards already returned for this business, while a pipeline change loads that pipeline through the same tenant-checked action. Keep old rows visible with a quiet Loading line while a new view arrives, update the URL through window.history so copied links keep the view, handle popstate, and prefetch the next Leads tab, next Contacts page, unfiltered Contacts view and one neighbouring pipeline. Keep useFilterUrl unchanged.
+Why: A filter change should not wait for a full page render; caching visited views and prefetching the cheapest next one makes returning and switching feel immediate without widening tenant queries or changing row limits.
+Status: agent's call — pending riv
+Outcome: Leads tabs and pages, Contacts filters, search, pages and sort, and Pipeline filters, Board/List tab and pipeline switch on the client. `components/client/useCachedViews.ts` holds the shared cache; `components/client/ContactsBrowser.tsx`, `components/client/leads/LeadsList.tsx` and `components/client/PipelineView.tsx` use it; the legacy `LeadFilters` is controlled and no longer writes through `useFilterUrl`. No migration. Checks reported in chat.
+Source: Owner request in this chat, 15 Dec 2026; D-432; `app/(client)/contacts/page.tsx`; `app/(client)/contacts/actions.ts`; `app/(client)/leads/page.tsx`; `app/(client)/leads/actions.ts`; `app/(client)/pipeline/page.tsx`; `app/(client)/pipeline/actions.ts`; `components/client/useCachedViews.ts`; `components/client/ContactsBrowser.tsx`; `components/client/ContactFilters.tsx`; `components/client/LeadFilters.tsx`; `components/client/leads/LeadsList.tsx`; `components/client/PipelineView.tsx`; `lib/db/opportunities-board.ts`; `lib/contacts-list.ts`; `tests/fast-filters.test.mjs`.
+
 ID: D-436
 Date: 2026-12-15
 Area: Shared empty states and left-menu icons

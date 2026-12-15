@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { FollowUpEditor } from "./FollowUpEditor";
 import { useRouter } from "next/navigation";
-import { useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
   CalendarCheck, CalendarDays, CalendarX, CircleCheck, Columns3, Ellipsis,
   Globe, Mail, MessageSquare, PencilLine, Phone, PhoneMissed, Plus, Reply,
@@ -16,20 +16,27 @@ import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Input";
 import { Card as SurfaceCard, CardBody } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { DataTable, type Column, type SortState, type TableParams } from "@/components/shared/DataTable";
+import { DataTable, parseSort, type Column, type SortState, type TableParams } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
-import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { RowActions } from "@/components/shared/RowActions";
-import { useFilterUrl } from "@/components/shared/useFilterUrl";
+import { SearchField } from "@/components/shared/SearchField";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import { useToast } from "@/components/shared/useToast";
+import { useCachedViews } from "@/components/client/useCachedViews";
 import { OpportunityDialog } from "./OpportunityDialog";
 import { closeDateLine, dueLine, hasNextStep, quietDaysLast, quietLine } from "./pipeline/deal-labels";
-import type { BoardColumn, BoardSummary } from "@/lib/db/opportunities-board";
+import {
+  boardSummary,
+  matchesOpportunity,
+  type BoardColumn,
+  type BoardSummary,
+  type OpportunityFilters,
+  type PipelineBoardData,
+} from "@/lib/db/opportunities-board";
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
-import { moveOpportunityAction } from "@/app/(client)/pipeline/actions";
+import { loadPipelineViewAction, moveOpportunityAction } from "@/app/(client)/pipeline/actions";
 import type { OpportunityCard, Pipeline, PipelineStage } from "@/lib/db/types";
 import { fieldsWithValues, type FieldDef } from "@/lib/fields-words";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
@@ -37,13 +44,7 @@ import { formatMoney } from "@/lib/utils/money";
 import { cn } from "@/lib/utils/cn";
 import { toastNotSaved } from "@/lib/toast";
 
-export type PipelineFilters = {
-  q: string;
-  source: string;
-  tag: string;
-  stage: string;
-  activity: string;
-};
+export type PipelineFilters = OpportunityFilters;
 
 const SOURCES = [
   { value: "manual", label: "Added by hand" },
@@ -71,11 +72,74 @@ const FLAGS: Array<[keyof Pick<OpportunityCard["contact"], "replied" | "booked" 
   ["review_left", "Review left", Star],
 ];
 
-function withParam(current: URLSearchParams, key: string, value: string | null) {
-  const next = new URLSearchParams(current.toString());
-  if (value) next.set(key, value);
-  else next.delete(key);
-  return `/pipeline?${next.toString()}`;
+type PipelineState = {
+  pipelineId: string;
+  tab: "board" | "list";
+  filters: PipelineFilters;
+  sort: NonNullable<SortState>;
+};
+
+const EMPTY_FILTERS: PipelineFilters = { q: "", source: "", tag: "", stage: "", activity: "" };
+const DEFAULT_SORT: NonNullable<SortState> = { key: "created", direction: "desc" };
+
+function pipelineHref(state: PipelineState) {
+  const params = new URLSearchParams();
+  params.set("pipeline", state.pipelineId);
+  if (state.tab !== "board") params.set("tab", state.tab);
+  if (state.filters.q) params.set("q", state.filters.q);
+  if (state.filters.source) params.set("source", state.filters.source);
+  if (state.filters.tag) params.set("tag", state.filters.tag);
+  if (state.filters.stage) params.set("stage", state.filters.stage);
+  if (state.filters.activity) params.set("activity", state.filters.activity);
+  if (state.sort.key !== DEFAULT_SORT.key || state.sort.direction !== DEFAULT_SORT.direction) {
+    params.set("sort", state.sort.key);
+    params.set("dir", state.sort.direction);
+  }
+  return `/pipeline?${params.toString()}`;
+}
+
+function pipelineStateFromSearch(
+  search: string,
+  pipelines: Pipeline[],
+  fallbackPipelineId: string,
+): PipelineState {
+  const params = new URLSearchParams(search);
+  const requested = params.get("pipeline");
+  const chosen =
+    pipelines.find((row) => row.id === requested) ??
+    pipelines.find((row) => row.is_default) ??
+    pipelines[0];
+  const sort = parseSort(
+    { sort: params.get("sort") ?? undefined, dir: params.get("dir") ?? undefined },
+    DEFAULT_SORT,
+  ) ?? DEFAULT_SORT;
+  return {
+    pipelineId: chosen?.id ?? fallbackPipelineId,
+    tab: params.get("tab") === "list" ? "list" : "board",
+    filters: {
+      q: params.get("q") ?? "",
+      source: params.get("source") ?? "",
+      tag: params.get("tag") ?? "",
+      stage: params.get("stage") ?? "",
+      activity: params.get("activity") ?? "",
+    },
+    sort,
+  };
+}
+
+function pipelineTableParams(state: PipelineState): TableParams {
+  return {
+    pipeline: state.pipelineId,
+    ...(state.tab !== "board" ? { tab: state.tab } : {}),
+    ...(state.filters.q ? { q: state.filters.q } : {}),
+    ...(state.filters.source ? { source: state.filters.source } : {}),
+    ...(state.filters.tag ? { tag: state.filters.tag } : {}),
+    ...(state.filters.stage ? { stage: state.filters.stage } : {}),
+    ...(state.filters.activity ? { activity: state.filters.activity } : {}),
+    ...(state.sort.key !== DEFAULT_SORT.key || state.sort.direction !== DEFAULT_SORT.direction
+      ? { sort: state.sort.key, dir: state.sort.direction }
+      : {}),
+  };
 }
 
 export function PipelineView({
@@ -83,21 +147,20 @@ export function PipelineView({
   pipelines,
   archivedPipelines,
   pipeline,
-  stages,
-  cards,
+  stages: initialStages,
+  cards: initialCards,
   currency,
   canManage,
   canClose,
-  tab,
-  filters,
-  summary,
+  tab: initialTab,
+  filters: initialFilters,
   maxPipelines,
   stagesByPipeline,
-  allTags,
+  allTags: initialAllTags,
   dealFields,
-  dealFieldValues,
-  sort,
-  sortParams,
+  dealFieldValues: initialDealFieldValues,
+  sort: initialSort,
+  today,
 }: {
   pipelines: Pipeline[];
   members: Array<{id:string;label:string}>;
@@ -111,14 +174,13 @@ export function PipelineView({
   canClose: boolean;
   tab: "board" | "list";
   filters: PipelineFilters;
-  summary: BoardSummary;
   maxPipelines: number;
   stagesByPipeline: Record<string, PipelineStage[]>;
   allTags: string[];
   dealFields: FieldDef[];
   dealFieldValues: Record<string, Record<string, string>>;
   sort: SortState;
-  sortParams: TableParams;
+  today: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -133,15 +195,94 @@ export function PipelineView({
   // A phone shows the search field and one Filters button, so the board starts
   // near the top of the screen instead of below four selects.
   const [showFilters, setShowFilters] = useState(false);
-  const push = useFilterUrl();
-  const openStages = stages.filter(stage => !stage.is_won && !stage.is_lost);
+  const initialState: PipelineState = {
+    pipelineId: pipeline.id,
+    tab: initialTab,
+    filters: { ...initialFilters },
+    sort: initialSort ?? DEFAULT_SORT,
+  };
+  const [state, setState] = useState<PipelineState>(initialState);
+  const stateRef = useRef(state);
+  const initialData = useMemo<PipelineBoardData>(
+    () => ({
+      stages: initialStages,
+      cards: initialCards,
+      allTags: initialAllTags,
+      dealFieldValues: initialDealFieldValues,
+    }),
+    [initialStages, initialCards, initialAllTags, initialDealFieldValues],
+  );
+  const { data, loading, error, select, prefetch, retry } = useCachedViews<PipelineBoardData>({
+    initialKey: pipeline.id,
+    initialData,
+    load: async (pipelineId) => loadPipelineViewAction({ pipelineId }),
+    fallbackError: "The pipeline could not load. Try again.",
+  });
+
+  const stages = data.stages;
+  const allTags = data.allTags;
+  const dealFieldValues = data.dealFieldValues;
+  const tab = state.tab;
+  const filters = state.filters;
+  const sort = state.sort;
+  const selectedPipeline =
+    pipelines.find((row) => row.id === state.pipelineId) ??
+    pipelines.find((row) => row.is_default) ??
+    pipelines[0] ??
+    pipeline;
+  const openStages = useMemo(
+    () => stages.filter((stage) => !stage.is_won && !stage.is_lost),
+    [stages],
+  );
+
+  const applyState = useCallback(
+    (next: PipelineState, history: "push" | "replace" | "none") => {
+      const previousPipeline = stateRef.current.pipelineId;
+      stateRef.current = next;
+      setState(next);
+      if (next.pipelineId !== previousPipeline) select(next.pipelineId);
+      if (history === "push") {
+        window.history.pushState(window.history.state, "", pipelineHref(next));
+      } else if (history === "replace") {
+        window.history.replaceState(window.history.state, "", pipelineHref(next));
+      }
+    },
+    [select],
+  );
+
+  useEffect(() => {
+    function onPopState() {
+      applyState(
+        pipelineStateFromSearch(window.location.search, pipelines, stateRef.current.pipelineId),
+        "none",
+      );
+    }
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [applyState, pipelines]);
+
+  useEffect(() => {
+    if (pipelines.length < 2) return;
+    const index = pipelines.findIndex((row) => row.id === state.pipelineId);
+    const neighbor = pipelines[index + 1] ?? pipelines[index - 1];
+    if (neighbor) prefetch(neighbor.id);
+  }, [state.pipelineId, pipelines, prefetch]);
+
+  useEffect(() => {
+    const selected = pipelines.find((row) => row.id === state.pipelineId);
+    if (!pipelines.length || selected) return;
+    const fallback = pipelines.find((row) => row.is_default) ?? pipelines[0];
+    if (fallback) {
+      applyState({ ...stateRef.current, pipelineId: fallback.id }, "replace");
+    }
+  }, [pipelines, state.pipelineId, applyState]);
 
   const {
-    value: boardCards,
+    value: optimisticCards,
     isPending,
     mutate,
   } = useOptimisticMutation<OpportunityCard[], { id: string; stageId: string; title: string; stage: string }>({
-    value: cards,
+    value: data.cards,
     action: async (_next, args) => moveOpportunityAction(args.id, args.stageId),
     onError: (_error, args) => {
       toast.show(toastNotSaved(() => move(args.id, args.stageId)));
@@ -151,6 +292,15 @@ export function PipelineView({
       router.refresh();
     },
   });
+
+  const boardCards = useMemo(
+    () => optimisticCards.filter((card) => matchesOpportunity(card, filters)),
+    [optimisticCards, filters],
+  );
+  const summary = useMemo<BoardSummary>(
+    () => boardSummary(boardCards, stages, { today, currency }),
+    [boardCards, stages, today, currency],
+  );
 
   function move(id: string, stageId: string) {
     const card = boardCards.find((row) => row.id === id);
@@ -164,20 +314,47 @@ export function PipelineView({
     }
     if (card.stage_id === stageId) return;
     mutate(
-      boardCards.map((row) => (row.id === id ? { ...row, stage_id: stageId } : row)),
+      optimisticCards.map((row) => (row.id === id ? { ...row, stage_id: stageId } : row)),
       { id, stageId, title: card.title, stage: stage.name },
     );
   }
 
-  const params = new URLSearchParams({
-    pipeline: pipeline.id,
-    ...(tab !== "board" ? { tab } : {}),
-    ...(filters.q ? { q: filters.q } : {}),
-    ...(filters.source ? { source: filters.source } : {}),
-    ...(filters.tag ? { tag: filters.tag } : {}),
-    ...(filters.stage ? { stage: filters.stage } : {}),
-    ...(filters.activity ? { activity: filters.activity } : {}),
-  });
+  function setFilter(key: keyof PipelineFilters, value: string) {
+    const current = stateRef.current;
+    applyState({ ...current, filters: { ...current.filters, [key]: value } }, "replace");
+  }
+
+  function changePipeline(value: string) {
+    const current = stateRef.current;
+    if (value === current.pipelineId) return;
+    applyState(
+      { ...current, pipelineId: value, filters: { ...current.filters, stage: "" } },
+      "replace",
+    );
+  }
+
+  function onSamePageClick(event: ReactMouseEvent<HTMLDivElement>) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const element = event.target instanceof Element ? event.target.closest("a[href]") : null;
+    if (!(element instanceof HTMLAnchorElement)) return;
+    const url = new URL(element.href, window.location.href);
+    if (url.pathname !== "/pipeline") return;
+    event.preventDefault();
+    event.stopPropagation();
+    applyState(
+      pipelineStateFromSearch(url.search, pipelines, stateRef.current.pipelineId),
+      "push",
+    );
+  }
 
   const activeFilters = [
     filters.source ? { key: "source", label: `Source: ${sourceLabel(filters.source)}` } : null,
@@ -273,17 +450,17 @@ export function PipelineView({
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" onClickCapture={onSamePageClick}>
       <div className="flex flex-wrap items-center gap-2">
         <Select
           label="Pipeline"
           isLabelHidden
-          value={pipeline.id}
+          value={selectedPipeline.id}
           options={pipelines.map((row) => ({
             value: row.id,
             label: `${row.name}${row.is_default ? " (default)" : ""}`,
           }))}
-          onChange={(value) => push({ pipeline: value, stage: null })}
+          onChange={changePipeline}
           className="w-48"
         />
 
@@ -292,12 +469,12 @@ export function PipelineView({
           items={([
             { value: "board", label: "Board" },
             { value: "list", label: "List" },
-          ] as const).map(({ value, label }) => {
-            const next = new URLSearchParams(params.toString());
-            if (value === "board") next.delete("tab");
-            else next.set("tab", value);
-            return { value, label, href: `/pipeline?${next.toString()}`, isActive: tab === value };
-          })}
+          ] as const).map(({ value, label }) => ({
+            value,
+            label,
+            href: pipelineHref({ ...state, tab: value }),
+            isActive: tab === value,
+          }))}
         />
 
         {/* Left aligned when the row wraps on a phone, trailing from `sm` up. */}
@@ -318,13 +495,26 @@ export function PipelineView({
       </div>
 
       <p className="text-sm text-ink">{summary.band}</p>
+      {loading ? (
+        <p role="status" aria-live="polite" className="text-xs text-muted">
+          Loading…
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="flex flex-wrap items-center gap-2 text-xs text-danger">
+          <span>{error}</span>
+          <button type="button" onClick={retry} className="text-accent hover:underline">
+            Try again
+          </button>
+        </p>
+      ) : null}
 
       <SurfaceCard>
         <CardBody className="flex flex-wrap items-end gap-2 p-3">
-          <LiveSearchField
-            param="q"
-            initial={filters.q}
+          <SearchField
             label="Search opportunities"
+            value={filters.q}
+            onChange={(value) => setFilter("q", value)}
             placeholder="Search title, name, company, phone or email"
             className="min-w-56 flex-1"
           />
@@ -342,7 +532,7 @@ export function PipelineView({
               label="Source"
               value={filters.source}
               options={[{ value: "", label: "Any source" }, ...SOURCES]}
-              onChange={(value) => push({ source: value }, { resetPage: true })}
+              onChange={(value) => setFilter("source", value)}
               className="w-36"
             />
             <Select
@@ -352,7 +542,7 @@ export function PipelineView({
                 { value: "", label: "Any tag" },
                 ...allTags.map((tag) => ({ value: tag, label: tag })),
               ]}
-              onChange={(value) => push({ tag: value }, { resetPage: true })}
+              onChange={(value) => setFilter("tag", value)}
               className="w-36"
             />
             <Select
@@ -363,7 +553,7 @@ export function PipelineView({
                 { value: "needs", label: "Needs attention" },
                 { value: "recent", label: "Recently active" },
               ]}
-              onChange={(value) => push({ activity: value }, { resetPage: true })}
+              onChange={(value) => setFilter("activity", value)}
               className="w-40"
             />
             <Select
@@ -373,7 +563,7 @@ export function PipelineView({
                 { value: "", label: "Any stage" },
                 ...stages.map((stage) => ({ value: stage.id, label: stage.name })),
               ]}
-              onChange={(value) => push({ stage: value }, { resetPage: true })}
+              onChange={(value) => setFilter("stage", value)}
               className="w-36"
             />
           </div>
@@ -381,7 +571,10 @@ export function PipelineView({
           {activeFilters.map((filter) => (
           <Link
             key={filter.key}
-            href={withParam(params, filter.key, null)}
+            href={pipelineHref({
+              ...state,
+              filters: { ...filters, [filter.key]: "" },
+            })}
             className="inline-flex items-center gap-1 rounded-control border border-hairline px-2 py-1 text-[0.6875rem] text-muted hover:text-ink"
           >
             {filter.label}
@@ -390,7 +583,7 @@ export function PipelineView({
         ))}
           {(activeFilters.length > 0 || filters.q) ? (
             <Link
-              href={`/pipeline?${new URLSearchParams({ pipeline: pipeline.id, ...(tab !== "board" ? { tab } : {}) }).toString()}`}
+              href={pipelineHref({ ...state, filters: EMPTY_FILTERS })}
               className="pb-2 text-[0.6875rem] text-accent hover:underline"
             >
               Clear all
@@ -616,7 +809,7 @@ export function PipelineView({
           )}
           sort={sort}
           sortBasePath="/pipeline"
-          sortParams={sortParams}
+          sortParams={pipelineTableParams(state)}
           empty={
             <EmptyState
               headingLevel={2}
@@ -654,7 +847,7 @@ export function PipelineView({
           setCreateOpen(false);
           setCreateStage(null);
         }}
-        pipelineId={pipeline.id}
+        pipelineId={selectedPipeline.id}
         stages={openStages}
         currency={currency}
         initialStageId={createStage ?? undefined}
@@ -664,13 +857,13 @@ export function PipelineView({
       <OpportunityDialog
         open={editing !== null}
         onClose={() => setEditing(null)}
-        pipelineId={pipeline.id}
+        pipelineId={selectedPipeline.id}
         stages={openStages}
         currency={currency}
         key={editing?.id ?? "edit"}
         opportunity={editing}
         fields={editing ? fieldsWithValues(dealFields, dealFieldValues[editing.id]) : []}
-        followUp={editing && cards.filter(card => card.id === editing.id).map(card =>
+        followUp={editing && data.cards.filter(card => card.id === editing.id).map(card =>
           <FollowUpEditor key={card.updated_at} opportunity={card} members={members} userId={userId} />
         )}
       />
