@@ -12,6 +12,7 @@ import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
+import { RowActions } from "@/components/shared/RowActions";
 import { Card, CardBody } from "@/components/ui/Card";
 import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -25,6 +26,16 @@ import { getServerSupabase } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Companies" };
 
 const PAGE_SIZE = 50;
+
+function externalWebsiteHref(value: string): string | null {
+  const candidate = /^[a-z][a-z\d+.-]*:/i.test(value) ? value : `https://${value}`;
+  try {
+    const url = new URL(candidate);
+    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 export default async function CompaniesPage({
   searchParams,
@@ -140,6 +151,20 @@ export default async function CompaniesPage({
               <DataTable
               embedded
               rowHref={(row) => `/companies/${row.id}`}
+                actions={(row) => {
+                  const website = row.website ? externalWebsiteHref(row.website) : null;
+                  return (
+                    <RowActions
+                      name={row.name}
+                      items={[
+                        { label: "Open company", icon: "company", href: `/companies/${row.id}` },
+                        row.phone ? { label: "Call company", icon: "phone", href: `tel:${row.phone}` } : null,
+                        row.email ? { label: "Email company", icon: "mail", href: `mailto:${row.email}` } : null,
+                        website ? { label: "Open website", icon: "external", href: website, target: "_blank", rel: "noopener noreferrer" } : null,
+                      ]}
+                    />
+                  );
+                }}
                 columns={columns}
                 rows={companies.data.rows}
                 getRowKey={(row) => row.id}

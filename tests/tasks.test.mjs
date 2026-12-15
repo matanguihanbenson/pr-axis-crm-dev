@@ -444,4 +444,77 @@ if (!url || !anonKey || !serviceKey) {
     const owner = await clientA.from("tasks").select("id").eq("tenant_id", tenantA);
     assert.equal((owner.data ?? []).length > 0, true);
   });
+
+  test("history persists who created, assigned, edited, completed and reopened a task", async () => {
+    const { getTask, editTask, listTaskHistory } = await import("@/lib/db/tasks");
+    const created = await createTask(clientA, tenantA, {
+      title: "Prepare brief", dueDate: day(0), owner: ownerAId, contactId: personA,
+    });
+    assert.equal(created.ok, true);
+    const task = created.data;
+    const logged = await clientA.from("task_history").select("*").eq("task_id", task.id).order("id");
+    assert.equal(logged.error, null, logged.error?.message);
+    assert.deepEqual(logged.data.map((e) => e.kind), ["created", "assigned"]);
+    assert.ok(logged.data.every((e) => e.actor_id === ownerAId && e.actor_label && e.occurred_at));
+    const colleague = await makeUser(tenantA, "colleague");
+    const fields = { title: "Prepare revised brief", dueDate: day(3), note: "Internal notes", owner: colleague.userId, contactId: personA };
+    const changed = await editTask(colleague.client, tenantA, task.id, task.updated_at, fields);
+    assert.equal(changed.ok, true, JSON.stringify(changed));
+    assert.equal((await editTask(clientA, tenantA, task.id, task.updated_at, fields)).ok, false);
+    assert.equal((await setTaskDone(clientA, tenantA, task.id, true)).ok, true);
+    assert.equal((await setTaskDone(clientA, tenantA, task.id, true)).ok, false);
+    assert.equal((await setTaskDone(colleague.client, tenantA, task.id, false)).ok, true);
+    const history = await listTaskHistory(clientA, tenantA, { taskId: task.id });
+    assert.equal(history.ok, true, JSON.stringify(history));
+    const rows = history.data.rows;
+    assert.deepEqual(rows.map((e) => e.kind), ["reopened", "completed", "assigned", "edited", "assigned", "created"]);
+    assert.deepEqual(rows.slice(0, 2).map((e) => e.actor_id), [colleague.userId, ownerAId]);
+    assert.equal(rows[2].owner_label, colleague.email);
+    assert.equal(rows[2].previous_owner_label, logged.data[1].owner_label);
+    assert.ok(rows[3].changes.note);
+    assert.equal(JSON.stringify(rows).includes(fields.note), false);
+    assert.equal((await getTask(clientA, tenantA, task.id)).data.note, fields.note);
+    assert.equal((await getTask(clientB, tenantB, task.id)).data, null);
+    for (const client of [clientB, adminClient]) {
+      const other = await client.from("task_history").select("id").eq("task_id", task.id);
+      assert.deepEqual(other.data, []);
+    }
+    for (const request of [
+      clientA.from("task_history").insert({ tenant_id: tenantA, task_id: task.id, kind: "created" }),
+      clientA.from("task_history").update({ kind: "created" }).eq("task_id", task.id),
+      clientA.from("task_history").delete().eq("task_id", task.id),
+    ]) assert.equal((await request).error?.code, "42501");
+    await colleague.client.auth.signOut();
+  });
+
+  test("task activity pages contain 50 newest events with stable ordering and no repeats", async () => {
+    const { listTaskHistory } = await import("@/lib/db/tasks");
+    const inserted = await service.from("tasks").insert(Array.from({ length: 51 }, (_, i) => ({
+      tenant_id: tenantA,
+      contact_id: personA,
+      title: `History page ${i}`,
+      due_date: day(2),
+    }))).select("id");
+    assert.equal(inserted.error, null, String(inserted.error));
+
+    const [first, second, expected] = await Promise.all([
+      listTaskHistory(clientA, tenantA, { personId: personA, page: 1 }),
+      listTaskHistory(clientA, tenantA, { personId: personA, page: 2 }),
+      clientA.from("task_history").select("id,task_id")
+        .eq("tenant_id", tenantA)
+        .order("occurred_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(0, 99),
+    ]);
+    assert.equal(first.ok, true, JSON.stringify(first));
+    assert.equal(second.ok, true, JSON.stringify(second));
+    assert.equal(expected.error, null, String(expected.error));
+    assert.equal(first.data.rows.length, 50);
+    assert.equal(second.data.rows.length, 50);
+    const actualIds = [...first.data.rows, ...second.data.rows].map((event) => event.id);
+    assert.deepEqual(actualIds, expected.data.map((event) => event.id));
+    assert.equal(new Set(actualIds).size, actualIds.length);
+    const visibleTaskIds = new Set([...first.data.rows, ...second.data.rows].map((event) => event.task_id));
+    assert.ok(inserted.data.every((task) => visibleTaskIds.has(task.id)));
+  });
 }

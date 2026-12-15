@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CalendarDays, ChartColumn, CircleDollarSign, UsersRound } from "lucide-react";
 import { ComparisonBars } from "@/components/shared/ComparisonBars";
 import { DataTable } from "@/components/shared/DataTable";
+import { RowActions } from "@/components/shared/RowActions";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { notFound } from "next/navigation";
@@ -51,6 +52,12 @@ function ServiceBreakdown({ data }: { data: ReportData }) {
           embedded
           rows={data.services}
           getRowKey={(row) => row.label}
+          actions={(row) => (
+            <RowActions
+              name={row.label}
+              items={[{ label: "Copy service name", icon: "copy", copyText: row.label }]}
+            />
+          )}
           empty={<p className="px-4 py-3 text-sm text-muted">{servicesEmpty(data)}</p>}
           columns={[
             { key: "service", header: "Service", render: (row) => row.label },

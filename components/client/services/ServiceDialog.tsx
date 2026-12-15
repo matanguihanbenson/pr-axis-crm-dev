@@ -19,9 +19,11 @@ import { parsePriceToCents, priceWords, type ServiceRow } from "@/lib/services-w
 export function ServiceDialog({
   service,
   currency,
+  iconOnly = false,
 }: {
   service?: Pick<ServiceRow, "id" | "name" | "priceCents" | "lengthMinutes" | "description" | "active">;
   currency: string | null;
+  iconOnly?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -107,12 +109,15 @@ export function ServiceDialog({
     <>
       <Button
         size="sm"
-        variant={editing ? "ghost" : "primary"}
+        variant={editing ? "secondary" : "primary"}
+        iconOnly={iconOnly}
         icon={editing ? <Pencil aria-hidden /> : <Plus aria-hidden />}
         onClick={() => setOpen(true)}
         aria-label={editing ? `Edit ${service!.name}` : undefined}
+        title={iconOnly ? "Edit service" : undefined}
+        className={iconOnly ? "touch-target size-8 rounded-control border border-hairline p-0 text-muted hover:text-ink" : undefined}
       >
-        {editing ? "Edit" : "Add a service"}
+        {iconOnly ? undefined : editing ? "Edit" : "Add a service"}
       </Button>
 
       <Modal
@@ -141,18 +146,16 @@ export function ServiceDialog({
             maxLength={120}
             required
           />
-          <div>
-            <Input
-              label="Price"
-              value={price}
-              onChange={(event) => setPrice(event.target.value)}
-              placeholder="25.00"
-              inputMode="decimal"
-              maxLength={20}
-              hint={cents === 0 ? `This service is free: ${priceWords(0, currency)}.` : undefined}
-              required
-            />
-          </div>
+          <Input
+            label="Price"
+            value={price}
+            onChange={(event) => setPrice(event.target.value)}
+            placeholder="25.00"
+            inputMode="decimal"
+            maxLength={20}
+            hint={cents === 0 ? `This service is free: ${priceWords(0, currency)}.` : undefined}
+            required
+          />
           <Input
             label="Length in minutes"
             value={length}

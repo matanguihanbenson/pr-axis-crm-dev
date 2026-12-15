@@ -7,10 +7,11 @@ import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { SearchablePicker } from "@/components/shared/SearchablePicker";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
-import { Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { Modal } from "@/components/shared/Modal";
-import { Input, Select } from "@/components/ui/Input";
-import { createTaskAction, searchTaskTargets } from "@/app/(client)/tasks/actions";
+import { Input, Select, Textarea } from "@/components/ui/Input";
+import { createTaskAction, editTaskAction, searchTaskTargets } from "@/app/(client)/tasks/actions";
+import type { TaskListItem } from "@/lib/db/tasks";
 import { toastFailed } from "@/lib/toast";
 
 type TargetChoice = { id: string; label: string; description?: string };
@@ -22,21 +23,41 @@ export function TaskForm({
   owners,
   person,
   openHref,
+  task,
 }: {
   today: string;
   person?: TargetChoice;
   openHref: string;
   owners: Array<{ id: string; label: string }>;
+  task?: TaskListItem;
 }) {
   const [open, setOpen] = useState(false);
   const router = useRouter();
   const toast = useToast();
   const [pending, start] = useTransition();
-  const [title, setTitle] = useState("");
-  const [due, setDue] = useState(today);
-  const [owner, setOwner] = useState("");
+  const [title, setTitle] = useState(task?.title ?? "");
+  const [due, setDue] = useState(task?.due_date ?? today);
+  const [note, setNote] = useState(task?.note ?? "");
+  const [owner, setOwner] = useState(task?.owner ?? "");
   const [target, setTarget] = useState<TargetChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  function editTarget(): TargetChoice | null {
+    if (task?.opportunity) return { id: `deal:${task.opportunity.id}`, label: task.opportunity.title };
+    if (task?.contact) return { id: `person:${task.contact.id}`, label: task.contact.name };
+    if (task?.company) return { id: `company:${task.company.id}`, label: task.company.name };
+    return null;
+  }
+
+  function openForm() {
+    setTitle(task?.title ?? "");
+    setDue(task?.due_date ?? today);
+    setNote(task?.note ?? "");
+    setOwner(task?.owner ?? "");
+    setTarget(editTarget());
+    setError(null);
+    setOpen(true);
+  }
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -47,22 +68,27 @@ export function TaskForm({
     }
     const [kind, id] = (person ?? target)?.id.split(":") ?? [];
     start(async () => {
-      const result = await createTaskAction({
+      const input = {
         title,
         dueDate: due,
+        note: note.trim() || null,
         owner: owner || null,
         target:
           kind === "person" || kind === "company" || kind === "deal"
             ? { kind, id }
             : null,
-      });
+      };
+      const result = task
+        ? await editTaskAction(task.id, task.updated_at, input)
+        : await createTaskAction(input);
       if (result.error) {
         setError(result.error);
-        toast.show(toastFailed("add the task", result.error));
+        toast.show(toastFailed(task ? "update the task" : "add the task", result.error));
         return;
       }
-      toast.success("Task added");
+      toast.success(task ? "Task updated" : "Task added", task ? `${title} was updated.` : undefined);
       setTitle("");
+      setNote("");
       setTarget(null);
       setOwner("");
       setDue(today);
@@ -74,19 +100,19 @@ export function TaskForm({
 
   return (
     <>
-      <Button size="sm" variant="primary" icon={<Plus aria-hidden />} onClick={() => setOpen(true)}>
-        Add task
+      <Button size="sm" variant={task ? "secondary" : "primary"} icon={task ? <Pencil aria-hidden /> : <Plus aria-hidden />} onClick={openForm}>
+        {task ? "Edit task" : "Add task"}
       </Button>
       <Modal
         open={open}
         onClose={() => { if (!pending) setOpen(false); }}
-        title="Add a task"
+        title={task ? "Edit task" : "Add a task"}
         description={person ? `For ${person.label}` : "What to do, the day it is due, and who owns it."}
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
             <Button type="submit" form="new-task" variant="primary" disabled={pending}>
-              {pending ? "Adding" : "Add task"}
+              {pending ? "Saving" : task ? "Save changes" : "Add task"}
             </Button>
           </>
         }
@@ -99,6 +125,14 @@ export function TaskForm({
             placeholder="Ring the supplier"
             maxLength={200}
             required
+            className="sm:col-span-2"
+          />
+          <Textarea
+            label="Notes"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            maxLength={2000}
+            rows={3}
             className="sm:col-span-2"
           />
           <DateInput

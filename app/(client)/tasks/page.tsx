@@ -2,13 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { History as HistoryIcon } from "lucide-react";
 import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
+import { TaskHistory } from "@/components/client/tasks/TaskHistory";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { Pagination } from "@/components/shared/Pagination";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
-import { Card } from "@/components/ui/Card";
+import { Card, CardHeader } from "@/components/ui/Card";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -16,7 +18,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import { getContact } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
-import { TASK_PAGE_SIZE, listTasks } from "@/lib/db/tasks";
+import { TASK_PAGE_SIZE, listTaskHistory, listTasks } from "@/lib/db/tasks";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -58,17 +60,19 @@ export default async function TasksPage({
   const timeZone = tenant.timezone ?? "UTC";
   const today = dateInZone(new Date(), timeZone);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
-  const history = params.view === "history";
-  function href(completed: boolean, index = 1, person = personId) {
+  const mode = z.enum(["open", "completed", "history"]).catch("open").parse(params.view);
+  const completed = mode === "completed";
+  function href(view: "open" | "completed" | "history", index = 1, person = personId) {
     const search = new URLSearchParams();
     if (person) search.set("person", person);
-    if (completed) search.set("view", "history");
+    if (view !== "open") search.set("view", view);
     if (index > 1) search.set("page", String(index));
     return search.size ? `/tasks?${search}` : "/tasks";
   }
 
-  const [tasks, members, person] = await Promise.all([
-    listTasks(supabase, tenant.id, { personId, history, page }),
+  const [tasks, historyEvents, members, person] = await Promise.all([
+    mode === "history" ? Promise.resolve(null) : listTasks(supabase, tenant.id, { personId, history: completed, page }),
+    mode === "history" ? listTaskHistory(supabase, tenant.id, { personId, page }) : Promise.resolve(null),
     followUpAssignees(supabase),
     personId ? getContact(supabase, tenant.id, personId) : Promise.resolve(null),
   ]);
@@ -84,8 +88,11 @@ export default async function TasksPage({
   const personRow = person && person.ok ? person.data : null;
 
   const canWrite = can(role, "contacts.write");
-  const pages = tasks.ok ? Math.ceil(tasks.data.total / TASK_PAGE_SIZE) : 0;
-  if (tasks.ok && page > 1 && page > pages) redirect(href(history, Math.max(1, pages)));
+  const total = mode === "history"
+    ? historyEvents?.ok ? historyEvents.data.total : undefined
+    : tasks?.ok ? tasks.data.total : undefined;
+  const pages = total === undefined ? 0 : Math.ceil(total / TASK_PAGE_SIZE);
+  if (total !== undefined && page > 1 && page > pages) redirect(href(mode, Math.max(1, pages)));
   const owners = members.ok ? members.data.map(({ id, label }) => ({ id, label })) : [];
 
   return (
@@ -93,12 +100,12 @@ export default async function TasksPage({
       <PageHeader
         title="Tasks"
         description="What to do today, and who owns it."
-        info={<InfoPopover title="Tasks" body="Mark a task done to move it to History. Reopen it there to return it to its original due date." />}
+        info={<InfoPopover title="Tasks" body="Completed tasks stay in Completed until reopened. Activity records when a task was created, assigned, edited, completed or reopened, and who made the change." />}
         actions={canWrite && members.ok ? (
           <TaskForm
             today={today}
             owners={owners}
-            openHref={href(false)}
+            openHref={href("open")}
             person={personRow ? { id: `person:${personRow.id}`, label: personRow.name } : undefined}
           />
         ) : null}
@@ -107,37 +114,45 @@ export default async function TasksPage({
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
           <ViewSwitcher label="Task lists" items={[
-            { value: "open", label: "Open", href: href(false), isActive: !history },
-            { value: "history", label: "History", href: href(true), isActive: history },
+            { value: "open", label: "Open", href: href("open"), isActive: mode === "open" },
+            { value: "completed", label: "Completed", href: href("completed"), isActive: mode === "completed" },
+            { value: "history", label: "Activity", href: href("history"), isActive: mode === "history" },
           ]} />
           {personRow && (
             <p className="text-xs wrap-anywhere text-ink">
               Tasks for <Link className="font-medium text-accent" href={`/contacts/${personRow.id}`}>{personRow.name}</Link>
-              <Link className="ml-3 underline" href={href(history, 1, "")}>Show all tasks</Link>
+              <Link className="ml-3 underline" href={href(mode, 1, "")}>Show all tasks</Link>
             </p>
           )}
-          {tasks.ok && (
+          {total !== undefined && (
             <p className="text-xs tabular-nums text-muted">
-              {tasks.data.total} {history ? "completed" : "open"} · {history ? "Newest first" : "By due date"}
+              {total} {mode === "history" ? "events · Newest first" : `${completed ? "completed" : "open"} · ${completed ? "Newest first" : "By due date"}`}
             </p>
           )}
         </header>
-        {tasks.ok ? (
+        {mode === "history" && historyEvents?.ok ? (
+          <>
+            <CardHeader title="Task activity" icon={<HistoryIcon className="size-4" aria-hidden />} description="Created, assigned, edited, completed and reopened events, with the person and time." />
+            <TaskHistory events={historyEvents.data.rows} timeZone={timeZone} showTasks />
+          </>
+        ) : mode === "history" && historyEvents && !historyEvents.ok ? (
+          <PanelError failure={await logPageFailure(historyEvents.error, { tenantId: tenant.id, module: "tasks" })} />
+        ) : tasks?.ok ? (
           <TaskList
-            key={href(history, page)}
+            key={href(mode, page)}
             tasks={tasks.data.rows}
             today={today}
             timeZone={timeZone}
-            history={history}
+            history={completed}
             canWrite={canWrite}
             ownerLabels={Object.fromEntries(owners.map(({ id, label }) => [id, label]))}
           />
         ) : (
-          <PanelError failure={await logPageFailure(tasks.error, { tenantId: tenant.id, module: "tasks" })} />
+          <PanelError failure={await logPageFailure(tasks?.error ?? new AppError("CRM_PAGE_LOAD_FAILED"), { tenantId: tenant.id, module: "tasks" })} />
         )}
         {pages > 1 && (
           <footer className="flex justify-center border-t border-hairline py-3 text-xs">
-            <Pagination page={page} pages={pages} href={(p) => href(history, p)} />
+            <Pagination page={page} pages={pages} href={(p) => href(mode, p)} />
           </footer>
         )}
       </Card>

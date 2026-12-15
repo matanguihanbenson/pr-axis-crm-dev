@@ -15,9 +15,11 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Input";
 import { Card as SurfaceCard, CardBody } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { DataTable, type Column, type SortState, type TableParams } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { LiveSearchField } from "@/components/shared/LiveSearchField";
+import { RowActions } from "@/components/shared/RowActions";
 import { useFilterUrl } from "@/components/shared/useFilterUrl";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
@@ -119,6 +121,7 @@ export function PipelineView({
   const [createOpen, setCreateOpen] = useState(false);
   const [manageOpen, setManageOpen] = useState(false);
   const [editing, setEditing] = useState<OpportunityCard | null>(null);
+  const [moving, setMoving] = useState<{ id: string; stageId: string } | null>(null);
   const [closing, setClosing] = useState<{ card: OpportunityCard; dialog: LeadCloseDialog } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
@@ -191,12 +194,14 @@ export function PipelineView({
   const columnOf = (stageId: string): BoardColumn | undefined =>
     summary.columns.find((column) => column.id === stageId);
 
+  const movingCard = moving && boardCards.find((card) => card.id === moving.id);
+
   const columns: Column<OpportunityCard>[] = [
     {
       key: "title",
       header: "Opportunity",
       sortValue: (card) => card.title.toLowerCase(),
-      render: (card) => (
+      render: (card) => canClose ? (
         <button
           type="button"
           onClick={() => setEditing(card)}
@@ -204,7 +209,7 @@ export function PipelineView({
         >
           {card.title}
         </button>
-      ),
+      ) : card.title,
     },
     {
       key: "company",
@@ -589,6 +594,21 @@ export function PipelineView({
           columns={columns}
           rows={boardCards}
           getRowKey={(card) => card.id}
+          actions={(card) => (
+            <RowActions
+              name={card.title}
+              items={[
+                { label: "Open deal", icon: "view", href: `/pipeline/${card.id}` },
+                canClose && { label: "Edit deal", icon: "edit", onSelect: () => setEditing(card) },
+                canClose && openStages.length > 1 && {
+                  label: "Move deal",
+                  icon: "move",
+                  disabled: isPending,
+                  onSelect: () => setMoving({ id: card.id, stageId: card.stage_id }),
+                },
+              ]}
+            />
+          )}
           sort={sort}
           sortBasePath="/pipeline"
           sortParams={sortParams}
@@ -602,6 +622,26 @@ export function PipelineView({
           }
         />
       ) : null}
+
+      {tab === "list" && canClose && moving && movingCard && (
+        <ConfirmDialog
+          open
+          title="Move deal"
+          description={movingCard.title}
+          confirmLabel="Move"
+          destructive={false}
+          confirmDisabled={isPending || moving.stageId === movingCard.stage_id || !openStages.some((stage) => stage.id === moving.stageId)}
+          onConfirm={() => move(moving.id, moving.stageId)}
+          onClose={() => setMoving(null)}
+        >
+          <Select
+            label="Stage"
+            value={moving.stageId}
+            options={openStages.map((stage) => ({ value: stage.id, label: stage.name }))}
+            onChange={(stageId) => setMoving({ ...moving, stageId })}
+          />
+        </ConfirmDialog>
+      )}
 
       <OpportunityDialog
         open={createOpen}

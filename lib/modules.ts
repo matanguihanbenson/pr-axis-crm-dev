@@ -92,7 +92,7 @@ export const MODULES: readonly ModuleDefinition[] = [
       { href: "/services", label: "Services", icon: "services", featureId: "services" },
       { href: "/quotes", label: "Quotes", icon: "quotes", featureId: "quotes" },
     ],
-    tables: ["contacts", "pipeline_stages", "tasks", "services", "quotes"],
+    tables: ["contacts", "pipeline_stages", "tasks", "task_history", "services", "quotes"],
     workflows: [],
     dependsOn: [],
     features: [

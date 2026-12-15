@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Clock, Package, Trophy } from "lucide-react";
 import { DataTable, type Column } from "@/components/shared/DataTable";
+import { RowActions } from "@/components/shared/RowActions";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { ServiceDialog } from "./ServiceDialog";
@@ -71,14 +72,6 @@ export function ServicesContent({
       { key: "money", header: "Value at current price", numeric: true, render: (row) => row.moneyCents ? row.moneyWords : "0" },
     );
   }
-  if (canWrite) {
-    columns.push({
-      key: "actions",
-      header: <span className="sr-only">Actions</span>,
-      render: (row) => <ServiceDialog service={row} currency={currency} />,
-    });
-  }
-
   return (
     <Card>
       <CardHeader
@@ -95,6 +88,19 @@ export function ServicesContent({
           rows={rows}
           getRowKey={(row) => row.id}
           rowHref={detailHref}
+          actions={(row) => (
+            <RowActions
+              name={row.name}
+              items={[
+                { label: "Open service", icon: "view", href: detailHref(row) },
+                canWrite && {
+                  label: "Edit service",
+                  icon: "edit",
+                  control: <ServiceDialog service={row} currency={currency} iconOnly />,
+                },
+              ]}
+            />
+          )}
           columns={columns}
           empty={<p className="px-4 py-4 text-sm text-muted">{canWrite && bookingsEnabled ? SERVICES_EMPTY.page : "No service is set up yet."}</p>}
         />

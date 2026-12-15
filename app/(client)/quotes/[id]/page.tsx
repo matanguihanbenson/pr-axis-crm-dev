@@ -1,4 +1,5 @@
 import { DataTable } from "@/components/shared/DataTable";
+import { RowActions } from "@/components/shared/RowActions";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
@@ -115,6 +116,12 @@ export default async function QuoteDetailPage({
               <DataTable
                 rows={data.lines}
                 getRowKey={(line) => line.id}
+                actions={(line) => (
+                  <RowActions
+                    name={line.description}
+                    items={[{ label: "Copy line description", icon: "copy", copyText: line.description }]}
+                  />
+                )}
                 columns={[
                   {
                     key: "work",

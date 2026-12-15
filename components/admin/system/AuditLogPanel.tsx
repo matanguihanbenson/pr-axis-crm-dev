@@ -4,6 +4,7 @@ import { DataTable, parseSort, type Column } from "@/components/shared/DataTable
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { RowActions } from "@/components/shared/RowActions";
 import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { listAudit } from "@/lib/db/audit";
 import type { AuditEntry } from "@/lib/db/types";
@@ -90,6 +91,16 @@ export async function AuditLogPanel({ params }: { params: Params }) {
         columns={columns}
         rows={audit.data}
         getRowKey={(row) => row.id}
+        actions={(row) => (
+          <RowActions
+            name={row.action}
+            items={[
+              row.tenant_id ? { label: "Open client", icon: "company", href: `/admin/clients/${row.tenant_id}` } : null,
+              { label: "Copy action name", icon: "copy", copyText: row.action },
+              row.target_id ? { label: "Copy target id", icon: "copy", copyText: row.target_id } : null,
+            ]}
+          />
+        )}
         sort={parseSort(params, { key: "when", direction: "desc" })}
         sortBasePath="/admin/system"
         sortParams={{ ...params, tab: "audit-log" }}

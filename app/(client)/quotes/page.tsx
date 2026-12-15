@@ -2,6 +2,7 @@ import { FileText, Plus } from "lucide-react";
 import { z } from "zod";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Pagination } from "@/components/shared/Pagination";
+import { RowActions } from "@/components/shared/RowActions";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { DataTable } from "@/components/shared/DataTable";
 import type { Metadata } from "next";
@@ -107,6 +108,15 @@ export default async function QuotesPage({ searchParams }: {
               rowHref={(quote) => `/quotes/${quote.id}`}
               rows={quotes.data}
               getRowKey={(quote) => quote.id}
+              actions={(quote) => (
+                <RowActions
+                  name={quote.title}
+                  items={[
+                    { label: "Open quote", icon: "view", href: `/quotes/${quote.id}` },
+                    { label: "Copy quote number", icon: "copy", copyText: quote.number },
+                  ]}
+                />
+              )}
               columns={[
                 {
                   key: "title",

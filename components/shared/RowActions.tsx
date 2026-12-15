@@ -1,0 +1,213 @@
+"use client";
+
+import { useState } from "react";
+import type { ReactNode } from "react";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { Stack } from "@astryxdesign/core/Stack";
+import {
+  Archive,
+  Building2,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Eye,
+  FileClock,
+  Mail,
+  MoreHorizontal,
+  MoveRight,
+  Pencil,
+  Phone,
+  PauseCircle,
+  RotateCcw,
+  Settings2,
+  Trash2,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { useToast } from "@/components/shared/useToast";
+import { Button } from "@/components/ui/Button";
+import { toastFailed } from "@/lib/toast";
+
+export type RowActionIcon =
+  | "archive"
+  | "calendar"
+  | "company"
+  | "complete"
+  | "copy"
+  | "delete"
+  | "edit"
+  | "external"
+  | "history"
+  | "mail"
+  | "move"
+  | "open"
+  | "pause"
+  | "phone"
+  | "restore"
+  | "view"
+  | "user";
+
+export type RowActionItem = {
+  label: string;
+  icon: RowActionIcon;
+  href?: string;
+  control?: ReactNode;
+  target?: "_blank" | "_self";
+  rel?: string;
+  onSelect?: () => void | Promise<void>;
+  copyText?: string;
+  disabled?: boolean;
+  destructive?: boolean;
+  confirm?: {
+    title: string;
+    description: string;
+    confirmLabel: string;
+  };
+};
+
+export function splitRowActions(items: Array<RowActionItem | null | false>) {
+  const available = items.filter((item): item is RowActionItem => Boolean(item));
+  return { primary: available.slice(0, 3), secondary: available.slice(3) };
+}
+
+const ICONS: Record<RowActionIcon, LucideIcon> = {
+  archive: Archive,
+  calendar: CalendarDays,
+  company: Building2,
+  complete: CheckCircle2,
+  copy: Copy,
+  delete: Trash2,
+  edit: Pencil,
+  external: ExternalLink,
+  history: FileClock,
+  mail: Mail,
+  move: MoveRight,
+  open: Eye,
+  pause: PauseCircle,
+  phone: Phone,
+  restore: RotateCcw,
+  view: Eye,
+  user: UserRound,
+};
+
+function ActionGlyph({ name, className = "size-4" }: { name: RowActionIcon; className?: string }) {
+  const Icon = ICONS[name];
+  return <Icon aria-hidden className={className} />;
+}
+
+export function RowActions({ name, items }: { name: string; items: Array<RowActionItem | null | false> }) {
+  const { primary, secondary } = splitRowActions(items);
+  const [confirmation, setConfirmation] = useState<RowActionItem | null>(null);
+  const [copiedLabel, setCopiedLabel] = useState<string | null>(null);
+  const toast = useToast();
+
+  if (!primary.length) return null;
+
+  async function run(item: RowActionItem) {
+    if (item.confirm) {
+      setConfirmation(item);
+      return;
+    }
+    if (item.copyText !== undefined) {
+      try {
+        await navigator.clipboard.writeText(item.copyText);
+        setCopiedLabel(item.label);
+      } catch {
+        toast.show(toastFailed("copy the value", "Allow clipboard access and try again."));
+      }
+      return;
+    }
+    await item.onSelect?.();
+  }
+
+  const menuItems = secondary.map((item, index) => ({
+    id: `${item.label}-${index}`,
+    label: item.label,
+    icon: <ActionGlyph name={item.icon} />,
+    href: item.confirm || item.copyText !== undefined ? undefined : item.href,
+    target: item.target,
+    rel: item.rel,
+    isDisabled: item.disabled,
+    variant: item.destructive ? "destructive" as const : "default" as const,
+    ...(item.href && !item.confirm && item.copyText === undefined
+      ? {}
+      : { onClick: () => void run(item) }),
+  }));
+
+  return (
+    <>
+      <Stack as="span" direction="horizontal" gap={0.5} align="center" data-no-row-nav>
+        {primary.map((item, index) => (
+          item.control ? (
+            <Stack key={`${item.label}-${index}`} as="span" direction="horizontal" align="center" data-no-row-nav>
+              {item.control}
+            </Stack>
+          ) : (
+            <Button
+              key={`${item.label}-${index}`}
+              type="button"
+              size="sm"
+              variant={item.destructive ? "danger" : "secondary"}
+              iconOnly
+              icon={item.copyText !== undefined && copiedLabel === item.label
+                ? <Check aria-hidden className="size-4" />
+                : <ActionGlyph name={item.icon} />}
+              aria-label={item.copyText !== undefined && copiedLabel === item.label
+                ? `${item.label} copied`
+                : `${item.label} ${name}`}
+              title={item.copyText !== undefined && copiedLabel === item.label ? "Copied" : item.label}
+              disabled={item.disabled}
+              href={item.href && !item.confirm && item.copyText === undefined ? item.href : undefined}
+              target={item.target}
+              rel={item.rel}
+              className={`touch-target size-8 rounded-control border border-hairline p-0 ${item.destructive ? "text-danger" : "text-muted hover:text-ink"}`}
+              onClick={item.href && !item.confirm && item.copyText === undefined ? undefined : () => void run(item)}
+            />
+          )
+        ))}
+        {secondary.length > 0 ? (
+          <DropdownMenu
+            items={menuItems}
+            placement="below"
+            alignment="end"
+            menuWidth={192}
+            menuMaxHeight={384}
+            renderTrigger={(trigger) => (
+              <Button
+                {...trigger}
+                ref={trigger.ref}
+                type="button"
+                size="sm"
+                variant="secondary"
+                iconOnly
+                icon={<MoreHorizontal aria-hidden className="size-4" />}
+                aria-label={`More actions for ${name}`}
+                title="More actions"
+                className="touch-target size-8 rounded-control border border-hairline p-0 text-muted hover:text-ink"
+              />
+            )}
+          />
+        ) : null}
+      </Stack>
+      {confirmation ? (
+        <ConfirmDialog
+          open
+          title={confirmation.confirm?.title ?? confirmation.label}
+          description={confirmation.confirm?.description ?? "Confirm this change."}
+          confirmLabel={confirmation.confirm?.confirmLabel ?? confirmation.label}
+          destructive={confirmation.destructive ?? false}
+          onClose={() => setConfirmation(null)}
+          onConfirm={async () => {
+            await confirmation.onSelect?.();
+            if (confirmation.copyText !== undefined) {
+              await navigator.clipboard.writeText(confirmation.copyText);
+            }
+          }}
+        />
+      ) : null}
+    </>
+  );
+}

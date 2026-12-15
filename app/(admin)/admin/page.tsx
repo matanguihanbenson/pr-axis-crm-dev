@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { DataTable, parseSort, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { RowActions } from "@/components/shared/RowActions";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { getAdminSession } from "@/lib/auth/session";
@@ -115,6 +116,12 @@ export default async function AdminDashboardPage({
             columns={columns}
             rows={health.data}
             getRowKey={(row) => row.tenant_id}
+            actions={(row) => (
+              <RowActions
+                name={row.business_name}
+                items={[{ label: "Open client", icon: "company", href: `/admin/clients/${row.tenant_id}` }]}
+              />
+            )}
             sort={parseSort(params, { key: "name", direction: "asc" })}
             sortBasePath="/admin"
             sortParams={params}

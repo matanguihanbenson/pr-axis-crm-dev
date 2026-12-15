@@ -1,14 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { CalendarDays, Check, CircleCheck, History, ListChecks, RotateCcw, UserRound } from "lucide-react";
+import { CalendarDays, CircleCheck, History, ListChecks, UserRound } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { RowActions } from "@/components/shared/RowActions";
 import { formatDate } from "@/lib/utils/format";
-import { Button } from "@/components/ui/Button";
-import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
-import { useToast } from "@/components/shared/useToast";
-import { setTaskDoneAction } from "@/app/(client)/tasks/actions";
+import { taskCompletionAction, useTaskCompletion } from "@/components/client/tasks/useTaskCompletion";
 import {
   TASK_EMPTY,
   TASK_GROUPS,
@@ -18,7 +15,6 @@ import {
   taskTarget,
   type TaskListItem,
 } from "@/lib/db/tasks";
-import { toastNotSaved } from "@/lib/toast";
 
 export function TaskList({
   tasks,
@@ -35,28 +31,13 @@ export function TaskList({
   history: boolean;
   canWrite: boolean;
 }) {
-  const router = useRouter();
-  const toast = useToast();
-  const { value: rows, isPending, mutate } = useOptimisticMutation<TaskListItem[], string>({
+  const { value: rows, isPending, complete } = useTaskCompletion<TaskListItem[]>({
     value: tasks,
-    action: async (_next, taskId) => {
-      const result = await setTaskDoneAction(taskId, !history);
-      return { error: result.error };
-    },
-    onError: (_message, taskId) => {
-      toast.show(toastNotSaved(() => tick(taskId)));
-    },
-    onSuccess: () => {
-      toast.success(history ? "Task reopened" : "Task done");
-      router.refresh();
-    },
+    nextValue: (current, request) => current.filter((row) => row.id !== request.taskId),
   });
 
   function tick(taskId: string) {
-    mutate(
-      rows.filter((row) => row.id !== taskId),
-      taskId,
-    );
+    complete(taskId, !history);
   }
 
   if (!rows.length) {
@@ -93,22 +74,13 @@ export function TaskList({
               const due = formatDate(task.due_date, "UTC");
               return (
                 <li key={task.id} className="flex items-center gap-3 px-4 py-3 hover:bg-raised">
-                  {canWrite && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      iconOnly
-                      className="touch-target shrink-0 border border-hairline text-muted hover:text-accent"
-                      aria-label={history ? `Reopen ${task.title}` : `Mark ${task.title} done`}
-                      title={history ? "Reopen task" : "Mark done"}
-                      disabled={isPending}
-                      icon={history ? <RotateCcw aria-hidden /> : <Check aria-hidden />}
-                      onClick={() => tick(task.id)}
-                    />
-                  )}
                   <article className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1 text-xs wrap-anywhere text-muted md:grid-cols-4">
                     <section className="md:col-span-2">
-                      <h3 className="text-sm font-medium text-ink">{task.title}</h3>
+                      <h3 className="text-sm font-medium text-ink">
+                        <Link href={`/tasks/${task.id}`} className="underline-offset-2 hover:text-accent hover:underline">
+                          {task.title}
+                        </Link>
+                      </h3>
                       {task.note && <p className="mt-0.5 whitespace-pre-line">{task.note}</p>}
                       {target && (
                         <Link href={target.href} className="text-accent hover:underline">
@@ -131,6 +103,17 @@ export function TaskList({
                       </time>
                     </p>
                   </article>
+                  <RowActions
+                    name={task.title}
+                    items={[
+                      { label: "Open task", icon: "open", href: `/tasks/${task.id}` },
+                      canWrite && {
+                        ...taskCompletionAction(history),
+                        disabled: isPending,
+                        onSelect: () => tick(task.id),
+                      },
+                    ]}
+                  />
                 </li>
               );
             })}

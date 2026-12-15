@@ -223,15 +223,6 @@ export default async function AdminClientsPage({
           <span className="text-muted">-</span>
         ),
     },
-    {
-      key: "actions",
-      header: "",
-      // Stacked, the menu sits in the client name band instead of a band of its own.
-      className: "w-12 max-xl:absolute max-xl:right-1 max-xl:top-1",
-      render: (row) => (
-        <ClientRowActions tenantId={row.id} name={row.business_name} status={row.status} tab={tab} />
-      ),
-    },
   ];
 
   const emptyState =
@@ -421,6 +412,9 @@ export default async function AdminClientsPage({
             getRowKey={(row) => row.id}
             rowLabel={(row) => row.business_name}
             rowHref={(row) => `/admin/clients/${row.id}`}
+            actions={(row) => (
+              <ClientRowActions tenantId={row.id} name={row.business_name} status={row.status} tab={tab} />
+            )}
             select
             sort={sort}
             sortBasePath="/admin/clients"

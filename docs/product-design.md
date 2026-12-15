@@ -72,6 +72,8 @@ A collection normally reads in this order.
 4. Start a row with the person, company, ticket subject or thing. Keep urgency, time, value and status scannable. Secondary context can occupy a second line. Keep the next action close. A link and an independent action must be siblings. Avoid nesting a button inside a link.
 5. Preserve the selected record, filters and pagination across detail navigation where supported. Put destructive actions in a deliberate secondary position and use the existing confirmation and recovery rules. Never introduce a Delete action for a record whose business rules prohibit it.
 
+Every `DataTable` has a rightmost Actions column. Keep up to three frequent actions visible as icon-only Astryx buttons with the shared hairline border and control radius. Put the remaining actions under one ellipsis menu. Give each icon an accessible name and tooltip. Use links for navigation and the shared confirmation dialog for actions that change status or remove access. Copy actions show a check and copied label in place without a success toast. An action column must not turn the whole row into a link with nested controls.
+
 | Workspace | Prioritize | Retain |
 | --- | --- | --- |
 | Leads | Weekly context, source groups, who is waiting, Mark contacted | Existing tabs, duplicate handling and revisit rules |
@@ -95,7 +97,7 @@ In Leads, show a seven-day source comparison with both bars and counts. Next to 
 
 Open is a due-date queue. Hide empty groups. Preserve the task title, the linked record, the owner and a readable due date. Use a date-only formatter for the due day. Overdue work needs a text cue as well as a color. Keep creation in the header and the fields in the shared modal, with no second form above the queue.
 
-History is a list of completed tasks, sorted by completion instant with a deterministic ID tie-breaker. Use the business time zone for that instant. Reopening restores the original due date and clears the completion timestamp. Earlier completions are not retained as an audit trail. Keep a selected person when switching views. Show all tasks clears that filter. Treat completion and reopening as reversible, with the existing rollback, Retry and server-confirmed feedback.
+Completed is a separate list of done tasks, sorted by completion instant with a deterministic ID tie-breaker. Use the business time zone for that instant. Reopening restores the original due date and clears the completion timestamp, but it does not erase activity history. Activity is a permanent, newest-first event log for creation, assignment, edits, completion and reopening. Each event names its actor and time. Page the log by 50 rows with a stable timestamp and id order. The migration backfill uses only the created and completed dates that were actually stored and labels their actor as unknown. Keep task notes out of history payloads. Keep a selected person when switching views; Show all tasks clears that filter. Completion and reopening need confirmation, optimistic updates, rollback, Retry and server-confirmed feedback.
 
 ### Services and quotes
 

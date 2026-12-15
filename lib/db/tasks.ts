@@ -29,6 +29,20 @@ export type TaskListItem = Task & {
   opportunity: { id: string; title: string } | null;
 };
 
+export type TaskHistoryEvent = {
+  id: number;
+  tenant_id: string;
+  task_id: string;
+  kind: "created" | "assigned" | "edited" | "completed" | "reopened";
+  occurred_at: string;
+  actor_id: string | null;
+  actor_label: string;
+  previous_owner_label: string | null;
+  owner_label: string | null;
+  changes: Record<string, unknown>;
+  task?: { id: string; title: string; contact_id?: string | null } | null;
+};
+
 export type TaskTarget = {
   kind: "deal" | "person" | "company";
   id: string;
@@ -151,6 +165,42 @@ export function groupTasks(
 
 export const TASK_PAGE_SIZE = 50;
 
+export async function getTask(
+  supabase: SupabaseClient,
+  tenantId: string,
+  taskId: string,
+): Promise<Result<TaskListItem | null>> {
+  return query(() =>
+    supabase
+      .from("tasks")
+      .select(TASK_SELECT)
+      .eq("tenant_id", tenantId)
+      .eq("id", taskId)
+      .maybeSingle<TaskListItem>(),
+  );
+}
+
+export async function listTaskHistory(
+  supabase: SupabaseClient,
+  tenantId: string,
+  { taskId, personId, page = 1 }: { taskId?: string; personId?: string; page?: number } = {},
+): Promise<Result<{ rows: TaskHistoryEvent[]; total: number }>> {
+  return queryPage(() => {
+    const from = (page - 1) * TASK_PAGE_SIZE;
+    let request = supabase
+      .from("task_history")
+      .select("*, task:tasks!inner(id,title,contact_id)", { count: "exact" })
+      .eq("tenant_id", tenantId);
+    if (taskId) request = request.eq("task_id", taskId);
+    if (personId) request = request.eq("task.contact_id", personId);
+    return request
+      .order("occurred_at", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + TASK_PAGE_SIZE - 1)
+      .returns<TaskHistoryEvent[]>();
+  });
+}
+
 export async function listTasks(
   supabase: SupabaseClient,
   tenantId: string,
@@ -183,6 +233,8 @@ export type NewTask = {
   companyId?: string | null;
   opportunityId?: string | null;
 };
+
+export type TaskChanges = NewTask;
 
 /** The trigger refuses a link or an owner from another business in plain words. */
 function plainTaskReason(error: AppError): AppError {
@@ -223,6 +275,46 @@ export async function createTask(
   );
   if (!result.ok) return { ok: false, error: plainTaskReason(result.error) };
   return result;
+}
+
+export async function editTask(
+  supabase: SupabaseClient,
+  tenantId: string,
+  taskId: string,
+  version: string,
+  input: TaskChanges,
+): Promise<Result<Task>> {
+  const result = await query<Task | null>(
+    () =>
+      supabase
+        .from("tasks")
+        .update({
+          title: input.title,
+          due_date: input.dueDate,
+          note: input.note ?? null,
+          owner: input.owner ?? null,
+          contact_id: input.contactId ?? null,
+          company_id: input.companyId ?? null,
+          opportunity_id: input.opportunityId ?? null,
+        })
+        .eq("tenant_id", tenantId)
+        .eq("id", taskId)
+        .eq("updated_at", version)
+        .select("*")
+        .maybeSingle<Task>(),
+    "CRM_VALIDATION_FAILED",
+  );
+  if (!result.ok) return { ok: false, error: plainTaskReason(result.error) };
+  if (!result.data) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        detail: { reason: "The task changed or is unavailable." },
+        message: "This task changed or is unavailable. Refresh it before saving again.",
+      }),
+    };
+  }
+  return { ok: true, data: result.data };
 }
 
 /**

@@ -8,7 +8,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { listCompanyChoices } from "@/lib/db/companies";
 import { listContactChoices } from "@/lib/db/contacts";
 import { listDealChoices } from "@/lib/db/opportunities";
-import { createTask, setTaskDone } from "@/lib/db/tasks";
+import { createTask, editTask, setTaskDone } from "@/lib/db/tasks";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
@@ -50,6 +50,7 @@ const targetSchema = z.object({
 const taskSchema = z.object({
   title: z.string().trim().min(1).max(200),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  note: z.string().trim().max(2000).nullable().default(null),
   owner: z.uuid().nullable().default(null),
   target: targetSchema.nullable().default(null),
 });
@@ -83,6 +84,7 @@ export async function createTaskAction(input: unknown): Promise<TaskActionResult
         createTask(supabase, tenantId!, {
           title: parsed.data.title,
           dueDate: parsed.data.dueDate,
+          note: parsed.data.note,
           owner: parsed.data.owner,
           contactId: parsed.data.target?.kind === "person" ? parsed.data.target.id : null,
           companyId: parsed.data.target?.kind === "company" ? parsed.data.target.id : null,
@@ -94,6 +96,61 @@ export async function createTaskAction(input: unknown): Promise<TaskActionResult
     if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
 
     revalidatePath("/tasks");
+    return { error: null, id: result.data.id };
+  } catch (cause) {
+    return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+export async function editTaskAction(
+  taskId: string,
+  version: string,
+  input: unknown,
+): Promise<TaskActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    const id = z.uuid().safeParse(taskId);
+    const revision = z.string().datetime({ offset: true }).safeParse(version);
+    const parsed = taskSchema.safeParse(input);
+    if (!id.success || !revision.success || !parsed.success) {
+      return {
+        error: await failAction(
+          new AppError("CRM_VALIDATION_FAILED", {
+            detail: { taskId: id.success ? undefined : "invalid", version: revision.success ? undefined : "invalid", issues: parsed.success ? undefined : parsed.error.issues },
+          }),
+          { tenantId, module: "tasks" },
+        ),
+      };
+    }
+
+    const guarded = await guardAction(
+      {
+        scope: "task",
+        key: session.userId,
+        limit: 60,
+        windowMs: 60_000,
+        maxBytes: 4 * 1024,
+        payload: { taskId, version, task: parsed.data },
+        timeoutMs: 15_000,
+      },
+      () => editTask(supabase, tenantId!, taskId, version, {
+        title: parsed.data.title,
+        dueDate: parsed.data.dueDate,
+        note: parsed.data.note,
+        owner: parsed.data.owner,
+        contactId: parsed.data.target?.kind === "person" ? parsed.data.target.id : null,
+        companyId: parsed.data.target?.kind === "company" ? parsed.data.target.id : null,
+        opportunityId: parsed.data.target?.kind === "deal" ? parsed.data.target.id : null,
+      }),
+    );
+    if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_SAVED, tenantId) };
+    const result = guarded.value;
+    if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
+
+    revalidatePath("/tasks");
+    revalidatePath(`/tasks/${taskId}`);
     return { error: null, id: result.data.id };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
@@ -134,6 +191,7 @@ export async function setTaskDoneAction(
     if (!result.ok) return { error: await caught(result.error, NOT_CHANGED, tenantId) };
 
     revalidatePath("/tasks");
+    revalidatePath(`/tasks/${taskId}`);
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, NOT_CHANGED, tenantId) };

@@ -9,19 +9,20 @@ import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
+import { RowActions } from "@/components/shared/RowActions";
 import { Card, CardBody } from "@/components/ui/Card";
 import { can } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import { listContactNames } from "@/lib/db/contacts";
 import {
   archivePerson,
   archiveReasonLine,
   listArchivedDeals,
-  type ArchivedDeal,
 } from "@/lib/db/opportunity-archive";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
+import { featureKey } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/utils/format";
 
@@ -72,9 +73,15 @@ export default async function ArchivedDealsPage({
 
   // One read beside the archive read: a person the purge removed keeps their
   // name in the row, and must not become a link to a page that is gone.
-  const contactIds = archived.ok ? archived.data.rows.map((row) => row.contact_id) : [];
-  const liveContacts = await listContactNames(supabase, tenant.id, contactIds);
+  const deals = archived.ok ? archived.data.rows : [];
+  const liveContacts = await listContactNames(supabase, tenant.id, deals.map((row) => row.contact_id));
   const liveIds = liveContacts.ok ? new Set(liveContacts.data.map((row) => row.id)) : null;
+  const features = await getEnabledFeatureKeys(tenant.id);
+  const hasContacts = features.includes(featureKey("core_crm", "contacts"));
+  const rows = deals.map((row) => {
+    const person = archivePerson(row, liveIds);
+    return { ...row, person: hasContacts ? person : { ...person, href: null } };
+  });
 
   const pageCount = archived.ok ? Math.max(1, Math.ceil(archived.data.total / PAGE_SIZE)) : 1;
   const pageHref = (target: number) => {
@@ -85,7 +92,7 @@ export default async function ArchivedDealsPage({
     return text ? `/pipeline/archive?${text}` : "/pipeline/archive";
   };
 
-  const columns: Column<ArchivedDeal>[] = [
+  const columns: Column<(typeof rows)[number]>[] = [
     {
       key: "title",
       header: "Deal",
@@ -94,9 +101,7 @@ export default async function ArchivedDealsPage({
     {
       key: "person",
       header: "Person",
-      render: (row) => {
-        const person = archivePerson(row, liveIds);
-        return (
+      render: ({ person }) => (
           <div>
             {person.href ? (
               <Link href={person.href} className="text-muted underline-offset-2 hover:underline">
@@ -107,8 +112,7 @@ export default async function ArchivedDealsPage({
             )}
             {person.note ? <span className="block text-xs text-muted">{person.note}</span> : null}
           </div>
-        );
-      },
+      ),
     },
     {
       key: "stage",
@@ -171,8 +175,17 @@ export default async function ArchivedDealsPage({
         <>
           <DataTable
             columns={columns}
-            rows={archived.data.rows}
+            rows={rows}
             getRowKey={(row) => row.id}
+            actions={(row) => (
+              <RowActions
+                name={row.title}
+                items={[
+                  row.person.href ? { label: "Open contact", icon: "user", href: row.person.href } : null,
+                  { label: "Copy deal title", icon: "copy", copyText: row.title },
+                ]}
+              />
+            )}
             empty={
               <EmptyState
                 headingLevel={2}

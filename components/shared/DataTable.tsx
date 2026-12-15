@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
+import { Stack } from "@astryxdesign/core/Stack";
 import {
   Table,
   TableBody,
@@ -100,6 +101,7 @@ export function DataTable<T>({
   rowHref,
   rowLabel,
   group,
+  actions,
 }: {
   columns: Column<T>[];
   rows: T[];
@@ -114,6 +116,8 @@ export function DataTable<T>({
   rowHref?: (row: T) => string;
   rowLabel?: (row: T) => string;
   group?: DataTableGroup<T>;
+  /** Icon actions rendered in a fixed, rightmost column. */
+  actions?: (row: T) => ReactNode;
 }) {
   if (rows.length === 0) return <>{empty}</>;
 
@@ -128,7 +132,7 @@ export function DataTable<T>({
           return left > right ? factor : -factor;
         })
       : rows;
-  const span = columns.length + (select ? 1 : 0);
+  const span = columns.length + (select ? 1 : 0) + (actions ? 1 : 0);
   const buckets = group
     ? (group.order ?? [...new Set(sorted.map(group.by))])
         .map((key) => ({ key, rows: sorted.filter((row) => group.by(row) === key) }))
@@ -174,6 +178,13 @@ export function DataTable<T>({
             <span className="min-w-0 max-w-full wrap-anywhere max-xl:whitespace-normal max-xl:text-right">{column.render(row)}</span>
           </TableCell>
         ))}
+        {actions ? (
+          <TableCell className="box-border flex w-full items-center justify-between gap-3 max-xl:border-t max-xl:border-hairline max-xl:bg-raised/30 xl:table-cell xl:w-40 xl:text-right">
+            <Stack as="span" direction="horizontal" gap={0.5} align="center" className="ml-auto shrink-0" data-no-row-nav>
+              {actions(row)}
+            </Stack>
+          </TableCell>
+        ) : null}
       </TableRow>
     );
   };
@@ -233,6 +244,11 @@ export function DataTable<T>({
                 </TableHeaderCell>
               );
             })}
+            {actions ? (
+              <TableHeaderCell scope="col" className="w-40 text-right">
+                Actions
+              </TableHeaderCell>
+            ) : null}
           </TableRow>
         </TableHeader>
         <TableBody className="block w-full xl:table-row-group">

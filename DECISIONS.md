@@ -5154,6 +5154,16 @@ Status: agent's call — pending riv
 Outcome: The shared table owns stacked mobile rows. ContactMethods owns directory contact links and queryPage keeps the exact total with each page. A dev owner completed and reopened a task, added a task from the person queue, opened service details and reached the edit form. The product guide and agents/reports/T-170.md describe the patterns and verification limits.
 Source: Owner request and continuation on 15 Dec 2026. D-311, D-346, D-349, D-413 through D-420, D-422 and D-425 through D-428. Dev tenant checks and tests for tasks, contact previews, services, leads, quotes, calendar and reviews.
 
+ID: D-430
+Date: 2026-12-15
+Area: T-171, task activity and shared table actions
+Problem: Tasks exposed only their current open or completed state. Changes did not retain who created, assigned, edited, completed or reopened a task, and table actions varied by page.
+Decision: Keep the Completed list as the current completion state and add a separate permanent, newest-first Activity history. Record task events with actor and time in a tenant-scoped journal, exclude note contents, and backfill only known creation and completion dates with an unknown actor. Page activity by 50 with a stable time and id order. Give task details a page of their own. Render each DataTable's actions in one icon-only column, with up to three direct actions and the rest in one menu; confirm state changes and access removal through the shared dialog.
+Why: A current status cannot explain who changed a task or when, and the completed list must continue to reflect the state that can be reopened. A shared action path keeps controls predictable while retaining the compact table layout.
+Status: agent's call — pending riv
+Outcome: The dev migration and task integration tests confirm tenant isolation, actor attribution across all five event types, note redaction, newest-first 50-event paging without skips or repeats, and the existing completed-task behavior. The task details route and the shared RowActions component implement the presentation. The T-171 report records the full-suite failures and remaining copy approvals.
+Source: Owner request on 15 Dec 2026; T-171; D-422 and D-429.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

@@ -1738,11 +1738,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "Tasks",
     answer:
-      "**Tasks** is the page for what you must do. Each task has a title, the day it is due and an owner, and it can point at the person, company or deal it belongs to.",
+      "**Tasks** is where you track what needs doing and what happened to it. Each task has a title, a due day and an owner, and it can link to a person, company or deal.",
     steps: [
       {
         text: "Open **Tasks** in the menu on the left.",
-        see: "**Open** groups tasks by due date. Only groups with tasks appear. **History** shows completed tasks, newest first.",
+        see: "**Open** groups tasks by due date. **Completed** shows tasks that are done. **Activity** shows task changes, newest first.",
       },
       {
         text: "Press **Add task**. Fill in **Task** and **Due**.",
@@ -1753,8 +1753,20 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The toast **Task added**, and the task in the group for its day.",
       },
       {
-        text: "To finish a task, press the tick beside its title.",
-        see: "The task moves to **History**. To put it back in **Open** with the same due date, press the reopen button on its row.",
+        text: "Open a task's title to read its details. Press **Edit task** to change it.",
+        see: "The task details page shows its instructions, due day, owner, linked record, creation and edit dates, and Activity history.",
+      },
+      {
+        text: "To finish a task, choose **Complete task** in the actions on its right, then confirm.",
+        see: "The task moves from **Open** to **Completed**. The confirmation explains what will change.",
+      },
+      {
+        text: "Open **Activity** to see task changes, or **Activity history** on a task's details page.",
+        see: "Each event says who made the change and when. The history includes created, assigned, edited, completed and reopened events.",
+      },
+      {
+        text: "To put a completed task back in **Open**, choose **Reopen task** and confirm.",
+        see: "The task keeps its original due day. The activity record keeps both the completion and reopening events.",
       },
       {
         text: "To see one person's tasks, open their contact page and press **Tasks**.",
@@ -1766,14 +1778,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "If a task is missing, check both **Open** and **History**. Clear the person filter with **Show all tasks**.",
-      "If a tick does not save, the row comes back and the toast reads **Not saved**. Press **Retry** in the toast.",
+      "If a task is missing, check **Open** and **Completed**. Clear the person filter with **Show all tasks**.",
+      "If a task change does not save, the row comes back and the toast reads **Not saved**. Press **Retry** in the toast.",
       "If the page reads **No task is open.**, every task is done or none was added yet.",
     ],
     whatHappensNext:
       "The **Dashboard** also lists the deals that went quiet and the bookings for today. Read [[start-here/the-dashboard]] for the whole screen.",
     related: ["start-here/the-dashboard", "contacts-companies/the-contact-page"],
-    source: "app/(client)/tasks/page.tsx; lib/db/tasks.ts; lib/modules.ts",
+    source: "app/(client)/tasks/page.tsx; app/(client)/tasks/[id]/page.tsx; components/client/tasks/TaskHistory.tsx; lib/db/tasks.ts; lib/modules.ts",
     labels: [
       "Tasks",
       "Add a task",
@@ -1789,11 +1801,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Show all tasks",
       "Task added",
       "Task done",
+      "Complete task",
+      "Task details",
+      "Edit task",
+      "Completed",
+      "Activity",
+      "Activity history",
+      "Reopen task",
       "No task is open.",
-      "History",
       "Open",
     ],
-    routes: ["/tasks"],
+    routes: ["/tasks", "/tasks/[id]"],
   },
 
   {
