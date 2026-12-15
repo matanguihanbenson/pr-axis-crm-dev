@@ -10,6 +10,16 @@ import { recordAudit } from "@/lib/db/audit";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import {
+  REPEAT_COUNT_ERROR,
+  REPEAT_DEFAULT,
+  REPEAT_MAX,
+  REPEAT_MIN,
+  repeatDates,
+  repeatWeeksFrom,
+  visitMomentWords,
+  visitSlotTakenWords,
+} from "@/lib/visit-repeat";
+import {
   triggerAppointmentCancelled,
   triggerAppointmentConfirmed,
   triggerJobDone,
@@ -25,6 +35,8 @@ const VISIT_INPUT = z.object({
   /** The wall clock the form shows, in the business time zone. */
   startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/),
   staffUserId: z.uuid().nullish(),
+  repeatWeeks: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(4)]).optional(),
+  count: z.number().optional(),
 });
 
 /**
@@ -38,7 +50,9 @@ export async function saveVisitAction(input: {
   serviceId?: string | null;
   startsAt: string;
   staffUserId?: string | null;
-}): Promise<{ error: string | null; appointmentId?: string }> {
+  repeatWeeks?: number;
+  count?: number;
+}): Promise<{ error: string | null; appointmentId?: string; created?: number }> {
   const parsed = VISIT_INPUT.safeParse(input);
   if (!parsed.success) return { error: "Check the visit fields, then try again." };
   const values = parsed.data;
@@ -46,13 +60,23 @@ export async function saveVisitAction(input: {
   if (!z.iso.date().safeParse(date).success) {
     return { error: "Choose a real date for the visit." };
   }
+  const repeatWeeks = values.id ? 0 : repeatWeeksFrom(values.repeatWeeks ?? 0);
+  let count = 1;
+  if (repeatWeeks > 0) {
+    count = values.count ?? REPEAT_DEFAULT;
+    if (!Number.isInteger(count) || count < REPEAT_MIN || count > REPEAT_MAX) {
+      return { error: REPEAT_COUNT_ERROR };
+    }
+  }
 
   let tenantId: string | null = null;
+  let zone = "UTC";
+  let visitCount = count;
   try {
     const session = await getClientSession();
     if (!session.ok) throw session.error;
     tenantId = session.data.tenant.id;
-    const zone = session.data.tenant.timezone ?? "Asia/Manila";
+    zone = session.data.tenant.timezone ?? "Asia/Manila";
     const supabase = await getServerSupabase();
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -105,39 +129,75 @@ export async function saveVisitAction(input: {
     const minutes = service?.length_minutes ?? session.data.tenant.booking_slot_minutes ?? 30;
     const end = new Date(start.getTime() + Math.max(1, minutes) * 60_000);
     const title = service?.name ?? existing?.title ?? `Visit: ${contact.data.name}`;
+    let appointmentId: string | undefined;
 
-    const row = {
-      contact_id: values.contactId,
-      title,
-      starts_at: start.toISOString(),
-      ends_at: end.toISOString(),
-      service_id: service?.id ?? null,
-      staff_user_id: values.staffUserId ?? null,
-      // The trigger replaces this with the person's name when one is set. A
-      // null here is the form's Nobody yet, so the old name is cleared.
-      staff_name: null,
-    };
+    if (existing) {
+      const clash = await query<Array<{ id: string }>>(() =>
+        supabase
+          .from("appointments")
+          .select("id")
+          .eq("tenant_id", tenantId)
+          .eq("contact_id", values.contactId)
+          .eq("starts_at", start.toISOString())
+          .neq("id", existing.id)
+          .eq("is_test", false)
+          .is("deleted_at", null)
+          .neq("status", "cancelled")
+          .limit(1),
+      );
+      if (!clash.ok) throw clash.error;
+      if (clash.data.length > 0) {
+        return { error: visitSlotTakenWords(visitMomentWords(start.toISOString(), zone)) };
+      }
 
-    const saved = existing
-      ? await query<{ id: string }>(() =>
-          supabase
-            .from("appointments")
-            .update(row)
-            .eq("tenant_id", tenantId)
-            .eq("id", existing.id)
-            .is("deleted_at", null)
-            .select("id")
-            .maybeSingle(),
-        )
-      : await query<{ id: string }>(() =>
-          supabase
-            .from("appointments")
-            .insert({ tenant_id: tenantId, ...row })
-            .select("id")
-            .single(),
-        );
-    if (!saved.ok) throw saved.error;
-    if (!saved.data) return { error: "That visit was not found. Reload the calendar." };
+      const saved = await query<{ id: string }>(() =>
+        supabase
+          .from("appointments")
+          .update({
+            contact_id: values.contactId,
+            title,
+            starts_at: start.toISOString(),
+            ends_at: end.toISOString(),
+            service_id: service?.id ?? null,
+            staff_user_id: values.staffUserId ?? null,
+            // The trigger replaces this with the person's name when one is set.
+            // A null here is the form's Nobody yet, so the old name is cleared.
+            staff_name: null,
+          })
+          .eq("tenant_id", tenantId)
+          .eq("id", existing.id)
+          .is("deleted_at", null)
+          .select("id")
+          .maybeSingle(),
+      );
+      if (!saved.ok) throw saved.error;
+      if (!saved.data) return { error: "That visit was not found. Reload the calendar." };
+      appointmentId = saved.data.id;
+    } else {
+      const dates = repeatWeeks > 0 ? repeatDates(date, repeatWeeks, count) : [date];
+      const starts = dates.map((day) => zonedTimeToUtc(day, time, zone));
+      if (starts.some((value) => Number.isNaN(value.getTime()))) {
+        return { error: "Choose a real date and time for the visit." };
+      }
+      const startsIso = starts.map((value) => value.toISOString());
+      const endsIso = starts.map((value) =>
+        new Date(value.getTime() + Math.max(1, minutes) * 60_000).toISOString(),
+      );
+      const saved = await query<string[]>(() =>
+        supabase.rpc("save_visits", {
+          p_tenant_id: tenantId,
+          p_contact_id: values.contactId,
+          p_service_id: service?.id ?? null,
+          p_title: title,
+          p_starts_at: startsIso,
+          p_ends_at: endsIso,
+          p_staff_user_id: values.staffUserId ?? null,
+        }),
+      );
+      if (!saved.ok) throw saved.error;
+      appointmentId = saved.data?.[0];
+      if (!appointmentId) return { error: "The visit was not saved. Try again." };
+    }
 
     revalidatePath("/calendar");
     revalidatePath("/booking");
@@ -145,10 +205,12 @@ export async function saveVisitAction(input: {
     if (existing && existing.contact_id !== values.contactId) {
       revalidatePath(`/contacts/${existing.contact_id}`);
     }
-    return { error: null, appointmentId: saved.data.id };
+    return { error: null, appointmentId, created: visitCount };
   } catch (cause) {
     const error = toAppError(cause, "CRM_APPOINTMENT_UPDATE_FAILED");
     const thrown = String(error.detail.thrown ?? "");
+    const slot = /CRM_VISIT_SLOT_TAKEN:([^\s"]+)/.exec(thrown);
+    if (slot?.[1]) return { error: visitSlotTakenWords(visitMomentWords(slot[1], zone)) };
     if (thrown.includes("CRM_STAFF_NOT_AVAILABLE") || thrown.includes("appointments_staff_member_fkey")) {
       return { error: "That person cannot serve a visit for this business. Choose another person." };
     }
@@ -159,7 +221,9 @@ export async function saveVisitAction(input: {
       error: await failAction(
         error,
         { tenantId, module: "appointment" },
-        "The visit was not saved. Check the fields, then try again.",
+        visitCount > 1
+          ? "The visits were not saved. Check the fields, then try again."
+          : "The visit was not saved. Check the fields, then try again.",
       ),
     };
   }

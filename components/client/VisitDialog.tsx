@@ -5,8 +5,16 @@ import { useRouter } from "next/navigation";
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
-import { Select } from "@/components/ui/Input";
+import { Input, Select } from "@/components/ui/Input";
 import { saveVisitAction } from "@/app/(client)/calendar/actions";
+import {
+  REPEAT_CHOICES,
+  REPEAT_COUNT_ERROR,
+  REPEAT_DEFAULT,
+  REPEAT_MAX,
+  REPEAT_MIN,
+  repeatWeeksFrom,
+} from "@/lib/visit-repeat";
 
 export type VisitFormValues = {
   id: string;
@@ -47,7 +55,10 @@ export function VisitDialog({
   const [serviceId, setServiceId] = useState(visit?.serviceId ?? "");
   const [startsAt, setStartsAt] = useState(visit?.startsAt ?? defaultStartsAt);
   const [staffUserId, setStaffUserId] = useState(visit?.staffUserId ?? "");
+  const [repeatWeeks, setRepeatWeeks] = useState("0");
+  const [count, setCount] = useState(String(REPEAT_DEFAULT));
   const [pending, setPending] = useState(false);
+  const repeating = !editing && repeatWeeksFrom(repeatWeeks) > 0;
   const [error, setError] = useState<string | null>(null);
 
   function close() {
@@ -66,6 +77,12 @@ export function VisitDialog({
       setError("Choose the date and time of the visit.");
       return;
     }
+    const weeks = editing ? 0 : repeatWeeksFrom(repeatWeeks);
+    const visits = Number(count);
+    if (weeks > 0 && (!Number.isInteger(visits) || visits < REPEAT_MIN || visits > REPEAT_MAX)) {
+      setError(REPEAT_COUNT_ERROR);
+      return;
+    }
 
     setPending(true);
     try {
@@ -75,12 +92,14 @@ export function VisitDialog({
         serviceId: serviceId || null,
         startsAt,
         staffUserId: staffUserId || null,
+        repeatWeeks: weeks,
+        count: weeks > 0 ? visits : undefined,
       });
       if (result.error) {
         setError(result.error);
         return;
       }
-      toast.success(editing ? "Visit saved" : "Visit added");
+      toast.success(editing ? "Visit saved" : weeks > 0 ? "Visits added" : "Visit added");
       router.replace(closeHref);
       router.refresh();
     } finally {
@@ -146,6 +165,29 @@ export function VisitDialog({
             ...people.map((person) => ({ value: person.id, label: person.label })),
           ]}
         />
+        {editing ? null : (
+          <>
+            <Select
+              label="Repeats"
+              value={repeatWeeks}
+              onChange={setRepeatWeeks}
+              options={REPEAT_CHOICES.map((choice) => ({
+                value: choice.value,
+                label: choice.label,
+              }))}
+            />
+            {repeating ? (
+              <Input
+                label="How many visits"
+                value={count}
+                onChange={(event) => setCount(event.target.value)}
+                inputMode="numeric"
+                maxLength={2}
+                hint={`From ${REPEAT_MIN} to ${REPEAT_MAX}.`}
+              />
+            ) : null}
+          </>
+        )}
         {error ? (
           <p role="alert" className="text-xs text-danger">
             {error}
