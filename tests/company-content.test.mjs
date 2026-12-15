@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
 mock.module("server-only", () => ({}));
@@ -21,7 +22,6 @@ if (!url || !serviceKey) {
 
 const {
   COMPANY_EMPTY,
-  COMPANY_PAYMENTS_LINE,
   customerSinceWords,
   getCompanyContent,
   openDealLine,
@@ -628,7 +628,8 @@ test("a company with nothing shows every empty state", async () => {
   assert.deepEqual(data.about.tags, []);
   assert.deepEqual(data.about.customFields, []);
   assert.equal(quoteValueWords(data.stats.openValueCents, data.stats.currency), "₱0.00");
-  assert.equal(COMPANY_PAYMENTS_LINE, "Payments are not tracked yet.");
+  const blocksSource = readFileSync("components/client/company/CompanyContentBlocks.tsx", "utf8");
+  assert.doesNotMatch(blocksSource, /Payments are not tracked yet\./);
 
   const sentences = Object.values(COMPANY_EMPTY);
   assert.equal(sentences.length, 7);

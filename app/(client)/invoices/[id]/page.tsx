@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
+import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -16,6 +17,7 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getCustomerInvoice } from "@/lib/db/customer-invoices";
 import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
+import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -78,11 +80,24 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
-  const files = await listCustomerInvoiceFiles(supabase, tenant.id, data.id);
+  const [files, repeats] = await Promise.all([
+    listCustomerInvoiceFiles(supabase, tenant.id, data.id),
+    listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
+  ]);
   if (!files.ok) {
     return (
       <PanelError
         failure={await logPageFailure(files.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
+  if (!repeats.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(repeats.error, {
           tenantId: tenant.id,
           module: "quotes",
         })}
@@ -228,22 +243,36 @@ export default async function InvoiceDetailPage({
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader
-            title="Where this invoice stands"
-            description="A press writes the state and the day it changed."
+        <div className="space-y-4">
+          <Card>
+            <CardHeader
+              title="Where this invoice stands"
+              description="A press writes the state and the day it changed."
+            />
+            <CardBody className="space-y-4 border-t border-hairline">
+              {canWrite ? (
+                <InvoiceStateButtons invoiceId={data.id} state={data.state} />
+              ) : (
+                <p className="text-sm text-muted">{data.stateWords}</p>
+              )}
+              <p className="border-t border-hairline pt-3 text-xs text-muted">
+                {INVOICE_PAYMENT_NOTE}
+              </p>
+            </CardBody>
+          </Card>
+          <InvoiceRepeats
+            repeats={repeats.data}
+            canWrite={canWrite}
+            context="invoice"
+            sourceInvoiceId={
+              data.state === "draft" || data.state === "sent" ? data.id : undefined
+            }
+            sourceCustomerName={data.customerName}
+            sourceTotalCents={data.totalCents}
+            sourceCurrency={currency}
+            today={today}
           />
-          <CardBody className="space-y-4 border-t border-hairline">
-            {canWrite ? (
-              <InvoiceStateButtons invoiceId={data.id} state={data.state} />
-            ) : (
-              <p className="text-sm text-muted">{data.stateWords}</p>
-            )}
-            <p className="border-t border-hairline pt-3 text-xs text-muted">
-              {INVOICE_PAYMENT_NOTE}
-            </p>
-          </CardBody>
-        </Card>
+        </div>
       </div>
     </>
   );

@@ -1,0 +1,155 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
+import type {
+  InvoiceRepeatFrequency,
+  InvoiceRepeatState,
+} from "@/lib/invoice-repeats";
+import { query, type Result } from "./result";
+
+type Joined<T> = T | T[] | null;
+
+function one<T>(value: Joined<T>): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+type RepeatRow = {
+  id: string;
+  source_invoice_id: string | null;
+  contact_id: string | null;
+  company_id: string | null;
+  customer_name: string;
+  frequency: InvoiceRepeatFrequency;
+  first_date: string;
+  next_date: string;
+  state: InvoiceRepeatState;
+  currency: string;
+  note: string | null;
+  total_cents: number | string;
+  created_at: string;
+  updated_at: string;
+  stopped_at: string | null;
+  invoice: Joined<{ number: string | null }>;
+};
+
+export type CustomerInvoiceRepeat = {
+  id: string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  contactId: string | null;
+  companyId: string | null;
+  customerName: string;
+  frequency: InvoiceRepeatFrequency;
+  firstDate: string;
+  nextDate: string;
+  state: InvoiceRepeatState;
+  currency: string;
+  note: string | null;
+  totalCents: number;
+  createdAt: string;
+  updatedAt: string;
+  stoppedAt: string | null;
+};
+
+const REPEAT_SELECT =
+  "id, source_invoice_id, contact_id, company_id, customer_name, frequency, first_date, next_date, state, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
+
+function mapRepeat(row: RepeatRow): CustomerInvoiceRepeat {
+  return {
+    id: row.id,
+    invoiceId: row.source_invoice_id,
+    invoiceNumber: one(row.invoice)?.number ?? null,
+    contactId: row.contact_id,
+    companyId: row.company_id,
+    customerName: row.customer_name,
+    frequency: row.frequency,
+    firstDate: row.first_date,
+    nextDate: row.next_date,
+    state: row.state,
+    currency: row.currency,
+    note: row.note,
+    totalCents: Number(row.total_cents),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+    stoppedAt: row.stopped_at,
+  };
+}
+
+export async function listCustomerInvoiceRepeats(
+  supabase: SupabaseClient,
+  tenantId: string,
+  filter: { invoiceId?: string; contactId?: string; companyId?: string } = {},
+): Promise<Result<CustomerInvoiceRepeat[]>> {
+  const result = await query<RepeatRow[]>(() => {
+    let request = supabase
+      .from("customer_invoice_repeats")
+      .select(REPEAT_SELECT)
+      .eq("tenant_id", tenantId);
+    if (filter.invoiceId) request = request.eq("source_invoice_id", filter.invoiceId);
+    if (filter.contactId) request = request.eq("contact_id", filter.contactId);
+    if (filter.companyId) request = request.eq("company_id", filter.companyId);
+    return request.order("created_at", { ascending: false }).order("id", { ascending: false });
+  });
+  if (!result.ok) return result;
+  return { ok: true, data: (result.data ?? []).map(mapRepeat) };
+}
+
+export async function findCustomerInvoiceRepeat(
+  supabase: SupabaseClient,
+  tenantId: string,
+  repeatId: string,
+): Promise<Result<CustomerInvoiceRepeat | null>> {
+  const result = await query<RepeatRow | null>(() =>
+    supabase
+      .from("customer_invoice_repeats")
+      .select(REPEAT_SELECT)
+      .eq("tenant_id", tenantId)
+      .eq("id", repeatId)
+      .maybeSingle(),
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data ? mapRepeat(result.data) : null };
+}
+
+export async function createCustomerInvoiceRepeat(
+  supabase: SupabaseClient,
+  tenantId: string,
+  invoiceId: string,
+  input: { frequency: InvoiceRepeatFrequency; firstDate: string },
+): Promise<Result<{ id: string }>> {
+  const made = await query<string | null>(async () => {
+    const { data, error } = await supabase.rpc("create_customer_invoice_repeat", {
+      p_tenant: tenantId,
+      p_invoice: invoiceId,
+      p_frequency: input.frequency,
+      p_first_date: input.firstDate,
+    });
+    return { data: (data as string | null) ?? null, error };
+  });
+  if (!made.ok) return made;
+  if (!made.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: { id: made.data } };
+}
+
+export async function setCustomerInvoiceRepeatState(
+  supabase: SupabaseClient,
+  tenantId: string,
+  repeatId: string,
+  state: InvoiceRepeatState,
+  today: string,
+): Promise<Result<CustomerInvoiceRepeat | null>> {
+  const changed = await query<boolean>(async () => {
+    const { data, error } = await supabase.rpc("set_customer_invoice_repeat_state", {
+      p_tenant: tenantId,
+      p_repeat: repeatId,
+      p_state: state,
+      p_today: today,
+    });
+    return { data: Boolean(data), error };
+  });
+  if (!changed.ok) return changed;
+  if (!changed.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return findCustomerInvoiceRepeat(supabase, tenantId, repeatId);
+}

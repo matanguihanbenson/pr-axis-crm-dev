@@ -118,8 +118,6 @@ export const COMPANY_EMPTY = {
   about: "No tag or custom field is saved for this company yet.",
 } as const;
 
-export const COMPANY_PAYMENTS_LINE = "Payments are not tracked yet." as const;
-
 /** The header line under the company name. */
 export function customerSinceWords(createdAt: string, timeZone: string): string {
   const day = new Intl.DateTimeFormat("en-GB", {

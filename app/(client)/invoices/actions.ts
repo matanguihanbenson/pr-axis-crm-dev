@@ -16,7 +16,17 @@ import {
   removeCustomerInvoicePayment,
   setCustomerInvoiceState,
 } from "@/lib/db/customer-invoices";
+import {
+  createCustomerInvoiceRepeat,
+  setCustomerInvoiceRepeatState,
+} from "@/lib/db/customer-invoice-repeats";
 import { INVOICE_FILE } from "@/lib/invoice-files";
+import {
+  INVOICE_REPEAT,
+  isInvoiceRepeatFrequency,
+  isValidIsoDay,
+  type InvoiceRepeatState,
+} from "@/lib/invoice-repeats";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import {
@@ -67,6 +77,9 @@ function refusal(error: AppError): string | null {
   if (detail.includes("paid or void invoice cannot change") || detail.includes("sent invoice cannot go back")) {
     return INVOICE_REFUSED.closed;
   }
+  if (detail.includes("only a draft or sent invoice can repeat")) return INVOICE_REPEAT.notRepeatable;
+  if (detail.includes("that repeat is not in this business")) return INVOICE_REPEAT.notFound;
+  if (detail.includes("a stopped repeat cannot start again")) return INVOICE_REPEAT.stoppedClosed;
   return null;
 }
 
@@ -263,6 +276,66 @@ export async function removeInvoiceFileAction(
     return { error: null, invoiceId: result.data.invoiceId };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_FILE.removeFailed, tenantId) };
+  }
+}
+
+export async function createInvoiceRepeatAction(
+  invoiceId: string,
+  input: { frequency: string; firstDate: string },
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
+    if (!isInvoiceRepeatFrequency(input.frequency)) return { error: INVOICE_REPEAT.failed };
+    if (!isValidIsoDay(input.firstDate)) return { error: INVOICE_REPEAT.badDay };
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    if (input.firstDate < today) return { error: INVOICE_REPEAT.pastDay };
+
+    const result = await createCustomerInvoiceRepeat(supabase, tenantId, invoiceId, {
+      frequency: input.frequency,
+      firstDate: input.firstDate,
+    });
+    if (!result.ok) return { error: await caught(result.error, INVOICE_REPEAT.failed, tenantId) };
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    revalidatePath("/contacts");
+    revalidatePath("/companies");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_REPEAT.failed, tenantId) };
+  }
+}
+
+export async function setInvoiceRepeatStateAction(
+  repeatId: string,
+  state: InvoiceRepeatState,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(repeatId).success) return { error: INVOICE_REPEAT.notFound };
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const result = await setCustomerInvoiceRepeatState(
+      supabase,
+      tenantId,
+      repeatId,
+      state,
+      today,
+    );
+    if (!result.ok) return { error: await caught(result.error, INVOICE_REPEAT.stateFailed, tenantId) };
+
+    const repeat = result.data;
+    revalidatePath("/invoices");
+    if (repeat?.invoiceId) revalidatePath(`/invoices/${repeat.invoiceId}`);
+    if (repeat?.contactId) revalidatePath(`/contacts/${repeat.contactId}`);
+    if (repeat?.companyId) revalidatePath(`/companies/${repeat.companyId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_REPEAT.stateFailed, tenantId) };
   }
 }
 

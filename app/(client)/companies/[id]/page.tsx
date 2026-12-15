@@ -8,15 +8,17 @@ import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
 import { ContactFields } from "@/components/client/ContactFields";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
 import { CompanyMoneyBlock } from "@/components/client/company/CompanyMoneyBlock";
+import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { ProjectsBlock } from "@/components/client/projects/ProjectsBlock";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { isClientRole } from "@/lib/auth/roles";
+import { can, isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { customerSinceWords, getCompanyContent } from "@/lib/db/company-content";
 import { getCompanyMoney } from "@/lib/db/money";
+import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { dateInZone } from "@/lib/booking";
 import { listProjectsForCompany } from "@/lib/db/projects";
 import { readRecordFields } from "@/lib/db/custom-fields";
@@ -89,6 +91,12 @@ export default async function CompanyPage({ params, searchParams }: {
   const moneyFailure = money && !money.ok
     ? await logPageFailure(money.error, { tenantId: tenant.id, module: "quotes" })
     : null;
+  const repeats = invoicesOn
+    ? await listCustomerInvoiceRepeats(supabase, tenant.id, { companyId: id })
+    : null;
+  const repeatsFailure = repeats && !repeats.ok
+    ? await logPageFailure(repeats.error, { tenantId: tenant.id, module: "quotes" })
+    : null;
   const projectsOn = features.includes(featureKey("core_crm", "projects"));
   const projects = projectsOn ? await listProjectsForCompany(supabase, tenant.id, id) : null;
   const projectsFailure = projects && !projects.ok
@@ -133,6 +141,17 @@ export default async function CompanyPage({ params, searchParams }: {
             />
           ) : moneyFailure ? (
             <PanelError failure={moneyFailure} />
+          ) : null
+        )}
+        {invoicesOn && (
+          repeats?.ok ? (
+            <InvoiceRepeats
+              repeats={repeats.data}
+              canWrite={can(role, "settings.write")}
+              context="customer"
+            />
+          ) : repeatsFailure ? (
+            <PanelError failure={repeatsFailure} />
           ) : null
         )}
         {projectsOn && (
