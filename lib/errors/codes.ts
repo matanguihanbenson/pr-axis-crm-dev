@@ -104,6 +104,8 @@ export const ERROR_CODES = [
   "CRM_TICKET_DESCRIPTION_REQUIRED",
   "CRM_TICKET_NOT_CLOSED",
   "CRM_TICKET_ALREADY_RATED",
+  "CRM_PAYMENT_START_FAILED",
+  "CRM_PAYMENT_FULFILL_FAILED",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -764,6 +766,18 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     severity: "info",
     messageUser: "This ticket already has a rating.",
     messageAdmin: "A rating was submitted for a ticket that already has one.",
+  },
+  CRM_PAYMENT_START_FAILED: {
+    severity: "error",
+    messageUser: "The payment could not be started. Nothing was charged. Try again.",
+    messageAdmin:
+      "PayMongo hosted checkout could not be created or saved. Check PAYMONGO_SECRET_KEY, PAYMONGO_PUBLIC_KEY, PAYMONGO_WEBHOOK_SECRET, NEXT_PUBLIC_APP_URL and the provider detail. The order was marked failed and nothing was charged.",
+  },
+  CRM_PAYMENT_FULFILL_FAILED: {
+    severity: "error",
+    messageUser: null,
+    messageAdmin:
+      "A signed PayMongo webhook did not match its payment order, so the order was not marked paid and no plan or slot changed. Check the order amount, currency, checkout id and PAYMONGO_WEBHOOK_SECRET.",
   },
 };
 

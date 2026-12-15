@@ -80,6 +80,14 @@ export const GUARDED_ROUTES: readonly GuardedRoute[] = [
     windowSeconds: 60,
   },
   {
+    scope: "paymongo-webhook",
+    match: /^\/api\/webhooks\/paymongo\/?$/,
+    methods: ["POST"],
+    maxBytes: 64 * 1024,
+    limit: 120,
+    windowSeconds: 60,
+  },
+  {
     scope: "oauth-whatsapp-start",
     match: /^\/api\/oauth\/whatsapp\/start\/?$/,
     methods: ["POST"],

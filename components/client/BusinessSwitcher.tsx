@@ -2,7 +2,8 @@
 
 import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/DropdownMenu";
 import { Icon } from "@astryxdesign/core/Icon";
-import { Check, ChevronDown, Plus, Store } from "lucide-react";
+import { Check, ChevronDown, CreditCard, Plus, Store } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useToast } from "@/components/shared/useToast";
 import { switchTenantAction } from "@/lib/auth/membership-actions";
@@ -29,6 +30,7 @@ export function BusinessSwitcher({
   canAddBusiness?: boolean;
 }) {
   const toast = useToast();
+  const router = useRouter();
   const [isSwitching, startSwitch] = useTransition();
   const [addOpen, setAddOpen] = useState(false);
 
@@ -60,6 +62,12 @@ export function BusinessSwitcher({
     ...(canAddBusiness
       ? [
           { type: "divider" as const },
+          {
+            id: "plan-payment",
+            label: "Plan and payment",
+            icon: <Icon icon={CreditCard} size="sm" />,
+            onClick: () => router.push("/settings/plan"),
+          },
           {
             id: "add-business",
             label: ADD_BUSINESS_COPY.item,

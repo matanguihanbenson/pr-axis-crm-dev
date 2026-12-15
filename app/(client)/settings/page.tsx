@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { ListChecks, Mail, Users } from "lucide-react";
+import { CreditCard, ListChecks, Mail, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
 import { TenantSettingsForm } from "@/components/client/TenantSettingsForm";
@@ -7,11 +7,13 @@ import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { loadConnections } from "@/lib/db/connections";
 import { getMetaApp } from "@/lib/oauth/apps";
 import { getReviewSettings } from "@/lib/db/reviews";
+import { PLAN_LABEL } from "@/lib/plans";
 import { connectionItems } from "@/lib/providers/connection-view";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -58,7 +60,7 @@ export default async function SettingsPage({
           <InfoPopover
             title="Settings"
             label="Settings"
-            body="Everything here is yours to change. The wording of your automated messages is managed with pr-axis for now, so the system never sends something you have not approved."
+            body="Everything here is yours to change. Email templates, fields and business details are yours to edit. Some automated message wording is still managed with pr-axis in this phase, so the system never sends something you have not approved."
           />
         }
       />
@@ -72,10 +74,28 @@ export default async function SettingsPage({
               </Button>
             </li>
           ) : null}
+          {role === "client_admin" ? (
+            <li>
+              <Button
+                href="/settings/plan"
+                size="sm"
+                icon={<CreditCard className="size-4" aria-hidden />}
+              >
+                Plan and payment
+              </Button>
+            </li>
+          ) : null}
           {isClientRole(role) ? (
             <li>
               <Button href="/settings/fields" size="sm" icon={<ListChecks className="size-4" aria-hidden />}>
                 Open Your fields
+              </Button>
+            </li>
+          ) : null}
+          {isClientRole(role) ? (
+            <li>
+              <Button href="/settings/emails" size="sm" icon={<Mail className="size-4" aria-hidden />}>
+                Email templates
               </Button>
             </li>
           ) : null}
@@ -88,13 +108,23 @@ export default async function SettingsPage({
           ) : null}
         </ul>
         <ul className="flex flex-wrap gap-x-4 border-t border-hairline pt-1 text-xs font-medium text-muted">
-          {[
-            ["connections", "Connected accounts"],
-            ["business-details", "Business details"],
-            ["notifications", "Notifications"],
-            ["links", "Links"],
-            ["reviews", "Where people leave a review"],
-          ].map(([id, label]) => (
+          {(role === "client_admin"
+            ? [
+                ["plan", "Plan and payment"],
+                ["connections", "Connected accounts"],
+                ["business-details", "Business details"],
+                ["notifications", "Notifications"],
+                ["links", "Links"],
+                ["reviews", "Where people leave a review"],
+              ]
+            : [
+                ["connections", "Connected accounts"],
+                ["business-details", "Business details"],
+                ["notifications", "Notifications"],
+                ["links", "Links"],
+                ["reviews", "Where people leave a review"],
+              ]
+          ).map(([id, label]) => (
             <li key={id}>
               <a href={`#${id}`} className="inline-flex min-h-11 items-center py-2 hover:text-ink hover:underline sm:min-h-0">
                 {label}
@@ -103,6 +133,31 @@ export default async function SettingsPage({
           ))}
         </ul>
       </nav>
+
+      {role === "client_admin" ? (
+        <section id="plan" aria-label="Plan and payment" className="mb-4 scroll-mt-36 md:scroll-mt-24">
+          <Card>
+            <CardHeader
+              title="Plan"
+              description={`Current plan: ${PLAN_LABEL[tenant.plan]}`}
+            />
+            <CardBody className="border-t border-hairline pt-4">
+              <p className="text-xs text-muted">
+                Move to another plan or buy an extra business slot.
+              </p>
+              <div className="mt-3">
+                <Button
+                  href="/settings/plan"
+                  size="sm"
+                  icon={<CreditCard className="size-4" aria-hidden />}
+                >
+                  Open Plan and payment
+                </Button>
+              </div>
+            </CardBody>
+          </Card>
+        </section>
+      ) : null}
 
       <section id="connections" aria-label="Connected accounts" className="mb-4 scroll-mt-36 md:scroll-mt-24">
         <ConnectionsSection
@@ -132,7 +187,7 @@ export default async function SettingsPage({
       </section>
 
       <p className="mt-6 text-xs text-muted">
-        Message wording, pipeline stage editing, data export, and two factor authentication
+        Automated workflow wording, pipeline stage editing, data export, and two factor authentication
         are managed by pr-axis during setup in this phase.
       </p>
     </>
