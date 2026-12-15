@@ -3,6 +3,7 @@ import { getModule } from "@/lib/modules";
 
 const ACTIONS: Record<string, string> = {
   "tenant.created": "Client created",
+  "tenant.business_slot_added": "Business slot added",
   "tenant.settings_updated": "Settings updated",
   "tenant.booking_capacity_updated": "Booking capacity updated",
   "tenant.credential_set": "Credential saved",

@@ -271,7 +271,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "A message is a text or an email that the app sent for you, or one that a customer sent back. The **Messages** page holds messages.",
       },
       {
-        text: "A business is one shop or company in your account. If you have more than one, the menu at the top of the left menu moves you between them.",
+        text: "A business is one shop or company in your account. If you have more than one, the menu at the top of the left menu moves you between them. If you own the business, the same menu ends with **Add a business**.",
       },
       {
         text: "A recipe is one automatic message with a trigger, such as a text back after a missed call.",
@@ -329,7 +329,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open **Leads** every morning. The person at the top of the list has the nearest due date.",
     related: ["setup/set-your-time-zone", "setup/what-happens-to-a-new-lead"],
     notBuilt:
-      "The Automations page and the item to add another business are not in the app yet. Only pr-axis can switch those on today.",
+      "The Automations page is not in the app yet. There is no screen to turn a recipe on or off, and no run log.",
     source:
       "agents/specs/phase-4-automations.md MU1 to MU4; app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx",
     labels: [
@@ -557,20 +557,45 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Add one",
     title: "Add a second business",
     answer:
-      "A second business opens empty, with its own setup, and you do not sign up again. Adding a business is not switched on yet. When it is, this page shows the steps.",
-    steps: [],
+      "Open the business menu at the top of the left menu, choose **Add a business**, and type the business name and an address name. You do not sign up again.",
+    steps: [
+      {
+        text: "Open the business menu at the top of the left menu and choose **Add a business**.",
+        see: "The **Add a business** dialog with two fields: **Business name** and **Address name**.",
+      },
+      {
+        text: "Type the name your customers know. For **Address name**, type the short part used in the booking page address.",
+        see: "The address name uses lowercase letters, numbers and hyphens.",
+      },
+      {
+        text: "Press **Create**.",
+        see: "The toast **Business added** and the new business opens on the Dashboard. It starts ready to use, with its own stages, modules, settings and booking page.",
+      },
+      {
+        text: "If your plan is full for that business count, press **Add a slot**, then press **Create** again. The slot is recorded and its price is shown. No card is charged on this screen.",
+        see: "The toast **Slot added** and a line with the slot cost and monthly cost.",
+      },
+    ],
     ifThisDoesNotWork: [
-      "Ask pr-axis to add the business for you today.",
+      "If a sentence under **Business name** or **Address name** says the name is taken, choose another one. A name of spaces only is refused.",
+      "If the sentence says you have used all the businesses on this plan, press **Add a slot** first. You can add the business in the same minute.",
     ],
     whatHappensNext:
-      "The new business has its own leads, customers, messages, and booking page. Your other business never sees them.",
+      "The new business has its own leads, customers, messages, settings and booking page. Your other business never sees them. Its country and time zone come from the business you added it from, and you can change them later.",
     related: ["businesses/how-many-businesses", "businesses/what-a-slot-costs"],
-    notBuilt:
-      "Adding a business is not switched on yet. When it is, this page shows the steps. Only pr-axis can add a business today. Ask us and we add it.",
     source:
-      "billing-help-page.md, How do I add a second business?; agents/specs/businesses.md section 2; T-112 and T-113",
-    labels: [],
-    routes: [],
+      "billing-help-page.md, How do I add a second business?; agents/specs/businesses.md section 2; owner request 15 Dec 2026",
+    labels: [
+      "Add a business",
+      "Business name",
+      "Address name",
+      "Create",
+      "Business added",
+      "Add a slot",
+      "Slot added",
+      "Dashboard",
+    ],
+    routes: ["/dashboard"],
   },
   {
     topic: "businesses",
@@ -582,19 +607,17 @@ export const ARTICLES: readonly HelpArticle[] = [
     stepsTitle: "The details",
     steps: [
       { text: "Your plan includes a number of businesses: 1 on the entry plan, 3 on the next plan." },
-      { text: "If you need one more, you can add a slot in one press." },
-      { text: "No message, no waiting." },
+      { text: "If you need one more, choose **Add a business** in the business menu. When the plan is full, the dialog says so and offers **Add a slot**." },
+      { text: "The slot is recorded at once and the price is shown. No card is charged on this screen. Press **Create** to add the business in the same minute." },
     ],
     ifThisDoesNotWork: [
       "If you do not know your plan, ask pr-axis. The plan decides the number.",
     ],
     whatHappensNext: "Read [[businesses/what-a-slot-costs]] before you add a slot.",
     related: ["businesses/what-a-slot-costs", "businesses/add-a-second-business"],
-    notBuilt:
-      "Buying a slot is not switched on yet. The number for your plan is the one that counts today. Only pr-axis can sell a slot today.",
     source:
-      "billing-help-page.md, Does my plan limit how many businesses I can have?; agents/specs/businesses.md section 3; D-384",
-    labels: [],
+      "billing-help-page.md, Does my plan limit how many businesses I can have?; agents/specs/businesses.md section 3; D-384; owner request 15 Dec 2026",
+    labels: ["Add a business", "Add a slot", "Create"],
     routes: [],
   },
   {
@@ -609,6 +632,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       { text: "A slot costs $25 once. It is yours to keep. It never expires." },
       { text: "While a business uses the slot, you pay $15 a month." },
       { text: "An empty slot costs nothing. You can hold it for as long as you like." },
+      { text: "In the **Add a business** dialog, press **Add a slot** when the limit sentence appears. The slot is recorded and the price is shown, and the toast says **Slot added**. No card is charged on this screen." },
     ],
     ifThisDoesNotWork: [
       "If a charge does not look right, ask pr-axis for the bill and the days it covers.",
@@ -616,11 +640,9 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "The day the business is created. If you put a business into a slot you already own, the $15 starts again from that day.",
     related: ["businesses/how-many-businesses", "businesses/what-a-removal-costs"],
-    notBuilt:
-      "Buying a slot is not in the app yet. No card is charged for a slot today. Only pr-axis can sell a slot today.",
     source:
-      "billing-help-page.md, What does a slot cost? and When does the monthly payment start?; agents/specs/businesses.md section 3; D-384",
-    labels: [],
+      "billing-help-page.md, What does a slot cost? and When does the monthly payment start?; agents/specs/businesses.md section 3; D-384; owner request 15 Dec 2026",
+    labels: ["Add a business", "Add a slot", "Slot added"],
     routes: [],
   },
   {
@@ -734,8 +756,6 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     whatHappensNext: "Read [[businesses/add-a-second-business]] to see where a second business starts.",
     related: ["businesses/add-a-second-business", "businesses/pause-a-business"],
-    notBuilt:
-      "Adding a person to a business and adding a business are not in the app yet. Only pr-axis can add either one today.",
     source:
       "billing-help-page.md, Can someone else see my other businesses? and Who can add a business?; agents/specs/businesses.md section 5",
     labels: [],

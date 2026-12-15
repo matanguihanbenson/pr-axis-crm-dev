@@ -22,6 +22,9 @@ export const ERROR_CODES = [
   "CRM_BOOKING_ATTEMPT_STORE_FAILED",
   "CRM_BOOKING_LINK_BACKFILL_FAILED",
   "CRM_BUSINESS_SWITCH_FAILED",
+  "CRM_BUSINESS_ADD_FAILED",
+  "CRM_BUSINESS_LIMIT_REACHED",
+  "CRM_BUSINESS_SLOT_FAILED",
   "CRM_SETTINGS_SAVE_FAILED",
   "CRM_TICKET_ATTACHMENT_UPLOAD_FAILED",
   "CRM_N8N_NOT_CONFIGURED",
@@ -292,6 +295,27 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "The business was not switched. Reload the page and choose it again. If it keeps failing, contact pr-axis.",
     messageAdmin:
       "The set_active_tenant RPC failed. Check the tenant_members row, profiles.active_tenant_id and the RPC error in detail.",
+  },
+  CRM_BUSINESS_ADD_FAILED: {
+    severity: "error",
+    messageUser:
+      "The business was not added. Nothing changed. Check the fields and try again. If it keeps failing, contact pr-axis.",
+    messageAdmin:
+      "The create_business RPC failed. Check the tenants insert, its seed triggers, tenant_members, the profile active tenant update and the RPC error in detail.",
+  },
+  CRM_BUSINESS_LIMIT_REACHED: {
+    severity: "info",
+    messageUser:
+      "You have used all the businesses on this plan. Add a slot, then try again.",
+    messageAdmin:
+      "The add-business limit was reached: the owner's owned businesses equal the parent plan limit plus open slots. Check the business_limit keys and open business_slots rows.",
+  },
+  CRM_BUSINESS_SLOT_FAILED: {
+    severity: "error",
+    messageUser:
+      "The slot was not added. Nothing changed. Try again. If it keeps failing, contact pr-axis.",
+    messageAdmin:
+      "The add_business_slot RPC failed. Check the business_slot_price and business_slot_monthly settings, the business_slots insert and the RPC error in detail.",
   },
   CRM_SETTINGS_SAVE_FAILED: {
     severity: "error",

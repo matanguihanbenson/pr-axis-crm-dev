@@ -51,6 +51,7 @@ export function AppShell({
   name,
   badges,
   notifications,
+  canAddBusiness = false,
   children,
 }: {
   nav: ModuleRoute[];
@@ -60,6 +61,7 @@ export function AppShell({
   name?: string;
   badges: ClientNavBadges;
   notifications: AppNotification[];
+  canAddBusiness?: boolean;
   children: ReactNode;
 }) {
   const counts: Record<string, number> = {
@@ -83,7 +85,13 @@ export function AppShell({
     <WorkspaceShell
       home="/dashboard"
       context={businessName}
-      contextSlot={(isCollapsed) => <BusinessSwitcher businesses={businesses} isCollapsed={isCollapsed} />}
+      contextSlot={(isCollapsed) => (
+        <BusinessSwitcher
+          businesses={businesses}
+          isCollapsed={isCollapsed}
+          canAddBusiness={canAddBusiness}
+        />
+      )}
       navLabel="Main"
       sections={[{ title: "Main", items }]}
       email={email}

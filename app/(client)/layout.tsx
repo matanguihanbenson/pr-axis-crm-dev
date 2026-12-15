@@ -71,6 +71,7 @@ export default async function ClientLayout({ children }: { children: ReactNode }
       badges={badges}
       notifications={notifications}
       canWrite={can(role, "settings.write")}
+      canAddBusiness={role === "client_admin"}
     >
       {children}
     </ClientAppFrame>

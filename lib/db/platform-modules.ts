@@ -274,6 +274,25 @@ export async function setPlatformFeatureDefault(
   );
 }
 
+export type TenantFeatureDefault = {
+  module_id: string;
+  feature_id: string;
+  enabled: boolean;
+};
+
+/** The resolved feature rows for a new tenant, from the registry and platform defaults. */
+export function tenantFeatureDefaults(settings: PlatformSettings): TenantFeatureDefault[] {
+  return MODULES.flatMap((module) =>
+    module.features.map((feature) => ({
+      module_id: module.id,
+      feature_id: feature.id,
+      enabled: featureIsAlwaysOn(module.id, feature.id)
+        ? true
+        : featureDefault(settings, module.id, feature.id),
+    })),
+  );
+}
+
 /**
  * Writes the explicit feature rows a new tenant needs so its feature choices
  * are fixed at creation. A later platform default change never rewrites them.
@@ -287,22 +306,15 @@ export async function seedTenantFeatureDefaults(
   if (!settings.ok) return settings;
 
   const now = new Date().toISOString();
-  const rows = MODULES.flatMap((module) =>
-    module.features.map((feature) => {
-      const enabled = featureIsAlwaysOn(module.id, feature.id)
-        ? true
-        : featureDefault(settings.data, module.id, feature.id);
-      return {
-        tenant_id: tenantId,
-        module_id: module.id,
-        feature_id: feature.id,
-        enabled,
-        enabled_at: enabled ? now : null,
-        enabled_by: enabled ? actorId : null,
-        updated_at: now,
-      };
-    }),
-  );
+  const rows = tenantFeatureDefaults(settings.data).map((feature) => ({
+    tenant_id: tenantId,
+    module_id: feature.module_id,
+    feature_id: feature.feature_id,
+    enabled: feature.enabled,
+    enabled_at: feature.enabled ? now : null,
+    enabled_by: feature.enabled ? actorId : null,
+    updated_at: now,
+  }));
   if (rows.length === 0) return { ok: true, data: null };
 
   return query<null>(async () => {
