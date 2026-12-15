@@ -8,10 +8,12 @@ import { addDays } from "@/lib/booking";
 import { CALENDAR_EMPTY, freeSlotWords, type CalendarDay, type CalendarWeek } from "@/lib/db/calendar-content";
 import { formatDate } from "@/lib/utils/format";
 
-export function WeekAgenda({ week, selected, canBook }: {
+export function WeekAgenda({ week, selected, canBook, editHref }: {
   week: CalendarWeek;
   selected: CalendarDay | null;
   canBook: boolean;
+  /** The calendar form for one visit, or undefined where nothing may write. */
+  editHref?: (id: string) => string;
 }) {
   const first = week.days[0];
   if (!first) return null;
@@ -81,9 +83,13 @@ export function WeekAgenda({ week, selected, canBook }: {
                     <section className="min-w-36 flex-1 wrap-anywhere">
                       <Link href={block.href} className="font-medium text-ink hover:text-accent">{block.name}</Link>
                       <p className="text-xs text-muted">{block.method} · {block.bookedAgo}</p>
+                      {block.staffName ? (
+                        <p className="text-xs text-muted">Served by {block.staffName}</p>
+                      ) : null}
                     </section>
                     <Badge tone={STATUS_TONE[block.status]}>{statusLegendLabel(block.status)}</Badge>
                     {canBook && <Link className="text-xs text-accent hover:underline" href={`/booking/details/${block.appointmentId}`}>View booking</Link>}
+                    {editHref && <Link className="text-xs text-accent hover:underline" href={editHref(block.appointmentId)}>Edit</Link>}
                   </li>
                 ))}
               </ul>

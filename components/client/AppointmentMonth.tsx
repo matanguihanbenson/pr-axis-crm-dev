@@ -80,6 +80,7 @@ export function AppointmentMonth({
   bookingHref,
   bookingLink,
   weekHref,
+  editHref,
 }: {
   month: string;
   /** The month title and its two arrows, rendered above the grid. */
@@ -94,6 +95,8 @@ export function AppointmentMonth({
   /** The tenant's booking link, when one is configured. */
   bookingLink: string | null;
   weekHref: string;
+  /** The calendar form for one visit, or undefined where nothing may write. */
+  editHref?: (id: string) => string;
 }) {
   const { weeks, firstDay, lastDay } = monthRange(month);
   const [openDay, setOpenDay] = useState<string | null>(initialOpenDay ?? null);
@@ -207,6 +210,7 @@ export function AppointmentMonth({
                           timeZone={timeZone}
                           weekHref={weekHref}
                           bookingHref={bookingHref}
+                          editHref={editHref}
                         />
                       </Popover>
                     );
@@ -285,6 +289,7 @@ export function AppointmentMonth({
             timeZone={timeZone}
             weekHref={weekHref}
             bookingHref={bookingHref}
+            editHref={editHref}
           />
         </Modal>
       ) : null}

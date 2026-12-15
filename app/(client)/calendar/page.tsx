@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
-import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
+import { dateInZone, wallClockValue, zonedTimeToUtc } from "@/lib/booking";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { AppointmentMonth } from "@/components/client/AppointmentMonth";
+import { VisitDialog } from "@/components/client/VisitDialog";
 import { WeekAgenda } from "@/components/client/calendar/CalendarContent";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
@@ -13,9 +14,11 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Button } from "@/components/ui/Button";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
-import { listAppointments } from "@/lib/db/appointments";
+import { getVisitForEdit, listAppointments } from "@/lib/db/appointments";
 import { getCalendarWeek, weekDayKeys } from "@/lib/db/calendar-content";
 import { listContacts } from "@/lib/db/contacts";
+import { followUpAssignees } from "@/lib/db/follow-up";
+import { listActiveServices } from "@/lib/db/services";
 import { getConnectionTokens } from "@/lib/db/connections";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { info as appointmentInfo } from "@/features/appointment/info";
@@ -35,7 +38,14 @@ const UPCOMING_LIMIT = 5;
 export default async function CalendarPage({
   searchParams,
 }: {
-  searchParams: Promise<{ view?: string; month?: string; day?: string; week?: string }>;
+  searchParams: Promise<{
+    view?: string;
+    month?: string;
+    day?: string;
+    week?: string;
+    new?: string;
+    edit?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) return <ClientPageFailure error={session.error} />;
@@ -58,6 +68,27 @@ export default async function CalendarPage({
   const weekStart = z.iso.date().catch(today).parse(params.week);
   const dayKeys = weekDayKeys(zonedTimeToUtc(weekStart, "12:00", timeZone), timeZone);
   const selectedKey = isDayKey(params.day) && dayKeys.includes(params.day) ? params.day : dayKeys[0];
+
+  // The calendar keeps its own place in the URL, so the visit form opens over
+  // the same day and closes back to it.
+  const calendarParams = new URLSearchParams();
+  if (view === "month") {
+    calendarParams.set("view", "month");
+    calendarParams.set("month", month);
+    if (params.day) calendarParams.set("day", params.day);
+  } else {
+    calendarParams.set("week", weekStart);
+    calendarParams.set("day", selectedKey ?? today);
+  }
+  const calendarHref = (extra: Record<string, string> = {}) => {
+    const next = new URLSearchParams(calendarParams);
+    for (const [key, value] of Object.entries(extra)) next.set(key, value);
+    return `/calendar?${next.toString()}`;
+  };
+  const closeHref = calendarHref();
+  const addHref = calendarHref({ new: "1" });
+  const editHref = (id: string) => calendarHref({ edit: id });
+  const editId = z.uuid().safeParse(params.edit).success ? (params.edit as string) : null;
 
   const [calendarTokens, enabled] = await Promise.all([
     getConnectionTokens({ kind: "tenant", tenantId }, "google"),
@@ -138,8 +169,56 @@ export default async function CalendarPage({
         bookingHref={bookingHref}
         bookingLink={tenant.booking_link}
         weekHref="/calendar"
+        editHref={editHref}
       />
     );
+  }
+
+  // The form is one more fact on the visit, so it opens over the calendar and
+  // saves the whole visit in one press.
+  let formOpen = params.new === "1";
+  let editingVisit: {
+    id: string;
+    contactId: string;
+    serviceId: string | null;
+    startsAt: string;
+    staffUserId: string | null;
+  } | null = null;
+  if (editId) {
+    const editing = await getVisitForEdit(supabase, tenantId, editId);
+    if (editing.ok && editing.data) {
+      formOpen = true;
+      editingVisit = {
+        id: editing.data.id,
+        contactId: editing.data.contactId,
+        serviceId: editing.data.serviceId,
+        startsAt: wallClockValue(editing.data.startsAt, timeZone),
+        staffUserId: editing.data.staffUserId,
+      };
+    }
+  }
+  let formData: {
+    contacts: Array<{ id: string; name: string }>;
+    services: Array<{ id: string; name: string }>;
+    people: Array<{ id: string; label: string }>;
+  } | null = null;
+  if (formOpen) {
+    const [contacts, services, people] = await Promise.all([
+      listContacts(supabase, tenantId),
+      listActiveServices(supabase, tenantId),
+      followUpAssignees(supabase),
+    ]);
+    if (!contacts.ok)
+      return <ClientPageFailure error={contacts.error} tenantId={tenantId} module="appointment" />;
+    if (!services.ok)
+      return <ClientPageFailure error={services.error} tenantId={tenantId} module="appointment" />;
+    if (!people.ok)
+      return <ClientPageFailure error={people.error} tenantId={tenantId} module="appointment" />;
+    formData = {
+      contacts: contacts.data.map((contact) => ({ id: contact.id, name: contact.name })),
+      services: services.data.map((service) => ({ id: service.id, name: service.name })),
+      people: people.data.map((person) => ({ id: person.id, label: person.label })),
+    };
   }
 
   return (
@@ -164,6 +243,9 @@ export default async function CalendarPage({
                 },
               ]}
             />
+            <Button size="sm" variant="primary" href={addHref}>
+              Add visit
+            </Button>
             <Button size="sm" href={view === "month" ? `/calendar?view=month&month=${today.slice(0, 7)}&day=${today}` : "/calendar"}>
               Today
             </Button>
@@ -190,7 +272,26 @@ export default async function CalendarPage({
         </p>
       )}
 
-      {week?.ok ? <WeekAgenda week={week.data.week} selected={week.data.selected} canBook={bookingOpen} /> : monthView}
+      {week?.ok ? (
+        <WeekAgenda
+          week={week.data.week}
+          selected={week.data.selected}
+          canBook={bookingOpen}
+          editHref={editHref}
+        />
+      ) : monthView}
+
+      {formOpen && formData ? (
+        <VisitDialog
+          open
+          visit={editingVisit}
+          contacts={formData.contacts}
+          services={formData.services}
+          people={formData.people}
+          defaultStartsAt={`${selectedKey ?? today}T09:00`}
+          closeHref={closeHref}
+        />
+      ) : null}
     </>
   );
 }

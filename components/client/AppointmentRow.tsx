@@ -16,11 +16,14 @@ export function AppointmentRow({
   name,
   timeZone,
   readOnly = false,
+  editHref,
 }: {
   appointment: Appointment;
   name: string;
   timeZone?: string;
   readOnly?: boolean;
+  /** The calendar form for this visit, or undefined where nothing may write. */
+  editHref?: string;
 }) {
   const [pending, startTransition] = useTransition();
   const toast = useToast();
@@ -56,6 +59,9 @@ export function AppointmentRow({
           {appointment.meeting_method ? (
             <p className="text-[0.6875rem] text-muted">{appointment.meeting_method.label}</p>
           ) : null}
+          {appointment.staff_name ? (
+            <p className="text-[0.6875rem] text-muted">Served by {appointment.staff_name}</p>
+          ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1">
           {appointment.is_test ? <Badge tone="warn">Test</Badge> : null}
@@ -66,6 +72,11 @@ export function AppointmentRow({
       </div>
       {!readOnly && (appointment.status === "booked" || appointment.status === "confirmed") ? (
         <div className="mt-2 flex flex-wrap gap-1.5">
+          {editHref ? (
+            <Button size="sm" variant="ghost" href={editHref}>
+              Edit
+            </Button>
+          ) : null}
           <Button
             type="button"
             size="sm"

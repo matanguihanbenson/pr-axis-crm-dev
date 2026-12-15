@@ -11,6 +11,7 @@ export function AppointmentDayPanel({
   timeZone,
   weekHref,
   bookingHref,
+  editHref,
 }: {
   appointments: Appointment[];
   names: Map<string, string>;
@@ -18,6 +19,8 @@ export function AppointmentDayPanel({
   weekHref: string;
   /** The booking page for this business, or null when it has none. */
   bookingHref: string | null;
+  /** The calendar form for one visit, or undefined where nothing may write. */
+  editHref?: (id: string) => string;
 }) {
   const ordered = sortByStart(appointments);
 
@@ -39,6 +42,7 @@ export function AppointmentDayPanel({
             appointment={appointment}
             name={names.get(appointment.contact_id) ?? appointment.title}
             timeZone={timeZone}
+            editHref={editHref?.(appointment.id)}
           />
         ))
       )}
