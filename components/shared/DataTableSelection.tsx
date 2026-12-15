@@ -7,6 +7,7 @@ type Selection = {
   selected: ReadonlySet<string>;
   allSelected: boolean;
   someSelected: boolean;
+  itemName: string;
   toggle: (id: string) => void;
   toggleAll: () => void;
   clear: () => void;
@@ -21,9 +22,11 @@ const SelectionContext = createContext<Selection | null>(null);
  */
 export function SelectionProvider({
   ids,
+  itemName = "rows",
   children,
 }: {
   ids: string[];
+  itemName?: string;
   children: ReactNode;
 }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
@@ -45,6 +48,7 @@ export function SelectionProvider({
       selected,
       allSelected,
       someSelected: selected.size > 0 && !allSelected,
+      itemName,
       toggle(id) {
         setSelected((current) => {
           const next = new Set(current);
@@ -64,7 +68,7 @@ export function SelectionProvider({
         setSelected(new Set());
       },
     };
-  }, [ids, selected]);
+  }, [ids, itemName, selected]);
 
   return <SelectionContext.Provider value={value}>{children}</SelectionContext.Provider>;
 }
@@ -78,25 +82,29 @@ export function useSelection(): Selection {
 export function SelectRowCheckbox({ id, label }: { id: string; label: string }) {
   const { selected, toggle } = useSelection();
   return (
-    <CheckboxInput
-      label={`Select ${label}`}
-      isLabelHidden
-      size="sm"
-      value={selected.has(id)}
-      onChange={() => toggle(id)}
-    />
+    <span className="touch-target inline-flex items-center justify-center">
+      <CheckboxInput
+        label={`Select ${label}`}
+        isLabelHidden
+        size="sm"
+        value={selected.has(id)}
+        onChange={() => toggle(id)}
+      />
+    </span>
   );
 }
 
 export function SelectAllCheckbox() {
-  const { allSelected, someSelected, toggleAll } = useSelection();
+  const { allSelected, someSelected, itemName, toggleAll } = useSelection();
   return (
-    <CheckboxInput
-      label="Select all clients on this page"
-      isLabelHidden
-      size="sm"
-      value={allSelected ? true : someSelected ? "indeterminate" : false}
-      onChange={toggleAll}
-    />
+    <span className="touch-target inline-flex items-center justify-center">
+      <CheckboxInput
+        label={`Select all ${itemName} on this page`}
+        isLabelHidden
+        size="sm"
+        value={allSelected ? true : someSelected ? "indeterminate" : false}
+        onChange={toggleAll}
+      />
+    </span>
   );
 }

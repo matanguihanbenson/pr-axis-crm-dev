@@ -35,6 +35,9 @@ export function useCachedViews<T>({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const seqRef = useRef(0);
+  const currentKeyRef = useRef(initialKey);
+  const dataRef = useRef(initialData);
+  dataRef.current = data;
   const lastInitialRef = useRef({ key: initialKey, data: initialData });
 
   const request = useCallback((key: string): Promise<CachedResult<T>> => {
@@ -59,11 +62,13 @@ export function useCachedViews<T>({
 
   const select = useCallback(
     (nextKey: string) => {
+      currentKeyRef.current = nextKey;
       setCurrentKey(nextKey);
       setError(null);
       const cached = cacheRef.current.get(nextKey);
       if (cached !== undefined) {
         seqRef.current += 1;
+        dataRef.current = cached;
         setData(cached);
         setLoading(false);
         return;
@@ -75,6 +80,7 @@ export function useCachedViews<T>({
         if (seqRef.current !== ticket) return;
         setLoading(false);
         if (result.ok) {
+          dataRef.current = result.data;
           setData(result.data);
           setError(null);
         } else {
@@ -93,6 +99,31 @@ export function useCachedViews<T>({
     [request],
   );
 
+  /**
+   * Update every cached view at once and return the undo for a failed write.
+   * The currently shown view changes on the same tick, before the server call.
+   */
+  const update = useCallback((updater: (current: T, key: string) => T) => {
+    const previousCache = new Map(cacheRef.current);
+    const previousData = dataRef.current;
+    const previousKey = currentKeyRef.current;
+
+    const nextCache = new Map<string, T>();
+    for (const [key, value] of cacheRef.current) {
+      nextCache.set(key, updater(value, key));
+    }
+    cacheRef.current = nextCache;
+    const nextData = updater(previousData, previousKey);
+    dataRef.current = nextData;
+    setData(nextData);
+
+    return () => {
+      cacheRef.current = previousCache;
+      dataRef.current = previousData;
+      if (currentKeyRef.current === previousKey) setData(previousData);
+    };
+  }, []);
+
   useEffect(() => {
     const last = lastInitialRef.current;
     if (last.key === initialKey && last.data === initialData) return;
@@ -100,6 +131,8 @@ export function useCachedViews<T>({
     cacheRef.current = new Map([[initialKey, initialData]]);
     inflightRef.current.clear();
     seqRef.current += 1;
+    currentKeyRef.current = initialKey;
+    dataRef.current = initialData;
     setCurrentKey(initialKey);
     setData(initialData);
     setLoading(false);
@@ -108,5 +141,5 @@ export function useCachedViews<T>({
 
   const retry = useCallback(() => select(currentKey), [select, currentKey]);
 
-  return { data, currentKey, loading, error, select, prefetch, retry };
+  return { data, currentKey, loading, error, select, prefetch, retry, update };
 }

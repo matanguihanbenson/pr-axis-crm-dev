@@ -5,14 +5,21 @@ import { CalendarClock } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { loadLeadsTabAction } from "@/app/(client)/leads/actions";
+import { setContactsArchivedAction, setContactsDeletedAction } from "@/app/(client)/bulk/actions";
+import { BulkActionBar, type BulkProgress } from "@/components/client/BulkActionBar";
+import { LeadRowActions } from "@/components/client/leads/LeadRowActions";
 import { FoundLeads } from "@/components/client/leads/FoundLeads";
 import { LeadsBand } from "@/components/client/leads/LeadsBand";
 import { MarkContactedButton } from "@/components/client/leads/MarkContactedButton";
 import { useCachedViews } from "@/components/client/useCachedViews";
+import { SelectionProvider, SelectAllCheckbox, SelectRowCheckbox } from "@/components/shared/DataTableSelection";
 import { Pagination } from "@/components/shared/Pagination";
+import { useToast } from "@/components/shared/useToast";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
+import { bulkBatches, bulkCountWord, type BulkAction, type BulkOutcome } from "@/lib/bulk";
+import { toastFailed } from "@/lib/toast";
 import {
   LEAD_PAGE_SIZE,
   LEAD_TABS,
@@ -69,9 +76,10 @@ export function LeadsList({
   initialPage: number;
   initialData: LeadsPage;
 }) {
+  const toast = useToast();
   const [state, setState] = useState({ tab: initialTab, page: initialPage });
   const stateRef = useRef(state);
-  const { data, loading, error, select, prefetch, retry } = useCachedViews<LeadsPage>({
+  const { data, loading, error, select, prefetch, retry, update } = useCachedViews<LeadsPage>({
     initialKey: leadsKey(initialTab, initialPage),
     initialData,
     load: async (key) => {
@@ -84,6 +92,93 @@ export function LeadsList({
     },
     fallbackError: "Leads could not load. Try again.",
   });
+
+  function hideFromCachedViews(ids: string[]) {
+    const idSet = new Set(ids);
+    return update((current, key) => {
+      let removed = 0;
+      const groups = current.groups
+        .map((group) => {
+          const rows = group.rows.filter((row) => !idSet.has(row.id));
+          const count = group.rows.length - rows.length;
+          removed += count;
+          return count > 0 ? { ...group, rows, count: Math.max(0, group.count - count) } : group;
+        })
+        .filter((group) => group.rows.length > 0);
+      if (removed === 0) return current;
+      const tab = key.split(":")[0] as keyof LeadsPage["tabs"];
+      const tabs = { ...current.tabs };
+      tabs.all = Math.max(0, tabs.all - removed);
+      if (tab !== "all" && tab in tabs) tabs[tab] = Math.max(0, tabs[tab] - removed);
+      return { ...current, groups, tabs };
+    });
+  }
+
+  async function runLeadAction(
+    action: BulkAction,
+    ids: string[],
+    onProgress?: (progress: BulkProgress) => void,
+  ): Promise<BulkOutcome> {
+    let changed = 0;
+    let refused = 0;
+    let processed = 0;
+    let error: string | null = null;
+
+    for (const batch of bulkBatches(ids)) {
+      onProgress?.({ action, done: processed, total: ids.length });
+      const rollback = hideFromCachedViews(batch);
+      let result: BulkOutcome;
+      try {
+        result =
+          action === "archive"
+            ? await setContactsArchivedAction({ ids: batch, archived: true })
+            : await setContactsDeletedAction({ ids: batch, deleted: true });
+      } catch {
+        rollback();
+        error = "The leads could not be changed. Try again.";
+        break;
+      }
+      if (result.error) {
+        if (result.changed === 0) rollback();
+        error = result.error;
+        break;
+      }
+      if (result.changed === 0 && result.refused === batch.length) rollback();
+      changed += result.changed;
+      refused += result.refused;
+      processed += batch.length;
+    }
+
+    const total = ids.length;
+    const outcome: BulkOutcome = {
+      error,
+      changed,
+      refused: error ? Math.max(refused, total - changed) : refused,
+    };
+    if (error) {
+      toast.show(
+        toastFailed(
+          action === "archive" ? "archive the leads" : "remove the leads",
+          error,
+        ),
+      );
+    } else if (changed > 0 && refused === 0) {
+      const countText = `${changed} ${bulkCountWord("lead", changed)}`;
+      toast.success(
+        action === "archive" ? "Leads archived" : "Leads removed",
+        action === "archive"
+          ? `${countText} archived.`
+          : `${countText} moved to the bin for 30 days.`,
+      );
+    } else if (refused > 0) {
+      toast.show({
+        type: "warning",
+        title: "Some leads were not changed",
+        message: `${refused} ${bulkCountWord("lead", refused)} could not be changed.`,
+      });
+    }
+    return outcome;
+  }
 
   const applyState = useCallback(
     (next: { tab: LeadTabKey; page: number }, history: "push" | "replace" | "none") => {
@@ -150,8 +245,11 @@ export function LeadsList({
           : LEADS_EMPTY.page;
   const pages =
     state.tab === "found" ? 0 : Math.ceil(data.tabs[state.tab] / LEAD_PAGE_SIZE);
+  const visibleIds =
+    state.tab === "found" ? [] : data.groups.flatMap((group) => group.rows.map((row) => row.id));
 
   return (
+    <SelectionProvider ids={visibleIds} itemName="leads">
     <div onClickCapture={onSamePageClick}>
       {state.tab === "found" ? (
         <FoundLeads />
@@ -184,8 +282,17 @@ export function LeadsList({
                     isActive: state.tab === value,
                   }))}
                 />
-                <p className="text-xs text-muted">Grouped by source</p>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <SelectAllCheckbox />
+                  <span>Select all</span>
+                  <span className="hidden @sm:inline">· Grouped by source</span>
+                </div>
               </header>
+
+              <BulkActionBar
+                noun="lead"
+                onRun={(action, ids, onProgress) => runLeadAction(action, ids, onProgress)}
+              />
 
               {data.groups.length === 0 ? (
                 <p className="p-4 text-sm text-muted">{empty}</p>
@@ -207,6 +314,7 @@ export function LeadsList({
                         <ul className="divide-y divide-hairline">
                           {group.rows.map((row) => (
                             <li key={row.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-raised">
+                              <SelectRowCheckbox id={row.id} label={row.name} />
                               <Avatar name={row.name} alt="" size="sm" tooltip={false} />
                               <div className="min-w-0 flex-1 space-y-0.5">
                                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -230,6 +338,15 @@ export function LeadsList({
                               {row.waiting ? (
                                 <MarkContactedButton leadId={row.id} name={row.name} />
                               ) : null}
+                              <LeadRowActions
+                                lead={row}
+                                onArchive={async () => {
+                                  await runLeadAction("archive", [row.id]);
+                                }}
+                                onRemove={async () => {
+                                  await runLeadAction("remove", [row.id]);
+                                }}
+                              />
                             </li>
                           ))}
                         </ul>
@@ -248,5 +365,6 @@ export function LeadsList({
         </>
       )}
     </div>
+    </SelectionProvider>
   );
 }

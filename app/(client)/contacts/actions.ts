@@ -234,6 +234,7 @@ const contactsListQuery = z.object({
   company: z.string().trim().max(200),
   tag: z.string().trim().max(200),
   showDeleted: z.boolean(),
+  showArchived: z.boolean().default(false),
   page: z.number().int().positive().max(1_000_000),
 });
 
@@ -261,6 +262,7 @@ export async function loadContactsPageAction(
       companyId: parsed.data.company || undefined,
       tag: parsed.data.tag || undefined,
       includeDeleted: parsed.data.showDeleted,
+      includeArchived: parsed.data.showArchived,
     };
     const [contacts, total] = await Promise.all([
       listContacts(supabase, tenantId, {

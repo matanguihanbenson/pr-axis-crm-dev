@@ -5,9 +5,9 @@ import { FollowUpEditor } from "./FollowUpEditor";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
 import {
-  CalendarCheck, CalendarDays, CalendarX, CircleCheck, Columns3, Ellipsis,
+  Archive, CalendarCheck, CalendarDays, CalendarX, CircleCheck, Columns3, Ellipsis,
   Globe, Mail, MessageSquare, PencilLine, Phone, PhoneMissed, Plus, Reply,
-  Settings2, Star, Tag, Upload, type LucideIcon,
+  Settings2, Star, Tag, Trash2, Upload, type LucideIcon,
 } from "lucide-react";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Tooltip } from "@astryxdesign/core/Tooltip";
@@ -29,6 +29,7 @@ import { closeDateLine, dueLine, hasNextStep, quietDaysLast, quietLine } from ".
 import {
   boardSummary,
   matchesOpportunity,
+  pipelineTags,
   type BoardColumn,
   type BoardSummary,
   type OpportunityFilters,
@@ -37,12 +38,21 @@ import {
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
 import { loadPipelineViewAction, moveOpportunityAction } from "@/app/(client)/pipeline/actions";
+import { setOpportunitiesArchivedAction, setOpportunitiesDeletedAction } from "@/app/(client)/bulk/actions";
 import type { OpportunityCard, Pipeline, PipelineStage } from "@/lib/db/types";
 import { fieldsWithValues, type FieldDef } from "@/lib/fields-words";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 import { cn } from "@/lib/utils/cn";
-import { toastNotSaved } from "@/lib/toast";
+import { toastFailed, toastNotSaved } from "@/lib/toast";
+import {
+  bulkBatches,
+  bulkConfirmSentence,
+  bulkCountWord,
+  bulkPressLabel,
+  type BulkAction,
+  type BulkOutcome,
+} from "@/lib/bulk";
 
 export type PipelineFilters = OpportunityFilters;
 
@@ -190,6 +200,7 @@ export function PipelineView({
   const [editing, setEditing] = useState<OpportunityCard | null>(null);
   const [moving, setMoving] = useState<{ id: string; stageId: string } | null>(null);
   const [closing, setClosing] = useState<{ card: OpportunityCard; dialog: LeadCloseDialog } | null>(null);
+  const [dealAction, setDealAction] = useState<{ card: OpportunityCard; action: BulkAction } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
   // A phone shows the search field and one Filters button, so the board starts
@@ -212,7 +223,7 @@ export function PipelineView({
     }),
     [initialStages, initialCards, initialAllTags, initialDealFieldValues],
   );
-  const { data, loading, error, select, prefetch, retry } = useCachedViews<PipelineBoardData>({
+  const { data, loading, error, select, prefetch, retry, update } = useCachedViews<PipelineBoardData>({
     initialKey: pipeline.id,
     initialData,
     load: async (pipelineId) => loadPipelineViewAction({ pipelineId }),
@@ -292,6 +303,68 @@ export function PipelineView({
       router.refresh();
     },
   });
+
+  async function runOpportunityAction(
+    action: BulkAction,
+    ids: string[],
+  ): Promise<BulkOutcome> {
+    let changed = 0;
+    let refused = 0;
+    let error: string | null = null;
+
+    for (const batch of bulkBatches(ids)) {
+      const idSet = new Set(batch);
+      const rollback = update((current) => {
+        const cards = current.cards.filter((card) => !idSet.has(card.id));
+        if (cards.length === current.cards.length) return current;
+        return { ...current, cards, allTags: pipelineTags(cards) };
+      });
+      let result: BulkOutcome;
+      try {
+        result =
+          action === "archive"
+            ? await setOpportunitiesArchivedAction({ ids: batch, archived: true })
+            : await setOpportunitiesDeletedAction({ ids: batch, deleted: true });
+      } catch {
+        rollback();
+        error = "The deal could not be changed. Try again.";
+        break;
+      }
+      if (result.error) {
+        if (result.changed === 0) rollback();
+        error = result.error;
+        break;
+      }
+      if (result.changed === 0 && result.refused === batch.length) rollback();
+      changed += result.changed;
+      refused += result.refused;
+    }
+
+    const total = ids.length;
+    const outcome: BulkOutcome = {
+      error,
+      changed,
+      refused: error ? Math.max(refused, total - changed) : refused,
+    };
+    if (error) {
+      toast.show(toastFailed(action === "archive" ? "archive the deal" : "remove the deal", error));
+    } else if (changed > 0 && refused === 0) {
+      const countText = `${changed} ${bulkCountWord("deal", changed)}`;
+      toast.success(
+        action === "archive" ? "Deal archived" : "Deal removed",
+        action === "archive"
+          ? `${countText} archived.`
+          : `${countText} moved to the bin for 30 days.`,
+      );
+    } else if (refused > 0) {
+      toast.show({
+        type: "warning",
+        title: "The deal was not changed",
+        message: `${refused} ${bulkCountWord("deal", refused)} could not be changed.`,
+      });
+    }
+    return outcome;
+  }
 
   const boardCards = useMemo(
     () => optimisticCards.filter((card) => matchesOpportunity(card, filters)),
@@ -735,6 +808,8 @@ export function PipelineView({
                           members={members}
                           onEdit={() => setEditing(card)}
                           onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
+                          onArchive={() => setDealAction({ card, action: "archive" })}
+                          onRemove={() => setDealAction({ card, action: "remove" })}
                           drag={{
                             onStart: () => setDragging(card.id),
                             onEnd: () => setDragging(null),
@@ -771,13 +846,15 @@ export function PipelineView({
                 ) : (
                   <div className="space-y-2">
                     {column.map((card) => (
-                      <Card
-                        key={card.id}
-                        card={card}
-                        members={members}
-                        onEdit={() => setEditing(card)}
-                        onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
-                      />
+                                              <Card
+                          key={card.id}
+                          card={card}
+                          members={members}
+                          onEdit={() => setEditing(card)}
+                          onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
+                          onArchive={() => setDealAction({ card, action: "archive" })}
+                          onRemove={() => setDealAction({ card, action: "remove" })}
+                        />
                     ))}
                   </div>
                 )}
@@ -804,6 +881,31 @@ export function PipelineView({
                   disabled: isPending,
                   onSelect: () => setMoving({ id: card.id, stageId: card.stage_id }),
                 },
+                {
+                  label: "Archive",
+                  icon: "archive",
+                  confirm: {
+                    title: bulkPressLabel("archive", "deal", 1),
+                    description: bulkConfirmSentence("archive", "deal", 1),
+                    confirmLabel: bulkPressLabel("archive", "deal", 1),
+                  },
+                  onSelect: async () => {
+                    await runOpportunityAction("archive", [card.id]);
+                  },
+                },
+                {
+                  label: "Remove",
+                  icon: "delete",
+                  destructive: true,
+                  confirm: {
+                    title: bulkPressLabel("remove", "deal", 1),
+                    description: bulkConfirmSentence("remove", "deal", 1),
+                    confirmLabel: bulkPressLabel("remove", "deal", 1),
+                  },
+                  onSelect: async () => {
+                    await runOpportunityAction("remove", [card.id]);
+                  },
+                },
               ]}
             />
           )}
@@ -818,6 +920,20 @@ export function PipelineView({
               description="Change a filter or create the first opportunity in this pipeline."
             />
           }
+        />
+      ) : null}
+
+      {dealAction ? (
+        <ConfirmDialog
+          open
+          title={bulkPressLabel(dealAction.action, "deal", 1)}
+          description={bulkConfirmSentence(dealAction.action, "deal", 1)}
+          confirmLabel={bulkPressLabel(dealAction.action, "deal", 1)}
+          destructive={dealAction.action === "remove"}
+          onClose={() => setDealAction(null)}
+          onConfirm={async () => {
+            await runOpportunityAction(dealAction.action, [dealAction.card.id]);
+          }}
         />
       ) : null}
 
@@ -903,12 +1019,16 @@ function Card({
   members,
   onEdit,
   onCloseLead,
+  onArchive,
+  onRemove,
   drag,
 }: {
   card: OpportunityCard;
   members: Array<{ id: string; label: string }>;
   onEdit: () => void;
   onCloseLead?: (dialog: LeadCloseDialog) => void;
+  onArchive: () => void;
+  onRemove: () => void;
   drag?: { onStart: () => void; onEnd: () => void };
 }) {
   const shownTags = card.tags.slice(0, 3);
@@ -982,6 +1102,19 @@ function Card({
                   { id: "later", label: "Set later", onClick: () => onCloseLead("later") },
                 ]
               : []),
+            {
+              id: "archive",
+              label: "Archive",
+              icon: <Archive aria-hidden className="size-4" />,
+              onClick: onArchive,
+            },
+            {
+              id: "remove",
+              label: "Remove",
+              icon: <Trash2 aria-hidden className="size-4" />,
+              variant: "destructive",
+              onClick: onRemove,
+            },
           ]}
           renderTrigger={trigger => (
             <button {...trigger} type="button" aria-label={`Actions for ${card.title}`} className="touch-target shrink-0 rounded-control text-muted hover:text-ink">

@@ -12,6 +12,7 @@ export type ContactFilters = {
   companyId?: string;
   tag?: string;
   includeDeleted?: boolean;
+  includeArchived?: boolean;
 };
 
 export type ContactListOptions = ContactFilters & {
@@ -29,6 +30,7 @@ type ContactFilterRequest = {
 function applyContactFilters<T>(request: T, filters: ContactFilters): T {
   let next = request as unknown as ContactFilterRequest;
   if (!filters.includeDeleted) next = next.is("deleted_at", null);
+  if (!filters.includeArchived) next = next.is("archived_at", null);
   if (filters.lifecycle) next = next.eq("lifecycle", filters.lifecycle);
   if (filters.companyId) next = next.eq("company_id", filters.companyId);
   if (filters.tag) next = next.contains("tags", [filters.tag]);
@@ -94,7 +96,8 @@ export async function listContactTags(
         .from("contacts")
         .select("tags")
         .eq("tenant_id", tenantId)
-        .is("deleted_at", null),
+        .is("deleted_at", null)
+        .is("archived_at", null),
     CONTACT_FALLBACK,
   );
   if (!rows.ok) return rows;
@@ -116,6 +119,7 @@ export async function listContactNames(
       .eq("tenant_id", tenantId)
       // A person the client deleted has no page, so they must not read as living.
       .is("deleted_at", null)
+      .is("archived_at", null)
       .in("id", [...new Set(ids)]),
   );
 }
@@ -173,6 +177,7 @@ export async function findContactId(
         .eq("tenant_id", tenantId)
         .eq(column, value)
         .is("deleted_at", null)
+        .is("archived_at", null)
         .order("created_at", { ascending: true })
         .limit(1)
         .maybeSingle<{ id: string }>(),
@@ -614,6 +619,17 @@ export async function readActivityPage(
  * go through one security-definer function, because client users cannot insert
  * audit rows themselves.
  */
+function contactFunctionError(error: AppError): AppError {
+  const thrown = typeof error.detail.thrown === "string" ? error.detail.thrown : "";
+  if (thrown.includes("CRM_CONTACT_NOT_FOUND")) {
+    return new AppError("CRM_CONTACT_NOT_FOUND", { detail: error.detail });
+  }
+  if (thrown.includes("CRM_UNAUTHORIZED")) {
+    return new AppError("CRM_UNAUTHORIZED", { detail: error.detail });
+  }
+  return error;
+}
+
 export async function setContactDeleted(
   supabase: SupabaseClient,
   tenantId: string,
@@ -626,5 +642,22 @@ export async function setContactDeleted(
       .single<Contact>(),
     CONTACT_SAVE_FAILED,
   );
-  return mapSqlAuditFailure(result, tenantId, "contacts");
+  const mapped = result.ok ? result : { ok: false as const, error: contactFunctionError(result.error) };
+  return mapSqlAuditFailure(mapped, tenantId, "contacts");
+}
+
+export async function setContactArchived(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+  archived: boolean,
+): Promise<Result<Contact>> {
+  const result = await query<Contact>(() =>
+    supabase
+      .rpc("set_tenant_contact_archived", { p_contact_id: contactId, p_archived: archived })
+      .single<Contact>(),
+    CONTACT_SAVE_FAILED,
+  );
+  const mapped = result.ok ? result : { ok: false as const, error: contactFunctionError(result.error) };
+  return mapSqlAuditFailure(mapped, tenantId, "contacts");
 }

@@ -7,6 +7,7 @@ export type ContactsListQuery = {
   company: string;
   tag: string;
   showDeleted: boolean;
+  showArchived: boolean;
   page: number;
 };
 

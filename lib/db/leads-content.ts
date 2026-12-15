@@ -160,7 +160,10 @@ export async function getLeadsPage(
       .select([...columns, "oldest:contacts(last_activity_at)"].join(","))
       .eq("id", tenantId);
     for (const key of [...aliases, "oldest"]) {
-      read = read.eq(`${key}.tenant_id`, tenantId).is(`${key}.deleted_at`, null);
+      read = read
+        .eq(`${key}.tenant_id`, tenantId)
+        .is(`${key}.deleted_at`, null)
+        .is(`${key}.archived_at`, null);
       if (key === "waiting" || key === "oldest") {
         read = read.eq(`${key}.lifecycle`, "lead").eq(`${key}.replied`, false).not(`${key}.last_activity_at`, "is", null);
       } else if (key === "found") {
@@ -185,7 +188,9 @@ export async function getLeadsPage(
   const people = query<Row[]>(() => {
     let request = supabase.from("contacts")
       .select("id, name, source, lifecycle, last_activity_at, created_at, notes, later_until, replied, company:companies(name), messages()")
-      .eq("tenant_id", tenantId).is("deleted_at", null);
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
+      .is("archived_at", null);
     request = tab === "waiting"
       ? request.eq("lifecycle", "lead").eq("replied", false).not("last_activity_at", "is", null)
       : request.in("lifecycle", ["lead", "later"]);

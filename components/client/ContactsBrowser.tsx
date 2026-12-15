@@ -5,20 +5,26 @@ import Link from "next/link";
 import { ArchiveRestore, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { loadContactsPageAction } from "@/app/(client)/contacts/actions";
+import { setContactsArchivedAction, setContactsDeletedAction } from "@/app/(client)/bulk/actions";
+import { BulkActionBar, type BulkProgress } from "@/components/client/BulkActionBar";
 import { ContactFilters } from "@/components/client/ContactFilters";
 import { ContactRowActions } from "@/components/client/contacts/ContactRowActions";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { ContactMethods } from "@/components/shared/ContactMethods";
 import { DataTable, parseSort, type Column, type SortState, type TableParams } from "@/components/shared/DataTable";
+import { SelectionProvider } from "@/components/shared/DataTableSelection";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PanelError } from "@/components/shared/PageError";
 import { Pagination } from "@/components/shared/Pagination";
+import { useToast } from "@/components/shared/useToast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { bulkBatches, bulkCountWord, type BulkAction, type BulkOutcome } from "@/lib/bulk";
 import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } from "@/lib/contacts-list";
 import type { Contact } from "@/lib/db/types";
 import type { PageFailure } from "@/lib/errors/copy";
+import { toastFailed } from "@/lib/toast";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 
 type ContactSort = NonNullable<SortState>;
@@ -30,16 +36,22 @@ type ContactsView = {
   company: string;
   tag: string;
   showDeleted: boolean;
+  showArchived: boolean;
   page: number;
   sort: ContactSort;
 };
 
-function contactsKey(view: Pick<ContactsView, "q" | "company" | "tag" | "showDeleted" | "page">) {
+type ContactActionKind = BulkAction | "restore-archived" | "restore-deleted";
+
+function contactsKey(
+  view: Pick<ContactsView, "q" | "company" | "tag" | "showDeleted" | "showArchived" | "page">,
+) {
   return JSON.stringify({
     q: view.q,
     company: view.company,
     tag: view.tag,
     showDeleted: view.showDeleted,
+    showArchived: view.showArchived,
     page: view.page,
   });
 }
@@ -50,6 +62,7 @@ function contactsHref(view: ContactsView) {
   if (view.company) params.set("company", view.company);
   if (view.tag) params.set("tag", view.tag);
   if (view.showDeleted) params.set("deleted", "on");
+  if (view.showArchived) params.set("archived", "on");
   if (view.sort.key !== DEFAULT_SORT.key || view.sort.direction !== DEFAULT_SORT.direction) {
     params.set("sort", view.sort.key);
     params.set("dir", view.sort.direction);
@@ -67,6 +80,7 @@ function contactsViewFromSearch(search: string | URLSearchParams): ContactsView 
     company: params.get("company") ?? "",
     tag: params.get("tag") ?? "",
     showDeleted: params.get("deleted") === "on",
+    showArchived: params.get("archived") === "on",
     page: Number.isFinite(page) && page > 0 ? Math.min(page, 1_000_000) : 1,
     sort:
       parseSort(
@@ -98,15 +112,18 @@ export function ContactsBrowser({
     company: string;
     tag: string;
     showDeleted: boolean;
+    showArchived: boolean;
     page: number;
     sort: SortState;
   };
 }) {
+  const toast = useToast();
   const initialView: ContactsView = {
     q: initial.q,
     company: initial.company,
     tag: initial.tag,
     showDeleted: initial.showDeleted,
+    showArchived: initial.showArchived,
     page: initial.page,
     sort: initial.sort ?? DEFAULT_SORT,
   };
@@ -117,7 +134,7 @@ export function ContactsBrowser({
     () => ({ rows: initial.rows, total: initial.total }),
     [initial.rows, initial.total],
   );
-  const { data, loading, error, select, prefetch, retry } = useCachedViews<ContactsListData>({
+  const { data, loading, error, select, prefetch, retry, update } = useCachedViews<ContactsListData>({
     initialKey: contactsKey(initialView),
     initialData,
     load: async (key) => {
@@ -131,6 +148,111 @@ export function ContactsBrowser({
     () => new Map(companies.map((company) => [company.id, company.name])),
     [companies],
   );
+
+  function hideFromCachedViews(kind: ContactActionKind, ids: string[]) {
+    const idSet = new Set(ids);
+    return update((current, key) => {
+      let parsed: Partial<ContactsListQuery> = {};
+      try {
+        parsed = JSON.parse(key) as Partial<ContactsListQuery>;
+      } catch {
+        // A key that is not a contacts view keeps its rows.
+      }
+      const showDeleted = parsed.showDeleted === true;
+      const showArchived = parsed.showArchived === true;
+      const hide =
+        kind === "archive"
+          ? !showArchived
+          : kind === "remove"
+            ? !showDeleted
+            : kind === "restore-archived"
+              ? showArchived
+              : showDeleted;
+      if (!hide) return current;
+      const rows = current.rows.filter((row) => !idSet.has(row.id));
+      if (rows.length === current.rows.length) return current;
+      return {
+        ...current,
+        rows,
+        total: Math.max(0, current.total - (current.rows.length - rows.length)),
+      };
+    });
+  }
+
+  async function runContactAction(
+    kind: ContactActionKind,
+    ids: string[],
+    onProgress?: (progress: BulkProgress) => void,
+  ): Promise<BulkOutcome> {
+    let changed = 0;
+    let refused = 0;
+    let processed = 0;
+    let error: string | null = null;
+
+    for (const batch of bulkBatches(ids)) {
+      if (onProgress && (kind === "archive" || kind === "remove")) {
+        onProgress({ action: kind, done: processed, total: ids.length });
+      }
+      const rollback = hideFromCachedViews(kind, batch);
+      let result: BulkOutcome;
+      try {
+        result =
+          kind === "archive"
+            ? await setContactsArchivedAction({ ids: batch, archived: true })
+            : kind === "remove"
+              ? await setContactsDeletedAction({ ids: batch, deleted: true })
+              : kind === "restore-archived"
+                ? await setContactsArchivedAction({ ids: batch, archived: false })
+                : await setContactsDeletedAction({ ids: batch, deleted: false });
+      } catch {
+        rollback();
+        error = "The contacts could not be changed. Try again.";
+        break;
+      }
+      if (result.error) {
+        if (result.changed === 0) rollback();
+        error = result.error;
+        break;
+      }
+      if (result.changed === 0 && result.refused === batch.length) rollback();
+      changed += result.changed;
+      refused += result.refused;
+      processed += batch.length;
+    }
+
+    const total = ids.length;
+    const outcome: BulkOutcome = {
+      error,
+      changed,
+      refused: error ? Math.max(refused, total - changed) : refused,
+    };
+    if (error) {
+      const actionWords =
+        kind === "archive"
+          ? "archive the contacts"
+          : kind === "remove"
+            ? "remove the contacts"
+            : "restore the contact";
+      toast.show(toastFailed(actionWords, error));
+    } else if (changed > 0 && refused === 0) {
+      const countText = `${changed} ${bulkCountWord("contact", changed)}`;
+      toast.success(
+        kind === "archive" ? "Contacts archived" : kind === "remove" ? "Contacts removed" : "Contacts restored",
+        kind === "archive"
+          ? `${countText} archived.`
+          : kind === "remove"
+            ? `${countText} moved to the bin for 30 days.`
+            : `${countText} back.`,
+      );
+    } else if (refused > 0) {
+      toast.show({
+        type: "warning",
+        title: "Some contacts were not changed",
+        message: `${refused} ${bulkCountWord("contact", refused)} could not be changed.`,
+      });
+    }
+    return outcome;
+  }
 
   const applyView = useCallback(
     (next: ContactsView, history: "push" | "replace" | "none") => {
@@ -172,8 +294,8 @@ export function ContactsBrowser({
   useEffect(() => {
     const pageCount = Math.max(1, Math.ceil(data.total / CONTACTS_PAGE_SIZE));
     if (view.page < pageCount) prefetch(contactsKey({ ...view, page: view.page + 1 }));
-    if (view.q || view.company || view.tag || view.showDeleted) {
-      prefetch(contactsKey({ q: "", company: "", tag: "", showDeleted: false, page: 1 }));
+    if (view.q || view.company || view.tag || view.showDeleted || view.showArchived) {
+      prefetch(contactsKey({ q: "", company: "", tag: "", showDeleted: false, showArchived: false, page: 1 }));
     }
   }, [view, data, prefetch]);
 
@@ -217,6 +339,10 @@ export function ContactsBrowser({
           {row.deleted_at ? (
             <span className="ml-2 align-middle">
               <Badge tone="warn">Deleted</Badge>
+            </span>
+          ) : row.archived_at ? (
+            <span className="ml-2 align-middle">
+              <Badge tone="warn">Archived</Badge>
             </span>
           ) : null}
         </Link>
@@ -262,6 +388,7 @@ export function ContactsBrowser({
     company: view.company || undefined,
     tag: view.tag || undefined,
     deleted: view.showDeleted ? "on" : undefined,
+    archived: view.showArchived ? "on" : undefined,
     page: view.page > 1 ? String(view.page) : undefined,
     ...(view.sort.key !== DEFAULT_SORT.key || view.sort.direction !== DEFAULT_SORT.direction
       ? { sort: view.sort.key, dir: view.sort.direction }
@@ -274,7 +401,12 @@ export function ContactsBrowser({
     <ContactFilters
       companies={companies}
       tags={tags}
-      value={{ company: view.company, tag: view.tag, showDeleted: view.showDeleted }}
+      value={{
+        company: view.company,
+        tag: view.tag,
+        showDeleted: view.showDeleted,
+        showArchived: view.showArchived,
+      }}
       search={searchText}
       onSearchChange={setSearchText}
       onChange={(next) =>
@@ -284,6 +416,7 @@ export function ContactsBrowser({
             company: next.company,
             tag: next.tag,
             showDeleted: next.showDeleted,
+            showArchived: next.showArchived,
             page: 1,
           },
           "replace",
@@ -293,8 +426,9 @@ export function ContactsBrowser({
   );
 
   return (
-    <div onClickCapture={onSamePageClick}>
-      <Card className="@container">
+    <SelectionProvider ids={data.rows.map((row) => row.id)} itemName="contacts">
+      <div onClickCapture={onSamePageClick}>
+        <Card className="@container">
         <CardBody flush className="divide-y divide-hairline">
           <header className="px-4 py-3">
             {filtersPanel}
@@ -313,16 +447,36 @@ export function ContactsBrowser({
             ) : null}
           </header>
 
+          {!contactsFailure ? (
+            <BulkActionBar
+              noun="contact"
+              onRun={(action, ids, onProgress) => runContactAction(action, ids, onProgress)}
+            />
+          ) : null}
+
           {contactsFailure ? (
             <PanelError failure={contactsFailure} />
           ) : (
             <DataTable
               embedded
+              select
               rowHref={(row) => `/contacts/${row.id}`}
               actions={(row) => (
                 <ContactRowActions
                   contact={row}
                   companyName={row.company_id ? companyNames.get(row.company_id) : undefined}
+                  onArchive={async () => {
+                    await runContactAction("archive", [row.id]);
+                  }}
+                  onRemove={async () => {
+                    await runContactAction("remove", [row.id]);
+                  }}
+                  onRestore={async () => {
+                    await runContactAction(
+                      row.deleted_at ? "restore-deleted" : "restore-archived",
+                      [row.id],
+                    );
+                  }}
                 />
               )}
               columns={columns}
@@ -334,25 +488,29 @@ export function ContactsBrowser({
               empty={
                 <EmptyState
                   headingLevel={2}
-                  icon={view.showDeleted ? ArchiveRestore : Users}
+                  icon={view.showDeleted || view.showArchived ? ArchiveRestore : Users}
                   title={
                     filtering
                       ? "No matching contacts"
-                      : view.showDeleted
-                        ? "No deleted contacts"
-                        : "No contacts yet"
+                      : view.showArchived
+                        ? "No archived contacts"
+                        : view.showDeleted
+                          ? "No deleted contacts"
+                          : "No contacts yet"
                   }
                   description={
                     filtering
                       ? "Try another search or clear the filters."
-                      : view.showDeleted
-                        ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                        : "Win a lead on the Pipeline page, and the person appears here."
+                      : view.showArchived
+                        ? "Archived contacts are hidden from your lists and keep their data."
+                        : view.showDeleted
+                          ? "Deleted contacts stay here for 30 days and can be restored from their record."
+                          : "Win a lead on the Pipeline page, and the person appears here."
                   }
                   action={
                     filtering ? (
                       <Button href="/contacts">Clear filters</Button>
-                    ) : view.showDeleted ? undefined : (
+                    ) : view.showDeleted || view.showArchived ? undefined : (
                       <Button href="/pipeline">Go to the Pipeline</Button>
                     )
                   }
@@ -379,12 +537,18 @@ export function ContactsBrowser({
           ) : null}
 
           {!contactsFailure && view.showDeleted && data.rows.length > 0 ? (
-            <p className="text-xs text-muted">
+            <p className="px-4 py-3 text-xs text-muted">
               Open a deleted contact to restore it. Deleted contacts keep their history.
+            </p>
+          ) : null}
+          {!contactsFailure && view.showArchived && data.rows.length > 0 ? (
+            <p className="px-4 py-3 text-xs text-muted">
+              Open an archived contact to restore it. Archived contacts keep their data.
             </p>
           ) : null}
         </CardBody>
       </Card>
-    </div>
+      </div>
+    </SelectionProvider>
   );
 }

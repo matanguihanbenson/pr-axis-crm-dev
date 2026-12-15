@@ -16,10 +16,10 @@ export function ContactFilters({
 }: {
   companies: { id: string; name: string }[];
   tags: string[];
-  value: { company: string; tag: string; showDeleted: boolean };
+  value: { company: string; tag: string; showDeleted: boolean; showArchived: boolean };
   search: string;
   onSearchChange: (value: string) => void;
-  onChange: (value: { company: string; tag: string; showDeleted: boolean }) => void;
+  onChange: (value: { company: string; tag: string; showDeleted: boolean; showArchived: boolean }) => void;
 }) {
   return (
     <fieldset aria-label="Search contacts" className="grid min-w-0 grid-cols-1 items-end gap-3 @sm:grid-cols-2 @4xl:grid-cols-6">
@@ -52,13 +52,22 @@ export function ContactFilters({
         className="min-w-0 @4xl:col-span-2 @5xl:col-span-1"
       />
       <CardBody flush className="col-span-full flex flex-wrap items-center justify-between gap-x-3 gap-y-1 @5xl:col-span-2">
-        <Checkbox
-          key={String(value.showDeleted)}
-          label="Show deleted"
-          name="deleted"
-          defaultChecked={value.showDeleted}
-          onChange={(showDeleted) => onChange({ ...value, showDeleted })}
-        />
+        <div className="flex flex-wrap items-center gap-x-4">
+          <Checkbox
+            key={String(value.showDeleted)}
+            label="Show deleted"
+            name="deleted"
+            defaultChecked={value.showDeleted}
+            onChange={(showDeleted) => onChange({ ...value, showDeleted })}
+          />
+          <Checkbox
+            key={String(value.showArchived)}
+            label="Show archived"
+            name="archived"
+            defaultChecked={value.showArchived}
+            onChange={(showArchived) => onChange({ ...value, showArchived })}
+          />
+        </div>
         <Link href="/leads" className="inline-flex min-h-9 items-center text-sm text-accent hover:underline">
           Add a lead
         </Link>

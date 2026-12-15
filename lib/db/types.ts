@@ -117,6 +117,7 @@ export type Contact = {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
+  archived_at: string | null;
 };
 
 export type PipelineStage = {
@@ -179,6 +180,8 @@ export type Opportunity = {
   notes: string | null;
   position: number;
   closed_at: string | null;
+  archived_at: string | null;
+  deleted_at: string | null;
   created_at: string;
   updated_at: string;
 };

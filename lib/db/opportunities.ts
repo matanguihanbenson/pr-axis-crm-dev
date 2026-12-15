@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
+import { mapSqlAuditFailure } from "./audit";
 import type { Opportunity, OpportunityCard, OpportunityContact } from "./types";
 import { valueFields, type OpportunityValueInput } from "@/lib/pipeline-value";
 import { DEFAULT_NEXT_ACTION, quietDaysLast } from "@/components/client/pipeline/deal-labels";
@@ -31,7 +33,9 @@ export async function listOpportunityCards(
       .from("opportunities")
       .select(CARD_SELECT)
       .eq("pipeline_id", pipelineId)
-      .is("contact.deleted_at", null);
+      .is("contact.deleted_at", null)
+      .is("archived_at", null)
+      .is("deleted_at", null);
     if (options.openLeadsOnly) cards = cards.eq("contact.lifecycle", "lead").is("closed_at", null);
     return cards
       .order("position", { ascending: true })
@@ -94,6 +98,8 @@ export async function listContactOpportunities(
         .select("*, pipeline:pipelines(name), stage:pipeline_stages(name)")
         .eq("tenant_id", tenantId)
         .eq("contact_id", contactId)
+        .is("archived_at", null)
+        .is("deleted_at", null)
         .order("updated_at", { ascending: false }),
   );
   if (!opportunities.ok) return opportunities;
@@ -120,6 +126,8 @@ export function listDealChoices(
       .select("id,title")
       .eq("tenant_id", tenantId)
       .is("closed_at", null)
+      .is("archived_at", null)
+      .is("deleted_at", null)
       .order("updated_at", { ascending: false })
       .order("id")
       .limit(50);
@@ -362,6 +370,55 @@ export async function updateOpportunity(
       .select("*")
       .single<Opportunity>(),
   );
+}
+
+export async function setOpportunityArchived(
+  supabase: SupabaseClient,
+  tenantId: string,
+  opportunityId: string,
+  archived: boolean,
+): Promise<Result<Opportunity>> {
+  const result = await query<Opportunity>(() =>
+    supabase
+      .rpc("set_tenant_opportunity_archived", {
+        p_opportunity_id: opportunityId,
+        p_archived: archived,
+      })
+      .single<Opportunity>(),
+    "CRM_PIPELINE_SAVE_FAILED",
+  );
+  const mapped = result.ok ? result : { ok: false as const, error: opportunityFunctionError(result.error) };
+  return mapSqlAuditFailure(mapped, tenantId, "pipeline");
+}
+
+export async function setOpportunityDeleted(
+  supabase: SupabaseClient,
+  tenantId: string,
+  opportunityId: string,
+  deleted: boolean,
+): Promise<Result<Opportunity>> {
+  const result = await query<Opportunity>(() =>
+    supabase
+      .rpc("set_tenant_opportunity_deleted", {
+        p_opportunity_id: opportunityId,
+        p_deleted: deleted,
+      })
+      .single<Opportunity>(),
+    "CRM_PIPELINE_SAVE_FAILED",
+  );
+  const mapped = result.ok ? result : { ok: false as const, error: opportunityFunctionError(result.error) };
+  return mapSqlAuditFailure(mapped, tenantId, "pipeline");
+}
+
+function opportunityFunctionError(error: AppError): AppError {
+  const thrown = typeof error.detail.thrown === "string" ? error.detail.thrown : "";
+  if (thrown.includes("CRM_OPPORTUNITY_NOT_FOUND")) {
+    return new AppError("CRM_CONTACT_NOT_FOUND", { detail: error.detail });
+  }
+  if (thrown.includes("CRM_UNAUTHORIZED")) {
+    return new AppError("CRM_UNAUTHORIZED", { detail: error.detail });
+  }
+  return error;
 }
 
 export async function moveOpportunity(

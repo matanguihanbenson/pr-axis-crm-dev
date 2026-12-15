@@ -26,6 +26,7 @@ type SearchParams = {
   company?: string;
   tag?: string;
   deleted?: string;
+  archived?: string;
   sort?: string;
   dir?: string;
   page?: string;
@@ -59,6 +60,7 @@ export default async function ContactsPage({
   const tenantId = tenant.id;
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const showDeleted = params.deleted === "on";
+  const showArchived = params.archived === "on";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const filters = {
     search: params.q,
@@ -66,6 +68,7 @@ export default async function ContactsPage({
     companyId: params.company,
     tag: params.tag,
     includeDeleted: showDeleted,
+    includeArchived: showArchived,
   };
 
   const [contacts, total, companies, tags] = await Promise.all([
@@ -126,6 +129,7 @@ export default async function ContactsPage({
           company: params.company ?? "",
           tag: params.tag ?? "",
           showDeleted,
+          showArchived,
           page,
           sort: parseSort(params, { key: "activity", direction: "desc" }),
         }}
