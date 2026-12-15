@@ -4,6 +4,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import {
   VISITS_EMPTY,
   nextVisitSentence,
+  servedByWords,
   visitPriceWords,
   visitStatusWords,
   visitsSentence,
@@ -62,6 +63,9 @@ export function ContactVisits({ data }: { data: VisitsPage }) {
                       {visit.serviceName ?? visit.title}
                       {price ? <span className="text-muted"> · {price}</span> : null}
                     </p>
+                    {visit.staffName ? (
+                      <p className="text-xs text-muted">{servedByWords(visit.staffName)}</p>
+                    ) : null}
                     {visit.cancelled ? (
                       <p className="text-xs text-muted">{VISITS_EMPTY.cancelled}</p>
                     ) : null}

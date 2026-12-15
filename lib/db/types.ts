@@ -234,6 +234,12 @@ export type Appointment = {
   booking_date: string | null;
   /** The method as it was offered at booking time, or null for older rows. */
   meeting_method: MeetingMethod | null;
+  /** The service the visit was for, or null when none was chosen. */
+  service_id: string | null;
+  /** The person who serves the visit, or null when nobody is named. */
+  staff_user_id: string | null;
+  /** The name at the time it was set, kept after the person is removed. */
+  staff_name: string | null;
   status: AppointmentStatus;
   is_test: boolean;
   calendar_event_id: string | null;

@@ -12,6 +12,8 @@ export type Visit = {
   time: string;
   serviceName: string | null;
   priceCents: number | null;
+  /** The person who served the visit, or null when nobody was named. */
+  staffName: string | null;
   status: VisitStatus;
   cancelled: boolean;
   test: boolean;
@@ -73,6 +75,11 @@ export function nextVisitSentence(next: { day: string; time: string; name: strin
   return `Next visit ${next.day}, ${next.time}, ${next.name}.`;
 }
 
+/** The one line under a visit that names the person who served it. */
+export function servedByWords(name: string): string {
+  return `Served by ${name}`;
+}
+
 /** The tab list for one person: Visits needs the calendar module to be on. */
 export function contactTabs(calendarOn: boolean): Array<{ key: "overview" | "visits"; label: string }> {
   const tabs: Array<{ key: "overview" | "visits"; label: string }> = [{ key: "overview", label: "Overview" }];
@@ -94,6 +101,7 @@ type Row = {
   starts_at: string;
   status: VisitStatus;
   is_test: boolean;
+  staff_name: string | null;
   service: { name: string; price_cents: number } | { name: string; price_cents: number }[] | null;
 };
 
@@ -118,7 +126,7 @@ export async function getContactVisits(
   const rows = await query<Row[]>(() =>
     supabase
       .from("appointments")
-      .select("id, title, starts_at, status, is_test, service:services(name, price_cents)")
+      .select("id, title, starts_at, status, is_test, staff_name, service:services(name, price_cents)")
       .eq("tenant_id", tenantId)
       .eq("contact_id", contactId)
       .eq("is_test", false)
@@ -139,6 +147,7 @@ export async function getContactVisits(
       time: timeWords(start, timeZone),
       serviceName: service?.name ?? null,
       priceCents: service?.price_cents ?? null,
+      staffName: row.staff_name ?? null,
       status: row.status,
       cancelled: row.status === "cancelled",
       test: row.is_test,

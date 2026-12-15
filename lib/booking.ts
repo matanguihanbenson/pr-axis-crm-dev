@@ -187,6 +187,13 @@ export function zonedTimeToUtc(date: string, time: string, timeZone: string): Da
   return new Date(guess.getTime() - second * 60_000);
 }
 
+/** A stored instant as the wall clock a datetime-local field shows. */
+export function wallClockValue(value: string, timeZone: string): string {
+  const values = parts(new Date(value), timeZone);
+  const hour = values.hour === "24" ? "00" : values.hour;
+  return `${values.year}-${values.month}-${values.day}T${hour}:${values.minute}`;
+}
+
 export function dateInZone(date: Date, timeZone: string): string {
   const values = parts(date, timeZone);
   return `${values.year}-${values.month}-${values.day}`;

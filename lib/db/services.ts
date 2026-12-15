@@ -160,6 +160,33 @@ async function nameTaken(
   };
 }
 
+export type ServiceChoice = { id: string; name: string; lengthMinutes: number };
+
+/** The services this business still offers, for the visit form. */
+export async function listActiveServices(
+  client: SupabaseClient,
+  tenantId: string,
+): Promise<Result<ServiceChoice[]>> {
+  const result = await query<Array<{ id: string; name: string; length_minutes: number }>>(() =>
+    client
+      .from("services")
+      .select("id, name, length_minutes")
+      .eq("tenant_id", tenantId)
+      .eq("is_active", true)
+      .order("name")
+      .order("id"),
+  );
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: result.data.map((row) => ({
+      id: row.id,
+      name: row.name,
+      lengthMinutes: row.length_minutes,
+    })),
+  };
+}
+
 export async function getServicesPage(
   client: SupabaseClient,
   tenantId: string,

@@ -32,11 +32,11 @@ export function filteredBookings(db:SupabaseClient,tenantId:string,filters:Booki
 export const BOOKING_PAGE_SIZE = 50;
 
 export function getBookingDetail(db: SupabaseClient, tenantId:string, id:string) {
-  type Detail = Pick<Appointment,"id"|"title"|"starts_at"|"ends_at"|"booking_date"|"status"|"meeting_method"|"created_at"|"is_test"> & {
+  type Detail = Pick<Appointment,"id"|"title"|"starts_at"|"ends_at"|"booking_date"|"status"|"meeting_method"|"created_at"|"is_test"|"staff_name"> & {
     notes:string|null; contact:{id:string;name:string;email:string|null;phone:string|null}|null;
   };
   return query<Detail|null>(()=>db.from("appointments")
-    .select("id,title,starts_at,ends_at,booking_date,status,meeting_method,created_at,is_test,notes,contact:contacts(id,name,email,phone)")
+    .select("id,title,starts_at,ends_at,booking_date,status,meeting_method,created_at,is_test,staff_name,notes,contact:contacts(id,name,email,phone)")
     .eq("tenant_id",tenantId).eq("id",id).is("deleted_at",null).maybeSingle<Detail>());
 }
 
@@ -92,6 +92,49 @@ export async function countAppointments(
     const { count, error } = await request;
     return { data: count, error };
   });
+}
+
+export type VisitForEdit = {
+  id: string;
+  contactId: string;
+  serviceId: string | null;
+  startsAt: string;
+  staffUserId: string | null;
+};
+
+/** The one visit the calendar form opens, held to this business. */
+export async function getVisitForEdit(
+  supabase: SupabaseClient,
+  tenantId: string,
+  appointmentId: string,
+): Promise<Result<VisitForEdit | null>> {
+  const result = await query<{
+    id: string;
+    contact_id: string;
+    service_id: string | null;
+    starts_at: string | null;
+    staff_user_id: string | null;
+  } | null>(() =>
+    supabase
+      .from("appointments")
+      .select("id, contact_id, service_id, starts_at, staff_user_id")
+      .eq("tenant_id", tenantId)
+      .eq("id", appointmentId)
+      .is("deleted_at", null)
+      .maybeSingle(),
+  );
+  if (!result.ok) return result;
+  if (!result.data || !result.data.starts_at) return { ok: true, data: null };
+  return {
+    ok: true,
+    data: {
+      id: result.data.id,
+      contactId: result.data.contact_id,
+      serviceId: result.data.service_id,
+      startsAt: result.data.starts_at,
+      staffUserId: result.data.staff_user_id,
+    },
+  };
 }
 
 export async function setAppointmentStatus(

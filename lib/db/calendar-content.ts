@@ -13,6 +13,8 @@ export type CalendarBlock = {
   href: string;
   status: CalendarStatus;
   method: string;
+  /** The person who serves the visit, or null when nobody is named. */
+  staffName: string | null;
   startsAt: string;
   timeRange: string;
   bookedAgo: string;
@@ -124,6 +126,7 @@ type Row = {
   status: CalendarStatus;
   created_at: string;
   meeting_method: { label?: unknown } | null;
+  staff_name: string | null;
 };
 
 function methodWords(value: Row["meeting_method"]): string {
@@ -182,7 +185,7 @@ export async function getCalendarWeek(
   const appointments = await query<Row[]>(() =>
     supabase
       .from("appointments")
-      .select("id, contact_id, title, starts_at, ends_at, status, created_at, meeting_method")
+      .select("id, contact_id, title, starts_at, ends_at, status, created_at, meeting_method, staff_name")
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
       .eq("is_test", false)
@@ -221,6 +224,7 @@ export async function getCalendarWeek(
         href: `/contacts/${row.contact_id}`,
         status: row.status,
         method: methodWords(row.meeting_method),
+        staffName: row.staff_name ?? null,
         startsAt: row.starts_at,
         timeRange: timeRange(row, timeZone),
         bookedAgo: relativeBooked(row.created_at, now),
