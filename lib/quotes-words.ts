@@ -38,6 +38,7 @@ export type QuoteSummary = {
   statusWords: string;
   totalCents: number;
   validUntil: string | null;
+  sentAt: string | null;
   expired: boolean;
   answered: boolean;
   answerSource: QuoteAnswerSource | null;
@@ -105,6 +106,63 @@ export const QUOTE_SEND = {
   closed: "This quote is closed. Make a new quote to send again.",
   failed: "The quote did not send. Try again in a minute.",
 } as const;
+
+export const QUOTE_COPY = {
+  press: "Make a copy",
+  toast: "Quote copied",
+  detail: "The copy is a new draft.",
+  failed: "The quote was not copied. Try again.",
+} as const;
+
+export const QUOTE_NUDGE = {
+  chip: "Needs a nudge",
+  empty: "Nothing is waiting on you. Every quote is answered or still in time.",
+  pastDay: (days: number) => `Past the valid-until day, ${days} ${days === 1 ? "day" : "days"}.`,
+  sentNoAnswer: (days: number) =>
+    `Sent ${days} ${days === 1 ? "day" : "days"} ago, no answer.`,
+} as const;
+
+export type QuoteNudge = { kind: "past" | "sent"; days: number; words: string };
+
+function dayInZone(instant: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(instant));
+}
+
+function dayGap(from: string, to: string): number {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  return Math.round((end - start) / 86_400_000);
+}
+
+/** The one thing an open quote needs, or null when nothing is waiting. */
+export function quoteNudge(input: {
+  status: QuoteStatus;
+  validUntil: string | null;
+  sentAt: string | null;
+  today: string;
+  timeZone: string;
+}): QuoteNudge | null {
+  if (input.status !== "draft" && input.status !== "sent") return null;
+  if (input.validUntil && input.validUntil < input.today) {
+    const days = dayGap(input.validUntil, input.today);
+    if (days > 0) return { kind: "past", days, words: QUOTE_NUDGE.pastDay(days) };
+  }
+  if (input.sentAt) {
+    const days = dayGap(dayInZone(input.sentAt, input.timeZone), input.today);
+    if (days > 3) return { kind: "sent", days, words: QUOTE_NUDGE.sentNoAnswer(days) };
+  }
+  return null;
+}
+
+/** The chip label, or null when there is nothing to nudge. */
+export function quoteNudgeChip(count: number): string | null {
+  return count > 0 ? `${QUOTE_NUDGE.chip} ${count}` : null;
+}
 
 /** The sheet a customer keeps, on screen and on paper. */
 export const QUOTE_SHEET = {

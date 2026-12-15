@@ -2356,12 +2356,21 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "The customer can press **Print or save this quote** on the link to keep a copy or print it.",
         see: "The printed sheet shows the business, quote number and title, the dates, the customer, the lines with quantity, unit price and amount, the total and the state: **Open**, **Accepted**, **Declined** or **Expired**.",
       },
+      {
+        text: "To quote the same work again, press **Make a copy** on the quote page or in the quote list.",
+        see: "A new draft opens with the same customer, lines and note, under a new quote number. The first quote stays as it was. Change the lines, then send the copy.",
+      },
+      {
+        text: "Choose **Needs a nudge** above the list to see quotes that need a follow-up.",
+        see: "The chip shows how many quotes need one. Each row says why in words, for example Past the valid-until day, 2 days. or Sent 4 days ago, no answer. The chip is hidden when no quote needs a nudge.",
+      },
     ],
     ifThisDoesNotWork: [
       "If the send says **This person has no email address. Add one before you send.**, add the email on the person's card first.",
       "If a quote is past its end date, it reads **Expired** and the presses close. Make a new quote for the customer.",
       "If a quote is answered, declined or past its end date, the send press goes away and the page reads **This quote is closed. Make a new quote to send again.**",
       "If the customer's link reads **This quote has already been answered.**, the answer is saved. Read it on the quote in the app.",
+      "If **Needs a nudge** shows no quotes, read **Nothing is waiting on you. Every quote is answered or still in time.**",
     ],
     whatHappensNext:
       "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The estimate uses today's price and includes cancellations. Choose a service on a new quote to fill its first line.",
@@ -2394,6 +2403,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Accepted",
       "Declined",
       "This quote is closed. Make a new quote to send again.",
+      "Make a copy",
+      "Needs a nudge",
+      "Nothing is waiting on you. Every quote is answered or still in time.",
       "The customer answered this quote on",
       "The customer answered this quote. The accepted and declined buttons are closed so their answer stands.",
     ],

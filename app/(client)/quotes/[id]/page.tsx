@@ -3,6 +3,7 @@ import { RowActions } from "@/components/shared/RowActions";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
 import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -76,6 +77,7 @@ export default async function QuoteDetailPage({
 
   const data = quote.data;
   const currency = tenant.currency_code ?? null;
+  const canWrite = can(role, "settings.write");
   const answeredByCustomer = data.answered && data.answerSource === "customer";
   const answeredWords = data.answeredAt ? formatDateTime(data.answeredAt, timeZone) : null;
   const closed = quoteClosed(data.status, data.validUntil, today, data.answerSource)
@@ -89,6 +91,7 @@ export default async function QuoteDetailPage({
         description={`${data.number} · ${data.statusWords}`}
         backHref="/quotes"
         breadcrumbs={[{ label: "Quotes", href: "/quotes" }, { label: data.number }]}
+        actions={canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : undefined}
       />
 
       <div className="grid min-w-0 items-start gap-4 wrap-anywhere xl:grid-cols-3">
@@ -179,14 +182,14 @@ export default async function QuoteDetailPage({
           <CardBody className="space-y-4 border-t border-hairline">
             <SendQuoteButton
               quoteId={data.id}
-              canWrite={can(role, "settings.write")}
+              canWrite={canWrite}
               sent={Boolean(data.sentAt)}
               closed={closed}
             />
             <QuoteStatusButtons
               quoteId={data.id}
               status={data.status}
-              canWrite={can(role, "settings.write")}
+              canWrite={canWrite}
               expired={data.expired}
               validUntil={data.validUntil}
               answeredByCustomer={answeredByCustomer}

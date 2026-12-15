@@ -14,7 +14,7 @@ import {
   dateWords,
   type QuoteStatus,
 } from "@/lib/quotes-words";
-import { createQuote, getQuote, markQuote, todayIn } from "@/lib/db/quotes";
+import { copyQuote, createQuote, getQuote, markQuote, todayIn } from "@/lib/db/quotes";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { platformFromAddress } from "@/lib/mail/test-message";
@@ -94,6 +94,26 @@ export async function createQuoteAction(input: unknown): Promise<QuoteActionResu
                 ? QUOTE_REFUSED.noService
                 : QUOTE_REFUSED.noTitle,
       };
+    }
+
+    revalidatePath("/quotes");
+    return { error: null, id: result.data.id };
+  } catch (cause) {
+    return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+export async function copyQuoteAction(quoteId: string): Promise<QuoteActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(quoteId).success) return { error: QUOTE_REFUSED.notFound };
+
+    const result = await copyQuote(supabase, tenantId, quoteId);
+    if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
+    if (!result.data.copied) {
+      return { error: result.data.reason === "not-found" ? QUOTE_REFUSED.notFound : NOT_SAVED };
     }
 
     revalidatePath("/quotes");

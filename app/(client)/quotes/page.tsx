@@ -13,11 +13,19 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listQuotes, todayIn, QUOTE_PAGE_SIZE } from "@/lib/db/quotes";
-import { QUOTE_STATUS, QUOTE_EMPTY, quoteTotalWords } from "@/lib/quotes-words";
+import {
+  QUOTE_COPY,
+  QUOTE_EMPTY,
+  QUOTE_NUDGE,
+  QUOTE_STATUS,
+  quoteNudgeChip,
+  quoteTotalWords,
+} from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -26,6 +34,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Quotes" };
 
 const views = ["all", "draft", "sent", "accepted", "declined", "expired"] as const;
+const statuses = [...views, "nudge"] as const;
 
 export default async function QuotesPage({ searchParams }: {
   searchParams: Promise<{ status?: string; page?: string }>;
@@ -56,11 +65,14 @@ export default async function QuotesPage({ searchParams }: {
   }
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = todayIn(timeZone);
   const params = await searchParams;
-  const status = z.enum(views).catch("all").parse(params.status);
+  const status = z.enum(statuses).catch("all").parse(params.status);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
-  const quotes = await listQuotes(supabase, tenant.id, todayIn(timeZone), {
-    page, status: status === "all" ? undefined : status,
+  const quotes = await listQuotes(supabase, tenant.id, today, {
+    page,
+    status: status === "all" ? undefined : status,
+    timeZone,
   });
   if (!quotes.ok) {
     return (
@@ -75,6 +87,23 @@ export default async function QuotesPage({ searchParams }: {
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
   const canWrite = can(role, "settings.write");
+  const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
+  const viewItems = [
+    ...views.map((value) => ({
+      value,
+      label: value === "all" ? "All" : QUOTE_STATUS[value],
+      href: value === "all" ? "/quotes" : `/quotes?status=${value}`,
+      isActive: value === status,
+    })),
+    ...(nudgeChip
+      ? [{
+          value: "nudge",
+          label: nudgeChip,
+          href: "/quotes?status=nudge",
+          isActive: status === "nudge",
+        }]
+      : []),
+  ];
 
   return (
     <>
@@ -87,20 +116,29 @@ export default async function QuotesPage({ searchParams }: {
       />
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
-          <ViewSwitcher label="Quote status" items={views.map((value) => ({
-            value, label: value === "all" ? "All" : QUOTE_STATUS[value],
-            href: value === "all" ? "/quotes" : `/quotes?status=${value}`, isActive: value === status,
-          }))} />
+          <ViewSwitcher label="Quote status" items={viewItems} />
           <p className="text-xs tabular-nums text-muted">{quotes.total} {quotes.total === 1 ? "quote" : "quotes"} · Newest first</p>
         </header>
         <CardBody flush className="border-t border-hairline">
           {quotes.data.length === 0 ? (
             <EmptyState
               icon={FileText}
-              title={status === "all" ? "No quotes yet" : "No matching quotes"}
+              title={
+                status === "all"
+                  ? "No quotes yet"
+                  : status === "nudge"
+                    ? "No quotes need a nudge"
+                    : "No matching quotes"
+              }
               headingLevel={2}
-              description={status === "all" ? QUOTE_EMPTY.list : "Choose another status or open all quotes."}
-              action={status !== "all" && <Button href="/quotes">All quotes</Button>}
+              description={
+                status === "all"
+                  ? QUOTE_EMPTY.list
+                  : status === "nudge"
+                    ? QUOTE_NUDGE.empty
+                    : "Choose another status or open all quotes."
+              }
+              action={status !== "all" && status !== "nudge" && <Button href="/quotes">All quotes</Button>}
             />
           ) : (
             <DataTable
@@ -113,6 +151,11 @@ export default async function QuotesPage({ searchParams }: {
                   name={quote.title}
                   items={[
                     { label: "Open quote", icon: "view", href: `/quotes/${quote.id}` },
+                    canWrite && {
+                      label: QUOTE_COPY.press,
+                      icon: "copy",
+                      control: <CopyQuoteButton quoteId={quote.id} name={quote.title} iconOnly />,
+                    },
                     { label: "Copy quote number", icon: "copy", copyText: quote.number },
                   ]}
                 />
@@ -128,6 +171,11 @@ export default async function QuotesPage({ searchParams }: {
                     >
                       <small className="text-xs font-normal tabular-nums text-muted">{quote.number}</small>
                       {quote.title}
+                      {status === "nudge" && quote.nudge ? (
+                        <span className="text-xs font-normal tabular-nums text-muted">
+                          {quote.nudge.words}
+                        </span>
+                      ) : null}
                     </Link>
                   ),
                 },

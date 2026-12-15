@@ -1,17 +1,23 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { addDays, zonedTimeToUtc } from "@/lib/booking";
 import {
   lineTotalCents,
+  quoteNudge,
   quoteTotalCents,
   quoteView,
   type QuoteAnswerSource,
   type QuoteDetail,
   type QuoteLineInput,
+  type QuoteNudge,
   type QuoteStatus,
   type QuoteSummary,
 } from "@/lib/quotes-words";
 import { query, queryPage, type Result } from "./result";
+
+export type QuoteListRow = QuoteSummary & { nudge: QuoteNudge | null };
+export type QuoteListStatus = QuoteStatus | "nudge";
 
 export type QuoteInput = {
   title: string;
@@ -38,6 +44,7 @@ type ListRow = {
   status: QuoteStatus;
   valid_until: string | null;
   decided_at: string | null;
+  sent_at: string | null;
   answer_source: QuoteAnswerSource | null;
   contact: Link;
   lines: Array<{ quantity: number; unit_price_cents: number }> | null;
@@ -69,7 +76,7 @@ function one<T>(value: T | T[] | null): T | null {
 }
 
 const LIST_SELECT =
-  "id, number, title, status, valid_until, decided_at, answer_source, created_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)";
+  "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)";
 
 const DETAIL_SELECT =
   "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, created_at, contact:contacts(name), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
@@ -90,17 +97,29 @@ export function todayIn(timeZone: string, now: Date = new Date()): string {
  */
 export const QUOTE_PAGE_SIZE = 50;
 
+/** Sent more than three days ago, in the business's own time zone. */
+function nudgeOr(today: string, timeZone: string): string {
+  const threshold = zonedTimeToUtc(addDays(today, -3), "00:00", timeZone).toISOString();
+  return `valid_until.lt.${today},sent_at.lt.${threshold}`;
+}
+
 export async function listQuotes(
   client: SupabaseClient,
   tenantId: string,
   today: string = new Date().toISOString().slice(0, 10),
-  { page = 1, status }: { page?: number; status?: QuoteStatus } = {},
-): Promise<Result<QuoteSummary[]> & { total?: number }> {
+  {
+    page = 1,
+    status,
+    timeZone = "UTC",
+  }: { page?: number; status?: QuoteListStatus; timeZone?: string } = {},
+): Promise<Result<QuoteListRow[]> & { total?: number; nudgeCount?: number }> {
   const rows = await queryPage(() => {
     let request = client.from("quotes").select(LIST_SELECT, { count: "exact" }).eq("tenant_id", tenantId);
     // As in quoteView, an answered quote retains its answer after its end date.
     if (status === "expired") {
       request = request.or(`status.eq.expired,and(status.in.(draft,sent),valid_until.lt.${today})`);
+    } else if (status === "nudge") {
+      request = request.in("status", ["draft", "sent"]).or(nudgeOr(today, timeZone));
     } else if (status) {
       request = request.eq("status", status);
       if (status === "draft" || status === "sent") request = request.or(`valid_until.is.null,valid_until.gte.${today}`);
@@ -113,9 +132,21 @@ export async function listQuotes(
   });
   if (!rows.ok) return rows;
 
+  const nudge = await query<number>(async () => {
+    const { count, error } = await client
+      .from("quotes")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .in("status", ["draft", "sent"])
+      .or(nudgeOr(today, timeZone));
+    return { data: count ?? 0, error };
+  });
+  if (!nudge.ok) return nudge;
+
   return {
     ok: true,
     total: rows.data.total,
+    nudgeCount: nudge.data,
     data: rows.data.rows.map((row) => {
       const view = quoteView(row.status, row.valid_until, today, row.answer_source);
       return {
@@ -137,6 +168,14 @@ export async function listQuotes(
           })),
         ),
         validUntil: row.valid_until,
+        sentAt: row.sent_at,
+        nudge: quoteNudge({
+          status: row.status,
+          validUntil: row.valid_until,
+          sentAt: row.sent_at,
+          today,
+          timeZone,
+        }),
       };
     }),
   };
@@ -190,13 +229,71 @@ export async function getQuote(
       answeredAt: data.decided_at,
       totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
       validUntil: data.valid_until,
+      sentAt: data.sent_at,
       serviceName: one(data.service)?.name ?? null,
       note: data.note,
-      sentAt: data.sent_at,
       decidedAt: data.decided_at,
       lines,
     },
   };
+}
+
+type CopyRow = {
+  title: string;
+  contact_id: string | null;
+  service_id: string | null;
+  note: string | null;
+  lines: Array<{
+    description: string;
+    quantity: number;
+    unit_price_cents: number;
+    position: number;
+  }> | null;
+};
+
+export type QuoteCopy =
+  | { copied: true; id: string }
+  | { copied: false; reason: "not-found" | "refused" };
+
+/**
+ * A new draft with the same customer, lines, note and prices. It carries no
+ * link, no sent day and no end date, so a copy of an ended quote starts fresh.
+ */
+export async function copyQuote(
+  client: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<QuoteCopy>> {
+  const row = await query<CopyRow | null>(() =>
+    client
+      .from("quotes")
+      .select("title, contact_id, service_id, note, lines:quote_lines(description, quantity, unit_price_cents, position)")
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle<CopyRow>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: true, data: { copied: false, reason: "not-found" } };
+
+  const lines = (row.data.lines ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position)
+    .map((line) => ({
+      description: line.description,
+      quantity: Number(line.quantity),
+      unitPriceCents: line.unit_price_cents,
+    }));
+  const made = await createQuote(client, tenantId, {
+    title: row.data.title,
+    contactId: row.data.contact_id,
+    serviceId: row.data.service_id,
+    validUntil: null,
+    note: row.data.note,
+    lines,
+  });
+  if (!made.ok) return made;
+  if (!made.data.saved) return { ok: true, data: { copied: false, reason: "refused" } };
+  return { ok: true, data: { copied: true, id: made.data.id } };
 }
 
 async function linkInTenant(
