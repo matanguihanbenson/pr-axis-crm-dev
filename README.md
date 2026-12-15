@@ -1,225 +1,210 @@
-# pr-axis CRM platform
+# pr-axis CRM
 
-One multi-tenant CRM codebase, sold per client as the "CRM System" service. Each client is a
-tenant. Postgres Row Level Security enforces isolation on every query. The admin face at
-`/admin` is pr-axis only and reads health metadata, never a client's contacts or messages.
+A multi-tenant CRM for service businesses: leads, contacts, pipeline, bookings, quotes, invoices, projects, email, and files in one place.
 
-The product promise: the client gives decisions and details, never labor. The platform and its
-automations do the chasing.
+For small businesses and freelancers who sell services online.
 
-Read `AGENTS.md` before changing anything. It is the project's rules file and the single source
-of truth for conventions. The build spec supersedes it where the two disagree.
+<img src="docs/assets/banner.png" alt="pr-axis CRM banner" width="100%" />
 
-## Status
+![Status: in development](https://img.shields.io/badge/status-in%20development-yellow)
+![License: not chosen yet](https://img.shields.io/badge/license-not%20chosen%20yet-lightgrey)
 
-This repository is at the start of the build (spec section 16). What is in place:
+## What it is
 
-| Phase | Scope | Status |
-|---|---|---|
-| 0 | Scaffold, Tailwind 4, TypeScript strict, directory structure, `AGENTS.md`, `.env.example` | Done |
-| 1 | Schema, RLS policies, roles, login, session, tenant resolution, RLS test | Code and migration done, needs a Supabase project to run |
-| 2 | Contacts list, detail, create, edit, soft-delete, restore, history, pipeline board, dashboard | Done |
-| 3 | Module registry, tenant module state, navigation from enabled modules, admin toggles | Done |
-| 4 | Automation modules, provider sends, n8n trigger/webhook API, provisioning script | Partly: write-back endpoint and provider adapters done, triggers pending |
-| 5 | Booking page, reviews, reporting | Reviews and dashboard done, public booking page built in code and still needs a dev run |
-| 6 | Payment link | Not started |
-| 7 | Admin clients, health, modules, audit, system, provisioning | Clients list and detail built to the Clients page spec, other admin screens done, provisioning form built (its n8n and test-lead steps are manual) |
-| 8 | Info popovers, error taxonomy, empty and loading states | In place on every screen built so far |
-| Theme | Four families in light and dark, sidebar mode switcher, Settings Appearance, admin tenant detail fields | Done in code, migration `20261127000003_theme.sql` not run yet |
-| 9 | Security hardening and the 20 QA gates | Not started, needs a live dev environment |
+pr-axis CRM helps a small service business track the people who ask about work, move each one through a pipeline, and finish the job with a booking, quote, invoice, and follow-up. Each business has its own workspace. An owner account can switch between several businesses, and a platform admin area handles setup and operational oversight.
 
-Nothing has been deployed. Nothing has been pushed. This agent does not push or deploy.
+The app is a Next.js application with a Supabase database. Every table has a row level security policy, so one business cannot read or write another business's rows. The platform admin sees operational details such as plan, status, usage counts, errors, and health, but not customer contacts, messages, bookings, or files.
 
-## Blockers and spec gaps found during the build
+| Area | What it does |
+| --- | --- |
+| Leads | Tracks every inquiry, its source, and who still waits for a first reply. |
+| Contacts and companies | Stores the people and companies the business talks to, with notes and custom fields. |
+| Pipeline | Shows open deals on a board and a list, with next step, value, and due date. |
+| Bookings | Provides a public booking page, a calendar, and a visits list. |
+| Quotes and invoices | Sends quotes with a public answer link and invoices with PDF, email, payments, reminders, and repeat schedules. |
+| Projects | Tracks longer work with a stage, due date, notes, and linked records. |
+| Email | Sends business email through Resend and includes a template editor and test send. |
+| Files | Keeps invoice attachments in private Cloudflare R2 storage. |
+| Plans and team | Manages plans, limits, businesses, staff seats, and roles. |
 
-These are reported rather than invented around, per spec rule 3.
+## Features by module
 
-1. **Astryx is the component layer for the standard UI.** Astryx is published as
-   `@astryxdesign/*` at 0.7.17. `Button`, `Card`, `Badge`, `Breadcrumbs`, `EmptyState`,
-   `DataTable`, `ConfirmDialog` and the form controls in `components/ui/Input.tsx` render the
-   confirmed Astryx components, so every screen that uses them is on Astryx. The app is not
-   wrapped in a runtime Astryx `Theme`: `defineTheme` injects token CSS at hydration, which would
-   flash the neutral palette on first paint. Instead `lib/themes.ts` writes the Astryx token names
-   (`--color-background-body`, `--color-text-primary`, `--color-border`, and so on) onto the same
-   server-rendered theme root as the pr-axis variables, so there is one source and no flash.
-   Astryx's control fill (`--color-accent`) is mapped to the active theme's accent, so primary
-   buttons, the focus ring, the selected nav row and active tabs all carry that family's color;
-   `--color-on-accent` is the text color that clears it on the fill.
-   `DataTable` renders Astryx `Table` in children mode and keeps its URL sort links, selection
-   context, row navigation and the stacked mobile layout: the cells carry the `flex`/`table-cell`
-   classes and Astryx's own cell and row styles set no `display`, so the two do not fight.
-   `ConfirmDialog` renders Astryx `Dialog`, which is a native `<dialog>` opened with `showModal()`
-   in place rather than portaled, so it inherits the tenant's tokens from the theme root. `Input`,
-   `Textarea` and `Select` map to `TextInput`, `TextArea` and `Selector`; the wrappers keep the
-   server-action form contract by holding the value while a field is uncontrolled and forwarding
-   `name` as `htmlName`. Still custom: `InfoPopover` (Astryx has `Popover`, but no circled
-   question-mark trigger, so moving it is its own pass), `StatusDot`, `CopyButton`, `PageHeader`,
-   `ErrorBox`, and the theme switcher and picker, which are compositions or app-specific controls.
-   No Astryx name or prop was invented.
-2. **No Supabase credentials are available yet.** The app builds, but signing in and every
-   screen that reads data require `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
-   and `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`. Without them the screens show
-   `CRM_CONFIG_MISSING` with the fix, never sample data.
-3. **The sending number now has a column.** Section 4 gave `tenants.provider_account_id` but no
-   number to send from, and section 15 rents one number per tenant. Migration
-   `20261127000004_tenant_phone.sql` adds `tenants.phone_number`; the provisioning form collects
-   it and the client overview shows it. The migration must be applied before the form can save a
-   client. Outbound SMS is still not wired to a send, so the message composer has no send path.
-4. **The tenant's email sending domain is missing from the schema.** Resend needs a verified
-   from address per tenant. Section 3.1 says the client's own domain, but section 4 has no
-   column for it. Email sends are blocked until that is decided.
-5. **SMS opt-out state is missing from `contacts`.** Section 7 says a STOP reply stops SMS and
-   is shown on the record, but section 4 has no column for it. No field was invented.
-6. **The tenant notification number and the booking page URL shape** are partly defined. The
-   booking page route exists in the structure but is not built yet.
-7. **The provisioning form is built; two of its steps are not.** `/admin/clients/new` creates the
-   tenant, its seeded pipeline stages, its module selection, its encrypted provider connections
-   and its `tenant.created` audit entry, then shows a checklist of each step. The per-client n8n
-   parent workflows (section 14.3) and the test lead through the instant reply are listed as
-   manual steps: the workflow templates are not in this repository and no n8n management API key
-   is configured, so the form reports them instead of marking them done.
-8. **The Clients page needed `tenants.theme` and `tenants.mode`.** The Clients page spec reads
-   both; the platform schema did not have them. Migration
-   `20261127000002_clients_page.sql` adds them with the four theme families and light or dark,
-   and replaces `update_tenant_settings` so the admin can edit any tenant and set both. It also
-   creates `tenant_notes` (admin-only RLS) and the `tenant_credential_labels` function, which
-   returns credential labels and never the encrypted value.
-9. **The Clients list Phone column shows the contact phone, not the sending number.** Riv
-   decided on 10 Dec 2026 to keep a phone column, because the phone matters in a CRM. The
-   column must show `tenants.phone_number` (item 3). Below the `md` breakpoint the phone becomes
-   a small line under the client name instead of a separate column. Open until the list is
-   changed (task T-019).
-10. **"Open tenant account" is removed by decision D-312.** The admin face never signs in as a
-    client, never opens a read-only tenant view, and never reads a tenant's contacts, messages
-    or bookings. It shows the tenant name, plan, status, usage counts, errors and health only.
-    Support runs on a call with the client's consent. The control and the server action still
-    exist in app code and are removed by task T-018.
-11. **The public booking page is built**, at `app/booking/[slug]`. This blocker is closed. The
-    theme feature can apply a tenant's theme and mode to the booking page, so the theme spec's
-    booking gate can run (task T-017). The capacity rule and the module gate still need a dev
-    run (task T-013).
+### Core CRM
 
-## Versions actually installed
+- **Dashboard:** Quick actions for Add contact, Add lead, New invoice, Add booking, and Invite member. It also shows today's work, setup progress, counts, follow-ups, and recent activity. Each quick action appears only when the user's role and the business's enabled modules allow it.
+- **Leads and Find clients:** Leads groups inquiries by source and shows who still waits for a first reply. Each lead has a next step, due date, notes, and actions to mark won, lost, or set later. Find clients searches the free OpenStreetMap map for businesses of a chosen kind near a place, scores the results, and saves a chosen place as a lead with the Found source.
+- **Contacts, companies, and custom fields:** Contacts holds people, contact methods, notes, linked companies, booking history, and activity. Companies lists businesses and their linked people. Custom fields add extra fields for a person, company, or deal. Fields and imports refuse names that ask for health or identity data. Contacts can be imported from a spreadsheet, archived, removed, and restored.
+- **Pipeline:** Shows open deals on a stage board or in a list, with next step, value, due date, and stage changes. Deals that leave the board are kept in the pipeline archive with the reason, actor, and time. One pipeline is included by default, and the additional pipelines module allows more.
+- **Tasks and services:** Tasks shows open work grouped by due date and a completed history with who created, changed, or completed each task. Services stores what the business sells, its price, duration, and whether it is still offered.
+- **Quotes and invoices:** Quotes stores line items, totals, status, expiry date, and a public link where a customer can accept or decline. Invoices supports line items, status, PDF download, email sending, part payments recorded by the owner, automatic payment status when recorded payments cover the total, repeating invoice schedules, and manual or scheduled overdue reminders. Attaching the PDF to an invoice email is a Growth and Agency feature.
+- **Projects:** Projects tracks work that runs over time, with stage, due date, notes, and links to the customer and deal.
+- **Visits and bookings:** The public booking page gives each business a link where a customer picks a time and books. Booking settings control opening hours, slot length, meeting options, and the intro text. The calendar shows week, month, and day views, and the visits or work list shows upcoming and past items. The default capacity is one booking per slot, with an optional cap per clock hour.
+- **Reviews:** Reviews shows submitted feedback and the request history. A business can ask a customer for a review by email, using either the app's review page or a Google review link.
+- **Messages:** Messages lists customer conversations stored for the business and provides a shared team conversation. The inbox is partial: third-party inboxes and sending replies to customers from the Messages screen are not built yet.
+- **Reports:** Client reports show deals, new people by source, appointments, money won, and a per-service breakdown for a chosen date range.
+- **Support and help:** Support tickets include replies and status updates. The Help centre holds client guides, and the admin area has its own separate guides.
 
-Pinned exactly in `package.json`, no ranges. Verified with `npm ls`.
+### Email, files, and automations
 
-| Piece | Version |
-|---|---|
-| Node.js | 26.13.1 local, `engines` requires >= 24.22.3 |
-| Next.js | 16.4.6 (newest patch on the 16.4 line, spec minimum 16.4.5) |
-| React / React DOM | 19.3.1 |
-| TypeScript | 7.0.2 |
-| Tailwind CSS | 4.3.5 |
-| sharp | 0.35.5 |
-| @supabase/supabase-js | 2.119.2 |
-| @supabase/ssr | 0.12.7 |
-| Zod | 4.6.7 |
-| lucide-react | 1.82.0 |
-| @astryxdesign/core | 0.7.17 |
-| @astryxdesign/theme-neutral | 0.7.17 |
-| @astryxdesign/cli | 0.7.17 |
-| @stylexjs/stylex | 0.19.2 |
-| react-markdown | 10.1.0 (guide bodies) |
-| remark-gfm | 4.0.1 (guide bodies) |
+- **Email templates and sending:** The template editor writes email templates with a logo, accent color, font, text, button, divider, and merge tags. It renders HTML with MJML and sends a plain-text version beside it. An owner can preview and send a test email to their own address. Live sends currently use built-in message layouts; saved templates are not yet used by automated sends.
+- **Files:** Invoice attachments are stored in private Cloudflare R2 storage. Downloads use short-lived signed links, and each business's total file storage counts toward its plan limit.
+- **Automations:** The module registry defines missed-call text-back, instant reply, follow-up, booking and reminders, no-show follow-up, stale-lead alert, review request, and reporting modules. Each business can switch modules and features on or off, and platform admins can switch them at platform level. The app has n8n trigger calls and a result write-back route. The n8n workflow templates, client recipe screens, and end-to-end automation runs are not finished yet.
 
-Guide bodies render with `react-markdown` plus `remark-gfm`, to React elements, with
-`skipHtml` and no `rehype-raw`, so raw HTML in a guide is dropped rather than parsed and
-no `dangerouslySetInnerHTML` is used. The single renderer is
-`components/shared/GuideMarkdown.tsx`; the Help centre detail page is its first consumer.
+### Team, plans, and business settings
 
-## Local setup
+- **Team and seats:** An owner can open Users, invite a person by email, and manage the people who sign in for the business. Roles are Owner (`client_admin`) and Staff (`client_user`). An owner can also belong to and switch between several businesses.
+- **Plans and limits:** Plans are Starter (free), Growth ($19 a month), and Agency ($49 a month). Limits cover businesses, staff seats, contacts, monthly invoices, Find clients searches and rows, custom fields, file storage, and monthly emails. The ceilings live in `system_settings` and are read at runtime. Server gates exist on several add paths, including adding a business, custom fields, and contact restores; not every add path is gated yet.
+- **Businesses and slots:** An owner can add a business from the business switcher with a name and address name. Starter includes one business, Growth three, and Agency ten. Extra businesses use a paid slot at $25 once and $15 a month while in use. The app records the slot and shows its cost; it does not take payment for a slot.
+- **Store:** Not built yet. The plan data reserves a Store buying feature for Growth and Agency, but there is no store screen, product catalog, or purchase flow in the app.
 
-```bash
-npm install
-cp .env.example .env.local   # then fill in the dev Supabase project values
-npm run dev                  # http://localhost:3000
+### Admin and reports
+
+- **Admin:** The platform admin area manages clients, onboarding approval, tenant status, modules and feature switches at platform level, provider apps, system settings, payment method switches, audit logs, notifications, health checks, and support. The admin can also create a client tenant and send its onboarding link.
+- **Admin reports:** Reports shows platform totals for a chosen date range, including money, plan changes, failed payment states, slots, and other operational figures. Some sections say "Not tracked yet" because the app does not store the needed history, including payment fees and money kept, renewals and cancellations, churn, recovery, and where accounts stop at each paid stage.
+
+## Integrations
+
+- **Resend (email sending):** Works for test messages, quote and invoice email, review requests, invoice reminders, and held mail forwards. It needs a platform Resend key, set in the admin System page under Settings (stored encrypted) or as the legacy `RESEND_API_KEY` environment value, plus `PLATFORM_EMAIL_FROM` for the sender address. No SMTP adapter is built for business email.
+- **Supabase Auth email (invites and sign-up codes):** Invite and sign-up verification emails are sent by Supabase Auth, not by Resend. Configure custom SMTP in the Supabase project for reliable delivery; Supabase's built-in sender has tight limits.
+- **Cloudflare R2:** Works for invoice attachments. It needs `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, and `R2_BUCKET_NAME`. Without these keys, the invoice Files section says file storage is not set up yet.
+- **Polar (card payments):** Works as a hosted checkout for plan and business slot payments and is the default enabled method. It needs `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, and `POLAR_SANDBOX` set to `true` for sandbox or `false` for live. The webhook verifies signatures and is idempotent. No real payment has been taken with it.
+- **PayMongo (GCash and local cards):** Hosted checkout code exists and starts switched off until a registered business and live keys are available. It needs `PAYMONGO_SECRET_KEY`, `PAYMONGO_PUBLIC_KEY`, and `PAYMONGO_WEBHOOK_SECRET`, plus an admin System page switch to enable it. The app shows a plain not set up message when the keys are missing.
+- **n8n:** The app can call n8n trigger paths and accept a signed result write-back. It needs `N8N_WEBHOOK_BASE_URL`, `N8N_API_KEY`, and the shared write-back key in admin System settings. The workflow templates are not in this repository, so automations are not complete.
+- **Facebook Page:** Connected accounts supports a Facebook Page connection through Meta OAuth or manual details. It needs a Meta app (`META_APP_ID`, `META_APP_SECRET`, and `META_LOGIN_CONFIG_ID`) or values saved in admin System under Provider apps. The Page can be connected, but messages from it do not arrive in the Messages inbox yet.
+- **Google Calendar and Gmail:** Connected accounts supports Google sign-in with calendar and Gmail scopes. It needs `GOOGLE_OAUTH_CLIENT_ID` and `GOOGLE_OAUTH_CLIENT_SECRET`. Events and mail are not synced with the CRM yet.
+- **Map search (Find clients):** Uses community Overpass servers for OpenStreetMap data. It needs no API key and no account. It requires internet access from the server; the free public servers can be slow or unavailable at times.
+
+## Tech stack
+
+- Next.js 16
+- React 19
+- TypeScript
+- Supabase (Postgres database and Auth)
+- Tailwind CSS 4
+- Vercel for deployment
+
+## Getting started
+
+Follow these steps for a local development setup.
+
+1. **Install the tools.** Install Node.js 24.22.3 or 26.13.1, Git, and npm. Install Bun if you want to run the test suite or the dev seed script (`npm run seed:dev`).
+2. **Get the code and install packages.**
+   ```bash
+   git clone <your-fork-or-repo-url>
+   cd pr-axis-crm-dev
+   npm install
+   ```
+3. **Create a Supabase project.** Use a free Supabase project for development. In the project settings, copy the project URL, the anon (public) key, and the service role key.
+4. **Create the environment file.**
+   ```bash
+   cp .env.example .env.local
+   ```
+   Fill in the required values:
+   - `NEXT_PUBLIC_SUPABASE_URL`: your Supabase project URL.
+   - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: your Supabase anon key.
+   - `SUPABASE_SERVICE_ROLE_KEY`: your Supabase service role key. Keep it on the server only.
+   - `CREDENTIALS_ENCRYPTION_KEY`: a 32-byte key in base64. Generate one with:
+     ```bash
+     node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+     ```
+   - `NEXT_PUBLIC_APP_URL`: set to `http://localhost:3000` for local work.
+
+   Optional values:
+   - Cloudflare R2 keys for invoice files: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`.
+   - Polar keys for card payments: `POLAR_ACCESS_TOKEN`, `POLAR_WEBHOOK_SECRET`, `POLAR_SANDBOX`.
+   - PayMongo keys for GCash and local cards: `PAYMONGO_SECRET_KEY`, `PAYMONGO_PUBLIC_KEY`, `PAYMONGO_WEBHOOK_SECRET`.
+   - Email sending: `RESEND_API_KEY` (or set the key in admin System settings) and `PLATFORM_EMAIL_FROM`. For inbound mail and replies, also set `MAIL_REPLY_DOMAIN` and `MAIL_INBOUND_KEY`.
+   - OAuth app keys for Connected accounts: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET`, `META_APP_ID`, `META_APP_SECRET`, and `META_LOGIN_CONFIG_ID`. These may also be saved in admin System under Provider apps.
+   - n8n values: `N8N_WEBHOOK_BASE_URL` and `N8N_API_KEY`.
+   - Cloudflare Turnstile: `NEXT_PUBLIC_TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`. Local development uses Cloudflare's test keys when these are empty. A production run needs real keys, or sign-in is refused.
+
+   The app runs without payment keys. The Plan and payment screen says payments are not set up yet when the provider keys are missing or the method is switched off. Without R2 keys, the invoice Files section says file storage is not set up yet. Without a Resend key or sender address, email actions say they are not set up yet. Connected accounts shows services as Not connected until you connect them.
+
+5. **Apply the database migrations.** The files in `supabase/migrations/` run in filename order. They create the tables, row level security policies, grants, triggers, and database functions.
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-dev-project-ref>
+   npx supabase db push
+   ```
+   If you prefer the Supabase SQL editor, run every file in `supabase/migrations/` in filename order. The first file creates the base schema; later files add features and functions.
+
+6. **Start the dev server.**
+   ```bash
+   npm run dev
+   ```
+   Open `http://localhost:3000`.
+
+### First run
+
+1. **Create the first platform admin.** Create a user in Supabase under Authentication, then set that profile to platform admin in the SQL editor:
+   ```sql
+   update public.profiles
+   set role = 'praxis_admin', tenant_id = null, active_tenant_id = null
+   where email = 'you@example.com';
+   ```
+   For a quick development setup with Bun, `npm run seed:dev` creates a dev platform admin and a dev client owner with an active test business, and writes their passwords to `.local/dev-accounts.md` (ignored by Git). Never run that script in production.
+2. **Sign in.** Open `http://localhost:3000/login` with the admin account and confirm that `/admin` opens.
+3. **Make a business.** Open `/admin/clients/new` to create a client tenant and get its onboarding link. You can also open `/signup` in another browser or private window to create an owner account, finish onboarding, and then approve the business from the admin Clients screen. A new self-serve business waits for admin approval before it opens as active.
+
+## Project structure
+
+```
+app/                  Next.js routes for the client app, admin area, auth, public booking pages, and API routes
+components/           UI primitives, shared components, and client and admin screens
+lib/                  Server-side domain logic: database queries, auth, modules, mail, payments, and limits
+supabase/migrations/  SQL schema, row level security policies, grants, and database functions, in filename order
+agents/               Task list, agent rules, phase specs, reports, and status records
+docs/                 Product design guide and documentation assets
+tests/                Bun test suites for row level security, features, and checks
 ```
 
-Apply the migrations to the dev Supabase project, never to prod:
+## Checks and tests
 
-```bash
-supabase link --project-ref <dev-project-ref>
-supabase db push
-```
+Run these commands from the repository root. Tests that touch the database need a migrated dev Supabase project and a filled `.env.local`.
 
-The four files apply in filename order. If you use the Supabase SQL editor instead of the CLI,
-run `20261127000000_initial_schema.sql` first, then `20261127000001_grants.sql`, then
-`20261127000002_clients_page.sql`, then `20261127000003_theme.sql`. The second file grants the
-table privileges the RLS policies assume; without it every signed-in query fails with
-`permission denied for table ...` before any policy is checked. The third adds the tenant theme
-and mode columns, `tenant_notes`, the admin settings path, and the credential label function the
-Clients page reads. The fourth adds the admin's own `profiles.theme` and `profiles.mode` plus
-`set_tenant_theme()`, the narrow tenant write path that also writes the audit row.
+- `npm run typecheck`: runs the TypeScript compiler with no output.
+- `npm run build`: makes a production build.
+- `npm run check:decisions`: checks `DECISIONS.md` for duplicate IDs, gaps, and lost entries.
+- `npm run check:tenant-scope`: scans server actions, API routes, and database query files for tenant scoping.
+- `npm run check:prohibited`: checks for banned health or identity words, health trade templates, and committed secrets.
+- `npm run check:ai-input`: checks that untrusted input is treated as data.
+- `npm run check:help`: checks that help articles match existing routes and screen labels. Needs Bun.
+- `npm run test:rls`: checks that one tenant cannot read another tenant's rows. It exits with SKIP if the test accounts or environment are missing, which is not a pass.
+- `npm run test`: runs every test file in `tests/` with Bun, one file per process. Needs Bun and a dev environment.
+- Focused tests use the same pattern: `bun --env-file=.env.local test tests/<file>.test.mjs`. `package.json` also has focused `test:*` scripts for many feature suites.
 
-Then create the pr-axis admin user in Supabase Auth, and set that profile's role to
-`praxis_admin`:
+## Contributing
 
-```sql
-update public.profiles set role = 'praxis_admin', tenant_id = null where email = 'you@pr-axisdev.com';
-```
+Read `AGENTS.md`, `rules.md`, `DECISIONS.md`, and `docs/product-design.md` before changing code.
 
-A client tenant is created by the admin, and the client never signs up. A new auth user gets a
-profile with no tenant, so no client screen opens until the admin assigns one.
+1. **Propose a change.** Open an issue or pull request that states the problem, the screens or modules affected, and the checks you ran. Keep each branch or commit batch focused on one change.
+2. **Follow the commit rules.** Commit after each batch, stage files by exact path, and never stage another person's work. Use the repository's configured git author. Do not add AI attribution or a generated-by footer. Push your branch after committing. See `agents/rules/commits.md`.
+3. **One writer for shared files.** Shared record files such as `DECISIONS.md`, `agents/tasks.md`, and `agents/status.md` take one writer at a time and are appended to, never rewritten. Do not edit a file another person is working on at the same time.
+4. **Update help with the feature.** When a screen, route, label, or feature changes, update the matching help article in the same change. The client and admin help files are `lib/guides-content.ts` and `lib/admin-guides-content.ts`.
+5. **Keep the existing look.** Design work follows `docs/product-design.md` and the existing themes, spacing, and shared components. Do not restyle screens as part of an unrelated change.
+6. **Run the checks.** Run the checks that cover your change before you push. Database tests run on dev tenants, never on production data.
 
-## Checks
+## Security and privacy
 
-```bash
-npm run typecheck
-npm run build
-npm run test:rls   # provisions its own two throwaway tenants, see tests/rls-isolation.mjs
-npm run test:support-audit   # needs Bun and a dev env; creates and removes its fixture
-npm run test:login-rate-limit   # needs Bun and a dev env; applies the migration twice and removes its fixture
-```
+- Every table has row level security enabled. A business can read and write only its own rows, and access checks run on the server.
+- The platform admin sees operational metadata only: plans, status, usage counts, errors, and health. It never reads a client's contacts, messages, bookings, or files.
+- The product does not store health data or identity data such as national ID numbers. Custom field names and imports that ask for that kind of data are refused.
+- Provider credentials and platform secrets are stored encrypted with AES-256-GCM using `CREDENTIALS_ENCRYPTION_KEY`. Secrets stay on the server and only `NEXT_PUBLIC_*` values may reach the browser.
+- A business can request an export of its data.
 
-`test:rls` exits 0 with `SKIP` when the environment or test accounts are missing. That is a
-reported limitation, not a pass.
+## License and status
 
-## Structure
+No open source license file has been added yet. All rights are reserved until the owner adds one.
 
-The mandatory structure from spec section 3.5 is in place: `app/` routes by face (`(auth)`,
-`(client)`, `(admin)`, `api`, `booking`), `components/ui` primitives, `components/shared` for
-the single implementations the spec names, `features/<module>` for module copy and logic,
-`lib/supabase` as the only client factory, `lib/db` for typed queries, `lib/auth` for the only
-access decisions, `lib/modules.ts` as the only module list, `lib/errors` for the taxonomy,
-`lib/providers` for the pluggable telephony and email adapters, and `supabase/migrations` for
-the only schema changes.
+**Status: in development.** The app is not offered as a finished public service. Main unfinished areas:
 
-## Theme
-
-`lib/themes.ts` is the only file that defines a color. It holds the four families (Charcoal,
-Midnight, Sand, Forest), each in light and dark, the seven variables per variant (`--bg`,
-`--surface`, `--raised`, `--hairline`, `--text`, `--muted`, `--accent`), the defaults (Charcoal
-Dark), the id lists the database checks and the pickers share, and `applyTheme()`. `globals.css`
-only maps those variables to Tailwind color utilities.
-
-Astryx's own tokens are declared on `:root` with `light-dark()`, and a value inherited from there
-arrives already resolved for the document's scheme, so a theme root that only repainted the seven
-palette variables left select menus, hover fills and badges in the wrong mode. `themeVariables()`
-therefore re-declares every mode-aware Astryx color token from `colorDefaults` on the theme root,
-where it resolves against that root's `color-scheme`; any token pr-axis owns is overridden after.
-`applyTheme()` writes the same values to the document root as well, because overlays that mount
-outside the app subtree would otherwise open in the default palette.
-
-The client app is themed from its tenant row, the admin app from the admin's profile, and both
-are rendered on the server, so there is no flash of the wrong theme. The one switcher
-(`components/shared/ThemeModeSwitcher.tsx`) lives in each sidebar footer; the one picker
-(`components/shared/ThemePicker.tsx`) appears in Settings, Appearance for clients and System,
-Appearance for the admin. A client user sees both disabled with the note. Saves go through
-`setAppearanceAction`, which trusts only the signed-in session.
-
-The tenant's `brand_color` is separate and still drives the logo and the booking page. The theme
-and mode never change it.
-
-## Security notes
-
-- RLS is enabled on every table in `public`, in the same migration that creates it.
-- `tenant_credentials` has no policy at all, so a browser query returns nothing. Only the
-  service role reads it, and values are AES-256-GCM encrypted with `CREDENTIALS_ENCRYPTION_KEY`.
-- Tenant settings are written through `update_tenant_settings()`, which limits the writable
-  columns and checks the role, so a client cannot change `provider`, `status`, or `plan`.
-- The admin health view uses the `tenant_health()` function, which returns counts and statuses
-  only and rejects non-admin callers.
-- `NEXT_PUBLIC_*` is the only browser-visible configuration.
-- Security headers are set in `next.config.ts`. The CSP allows inline scripts because Next.js
-  hydrates through them. Replacing that with a per-request nonce is a Phase 9 task and is
-  recorded there rather than claimed as done.
+- **Sending domain verification:** The server has DNS record and SPF, DKIM, and DMARC check code, but there is no screen for it and outbound mail still uses the platform sender address.
+- **Calendar sync:** Google Calendar can be connected in Connected accounts, but CRM bookings are not synced to it.
+- **Automations:** Module definitions, n8n trigger calls, and result write-back exist. The n8n workflow templates, client recipe screens, and full end-to-end runs are not finished.
+- **Inbound mail:** The inbound route, mail authentication checks, quarantine, held mail screen, and forwarding path exist. Provider routing, safe body reading, and the full inbox experience are still unfinished, and the inbound mail environment values are not yet listed in `.env.example`.
+- **Store:** No store screen, catalog, or purchase flow exists.
+- **Payment links module:** The registry reserves a tenant payment-link module, but no link creation flow is built. Plan and slot payments use Polar or PayMongo hosted checkout.
+- **Messages inbox:** Third-party inboxes such as Messenger, Instagram, Telegram, WhatsApp, and website forms are listed as planned in the Add platform dialog, not built.
+- **Admin reports:** Several sections, including fees kept, renewals, cancellations, churn, recovery, and where accounts stop, show "Not tracked yet."
+- **Plan limit gates:** The limits engine and several server gates exist, but not every add path enforces its ceiling yet.
+- **Continuous integration:** No CI workflow runs the checks on push yet. Run the checks locally before you open a pull request.
