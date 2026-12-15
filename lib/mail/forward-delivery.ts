@@ -11,7 +11,7 @@ import type { MailProvider } from "./providers/types";
 
 export type ForwardDelivery =
   | { ok: true; outboxId: string; duplicate: boolean }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; message?: string };
 
 /**
  * A row that passed every inbound check goes out here, through the one send
@@ -23,7 +23,11 @@ export async function deliverForward(
   input: { tenantId: string; row: MailRow },
   options: { provider?: MailProvider } = {},
 ): Promise<ForwardDelivery> {
-  const fail = async (reason: string, detail: Record<string, unknown> = {}) => {
+  const fail = async (
+    reason: string,
+    detail: Record<string, unknown> = {},
+    message?: string,
+  ) => {
     await logHealthEvent(
       admin,
       new AppError("CRM_MAIL_SEND_FAILED", {
@@ -31,7 +35,7 @@ export async function deliverForward(
       }),
       { tenantId: input.tenantId, module: "mail" },
     );
-    return { ok: false as const, reason };
+    return { ok: false as const, reason, ...(message ? { message } : {}) };
   };
 
   const tenant = await admin
@@ -65,7 +69,7 @@ export async function deliverForward(
     },
     options.provider ? { provider: options.provider } : {},
   );
-  if (!sent.ok) return fail(sent.reason, { send: sent.message });
+  if (!sent.ok) return fail(sent.reason, { send: sent.message }, sent.message);
 
   return { ok: true, outboxId: sent.outboxId, duplicate: sent.duplicate };
 }

@@ -21,8 +21,14 @@ export function planForward(
   input: ForwardInput,
 ): { ok: true; draft: OutboundDraft } | { ok: false; reason: ForwardFailure } {
   // A row that passed every check is planned, and one whose send failed is
-  // planned again: the retry must be able to build the same bytes.
-  if (input.row.state !== "forwarded" && input.row.state !== "forward_failed") {
+  // planned again: the retry must be able to build the same bytes. A held row
+  // passed the same checks and only waited for its turn, so Try again plans it
+  // with the same bytes.
+  if (
+    input.row.state !== "forwarded" &&
+    input.row.state !== "forward_failed" &&
+    input.row.state !== "held"
+  ) {
     return { ok: false, reason: "not_forwarded" };
   }
 

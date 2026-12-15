@@ -1990,6 +1990,66 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
 
   {
+    topic: "inbox-messages",
+    slug: "held-mail",
+    section: "Held mail",
+    title: "Held mail",
+    answer:
+      "**Held mail** is mail the app received for your business but did not forward yet. A daily mail limit or a missing mail setting can hold a message here so it is not lost. Open **Held mail** to read the message, try it again, or close it.",
+    steps: [
+      {
+        text: "Open **Held mail** in the menu. The **Waiting** view lists every message that is still held, newest first, 25 at a time.",
+        see: "A summary line in words, for example **3 messages are waiting to go out. The oldest was held on 12 Dec.** Each row shows when it was held, why in plain words, who it was for, the subject and the kind of mail.",
+      },
+      {
+        text: "Press **See the mail** to read the stored message.",
+        see: "The message opens in a dialog as plain text. Markup, links and scripts in a customer's words stay as words and do not run.",
+      },
+      {
+        text: "Press **Try again** to send the message once more through the normal forward path.",
+        see: "If it sends, the row leaves **Waiting** at once and appears under **Closed** as **Sent**. If it fails again, the row stays and says in plain words why, such as **The mail service did not accept the message again. Try again in a minute.**",
+      },
+      {
+        text: "Press **Mark as closed** when the message should not be sent.",
+        see: "A confirmation says **It will not be sent. This cannot be undone.** Press **Mark as closed** in the dialog to agree. The row leaves **Waiting** at once and appears under **Closed** as **Marked as closed**.",
+      },
+      {
+        text: "Press **Closed** to see what was dealt with.",
+        see: "Messages that were marked closed or sent on a retry, newest first, 25 at a time. Use **Previous** and **Next** to turn the pages.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a second press reads **This message is already closed.** or **This message has already gone.**, the earlier press already dealt with the message. Nothing else was sent and nothing changed.",
+      "If **Try again** fails again, read the reason under the row. Check that **Alert email** is set in **Settings**, then try again.",
+      "If a row is missing from **Waiting**, open **Closed**. A message that was closed or sent is kept there.",
+    ],
+    whatHappensNext:
+      "Read [[setup/the-address-customers-answer]] to check where replies go, or [[account/settings]] to set the alert email that receives forwarded mail.",
+    related: ["inbox-messages/messages", "inbox-messages/the-notifications-page", "account/settings"],
+    source:
+      "app/(client)/held-mail/page.tsx; app/(client)/held-mail/actions.ts; components/client/held-mail/HeldMailList.tsx; lib/db/held-mail.ts; lib/mail/held.ts; supabase/migrations/20261215002000_held_mail_screen.sql",
+    labels: [
+      "Held mail",
+      "Waiting",
+      "Closed",
+      "Try again",
+      "Mark as closed",
+      "See the mail",
+      "It will not be sent. This cannot be undone.",
+      "This message is already closed.",
+      "This message has already gone.",
+      "Waiting to go out",
+      "Marked as closed",
+      "Sent",
+      "Previous",
+      "Next",
+      "Alert email",
+      "Settings",
+    ],
+    routes: ["/held-mail", "/settings"],
+  },
+
+  {
     topic: "account",
     slug: "settings",
     section: "Your business",
