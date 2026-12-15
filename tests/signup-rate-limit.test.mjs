@@ -29,7 +29,7 @@ mock.module("next/headers", () => ({
   cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }),
   headers: async () => {
     const headers = new Headers();
-    headers.set("x-vercel-forwarded-for", currentIp);
+    headers.set("x-real-ip", currentIp);
     return headers;
   },
 }));

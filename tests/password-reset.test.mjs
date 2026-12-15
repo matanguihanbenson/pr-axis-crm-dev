@@ -52,7 +52,7 @@ mock.module("next/headers", () => ({
   cookies: async () => jar,
   headers: async () => {
     const headers = new Headers();
-    headers.set("x-forwarded-for", "203.0.113.90");
+    headers.set("x-real-ip", "203.0.113.90");
     return headers;
   },
 }));

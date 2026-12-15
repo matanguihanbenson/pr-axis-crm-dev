@@ -1,18 +1,11 @@
-import { canonicalAddress } from "@/lib/http/address";
+import { resolveTrustedAddress } from "@/lib/http/client-address";
 
 /**
- * Vercel overwrites x-forwarded-for and also supplies x-vercel-forwarded-for,
- * which survives an upstream proxy. Prefer Vercel's own header, then x-real-ip.
- * The forwarded chain is a last resort, used only when neither trusted header
- * is present. Every form is canonical, so one caller cannot double its failed
- * count by writing the same address two ways.
+ * One address key for the sign-in lock and the action guards, shared with the
+ * route budget. A header the visitor can set is not trusted. With no trusted
+ * address every caller shares "unknown", so a made-up header cannot buy a
+ * fresh allowance.
  */
 export function resolveClientIp(headers: Headers): string {
-  for (const name of ["x-vercel-forwarded-for", "x-real-ip"] as const) {
-    const value = headers.get(name)?.split(",")[0]?.trim();
-    if (value) return canonicalAddress(value);
-  }
-
-  const forwarded = headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return canonicalAddress(forwarded);
+  return resolveTrustedAddress(headers);
 }

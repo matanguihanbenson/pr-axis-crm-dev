@@ -81,7 +81,7 @@ mock.module("next/headers", () => ({
   headers: async () => {
     const headers = new Headers();
     if (currentForwarded) headers.set("x-forwarded-for", currentForwarded);
-    if (currentTrusted) headers.set("x-vercel-forwarded-for", currentTrusted);
+    if (currentTrusted) headers.set("x-real-ip", currentTrusted);
     return headers;
   },
 }));

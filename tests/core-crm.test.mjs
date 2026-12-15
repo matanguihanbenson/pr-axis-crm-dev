@@ -7,7 +7,7 @@ mock.module("server-only", () => ({}));
 
 let bookingActionAddress = "203.0.113.10";
 mock.module("next/headers", () => ({
-  headers: async () => new Headers({ "x-forwarded-for": bookingActionAddress }),
+  headers: async () => new Headers({ "x-real-ip": bookingActionAddress }),
   cookies: async () => ({ getAll: () => [], set: () => {} }),
 }));
 mock.module("@/lib/n8n/triggers", () => ({

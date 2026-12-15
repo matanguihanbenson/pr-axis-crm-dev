@@ -13,7 +13,7 @@ import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 mock.module("next/headers", () => ({
-  headers: async () => new Headers({ "x-forwarded-for": "198.51.100.7" }),
+  headers: async () => new Headers({ "x-real-ip": "198.51.100.7" }),
   cookies: async () => ({ getAll: () => [], set: () => {} }),
 }));
 

@@ -26,6 +26,8 @@ mock.module("server-only", () => ({}));
 let authCalls = 0;
 let authBehavior = "fail";
 let currentIp = "203.0.113.201";
+let currentForwarded = "";
+let currentVercelForwarded = "";
 const redirects = [];
 
 class RedirectSignal extends Error {
@@ -39,8 +41,9 @@ mock.module("next/headers", () => ({
   cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }),
   headers: async () => {
     const headers = new Headers();
-    headers.set("x-forwarded-for", currentIp);
-    headers.set("x-vercel-forwarded-for", currentIp);
+    if (currentIp) headers.set("x-real-ip", currentIp);
+    if (currentForwarded) headers.set("x-forwarded-for", currentForwarded);
+    if (currentVercelForwarded) headers.set("x-vercel-forwarded-for", currentVercelForwarded);
     return headers;
   },
 }));
@@ -89,6 +92,8 @@ function form(email) {
 
 async function attempt(email, ip, password = "wrong") {
   currentIp = ip;
+  currentForwarded = "";
+  currentVercelForwarded = "";
   const data = form(email);
   data.set("password", password);
   return signInAction(INITIAL, data);
@@ -160,6 +165,34 @@ test("the same email from another address is not locked by the attack", async ()
   const result = await attempt(email, ip);
   assert.equal(result.error, GENERIC, "another address still reaches the password check");
   assert.equal(authCalls, 1);
+});
+
+test("a visitor who invents both forwarded headers keeps one shared allowance", async () => {
+  const email = `lockout-pair-${stamp}-spoof@example.com`;
+  authBehavior = "fail";
+  authCalls = 0;
+  currentIp = "";
+
+  for (let index = 0; index < 5; index += 1) {
+    currentForwarded = `198.51.100.${index + 1}`;
+    currentVercelForwarded = `198.51.100.${index + 11}`;
+    const result = await signInAction(INITIAL, form(email));
+    assert.equal(result.error, GENERIC);
+  }
+
+  currentForwarded = "198.51.100.90";
+  currentVercelForwarded = "198.51.100.91";
+  const locked = await signInAction(INITIAL, form(email));
+  assert.equal(locked.error, LOCKOUT, "a new made-up header does not unlock the pair");
+  assert.equal(authCalls, 5, "a locked attempt must not reach Auth");
+
+  const rows = await db`select ip from public.login_attempts where email = ${email}`;
+  assert.ok(rows.length > 0);
+  assert.equal(
+    rows.every((row) => row.ip === "unknown"),
+    true,
+    "every invented header shares the known unknown key",
+  );
 });
 
 test("one address cannot walk many emails", async () => {

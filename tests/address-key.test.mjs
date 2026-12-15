@@ -42,7 +42,12 @@ test("the sign-in count and the route budget both read the canonical key", () =>
   assert.match(attempts, /ip: canonicalAddress\(input\.ip\)/, "the lock counts one key");
 
   const clientIp = readFileSync("lib/auth/client-ip.ts", "utf8");
-  assert.match(clientIp, /return canonicalAddress\(value\)/, "the action IP is canonical");
+  assert.match(clientIp, /return resolveTrustedAddress\(headers\)/, "the action IP uses the trusted key");
+  assert.doesNotMatch(
+    clientIp,
+    /x-forwarded-for|x-vercel-forwarded-for/,
+    "the action IP reads no header a visitor can set",
+  );
 
   const trusted = readFileSync("lib/http/client-address.ts", "utf8");
   assert.equal(
