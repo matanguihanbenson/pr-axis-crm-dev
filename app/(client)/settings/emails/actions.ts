@@ -1,0 +1,211 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { can } from "@/lib/auth/roles";
+import { getClientSession } from "@/lib/auth/session";
+import { deleteEmailTemplate, saveEmailTemplate } from "@/lib/db/email-templates";
+import { getSystemSetting } from "@/lib/db/systemSettings";
+import {
+  emailTemplateDraftSchema,
+  emailTemplateFieldErrors,
+  emailTemplateSaveSchema,
+  type EmailTemplateRecord,
+} from "@/lib/email-templates";
+import { AppError, toAppError } from "@/lib/errors";
+import { failAction } from "@/lib/errors/log";
+import { emailBusinessFacts } from "@/lib/mail/email-template-facts";
+import { renderEmailTemplate } from "@/lib/mail/email-template-render";
+import { sendEmailTemplateTest } from "@/lib/mail/email-template-test";
+import { platformFromAddress, testEmailFieldError } from "@/lib/mail/test-message";
+import { getAdminSupabase } from "@/lib/supabase/admin";
+import { getServerSupabase } from "@/lib/supabase/server";
+
+export type EmailTemplateSaveResult =
+  | { ok: true; template: EmailTemplateRecord }
+  | { ok: false; error: string; fields?: Record<string, string> };
+
+export type EmailTemplatePreviewResult =
+  | { ok: true; subject: string; html: string; text: string }
+  | { ok: false; error: string };
+
+export type EmailTemplateTestResult =
+  | { ok: true; to: string }
+  | { ok: false; error: string };
+
+function firstMessage(fields: Record<string, string>): string {
+  return Object.values(fields)[0] ?? "Check the template and try again.";
+}
+
+export async function saveEmailTemplateAction(input: unknown): Promise<EmailTemplateSaveResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot change email templates" } });
+    }
+
+    const parsed = emailTemplateSaveSchema.safeParse(input);
+    if (!parsed.success) {
+      const fields = emailTemplateFieldErrors(parsed.error);
+      return { ok: false, error: firstMessage(fields), fields };
+    }
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const saved = await saveEmailTemplate(supabase, session.data.tenant.id, parsed.data);
+    if (!saved.ok) {
+      if (saved.error.detail.databaseCode === "23505") {
+        const error = "You already have a template with this name.";
+        return { ok: false, error, fields: { name: error } };
+      }
+      throw saved.error;
+    }
+
+    revalidatePath("/settings/emails");
+    return { ok: true, template: saved.data };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_SAVE_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "settings" },
+        "The email template was not saved. Check the fields, then try again.",
+      ),
+    };
+  }
+}
+
+export async function deleteEmailTemplateAction(id: unknown): Promise<{ ok: boolean; error?: string }> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot delete email templates" } });
+    }
+
+    const parsed = z.string().uuid().safeParse(id);
+    if (!parsed.success) return { ok: false, error: "That email template is not available." };
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+    const deleted = await deleteEmailTemplate(supabase, session.data.tenant.id, parsed.data);
+    if (!deleted.ok) throw deleted.error;
+
+    revalidatePath("/settings/emails");
+    return { ok: true };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_SAVE_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "settings" },
+        "The email template was not deleted. Try again.",
+      ),
+    };
+  }
+}
+
+export async function previewEmailTemplateAction(
+  input: unknown,
+): Promise<EmailTemplatePreviewResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
+    tenantId = session.data.tenant.id;
+
+    const parsed = emailTemplateDraftSchema.safeParse(input);
+    if (!parsed.success) {
+      const fields = emailTemplateFieldErrors(parsed.error);
+      return { ok: false, error: firstMessage(fields) };
+    }
+
+    const rendered = await renderEmailTemplate(parsed.data, emailBusinessFacts(session.data.tenant));
+    return { ok: true, ...rendered };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_RENDER_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "settings" },
+        "The email preview could not be built. Check the template and try again.",
+      ),
+    };
+  }
+}
+
+export async function sendEmailTemplateTestAction(
+  input: unknown,
+): Promise<EmailTemplateTestResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot send an email template test" } });
+    }
+
+    const parsed = emailTemplateDraftSchema.safeParse(input);
+    if (!parsed.success) {
+      const fields = emailTemplateFieldErrors(parsed.error);
+      return { ok: false, error: firstMessage(fields) };
+    }
+
+    const field = testEmailFieldError(session.data.email);
+    if (field) return { ok: false, error: field };
+
+    const { tenant } = session.data;
+    const globalPaused = (await getSystemSetting("mail_global_paused")) === "true";
+    if (tenant.workflows_paused || globalPaused) {
+      return {
+        ok: false,
+        error: "Sending is paused for this business. Nothing was sent. Turn it back on, then try again.",
+      };
+    }
+
+    const from = platformFromAddress();
+    if (!from) {
+      return {
+        ok: false,
+        error: "Test email is not set up yet. Ask pr-axis to add the sender address.",
+      };
+    }
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const rendered = await renderEmailTemplate(parsed.data, emailBusinessFacts(tenant));
+    const sent = await sendEmailTemplateTest(admin, {
+      tenantId: tenant.id,
+      businessName: tenant.business_name,
+      from,
+      to: session.data.email,
+      subject: rendered.subject,
+      text: rendered.text,
+      html: rendered.html,
+    });
+    if (!sent.ok) return { ok: false, error: sent.message };
+
+    return { ok: true, to: session.data.email };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_TEST_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "mail" },
+        "The test email did not send. Check the sender address, then try again.",
+      ),
+    };
+  }
+}

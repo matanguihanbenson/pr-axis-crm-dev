@@ -17,6 +17,8 @@ export type CleanMail = {
   /** The subject as plain text, before the RFC 2047 encode. */
   readonly subjectText: string;
   readonly text: string;
+  /** The HTML alternative, or null for a plain letter. */
+  readonly html: string | null;
   readonly replyTo: string | null;
   readonly headers: Readonly<Record<string, string>>;
   /** Empty for a plain letter; one PDF for an invoice mail. */
@@ -64,6 +66,8 @@ export type OutboundDraft = {
   bcc?: string[];
   subject: string;
   text: string;
+  /** The HTML alternative. The plain text is always sent with it. */
+  html?: string;
   /** A mailbox we control, so the answer comes back through the token check. */
   replyTo?: string;
   date?: Date;
@@ -190,6 +194,11 @@ export function buildOutboundMessage(draft: OutboundDraft): BuildResult {
   const body = normalizeText(draft.text);
   if (body === null) return { ok: false, reason: "body" };
 
+  const html = draft.html === undefined ? null : normalizeText(draft.html);
+  if (draft.html !== undefined && (html === null || html.trim() === "")) {
+    return { ok: false, reason: "body" };
+  }
+
   const attachments = checkAttachments(draft.attachments);
   if (!attachments.ok) return attachments;
 
@@ -212,14 +221,31 @@ export function buildOutboundMessage(draft: OutboundDraft): BuildResult {
   ];
 
   let raw: string;
-  if (attachments.value.length === 0) {
+  if (attachments.value.length === 0 && html === null) {
     const lines = [
       ...common,
       "Content-Type: text/plain; charset=utf-8",
       "Content-Transfer-Encoding: 8bit",
     ];
     raw = `${lines.join("\r\n")}\r\n\r\n${body}`;
-  } else {
+  } else if (attachments.value.length === 0) {
+    const boundary = `pr-axis-${randomBytes(12).toString("hex")}`;
+    const parts = [
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=utf-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      body,
+      `--${boundary}`,
+      "Content-Type: text/html; charset=utf-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      html,
+      `--${boundary}--`,
+      "",
+    ];
+    raw = `${[...common, `Content-Type: multipart/alternative; boundary="${boundary}"`].join("\r\n")}\r\n\r\n${parts.join("\r\n")}`;
+  } else if (html === null) {
     const boundary = `pr-axis-${randomBytes(12).toString("hex")}`;
     const parts = [
       `--${boundary}`,
@@ -239,6 +265,40 @@ export function buildOutboundMessage(draft: OutboundDraft): BuildResult {
       "",
     ];
     raw = `${[...common, `Content-Type: multipart/mixed; boundary="${boundary}"`].join("\r\n")}\r\n\r\n${parts.join("\r\n")}`;
+  } else {
+    const alternativeBoundary = `pr-axis-${randomBytes(12).toString("hex")}`;
+    const mixedBoundary = `pr-axis-${randomBytes(12).toString("hex")}`;
+    const alternative = [
+      `--${alternativeBoundary}`,
+      "Content-Type: text/plain; charset=utf-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      body,
+      `--${alternativeBoundary}`,
+      "Content-Type: text/html; charset=utf-8",
+      "Content-Transfer-Encoding: 8bit",
+      "",
+      html,
+      `--${alternativeBoundary}--`,
+      "",
+    ].join("\r\n");
+    const parts = [
+      `--${mixedBoundary}`,
+      `Content-Type: multipart/alternative; boundary="${alternativeBoundary}"`,
+      "",
+      alternative,
+      ...attachments.value.flatMap((attachment) => [
+        `--${mixedBoundary}`,
+        `Content-Type: ${attachment.contentType}; name="${attachment.filename}"`,
+        `Content-Disposition: attachment; filename="${attachment.filename}"`,
+        "Content-Transfer-Encoding: base64",
+        "",
+        base64Lines(attachment.content),
+      ]),
+      `--${mixedBoundary}--`,
+      "",
+    ];
+    raw = `${[...common, `Content-Type: multipart/mixed; boundary="${mixedBoundary}"`].join("\r\n")}\r\n\r\n${parts.join("\r\n")}`;
   }
 
   const message: CleanMail = {
@@ -252,6 +312,7 @@ export function buildOutboundMessage(draft: OutboundDraft): BuildResult {
     from: from.value,
     subjectText: subjectPlain.value,
     text: draft.text,
+    html,
     replyTo,
     headers,
     attachments: attachments.value,

@@ -776,10 +776,11 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The name, the **Source**, the **Stage**, the **Next step**, the **Owner**, the **Last activity**, and the date the person **Came in**.",
       },
       {
-        text: "The tabs at the top split the list by state: **Open**, **Later**, **Won**, **Lost**, and **All**. A number after each tab is the count in that state.",
+        text: "The tabs at the top split the list: **All**, **Waiting for a first reply**, **Revisit set**, **Not contacted**, and **Find clients**. A number after each tab is the count in that state.",
+        see: "The count in brackets after each tab.",
       },
       {
-        text: "The **Open** tab groups the rows by due date: **Needs attention**, **No date**, **Later this week**, and **Later**.",
+        text: "The **All** tab groups the rows by **Source**, such as **From a form**, **From a call**, or **Added by hand**. Each group shows its count.",
       },
       {
         text: "A person becomes a **contact** when the work is won. The **Contacts** page holds contacts only, so it never shows a lead.",
@@ -800,14 +801,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "app/(client)/leads/page.tsx; lib/leads.ts; agents/specs/leads-companies.md section 0 and step 2",
     labels: [
       "Leads",
-      "Open",
-      "Later",
-      "Won",
-      "Lost",
       "All",
-      "Needs attention",
-      "No date",
-      "Later this week",
+      "Waiting for a first reply",
+      "Revisit set",
+      "Not contacted",
+      "Find clients",
+      "From a form",
+      "From a call",
+      "Added by hand",
       "Source",
       "Stage",
       "Next step",
@@ -945,6 +946,76 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Owner",
       "Due",
       "All",
+    ],
+    routes: ["/leads"],
+  },
+
+  {
+    topic: "leads",
+    slug: "find-clients",
+    section: "The list",
+    title: "Find clients on the map",
+    answer:
+      "**Find clients** searches the free public map for a kind of business in a place. Each row has a score and a reason. Press **Save as lead** to add a place to your leads with the **Found** source.",
+    steps: [
+      {
+        text: "Open **Leads** and choose the **Find clients** tab.",
+        see: "**Kind of business**, **Place**, **Range**, and the **Find clients** button.",
+      },
+      {
+        text: "Type a **Kind of business** and a **Place**, then choose a **Range**.",
+        see: "For example, type bakeries and Cebu City, then choose 5 km.",
+      },
+      {
+        text: "Press **Find clients**.",
+        see: "While it runs, the button says **Searching**. A new search uses one of today's 20. A saved answer reads **Saved answer. This search did not use one of today's 20.** and costs no search. When the daily count is used, read **You have used your 20 searches for today. Try again tomorrow.**",
+      },
+      {
+        text: "Read each row: the name, **Score**, address, phone, distance, and the reason sentence.",
+        see: "**A higher score is a better cold lead.** A place with a phone scores 50, no website adds 32, a street address adds 10, and opening hours add 8. Places with no phone are left out. When no place is found, read **No places to show** and **Nothing new nearby. Try a wider range or another place.**",
+      },
+      {
+        text: "Press **Save as lead** on a place you want.",
+        see: "The button reads **Saved** and the toast reads **Lead saved**. The place becomes a lead with the **Found** source. If another business already saved that place in the last 30 days, the button reads **Taken** and the toast reads **Place taken**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the place is not on the map, read **We could not find that place on the map. Check the spelling or try a nearby town.**",
+      "If the list is empty, read **Nothing new nearby. Try a wider range or another place.** and **The free map is thin in small towns, so a small town can show few or no places.**",
+      "If the search does not run, read **You have used your 20 searches for today. Try again tomorrow.** or **Add a kind of business, a place, and a range from 1 to 25 km.**",
+      "If you cannot search, read **You do not have permission to find leads.** Ask the business owner for a role that can change contacts.",
+      "If saving fails, read the toast **Not saved** and the line under the search. Try the row again.",
+    ],
+    whatHappensNext:
+      "The saved place is a lead on the **Leads** page with the **Found** source, and a card on the **Pipeline** board. Read [[leads/what-happens-to-a-new-lead]] and [[leads/add-a-lead-by-hand]].",
+    related: ["leads/what-the-leads-page-shows", "leads/add-a-lead-by-hand", "leads/what-happens-to-a-new-lead"],
+    source:
+      "components/client/leads/FoundLeads.tsx; components/client/leads/LeadsList.tsx; app/(client)/leads/found-actions.ts; lib/found-leads.ts; lib/db/found-leads.ts; supabase/migrations/20261215010000_found_leads.sql",
+    labels: [
+      "Leads",
+      "Find clients",
+      "Kind of business",
+      "Place",
+      "Range",
+      "Searching",
+      "Score",
+      "Save as lead",
+      "Saved",
+      "Taken",
+      "Lead saved",
+      "Place taken",
+      "Found",
+      "No places to show",
+      "Nothing new nearby. Try a wider range or another place.",
+      "Saved answer. This search did not use one of today's 20.",
+      "You have used your 20 searches for today. Try again tomorrow.",
+      "We could not find that place on the map. Check the spelling or try a nearby town.",
+      "The free map is thin in small towns, so a small town can show few or no places.",
+      "A higher score is a better cold lead.",
+      "Add a kind of business, a place, and a range from 1 to 25 km.",
+      "You do not have permission to find leads.",
+      "Search not run",
+      "Not saved",
     ],
     routes: ["/leads"],
   },
@@ -1591,7 +1662,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read **What has been paid or promised?** for the open quote value and the accepted quote value this year.",
-        see: "**Open quotes** and **Accepted this year** with their counts, then **Payments are not tracked yet.**",
+        see: "**Open quotes** and **Accepted this year** with their counts and totals.",
       },
       {
         text: "Read **What happened lately?** for the last five events on this company.",
@@ -1648,7 +1719,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "What has been paid or promised?",
       "Open quotes",
       "Accepted this year",
-      "Payments are not tracked yet.",
       "What happened lately?",
       "Business",
       "Website",
@@ -2235,7 +2305,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Settings**.",
-        see: "The presses **Open Users**, **Open Your fields** and **Send a test message** at the top, then **Connected accounts**, **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Where people leave a review**.",
+        see: "The presses **Open Users**, **Open Your fields**, **Email templates** and **Send a test message** at the top, then **Connected accounts**, **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Where people leave a review**.",
       },
       {
         text: "Choose **Visit**, **Session**, **Call**, **Project** or **Booking** under **What do you call the work?**",
@@ -2258,6 +2328,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The toast **Settings saved** and **Your settings were saved.**.",
       },
       {
+        text: "To write an email with your logo and words, press **Email templates** and read [[account/email-templates]].",
+        see: "The **Email templates** page.",
+      },
+      {
         text: "To try the email your customer gets, press **Send a test message** and read [[setup/send-a-test-message]].",
         see: "The **Send a test message** screen.",
       },
@@ -2272,14 +2346,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If your role cannot change settings, the fields are read only. Ask the business owner. **Only the business owner can change these settings.**",
     ],
     whatHappensNext:
-      "Read [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
-    related: ["account/fields", "setup/send-a-test-message", "setup/set-your-time-zone", "inbox-messages/held-mail"],
+      "Read [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
+    related: ["account/email-templates", "account/fields", "setup/send-a-test-message", "inbox-messages/held-mail"],
     source:
-      "app/(client)/settings/page.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts",
+      "app/(client)/settings/page.tsx; app/(client)/settings/emails/; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts",
     labels: [
       "Settings",
       "Open Users",
       "Open Your fields",
+      "Email templates",
       "Connected accounts",
       "What do you call the work?",
       "Visit",
@@ -2310,7 +2385,105 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Send a test message",
       "That connection did not complete. Try again.",
     ],
-    routes: ["/settings", "/settings/test-message", "/settings/fields", "/held-mail"],
+    routes: ["/settings", "/settings/emails", "/settings/test-message", "/settings/fields", "/held-mail"],
+  },
+
+  {
+    topic: "account",
+    slug: "email-templates",
+    section: "Your business",
+    title: "Write an email template",
+    answer:
+      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a sample or write your own, then press **Save template**. A test email goes only to you.",
+    steps: [
+      {
+        text: "Open **Settings** and press **Email templates**.",
+        see: "The **Email templates** page with **Your templates**, **Start from a sample**, and the editor.",
+      },
+      {
+        text: "Choose **Kind**: **General message** or **New leads notice**.",
+        see: "Invoice emails are not made here.",
+      },
+      {
+        text: "Press **Use this sample** under one of the samples, or press **New template** to start with empty blocks.",
+        see: "The sample fills **Template name**, **Subject**, **Accent color**, **Font** and **Blocks**. Change anything before you save.",
+      },
+      {
+        text: "Type **Template name** and **Subject**, then check **Accent color** and **Font**.",
+        see: "**Accent color** takes a hex color such as #60a5fa. The **Logo** block uses the logo saved on your business profile, or the business name when no logo is saved.",
+      },
+      {
+        text: "Change the **Blocks**: **Heading**, **Text**, **Button**, **Logo**, **Divider** and **Footer**.",
+        see: "Press a block button to add one. Use the arrow buttons to move a block and the trash button to remove it. **Button label** and **Button link** set the button words and where it goes; the link can be a full link or a tag such as {{business.booking_link}}.",
+      },
+      {
+        text: "Put the cursor in **Subject** or a block and press **Insert** beside a tag under **Tags**.",
+        see: "The tag list says what each tag fills in: {{customer.name}}, {{customer.email}}, {{business.name}}, {{business.phone}}, {{business.email}} and {{business.booking_link}}. The customer tags use sample values in the preview.",
+      },
+      {
+        text: "Press **Preview**, then press **Save template** when the words are right.",
+        see: "**Preview** shows the subject and the filled-in email with sample customer values and your saved business facts. The toast reads **Template saved**.",
+      },
+      {
+        text: "Press **Send a test email** to check the email in your own inbox.",
+        see: "A test email goes only to you, not to a customer. It goes to the address on your account. If it fails, the line says the test email did not send and why. The toast reads **Test email sent**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Save template** or **Send a test email** is disabled, read **Only the business owner can change email templates. You can read and preview them.**",
+      "If the name is taken, read **You already have a template with this name.** and choose another name.",
+      "If the preview fails, read **The email preview could not be built. Check the template and try again.**",
+      "If the test does not send because sending is paused, read **Sending is paused for this business. Nothing was sent. Turn it back on, then try again.**",
+      "If the test says it is not set up, read **Test email is not set up yet. Ask pr-axis to add the sender address.**",
+      "If **Delete template** asks **Delete this template?**, the template is removed from this business only. Emails already sent are not changed.",
+    ],
+    whatHappensNext:
+      "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
+    related: ["account/settings", "setup/send-a-test-message"],
+    source:
+      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailTemplatesWorkspace.tsx; lib/email-templates.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql",
+    labels: [
+      "Email templates",
+      "Your templates",
+      "Start from a sample",
+      "New template",
+      "Use this sample",
+      "Template name",
+      "Kind",
+      "Subject",
+      "Accent color",
+      "Font",
+      "Blocks",
+      "Heading",
+      "Text",
+      "Button",
+      "Logo",
+      "Divider",
+      "Footer",
+      "Button label",
+      "Button link",
+      "Tags",
+      "Insert",
+      "Preview",
+      "Save template",
+      "Send a test email",
+      "Delete template",
+      "Template saved",
+      "Test email sent",
+      "A test email goes only to you, not to a customer.",
+      "Only the business owner can change email templates. You can read and preview them.",
+      "You already have a template with this name.",
+      "The email preview could not be built. Check the template and try again.",
+      "Sending is paused for this business. Nothing was sent. Turn it back on, then try again.",
+      "Test email is not set up yet. Ask pr-axis to add the sender address.",
+      "Delete this template?",
+      "General message",
+      "New leads notice",
+      "{{customer.name}}",
+      "{{business.name}}",
+      "{{business.booking_link}}",
+    ],
+    routes: ["/settings", "/settings/emails"],
   },
 
   {
@@ -2931,7 +3104,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Send this invoice** when the invoice goes to the customer.",
-        see: "The customer gets an email with a link to the invoice page. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment. If the customer has no email, add one to the person first. If the mail service refuses the address, the invoice stays a draft and the mail is kept as a failed message and in Held mail so you can try again.",
+        see: "The customer gets an email with a link to the invoice page and a PDF copy attached. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment. If the customer has no email, add one to the person first. If the mail service refuses the address, the invoice stays a draft and the mail is kept as a failed message and in Held mail so you can try again.",
       },
       {
         text: "The customer opens the link without signing in.",
@@ -3117,7 +3290,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Send this invoice** on a draft to email the customer a link, or **Mark as sent** if you sent it yourself.",
-        see: "The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment.",
+        see: "The customer gets an email with a link to the invoice page and a PDF copy attached. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment.",
       },
       {
         text: "Press **Mark as paid** when the whole invoice was paid without recorded payments.",
@@ -3129,7 +3302,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "The customer opens the invoice link without signing in.",
-        see: "The page shows the business name, invoice number, customer name, lines, total, paid and still owed, with the line **This is what you were billed. Contact the business to pay.** A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.**",
+        see: "The page shows the business name, invoice number, customer name, lines, total, paid and still owed, with the line **This is what you were billed. Contact the business to pay.** A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** to keep a copy.",
       },
     ],
     ifThisDoesNotWork: [
@@ -3191,6 +3364,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "This is what you were billed. Contact the business to pay.",
       "This invoice is paid. Thank you.",
       "This invoice was cancelled. You do not need to pay it.",
+      "Print or save this invoice",
       "The app does not take money. Mark as paid only records what you tell it.",
     ],
     routes: ["/invoices/[id]", "/invoices"],

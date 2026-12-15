@@ -33,7 +33,7 @@ afterAll(() => {
   server.stop(true);
 });
 
-function message(autoSubmitted = false, attachments) {
+function message(autoSubmitted = false, attachments, html) {
   const built = buildOutboundMessage({
     from: { address: "shop@example.com", name: "Ana's Shop" },
     to: ["customer@example.com"],
@@ -44,6 +44,7 @@ function message(autoSubmitted = false, attachments) {
     date: fixedDate,
     ...(autoSubmitted ? { autoSubmitted: true } : {}),
     ...(attachments ? { attachments } : {}),
+    ...(html ? { html } : {}),
   });
   assert.equal(built.ok, true);
   return built.message;
@@ -93,6 +94,17 @@ test("the adapter sends one attachment as base64 and leaves plain mail without t
   const plain = await provider.send(message());
   assert.equal(plain.ok, true);
   assert.equal("attachments" in seen.body, false, "plain mail keeps the same JSON shape");
+  assert.equal("html" in seen.body, false, "plain mail sends no HTML field");
+});
+
+test("the adapter sends HTML beside text when the message has an alternative", async () => {
+  const provider = createResendProvider({ apiKey: KEY, baseUrl });
+  const result = await provider.send(message(false, undefined, "<p>Hello from the shop.</p>"));
+
+  assert.equal(result.ok, true);
+  assert.equal(seen.body.text, "Hello from the shop.");
+  assert.equal(seen.body.html, "<p>Hello from the shop.</p>");
+  assert.equal(JSON.stringify(result).includes(KEY), false);
 });
 
 test("a provider refusal comes back as a reason, not a throw", async () => {

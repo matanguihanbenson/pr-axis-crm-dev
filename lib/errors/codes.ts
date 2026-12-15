@@ -26,6 +26,10 @@ export const ERROR_CODES = [
   "CRM_BUSINESS_LIMIT_REACHED",
   "CRM_BUSINESS_SLOT_FAILED",
   "CRM_SETTINGS_SAVE_FAILED",
+  "CRM_EMAIL_TEMPLATE_SAVE_FAILED",
+  "CRM_EMAIL_TEMPLATE_NOT_FOUND",
+  "CRM_EMAIL_TEMPLATE_RENDER_FAILED",
+  "CRM_EMAIL_TEMPLATE_TEST_FAILED",
   "CRM_TICKET_ATTACHMENT_UPLOAD_FAILED",
   "CRM_N8N_NOT_CONFIGURED",
   "CRM_RESEND_NOT_CONFIGURED",
@@ -325,6 +329,32 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "Your settings could not be saved. Check the fields, then try again. If it keeps happening, contact pr-axis.",
     messageAdmin:
       "The update_tenant_settings RPC failed. Check the tenant id, the RPC definition and the rows it writes.",
+  },
+  CRM_EMAIL_TEMPLATE_SAVE_FAILED: {
+    severity: "error",
+    messageUser:
+      "The email template was not saved. Check the fields, then try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The email_templates insert or update failed. Check the tenant id, the unique name index and the row values.",
+  },
+  CRM_EMAIL_TEMPLATE_NOT_FOUND: {
+    severity: "info",
+    messageUser: "That email template is not available. Reload the page and try again.",
+    messageAdmin:
+      "An email template id did not match a row for this tenant. Check email_templates.id and its tenant_id.",
+  },
+  CRM_EMAIL_TEMPLATE_RENDER_FAILED: {
+    severity: "error",
+    messageUser: "The email preview could not be built. Check the template and try again.",
+    messageAdmin:
+      "MJML could not render an email template. Check the block JSON, the button link and the MJML error detail.",
+  },
+  CRM_EMAIL_TEMPLATE_TEST_FAILED: {
+    severity: "warning",
+    messageUser:
+      "The test email did not send. Check the sender address, then try again. If it keeps failing, contact pr-axis.",
+    messageAdmin:
+      "A test email for an email template did not send. Check the platform Resend key, PLATFORM_EMAIL_FROM, the mail pause switches and the provider detail.",
   },
   CRM_TICKET_ATTACHMENT_UPLOAD_FAILED: {
     severity: "error",

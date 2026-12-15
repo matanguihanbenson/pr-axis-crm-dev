@@ -131,6 +131,46 @@ test("a valid message comes out byte for byte", () => {
   );
 });
 
+test("an HTML alternative goes out as multipart/alternative with plain text first", () => {
+  const built = buildOutboundMessage({
+    ...base,
+    html: "<p>Hello <b>Bob</b>.</p>",
+  });
+  assert.equal(built.ok, true);
+  assert.equal(built.message.html, "<p>Hello <b>Bob</b>.</p>");
+  assert.match(built.message.raw, /Content-Type: multipart\/alternative; boundary="pr-axis-[0-9a-f]+"/);
+  assert.ok(
+    built.message.raw.indexOf("Content-Type: text/plain; charset=utf-8") <
+      built.message.raw.indexOf("Content-Type: text/html; charset=utf-8"),
+    "the plain version comes first",
+  );
+  assert.ok(built.message.raw.includes("Hello Bob."));
+  assert.ok(built.message.raw.includes("<p>Hello <b>Bob</b>.</p>"));
+});
+
+test("HTML with attachments nests the alternative inside multipart/mixed", () => {
+  const built = buildOutboundMessage({
+    ...base,
+    html: "<p>See the attached PDF.</p>",
+    attachments: [
+      {
+        filename: "note.txt",
+        contentType: "text/plain",
+        content: Buffer.from("attached"),
+      },
+    ],
+  });
+  assert.equal(built.ok, true);
+  assert.match(built.message.raw, /Content-Type: multipart\/mixed; boundary="pr-axis-[0-9a-f]+"/);
+  assert.match(built.message.raw, /Content-Type: multipart\/alternative; boundary="pr-axis-[0-9a-f]+"/);
+  assert.ok(built.message.raw.includes("<p>See the attached PDF.</p>"));
+  assert.ok(built.message.raw.includes("Content-Disposition: attachment; filename=\"note.txt\""));
+});
+
+test("an empty HTML alternative is refused", () => {
+  assert.deepEqual(buildOutboundMessage({ ...base, html: "  " }), { ok: false, reason: "body" });
+});
+
 test("the forward path builds only a forwarded row to a listed address and cleans the subject", () => {
   const forwarded = {
     state: "forwarded",

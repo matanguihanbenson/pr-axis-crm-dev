@@ -31,6 +31,7 @@ export function createResendProvider(input: {
             ...(message.envelope.bcc.length > 0 ? { bcc: message.envelope.bcc } : {}),
             subject: message.subjectText,
             text: message.text,
+            ...(message.html === null ? {} : { html: message.html }),
             ...(message.replyTo === null ? {} : { reply_to: message.replyTo }),
             ...(Object.keys(message.headers).length === 0 ? {} : { headers: message.headers }),
             ...(message.attachments.length === 0

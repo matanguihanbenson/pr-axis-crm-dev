@@ -5275,6 +5275,16 @@ Status: agent's call — pending riv
 Outcome: Empty states converted in contact, company, project, message, review, service, calendar, money, needs-now, report, dashboard, admin client/system, notifications, connections, preview and booking screens. Files owned by other chats were left untouched: Leads, Contacts and Pipeline filters and stage boxes, invoice files and payments, guides and help. Typecheck and build results are reported in the chat.
 Source: Owner request in this chat, 15 Dec 2026; `components/shared/EmptyState.tsx`; `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `lib/modules.ts`; `agents/rules/ui.md`; `agents/specs/ui-consistency.md`.
 
+ID: D-437
+Date: 2026-12-15
+Area: Email templates, self-serve editor
+Problem: A business owner needs to write the emails their business sends with their logo, accent color and font, insert tags, preview the filled version and receive a test email. Easy Email requires React 18 and this app is on React 19, so it does not fit the stack.
+Decision: Build a small editor on the existing React 19, Astryx and theme stack. Use server-rendered MJML 5.4.1 for the HTML and merge tags, with only heading, text, button, logo, divider and footer blocks. Support only general message and new leads notice kinds; invoice emails stay out. Store templates in `public.email_templates` with tenant RLS, owner-only writes and member reads. Tags are customer.name, customer.email, business.name, business.phone, business.email and business.booking_link; no unsubscribe tag exists in the repo and no invoice tag is added. Fill tags from the signed-in tenant only, escape every value once in HTML, reject unsafe button links, and send a plain-text version beside the HTML. Reuse the shared `sendMail` path with the PR-AXIS platform address and the business name as the sender display name. A test email goes only to the signed-in address and failure copy says it did not send and why. Log the choice and rejected Easy Email fit in this entry.
+Why: The owner picked a small honest editor over a drag-and-drop builder, and server rendering keeps trusted HTML out of the client. MJML is the one new heavy dependency approved by the owner; no Easy Email package or legacy peer install was added.
+Status: owner's decision, 15 Dec 2026
+Outcome: Added `lib/email-templates.ts`, `lib/mail/email-template-facts.ts`, `lib/mail/email-template-render.ts`, `lib/mail/email-template-test.ts`, `lib/db/email-templates.ts`, `supabase/migrations/20261215012000_email_templates.sql`, `app/(client)/settings/emails/`, `components/client/EmailTemplatesWorkspace.tsx`, `types/mjml.d.ts`, `tests/email-templates.test.mjs`, `tests/email-templates-actions.test.mjs`, and extended the outbound MIME builder and Resend adapter with optional HTML. Added help for email templates and Find clients, updated the invoice PDF attachment and Add a business help, and removed the stale company payments line. Checks and outcomes are reported in the chat.
+Source: Owner request in this chat, 15 Dec 2026; `package.json`; `lib/email-templates.ts`; `lib/mail/outbound.ts`; `lib/mail/providers/resend.ts`; `lib/mail/email-template-test.ts`; `supabase/migrations/20261215012000_email_templates.sql`; `tests/email-templates.test.mjs`; `tests/email-templates-actions.test.mjs`; `lib/guides-content.ts`
+
 
 ## Corrections
 

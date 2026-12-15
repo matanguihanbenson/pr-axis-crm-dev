@@ -1,0 +1,408 @@
+import { z } from "zod";
+
+export const EMAIL_TEMPLATE_KINDS = ["general", "new_leads"] as const;
+export type EmailTemplateKind = (typeof EMAIL_TEMPLATE_KINDS)[number];
+
+export const EMAIL_TEMPLATE_KIND_LABELS: Record<EmailTemplateKind, string> = {
+  general: "General message",
+  new_leads: "New leads notice",
+};
+
+export const EMAIL_FONTS = [
+  {
+    id: "sans",
+    label: "App sans",
+    stack:
+      "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
+  },
+  {
+    id: "serif",
+    label: "Serif",
+    stack: "Georgia, 'Times New Roman', Times, serif",
+  },
+  {
+    id: "mono",
+    label: "Mono",
+    stack: "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
+  },
+] as const;
+
+export const EMAIL_FONT_IDS = ["sans", "serif", "mono"] as const;
+export type EmailFont = (typeof EMAIL_FONT_IDS)[number];
+
+export const EMAIL_BLOCK_TYPES = [
+  "heading",
+  "text",
+  "button",
+  "logo",
+  "divider",
+  "footer",
+] as const;
+export type EmailBlockType = (typeof EMAIL_BLOCK_TYPES)[number];
+
+export type EmailHeadingBlock = { type: "heading"; text: string };
+export type EmailTextBlock = { type: "text"; text: string };
+export type EmailButtonBlock = { type: "button"; label: string; url: string };
+export type EmailLogoBlock = { type: "logo" };
+export type EmailDividerBlock = { type: "divider" };
+export type EmailFooterBlock = { type: "footer"; text: string };
+
+export type EmailBlock =
+  | EmailHeadingBlock
+  | EmailTextBlock
+  | EmailButtonBlock
+  | EmailLogoBlock
+  | EmailDividerBlock
+  | EmailFooterBlock;
+
+export type EmailTemplateDraft = {
+  name: string;
+  kind: EmailTemplateKind;
+  subject: string;
+  blocks: EmailBlock[];
+  accentColor: string;
+  font: EmailFont;
+};
+
+export type EmailTemplateRecord = EmailTemplateDraft & {
+  id: string;
+  tenantId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EmailBusinessFacts = {
+  name: string;
+  phone: string;
+  email: string;
+  bookingLink: string;
+  logoUrl: string | null;
+};
+
+export type EmailCustomerSample = {
+  name: string;
+  email: string;
+};
+
+export const SAMPLE_CUSTOMER: EmailCustomerSample = {
+  name: "Jordan Lee",
+  email: "jordan.lee@example.com",
+};
+
+export const MERGE_TAGS = [
+  {
+    tag: "{{customer.name}}",
+    key: "customer.name",
+    label: "Customer name",
+    description: "The person's full name.",
+  },
+  {
+    tag: "{{customer.email}}",
+    key: "customer.email",
+    label: "Customer email",
+    description: "The person's email address.",
+  },
+  {
+    tag: "{{business.name}}",
+    key: "business.name",
+    label: "Business name",
+    description: "Your business name.",
+  },
+  {
+    tag: "{{business.phone}}",
+    key: "business.phone",
+    label: "Business phone",
+    description: "Your business phone.",
+  },
+  {
+    tag: "{{business.email}}",
+    key: "business.email",
+    label: "Business email",
+    description: "Your contact email.",
+  },
+  {
+    tag: "{{business.booking_link}}",
+    key: "business.booking_link",
+    label: "Booking link",
+    description: "Your booking page link.",
+  },
+] as const;
+
+export type MergeTag = (typeof MERGE_TAGS)[number];
+
+export type SampleEmailTemplate = {
+  id: string;
+  name: string;
+  kind: EmailTemplateKind;
+  subject: string;
+  blocks: EmailBlock[];
+};
+
+export const SAMPLE_TEMPLATES: readonly SampleEmailTemplate[] = [
+  {
+    id: "follow-up",
+    name: "A friendly follow-up",
+    kind: "general",
+    subject: "A quick follow-up from {{business.name}}",
+    blocks: [
+      { type: "logo" },
+      { type: "heading", text: "Hello {{customer.name}}" },
+      {
+        type: "text",
+        text: "Thank you for taking the time to talk with {{business.name}}. I wanted to follow up and see if you have any questions.",
+      },
+      { type: "button", label: "Book a time", url: "{{business.booking_link}}" },
+      { type: "divider" },
+      { type: "footer", text: "You received this message from {{business.name}}." },
+    ],
+  },
+  {
+    id: "thank-you",
+    name: "A thank you after a visit",
+    kind: "general",
+    subject: "Thank you from {{business.name}}",
+    blocks: [
+      { type: "logo" },
+      { type: "heading", text: "Thank you, {{customer.name}}" },
+      {
+        type: "text",
+        text: "Thank you for choosing {{business.name}}. If you need anything else, reply to this email or call {{business.phone}}.",
+      },
+      { type: "footer", text: "You received this message from {{business.name}}." },
+    ],
+  },
+  {
+    id: "new-lead",
+    name: "A new lead notice",
+    kind: "new_leads",
+    subject: "New lead: {{customer.name}}",
+    blocks: [
+      { type: "logo" },
+      { type: "heading", text: "A new lead came in" },
+      {
+        type: "text",
+        text: "{{customer.name}} just came in for {{business.name}}.\n\nEmail: {{customer.email}}\n\nOpen your Leads page to see the next step.",
+      },
+      { type: "button", label: "Reply to the lead", url: "mailto:{{customer.email}}" },
+      { type: "footer", text: "This notice goes to your business." },
+    ],
+  },
+] as const;
+
+export const DEFAULT_EMAIL_BLOCKS: EmailBlock[] = [
+  { type: "logo" },
+  { type: "heading", text: "Hello {{customer.name}}" },
+  { type: "text", text: "Write your message here." },
+  { type: "footer", text: "You received this message from {{business.name}}." },
+];
+
+const blockSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("heading"),
+    text: z.string().trim().min(1, "Write a heading.").max(160, "The heading is too long."),
+  }),
+  z.object({
+    type: z.literal("text"),
+    text: z.string().trim().min(1, "Write the message.").max(4000, "The message is too long."),
+  }),
+  z.object({
+    type: z.literal("button"),
+    label: z.string().trim().min(1, "Write the button label.").max(80, "The button label is too long."),
+    url: z
+      .string()
+      .trim()
+      .min(1, "Add a button link.")
+      .max(500, "The button link is too long.")
+      .refine(isSafeButtonUrl, "Use a full link, starting with https://, mailto: or tel:."),
+  }),
+  z.object({ type: z.literal("logo") }),
+  z.object({ type: z.literal("divider") }),
+  z.object({
+    type: z.literal("footer"),
+    text: z.string().trim().min(1, "Write the footer.").max(500, "The footer is too long."),
+  }),
+]);
+
+export const emailTemplateDraftSchema = z.object({
+  name: z.string().trim().min(1, "Name the template.").max(80, "The template name is too long."),
+  kind: z.enum(EMAIL_TEMPLATE_KINDS),
+  subject: z
+    .string()
+    .trim()
+    .min(1, "Write a subject.")
+    .max(200, "The subject is too long.")
+    .refine((value) => !/[\r\n]/.test(value), "The subject must be one line."),
+  blocks: z
+    .array(blockSchema)
+    .min(1, "Add at least one block.")
+    .max(20, "An email can have at most 20 blocks."),
+  accentColor: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Choose a color in the format #60a5fa."),
+  font: z.enum(EMAIL_FONT_IDS),
+});
+
+export const emailTemplateSaveSchema = emailTemplateDraftSchema.extend({
+  id: z.string().uuid().optional(),
+});
+
+export type EmailTemplateSaveInput = z.infer<typeof emailTemplateSaveSchema>;
+
+export function emailTemplateFieldErrors(error: z.ZodError): Record<string, string> {
+  const fields: Record<string, string> = {};
+  for (const issue of error.issues) {
+    const key = String(issue.path[0] ?? "form");
+    fields[key] ??= issue.message;
+  }
+  return fields;
+}
+
+export function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+const TAG_PATTERN = /\{\{\s*([a-z][a-z0-9_.]*)\s*\}\}/g;
+
+export function mergeValues(
+  business: EmailBusinessFacts,
+  customer: EmailCustomerSample = SAMPLE_CUSTOMER,
+): Record<string, string> {
+  return {
+    "customer.name": customer.name,
+    "customer.email": customer.email,
+    "business.name": business.name,
+    "business.phone": business.phone,
+    "business.email": business.email,
+    "business.booking_link": business.bookingLink,
+  };
+}
+
+export function fillMergeTags(
+  text: string,
+  values: Record<string, string>,
+  mode: "html" | "text" | "subject",
+): string {
+  return text.replace(TAG_PATTERN, (match, key: string) => {
+    const value = values[key];
+    if (value === undefined) return match;
+    if (mode === "html") return escapeHtml(value);
+    if (mode === "subject") return value.replace(/[\r\n]+/g, " ");
+    return value;
+  });
+}
+
+export function isSafeButtonUrl(value: string): boolean {
+  const resolved = value.replace(TAG_PATTERN, "https://example.com");
+  try {
+    const url = new URL(resolved);
+    return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function contrastText(hex: string): string {
+  const red = Number.parseInt(hex.slice(1, 3), 16);
+  const green = Number.parseInt(hex.slice(3, 5), 16);
+  const blue = Number.parseInt(hex.slice(5, 7), 16);
+  const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
+  return luminance > 0.62 ? "#08090B" : "#FFFFFF";
+}
+
+function fontStack(font: EmailFont): string {
+  return EMAIL_FONTS.find((entry) => entry.id === font)?.stack ?? EMAIL_FONTS[0].stack;
+}
+
+function textBlock(text: string, values: Record<string, string>): string {
+  // Escape the typed words first, then fill the tags with escaped values, so a
+  // value is never escaped twice and a literal angle bracket is still safe.
+  return fillMergeTags(escapeHtml(text), values, "html").replace(/\r?\n/g, "<br />");
+}
+
+function blockMjml(block: EmailBlock, values: Record<string, string>, business: EmailBusinessFacts, accentColor: string): string {
+  if (block.type === "logo") {
+    if (business.logoUrl) {
+      return `<mj-image src="${escapeHtml(business.logoUrl)}" alt="${escapeHtml(business.name)}" width="120px" align="left" padding="0 0 16px 0" />`;
+    }
+    return `<mj-text font-size="18px" font-weight="700" color="#17191D" padding="0 0 16px 0">${escapeHtml(business.name)}</mj-text>`;
+  }
+  if (block.type === "heading") {
+    return `<mj-text font-size="24px" font-weight="700" line-height="1.3" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
+  }
+  if (block.type === "text") {
+    return `<mj-text font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
+  }
+  if (block.type === "button") {
+    const url = fillMergeTags(block.url, values, "text").trim();
+    const label = textBlock(block.label, values);
+    if (!url || !isSafeButtonUrl(url)) {
+      return `<mj-text font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${label}</mj-text>`;
+    }
+    const href = escapeHtml(url);
+    return `<mj-button href="${href}" background-color="${accentColor}" color="${contrastText(accentColor)}" border-radius="4px" font-size="15px" font-weight="600" inner-padding="12px 20px" padding="8px 0 16px 0">${label}</mj-button>`;
+  }
+  if (block.type === "divider") {
+    return '<mj-divider border-color="#E5E7EB" padding="8px 0 16px 0" />';
+  }
+  return `<mj-text font-size="12px" line-height="1.5" color="#5B5F66" align="center" padding="16px 0 0 0">${textBlock(block.text, values)}</mj-text>`;
+}
+
+export function buildEmailTemplate(
+  template: EmailTemplateDraft,
+  business: EmailBusinessFacts,
+  customer: EmailCustomerSample = SAMPLE_CUSTOMER,
+): { subject: string; text: string; mjml: string } {
+  const values = mergeValues(business, customer);
+  const subject = fillMergeTags(template.subject, values, "subject");
+  const stack = fontStack(template.font);
+  const blocks = template.blocks
+    .map((block) => blockMjml(block, values, business, template.accentColor))
+    .join("");
+
+  const mjml = `<mjml><mj-head><mj-attributes><mj-all font-family="${escapeHtml(stack)}" /></mj-attributes></mj-head><mj-body background-color="#F4F5F6" width="600px"><mj-section background-color="#FFFFFF" padding="32px 32px 24px 32px"><mj-column>${blocks}</mj-column></mj-section></mj-body></mjml>`;
+
+  const textParts: string[] = [];
+  for (const block of template.blocks) {
+    if (block.type === "logo") {
+      textParts.push(business.name);
+    } else if (block.type === "heading" || block.type === "text" || block.type === "footer") {
+      textParts.push(fillMergeTags(block.text, values, "text"));
+    } else if (block.type === "button") {
+      const url = fillMergeTags(block.url, values, "text").trim();
+      const label = fillMergeTags(block.label, values, "text");
+      textParts.push(url ? `${label}: ${url}` : label);
+    } else {
+      textParts.push("---");
+    }
+  }
+
+  return { subject, text: textParts.join("\n\n").trim(), mjml };
+}
+
+export function draftFromTemplate(template: EmailTemplateRecord): EmailTemplateDraft {
+  return {
+    name: template.name,
+    kind: template.kind,
+    subject: template.subject,
+    blocks: template.blocks.map((block) => ({ ...block })),
+    accentColor: template.accentColor,
+    font: template.font,
+  };
+}
+
+export function newEmailTemplateDraft(accentColor: string): EmailTemplateDraft {
+  return {
+    name: "",
+    kind: "general",
+    subject: "",
+    blocks: DEFAULT_EMAIL_BLOCKS.map((block) => ({ ...block })),
+    accentColor,
+    font: "sans",
+  };
+}
