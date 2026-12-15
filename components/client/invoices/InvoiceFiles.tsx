@@ -7,9 +7,11 @@ import {
   removeInvoiceFileAction,
 } from "@/app/(client)/invoices/actions";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import type { CustomerInvoiceFile } from "@/lib/db/customer-invoice-files";
+import type { PlanLimitLineModel } from "@/lib/limits";
 import {
   formatFileSize,
   INVOICE_FILE,
@@ -27,11 +29,13 @@ export function InvoiceFiles({
   files,
   canWrite,
   storageReady = true,
+  limitLine = null,
 }: {
   invoiceId: string;
   files: CustomerInvoiceFile[];
   canWrite: boolean;
   storageReady?: boolean;
+  limitLine?: PlanLimitLineModel | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -122,6 +126,8 @@ export function InvoiceFiles({
           </>
         ) : null}
       </div>
+
+      <PlanLimitLine line={limitLine} />
 
       {!storageReady ? (
         <p role="status" className="text-xs text-muted">

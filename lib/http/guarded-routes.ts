@@ -147,7 +147,7 @@ export const GUARDED_ROUTES: readonly GuardedRoute[] = [
   {
     scope: "invoice-reminders",
     match: /^\/api\/cron\/invoice-reminders\/?$/,
-    methods: ["POST"],
+    methods: ["GET", "POST"],
     maxBytes: 2 * 1024,
     limit: 10,
     windowSeconds: 60,

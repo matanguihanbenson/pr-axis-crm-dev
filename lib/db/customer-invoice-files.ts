@@ -10,6 +10,7 @@ import {
 } from "@/lib/file-storage";
 import { INVOICE_FILE, validateInvoiceFile } from "@/lib/invoice-files";
 import { AppError } from "@/lib/errors";
+import { planLimitRefusal } from "./limits";
 import { query, type Result } from "./result";
 
 export type CustomerInvoiceFileStorage = "r2" | "supabase";
@@ -144,6 +145,10 @@ export async function addCustomerInvoiceFiles(
   const checked = files.map((file) => ({ file, check: validateInvoiceFile(file) }));
   const invalid = checked.find((entry) => !entry.check.ok);
   if (invalid && !invalid.check.ok) return { ok: false, error: invalid.check.error };
+
+  const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
+  const refusal = await planLimitRefusal(admin, tenantId, "files_mb", { bytes: totalBytes });
+  if (refusal) return { ok: false, error: refusal };
 
   if (!isFileStorageConfigured()) {
     return { ok: false, error: INVOICE_FILE.notConfigured, cause: notConfiguredCause("invoice-file-upload") };

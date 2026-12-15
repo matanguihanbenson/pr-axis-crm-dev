@@ -8,6 +8,7 @@ import {
   markCustomerInvoiceSent,
   releaseCustomerInvoiceSend,
 } from "@/lib/db/customer-invoice-links";
+import { planFeatureRefusal } from "@/lib/db/limits";
 import type { Tenant } from "@/lib/db/types";
 import { buildInvoiceAttachment } from "@/lib/invoice-pdf";
 import { INVOICE_SEND, invoiceTotalWords } from "@/lib/invoice-words";
@@ -36,7 +37,8 @@ export async function sendInvoiceToCustomer(
   input: SendInvoiceInput,
 ): Promise<SendInvoiceResult> {
   const now = input.now ?? new Date();
-  const found = await getCustomerInvoiceForSend(admin, input.tenant.id, input.invoiceId);
+  const tenantId = input.tenant.id;
+  const found = await getCustomerInvoiceForSend(admin, tenantId, input.invoiceId);
   if (!found.ok || !found.data) return { status: "failed", message: INVOICE_SEND.failed };
 
   const invoice = found.data;
@@ -48,35 +50,38 @@ export async function sendInvoiceToCustomer(
   }
   if (!invoice.contactEmail) return { status: "failed", message: INVOICE_SEND.noEmail };
 
-  const attachment = await buildInvoiceAttachment({
-    number: invoice.number,
-    customerName: invoice.contactName ?? invoice.companyName,
-    companyName: invoice.companyName,
-    issueDate: invoice.issueDate,
-    dueDate: invoice.dueDate,
-    currency: invoice.currency,
-    note: invoice.note,
-    state: invoice.state,
-    totalCents: invoice.totalCents,
-    paidCents: invoice.paidCents,
-    owedCents: invoice.owedCents,
-    lines: invoice.lines,
-    brand: {
-      business_name: invoice.brand.businessName ?? input.tenant.business_name,
-      logo_url: invoice.brand.logoUrl,
-      theme: invoice.brand.theme,
-      mode: invoice.brand.mode,
-    },
-  });
-  if (!attachment) return { status: "failed", message: INVOICE_SEND.failed };
+  const pdfRefusal = await planFeatureRefusal(admin, tenantId, "invoice_pdf_attachment");
+  const attachment = pdfRefusal
+    ? null
+    : await buildInvoiceAttachment({
+        number: invoice.number,
+        customerName: invoice.contactName ?? invoice.companyName,
+        companyName: invoice.companyName,
+        issueDate: invoice.issueDate,
+        dueDate: invoice.dueDate,
+        currency: invoice.currency,
+        note: invoice.note,
+        state: invoice.state,
+        totalCents: invoice.totalCents,
+        paidCents: invoice.paidCents,
+        owedCents: invoice.owedCents,
+        lines: invoice.lines,
+        brand: {
+          business_name: invoice.brand.businessName ?? input.tenant.business_name,
+          logo_url: invoice.brand.logoUrl,
+          theme: invoice.brand.theme,
+          mode: invoice.brand.mode,
+        },
+      });
+  if (!pdfRefusal && !attachment) return { status: "failed", message: INVOICE_SEND.failed };
 
   const token = randomBytes(24).toString("hex");
-  const claimed = await claimCustomerInvoiceSend(admin, input.tenant.id, invoice.id, token);
+  const claimed = await claimCustomerInvoiceSend(admin, tenantId, invoice.id, token);
   if (!claimed.ok) return { status: "failed", message: INVOICE_SEND.failed };
   if (!claimed.data) return { status: "failed", message: INVOICE_SEND.notDraft };
 
   const sent = await sendInvoiceMail(admin, {
-    tenantId: input.tenant.id,
+    tenantId,
     contactId: invoice.contactId ?? "",
     to: invoice.contactEmail,
     businessName: input.tenant.business_name,
@@ -90,19 +95,19 @@ export async function sendInvoiceToCustomer(
     note: invoice.note,
     token,
     from: input.from,
-    attachment,
+    ...(attachment ? { attachment } : {}),
     now,
     ...(input.provider ? { provider: input.provider } : {}),
   });
 
   if (!sent.ok) {
-    await releaseCustomerInvoiceSend(admin, input.tenant.id, invoice.id, token);
+    await releaseCustomerInvoiceSend(admin, tenantId, invoice.id, token);
     return { status: "failed", message: INVOICE_SEND.failed };
   }
 
-  const marked = await markCustomerInvoiceSent(admin, input.tenant.id, invoice.id, token, now);
+  const marked = await markCustomerInvoiceSent(admin, tenantId, invoice.id, token, now);
   if (!marked.ok || !marked.data) {
-    await releaseCustomerInvoiceSend(admin, input.tenant.id, invoice.id, token);
+    await releaseCustomerInvoiceSend(admin, tenantId, invoice.id, token);
     return { status: "failed", message: INVOICE_SEND.failed };
   }
 

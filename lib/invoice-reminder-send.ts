@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getCustomerInvoiceForSend, type CustomerInvoiceForSend } from "@/lib/db/customer-invoice-links";
-import { planLimitRefusal } from "@/lib/db/limits";
+import { planFeatureRefusal, planLimitRefusal } from "@/lib/db/limits";
 import type { TenantStatus } from "@/lib/db/types";
 import { buildInvoiceAttachment } from "@/lib/invoice-pdf";
 import { INVOICE_REMINDER } from "@/lib/invoice-reminders";
@@ -164,27 +164,31 @@ async function deliverClaimedReminder(
     return { ok: false, error: allowanceRefusal, retryable: true };
   }
 
-  // Reuse the invoice PDF builder when it works; otherwise send the plain link.
-  const attachment = await buildInvoiceAttachment({
-    number: invoice.number,
-    customerName: invoice.contactName ?? invoice.companyName,
-    companyName: invoice.companyName,
-    issueDate: invoice.issueDate,
-    dueDate: invoice.dueDate,
-    currency: invoice.currency,
-    note: invoice.note,
-    state: invoice.state,
-    totalCents: invoice.totalCents,
-    paidCents: invoice.paidCents,
-    owedCents: invoice.owedCents,
-    lines: invoice.lines,
-    brand: {
-      business_name: tenant.business_name,
-      logo_url: tenant.logo_url,
-      theme: tenant.theme,
-      mode: tenant.mode,
-    },
-  });
+  // Reuse the invoice PDF builder when the plan includes PDF attachment and it
+  // works; otherwise send the plain link.
+  const pdfRefusal = await planFeatureRefusal(admin, tenant.id, "invoice_pdf_attachment");
+  const attachment = pdfRefusal
+    ? null
+    : await buildInvoiceAttachment({
+        number: invoice.number,
+        customerName: invoice.contactName ?? invoice.companyName,
+        companyName: invoice.companyName,
+        issueDate: invoice.issueDate,
+        dueDate: invoice.dueDate,
+        currency: invoice.currency,
+        note: invoice.note,
+        state: invoice.state,
+        totalCents: invoice.totalCents,
+        paidCents: invoice.paidCents,
+        owedCents: invoice.owedCents,
+        lines: invoice.lines,
+        brand: {
+          business_name: tenant.business_name,
+          logo_url: tenant.logo_url,
+          theme: tenant.theme,
+          mode: tenant.mode,
+        },
+      });
 
   const sent = await sendInvoiceReminderMail(admin, {
     tenantId: tenant.id,

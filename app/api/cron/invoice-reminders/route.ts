@@ -6,20 +6,34 @@ import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 /**
- * A scheduler calls this with the shared health key after the database job
- * queues due automatic reminders. The queue row is the idempotency guard; this
- * route only delivers rows that are still queued.
+ * The scheduler calls this after the database job queues due automatic
+ * reminders. Vercel Cron sends GET with Authorization: Bearer $CRON_SECRET;
+ * a manual scheduler sends POST with x-health-key. The queue row is the
+ * idempotency guard; this route only delivers rows that are still queued.
  */
 const refusalLog = refusalHealthLogger({ route: "/api/cron/invoice-reminders" });
 
-export async function POST(request: Request) {
+function requestSecret(request: Request) {
+  if (request.headers.has("authorization")) {
+    return {
+      header: "authorization",
+      expected: () => {
+        const cronSecret = process.env.CRON_SECRET;
+        return Promise.resolve(cronSecret ? `Bearer ${cronSecret}` : null);
+      },
+    };
+  }
+  return {
+    header: "x-health-key",
+    expected: () => Promise.resolve(process.env.HEALTH_ALERT_KEY ?? null),
+  };
+}
+
+async function handleRequest(request: Request) {
   const guarded = await guardRequest(request, {
     maxBytes: 2 * 1024,
     timeoutMs: 10_000,
-    secret: {
-      header: "x-health-key",
-      expected: () => Promise.resolve(process.env.HEALTH_ALERT_KEY ?? null),
-    },
+    secret: requestSecret(request),
     onRefuse: refusalLog,
   });
   if (!guarded.ok) {
@@ -46,4 +60,12 @@ export async function POST(request: Request) {
     skipped: result.skipped,
     failed: result.failed,
   });
+}
+
+export async function GET(request: Request) {
+  return handleRequest(request);
+}
+
+export async function POST(request: Request) {
+  return handleRequest(request);
 }

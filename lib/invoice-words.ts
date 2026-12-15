@@ -62,6 +62,7 @@ export const INVOICE_SEND = {
   alreadySent: "This invoice has already been sent.",
   closed: "This invoice is closed and cannot be sent.",
   note: "This emails the customer a link to read the invoice and marks it sent.",
+  pdfPlanLine: "PDF attachments come with Growth and up. This invoice sends without the PDF.",
 } as const;
 
 export const INVOICE_SHEET = {

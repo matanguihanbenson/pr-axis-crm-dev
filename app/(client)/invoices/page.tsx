@@ -10,6 +10,7 @@ import { RowActions } from "@/components/shared/RowActions";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -23,6 +24,7 @@ import {
   listCustomerInvoices,
 } from "@/lib/db/customer-invoices";
 import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
+import { readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -109,6 +111,7 @@ export default async function InvoicesPage({
       />
     );
   }
+  const invoiceLimitLine = await readPlanLimitLine(supabase, tenant.id, "invoices_month");
   const canWrite = can(role, "settings.write");
 
   const total = invoices.data.total;
@@ -176,6 +179,11 @@ export default async function InvoicesPage({
             </p>
           )}
         </header>
+        {invoiceLimitLine ? (
+          <div className="border-t border-hairline px-4 py-2">
+            <PlanLimitLine line={invoiceLimitLine} />
+          </div>
+        ) : null}
         <CardBody flush className="border-t border-hairline">
           {invoices.data.rows.length === 0 ? (
             <EmptyState

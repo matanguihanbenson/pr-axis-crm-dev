@@ -20,6 +20,7 @@ import { getCustomerInvoice } from "@/lib/db/customer-invoices";
 import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
 import { listCustomerInvoiceReminders } from "@/lib/db/customer-invoice-reminders";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
+import { hasPlanFeature, readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -27,6 +28,7 @@ import { isFileStorageConfigured } from "@/lib/file-storage";
 import {
   INVOICE_EMPTY,
   INVOICE_PAYMENT_NOTE,
+  INVOICE_SEND,
   INVOICE_STATE_TONE,
   invoiceOverdueWords,
   invoiceTotalWords,
@@ -83,10 +85,12 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
-  const [files, repeats, reminders] = await Promise.all([
+  const [files, repeats, reminders, fileLimitLine, pdfAttachmentIncluded] = await Promise.all([
     listCustomerInvoiceFiles(supabase, tenant.id, data.id),
     listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
     listCustomerInvoiceReminders(supabase, tenant.id, data.id),
+    readPlanLimitLine(supabase, tenant.id, "files_mb"),
+    hasPlanFeature(supabase, tenant.id, "invoice_pdf_attachment"),
   ]);
   if (!files.ok) {
     return (
@@ -237,7 +241,13 @@ export default async function InvoiceDetailPage({
               files={files.data}
               canWrite={canWrite}
               storageReady={isFileStorageConfigured()}
+              limitLine={fileLimitLine}
             />
+            {!pdfAttachmentIncluded ? (
+              <p role="status" className="text-xs text-muted">
+                {INVOICE_SEND.pdfPlanLine}
+              </p>
+            ) : null}
             {data.overdueDays !== null ? (
               <p className="text-xs text-danger">{invoiceOverdueWords(data.overdueDays)}</p>
             ) : null}
