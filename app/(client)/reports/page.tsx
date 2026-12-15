@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { CalendarDays, ChartColumn, CircleDollarSign, UsersRound } from "lucide-react";
 import { ComparisonBars } from "@/components/shared/ComparisonBars";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { DataTable } from "@/components/shared/DataTable";
 import { RowActions } from "@/components/shared/RowActions";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -201,7 +202,11 @@ export default async function ReportsPage({
               {people.rows.length ? (
                 <ComparisonBars rows={people.rows} label="New contacts by source" />
               ) : (
-                <p className="text-sm text-muted">No new contacts {data.range.label}.</p>
+                <EmptyState
+                  compact
+                  icon={UsersRound}
+                  title={`No new contacts ${data.range.label}.`}
+                />
               )}
             </CardBody>
             <footer className="border-t border-hairline bg-raised/40 px-4 py-3">
@@ -222,7 +227,11 @@ export default async function ReportsPage({
               {outcomes.some((row) => row.count > 0) ? (
                 <ComparisonBars rows={outcomes} label="Appointments by status" />
               ) : (
-                <p className="text-sm text-muted">No confirmed, completed, canceled or missed appointments.</p>
+                <EmptyState
+                  compact
+                  icon={CalendarDays}
+                  title="No confirmed, completed, canceled or missed appointments."
+                />
               )}
             </CardBody>
           </Card>

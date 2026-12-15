@@ -23,6 +23,7 @@ import {
 import { IntegrationsGroup } from "@/components/admin/clients/admin-actions/IntegrationsGroup";
 import { UsersGroup } from "@/components/admin/clients/admin-actions/UsersGroup";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
@@ -384,7 +385,7 @@ export function AdminActionsCard({
         {sessionsLoading ? <p className="text-sm text-muted">Loading sessions.</p> : null}
 
         {!sessionsLoading && sessions.length === 0 ? (
-          <p className="text-sm text-muted">No active sessions.</p>
+          <EmptyState compact icon={MonitorSmartphone} title="No active sessions." />
         ) : null}
 
         {sessions.length > 0 ? (

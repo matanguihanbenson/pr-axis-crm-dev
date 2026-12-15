@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { History } from "lucide-react";
 import { AdminPageFailure } from "@/components/admin/AdminFailure";
 import { TenantAuditFilters } from "@/components/admin/TenantAuditFilters";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { getAdminSession } from "@/lib/auth/session";
 import { auditActionLabel } from "@/lib/clients/audit-label";
@@ -36,6 +39,9 @@ export default async function TenantAuditLogPage({
 
   const { tenantId } = await params;
   const queryParams = await searchParams;
+  const filtered = Boolean(
+    queryParams.action || queryParams.actor || queryParams.from || queryParams.to,
+  );
 
   const tenant = await getTenantById(supabase, tenantId);
   if (!tenant.ok) return <AdminPageFailure error={tenant.error} />;
@@ -100,7 +106,18 @@ export default async function TenantAuditLogPage({
       <Card>
         <CardBody>
           {log.data.rows.length === 0 ? (
-            <p className="text-sm text-muted">No entries match those filters.</p>
+            <EmptyState
+              headingLevel={2}
+              icon={History}
+              title="No entries match those filters."
+              action={
+                filtered ? (
+                  <Button size="sm" variant="secondary" href={`/admin/clients/${tenantId}/audit-log`}>
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
+            />
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-sm">

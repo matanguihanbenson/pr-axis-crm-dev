@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, CalendarDays, CheckCircle2, Clock3, Inbox, ListChecks, UsersRound } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import type { NowBlock } from "@/lib/db/dashboard-now";
 import { cn } from "@/lib/utils/cn";
 
@@ -31,10 +32,11 @@ export function NeedsNowCard({ groups }: { groups: Group[] }) {
       />
       <CardBody flush className="border-t border-hairline">
         {!hasItems ? (
-          <p className="flex items-center gap-2 px-4 py-3 text-sm text-muted">
-            <CheckCircle2 className="size-4 shrink-0 text-ok" aria-hidden />
-            Nothing needs your attention right now.
-          </p>
+          <EmptyState
+            compact
+            icon={CheckCircle2}
+            title="Nothing needs your attention right now."
+          />
         ) : (
           <section
             aria-label="Today's work"
@@ -57,7 +59,7 @@ export function NeedsNowCard({ groups }: { groups: Group[] }) {
                     </Link>
                   </h3>
                   {!block.items.length ? (
-                    <p className="py-2 text-xs text-muted">{empty}</p>
+                    <EmptyState compact icon={Icon} title={empty} />
                   ) : (
                     <ul className="divide-y divide-hairline">
                       {block.items.map((item) => (

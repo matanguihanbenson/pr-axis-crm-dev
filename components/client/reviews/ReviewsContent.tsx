@@ -134,7 +134,22 @@ export function ReviewsContent({
             }))} />}
           />
           <CardBody className="border-t border-hairline">
-            {requests.length ? <Rows rows={requests} timeZone={timeZone} /> : <p className="text-sm text-muted">{tabEmpty(data.tab)}</p>}
+            {requests.length ? (
+              <Rows rows={requests} timeZone={timeZone} />
+            ) : (
+              <EmptyState
+                compact
+                icon={Star}
+                title={tabEmpty(data.tab)}
+                action={
+                  canAsk && data.tab !== "waiting" ? (
+                    <Button size="sm" variant="secondary" href="/reviews?view=ask">
+                      Ask for reviews
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
           </CardBody>
         </Card>
       ) : (
@@ -150,7 +165,7 @@ export function ReviewsContent({
           />
           <CardBody className="border-t border-hairline">
             {unasked.length === 0 ? (
-              <p className="text-sm text-muted">{REVIEW_EMPTY.unasked}</p>
+              <EmptyState compact icon={UsersRound} title={REVIEW_EMPTY.unasked} />
             ) : (
               <ul className="divide-y divide-hairline">
                 {unasked.map((person) => (

@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Badge } from "@/components/ui/Badge";
+import { Columns3 } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Badge } from "@/components/ui/Badge";
 import { businessHoursFrom } from "@/lib/onboarding-fields";
 import { formatBusinessHours } from "@/lib/onboarding";
 import { MODULES } from "@/lib/modules";
@@ -171,7 +173,7 @@ export function ClientPreview({
       {active === "pipeline" ? (
         <SampleSection title="Pipeline">
           {stages.length === 0 ? (
-            <p className="text-sm text-muted">No pipeline stages set up yet.</p>
+            <EmptyState compact icon={Columns3} title="No pipeline stages set up yet." />
           ) : (
             <div className="grid gap-3 md:grid-cols-3">
               {stages.map((stage, stageIndex) => (

@@ -272,7 +272,28 @@ export function NotificationsInbox({
 
           {visible.length === 0 ? (
             <div className="px-4 py-6">
-              <EmptyState icon={BellOff} title="Nothing here." description={emptyDescription} />
+              <EmptyState
+                compact
+                icon={BellOff}
+                title="Nothing here."
+                description={emptyDescription}
+                action={
+                  query.trim() || source !== "all" || unreadOnly || tab !== "all" ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setTab("all");
+                        setQuery("");
+                        setSource("all");
+                        setUnreadOnly(false);
+                      }}
+                    >
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
             </div>
           ) : (
             <ul>
@@ -509,14 +530,13 @@ export function NotificationsInbox({
               </div>
             </div>
           ) : (
-            <div className="hidden flex-1 flex-col items-center justify-center gap-2 px-6 py-10 text-center lg:flex">
-              <span className="flex size-10 items-center justify-center rounded-full border border-hairline bg-surface text-muted">
-                <BellOff className="size-4" aria-hidden />
-              </span>
-              <p className="text-sm font-medium text-ink">No notification open.</p>
-              <p className="max-w-xs text-xs leading-5 text-muted">
-                Choose a notification on the left to read it.
-              </p>
+            <div className="hidden flex-1 lg:flex">
+              <EmptyState
+                compact
+                icon={BellOff}
+                title="No notification open."
+                description="Choose a notification on the left to read it."
+              />
             </div>
           )}
         </div>

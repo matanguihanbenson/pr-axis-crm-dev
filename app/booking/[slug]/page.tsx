@@ -37,8 +37,12 @@ export default async function PublicBookingPage({
   if (!tenant.data) {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
-        <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6 text-center">
-          <p className="text-sm text-muted">Booking is not available for this account.</p>
+        <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6">
+          <EmptyState
+            headingLevel={2}
+            icon={CalendarOff}
+            title="Booking is not available for this account."
+          />
         </div>
       </main>
     );

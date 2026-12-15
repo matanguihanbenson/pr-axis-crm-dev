@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight, FolderKanban } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import type { Project } from "@/lib/db/projects";
 import { type ProjectChoice, projectStageLabel, projectStageTone } from "@/lib/projects";
 import { formatDate } from "@/lib/utils/format";
@@ -44,16 +45,19 @@ export function ProjectsBlock({
       />
       <CardBody className="border-t border-hairline">
         {projects.length === 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted">{emptyLine}</p>
-            <ProjectDialog
-              defaults={{ company: defaultCompany, contact: defaultContact }}
-              currency={currency}
-              triggerLabel="Add project"
-              triggerVariant="secondary"
-              triggerSize="sm"
-            />
-          </div>
+          <EmptyState
+            icon={FolderKanban}
+            title={emptyLine}
+            action={
+              <ProjectDialog
+                defaults={{ company: defaultCompany, contact: defaultContact }}
+                currency={currency}
+                triggerLabel="Add project"
+                triggerVariant="secondary"
+                triggerSize="sm"
+              />
+            }
+          />
         ) : (
           <ul className="divide-y divide-hairline">
             {projects.map((project) => (

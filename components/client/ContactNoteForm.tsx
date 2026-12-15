@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { StickyNote } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Input";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
 import { updateContactAction } from "@/app/(client)/contacts/actions";
@@ -95,11 +97,28 @@ export function ContactNoteForm({
             <p className="mt-1 text-xs text-muted">{savedLabel}</p>
           ) : null}
         </>
-      ) : (
-        <div className="mt-1">
-          <p className="text-sm text-muted">{emptySentence}</p>
-        </div>
-      )}
+      ) : !open ? (
+        <EmptyState
+          compact
+          icon={StickyNote}
+          title={emptySentence}
+          action={
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={pending}
+              onClick={() => {
+                setDraft(shownNote);
+                setError(null);
+                setOpen(true);
+              }}
+            >
+              Add note
+            </Button>
+          }
+        />
+      ) : null}
+      {shownNote || open ? (
       <form onSubmit={save} className="mt-2">
         {open ? (
           <div className="space-y-2">
@@ -143,6 +162,7 @@ export function ContactNoteForm({
         )}
         {saved && !open ? <p className="mt-1 text-xs text-muted">Saved.</p> : null}
       </form>
+      ) : null}
     </>
   );
 }

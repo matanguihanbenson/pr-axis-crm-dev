@@ -1,4 +1,5 @@
-import { MessageSquare } from "lucide-react";
+import { Columns3, MessageSquare } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import type { OpportunityCard, PipelineStage } from "@/lib/db/types";
 import { formatRelative, sourceLabel } from "@/lib/utils/format";
@@ -40,7 +41,7 @@ export function PipelineBoard({
               </div>
               <div className="flex flex-1 flex-col gap-2 p-2">
                 {column.length === 0 ? (
-                  <p className="px-1 py-3 text-xs text-muted">No cards in this stage.</p>
+                  <EmptyState compact icon={Columns3} title="No cards in this stage." />
                 ) : (
                   column.map((card) => (
                     <article
@@ -98,9 +99,7 @@ export function PipelineBoard({
                 <span className="text-xs tabular-nums text-muted">{column.length}</span>
               </div>
               {column.length === 0 ? (
-                <p className="rounded-control border border-dashed border-hairline px-3 py-3 text-xs text-muted">
-                  No cards in this stage.
-                </p>
+                <EmptyState compact icon={Columns3} title="No cards in this stage." />
               ) : (
                 <ul className="divide-y divide-hairline rounded-card border border-hairline">
                   {column.map((card) => (

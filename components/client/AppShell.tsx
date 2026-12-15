@@ -3,11 +3,13 @@
 import {
   Building2,
   CalendarDays,
+  Clock,
   FileText,
   FolderKanban,
   Columns3,
   LayoutDashboard,
   ListChecks,
+  MapPin,
   MessageSquare,
   ReceiptText,
   Settings,
@@ -38,6 +40,8 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   projects: FolderKanban,
   messages: MessageSquare,
   calendar: CalendarDays,
+  visits: MapPin,
+  booking: Clock,
   reviews: Star,
   settings: Settings,
 };

@@ -6,6 +6,7 @@ import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getLastTestMessage } from "@/lib/db/messages";
@@ -86,10 +87,12 @@ export default async function TestMessagePage() {
                 </p>
               )
             ) : (
-              <p className="flex items-start gap-2 text-sm text-muted">
-                <MinusCircle className="mt-0.5 size-4 shrink-0" aria-hidden />
-                No test has been sent yet. Send one to your own address, and the result shows here.
-              </p>
+              <EmptyState
+                compact
+                icon={MinusCircle}
+                title="No test has been sent yet."
+                description="Send one to your own address, and the result shows here."
+              />
             )}
           </CardBody>
         </Card>

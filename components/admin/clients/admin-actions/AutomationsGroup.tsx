@@ -11,13 +11,14 @@ import {
   type FailedMessageRow,
 } from "@/app/(admin)/admin/clients/actions";
 import { ActionPanel } from "@/components/admin/clients/admin-actions/ActionPanel";
+import { CircleCheck, Workflow } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
-import { Workflow } from "lucide-react";
 import { formatDateTime } from "@/lib/utils/format";
 
 type DialogKind = "pause" | "resume" | "resend" | "test" | null;
@@ -222,7 +223,11 @@ export function AutomationsGroup({
         {failedLoading ? <p className="text-sm text-muted">Loading failed messages.</p> : null}
 
         {!failedLoading && failed.length === 0 ? (
-          <p className="text-sm text-muted">No failed messages in the last 7 days.</p>
+          <EmptyState
+            compact
+            icon={CircleCheck}
+            title="No failed messages in the last 7 days."
+          />
         ) : null}
 
         {failed.length > 0 ? (

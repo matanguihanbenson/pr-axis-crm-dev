@@ -1,12 +1,23 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import {
+  ArrowRight,
+  BriefcaseBusiness,
+  CalendarDays,
+  FileText,
+  History,
+  MessagesSquare,
+  Tags,
+  UserRound,
+  Users,
+} from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { FactList } from "@/components/shared/FactList";
 import {
   COMPANY_EMPTY,
-  COMPANY_PAYMENTS_LINE,
   companyMoney,
   quoteValueWords,
   type CompanyContent,
@@ -14,10 +25,6 @@ import {
 import { dateInZone } from "@/lib/booking";
 import { quoteTotalWords, validUntilWords } from "@/lib/quotes-words";
 import { formatDate, formatRelative } from "@/lib/utils/format";
-
-function Empty({ children }: { children: string }) {
-  return <p className="text-sm text-muted">{children}</p>;
-}
 
 function Row({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -72,13 +79,17 @@ export function CompanyContentBlocks({
           />
           <CardBody className="border-t border-hairline">
             {data.people.length === 0 ? (
-              <div className="space-y-3">
-                <Empty>{COMPANY_EMPTY.people}</Empty>
-                <AddPersonDialog
-                  defaultCompany={data.company.name}
-                  triggerLabel="Add the first person"
-                />
-              </div>
+              <EmptyState
+                compact
+                icon={UserRound}
+                title={COMPANY_EMPTY.people}
+                action={
+                  <AddPersonDialog
+                    defaultCompany={data.company.name}
+                    triggerLabel="Add the first person"
+                  />
+                }
+              />
             ) : (
               <ul className="divide-y divide-hairline">
                 {data.people.map((person) => (
@@ -125,7 +136,16 @@ export function CompanyContentBlocks({
           />
           <CardBody className="border-t border-hairline">
             {data.quotes.length === 0 ? (
-              <Empty>{COMPANY_EMPTY.quotes}</Empty>
+              <EmptyState
+                compact
+                icon={FileText}
+                title={COMPANY_EMPTY.quotes}
+                action={
+                  <Button size="sm" variant="secondary" href="/quotes/new">
+                    New quote
+                  </Button>
+                }
+              />
             ) : (
               <ul className="divide-y divide-hairline">
                 {data.quotes.map((quote) => (
@@ -180,7 +200,6 @@ export function CompanyContentBlocks({
                 }
               />
             </dl>
-            <p className="mt-3 text-xs text-muted">{COMPANY_PAYMENTS_LINE}</p>
           </CardBody>
         </Card>
 
@@ -188,7 +207,7 @@ export function CompanyContentBlocks({
           <CardHeader title="What happened lately?" description="The last five events for this company." />
           <CardBody className="border-t border-hairline">
             {data.recentEvents.length === 0 ? (
-              <Empty>{COMPANY_EMPTY.activity}</Empty>
+              <EmptyState compact icon={History} title={COMPANY_EMPTY.activity} />
             ) : (
               <ol className="divide-y divide-hairline">
                 {data.recentEvents.map((event) => (
@@ -241,7 +260,17 @@ export function CompanyContentBlocks({
         />
         <CardBody className="border-t border-hairline">
           {data.people.length === 0 ? (
-            <Empty>{COMPANY_EMPTY.people}</Empty>
+            <EmptyState
+              compact
+              icon={Users}
+              title={COMPANY_EMPTY.people}
+              action={
+                <AddPersonDialog
+                  defaultCompany={data.company.name}
+                  triggerLabel="Add the first person"
+                />
+              }
+            />
           ) : (
             <ul className="divide-y divide-hairline">
               {data.people.map((person) => (
@@ -282,7 +311,16 @@ export function CompanyContentBlocks({
         />
         <CardBody className="border-t border-hairline">
           {data.deals.length === 0 ? (
-            <Empty>{COMPANY_EMPTY.deals}</Empty>
+            <EmptyState
+              compact
+              icon={BriefcaseBusiness}
+              title={COMPANY_EMPTY.deals}
+              action={
+                <Button size="sm" variant="secondary" href="/pipeline">
+                  Open pipeline
+                </Button>
+              }
+            />
           ) : (
             <ul className="divide-y divide-hairline">
               {data.deals.map((deal) => (
@@ -338,7 +376,16 @@ export function CompanyContentBlocks({
           />
           <CardBody className="border-t border-hairline">
             {data.bookings.next === null ? (
-              <Empty>{COMPANY_EMPTY.bookings}</Empty>
+              <EmptyState
+                compact
+                icon={CalendarDays}
+                title={COMPANY_EMPTY.bookings}
+                action={
+                  <Button size="sm" variant="secondary" href="/calendar">
+                    Open calendar
+                  </Button>
+                }
+              />
             ) : (
               <Row
                 href={`/calendar?day=${dateInZone(new Date(data.bookings.next.startsAt), timeZone)}`}
@@ -384,7 +431,7 @@ export function CompanyContentBlocks({
               </div>
             ) : (
               <div className="mt-1">
-                <Empty>{COMPANY_EMPTY.about}</Empty>
+                <EmptyState compact icon={Tags} title={COMPANY_EMPTY.about} />
               </div>
             )}
           </div>
@@ -418,7 +465,16 @@ export function CompanyContentBlocks({
           />
           <CardBody className="border-t border-hairline">
             {data.messages.length === 0 ? (
-              <Empty>{COMPANY_EMPTY.messages}</Empty>
+              <EmptyState
+                compact
+                icon={MessagesSquare}
+                title={COMPANY_EMPTY.messages}
+                action={
+                  <Button size="sm" variant="secondary" href="/messages">
+                    Open messages
+                  </Button>
+                }
+              />
             ) : (
               <ul className="divide-y divide-hairline">
                 {data.messages.map((message) => (

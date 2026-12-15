@@ -3,6 +3,8 @@
 import { useActionState, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { saveTenantCredential } from "@/app/(admin)/admin/clients/actions";
+import { KeyRound } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
@@ -115,12 +117,16 @@ export function CredentialsCard({
             </div>
           </form>
         ) : credentials.length === 0 ? (
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-sm text-muted">No credentials set yet.</p>
-            <Button variant="primary" onClick={() => { setLabel(""); setEditing(tenantProvider); }}>
-              Add credential
-            </Button>
-          </div>
+          <EmptyState
+            compact
+            icon={KeyRound}
+            title="No credentials set yet."
+            action={
+              <Button variant="primary" size="sm" onClick={() => { setLabel(""); setEditing(tenantProvider); }}>
+                Add credential
+              </Button>
+            }
+          />
         ) : (
           <ul className="divide-y divide-hairline">
             {PROVIDERS.map((provider) => {

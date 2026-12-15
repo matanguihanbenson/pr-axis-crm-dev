@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { BarChart3, Calculator, CalendarDays, Clock, ExternalLink, Package, Tag } from "lucide-react";
 import { ComparisonBars } from "@/components/shared/ComparisonBars";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { FactList } from "@/components/shared/FactList";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { Badge } from "@/components/ui/Badge";
@@ -60,7 +61,13 @@ export function ServiceDetails({ service, detail, currency, timeZone, bookingLin
                 <ComparisonBars label="Booking status this year" rows={STATUS_ORDER.map((status) => ({
                   key: status, label: statusLegendLabel(status), count: detail.statuses[status],
                 }))} />
-              ) : <p className="text-sm text-muted">No bookings for this service this year.</p>}
+              ) : (
+                <EmptyState
+                  compact
+                  icon={BarChart3}
+                  title="No bookings for this service this year."
+                />
+              )}
             </CardBody>
           </Card>
         )}

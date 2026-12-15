@@ -2,9 +2,12 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { SearchX } from "lucide-react";
 import { MessageCopy } from "@/components/admin/clients/MessageCopy";
 import { ModuleToggle } from "@/components/admin/clients/ModuleToggle";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchField } from "@/components/shared/SearchField";
+import { Button } from "@/components/ui/Button";
 import type {
   MessageCopy as MessageCopyValue,
   MessageCopyKey,
@@ -81,12 +84,17 @@ export function ClientModulesExplorer({
       </div>
 
       {groups.length === 0 ? (
-        <div className="px-5 py-10 text-center">
-          <p className="text-sm font-medium text-ink">No modules match this search.</p>
-          <p className="mt-1 text-xs text-muted">
-            Try a module name or what it does.
-          </p>
-        </div>
+        <EmptyState
+          compact
+          icon={SearchX}
+          title="No modules match this search."
+          description="Try a module name or what it does."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setSearch("")}>
+              Clear search
+            </Button>
+          }
+        />
       ) : (
         groups.map((group) => {
           const onCount = group.modules.filter(

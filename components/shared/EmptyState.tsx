@@ -8,11 +8,14 @@ export function EmptyState({
   description,
   action,
   headingLevel = 3,
+  compact = false,
 }: {
   icon: LucideIcon;
   title: string;
-  description: string;
+  description?: string;
   action?: ReactNode;
+  /** Tighter gaps and padding for small panels, cards and detail sections. */
+  compact?: boolean;
   /**
    * The heading this state sits under. A card body under a card title uses 3;
    * a state that is its own section of the page uses 2, so the page never
@@ -27,6 +30,7 @@ export function EmptyState({
       description={description}
       actions={action}
       headingLevel={headingLevel}
+      isCompact={compact}
     />
   );
 }

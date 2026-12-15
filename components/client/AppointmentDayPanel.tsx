@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { CalendarDays } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { sortByStart } from "@/features/appointment/schedule";
 import type { Appointment } from "@/lib/db/types";
@@ -27,14 +29,18 @@ export function AppointmentDayPanel({
   return (
     <div className="space-y-2">
       {ordered.length === 0 ? (
-        <div className="space-y-2">
-          <p className="text-xs text-muted">No bookings on this day.</p>
-          {bookingHref ? (
-            <Button size="sm" variant="secondary" href={bookingHref}>
-              Book a customer
-            </Button>
-          ) : null}
-        </div>
+        <EmptyState
+          compact
+          icon={CalendarDays}
+          title="No bookings on this day."
+          action={
+            bookingHref ? (
+              <Button size="sm" variant="secondary" href={bookingHref}>
+                Book a customer
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         ordered.map((appointment) => (
           <AppointmentRow

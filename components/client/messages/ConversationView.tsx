@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { MessagesSquare } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { TeamCompose } from "./TeamCompose";
 import type { ConversationThread } from "@/lib/db/conversations";
 import { formatDateTime } from "@/lib/utils/format";
@@ -37,7 +39,11 @@ export function ConversationView({
       />
       <CardBody className="border-t border-hairline">
         {thread.messages.length === 0 ? (
-          <p className="text-sm text-muted">No message has been sent in this conversation yet.</p>
+          <EmptyState
+            compact
+            icon={MessagesSquare}
+            title="No message has been sent in this conversation yet."
+          />
         ) : (
           <ol className="space-y-4">
             {thread.messages.map((message) => {

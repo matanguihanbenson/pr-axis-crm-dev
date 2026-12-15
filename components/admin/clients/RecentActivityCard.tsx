@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { History } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { roleLabel } from "@/lib/auth/roles";
@@ -35,7 +37,7 @@ export function RecentActivityCard({
       />
       <CardBody>
         {audit.length === 0 ? (
-          <p className="text-sm text-muted">No activity yet.</p>
+          <EmptyState compact icon={History} title="No activity yet." />
         ) : (
           <ul className="divide-y divide-hairline">
             {audit.map((entry) => (

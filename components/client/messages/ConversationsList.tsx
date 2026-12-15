@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Avatar } from "@astryxdesign/core/Avatar";
 import { Inbox } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -60,9 +61,22 @@ export function ConversationsList({
         />
 
         {rows.length === 0 ? (
-          <p className="rounded-control border border-dashed border-hairline p-3 text-xs text-muted">
-            {filter !== "all" || search ? "Try another view or search." : "Incoming texts and emails will appear here. Use Add platform to see available connections."}
-          </p>
+          <EmptyState
+            compact
+            icon={Inbox}
+            title={
+              filter !== "all" || search
+                ? "Try another view or search."
+                : "Incoming texts and emails will appear here. Use Add platform to see available connections."
+            }
+            action={
+              filter !== "all" || search ? (
+                <Button size="sm" variant="secondary" href="/messages">
+                  {search ? "Clear search" : "All conversations"}
+                </Button>
+              ) : undefined
+            }
+          />
         ) : (
           <ul className="-mx-2 divide-y divide-hairline">
             {rows.map((row) => (

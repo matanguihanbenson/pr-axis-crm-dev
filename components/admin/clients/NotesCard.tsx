@@ -7,7 +7,9 @@ import {
   removeTenantNote,
   restoreTenantNote,
 } from "@/app/(admin)/admin/clients/actions";
+import { StickyNote } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
@@ -60,7 +62,7 @@ export function NotesCard({ tenantId, notes }: { tenantId: string; notes: Tenant
         ) : null}
 
         {notes.length === 0 ? (
-          <p className="text-sm text-muted">No notes yet.</p>
+          <EmptyState compact icon={StickyNote} title="No notes yet." />
         ) : (
           <ul className="space-y-3">
             {notes.map((note) => (

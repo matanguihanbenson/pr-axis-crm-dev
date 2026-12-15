@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import type { BookingDay } from "@/lib/booking";
 import { WEEKDAY_LABELS, monthRange, shiftMonth } from "@/lib/utils/calendar-week";
@@ -110,10 +111,12 @@ export function BookingMonthCalendar({
       </div>
 
       {empty ? (
-        <div className="space-y-1 pt-1">
-          <p className="text-sm text-ink">No times available in {formatMonth(month)}.</p>
-          <p className="text-sm text-muted">Pick another month, or call {businessName} to book.</p>
-        </div>
+        <EmptyState
+          compact
+          icon={CalendarDays}
+          title={`No times available in ${formatMonth(month)}.`}
+          description={`Pick another month, or call ${businessName} to book.`}
+        />
       ) : null}
     </div>
   );

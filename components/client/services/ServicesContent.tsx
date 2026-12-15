@@ -3,6 +3,7 @@ import { Clock, Package, Trophy } from "lucide-react";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { RowActions } from "@/components/shared/RowActions";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { ServiceDialog } from "./ServiceDialog";
 import {
@@ -102,7 +103,13 @@ export function ServicesContent({
             />
           )}
           columns={columns}
-          empty={<p className="px-4 py-4 text-sm text-muted">{canWrite && bookingsEnabled ? SERVICES_EMPTY.page : "No service is set up yet."}</p>}
+          empty={
+            <EmptyState
+              icon={Package}
+              title={canWrite && bookingsEnabled ? SERVICES_EMPTY.page : "No service is set up yet."}
+              action={canWrite ? <ServiceDialog currency={currency} /> : undefined}
+            />
+          }
         />
       </CardBody>
     </Card>

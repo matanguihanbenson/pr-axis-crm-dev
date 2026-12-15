@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { BriefcaseBusiness, CalendarDays, History } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import type { ConversationSide as Side } from "@/lib/db/conversations";
 import { formatRelative } from "@/lib/utils/format";
 
@@ -24,7 +26,7 @@ export function ConversationSide({ side }: { side: Side }) {
               <span className="block text-xs text-muted">{side.booking.method}</span>
             </Row>
           ) : (
-            <p className="mt-1 text-sm text-muted">No booking is coming up.</p>
+            <EmptyState compact icon={CalendarDays} title="No booking is coming up." />
           )}
         </section>
 
@@ -38,7 +40,7 @@ export function ConversationSide({ side }: { side: Side }) {
               </span>
             </Row>
           ) : (
-            <p className="mt-1 text-sm text-muted">No open deal.</p>
+            <EmptyState compact icon={BriefcaseBusiness} title="No open deal." />
           )}
         </section>
 
@@ -57,7 +59,7 @@ export function ConversationSide({ side }: { side: Side }) {
               </div>
             )
           ) : (
-            <p className="mt-1 text-sm text-muted">Nothing has happened with this person yet.</p>
+            <EmptyState compact icon={History} title="Nothing has happened with this person yet." />
           )}
         </section>
       </CardBody>

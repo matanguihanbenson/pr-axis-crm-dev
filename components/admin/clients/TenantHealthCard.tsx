@@ -1,8 +1,9 @@
 "use client";
 
-import { Activity } from "lucide-react";
+import { Activity, CircleCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ResolveErrorButton } from "@/components/admin/clients/ResolveErrorButton";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { RunChartLegend, RunLineChart } from "@/components/shared/RunLineChart";
 import { StatusDot } from "@/components/shared/StatusDot";
@@ -185,7 +186,7 @@ export function TenantHealthCard({
             </span>
           </div>
           {errors.length === 0 ? (
-            <p className="text-sm text-muted">No open errors.</p>
+            <EmptyState compact icon={CircleCheck} title="No open errors." />
           ) : (
             <ul className="divide-y divide-hairline">
               {errors.map((event) => (

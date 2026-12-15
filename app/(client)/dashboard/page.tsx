@@ -269,6 +269,11 @@ function SourceList({ rows }: { rows: Array<{ source: string; count: number }> }
             icon={ChartColumn}
             title="No leads this week"
             description="When an inquiry arrives from your form, a missed call, or your booking page, it is counted here."
+            action={
+              <Button size="sm" variant="secondary" href="/leads">
+                Open leads
+              </Button>
+            }
           />
         )}
       </CardBody>

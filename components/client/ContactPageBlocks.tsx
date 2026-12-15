@@ -3,18 +3,17 @@ import { ArrowRight, BriefcaseBusiness, CalendarDays, History, MessagesSquare, S
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { ContactOverview } from "./ContactOverview";
+import { InvoiceRepeats } from "./invoices/InvoiceRepeats";
 import { ContactNoteForm } from "./ContactNoteForm";
 import { ProjectsBlock } from "./projects/ProjectsBlock";
 import { CONTACT_EMPTY, type ContactPage } from "@/lib/db/contact-page";
+import type { CustomerInvoiceRepeat } from "@/lib/db/customer-invoice-repeats";
 import type { Project } from "@/lib/db/projects";
 import { PROJECTS_EMPTY } from "@/lib/projects";
 import { formatDate, formatRelative, titleCase } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
-
-function Empty({ children }: { children: string }) {
-  return <p className="text-sm text-muted">{children}</p>;
-}
 
 function Row({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -36,6 +35,9 @@ export function ContactPageBlocks({
   hasMessages,
   hasPipeline,
   hasProjects = false,
+  hasQuotes = false,
+  invoiceRepeats = [],
+  canWriteInvoices = false,
   projects = [],
   currency = null,
   peers = [],
@@ -48,6 +50,9 @@ export function ContactPageBlocks({
   hasMessages: boolean;
   hasPipeline: boolean;
   hasProjects?: boolean;
+  hasQuotes?: boolean;
+  invoiceRepeats?: CustomerInvoiceRepeat[];
+  canWriteInvoices?: boolean;
   projects?: Project[];
   currency?: string | null;
   peers?: Array<{ id: string; name: string; matchedOn: "phone" | "email" }>;
@@ -90,6 +95,14 @@ export function ContactPageBlocks({
         />
       ) : null}
 
+      {hasQuotes ? (
+        <InvoiceRepeats
+          repeats={invoiceRepeats}
+          canWrite={canWriteInvoices}
+          context="customer"
+        />
+      ) : null}
+
       {hasPipeline && <ContactOverview deals={data.deals} contactId={contact.id} hasTasks={hasTasks} />}
       {(canBook || data.nextBooking) && <Card>
         <CardHeader title="Next booking" icon={<CalendarDays className="size-4" aria-hidden />} />
@@ -104,14 +117,16 @@ export function ContactPageBlocks({
               </span>
             </Row>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Empty>{CONTACT_EMPTY.booking}</Empty>
-              {canBook ? (
+            <EmptyState
+              compact
+              icon={CalendarDays}
+              title={CONTACT_EMPTY.booking}
+              action={canBook ? (
                 <Button size="sm" variant="secondary" href="/booking">
                   Open bookings
                 </Button>
-              ) : null}
-            </div>
+              ) : undefined}
+            />
           )}
         </CardBody>
       </Card>}
@@ -130,7 +145,7 @@ export function ContactPageBlocks({
             </p>
           ) : null}
           {data.status.length === 0 ? (
-            <Empty>{CONTACT_EMPTY.status}</Empty>
+            <EmptyState compact icon={UserRound} title={CONTACT_EMPTY.status} />
           ) : (
             <ul className="flex flex-wrap gap-1.5">
               {data.status.map((word) => (
@@ -151,7 +166,12 @@ export function ContactPageBlocks({
         />
         <CardBody className="border-t border-hairline">
           {data.deals.length === 0 ? (
-            <Empty>{CONTACT_EMPTY.deals}</Empty>
+            <EmptyState
+              compact
+              icon={BriefcaseBusiness}
+              title={CONTACT_EMPTY.deals}
+              action={<Button size="sm" variant="secondary" href="/pipeline">Open pipeline</Button>}
+            />
           ) : (
             <ul className="divide-y divide-hairline">
               {data.deals.map((deal) => (
@@ -202,7 +222,7 @@ export function ContactPageBlocks({
               </div>
             ) : (
               <div className="mt-1">
-                <Empty>{CONTACT_EMPTY.tags}</Empty>
+                <EmptyState compact icon={StickyNote} title={CONTACT_EMPTY.tags} />
               </div>
             )}
           </div>
@@ -225,7 +245,12 @@ export function ContactPageBlocks({
         />
         <CardBody className="border-t border-hairline">
           {data.messages.length === 0 ? (
-            <Empty>{CONTACT_EMPTY.messages}</Empty>
+            <EmptyState
+              compact
+              icon={MessagesSquare}
+              title={CONTACT_EMPTY.messages}
+              action={<Button size="sm" variant="secondary" href={messageSearch}>Open messages</Button>}
+            />
           ) : (
             <ul className="divide-y divide-hairline">
               {data.messages.map((message) => (
@@ -258,7 +283,7 @@ export function ContactPageBlocks({
         />
         <CardBody className="border-t border-hairline">
           {data.activity.length === 0 ? (
-            <Empty>{CONTACT_EMPTY.activity}</Empty>
+            <EmptyState compact icon={History} title={CONTACT_EMPTY.activity} />
           ) : (
             <ul className="divide-y divide-hairline">
               {data.activity.map((line) => (

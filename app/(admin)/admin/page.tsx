@@ -130,6 +130,11 @@ export default async function AdminDashboardPage({
                 icon={Activity}
                 title="No clients to check"
                 description="Once a tenant exists, its heartbeat, send counts, and open errors appear here."
+                action={
+                  <Button size="sm" variant="secondary" href="/admin/clients">
+                    Open clients
+                  </Button>
+                }
               />
             }
           />

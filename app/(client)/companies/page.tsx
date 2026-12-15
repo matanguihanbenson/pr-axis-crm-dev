@@ -13,6 +13,7 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
 import { CompanyRowActions } from "@/components/client/companies/CompanyRowActions";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -183,6 +184,17 @@ export default async function CompaniesPage({
                       search
                         ? "No company matches that search. Try another name."
                         : "No companies yet. Win a lead with a company, or add a company name to a person."
+                    }
+                    action={
+                      search ? (
+                        <Button size="sm" variant="secondary" href="/companies">
+                          Clear search
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="secondary" href="/leads?tab=found">
+                          Find clients
+                        </Button>
+                      )
                     }
                   />
                 }

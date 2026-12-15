@@ -5255,6 +5255,17 @@ Status: agent's call — pending riv
 Outcome: `components/shared/useOptimisticSave.ts` and the loading toast type are wired into the listed forms. Typecheck and build results are reported in the chat; unrelated invoice and storage files held by another chat failed typecheck during this batch.
 Source: Owner request in this chat, 15 Dec 2026; `lib/toast.ts`; `components/shared/ToastStack.tsx`; `components/shared/ToastProvider.tsx`; `components/shared/useToast.ts`; `components/shared/useOptimisticMutation.ts`; `components/shared/useOptimisticSave.ts`; `agents/specs/ui-consistency.md`.
 
+ID: D-436
+Date: 2026-12-15
+Area: Shared empty states and left-menu icons
+Problem: Some lists, cards, tabs and detail sections still showed a blank box or a one-off sentence instead of the shared centered empty state, and collapsed menu links shared icons, so Calendar and Booking both read as a calendar.
+Decision: Extend `components/shared/EmptyState.tsx` with optional `description` and `compact` (passed to Astryx `isCompact`) so small cards and detail sections use the same centered icon and title without adding copy or density. Replace one-off empty boxes and paragraphs with `EmptyState` across client and admin lists, tables, tabs, dashboard cards, detail sections, dialogs and the public booking page, keeping existing wording and adding an action only where an obvious next press exists (for example Add person, New quote, Open pipeline, Open calendar, Open messages, Open leads, Find clients, Clear search, Clear filters, Add credential, Ask for reviews, Clear search and filters). Do not use it for loading or error states. Add `visits` and `booking` to `NavIcon`, map Visits to `MapPin` and Booking and Appointments to `Clock` in `AppShell`, and keep every left-menu route on its own Lucide icon at the existing `sm` size with the exact label as tooltip and accessible name. Record the rule in `agents/rules/ui.md`.
+Why: Empty space reads the same everywhere and never looks broken; one icon per link makes a collapsed menu readable without opening it, while the label still names the link.
+Status: agent's call — pending riv
+Outcome: Empty states converted in contact, company, project, message, review, service, calendar, money, needs-now, report, dashboard, admin client/system, notifications, connections, preview and booking screens. Files owned by other chats were left untouched: Leads, Contacts and Pipeline filters and stage boxes, invoice files and payments, guides and help. Typecheck and build results are reported in the chat.
+Source: Owner request in this chat, 15 Dec 2026; `components/shared/EmptyState.tsx`; `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `lib/modules.ts`; `agents/rules/ui.md`; `agents/specs/ui-consistency.md`.
+
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

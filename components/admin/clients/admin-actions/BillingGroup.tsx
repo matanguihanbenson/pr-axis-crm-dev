@@ -10,6 +10,7 @@ import {
 } from "@/app/(admin)/admin/clients/actions";
 import { ActionPanel } from "@/components/admin/clients/admin-actions/ActionPanel";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Badge } from "@/components/ui/Badge";
@@ -97,7 +98,7 @@ export function BillingGroup({
     >
 
       {invoices.length === 0 ? (
-        <p className="text-sm text-muted">No invoices yet.</p>
+        <EmptyState compact icon={ReceiptText} title="No invoices yet." />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-sm">

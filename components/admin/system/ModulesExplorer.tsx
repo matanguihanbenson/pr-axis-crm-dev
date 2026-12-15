@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SearchX } from "lucide-react";
 import { Tab, TabList } from "@astryxdesign/core/TabList";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { Button } from "@/components/ui/Button";
 import { RunChartLegend } from "@/components/shared/RunLineChart";
 import { SearchField } from "@/components/shared/SearchField";
 import {
@@ -218,9 +221,25 @@ export function ModulesExplorer({
           />
         ))}
         {visibleModules.length === 0 ? (
-          <div className="rounded-card border border-hairline bg-surface px-5 py-10 text-center md:col-span-2">
-            <p className="text-sm font-medium text-ink">No modules match this search.</p>
-            <p className="mt-1 text-xs text-muted">Try another name or switch category.</p>
+          <div className="md:col-span-2">
+            <EmptyState
+              compact
+              icon={SearchX}
+              title="No modules match this search."
+              description="Try another name or switch category."
+              action={
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch("");
+                    setCategory(ALL_CATEGORIES);
+                  }}
+                >
+                  Clear search and filters
+                </Button>
+              }
+            />
           </div>
         ) : null}
       </div>

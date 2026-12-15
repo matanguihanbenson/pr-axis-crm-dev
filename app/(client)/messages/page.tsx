@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inbox, Mail, MessageCircle, UsersRound } from "lucide-react";
+import { Inbox, UsersRound } from "lucide-react";
 import { TeamCompose } from "@/components/client/messages/TeamCompose";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -103,17 +103,12 @@ export default async function MessagesPage({
               description="A shared conversation for the people in your workspace."
             />
             <CardBody className="border-t border-hairline">
-              <section className="flex flex-col items-center gap-3 rounded-control bg-raised px-4 py-6 text-center">
-                <p className="flex items-center gap-3 text-muted" aria-hidden>
-                  <Mail className="size-5" />
-                  <MessageCircle className="size-11 rounded-full border border-hairline bg-surface p-2 text-accent" />
-                  <Inbox className="size-5" />
-                </p>
-                <h3 className="text-sm font-semibold text-ink">Start a team conversation</h3>
-                <p className="max-w-prose text-xs text-muted">
-                  Team messages stay inside this workspace. You can use them before connecting a customer inbox.
-                </p>
-              </section>
+              <EmptyState
+                compact
+                icon={UsersRound}
+                title="Start a team conversation"
+                description="Team messages stay inside this workspace. You can use them before connecting a customer inbox."
+              />
               {canSend && <TeamCompose />}
             </CardBody>
           </Card>

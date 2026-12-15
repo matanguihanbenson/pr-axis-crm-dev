@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ListChecks, PhoneForwarded } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, CardBody } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import type { ContactDeal } from "@/lib/db/contact-page";
 import { formatDate } from "@/lib/utils/format";
 
@@ -29,7 +30,7 @@ export function ContactOverview({ deals, hasTasks, contactId }: {
             <p className="font-medium text-ink">{next.nextAction}</p>
             <p className="mt-1 text-xs text-accent">{next.title} · Due {formatDate(next.actionDue, "UTC")}</p>
           </Link>
-        ) : <p className="text-sm text-muted">No follow-up scheduled.</p>}
+        ) : <EmptyState compact icon={PhoneForwarded} title="No follow-up scheduled." />}
       </CardBody>
     </Card>
   );

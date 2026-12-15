@@ -1,9 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { SearchX } from "lucide-react";
 import { PlatformControls } from "@/components/admin/system/PlatformControls";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { SearchField } from "@/components/shared/SearchField";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 
 export type SystemFeatureItem = {
   id: string;
@@ -52,10 +55,17 @@ export function SystemModuleFeatureList({
       </div>
 
       {visible.length === 0 ? (
-        <div className="px-5 py-10 text-center">
-          <p className="text-sm font-medium text-ink">No features match this search.</p>
-          <p className="mt-1 text-xs text-muted">Try a feature name or what it does.</p>
-        </div>
+        <EmptyState
+          compact
+          icon={SearchX}
+          title="No features match this search."
+          description="Try a feature name or what it does."
+          action={
+            <Button size="sm" variant="secondary" onClick={() => setSearch("")}>
+              Clear search
+            </Button>
+          }
+        />
       ) : (
         <ul className="divide-y divide-hairline">
           {visible.map((feature) => (

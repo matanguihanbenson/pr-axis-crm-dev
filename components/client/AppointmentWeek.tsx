@@ -48,7 +48,7 @@ export function AppointmentWeek({
               />
               <CardBody className="space-y-2 pt-3">
                 {dayAppointments.length === 0 ? (
-                  <p className="text-xs text-muted">Free.</p>
+                  <EmptyState compact icon={CalendarDays} title="Free." />
                 ) : (
                   dayAppointments.map((appointment) => (
                     <AppointmentRow

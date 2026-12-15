@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type PointerEvent } from "react";
+import { ChartColumn } from "lucide-react";
+import { EmptyState } from "@/components/shared/EmptyState";
 import type { HealthWindow, RunSeries } from "@/lib/modules/health";
 import { cn } from "@/lib/utils/cn";
 
@@ -79,8 +81,8 @@ export function RunLineChart({
           <span>Runs</span>
           <span>No runs</span>
         </div>
-        <div className="mt-1 flex h-[4.25rem] items-center justify-center rounded-control border border-dashed border-hairline text-[0.625rem] text-muted">
-          No runs in this window
+        <div className="mt-1">
+          <EmptyState compact icon={ChartColumn} title="No runs in this window" />
         </div>
       </div>
     );

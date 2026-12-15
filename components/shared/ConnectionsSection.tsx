@@ -3,9 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
+import { Plug } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input } from "@/components/ui/Input";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { WhatsAppConnectButton } from "@/components/shared/WhatsAppConnectButton";
 import type { ConnectionItem } from "@/lib/providers/connection-view";
@@ -264,7 +266,7 @@ export function ConnectionsSection({
         </ul>
 
         {items.length === 0 ? (
-          <p className="text-sm text-muted">No integrations are available yet.</p>
+          <EmptyState compact icon={Plug} title="No integrations are available yet." />
         ) : null}
       </CardBody>
     </Card>

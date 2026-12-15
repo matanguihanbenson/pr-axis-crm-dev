@@ -10,7 +10,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
+import { Plug } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import type { Provider } from "@/lib/providers/registry";
 
@@ -133,11 +135,20 @@ export function RegistryPanel({ providers }: { providers: Provider[] }) {
           description="One row per integration. A status change is live at once, with no redeploy."
         />
         <CardBody className="border-t border-hairline pt-4">
-          <ul className="divide-y divide-hairline">
-            {providers.map((provider) => (
-              <Row key={provider.id} provider={provider} />
-            ))}
-          </ul>
+          {providers.length === 0 ? (
+            <EmptyState
+              compact
+              icon={Plug}
+              title="No integrations registered"
+              description="Add one below."
+            />
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {providers.map((provider) => (
+                <Row key={provider.id} provider={provider} />
+              ))}
+            </ul>
+          )}
         </CardBody>
       </Card>
 

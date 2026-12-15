@@ -6,6 +6,7 @@ import { createContext, useContext, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import type { AppNotification } from "@/lib/notifications";
 import { CountBadge } from "./CountBadge";
+import { EmptyState } from "./EmptyState";
 import { Popover } from "./Popover";
 
 type HeaderUtilitiesValue = {
@@ -71,12 +72,7 @@ export function HeaderUtilities() {
 
               <div className="border-t border-hairline">
                 {notifications.length === 0 ? (
-                  <div className="flex min-h-40 flex-col items-center justify-center gap-2 px-6 text-center">
-                    <span className="flex size-9 items-center justify-center rounded-full bg-surface text-muted">
-                      <BellOff className="size-4" aria-hidden />
-                    </span>
-                    <p className="text-sm text-muted">No unread items.</p>
-                  </div>
+                  <EmptyState compact icon={BellOff} title="No unread items." />
                 ) : (
                   <ul className="max-h-80 overflow-y-auto py-1">
                     {notifications.map((item) => (

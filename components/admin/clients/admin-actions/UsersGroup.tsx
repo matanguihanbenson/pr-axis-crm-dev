@@ -14,6 +14,7 @@ import {
 } from "@/app/(admin)/admin/clients/actions";
 import { ActionPanel } from "@/components/admin/clients/admin-actions/ActionPanel";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { useToast } from "@/components/shared/useToast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -21,7 +22,7 @@ import { Input, Select } from "@/components/ui/Input";
 import { tenantUserStatus, type TenantUser } from "@/lib/clients/team";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 import { formatDate, formatDateTime } from "@/lib/utils/format";
-import { UsersRound } from "lucide-react";
+import { Mail, UsersRound } from "lucide-react";
 
 type Dialog =
   | { kind: "role"; user: TenantUser }
@@ -139,9 +140,11 @@ export function UsersGroup({
     >
 
       {users.length === 0 ? (
-        <p className="text-sm text-muted">
-          This client has no user accounts yet. Create one before using these actions.
-        </p>
+        <EmptyState
+          compact
+          icon={UsersRound}
+          title="This client has no user accounts yet. Create one before using these actions."
+        />
       ) : (
         <ul className="divide-y divide-hairline rounded-control border border-hairline">
           <li className="hidden gap-3 px-3 py-2 text-xs text-muted sm:flex">
@@ -226,7 +229,7 @@ export function UsersGroup({
         <h4 className="text-xs font-semibold text-ink">Pending invites</h4>
         {invitesLoading ? <p className="text-sm text-muted">Loading invites.</p> : null}
         {!invitesLoading && invites.length === 0 ? (
-          <p className="text-sm text-muted">No pending invites.</p>
+          <EmptyState compact icon={Mail} title="No pending invites." />
         ) : null}
         {invites.length > 0 ? (
           <ul className="divide-y divide-hairline rounded-control border border-hairline">

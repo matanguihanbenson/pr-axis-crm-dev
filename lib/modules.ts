@@ -31,6 +31,8 @@ export type NavIcon =
   | "projects"
   | "messages"
   | "calendar"
+  | "visits"
+  | "booking"
   | "reviews"
   | "settings";
 
@@ -251,7 +253,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     alwaysOn: false,
     routes: [
       { href: "/calendar", label: "Calendar", icon: "calendar", featureId: "calendar" },
-      { href: "/visits", label: "Visits", icon: "calendar", featureId: "calendar" },
+      { href: "/visits", label: "Visits", icon: "visits", featureId: "calendar" },
     ],
     tables: ["appointments"],
     workflows: ["pr-axis-appointment-confirm", "sub-appointment-confirm"],
@@ -385,7 +387,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     defaultEnabled: true,
     alwaysOn: false,
     routes: [
-      { href: "/booking", label: "Booking and Appointments", icon: "calendar" },
+      { href: "/booking", label: "Booking and Appointments", icon: "booking" },
     ],
     tables: ["appointments", "contacts"],
     workflows: ["pr-axis-appointment-confirm"],
@@ -488,6 +490,8 @@ const NAV_ORDER: NavIcon[] = [
   "projects",
   "messages",
   "calendar",
+  "visits",
+  "booking",
   "reviews",
   "settings",
 ];

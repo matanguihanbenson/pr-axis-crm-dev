@@ -3,6 +3,7 @@ import { Wallet } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import type { MoneyAtAGlance } from "@/lib/db/money";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
@@ -48,14 +49,16 @@ export function MoneyCard({
       />
       <CardBody className="border-t border-hairline">
         {!hasDebt ? (
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted">
-              {data.hasInvoices ? MONEY.nothingUnpaid : MONEY.noInvoices}
-            </p>
-            <Button size="sm" variant="secondary" href="/quotes?status=accepted">
-              {MONEY.sendInvoice}
-            </Button>
-          </div>
+          <EmptyState
+            compact
+            icon={Wallet}
+            title={data.hasInvoices ? MONEY.nothingUnpaid : MONEY.noInvoices}
+            action={
+              <Button size="sm" variant="secondary" href="/quotes?status=accepted">
+                {MONEY.sendInvoice}
+              </Button>
+            }
+          />
         ) : (
           <>
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">

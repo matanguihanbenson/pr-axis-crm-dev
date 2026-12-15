@@ -1,6 +1,8 @@
 import Link from "next/link";
+import { Inbox } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
+import { EmptyState } from "@/components/shared/EmptyState";
 import type { Thread } from "@/lib/db/messages";
 import { formatRelative } from "@/lib/utils/format";
 
@@ -16,7 +18,7 @@ export function InboxList({
   contactHref?: (contactId: string) => string;
 }) {
   if (threads.length === 0) {
-    return <p className="text-sm text-muted">No messages yet.</p>;
+    return <EmptyState compact icon={Inbox} title="No messages yet." />;
   }
 
   return (

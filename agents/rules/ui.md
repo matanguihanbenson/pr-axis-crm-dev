@@ -42,7 +42,8 @@ A page that builds its own button, card, table, dialog, empty state, search fiel
 - Colour comes from a token. No raw hex, no `bg-[#fff]`, no `text-[13px]`.
 - Type uses the token scale. No page invents a size or a weight.
 - Spacing and gaps use the same steps. Radii come from the four radius tokens. Shadows come from one scale, or there are none.
-- Every list has an empty state with an icon, a title, a message and an action (`components/shared/EmptyState.tsx`).
+- Every list, table, panel, tab, card and detail section has an empty state with an icon and a title centered across and down (`components/shared/EmptyState.tsx`), plus an optional message and an action only when there is an obvious next press. Loading and error states never use it. Keep the existing wording and use `compact` inside small cards and detail sections.
+- Every left-menu link has its own Lucide icon that reads clearly when the menu is collapsed, an accessible name that keeps the text label, and a hover tooltip that names the link exactly as the menu does.
 - Every failure shows `components/shared/ErrorBox.tsx` with a code, a cause and a fix. Never "Something went wrong".
 - Every loading state is a skeleton that matches the real shape, and the skeleton paints in under 100 ms.
 - Every feature has an info button (`components/shared/InfoPopover.tsx`). Copy has no em-dash and is American English.
