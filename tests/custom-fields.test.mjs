@@ -51,7 +51,7 @@ const {
   FIELD_LIMIT,
   FIELD_LIMIT_SENTENCE,
 } = await import("@/lib/db/custom-fields");
-const { retireFieldAction } = await import("@/app/(client)/settings/fields/actions");
+const { addFieldAction, restoreFieldAction, retireFieldAction } = await import("@/app/(client)/settings/fields/actions");
 
 async function tenant(label) {
   const row = await service
@@ -97,6 +97,28 @@ async function person(tenantId, name) {
 }
 
 const actor = { userId: crypto.randomUUID(), role: "client_admin" };
+const rateTenants = [];
+
+async function rateTenant(label) {
+  const row = await service
+    .from("tenants")
+    .insert({
+      business_name: `Fields Rate ${label} ${stamp}`,
+      slug: `fields-rate-${label}-${stamp}-${crypto.randomUUID().slice(0, 8)}`,
+      status: "active",
+      plan: "crm_system",
+      provider: "plivo",
+      phone_number: `+1555${String(stamp).slice(-5)}${String(Math.floor(Math.random() * 900) + 100)}`,
+      timezone: "UTC",
+      currency_code: "USD",
+      a2p_status: "not_required",
+    })
+    .select("id")
+    .single();
+  assert.equal(row.error, null, String(row.error));
+  rateTenants.push(row.data.id);
+  return row.data.id;
+}
 
 beforeAll(async () => {
   tenantA = await tenant("a");
@@ -114,7 +136,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const tenantId of [tenantA, tenantB].filter(Boolean)) {
+  for (const tenantId of [tenantA, tenantB, ...rateTenants].filter(Boolean)) {
     await db`delete from public.audit_log where tenant_id = ${tenantId}`;
     await service.from("tenants").delete().eq("id", tenantId);
   }
@@ -311,4 +333,79 @@ test("an admin does not reach the screen and its writes", async () => {
       profile: { role: "client_admin", tenant_id: tenantA },
     },
   };
+});
+
+test("add, set aside and restore field actions work for a normal member in one minute", async () => {
+  const tenantId = await rateTenant("normal");
+  const userId = crypto.randomUUID();
+  session = {
+    ok: true,
+    data: {
+      userId,
+      role: "client_admin",
+      tenant: { id: tenantId },
+      profile: { role: "client_admin", tenant_id: tenantId },
+    },
+  };
+
+  const added = await addFieldAction({
+    label: "Bike size",
+    type: "text",
+    choices: [],
+    isRequired: false,
+  });
+  assert.equal(added.error, null);
+  const fields = await listFieldDefs(service, tenantId, "person");
+  assert.equal(fields.ok, true);
+  if (!fields.ok) return;
+  const fieldId = fields.data.active[0]?.id;
+  assert.ok(fieldId);
+  assert.equal((await retireFieldAction(fieldId)).error, null);
+  assert.equal((await restoreFieldAction(fieldId)).error, null);
+});
+
+test("an add-field press over the per-member minute limit refuses and creates nothing", async () => {
+  const tenantId = await rateTenant("limit-action");
+  const userId = crypto.randomUUID();
+  session = {
+    ok: true,
+    data: {
+      userId,
+      role: "client_admin",
+      tenant: { id: tenantId },
+      profile: { role: "client_admin", tenant_id: tenantId },
+    },
+  };
+
+  for (let index = 0; index < 20; index += 1) {
+    const spent = await addFieldAction({
+      label: "Blood type",
+      type: "text",
+      choices: [],
+      isRequired: false,
+    });
+    assert.equal(
+      spent.error,
+      "The field named Blood type was not added. This kind of information is not kept.",
+      `field press ${index + 1} is counted`,
+    );
+  }
+
+  const refused = await addFieldAction({
+    label: "Late field",
+    type: "text",
+    choices: [],
+    isRequired: false,
+  });
+  assert.equal(refused.error, "Too many requests. Try again in a minute.");
+
+  const fields = await listFieldDefs(service, tenantId, "person");
+  assert.equal(fields.ok, true);
+  if (!fields.ok) return;
+  assert.equal(fields.data.active.length, 0);
+  assert.equal(
+    fields.data.active.some((field) => field.label === "Late field"),
+    false,
+    "the refused add creates no field",
+  );
 });

@@ -36,7 +36,7 @@ mock.module("@/lib/auth/session", () => ({ ...sessionModule, getClientSession: a
 const supabaseModule = await import("@/lib/supabase/server");
 mock.module("@/lib/supabase/server", () => ({ ...supabaseModule, getServerSupabase: async () => service }));
 
-const { importPeopleAction, previewImportAction } = await import("@/app/(client)/contacts/import/actions");
+const { importPeopleAction, previewImportAction, readColumnsAction } = await import("@/app/(client)/contacts/import/actions");
 const { parseCsv, readImportFile } = await import("@/lib/db/contacts-import");
 
 const MAP = { name: 0, phone: 1, email: 2, company: -1, tags: 3 };
@@ -212,4 +212,51 @@ test("the file reader reads quoted cells and refuses more than 2,000 rows with t
   assert.equal(read.ok, false);
   assert.equal(read.refusal.code, "CRM_IMPORT_TOO_MANY");
   assert.equal(read.refusal.found, 2001);
+});
+
+test("a normal plan, preview and apply for one member work in one minute", async () => {
+  session = { ...session, data: { ...session.data, userId: crypto.randomUUID() } };
+  const text = `Name,Phone,Email,Tags\nIris Flow,0917 888 0001,,new`;
+
+  const columns = await readColumnsAction(text);
+  assert.equal(columns.error, null);
+  if (columns.error !== null) return;
+  assert.ok(columns.headers.includes("Name"));
+
+  const preview = await previewImportAction(text, MAP);
+  assert.equal(preview.error, null);
+  if (preview.error !== null) return;
+  assert.equal(preview.newPeople, 1);
+
+  const before = await countPeople(tenantA);
+  const result = await importPeopleAction(text, MAP);
+  assert.equal(result.error, null);
+  if (result.error !== null) return;
+  assert.equal(result.added, 1);
+  assert.equal(await countPeople(tenantA), before + 1);
+});
+
+test("a plan press over the per-member minute limit refuses the next import and writes nothing", async () => {
+  session = { ...session, data: { ...session.data, userId: crypto.randomUUID() } };
+  const planText = `Name,Phone\nHeader,0917 000 0000`;
+  for (let index = 0; index < 20; index += 1) {
+    const spent = await readColumnsAction(planText);
+    assert.equal(spent.error, null, `plan press ${index + 1} works`);
+  }
+
+  const text = `Name,Phone,Email,Tags\nJune Limit,0917 888 0002,,new`;
+  const before = await countPeople(tenantA);
+  const refused = await importPeopleAction(text, MAP);
+  assert.equal(refused.error, "Too many requests. Try again in a minute.");
+  assert.equal(await countPeople(tenantA), before);
+  const rows = await service
+    .from("contacts")
+    .select("id")
+    .eq("tenant_id", tenantA)
+    .eq("phone", "0917 888 0002");
+  assert.equal(rows.data.length, 0, "the refused import writes no contact");
+
+  session = { ...session, data: { ...session.data, userId: crypto.randomUUID() } };
+  const other = await readColumnsAction(planText);
+  assert.equal(other.error, null, "another member keeps their own budget");
 });

@@ -12,6 +12,7 @@ import {
 } from "@/lib/db/custom-fields";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
+import { guardAction } from "@/lib/http/action-guard";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 const fieldInput = z.object({
@@ -20,6 +21,27 @@ const fieldInput = z.object({
   choices: z.array(z.string()).max(20),
   isRequired: z.boolean(),
 });
+
+const FIELD_ACTION_LIMIT = {
+  limit: 20,
+  windowMs: 60_000,
+  maxBytes: 8 * 1024,
+  timeoutMs: 15_000,
+} as const;
+
+const RATE_REFUSAL = "Too many requests. Try again in a minute.";
+
+function guardField<T>(userId: string, payload: unknown, run: () => Promise<T>) {
+  return guardAction(
+    {
+      scope: "settings-fields",
+      key: userId,
+      ...FIELD_ACTION_LIMIT,
+      payload,
+    },
+    run,
+  );
+}
 
 export type FieldActionResult = { error: string | null };
 
@@ -68,20 +90,28 @@ export async function addFieldAction(input: {
     return { error: "Check the field name and the type, then try again." };
   }
 
-  const added = await addField(ready.supabase, ready.session.tenantId, ready.session, {
-    label: parsed.data.label,
-    type: parsed.data.type,
-    choices: parsed.data.choices,
-    isRequired: parsed.data.isRequired,
-  });
-  if (!added.ok) {
-    await failAction(added.error, { tenantId: ready.session.tenantId, module: "core_crm" });
-    return { error: plainError(added.error) };
-  }
+  const guarded = await guardField(
+    ready.session.userId,
+    parsed.data,
+    async (): Promise<FieldActionResult> => {
+      const added = await addField(ready.supabase, ready.session.tenantId, ready.session, {
+        label: parsed.data.label,
+        type: parsed.data.type,
+        choices: parsed.data.choices,
+        isRequired: parsed.data.isRequired,
+      });
+      if (!added.ok) {
+        await failAction(added.error, { tenantId: ready.session.tenantId, module: "core_crm" });
+        return { error: plainError(added.error) };
+      }
 
-  revalidatePath("/settings/fields");
-  revalidatePath("/contacts");
-  return { error: null };
+      revalidatePath("/settings/fields");
+      revalidatePath("/contacts");
+      return { error: null };
+    },
+  );
+  if (!guarded.ok) return { error: RATE_REFUSAL };
+  return guarded.value;
 }
 
 export async function retireFieldAction(fieldId: string): Promise<FieldActionResult> {
@@ -89,15 +119,23 @@ export async function retireFieldAction(fieldId: string): Promise<FieldActionRes
   if (!ready.ok) return { error: ready.error };
   if (!z.uuid().safeParse(fieldId).success) return { error: "That field could not be found. Refresh and try again." };
 
-  const retired = await retireField(ready.supabase, ready.session.tenantId, ready.session, fieldId);
-  if (!retired.ok) {
-    await failAction(retired.error, { tenantId: ready.session.tenantId, module: "core_crm" });
-    return { error: "The field was not set aside. Nothing changed. Try again." };
-  }
+  const guarded = await guardField(
+    ready.session.userId,
+    { fieldId },
+    async (): Promise<FieldActionResult> => {
+      const retired = await retireField(ready.supabase, ready.session.tenantId, ready.session, fieldId);
+      if (!retired.ok) {
+        await failAction(retired.error, { tenantId: ready.session.tenantId, module: "core_crm" });
+        return { error: "The field was not set aside. Nothing changed. Try again." };
+      }
 
-  revalidatePath("/settings/fields");
-  revalidatePath("/contacts");
-  return { error: null };
+      revalidatePath("/settings/fields");
+      revalidatePath("/contacts");
+      return { error: null };
+    },
+  );
+  if (!guarded.ok) return { error: RATE_REFUSAL };
+  return guarded.value;
 }
 
 export async function restoreFieldAction(fieldId: string): Promise<FieldActionResult> {
@@ -105,13 +143,21 @@ export async function restoreFieldAction(fieldId: string): Promise<FieldActionRe
   if (!ready.ok) return { error: ready.error };
   if (!z.uuid().safeParse(fieldId).success) return { error: "That field could not be found. Refresh and try again." };
 
-  const restored = await restoreField(ready.supabase, ready.session.tenantId, ready.session, fieldId);
-  if (!restored.ok) {
-    await failAction(restored.error, { tenantId: ready.session.tenantId, module: "core_crm" });
-    return { error: "The field was not restored. Try again." };
-  }
+  const guarded = await guardField(
+    ready.session.userId,
+    { fieldId },
+    async (): Promise<FieldActionResult> => {
+      const restored = await restoreField(ready.supabase, ready.session.tenantId, ready.session, fieldId);
+      if (!restored.ok) {
+        await failAction(restored.error, { tenantId: ready.session.tenantId, module: "core_crm" });
+        return { error: "The field was not restored. Try again." };
+      }
 
-  revalidatePath("/settings/fields");
-  revalidatePath("/contacts");
-  return { error: null };
+      revalidatePath("/settings/fields");
+      revalidatePath("/contacts");
+      return { error: null };
+    },
+  );
+  if (!guarded.ok) return { error: RATE_REFUSAL };
+  return guarded.value;
 }

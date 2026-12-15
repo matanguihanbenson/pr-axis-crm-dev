@@ -17,6 +17,7 @@ import {
 import { listFieldDefs } from "@/lib/db/custom-fields";
 import { FIELD_LIMIT, type FieldType } from "@/lib/fields-words";
 import { failAction } from "@/lib/errors/log";
+import { guardAction } from "@/lib/http/action-guard";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 const mapSchema = z.object({
@@ -39,6 +40,27 @@ const fieldChoiceSchema = z.object({
 });
 
 const fieldChoicesSchema = z.array(fieldChoiceSchema).max(200);
+
+const IMPORT_ACTION_LIMIT = {
+  limit: 20,
+  windowMs: 60_000,
+  maxBytes: 2 * 1024 * 1024,
+  timeoutMs: 30_000,
+} as const;
+
+const RATE_REFUSAL = "Too many requests. Try again in a minute.";
+
+function guardImport<T>(userId: string, payload: unknown, run: () => Promise<T>) {
+  return guardAction(
+    {
+      scope: "contacts-import",
+      key: userId,
+      ...IMPORT_ACTION_LIMIT,
+      payload,
+    },
+    run,
+  );
+}
 
 export type ColumnGuess = { type: FieldType; choices: string[] };
 
@@ -113,28 +135,36 @@ export async function readColumnsAction(text: string): Promise<ColumnsResult> {
   const ready = await context();
   if (ready.error) return { error: ready.error };
 
-  const file = readImportFile(text);
-  if (!file.ok) return { error: refusalSentence(file.refusal) };
+  const guarded = await guardImport(
+    ready.session.userId,
+    { text },
+    async (): Promise<ColumnsResult> => {
+      const file = readImportFile(text);
+      if (!file.ok) return { error: refusalSentence(file.refusal) };
 
-  const defs = await listFieldDefs(ready.supabase, ready.session.tenant.id, "person");
-  if (!defs.ok) {
-    await failAction(defs.error, { tenantId: ready.session.tenant.id, module: "contacts" });
-    return { error: "The columns could not be read. Nothing was saved. Try again." };
-  }
+      const defs = await listFieldDefs(ready.supabase, ready.session.tenant.id, "person");
+      if (!defs.ok) {
+        await failAction(defs.error, { tenantId: ready.session.tenant.id, module: "contacts" });
+        return { error: "The columns could not be read. Nothing was saved. Try again." };
+      }
 
-  return {
-    error: null,
-    headers: file.data.headers,
-    found: file.data.rows.length,
-    guesses: file.data.headers.map((_, index) => guessColumn(file.data, index)),
-    fields: defs.data.active.map((field) => ({
-      id: field.id,
-      label: field.label,
-      type: field.type,
-      choices: field.choices,
-    })),
-    room: Math.max(0, FIELD_LIMIT - defs.data.active.length),
-  };
+      return {
+        error: null,
+        headers: file.data.headers,
+        found: file.data.rows.length,
+        guesses: file.data.headers.map((_, index) => guessColumn(file.data, index)),
+        fields: defs.data.active.map((field) => ({
+          id: field.id,
+          label: field.label,
+          type: field.type,
+          choices: field.choices,
+        })),
+        room: Math.max(0, FIELD_LIMIT - defs.data.active.length),
+      };
+    },
+  );
+  if (!guarded.ok) return { error: RATE_REFUSAL };
+  return guarded.value;
 }
 
 function previewOf(plan: Awaited<ReturnType<typeof planImport>>): PreviewRow[] {
@@ -163,34 +193,42 @@ export async function previewImportAction(
   const parsedFields = fieldChoicesSchema.safeParse(fields);
   if (!parsedFields.success) return { error: "Check the choice for each extra column and try again." };
 
-  const file = readImportFile(text);
-  if (!file.ok) return { error: refusalSentence(file.refusal) };
-  if (parsedMap.data.name < 0) {
-    return { error: refusalSentence({ code: "CRM_IMPORT_NO_NAME", headers: file.data.headers }) };
-  }
+  const guarded = await guardImport(
+    ready.session.userId,
+    { text, map: parsedMap.data, fields: parsedFields.data },
+    async (): Promise<PreviewResult> => {
+      const file = readImportFile(text);
+      if (!file.ok) return { error: refusalSentence(file.refusal) };
+      if (parsedMap.data.name < 0) {
+        return { error: refusalSentence({ code: "CRM_IMPORT_NO_NAME", headers: file.data.headers }) };
+      }
 
-  const plan = await planImport(
-    ready.supabase,
-    ready.session.tenant.id,
-    file.data,
-    parsedMap.data,
-    parsedFields.data,
+      const plan = await planImport(
+        ready.supabase,
+        ready.session.tenant.id,
+        file.data,
+        parsedMap.data,
+        parsedFields.data,
+      );
+      if (!plan.ok) {
+        await failAction(plan.error, { tenantId: ready.session.tenant.id, module: "contacts" });
+        return { error: "The file could not be read. Nothing was saved. Try again." };
+      }
+
+      return {
+        error: null,
+        headers: plan.data.headers,
+        rows: previewOf(plan),
+        newPeople: plan.data.newPeople,
+        duplicates: plan.data.duplicates,
+        missingNames: plan.data.missingNames,
+        roomSentence: plan.data.fields.roomSentence,
+        fieldRefused: plan.data.fields.refused.map((field) => field.reason),
+      };
+    },
   );
-  if (!plan.ok) {
-    await failAction(plan.error, { tenantId: ready.session.tenant.id, module: "contacts" });
-    return { error: "The file could not be read. Nothing was saved. Try again." };
-  }
-
-  return {
-    error: null,
-    headers: plan.data.headers,
-    rows: previewOf(plan),
-    newPeople: plan.data.newPeople,
-    duplicates: plan.data.duplicates,
-    missingNames: plan.data.missingNames,
-    roomSentence: plan.data.fields.roomSentence,
-    fieldRefused: plan.data.fields.refused.map((field) => field.reason),
-  };
+  if (!guarded.ok) return { error: RATE_REFUSAL };
+  return guarded.value;
 }
 
 /** The one write. The plan is made again, so the counts and the rows agree. */
@@ -206,50 +244,58 @@ export async function importPeopleAction(
   const parsedFields = fieldChoicesSchema.safeParse(fields);
   if (!parsedFields.success) return { error: "Check the choice for each extra column and try again." };
 
-  const file = readImportFile(text);
-  if (!file.ok) return { error: refusalSentence(file.refusal) };
-  if (parsedMap.data.name < 0) {
-    return { error: refusalSentence({ code: "CRM_IMPORT_NO_NAME", headers: file.data.headers }) };
-  }
-
   const tenantId = ready.session.tenant.id;
-  const plan = await planImport(ready.supabase, tenantId, file.data, parsedMap.data, parsedFields.data);
-  if (!plan.ok) {
-    await failAction(plan.error, { tenantId, module: "contacts" });
-    return { error: "The file could not be read. Nothing was saved. Try again." };
-  }
+  const guarded = await guardImport(
+    ready.session.userId,
+    { text, map: parsedMap.data, fields: parsedFields.data },
+    async (): Promise<ImportResult> => {
+      const file = readImportFile(text);
+      if (!file.ok) return { error: refusalSentence(file.refusal) };
+      if (parsedMap.data.name < 0) {
+        return { error: refusalSentence({ code: "CRM_IMPORT_NO_NAME", headers: file.data.headers }) };
+      }
 
-  const outcome = await runImport(ready.supabase, tenantId, plan.data, {
-    userId: ready.session.userId,
-    role: ready.session.role,
-  });
-  if (!outcome.ok) {
-    await failAction(outcome.error, { tenantId, module: "contacts" });
-    return { error: "The file was not imported. Nothing was saved. Try again." };
-  }
+      const plan = await planImport(ready.supabase, tenantId, file.data, parsedMap.data, parsedFields.data);
+      if (!plan.ok) {
+        await failAction(plan.error, { tenantId, module: "contacts" });
+        return { error: "The file could not be read. Nothing was saved. Try again." };
+      }
 
-  revalidatePath("/contacts");
-  revalidatePath("/contacts/import");
-  if (outcome.data.fieldsAdded.length > 0) revalidatePath("/settings/fields");
-  const { added, skipped, skippedRows, failed, sentence } = outcome.data;
-  return {
-    error: null,
-    sentence,
-    added,
-    skipped,
-    skippedRows: skippedRows.map((row) => ({
-      line: row.line,
-      name: row.name,
-      id: row.match?.id ?? null,
-      matchName: row.match?.name ?? null,
-    })),
-    failed: failed.map((row) => ({ line: row.line, name: row.name })),
-    fieldsAdded: outcome.data.fieldsAdded.map((field) => ({ label: field.label, type: field.type })),
-    fieldsRefused: outcome.data.fieldsRefused.map((field: ImportFieldRefusal) => ({
-      column: field.column,
-      header: field.header,
-      reason: field.reason,
-    })),
-    keptExisting: outcome.data.keptExisting,
-  };
+      const outcome = await runImport(ready.supabase, tenantId, plan.data, {
+        userId: ready.session.userId,
+        role: ready.session.role,
+      });
+      if (!outcome.ok) {
+        await failAction(outcome.error, { tenantId, module: "contacts" });
+        return { error: "The file was not imported. Nothing was saved. Try again." };
+      }
+
+      revalidatePath("/contacts");
+      revalidatePath("/contacts/import");
+      if (outcome.data.fieldsAdded.length > 0) revalidatePath("/settings/fields");
+      const { added, skipped, skippedRows, failed, sentence } = outcome.data;
+      return {
+        error: null,
+        sentence,
+        added,
+        skipped,
+        skippedRows: skippedRows.map((row) => ({
+          line: row.line,
+          name: row.name,
+          id: row.match?.id ?? null,
+          matchName: row.match?.name ?? null,
+        })),
+        failed: failed.map((row) => ({ line: row.line, name: row.name })),
+        fieldsAdded: outcome.data.fieldsAdded.map((field) => ({ label: field.label, type: field.type })),
+        fieldsRefused: outcome.data.fieldsRefused.map((field: ImportFieldRefusal) => ({
+          column: field.column,
+          header: field.header,
+          reason: field.reason,
+        })),
+        keptExisting: outcome.data.keptExisting,
+      };
+    },
+  );
+  if (!guarded.ok) return { error: RATE_REFUSAL };
+  return guarded.value;
 }
