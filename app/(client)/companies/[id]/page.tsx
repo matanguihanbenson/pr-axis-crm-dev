@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
-import { getCompanyContent } from "@/lib/db/company-content";
+import { customerSinceWords, getCompanyContent } from "@/lib/db/company-content";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -48,7 +48,7 @@ export default async function CompanyPage({ params, searchParams }: {
   const { id } = await params;
   const timeZone = tenant.timezone ?? "UTC";
   const enabled = await getEnabledModuleIds(tenant.id);
-  const content = await getCompanyContent(supabase, tenant.id, id, enabled, timeZone);
+  const content = await getCompanyContent(supabase, tenant.id, id, enabled, timeZone, tenant.currency_code);
   if (!content.ok) {
     return (
       <>
@@ -77,6 +77,7 @@ export default async function CompanyPage({ params, searchParams }: {
     <>
       <PageHeader
         title={record.name}
+        description={customerSinceWords(record.created_at, timeZone)}
         backHref="/companies"
         breadcrumbs={[{ label: "Companies", href: "/companies" }, { label: record.name }]}
         actions={

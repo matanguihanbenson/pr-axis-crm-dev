@@ -1407,7 +1407,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Company",
     title: "The Companies page",
     answer:
-      "**Companies** lists every business behind your people. Each row shows the company, how many people work there, and its phone and email. Open one company to read its people and change its details.",
+      "**Companies** lists every business behind your people. Open one company to see who is there, what is in play, what has been paid or promised, and what happened lately.",
     steps: [
       {
         text: "Open **Companies**. The description reads **The businesses behind your people.**",
@@ -1423,7 +1423,23 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press the company name to open the company.",
-        see: "The **Business** card with **Phone**, **Email**, **Website** and **Added**, then the people, then the activity.",
+        see: "The company name with a line under it such as **A customer since 3 March.**",
+      },
+      {
+        text: "Read **Who is here?** for each person, their role if stored, one way to reach them and their next visit day. Press a person to open their record.",
+        see: "Each person with a phone number or email and **Next visit** or **No visit booked**. When none is there, read **No one works at this company yet.** and press **Add the first person**.",
+      },
+      {
+        text: "Read **What is in play?** for the open quotes of this company, newest first, at most five.",
+        see: "Each quote with its number, title, total, status in words and valid-until day. Press **See all quotes** to open **Quotes** filtered to this company.",
+      },
+      {
+        text: "Read **What has been paid or promised?** for the open quote value and the accepted quote value this year.",
+        see: "**Open quotes** and **Accepted this year** with their counts, then **Payments are not tracked yet.**",
+      },
+      {
+        text: "Read **What happened lately?** for the last five events on this company.",
+        see: "A quote sent, a quote answered, a visit booked, a visit served and a person added, newest first, each with its day.",
       },
       {
         text: "Press **Edit** to change the details, then press **Save company**.",
@@ -1437,18 +1453,21 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If the page reads **No companies yet**, no person has a company name yet. Win a lead with a company, or add a company name to a person.",
       "If a search finds nothing, read **No company matches that search**. Clear the field to see every company again.",
-      "If a company shows **No one works at this company yet.**, its people are gone or never joined. Win a lead and choose this company, or open a contact and set their company.",
+      "If a company shows **No one works at this company yet.**, its people are gone or never joined. Press **Add the first person**, or open a contact and set their company.",
+      "If **What is in play?** shows **No quote is open for this company.**, this company has no open quote. Press **See all quotes** to read its full quote list.",
+      "If **What happened lately?** shows **Nothing has happened for this company yet.**, no quote, visit or person event is recorded for this company.",
       "If the save fails, read the line on the panel. A failed save leaves the company unchanged.",
     ],
     whatHappensNext:
-      "Read [[contacts-companies/company-and-person]] to link a person to a company, or [[contacts-companies/the-contact-page]] to read the company on the person's record.",
+      "Read [[contacts-companies/company-and-person]] to link a person to a company, [[calendar-reviews/quotes]] to make a quote, or [[contacts-companies/the-contact-page]] to read the company on the person's record.",
     related: [
       "contacts-companies/company-and-person",
       "contacts-companies/the-contact-page",
       "contacts-companies/how-a-person-gets-on-the-list",
+      "calendar-reviews/quotes",
     ],
     source:
-      "app/(client)/companies/page.tsx; app/(client)/companies/[id]/page.tsx; components/client/CompanyEditDialog.tsx; lib/companies.ts; agents/specs/leads-companies.md steps 7 and 8",
+      "app/(client)/companies/page.tsx; app/(client)/companies/[id]/page.tsx; components/client/company/CompanyContentBlocks.tsx; components/client/CompanyEditDialog.tsx; lib/db/company-content.ts; lib/companies.ts",
     labels: [
       "Companies",
       "The businesses behind your people.",
@@ -1456,6 +1475,18 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No one yet",
       "1 person",
       "Search companies",
+      "A customer since",
+      "Who is here?",
+      "Next visit",
+      "No visit booked",
+      "Add the first person",
+      "What is in play?",
+      "See all quotes",
+      "What has been paid or promised?",
+      "Open quotes",
+      "Accepted this year",
+      "Payments are not tracked yet.",
+      "What happened lately?",
       "Business",
       "Website",
       "Added",
@@ -1467,8 +1498,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No companies yet",
       "No company matches that search",
       "No one works at this company yet.",
+      "No quote is open for this company.",
+      "Nothing has happened for this company yet.",
     ],
-    routes: ["/companies", "/companies/[id]", "/contacts"],
+    routes: ["/companies", "/companies/[id]", "/contacts", "/quotes"],
   },
 
   {
@@ -2344,6 +2377,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Start in **All** or choose a status. Each row shows the person, amount and status. Unanswered quotes past their end date appear in **Expired**.",
       },
       {
+        text: "To see the quotes for one company, open the company page and press **See all quotes** under **What is in play?**.",
+        see: "**Quotes** with the line **Quotes for this company.** and only that company's quotes.",
+      },
+      {
         text: "Type a **Title**, choose the **Person**, then press **Save as draft**.",
         see: "**Person** opens a list you can search. The quote needs one line before it saves.",
       },
@@ -2385,9 +2422,9 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     whatHappensNext:
       "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The estimate uses today's price and includes cancellations. Choose a service on a new quote to fill its first line.",
-    related: ["calendar-reviews/reviews", "account/settings"],
+    related: ["calendar-reviews/reviews", "account/settings", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/quotes/; app/q/[token]/; components/client/quotes/; components/quote/; lib/quotes-words.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts",
+      "app/(client)/quotes/; app/q/[token]/; components/client/quotes/; components/quote/; components/client/company/CompanyContentBlocks.tsx; lib/quotes-words.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts",
     labels: [
       "Quotes",
       "New quote",
@@ -2419,6 +2456,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Nothing is waiting on you. Every quote is answered or still in time.",
       "The customer answered this quote on",
       "The customer answered this quote. The accepted and declined buttons are closed so their answer stands.",
+      "See all quotes",
+      "Quotes for this company.",
     ],
     routes: ["/quotes", "/quotes/new", "/services"],
   },

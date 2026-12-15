@@ -111,10 +111,15 @@ export async function listQuotes(
     page = 1,
     status,
     timeZone = "UTC",
-  }: { page?: number; status?: QuoteListStatus; timeZone?: string } = {},
+    companyId,
+  }: { page?: number; status?: QuoteListStatus; timeZone?: string; companyId?: string } = {},
 ): Promise<Result<QuoteListRow[]> & { total?: number; nudgeCount?: number }> {
+  const select = companyId
+    ? LIST_SELECT.replace("contact:contacts(name)", "contact:contacts!inner(name)")
+    : LIST_SELECT;
   const rows = await queryPage(() => {
-    let request = client.from("quotes").select(LIST_SELECT, { count: "exact" }).eq("tenant_id", tenantId);
+    let request = client.from("quotes").select(select, { count: "exact" }).eq("tenant_id", tenantId);
+    if (companyId) request = request.eq("contacts.company_id", companyId);
     // As in quoteView, an answered quote retains its answer after its end date.
     if (status === "expired") {
       request = request.or(`status.eq.expired,and(status.in.(draft,sent),valid_until.lt.${today})`);
@@ -133,12 +138,14 @@ export async function listQuotes(
   if (!rows.ok) return rows;
 
   const nudge = await query<number>(async () => {
-    const { count, error } = await client
+    let request = client
       .from("quotes")
-      .select("id", { count: "exact", head: true })
+      .select(companyId ? "id, contact:contacts!inner(name)" : "id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
       .in("status", ["draft", "sent"])
       .or(nudgeOr(today, timeZone));
+    if (companyId) request = request.eq("contacts.company_id", companyId);
+    const { count, error } = await request;
     return { data: count ?? 0, error };
   });
   if (!nudge.ok) return nudge;

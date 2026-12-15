@@ -23,14 +23,20 @@ export function duplicateSentence(duplicate: Duplicate): string {
 }
 
 /** Add person: the same panel shape as Add lead, with one way to reach them. */
-export function AddPersonDialog() {
+export function AddPersonDialog({
+  defaultCompany = "",
+  triggerLabel = "Add person",
+}: {
+  defaultCompany?: string;
+  triggerLabel?: string;
+} = {}) {
   const router = useRouter();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
-  const [company, setCompany] = useState("");
+  const [company, setCompany] = useState(defaultCompany);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<{ name?: string; phone?: string; email?: string }>({});
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
@@ -40,7 +46,7 @@ export function AddPersonDialog() {
     setName("");
     setPhone("");
     setEmail("");
-    setCompany("");
+    setCompany(defaultCompany);
     setError(null);
     setFields({});
     setDuplicate(null);
@@ -89,9 +95,12 @@ export function AddPersonDialog() {
       <Button
         variant="primary"
         icon={<UserPlus className="size-4" aria-hidden />}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setCompany(defaultCompany);
+          setOpen(true);
+        }}
       >
-        Add person
+        {triggerLabel}
       </Button>
 
       <Modal

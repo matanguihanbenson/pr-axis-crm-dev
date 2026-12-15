@@ -4,17 +4,56 @@ import { meetingWords, previewOf, quietDays, untilWords } from "./contact-page";
 import { query, type Result } from "./result";
 import type { Company } from "./types";
 import { leadStateLabel } from "@/lib/leads";
+import { zonedTimeToUtc } from "@/lib/booking";
+import {
+  quoteTotalCents,
+  quoteView,
+  type QuoteAnswerSource,
+  type QuoteStatus,
+} from "@/lib/quotes-words";
+import { todayIn } from "./quotes";
 
 /** The one preview rule for a message body; the contact page owns it. */
 export { previewOf };
+
+export type CompanyReach = { kind: "phone" | "email"; value: string };
 
 export type CompanyPerson = {
   id: string;
   name: string;
   href: string;
   jobTitle: string | null;
+  /** One way to reach the person, or null when no phone or email is stored. */
+  reach: CompanyReach | null;
+  /** The nearest appointment that has not passed, or null. */
+  nextVisitAt: string | null;
   /** The state word, then the engagement mark. Both come from the row. */
   marks: [string, string];
+};
+
+export type CompanyQuote = {
+  id: string;
+  number: string;
+  title: string;
+  href: string;
+  totalCents: number;
+  statusWords: string;
+  validUntil: string | null;
+};
+
+export type CompanyQuoteStats = {
+  openCount: number;
+  openValueCents: number;
+  acceptedCount: number;
+  acceptedValueCents: number;
+  currency: string | null;
+};
+
+export type CompanyRecentEvent = {
+  id: string;
+  kind: "quote_sent" | "quote_answered" | "visit_booked" | "visit_served" | "person_added";
+  at: string;
+  sentence: string;
 };
 
 export type CompanyDeal = {
@@ -56,6 +95,9 @@ export type CompanyContent = {
   deals: CompanyDeal[];
   /** The open deals in words, or null when none is open. */
   openLine: string | null;
+  quotes: CompanyQuote[];
+  stats: CompanyQuoteStats;
+  recentEvents: CompanyRecentEvent[];
   bookings: { total: number; upcoming: number; next: CompanyNextBooking | null };
   messages: CompanyMessage[];
   about: {
@@ -68,13 +110,41 @@ export type CompanyContent = {
 
 export const COMPANY_EMPTY = {
   people: "No one works at this company yet.",
+  quotes: "No quote is open for this company.",
   deals: "This company has no deal.",
   bookings: "No appointment is booked for anyone at this company.",
   messages: "No message has gone to or from anyone at this company.",
+  activity: "Nothing has happened for this company yet.",
   about: "No tag or custom field is saved for this company yet.",
 } as const;
 
-const TEN_PEOPLE = 10;
+export const COMPANY_PAYMENTS_LINE = "Payments are not tracked yet." as const;
+
+/** The header line under the company name. */
+export function customerSinceWords(createdAt: string, timeZone: string): string {
+  const day = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone,
+  }).format(new Date(createdAt));
+  return `A customer since ${day}.`;
+}
+
+/** A sum of quote money in the business currency, including a zero amount. */
+export function quoteValueWords(cents: number, currency: string | null): string {
+  const code = (currency ?? "USD").toUpperCase() || "USD";
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(cents / 100);
+  } catch {
+    return `${code} ${(cents / 100).toFixed(2)}`;
+  }
+}
+
 const FIVE_MESSAGES = 5;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -150,6 +220,8 @@ export function openDealLine(
 type PersonRow = {
   id: string;
   name: string;
+  phone: string | null;
+  email: string | null;
   lifecycle: string;
   replied: boolean;
   booked: boolean;
@@ -157,6 +229,7 @@ type PersonRow = {
   custom_fields: unknown;
   tags: string[] | null;
   last_activity_at: string | null;
+  created_at: string;
 };
 
 /** A joined row comes back as one row or as a one-row list. */
@@ -181,6 +254,38 @@ type DealRow = {
 
 type BookingRow = { id: string; starts_at: string; meeting_method: unknown };
 
+type QuoteRow = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  valid_until: string | null;
+  decided_at: string | null;
+  sent_at: string | null;
+  answer_source: QuoteAnswerSource | null;
+  created_at: string;
+  lines: Array<{ quantity: number; unit_price_cents: number }> | null;
+};
+
+type QuoteActivityRow = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  sent_at: string | null;
+  decided_at: string | null;
+};
+
+type UpcomingVisitRow = { id: string; contact_id: string; starts_at: string | null };
+
+type VisitActivityRow = {
+  id: string;
+  starts_at: string | null;
+  booking_date?: string | null;
+  created_at: string;
+  contacts: Joined<{ name: string }>;
+};
+
 type MessageRow = {
   id: string;
   contact_id: string;
@@ -203,6 +308,7 @@ export async function getCompanyContent(
   companyId: string,
   enabledModuleIds: readonly string[],
   timeZone: string,
+  currency: string | null = null,
   now = new Date(),
 ): Promise<Result<CompanyContent | null>> {
   const company = await getCompany(supabase, tenantId, companyId);
@@ -212,8 +318,26 @@ export async function getCompanyContent(
 
   const bookingOn = enabledModuleIds.includes("appointment");
   const messageOn = enabledModuleIds.includes("instant_reply");
+  const today = todayIn(timeZone, now);
+  const year = Number(today.slice(0, 4));
+  const yearStart = zonedTimeToUtc(`${year}-01-01`, "00:00", timeZone).toISOString();
+  const nextYearStart = zonedTimeToUtc(`${year + 1}-01-01`, "00:00", timeZone).toISOString();
 
-  const [deals, people, bookingTotal, bookingUpcoming, nextBooking, messages] = await Promise.all([
+  const [
+    deals,
+    people,
+    bookingTotal,
+    bookingUpcoming,
+    nextBooking,
+    messages,
+    openQuotes,
+    acceptedQuotes,
+    quotesSent,
+    quotesAnswered,
+    upcomingVisits,
+    visitsBooked,
+    visitsServed,
+  ] = await Promise.all([
     query<DealRow[]>(() =>
       supabase
         .from("opportunities")
@@ -228,7 +352,7 @@ export async function getCompanyContent(
       supabase
         .from("contacts")
         .select(
-          "id, name, lifecycle, replied, booked, no_show, custom_fields, tags, last_activity_at",
+          "id, name, phone, email, lifecycle, replied, booked, no_show, custom_fields, tags, last_activity_at, created_at",
         )
         .eq("tenant_id", tenantId)
         .eq("company_id", companyId)
@@ -289,6 +413,87 @@ export async function getCompanyContent(
             .limit(FIVE_MESSAGES),
         )
       : Promise.resolve({ ok: true as const, data: [] as MessageRow[] }),
+    query<QuoteRow[]>(() =>
+      supabase
+        .from("quotes")
+        .select(
+          "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts!inner(company_id), lines:quote_lines(quantity, unit_price_cents)",
+        )
+        .eq("tenant_id", tenantId)
+        .eq("contacts.company_id", companyId)
+        .in("status", ["draft", "sent"])
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false }),
+    ),
+    query<QuoteRow[]>(() =>
+      supabase
+        .from("quotes")
+        .select(
+          "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts!inner(company_id), lines:quote_lines(quantity, unit_price_cents)",
+        )
+        .eq("tenant_id", tenantId)
+        .eq("contacts.company_id", companyId)
+        .eq("status", "accepted")
+        .gte("decided_at", yearStart)
+        .lt("decided_at", nextYearStart),
+    ),
+    query<QuoteActivityRow[]>(() =>
+      supabase
+        .from("quotes")
+        .select("id, number, title, status, sent_at, decided_at, contact:contacts!inner(company_id)")
+        .eq("tenant_id", tenantId)
+        .eq("contacts.company_id", companyId)
+        .not("sent_at", "is", null)
+        .order("sent_at", { ascending: false })
+        .limit(5),
+    ),
+    query<QuoteActivityRow[]>(() =>
+      supabase
+        .from("quotes")
+        .select("id, number, title, status, sent_at, decided_at, contact:contacts!inner(company_id)")
+        .eq("tenant_id", tenantId)
+        .eq("contacts.company_id", companyId)
+        .in("status", ["accepted", "declined"])
+        .not("decided_at", "is", null)
+        .order("decided_at", { ascending: false })
+        .limit(5),
+    ),
+    query<UpcomingVisitRow[]>(() =>
+      supabase
+        .from("appointments")
+        .select("id, contact_id, starts_at, contacts!inner(name, company_id)")
+        .eq("tenant_id", tenantId)
+        .eq("contacts.company_id", companyId)
+        .eq("is_test", false)
+        .is("deleted_at", null)
+        .in("status", ["booked", "confirmed"])
+        .gte("starts_at", now.toISOString())
+        .order("starts_at", { ascending: true })
+        .limit(500),
+    ),
+    query<VisitActivityRow[]>(() =>
+      supabase
+        .from("appointments")
+        .select("id, starts_at, booking_date, created_at, contacts!inner(name, company_id)")
+        .eq("tenant_id", tenantId)
+        .eq("contacts.company_id", companyId)
+        .eq("is_test", false)
+        .is("deleted_at", null)
+        .order("created_at", { ascending: false })
+        .limit(5),
+    ),
+    query<VisitActivityRow[]>(() =>
+      supabase
+        .from("appointments")
+        .select("id, starts_at, booking_date, created_at, contacts!inner(name, company_id)")
+        .eq("tenant_id", tenantId)
+        .eq("contacts.company_id", companyId)
+        .eq("is_test", false)
+        .is("deleted_at", null)
+        .eq("status", "completed")
+        .order("starts_at", { ascending: false, nullsFirst: false })
+        .limit(5),
+    ),
   ]);
 
   if (!people.ok) return people;
@@ -297,6 +502,13 @@ export async function getCompanyContent(
   if (!bookingUpcoming.ok) return bookingUpcoming;
   if (!nextBooking.ok) return nextBooking;
   if (!messages.ok) return messages;
+  if (!openQuotes.ok) return openQuotes;
+  if (!acceptedQuotes.ok) return acceptedQuotes;
+  if (!quotesSent.ok) return quotesSent;
+  if (!quotesAnswered.ok) return quotesAnswered;
+  if (!upcomingVisits.ok) return upcomingVisits;
+  if (!visitsBooked.ok) return visitsBooked;
+  if (!visitsServed.ok) return visitsServed;
 
   const personRows = people.data;
   const dealRows = deals.data;
@@ -323,16 +535,94 @@ export async function getCompanyContent(
     currency: deal.value_currency_code,
   }));
 
+  const nextVisitByContact = new Map<string, string>();
+  for (const visit of upcomingVisits.data) {
+    if (!visit.starts_at || nextVisitByContact.has(visit.contact_id)) continue;
+    nextVisitByContact.set(visit.contact_id, visit.starts_at);
+  }
+
+  const quoteTotal = (row: QuoteRow) =>
+    quoteTotalCents(
+      (row.lines ?? []).map((line) => ({
+        description: "",
+        quantity: Number(line.quantity),
+        unitPriceCents: line.unit_price_cents,
+      })),
+    );
+  const openQuoteRows = openQuotes.data.filter((row) => {
+    const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+    return !view.expired && (row.status === "draft" || row.status === "sent");
+  });
+  const openQuoteValue = openQuoteRows.reduce((sum, row) => sum + quoteTotal(row), 0);
+  const acceptedQuoteValue = acceptedQuotes.data.reduce((sum, row) => sum + quoteTotal(row), 0);
+
+  const events: CompanyRecentEvent[] = [];
+  for (const quote of quotesSent.data) {
+    if (!quote.sent_at) continue;
+    events.push({
+      id: `quote-sent-${quote.id}`,
+      kind: "quote_sent",
+      at: quote.sent_at,
+      sentence: `Quote ${quote.number} was sent: ${quote.title}.`,
+    });
+  }
+  for (const quote of quotesAnswered.data) {
+    if (!quote.decided_at) continue;
+    events.push({
+      id: `quote-answered-${quote.id}`,
+      kind: "quote_answered",
+      at: quote.decided_at,
+      sentence: `Quote ${quote.number} was ${
+        quote.status === "accepted" ? "accepted" : "declined"
+      }: ${quote.title}.`,
+    });
+  }
+  for (const visit of visitsBooked.data) {
+    events.push({
+      id: `visit-booked-${visit.id}`,
+      kind: "visit_booked",
+      at: visit.created_at,
+      sentence: `Visit booked for ${joined(visit.contacts)?.name ?? "someone"}.`,
+    });
+  }
+  for (const visit of visitsServed.data) {
+    const at =
+      visit.starts_at ?? (visit.booking_date ? `${visit.booking_date}T12:00:00Z` : visit.created_at);
+    events.push({
+      id: `visit-served-${visit.id}`,
+      kind: "visit_served",
+      at,
+      sentence: `Visit served for ${joined(visit.contacts)?.name ?? "someone"}.`,
+    });
+  }
+  for (const person of personRows) {
+    events.push({
+      id: `person-added-${person.id}`,
+      kind: "person_added",
+      at: person.created_at,
+      sentence: `${person.name} was added.`,
+    });
+  }
+  events.sort(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id),
+  );
+
   const next = nextBooking.data;
   return {
     ok: true,
     data: {
       company: record,
-      people: personRows.slice(0, TEN_PEOPLE).map((person) => ({
+      people: personRows.map((person) => ({
         id: person.id,
         name: person.name,
         href: person.lifecycle === "won" ? `/contacts/${person.id}` : `/leads/${person.id}`,
         jobTitle: jobTitleOf(person.custom_fields),
+        reach: person.phone?.trim()
+          ? { kind: "phone" as const, value: person.phone.trim() }
+          : person.email?.trim()
+            ? { kind: "email" as const, value: person.email.trim() }
+            : null,
+        nextVisitAt: nextVisitByContact.get(person.id) ?? null,
         marks: personMarks(person.lifecycle, person),
       })),
       peopleTotal: personRows.length,
@@ -351,6 +641,26 @@ export async function getCompanyContent(
         openRows.filter((row) => !row.closed).length,
         openDealTotals(openRows),
       ),
+      quotes: openQuoteRows.slice(0, 5).map((row) => {
+        const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+        return {
+          id: row.id,
+          number: row.number,
+          title: row.title,
+          href: `/quotes/${row.id}`,
+          totalCents: quoteTotal(row),
+          statusWords: view.statusWords,
+          validUntil: row.valid_until,
+        };
+      }),
+      stats: {
+        openCount: openQuoteRows.length,
+        openValueCents: openQuoteValue,
+        acceptedCount: acceptedQuotes.data.length,
+        acceptedValueCents: acceptedQuoteValue,
+        currency,
+      },
+      recentEvents: events.slice(0, 5),
       bookings: {
         total: bookingTotal.data,
         upcoming: bookingUpcoming.data,

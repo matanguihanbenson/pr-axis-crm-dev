@@ -37,7 +37,7 @@ const views = ["all", "draft", "sent", "accepted", "declined", "expired"] as con
 const statuses = [...views, "nudge"] as const;
 
 export default async function QuotesPage({ searchParams }: {
-  searchParams: Promise<{ status?: string; page?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; company?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -69,10 +69,12 @@ export default async function QuotesPage({ searchParams }: {
   const params = await searchParams;
   const status = z.enum(statuses).catch("all").parse(params.status);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
+  const companyId = z.string().uuid().optional().catch(() => undefined).parse(params.company);
   const quotes = await listQuotes(supabase, tenant.id, today, {
     page,
     status: status === "all" ? undefined : status,
     timeZone,
+    companyId,
   });
   if (!quotes.ok) {
     return (
@@ -83,23 +85,31 @@ export default async function QuotesPage({ searchParams }: {
   }
 
   const pages = Math.ceil((quotes.total ?? 0) / QUOTE_PAGE_SIZE);
-  const href = (index: number) => `/quotes?status=${status}&page=${index}`;
+  const companyQuery = companyId ? `&company=${companyId}` : "";
+  const href = (index: number) => `/quotes?status=${status}&page=${index}${companyQuery}`;
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
   const canWrite = can(role, "settings.write");
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
+  const viewHref = (value: string) => {
+    const query = new URLSearchParams();
+    if (value !== "all") query.set("status", value);
+    if (companyId) query.set("company", companyId);
+    const text = query.toString();
+    return text ? `/quotes?${text}` : "/quotes";
+  };
   const viewItems = [
     ...views.map((value) => ({
       value,
       label: value === "all" ? "All" : QUOTE_STATUS[value],
-      href: value === "all" ? "/quotes" : `/quotes?status=${value}`,
+      href: viewHref(value),
       isActive: value === status,
     })),
     ...(nudgeChip
       ? [{
           value: "nudge",
           label: nudgeChip,
-          href: "/quotes?status=nudge",
+          href: viewHref("nudge"),
           isActive: status === "nudge",
         }]
       : []),
@@ -109,7 +119,7 @@ export default async function QuotesPage({ searchParams }: {
     <>
       <PageHeader
         title="Quotes"
-        description="What you have priced, and where each quote stands."
+        description={companyId ? "Quotes for this company." : "What you have priced, and where each quote stands."}
         actions={canWrite ? (
           <Button href="/quotes/new" variant="primary" size="sm" icon={<Plus aria-hidden />}>New quote</Button>
         ) : undefined}
@@ -138,7 +148,12 @@ export default async function QuotesPage({ searchParams }: {
                     ? QUOTE_NUDGE.empty
                     : "Choose another status or open all quotes."
               }
-              action={status !== "all" && status !== "nudge" && <Button href="/quotes">All quotes</Button>}
+              action={
+                status !== "all" &&
+                status !== "nudge" && (
+                  <Button href={companyId ? `/quotes?company=${companyId}` : "/quotes"}>All quotes</Button>
+                )
+              }
             />
           ) : (
             <DataTable

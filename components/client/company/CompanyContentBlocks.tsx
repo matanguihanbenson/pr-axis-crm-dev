@@ -1,14 +1,18 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
+import { AddPersonDialog } from "@/components/client/AddPersonDialog";
 import { FactList } from "@/components/shared/FactList";
 import {
   COMPANY_EMPTY,
+  COMPANY_PAYMENTS_LINE,
   companyMoney,
+  quoteValueWords,
   type CompanyContent,
 } from "@/lib/db/company-content";
 import { dateInZone } from "@/lib/booking";
+import { quoteTotalWords, validUntilWords } from "@/lib/quotes-words";
 import { formatDate, formatRelative } from "@/lib/utils/format";
 
 function Empty({ children }: { children: string }) {
@@ -55,7 +59,156 @@ export function CompanyContentBlocks({
   const messageOn = enabled.includes("instant_reply");
 
   return (
-    <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
+    <div className="space-y-4">
+      <div className="space-y-4">
+        <Card>
+          <CardHeader
+            title="Who is here?"
+            description={
+              data.peopleTotal === 0
+                ? undefined
+                : `${data.peopleTotal} ${data.peopleTotal === 1 ? "person" : "people"} at this company`
+            }
+          />
+          <CardBody className="border-t border-hairline">
+            {data.people.length === 0 ? (
+              <div className="space-y-3">
+                <Empty>{COMPANY_EMPTY.people}</Empty>
+                <AddPersonDialog
+                  defaultCompany={data.company.name}
+                  triggerLabel="Add the first person"
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {data.people.map((person) => (
+                  <li key={person.id}>
+                    <Row href={person.href}>
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium text-ink">{person.name}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
+                          {person.jobTitle ? <span>{person.jobTitle}</span> : null}
+                          <span className="break-all">
+                            {person.reach ? person.reach.value : "No phone or email"}
+                          </span>
+                          <span className="tabular-nums">
+                            {person.nextVisitAt
+                              ? `Next visit ${formatDate(person.nextVisitAt, timeZone)}`
+                              : "No visit booked"}
+                          </span>
+                        </span>
+                      </span>
+                    </Row>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="What is in play?"
+            description={
+              data.quotes.length === 0
+                ? undefined
+                : "Open quotes for this company, newest first."
+            }
+            action={
+              <Link
+                href={`/quotes?company=${companyId}`}
+                className="text-xs text-accent hover:underline"
+              >
+                See all quotes
+              </Link>
+            }
+          />
+          <CardBody className="border-t border-hairline">
+            {data.quotes.length === 0 ? (
+              <Empty>{COMPANY_EMPTY.quotes}</Empty>
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {data.quotes.map((quote) => (
+                  <li key={quote.id}>
+                    <Row href={quote.href}>
+                      <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+                        <span className="min-w-0">
+                          <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="text-xs tabular-nums text-muted">{quote.number}</span>
+                            <span className="font-medium text-ink">{quote.title}</span>
+                          </span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                            <Badge tone="neutral">{quote.statusWords}</Badge>
+                            <span className="tabular-nums">
+                              {quote.validUntil ? validUntilWords(quote.validUntil) : "No end date"}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-sm font-medium tabular-nums text-ink">
+                          {quoteTotalWords(quote.totalCents, data.stats.currency)}
+                        </span>
+                      </span>
+                    </Row>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="What has been paid or promised?" />
+          <CardBody className="border-t border-hairline">
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Stat
+                label="Open quotes"
+                value={quoteValueWords(data.stats.openValueCents, data.stats.currency)}
+                info={
+                  <span className="tabular-nums">
+                    · {data.stats.openCount} {data.stats.openCount === 1 ? "quote" : "quotes"}
+                  </span>
+                }
+              />
+              <Stat
+                label="Accepted this year"
+                value={quoteValueWords(data.stats.acceptedValueCents, data.stats.currency)}
+                info={
+                  <span className="tabular-nums">
+                    · {data.stats.acceptedCount}{" "}
+                    {data.stats.acceptedCount === 1 ? "quote" : "quotes"}
+                  </span>
+                }
+              />
+            </dl>
+            <p className="mt-3 text-xs text-muted">{COMPANY_PAYMENTS_LINE}</p>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="What happened lately?" description="The last five events for this company." />
+          <CardBody className="border-t border-hairline">
+            {data.recentEvents.length === 0 ? (
+              <Empty>{COMPANY_EMPTY.activity}</Empty>
+            ) : (
+              <ol className="divide-y divide-hairline">
+                {data.recentEvents.map((event) => (
+                  <li
+                    key={event.id}
+                    className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 text-sm"
+                  >
+                    <span className="min-w-0 text-ink">{event.sentence}</span>
+                    <time dateTime={event.at} className="shrink-0 text-xs tabular-nums text-muted">
+                      {formatDate(event.at, timeZone)}
+                    </time>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
       <Card>
         <CardHeader title="Business" />
         <CardBody className="border-t border-hairline">
@@ -294,6 +447,7 @@ export function CompanyContentBlocks({
           </CardBody>
         </Card>
       ) : null}
+      </div>
     </div>
   );
 }
