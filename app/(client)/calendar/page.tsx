@@ -289,7 +289,7 @@ export default async function CalendarPage({
           week={week.data.week}
           selected={week.data.selected}
           canBook={bookingOpen}
-          editHref={editHref}
+          editable
           workWord={tenant.work_word}
         />
       ) : monthView}

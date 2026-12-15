@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { zonedTimeToUtc } from "@/lib/booking";
 import { setAppointmentStatus } from "@/lib/db/appointments";
+import { getCalendarWeek, weekDayKeys, type CalendarWeek } from "@/lib/db/calendar-content";
 import { query } from "@/lib/db/result";
 import { recordAudit } from "@/lib/db/audit";
 import { AppError, toAppError } from "@/lib/errors";
@@ -252,6 +254,53 @@ export async function saveVisitAction(input: {
         visitCount > 1
           ? `The ${catchWords.lowerMany} were not saved. Check the fields, then try again.`
           : `The ${catchWords.lowerOne} was not saved. Check the fields, then try again.`,
+      ),
+    };
+  }
+}
+
+const WEEK_INPUT = z.object({ week: z.iso.date() });
+
+/** Loads one week for the client calendar. Day changes need no new request. */
+export async function loadCalendarWeekAction(input: {
+  week: string;
+}): Promise<{ ok: true; week: CalendarWeek } | { ok: false; error: string }> {
+  const parsed = WEEK_INPUT.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Choose a real date and try again." };
+
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    const { tenant } = session.data;
+    tenantId = tenant.id;
+    await requireFeatureEnabled(tenantId, "appointment", "calendar");
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const timeZone = tenant.timezone ?? "Asia/Manila";
+    const days = weekDayKeys(zonedTimeToUtc(parsed.data.week, "12:00", timeZone), timeZone);
+    const week = await getCalendarWeek(
+      supabase,
+      tenantId,
+      timeZone,
+      days,
+      tenant.business_hours,
+      tenant.booking_slot_minutes,
+      null,
+      new Date(),
+    );
+    if (!week.ok) throw week.error;
+    return { ok: true, week: week.data.week };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_APPOINTMENT_READ_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "calendar" },
+        "The calendar week could not load. Try again.",
       ),
     };
   }

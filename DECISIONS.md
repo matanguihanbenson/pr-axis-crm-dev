@@ -5174,6 +5174,16 @@ Status: agent's call — pending riv
 Outcome: Local changes apply the shared action treatment and add edit/delete/restore overflow actions to Contacts and Edit/website actions to Companies. Typecheck passed. The built-output doctor and live menu check remain blocked; see agents/reports/T-172.md.
 Source: Owner request on 15 Dec 2026; T-172; D-430; existing ContactDetailActions and CompanyEditDialog; Astryx Core 0.7.17 DropdownMenu API.
 
+ID: D-432
+Date: 2026-12-15
+Area: Calendar week view speed
+Problem: Selecting a day on the Calendar week tab waited for a full server page request because each day was a link and the page loaded its data on every navigation.
+Decision: Load all seven days of a week in one request, keep the selected day in client state, update the URL with the browser history API, and load adjacent weeks through one server action cached in memory. Prefetch the previous and next weeks and the adjacent day URLs. Keep the existing calendar layout and copy.
+Why: Switching days needs no network round trip and returning to a loaded day is instant, while week changes reuse prefetched data.
+Status: agent's call — pending riv
+Outcome: Calendar week view switches days locally, caches loaded weeks and prefetches neighbouring weeks and days. No schema migration: `appointments_tenant_start_idx` already covers the week query. Typecheck, production build and focused calendar tests pass.
+Source: Owner request in this chat, 15 Dec 2026; `app/(client)/calendar/page.tsx`; `app/(client)/calendar/actions.ts`; `components/client/calendar/CalendarContent.tsx`; `supabase/migrations/20261127000000_initial_schema.sql`.
+
 ### Amendment to D-312 (no id), 15 Dec 2026
 Area: Admin access, staff reads of tenant contacts and messages
 Context: `agents/reports/code-review-6.md` section 9 item 1; `agents/reports/staff-data-policy.md`; D-312
