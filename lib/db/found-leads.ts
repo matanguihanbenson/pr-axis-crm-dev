@@ -64,16 +64,16 @@ export async function takenPlaceKeys(
   );
 }
 
-/** Take one search from today's 20, atomically. */
+/** Take one search from today's plan allowance, atomically. */
 export async function useFoundSearch(
   supabase: SupabaseClient,
   tenantId: string,
   day: string,
-): Promise<Result<{ allowed: boolean; used: number; remaining: number }>> {
-  return query<{ allowed: boolean; used: number; remaining: number }>(() =>
+): Promise<Result<{ allowed: boolean; used: number; remaining: number | null }>> {
+  return query<{ allowed: boolean; used: number; remaining: number | null }>(() =>
     supabase
       .rpc("lead_found_use_search", { p_tenant: tenantId, p_day: day })
-      .single<{ allowed: boolean; used: number; remaining: number }>(),
+      .single<{ allowed: boolean; used: number; remaining: number | null }>(),
   );
 }
 

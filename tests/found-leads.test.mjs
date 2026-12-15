@@ -34,6 +34,8 @@ let tenantA;
 let tenantB;
 let tenantC;
 let tenantD;
+let tenantE;
+let tenantF;
 let clientA;
 let clientB;
 let session;
@@ -67,10 +69,11 @@ const { searchFoundLeadsAction, saveFoundLeadAction } = await import(
 );
 const {
   FOUND_EMPTY,
-  FOUND_OVER_CAP,
   buildOverpassBusinessQuery,
+  foundRowLimitLine,
   scoreFoundPlace,
 } = await import("@/lib/found-leads");
+const { readPlanLimitState } = await import("@/lib/db/limits");
 
 function actAs(tenantId) {
   session = {
@@ -84,14 +87,14 @@ function actAs(tenantId) {
   };
 }
 
-async function makeTenant(label) {
+async function makeTenant(label, plan = "crm_system") {
   const row = await service
     .from("tenants")
     .insert({
       business_name: `Found QA ${label} ${stamp}`,
       slug: `found-qa-${label}-${stamp}-${crypto.randomUUID().slice(0, 6)}`,
       status: "active",
-      plan: "crm_system",
+      plan,
       provider: "plivo",
       phone_number: `+1555${String(Math.floor(Math.random() * 9000000) + 1000000)}`,
       timezone: "UTC",
@@ -159,6 +162,8 @@ beforeAll(async () => {
   tenantB = await makeTenant("b");
   tenantC = await makeTenant("c");
   tenantD = await makeTenant("d");
+  tenantE = await makeTenant("e", "starter");
+  tenantF = await makeTenant("f", "full_automate");
   clientA = await makeOwner(tenantA, "a");
   clientB = await makeOwner(tenantB, "b");
   actAs(tenantA);
@@ -214,7 +219,6 @@ test("the row score matches its written reason", () => {
 
   assert.equal(scoreFoundPlace("node/3", { name: "No Phone" }, 0), null);
   assert.equal(FOUND_EMPTY, "Nothing new nearby. Try a wider range or another place.");
-  assert.equal(FOUND_OVER_CAP, "You have used your 20 searches for today. Try again tomorrow.");
   assert.match(
     buildOverpassBusinessQuery("dental clinics", { lat: 10.3, lon: 123.9 }, 5),
     /around:5000,10\.3,123\.9/,
@@ -307,13 +311,13 @@ test("a taken place is hidden from another business and the taker is not reveale
   assert.match(refused.message, /Another business already took this place/);
 });
 
-test("the daily cap refuses and calls nothing", async () => {
-  actAs(tenantC);
+test("the daily plan cap refuses with the plan sentence and calls nothing", async () => {
+  actAs(tenantE);
   const day = new Date().toISOString().slice(0, 10);
   await db`
     insert into public.lead_found_search_usage (tenant_id, used_on, used)
-    values (${tenantC}, ${day}, 20)
-    on conflict (tenant_id, used_on) do update set used = 20
+    values (${tenantE}, ${day}, 3)
+    on conflict (tenant_id, used_on) do update set used = 3
   `;
   nextRows = [makeRow("node/4001", "Cap Dental")];
 
@@ -323,13 +327,18 @@ test("the daily cap refuses and calls nothing", async () => {
     rangeKm: 5,
   });
   assert.equal(result.status, "over_cap", JSON.stringify(result));
-  if (result.status === "over_cap") assert.equal(result.message, FOUND_OVER_CAP);
+  if (result.status === "over_cap") {
+    assert.equal(
+      result.message,
+      "You have used all 3 Find clients searches today on Starter; upgrade to Growth for 20 Find clients searches today.",
+    );
+  }
   assert.equal(calls.length, 0, "the map service is not called over the cap");
 
   const cache = await service
     .from("lead_found_search_cache")
     .select("cache_key")
-    .eq("tenant_id", tenantC);
+    .eq("tenant_id", tenantE);
   assert.equal(cache.error, null, String(cache.error));
   assert.equal(cache.data.length, 0, "a refused search saves no answer");
 });
@@ -416,7 +425,7 @@ test("a dropped lead stays hidden for 30 days, then frees", async () => {
   assert.equal(claim.data.tenant_id, tenantB, "the freed place can be taken by another business");
 });
 
-test("one search keeps at most 50 rows and the cache keeps the same 50", async () => {
+test("a Growth search keeps 50 rows and the cache keeps the same 50", async () => {
   actAs(tenantD);
   nextRows = Array.from({ length: 60 }, (_, index) =>
     makeRow(`node/${6000 + index}`, `Many Dental ${index}`),
@@ -439,6 +448,71 @@ test("one search keeps at most 50 rows and the cache keeps the same 50", async (
     .single();
   assert.equal(cache.error, null, String(cache.error));
   assert.equal(cache.data.rows.length, 50);
+});
+
+test("a Starter search keeps 10 rows and shows the row plan line", async () => {
+  actAs(tenantE);
+  const day = new Date().toISOString().slice(0, 10);
+  await db`
+    insert into public.lead_found_search_usage (tenant_id, used_on, used)
+    values (${tenantE}, ${day}, 0)
+    on conflict (tenant_id, used_on) do update set used = 0
+  `;
+  nextRows = Array.from({ length: 30 }, (_, index) =>
+    makeRow(`node/${7000 + index}`, `Starter Dental ${index}`),
+  );
+
+  const result = await searchFoundLeadsAction({
+    kind: "starter dental",
+    place: "Cebu City",
+    rangeKm: 5,
+  });
+  assert.equal(result.status, "ok", JSON.stringify(result));
+  if (result.status !== "ok") return;
+  assert.equal(result.rows.length, 10);
+  if (result.status === "ok") assert.equal(result.remaining, 2);
+
+  const cache = await service
+    .from("lead_found_search_cache")
+    .select("rows")
+    .eq("tenant_id", tenantE)
+    .eq("cache_key", "found:v1:starter dental|cebu city|5")
+    .single();
+  assert.equal(cache.error, null, String(cache.error));
+  assert.equal(cache.data.rows.length, 10);
+
+  const state = await readPlanLimitState(service, tenantE, { day });
+  assert.equal(state.ok, true, state.ok ? "" : state.error.message);
+  if (!state.ok) return;
+  assert.equal(
+    foundRowLimitLine(state.data)?.text,
+    "Starter shows 10 rows per search. Growth shows 50.",
+  );
+});
+
+test("an Agency search passes the old 20-search cap and uses the plan ceiling", async () => {
+  actAs(tenantF);
+  const day = new Date().toISOString().slice(0, 10);
+  await db`
+    insert into public.lead_found_search_usage (tenant_id, used_on, used)
+    values (${tenantF}, ${day}, 20)
+    on conflict (tenant_id, used_on) do update set used = 20
+  `;
+  nextRows = [makeRow("node/8001", "Agency Dental")];
+
+  const result = await searchFoundLeadsAction({
+    kind: "agency dental",
+    place: "Cebu City",
+    rangeKm: 5,
+  });
+  assert.equal(result.status, "ok", JSON.stringify(result));
+  if (result.status !== "ok") return;
+  assert.equal(result.remaining, 19);
+  const usage = await db`
+    select used from public.lead_found_search_usage
+    where tenant_id = ${tenantF} and used_on = ${day}
+  `;
+  assert.equal(usage[0]?.used, 21, "the daily ledger grows past the old fixed 20 cap");
 });
 
 test("one business cannot read another business's saved answer", async () => {

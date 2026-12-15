@@ -7,10 +7,12 @@ import {
   searchFoundLeadsAction,
 } from "@/app/(client)/leads/found-actions";
 import { useToast } from "@/components/shared/useToast";
+import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Input, Select } from "@/components/ui/Input";
+import type { PlanLimitLineModel } from "@/lib/limits";
 import {
   FOUND_EMPTY,
   FOUND_MAP_NOTE,
@@ -30,7 +32,13 @@ const RANGE_OPTIONS = FOUND_RANGES.map((value) => ({
  * The Find clients tab. The search reads the free public map, the score rule is
  * on screen, and a saved row becomes a normal lead with source Found.
  */
-export function FoundLeads() {
+export function FoundLeads({
+  searchLine = null,
+  rowLine = null,
+}: {
+  searchLine?: PlanLimitLineModel | null;
+  rowLine?: PlanLimitLineModel | null;
+} = {}) {
   const [kind, setKind] = useState("");
   const [place, setPlace] = useState("");
   const [rangeKm, setRangeKm] = useState(5);
@@ -120,6 +128,11 @@ export function FoundLeads() {
           <p className="text-xs text-muted">{FOUND_SCORE_RULE}</p>
         </form>
 
+        <div className="space-y-2">
+          <PlanLimitLine line={searchLine} />
+          <PlanLimitLine line={rowLine} />
+        </div>
+
         <div aria-live="polite" className="space-y-3">
           {result === null ? (
             <p className="text-sm text-muted">
@@ -150,7 +163,7 @@ export function FoundLeads() {
                 </p>
                 <p className="text-xs text-muted">
                   {result.cached
-                    ? "Saved answer. This search did not use one of today's 20."
+                    ? "Saved answer. This search did not use one of today's searches."
                     : result.remaining === null
                       ? ""
                       : result.remaining === 1

@@ -13,6 +13,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { CONTACTS_PAGE_SIZE } from "@/lib/contacts-list";
 import { countContacts, listContacts, listContactTags } from "@/lib/db/contacts";
 import { listCompanies } from "@/lib/db/companies";
+import { readPlanLimitLine } from "@/lib/db/limits";
 import { markNavLinkSeen } from "@/lib/db/nav-seen";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -71,7 +72,7 @@ export default async function ContactsPage({
     includeArchived: showArchived,
   };
 
-  const [contacts, total, companies, tags] = await Promise.all([
+  const [contacts, total, companies, tags, limitLine] = await Promise.all([
     listContacts(supabase, tenantId, {
       ...filters,
       limit: CONTACTS_PAGE_SIZE,
@@ -80,6 +81,7 @@ export default async function ContactsPage({
     countContacts(supabase, tenantId, filters),
     listCompanies(supabase, tenantId),
     listContactTags(supabase, tenantId),
+    readPlanLimitLine(supabase, tenantId, "contacts"),
   ]);
 
   const failedFilter = [companies, tags].find((result) => !result.ok);
@@ -122,6 +124,7 @@ export default async function ContactsPage({
         contactsFailure={contactsFailure}
         totalFailure={totalFailure}
         timeZone={timeZone}
+        limitLine={limitLine}
         initial={{
           rows: contacts.ok ? contacts.data : [],
           total: total.ok ? total.data : 0,

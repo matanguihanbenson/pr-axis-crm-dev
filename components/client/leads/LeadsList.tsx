@@ -14,11 +14,13 @@ import { MarkContactedButton } from "@/components/client/leads/MarkContactedButt
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { SelectionProvider, SelectAllCheckbox, SelectRowCheckbox } from "@/components/shared/DataTableSelection";
 import { Pagination } from "@/components/shared/Pagination";
+import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
 import { useToast } from "@/components/shared/useToast";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
 import { bulkBatches, bulkCountWord, type BulkAction, type BulkOutcome } from "@/lib/bulk";
+import type { PlanLimitLineModel } from "@/lib/limits";
 import { toastFailed } from "@/lib/toast";
 import {
   LEAD_PAGE_SIZE,
@@ -71,10 +73,16 @@ export function LeadsList({
   initialTab,
   initialPage,
   initialData,
+  limitLine = null,
+  searchLine = null,
+  rowLine = null,
 }: {
   initialTab: LeadTabKey;
   initialPage: number;
   initialData: LeadsPage;
+  limitLine?: PlanLimitLineModel | null;
+  searchLine?: PlanLimitLineModel | null;
+  rowLine?: PlanLimitLineModel | null;
 }) {
   const toast = useToast();
   const [state, setState] = useState({ tab: initialTab, page: initialPage });
@@ -252,7 +260,7 @@ export function LeadsList({
     <SelectionProvider ids={visibleIds} itemName="leads">
     <div onClickCapture={onSamePageClick}>
       {state.tab === "found" ? (
-        <FoundLeads />
+        <FoundLeads searchLine={searchLine} rowLine={rowLine} />
       ) : (
         <>
           <LeadsBand band={data.band} />
@@ -288,6 +296,12 @@ export function LeadsList({
                   <span className="hidden @sm:inline">· Grouped by source</span>
                 </div>
               </header>
+
+              {limitLine ? (
+                <div className="border-b border-hairline px-4 py-2">
+                  <PlanLimitLine line={limitLine} />
+                </div>
+              ) : null}
 
               <BulkActionBar
                 noun="lead"

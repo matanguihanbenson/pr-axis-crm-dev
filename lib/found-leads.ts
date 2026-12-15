@@ -1,10 +1,17 @@
+import {
+  effectiveLimit,
+  formatCount,
+  nextPlan,
+  planLabel,
+  type PlanLimitLineModel,
+  type PlanLimitState,
+} from "@/lib/limits";
+
 /**
  * Find clients: the words, the score and the map query. This module is pure so
  * a test can prove the score matches the reason without a network or database.
  */
 
-export const FOUND_LIMIT = 50;
-export const FOUND_DAILY_LIMIT = 20;
 export const FOUND_RANGES = [1, 2, 5, 10, 25] as const;
 
 export const FOUND_SCORE_RULE =
@@ -15,8 +22,23 @@ export const FOUND_MAP_NOTE =
   "The free map is thin in small towns, so a small town can show few or no places.";
 export const FOUND_PLACE_MISSING =
   "We could not find that place on the map. Check the spelling or try a nearby town.";
-export const FOUND_OVER_CAP =
-  "You have used your 20 searches for today. Try again tomorrow.";
+
+export function foundRowLimitLine(state: PlanLimitState): PlanLimitLineModel | null {
+  const limit = effectiveLimit(state, "find_search_rows");
+  if (typeof limit !== "number") return null;
+  const next = nextPlan(state.plan);
+  if (!next) return null;
+  const nextLimit = state.plans[next]?.limits.find_search_rows ?? null;
+  if (typeof nextLimit !== "number" || nextLimit <= limit) return null;
+  return {
+    key: "find_search_rows",
+    tone: "quiet",
+    text: `${planLabel(state.plan)} shows ${formatCount(limit)} ${limit === 1 ? "row" : "rows"} per search. ${planLabel(next)} shows ${formatCount(nextLimit)}.`,
+    showUpgrade: false,
+    upgradePlan: null,
+    upgradeLabel: null,
+  };
+}
 
 export type FoundSearchInput = {
   kind: string;
@@ -268,7 +290,7 @@ export function parseBusinessElements(json: unknown, center: MapCenter): FoundPl
       a.distanceKm - b.distanceKm ||
       a.name.localeCompare(b.name),
   );
-  return rows.slice(0, FOUND_LIMIT);
+  return rows;
 }
 
 function escapeOverpassString(value: string): string {

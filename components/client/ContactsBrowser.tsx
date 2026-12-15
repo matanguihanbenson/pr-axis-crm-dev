@@ -16,6 +16,7 @@ import { SelectionProvider } from "@/components/shared/DataTableSelection";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PanelError } from "@/components/shared/PageError";
 import { Pagination } from "@/components/shared/Pagination";
+import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
 import { useToast } from "@/components/shared/useToast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -24,6 +25,7 @@ import { bulkBatches, bulkCountWord, type BulkAction, type BulkOutcome } from "@
 import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } from "@/lib/contacts-list";
 import type { Contact } from "@/lib/db/types";
 import type { PageFailure } from "@/lib/errors/copy";
+import type { PlanLimitLineModel } from "@/lib/limits";
 import { toastFailed } from "@/lib/toast";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 
@@ -97,6 +99,7 @@ export function ContactsBrowser({
   contactsFailure,
   totalFailure,
   timeZone,
+  limitLine = null,
   initial,
 }: {
   companies: { id: string; name: string }[];
@@ -105,6 +108,7 @@ export function ContactsBrowser({
   contactsFailure: PageFailure | null;
   totalFailure: PageFailure | null;
   timeZone: string;
+  limitLine?: PlanLimitLineModel | null;
   initial: {
     rows: Contact[];
     total: number;
@@ -432,6 +436,11 @@ export function ContactsBrowser({
         <CardBody flush className="divide-y divide-hairline">
           <header className="px-4 py-3">
             {filtersPanel}
+            {limitLine ? (
+              <div className="mt-2">
+                <PlanLimitLine line={limitLine} />
+              </div>
+            ) : null}
             {loading ? (
               <p role="status" aria-live="polite" className="mt-2 text-xs text-muted">
                 Loading…

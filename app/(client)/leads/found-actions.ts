@@ -12,10 +12,10 @@ import {
   useFoundSearch,
   writeFoundCache,
 } from "@/lib/db/found-leads";
+import { planLimitRefusal, readPlanLimitState } from "@/lib/db/limits";
 import { failAction } from "@/lib/errors/log";
+import { checkLimit, effectiveLimit } from "@/lib/limits";
 import {
-  FOUND_LIMIT,
-  FOUND_OVER_CAP,
   foundCacheKey,
   type FoundPlaceRow,
   type FoundSaveInput,
@@ -59,8 +59,8 @@ async function visibleRows(
 
 /**
  * One search press. A saved answer is read first and costs no search. A new
- * search takes one of today's 20 before the map is called, so a refused search
- * calls nothing.
+ * search takes one of today's plan allowance before the map is called, so a
+ * refused search calls nothing.
  */
 export async function searchFoundLeadsAction(
   input: FoundSearchInput,
@@ -91,13 +91,30 @@ export async function searchFoundLeadsAction(
   const cacheKey = foundCacheKey(parsed.data);
 
   try {
+    const day = dateInZone(new Date(), timeZone);
+    const plan = await readPlanLimitState(supabase, tenantId, { day });
+    if (!plan.ok) {
+      await failAction(plan.error, { tenantId, module: "leads" });
+      return { status: "error", message: "The plan limit could not be checked. Try again." };
+    }
+    const rowCap = effectiveLimit(plan.data, "find_search_rows");
+    const rowRefusal = checkLimit(plan.data, "find_search_rows", { add: 0 }).refusal;
+    if (rowCap === null || rowRefusal) {
+      return {
+        status: "error",
+        message: rowRefusal ?? "The plan limit could not be checked. Try again.",
+      };
+    }
+    const limitRows = (rows: FoundPlaceRow[]) =>
+      typeof rowCap === "number" ? rows.slice(0, rowCap) : rows;
+
     const cached = await readFoundCache(supabase, tenantId, cacheKey);
     if (!cached.ok) {
       await failAction(cached.error, { tenantId, module: "leads" });
       return { status: "error", message: "The saved answer could not be read. Try again." };
     }
     if (cached.data) {
-      const visible = await visibleRows(supabase, tenantId, cached.data);
+      const visible = await visibleRows(supabase, tenantId, limitRows(cached.data));
       if (!visible.ok) {
         return { status: "error", message: "The saved answer could not be read. Try again." };
       }
@@ -110,14 +127,20 @@ export async function searchFoundLeadsAction(
       };
     }
 
-    const day = dateInZone(new Date(), timeZone);
+    const refused = await planLimitRefusal(supabase, tenantId, "find_searches_day", { day });
+    if (refused) return { status: "over_cap", message: refused };
+
     const used = await useFoundSearch(supabase, tenantId, day);
     if (!used.ok) {
       await failAction(used.error, { tenantId, module: "leads" });
       return { status: "error", message: "The search count could not be read. Try again." };
     }
     if (!used.data.allowed) {
-      return { status: "over_cap", message: FOUND_OVER_CAP };
+      const lateRefusal = await planLimitRefusal(supabase, tenantId, "find_searches_day", { day });
+      return {
+        status: "over_cap",
+        message: lateRefusal ?? "The search count could not be read. Try again.",
+      };
     }
 
     let fetched: Awaited<ReturnType<typeof fetchFoundPlaces>>;
@@ -133,7 +156,7 @@ export async function searchFoundLeadsAction(
       };
     }
 
-    const rows = fetched.rows.slice(0, FOUND_LIMIT);
+    const rows = limitRows(fetched.rows);
     const saved = await writeFoundCache(supabase, tenantId, cacheKey, rows);
     if (!saved.ok) {
       await failAction(saved.error, { tenantId, module: "leads" });

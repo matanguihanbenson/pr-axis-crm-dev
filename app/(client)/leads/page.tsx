@@ -10,9 +10,13 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { dateInZone } from "@/lib/booking";
 import { getLeadsPage, LEAD_TABS, LEAD_PAGE_SIZE, type LeadTabKey } from "@/lib/db/leads-content";
 import { listLeadSources, pickUpLaterLeads } from "@/lib/db/leads";
+import { readPlanLimitState } from "@/lib/db/limits";
 import { AppError } from "@/lib/errors";
+import { foundRowLimitLine } from "@/lib/found-leads";
+import { planLimitLine } from "@/lib/limits";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -47,9 +51,11 @@ export default async function LeadsPage({
   const timeZone = tenant.timezone ?? "Asia/Manila";
   await pickUpLaterLeads(supabase, tenant.id);
 
-  const [page, sources] = await Promise.all([
+  const day = dateInZone(new Date(), timeZone);
+  const [page, sources, plan] = await Promise.all([
     getLeadsPage(supabase, tenant.id, tab, timeZone, new Date(), index),
     listLeadSources(supabase, tenant.id),
+    readPlanLimitState(supabase, tenant.id, { day }),
   ]);
   if (!page.ok) {
     return (
@@ -62,6 +68,9 @@ export default async function LeadsPage({
   const pages = tab === "found" ? 0 : Math.ceil(page.data.tabs[tab] / LEAD_PAGE_SIZE);
   const href = (target: number) => `/leads?tab=${tab}&page=${target}`;
   if (index > 1 && index > pages) redirect(href(Math.max(1, pages)));
+  const limitLine = plan.ok ? planLimitLine(plan.data, "contacts") : null;
+  const searchLine = plan.ok ? planLimitLine(plan.data, "find_searches_day", { day }) : null;
+  const rowLine = plan.ok ? foundRowLimitLine(plan.data) : null;
   return (
     <>
       <PageHeader
@@ -81,7 +90,14 @@ export default async function LeadsPage({
         }
       />
 
-      <LeadsList initialTab={tab} initialPage={index} initialData={page.data} />
+      <LeadsList
+        initialTab={tab}
+        initialPage={index}
+        initialData={page.data}
+        limitLine={limitLine}
+        searchLine={searchLine}
+        rowLine={rowLine}
+      />
     </>
   );
 }
