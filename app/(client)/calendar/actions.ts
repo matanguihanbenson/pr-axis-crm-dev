@@ -239,11 +239,11 @@ export async function saveVisitAction(input: {
     const slot = /CRM_VISIT_SLOT_TAKEN:([^\s"]+)/.exec(thrown);
     if (slot?.[1]) return { error: visitSlotTakenWords(visitMomentWords(slot[1], zone), word) };
     const catchWords = workWords(word);
+    if (thrown.includes("CRM_SERVICE_NOT_OFFERED")) {
+      return { error: "That service is no longer offered. Choose another one." };
+    }
     if (thrown.includes("CRM_STAFF_NOT_AVAILABLE") || thrown.includes("appointments_staff_member_fkey")) {
       return { error: `That person cannot be on this ${catchWords.lowerOne} for this business. Choose another person.` };
-    }
-    if (thrown.includes("appointments_tenant_slot_unique")) {
-      return { error: `Another ${catchWords.lowerOne} already holds that time. Choose another time.` };
     }
     return {
       error: await failAction(
