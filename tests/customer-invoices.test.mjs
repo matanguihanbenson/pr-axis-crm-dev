@@ -1,9 +1,26 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 
 mock.module("server-only", () => ({}));
+
+function pdfText(bytes) {
+  const dir = mkdtempSync(path.join(tmpdir(), "customer-invoice-pdf-"));
+  const file = path.join(dir, "invoice.pdf");
+  try {
+    writeFileSync(file, bytes);
+    const result = spawnSync("pdftotext", ["-layout", file, "-"], { encoding: "utf8" });
+    assert.equal(result.error, undefined, "pdftotext is needed to read the generated PDF");
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 /**
  * Customer invoices. An accepted quote makes a draft invoice with copied
@@ -36,8 +53,11 @@ if (!url || !anonKey || !serviceKey) {
     invoiceSummaryWords,
     parseInvoicePaymentAmount,
   } = await import("@/lib/invoice-words");
-  const { getCustomerInvoiceByToken } = await import("@/lib/db/customer-invoice-links");
+  const { getCustomerInvoiceByToken, getCustomerInvoiceForSend } = await import(
+    "@/lib/db/customer-invoice-links"
+  );
   const { invoiceSheet } = await import("@/lib/invoice-sheet");
+  const { buildInvoicePdfForBusiness, invoicePdfFilename } = await import("@/lib/invoice-pdf");
   const { createTestProvider } = await import("@/lib/mail/providers/test");
   const { sendInvoiceToCustomer } = await import("@/app/(client)/invoices/send");
   const { InvoiceSheetView } = await import("@/components/invoice/InvoiceSheetView");
@@ -433,6 +453,44 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(read.ok, true, JSON.stringify(read));
     if (read.ok) assert.equal(read.data, null);
 
+    const sendRead = await getCustomerInvoiceForSend(service, tenantB.id, invoiceA.id);
+    assert.equal(sendRead.ok, true, JSON.stringify(sendRead));
+    if (sendRead.ok) {
+      assert.equal(sendRead.data, null, "another business cannot read this invoice for sending");
+    }
+    const { data: tenantBRow, error: tenantBError } = await service
+      .from("tenants")
+      .select("id, business_name, logo_url, theme, mode")
+      .eq("id", tenantB.id)
+      .single();
+    assert.equal(tenantBError, null, String(tenantBError));
+    const foreignPdf = await buildInvoicePdfForBusiness(service, tenantBRow, invoiceA.id, TODAY);
+    assert.equal(foreignPdf.ok, true, JSON.stringify(foreignPdf));
+    if (foreignPdf.ok) {
+      assert.equal(foreignPdf.data, null, "another business cannot produce this invoice PDF");
+    }
+    const crossProvider = createTestProvider({ ok: true, providerMessageId: "should-not-send" });
+    const crossSend = await sendInvoiceToCustomer(service, {
+      tenant: {
+        id: tenantB.id,
+        business_name: tenantB.business_name,
+        currency_code: "USD",
+      },
+      invoiceId: invoiceA.id,
+      from: "other@example.com",
+      now: NOW,
+      provider: crossProvider,
+    });
+    assert.equal(crossSend.status, "failed", "another business cannot send this invoice");
+    assert.equal(crossProvider.calls.length, 0, "no foreign mail or PDF leaves");
+
+    const pdfRoute = readFileSync("app/(client)/invoices/[id]/pdf/route.ts", "utf8");
+    assert.match(pdfRoute, /getClientSession/);
+    assert.match(pdfRoute, /isClientRole/);
+    assert.match(pdfRoute, /session\.data\.tenant/);
+    assert.match(pdfRoute, /buildInvoicePdfForBusiness/);
+    assert.doesNotMatch(pdfRoute, /getAdminSupabase/, "the PDF download is not a service-role bypass");
+
     const changed = await setCustomerInvoiceState(clientB, tenantB.id, invoiceA.id, "void");
     assert.equal(changed.ok, false);
 
@@ -673,6 +731,40 @@ if (!url || !anonKey || !serviceKey) {
     assert.ok(mail.text.includes("/i/"), "the mail carries the invoice link");
     assert.ok(mail.text.includes(INVOICE_PUBLIC.billed));
 
+    assert.equal(mail.attachments.length, 1, "one invoice PDF is attached");
+    const pdf = mail.attachments[0];
+    assert.equal(pdf.filename, invoicePdfFilename(row.number, "Quinn Buyer"));
+    assert.ok(pdf.filename.includes(row.number), "the filename names the invoice");
+    assert.ok(pdf.filename.includes("Quinn-Buyer"), "the filename names the customer");
+    assert.notEqual(pdf.filename.toLowerCase(), "invoice.pdf");
+    assert.equal(pdf.contentType, "application/pdf");
+    const pdfBytes = Buffer.from(pdf.content);
+    assert.equal(pdfBytes.subarray(0, 5).toString("latin1"), "%PDF-");
+    assert.match(mail.raw, /Content-Type: multipart\/mixed/);
+    assert.ok(mail.raw.includes(`filename="${pdf.filename}"`), "the MIME carries the same filename");
+    const pdfWords = pdfText(pdfBytes);
+    for (const expected of [
+      tenantA.business_name,
+      row.number,
+      "Quinn Buyer",
+      `Buyer Co ${stamp}`,
+      `Brake pads ${stamp}`,
+      "Labour",
+      "$25.00",
+      "$50.00",
+      "$100.00",
+      "$150.00",
+      "$200.00",
+      "$0.00",
+      "Dec 15, 2026",
+      "Dec 29, 2026",
+      "Total",
+      "Paid",
+      "Still owed",
+    ]) {
+      assert.ok(pdfWords.includes(expected), `the PDF shows ${expected}`);
+    }
+
     const opened = await getCustomerInvoiceByToken(service, row.token);
     assert.equal(opened.ok, true, JSON.stringify(opened));
     if (!opened.ok) return;
@@ -693,6 +785,28 @@ if (!url || !anonKey || !serviceKey) {
     assert.ok(html.includes("Dec 29, 2026"), "the due day is on the page");
     assert.ok(html.includes("$200.00"), "the total is on the page");
     assert.ok(html.includes(INVOICE_PUBLIC.billed), "the quiet line is on the page");
+    assert.equal(JSON.stringify(opened.data).includes("application/pdf"), false);
+    assert.equal(JSON.stringify(opened.data).includes(pdf.filename), false);
+    assert.equal(JSON.stringify(opened.data).includes("attachment"), false);
+    assert.doesNotMatch(html, /application\/pdf|\.pdf|attachment/i, "the public page carries no PDF or file");
+    const publicPage = readFileSync("app/i/[token]/page.tsx", "utf8");
+    assert.doesNotMatch(publicPage, /pdf|attachment/i, "the public page source does not serve a PDF");
+    const sheetSource = readFileSync("lib/invoice-sheet.ts", "utf8");
+    assert.doesNotMatch(sheetSource, /pdf|attachment/i, "the public sheet has no PDF field");
+
+    const { data: tenantAFull, error: tenantAError } = await service
+      .from("tenants")
+      .select("id, business_name, logo_url, theme, mode")
+      .eq("id", tenantA.id)
+      .single();
+    assert.equal(tenantAError, null, String(tenantAError));
+    const ownPdf = await buildInvoicePdfForBusiness(service, tenantAFull, made.data.id, TODAY);
+    assert.equal(ownPdf.ok, true, JSON.stringify(ownPdf));
+    if (ownPdf.ok && ownPdf.data) {
+      assert.equal(ownPdf.data.fileName, invoicePdfFilename(row.number, "Quinn Buyer"));
+      assert.equal(ownPdf.data.bytes.subarray(0, 5).toString("latin1"), "%PDF-");
+      assert.match(ownPdf.data.bytes.toString("latin1"), /SFUIText/);
+    }
 
     const againProvider = createTestProvider({ ok: true, providerMessageId: "invoice-2" });
     const again = await sendInvoiceToCustomer(service, {
@@ -738,6 +852,7 @@ if (!url || !anonKey || !serviceKey) {
     });
     assert.equal(failed.status, "failed", JSON.stringify(failed));
     assert.equal(bad.calls.length, 1);
+    assert.equal(bad.calls[0].attachments.length, 1, "a refused send still built and carried the PDF");
 
     const { data: kept } = await service
       .from("customer_invoices")
@@ -786,6 +901,7 @@ if (!url || !anonKey || !serviceKey) {
     });
     assert.equal(retry.status, "sent", JSON.stringify(retry));
     assert.equal(provider.calls.length, 1, "a later try sends once");
+    assert.equal(provider.calls[0].attachments.length, 1, "the retry still carries the PDF");
     const { data: sentRow } = await service
       .from("customer_invoices")
       .select("state, token, sent_at")

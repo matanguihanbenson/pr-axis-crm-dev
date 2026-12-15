@@ -33,6 +33,15 @@ export function createResendProvider(input: {
             text: message.text,
             ...(message.replyTo === null ? {} : { reply_to: message.replyTo }),
             ...(Object.keys(message.headers).length === 0 ? {} : { headers: message.headers }),
+            ...(message.attachments.length === 0
+              ? {}
+              : {
+                  attachments: message.attachments.map((attachment) => ({
+                    filename: attachment.filename,
+                    content: Buffer.from(attachment.content).toString("base64"),
+                    content_type: attachment.contentType,
+                  })),
+                }),
           }),
           signal: AbortSignal.timeout(input.timeoutMs ?? 10_000),
         });

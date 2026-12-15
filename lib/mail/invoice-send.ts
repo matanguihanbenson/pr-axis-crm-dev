@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createOutboundMessage, markMessageResult } from "@/lib/db/messages";
 import { sendMail, type MailSendReason, type SendFailureReason } from "@/lib/mail/send";
+import type { OutboundAttachment } from "@/lib/mail/outbound";
 import type { MailProvider } from "@/lib/mail/providers/types";
 import { APP_ORIGIN } from "@/lib/onboarding";
 import { INVOICE_PUBLIC } from "@/lib/invoice-words";
@@ -74,6 +75,8 @@ export type InvoiceSendInput = {
   note: string | null;
   token: string;
   from: string;
+  /** The invoice PDF; one file named after the invoice and customer. */
+  attachment?: OutboundAttachment;
   now?: Date;
   provider?: MailProvider;
 };
@@ -144,6 +147,7 @@ export async function sendInvoiceMail(
         to: [input.to],
         subject,
         text: body,
+        ...(input.attachment ? { attachments: [input.attachment] } : {}),
       },
     },
     input.provider ? { provider: input.provider } : {},

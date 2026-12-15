@@ -245,6 +245,69 @@ test("the reply path runs the loop guard and uses only the stored sender", () =>
   assert.match(built.message.raw, /^Reply-To: reply\+a{32}@mail\.example\.test\r\n/m);
 });
 
+test("one attachment becomes a multipart letter and plain mail keeps its exact bytes", () => {
+  const bytes = Buffer.from("%PDF-1.4\nnot a real pdf\n");
+  const built = buildOutboundMessage({
+    ...base,
+    attachments: [
+      {
+        filename: "INV-0042-Quinn-Buyer.pdf",
+        contentType: "application/pdf",
+        content: bytes,
+      },
+    ],
+  });
+  assert.equal(built.ok, true);
+  const raw = built.message.raw;
+  assert.match(raw, /^Content-Type: multipart\/mixed; boundary="pr-axis-[0-9a-f]{24}"\r$/m);
+  assert.match(raw, /Content-Type: application\/pdf; name="INV-0042-Quinn-Buyer\.pdf"\r$/m);
+  assert.match(raw, /Content-Disposition: attachment; filename="INV-0042-Quinn-Buyer\.pdf"\r$/m);
+  assert.match(raw, /Content-Transfer-Encoding: base64\r$/m);
+  assert.ok(raw.includes(bytes.toString("base64").slice(0, 16)), "the PDF bytes are base64 in the MIME");
+  assert.equal(built.message.attachments.length, 1);
+  assert.equal(built.message.attachments[0].filename, "INV-0042-Quinn-Buyer.pdf");
+  assert.equal(built.message.attachments[0].contentType, "application/pdf");
+  assert.deepEqual(Buffer.from(built.message.attachments[0].content), bytes);
+
+  const plain = buildOutboundMessage(base);
+  assert.equal(plain.ok, true);
+  assert.equal(plain.message.attachments.length, 0);
+  assert.equal(
+    plain.message.raw,
+    "From: \"Alice\" <alice@example.com>\r\n" +
+      "To: bob@example.com\r\n" +
+      "Subject: Hello Bob\r\n" +
+      "Date: Fri, 11 Dec 2026 12:00:00 GMT\r\n" +
+      "MIME-Version: 1.0\r\n" +
+      "Content-Type: text/plain; charset=utf-8\r\n" +
+      "Content-Transfer-Encoding: 8bit\r\n" +
+      "\r\n" +
+      "Hello Bob.",
+  );
+
+  assert.deepEqual(
+    buildOutboundMessage({
+      ...base,
+      attachments: [{ filename: "bad\r\nX.pdf", contentType: "application/pdf", content: bytes }],
+    }),
+    { ok: false, reason: "attachment" },
+  );
+  assert.deepEqual(
+    buildOutboundMessage({
+      ...base,
+      attachments: [{ filename: "empty.pdf", contentType: "application/pdf", content: new Uint8Array() }],
+    }),
+    { ok: false, reason: "attachment" },
+  );
+  assert.deepEqual(
+    buildOutboundMessage({
+      ...base,
+      attachments: [{ filename: "x.pdf", contentType: "bad type", content: bytes }],
+    }),
+    { ok: false, reason: "attachment" },
+  );
+});
+
 test("there is no path around the clean for a forged subject or recipient", () => {
   const injection = buildOutboundMessage({
     ...base,

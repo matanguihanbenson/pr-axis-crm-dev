@@ -33,7 +33,7 @@ afterAll(() => {
   server.stop(true);
 });
 
-function message(autoSubmitted = false) {
+function message(autoSubmitted = false, attachments) {
   const built = buildOutboundMessage({
     from: { address: "shop@example.com", name: "Ana's Shop" },
     to: ["customer@example.com"],
@@ -43,6 +43,7 @@ function message(autoSubmitted = false) {
     replyTo: "reply+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@mail.example.test",
     date: fixedDate,
     ...(autoSubmitted ? { autoSubmitted: true } : {}),
+    ...(attachments ? { attachments } : {}),
   });
   assert.equal(built.ok, true);
   return built.message;
@@ -64,6 +65,34 @@ test("the adapter sends the fields Resend takes and returns its id", async () =>
     "reply+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@mail.example.test",
   );
   assert.equal(JSON.stringify(result).includes(KEY), false, "the key is never in a result");
+});
+
+test("the adapter sends one attachment as base64 and leaves plain mail without the field", async () => {
+  const provider = createResendProvider({ apiKey: KEY, baseUrl });
+  const bytes = Buffer.from("%PDF-1.4\nnot a real pdf\n");
+  const withPdf = await provider.send(
+    message(false, [
+      {
+        filename: "INV-0042-Quinn-Buyer.pdf",
+        contentType: "application/pdf",
+        content: bytes,
+      },
+    ]),
+  );
+  assert.equal(withPdf.ok, true);
+  assert.deepEqual(seen.body.attachments, [
+    {
+      filename: "INV-0042-Quinn-Buyer.pdf",
+      content: bytes.toString("base64"),
+      content_type: "application/pdf",
+    },
+  ]);
+  assert.equal(seen.body.text, "Hello from the shop.");
+  assert.equal(JSON.stringify(withPdf).includes(KEY), false);
+
+  const plain = await provider.send(message());
+  assert.equal(plain.ok, true);
+  assert.equal("attachments" in seen.body, false, "plain mail keeps the same JSON shape");
 });
 
 test("a provider refusal comes back as a reason, not a throw", async () => {

@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CustomerInvoiceState } from "@/lib/invoice-words";
+import type { ModeId, ThemeId } from "@/lib/themes";
 import {
   lineTotalCents,
   type QuoteLineView,
@@ -53,6 +54,14 @@ type SendRow = {
   note: string | null;
   total_cents: number | string;
   contact: Joined<{ name: string | null; email: string | null }>;
+  company: Joined<{ name: string | null }>;
+  payments: Array<{ amount_cents: number | string }> | null;
+  tenant: Joined<{
+    business_name: string | null;
+    logo_url: string | null;
+    theme: ThemeId | null;
+    mode: ModeId | null;
+  }>;
   lines: LineRow[] | null;
 };
 
@@ -64,16 +73,25 @@ export type CustomerInvoiceForSend = {
   contactId: string | null;
   contactName: string | null;
   contactEmail: string | null;
+  companyName: string | null;
   issueDate: string;
   dueDate: string;
   currency: string;
   note: string | null;
   totalCents: number;
+  paidCents: number;
+  owedCents: number;
+  brand: {
+    businessName: string | null;
+    logoUrl: string | null;
+    theme: ThemeId | null;
+    mode: ModeId | null;
+  };
   lines: QuoteLineView[];
 };
 
 const SEND_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, contact:contacts(name, email), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, contact:contacts(name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), tenant:tenants(business_name, logo_url, theme, mode), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
 
 /**
  * One invoice for the send path. It runs for one business and reads only that
@@ -97,7 +115,18 @@ export async function getCustomerInvoiceForSend(
 
   const row = result.data;
   const person = one(row.contact);
+  const company = one(row.company);
+  const tenant = one(row.tenant);
   const lines = invoiceLineViews(row.lines);
+  const totalCents = Number(
+    row.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
+  );
+  const paidCents = (row.payments ?? []).reduce(
+    (sum, payment) => sum + Number(payment.amount_cents),
+    0,
+  );
+  const owedCents =
+    row.state === "paid" || row.state === "void" ? 0 : Math.max(totalCents - paidCents, 0);
   return {
     ok: true,
     data: {
@@ -108,13 +137,20 @@ export async function getCustomerInvoiceForSend(
       contactId: row.contact_id,
       contactName: person?.name ?? null,
       contactEmail: person?.email ?? null,
+      companyName: company?.name ?? null,
       issueDate: row.issue_date,
       dueDate: row.due_date,
       currency: row.currency,
       note: row.note,
-      totalCents: Number(
-        row.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
-      ),
+      totalCents,
+      paidCents,
+      owedCents,
+      brand: {
+        businessName: tenant?.business_name ?? null,
+        logoUrl: tenant?.logo_url ?? null,
+        theme: tenant?.theme ?? null,
+        mode: tenant?.mode ?? null,
+      },
       lines,
     },
   };
