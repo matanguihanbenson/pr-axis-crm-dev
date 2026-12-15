@@ -5198,6 +5198,34 @@ Why: D-393 and PD7 say the app must not hold health or identity data in a field 
 Status: owner's decision, 15 Dec 2026
 Source: Owner request in this chat, 15 Dec 2026; D-393; `agents/reports/code-review-6.md` sections 7 and 9 item 6; `agents/specs/prohibited-data.md` PD7; `lib/fields-words.ts`
 
+### Trusted address for the sign-in lock and action guards (no id), 15 Dec 2026
+Area: Auth, sign-in lock, action guards and route budgets
+Decision: `resolveClientIp` now returns `resolveTrustedAddress` from `lib/http/client-address.ts`. That helper trusts `x-vercel-forwarded-for` only when `x-vercel-id` is present or `VERCEL=1`, and otherwise trusts `x-real-ip` from a reverse proxy. It canonicalizes the value and never reads `x-forwarded-for` on its own. With neither trusted marker, every caller gets the same key, `unknown`. The sign-in lock and the action guards use this key, shared with the public route budgets, so a visitor cannot write a header to buy a fresh allowance.
+Why: A header the visitor can set let one caller double its failed sign-in count or reset an action budget by spelling an address another way. One shared trusted key closes both paths with the same rule.
+Status: owner's decision, 15 Dec 2026
+Source: Owner request in this chat, 15 Dec 2026; D-332; `lib/http/client-address.ts`; `lib/auth/client-ip.ts`; commit `e4f4948`
+
+### Quote public links: draft refusal and read-only answered page (no id), 15 Dec 2026
+Area: Quotes, public token links
+Decision: `getQuoteByToken` returns `unknown` for a missing token, a draft, or an unsent closed quote. A public `/q/<token>` page renders only a quote that was sent and is either still open or closed by the customer's answer or its end date. `writeQuoteLink` and the `write_quote_link` database function refuse a new link when the quote is closed, its old token is used, or no live link remains. An answered quote stays readable without answer controls and shows "You answered this quote. The business has your answer."; an ended quote shows "This quote has passed its end date. Ask the business for a new one." The answer buttons appear only while the token state is open. Answering writes status, `decided_at`, `token_used_at` and `answer_source = customer` only where status is `sent` and `token_used_at` is null, so a second press writes nothing.
+Why: A draft or closed quote must not become public when a link is guessed or reused, and a customer must still be able to read the quote and their saved answer after answering or after the end date.
+Status: owner's decision, 15 Dec 2026
+Source: Owner request in this chat, 15 Dec 2026; D-427; `lib/db/quote-links.ts`; `app/q/[token]/page.tsx`; `lib/quotes-words.ts`; commits `723606a` and `da51fad`
+
+### Invoice part payments and the amount still owed (no id), 15 Dec 2026
+Area: Invoices, payments
+Decision: `customer_invoice_payments` stores each payment as a positive `amount_cents`, `paid_on`, a method of `bank_transfer`, `card`, `cash`, `cheque` or `other`, an optional note up to 2,000 characters, `recorded_by` and `created_at`. Rows are tenant-scoped, select-only for authenticated users, and cannot be updated; a wrong payment is removed and recorded again. `record_customer_invoice_payment` is `client_admin` only for the caller's tenant, refuses a paid or void invoice, and refuses an amount above `total_cents` minus the sum of existing payments. It inserts the payment and, when payments reach the total, sets the invoice to `paid` with `paid_at` and `paid_by_payments = true`; a part payment leaves the state as it was. `remove_customer_invoice_payment` refuses a void invoice, deletes the payment, and returns an invoice that was paid by payments to `sent` with `paid_at` clear and `paid_by_payments = false`; an invoice marked paid by hand stays `paid`. The amount still owed is `max(total_cents - paid payments, 0)` for draft or sent invoices and zero for paid or void invoices. The invoice list shows Still owed, and the open summary subtracts recorded payments. Mark as paid by hand sets `paid_by_payments = false`. The app records what the owner reports and does not take money.
+Why: A customer can pay in parts, and the app must show the remaining balance without letting a payment exceed what is owed or silently changing a paid or void invoice.
+Status: owner's decision, 15 Dec 2026
+Source: Owner request in this chat, 15 Dec 2026; `supabase/migrations/20261215005000_customer_invoice_payments.sql`; `lib/db/customer-invoices.ts`; `lib/invoice-words.ts`; `components/client/invoices/InvoicePayments.tsx`; commit `dd4f2ca`
+
+### Held-mail send claim before the provider call (no id), 15 Dec 2026
+Area: Held mail, retry and close races
+Decision: `mail_messages.state` includes `sending`, with `claimed_at` and `claimed_by`. `claim_held_mail` atomically moves one open held row to `sending` when it is held, or when it is sending with a claim older than five minutes, and returns `claimed`, `sending`, `closed`, `gone` or `missing`. A retry claims the row before `deliverForward`; a provider failure calls `release_held_mail`, which returns the row to `held`, clears the claim and stores the failure reason only for the same claimant. A successful retry marks `forwarded` with resolution `sent` only where the row is still `sending` and claimed by that user. `close_held_mail` closes only a row still in `held` and reports `sending` for a claimed row, so close cannot win the race after a retry starts. The screen shows Sending, disables close and retry while sending, and refuses close with "This message is going out and cannot be closed."
+Why: Without one atomic claim, a close could mark a message closed after a retry already sent it, or two retries could send the same message twice. A five-minute lease lets a dead attempt be retried without stranding the row.
+Status: owner's decision, 15 Dec 2026
+Source: Owner request in this chat, 15 Dec 2026; `supabase/migrations/20261215006000_held_mail_sending.sql`; `lib/db/held-mail.ts`; `app/(client)/held-mail/actions.ts`; `lib/mail/held.ts`; commit `f17f548`
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

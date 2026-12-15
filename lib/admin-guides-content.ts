@@ -169,6 +169,7 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
       },
       {
         text: "Open **Activity** for the recent work, and **Actions** for the support actions on the owner account and on sign-in. A client who wants their data asks on a support call, and you send it from the client's own account.",
+        see: "On **Actions**, **Resend a failed message** opens the resend dialog. Resend goes once per failed message. If you press Resend twice, the second press says This message has already gone. and sends nothing.",
       },
       {
         text: "Open **Danger zone** only when the client must pause or leave. Press **Pause** on the header to stop the client's messages.",
@@ -244,8 +245,11 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
         alt: "The Danger zone tab on a phone with its actions.",
       },
     ],
-    source: "agents/specs/admin-help.md, article 2; app/(admin)/admin/clients/[tenantId]",
+    source: "agents/specs/admin-help.md, article 2; app/(admin)/admin/clients/[tenantId]; components/admin/clients/admin-actions/AutomationsGroup.tsx; app/(admin)/admin/clients/actions.ts",
     labels: [
+      "Resend a failed message",
+      "Resend",
+      "This message has already gone.",
       "Overview",
       "Onboarding",
       "Review",
