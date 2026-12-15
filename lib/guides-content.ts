@@ -2156,6 +2156,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The next five bookings, or **No upcoming bookings**.",
       },
       {
+        text: "Open **Visits** to see every visit coming up and every visit before today.",
+        see: "**Upcoming** lists today and later, **Past** lists earlier visits, and the filters narrow by the person who serves it or by service.",
+      },
+      {
         text: "To make a visit repeat, press **Add visit**, choose **Repeats**, and choose **How many visits**. Press **Add visit** to save them all.",
         see: "**Does not repeat**, **Every week**, **Every 2 weeks** or **Every 4 weeks**, and **How many visits** from 2 to 26.",
       },
@@ -2191,6 +2195,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Every 2 weeks",
       "Every 4 weeks",
       "How many visits",
+      "Visits",
+      "Upcoming",
+      "Past",
       "Connect",
       "Connect your calendar to sync bookings.",
       "Google Calendar connected.",

@@ -1,0 +1,433 @@
+import { afterAll, beforeAll, mock, test } from "bun:test";
+import assert from "node:assert/strict";
+import { createElement } from "react";
+import { readFileSync } from "node:fs";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createClient } from "@supabase/supabase-js";
+import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
+
+/**
+ * The Visits page: Upcoming keeps today nearest first, Past latest first, the
+ * summary counts live and cancelled visits apart, filters narrow rows and
+ * money, search matches a name or a service word, 25 rows page, another
+ * business never shows, and empty states read their exact sentence.
+ */
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const databaseUrl = databaseUrlFromEnv();
+
+if (!url || !serviceKey || !databaseUrl) {
+  console.log("SKIP visits page gate: Supabase environment is not set.");
+  process.exit(0);
+}
+
+mock.module("server-only", () => ({}));
+
+const service = createClient(url, serviceKey, { auth: { persistSession: false } });
+const db = connectDatabase(databaseUrl);
+const stamp = Date.now();
+const NOW = new Date("2026-12-15T08:00:00Z");
+
+let tenantA;
+let tenantB;
+let tenantC;
+let ana;
+let ben;
+let zed;
+let otherPerson;
+let bulkPerson;
+let staff1;
+let staff2;
+let staffB;
+let wash;
+let detail;
+let staffCut;
+let staffOther;
+let otherVisitId;
+
+const { getVisitsPage } = await import("@/lib/db/visits");
+const { VISITS_COPY, cancelledVisitsWords, visitCalendarHref, visitsSummaryWords } =
+  await import("@/lib/visits-words");
+const { VisitsEmpty } = await import("@/components/client/visits/VisitsEmpty");
+const { buildNav, MODULES } = await import("@/lib/modules");
+
+async function makeTenant(label) {
+  const row = await service
+    .from("tenants")
+    .insert({
+      business_name: `Visits page QA ${label} ${stamp}`,
+      slug: `visits-page-qa-${label}-${stamp}`,
+      status: "active",
+      plan: "crm_system",
+      provider: "plivo",
+      phone_number: `+1555${String(stamp).slice(-5)}${label === "a" ? "1" : label === "b" ? "2" : "3"}`,
+      timezone: "UTC",
+      currency_code: "USD",
+      booking_slot_minutes: 30,
+      a2p_status: "not_required",
+      business_hours: {},
+    })
+    .select("id")
+    .single();
+  assert.equal(row.error, null, String(row.error));
+  return row.data.id;
+}
+
+async function makeUser(tenantId, label, fullName, role = "client_admin") {
+  const email = `visits-page-${label}-${stamp}@example.com`;
+  const password = `Visits-${stamp}`;
+  const created = await service.auth.admin.createUser({ email, password, email_confirm: true });
+  assert.equal(created.error, null, String(created.error));
+  const member = await service
+    .from("tenant_members")
+    .insert({ tenant_id: tenantId, user_id: created.data.user.id, role });
+  assert.equal(member.error, null, String(member.error));
+  const profile = await service
+    .from("profiles")
+    .update({ tenant_id: tenantId, active_tenant_id: tenantId, role, full_name: fullName })
+    .eq("id", created.data.user.id);
+  assert.equal(profile.error, null, String(profile.error));
+  return created.data.user.id;
+}
+
+async function makeContact(tenantId, name) {
+  const row = await service
+    .from("contacts")
+    .insert({
+      tenant_id: tenantId,
+      name,
+      phone: `+1555${String(stamp).slice(-4)}${Math.floor(Math.random() * 900)}`,
+      source: "manual",
+      lifecycle: "lead",
+      tags: [],
+      booked: false,
+      no_show: false,
+      job_done: false,
+      review_left: false,
+    })
+    .select("id")
+    .single();
+  assert.equal(row.error, null, String(row.error));
+  return row.data.id;
+}
+
+async function makeService(tenantId, name, priceCents) {
+  const row = await service
+    .from("services")
+    .insert({ tenant_id: tenantId, name, price_cents: priceCents, length_minutes: 60 })
+    .select("id")
+    .single();
+  assert.equal(row.error, null, String(row.error));
+  return row.data.id;
+}
+
+async function visit(tenantId, contactId, serviceId, startsAt, status, staffId, extra = {}) {
+  const start = new Date(startsAt);
+  const row = await service
+    .from("appointments")
+    .insert({
+      tenant_id: tenantId,
+      contact_id: contactId,
+      service_id: serviceId,
+      title: "Visit",
+      starts_at: start.toISOString(),
+      ends_at: new Date(start.getTime() + 60 * 60_000).toISOString(),
+      status,
+      is_test: false,
+      staff_user_id: staffId,
+      ...extra,
+    })
+    .select("id")
+    .single();
+  assert.equal(row.error, null, String(row.error));
+  return row.data.id;
+}
+
+async function page(tenantId, view, extra = {}, pageNumber = 1) {
+  const result = await getVisitsPage(
+    service,
+    tenantId,
+    "UTC",
+    "USD",
+    { view, staffUserId: null, serviceId: null, q: "", ...extra },
+    pageNumber,
+    NOW,
+  );
+  assert.equal(result.ok, true, result.ok ? "" : String(result.error));
+  return result.data;
+}
+
+beforeAll(async () => {
+  tenantA = await makeTenant("a");
+  tenantB = await makeTenant("b");
+  tenantC = await makeTenant("c");
+
+  staff1 = await makeUser(tenantA, "serve-one", "Ana Serve");
+  staff2 = await makeUser(tenantA, "serve-two", "Ben Serve");
+  staffB = await makeUser(tenantB, "serve-b", "Other Serve");
+  await makeUser(tenantA, "looker", "Owner View");
+
+  ana = await makeContact(tenantA, "Ana Customer");
+  ben = await makeContact(tenantA, "Ben Customer");
+  zed = await makeContact(tenantA, "Zed Person");
+  otherPerson = await makeContact(tenantB, "Other Business Person");
+  bulkPerson = await makeContact(tenantC, "Bulk Person");
+
+  wash = await makeService(tenantA, "Wash", 5000);
+  detail = await makeService(tenantA, "Detail", 3000);
+  staffCut = await makeService(tenantA, "Ananas Cut", 2000);
+  staffOther = await makeService(tenantB, "Other Wash", 7000);
+
+  // Past, before 15 Dec.
+  await visit(tenantA, zed, detail, "2026-12-08T09:00:00Z", "booked", staff1);
+  await visit(tenantA, ana, wash, "2026-12-09T09:00:00Z", "cancelled", staff2);
+  await visit(tenantA, ana, wash, "2026-12-10T10:00:00Z", "completed", staff1);
+  await visit(tenantA, ben, wash, "2026-12-11T11:00:00Z", "cancelled", staff1);
+  await visit(tenantA, ben, detail, "2026-12-12T14:00:00Z", "completed", staff2);
+  await visit(tenantA, ana, detail, "2026-12-14T09:00:00Z", "booked", staff1);
+  // Today, 15 Dec: one already served, one still booked.
+  await visit(tenantA, ana, wash, "2026-12-15T09:00:00Z", "completed", staff1);
+  await visit(tenantA, ben, detail, "2026-12-15T16:00:00Z", "booked", staff2);
+  // Later.
+  await visit(tenantA, ana, staffCut, "2026-12-18T14:00:00Z", "booked", staff1);
+  await visit(tenantA, ben, detail, "2026-12-20T10:00:00Z", "confirmed", staff2);
+  await visit(tenantA, ana, wash, "2026-12-22T10:00:00Z", "cancelled", staff1);
+  await visit(tenantA, zed, detail, "2026-12-25T10:00:00Z", "booked", staff1);
+  // A test booking is not a visit.
+  await visit(tenantA, ana, wash, "2026-12-16T10:00:00Z", "booked", staff1, { is_test: true });
+
+  otherVisitId = await visit(tenantB, otherPerson, staffOther, "2026-12-16T10:00:00Z", "booked", staffB);
+
+  // 60 upcoming visits for the paging proof.
+  for (let index = 0; index < 60; index += 1) {
+    const day = new Date(Date.UTC(2027, 0, 1 + index));
+    const date = day.toISOString().slice(0, 10);
+    await visit(tenantC, bulkPerson, staffCut, `${date}T09:00:00Z`, "booked", null);
+  }
+});
+
+afterAll(async () => {
+  for (const tenantId of [tenantA, tenantB, tenantC].filter(Boolean)) {
+    await service.from("appointments").delete().eq("tenant_id", tenantId);
+    await service.from("services").delete().eq("tenant_id", tenantId);
+    await service.from("contacts").delete().eq("tenant_id", tenantId);
+    await db`delete from public.audit_log where tenant_id = ${tenantId}`;
+    await service.from("tenant_members").delete().eq("tenant_id", tenantId);
+    await service.from("tenants").delete().eq("id", tenantId);
+  }
+  for (const id of [staff1, staff2, staffB].filter(Boolean)) {
+    await service.auth.admin.deleteUser(id);
+  }
+  await db.close();
+});
+
+test("Upcoming keeps today and sorts nearest first", async () => {
+  const data = await page(tenantA, "upcoming");
+  assert.deepEqual(
+    data.rows.map((row) => row.startsAt),
+    [
+      "2026-12-15T09:00:00+00:00",
+      "2026-12-15T16:00:00+00:00",
+      "2026-12-18T14:00:00+00:00",
+      "2026-12-20T10:00:00+00:00",
+      "2026-12-22T10:00:00+00:00",
+      "2026-12-25T10:00:00+00:00",
+    ],
+  );
+  assert.equal(data.rows[0].startsAt.startsWith("2026-12-15"), true, "today is in Upcoming");
+  assert.equal(data.rows.some((row) => row.startsAt < "2026-12-15"), false);
+});
+
+test("Past sorts latest first", async () => {
+  const data = await page(tenantA, "past");
+  assert.deepEqual(
+    data.rows.map((row) => row.startsAt),
+    [
+      "2026-12-14T09:00:00+00:00",
+      "2026-12-12T14:00:00+00:00",
+      "2026-12-11T11:00:00+00:00",
+      "2026-12-10T10:00:00+00:00",
+      "2026-12-09T09:00:00+00:00",
+      "2026-12-08T09:00:00+00:00",
+    ],
+  );
+  assert.equal(data.rows.some((row) => row.startsAt >= "2026-12-15"), false);
+});
+
+test("a served visit today stays in Upcoming", async () => {
+  const upcoming = await page(tenantA, "upcoming");
+  const past = await page(tenantA, "past");
+  const served = upcoming.rows.find((row) => row.startsAt === "2026-12-15T09:00:00+00:00");
+  assert.ok(served, "the completed visit from today is still in Upcoming");
+  assert.equal(served.status, "completed");
+  assert.equal(past.rows.some((row) => row.startsAt === served.startsAt), false);
+});
+
+test("the money adds only this view's rows and counts cancelled ones apart", async () => {
+  const upcoming = await page(tenantA, "upcoming");
+  assert.equal(upcoming.count, 5);
+  assert.equal(upcoming.totalCents, 16000);
+  assert.equal(upcoming.cancelled, 1);
+  assert.equal(upcoming.totalRows, 6);
+  assert.equal(
+    visitsSummaryWords({
+      view: "upcoming",
+      count: upcoming.count,
+      totalCents: upcoming.totalCents,
+      currency: "USD",
+      marker: upcoming.marker,
+      timeZone: "UTC",
+    }),
+    "5 visits, $160 in all, next on 15 Dec at 9:00 AM.",
+  );
+  assert.equal(cancelledVisitsWords(upcoming.cancelled), "1 was cancelled.");
+
+  const past = await page(tenantA, "past");
+  assert.equal(past.count, 4);
+  assert.equal(past.totalCents, 14000);
+  assert.equal(past.cancelled, 2);
+  assert.equal(past.totalRows, 6);
+  assert.equal(
+    visitsSummaryWords({
+      view: "past",
+      count: past.count,
+      totalCents: past.totalCents,
+      currency: "USD",
+      marker: past.marker,
+      timeZone: "UTC",
+    }),
+    "4 visits, $140 in all, last on 14 Dec at 9:00 AM.",
+  );
+  assert.equal(cancelledVisitsWords(past.cancelled), "2 were cancelled.");
+  assert.notEqual(upcoming.totalCents, past.totalCents, "a view sums only its own rows");
+
+  const staffTwo = await page(tenantA, "upcoming", { staffUserId: staff2 });
+  assert.equal(staffTwo.count, 2);
+  assert.equal(staffTwo.totalCents, 6000);
+  assert.equal(staffTwo.cancelled, 0);
+
+  const serviceDetail = await page(tenantA, "upcoming", { serviceId: detail });
+  assert.ok(serviceDetail.rows.length > 0);
+  assert.equal(serviceDetail.rows.every((row) => row.serviceName === "Detail"), true);
+});
+
+test("a Served by filter shows only that person's rows", async () => {
+  const one = await page(tenantA, "upcoming", { staffUserId: staff1 });
+  assert.ok(one.rows.length > 0);
+  assert.equal(one.rows.every((row) => row.staffName === "Ana Serve"), true);
+  assert.equal(one.rows.some((row) => row.contactName === "Ben Customer"), false);
+  const two = await page(tenantA, "upcoming", { staffUserId: staff2 });
+  assert.ok(two.rows.length > 0);
+  assert.equal(two.rows.every((row) => row.staffName === "Ben Serve"), true);
+  assert.equal(two.rows.some((row) => row.staffName === "Ana Serve"), false);
+});
+
+test("a search matches a name and not a service word wrongly", async () => {
+  const byName = await page(tenantA, "upcoming", { q: "Zed" });
+  assert.ok(byName.rows.length > 0);
+  assert.equal(byName.rows.every((row) => row.contactName === "Zed Person"), true);
+  assert.equal(byName.rows.every((row) => row.serviceName === "Detail"), true);
+
+  const byService = await page(tenantA, "upcoming", { q: "wash" });
+  assert.ok(byService.rows.length > 0);
+  assert.equal(byService.rows.every((row) => row.serviceName === "Wash"), true);
+  assert.equal(byService.rows.some((row) => row.contactName === "Ben Customer"), false);
+
+  const nothing = await page(tenantA, "upcoming", { q: "no-such-visit-zzz" });
+  assert.equal(nothing.rows.length, 0);
+  assert.equal(nothing.totalRows, 0);
+  assert.equal(nothing.count, 0);
+  assert.equal(nothing.cancelled, 0);
+
+  const literal = await page(tenantA, "upcoming", { q: "%" });
+  assert.equal(literal.rows.length, 0, "a percent sign is searched literally");
+});
+
+test("the empty-filter sentence appears", async () => {
+  assert.equal(
+    VISITS_COPY.emptyFilter,
+    "No visits match that. Clear the filters to see all of them.",
+  );
+  const filtered = renderToStaticMarkup(
+    createElement(VisitsEmpty, {
+      filtering: true,
+      hasAny: true,
+      view: "upcoming",
+      clearHref: "/visits",
+    }),
+  );
+  assert.match(filtered, /No visits match that\. Clear the filters to see all of them\./);
+  assert.match(filtered, /Clear filters/);
+
+  const emptyBusiness = renderToStaticMarkup(
+    createElement(VisitsEmpty, {
+      filtering: false,
+      hasAny: false,
+      view: "upcoming",
+      clearHref: "/visits",
+    }),
+  );
+  assert.match(
+    emptyBusiness,
+    /No visit is booked yet\. Book one from the calendar, and it will show here\./,
+  );
+  assert.match(emptyBusiness, /href="\/calendar"/);
+});
+
+test("the page shows 25 rows and then the next 25", async () => {
+  const first = await page(tenantC, "upcoming", {}, 1);
+  assert.equal(first.rows.length, 25);
+  assert.equal(first.totalRows, 60);
+  assert.equal(first.pageCount, 3);
+  assert.equal(first.count, 60);
+
+  const second = await page(tenantC, "upcoming", {}, 2);
+  assert.equal(second.rows.length, 25);
+  assert.equal(second.page, 2);
+
+  const third = await page(tenantC, "upcoming", {}, 3);
+  assert.equal(third.rows.length, 10);
+
+  const firstIds = new Set(first.rows.map((row) => row.id));
+  assert.equal(second.rows.some((row) => firstIds.has(row.id)), false);
+  const allStarts = [...first.rows, ...second.rows, ...third.rows].map((row) => row.startsAt);
+  assert.deepEqual(allStarts, [...allStarts].sort());
+});
+
+test("another business's visits never appear", async () => {
+  const upcoming = await page(tenantA, "upcoming");
+  assert.equal(upcoming.rows.some((row) => row.id === otherVisitId), false);
+  assert.equal(upcoming.rows.some((row) => row.contactName === "Other Business Person"), false);
+  const searched = await page(tenantA, "upcoming", { q: "Other Business" });
+  assert.equal(searched.rows.length, 0);
+  const byOtherStaff = await page(tenantA, "upcoming", { staffUserId: staffB });
+  assert.equal(byOtherStaff.rows.length, 0);
+  const other = await page(tenantB, "upcoming");
+  assert.equal(other.rows.some((row) => row.id === otherVisitId), true);
+  assert.equal(other.rows.some((row) => row.contactName === "Ana Customer"), false);
+});
+
+test("a row opens the visit on the calendar for its day and the nav lists Visits", async () => {
+  assert.equal(
+    visitCalendarHref("2026-12-18T14:00:00Z", "visit-1", "UTC"),
+    "/calendar?week=2026-12-14&day=2026-12-18&edit=visit-1",
+  );
+  const appointment = MODULES.find((module) => module.id === "appointment");
+  const routes = appointment.routes.map((route) => route.href);
+  assert.deepEqual(routes, ["/calendar", "/visits"]);
+  const nav = buildNav(["appointment"], ["appointment:calendar"]);
+  assert.equal(nav.some((route) => route.href === "/visits" && route.label === "Visits"), true);
+});
+
+test("the calendar article keeps the Visits sentence and passes check:help", async () => {
+  const guides = readFileSync("lib/guides-content.ts", "utf8");
+  const start = guides.indexOf('slug: "your-calendar"');
+  assert.ok(start > 0);
+  const article = guides.slice(start, guides.indexOf('slug: "reviews"', start));
+  assert.match(
+    article,
+    /Open \*\*Visits\*\* to see every visit coming up and every visit before today\./,
+  );
+  assert.match(article, /"Visits"/);
+});

@@ -235,7 +235,10 @@ export const MODULES: readonly ModuleDefinition[] = [
     category: "automation",
     defaultEnabled: true,
     alwaysOn: false,
-    routes: [{ href: "/calendar", label: "Calendar", icon: "calendar", featureId: "calendar" }],
+    routes: [
+      { href: "/calendar", label: "Calendar", icon: "calendar", featureId: "calendar" },
+      { href: "/visits", label: "Visits", icon: "calendar", featureId: "calendar" },
+    ],
     tables: ["appointments"],
     workflows: ["pr-axis-appointment-confirm", "sub-appointment-confirm"],
     dependsOn: ["core_crm"],

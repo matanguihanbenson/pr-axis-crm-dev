@@ -1,0 +1,172 @@
+import { DataTable, type Column } from "@/components/shared/DataTable";
+import { Pagination } from "@/components/shared/Pagination";
+import { RowActions } from "@/components/shared/RowActions";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import { Badge } from "@/components/ui/Badge";
+import { Card, CardBody } from "@/components/ui/Card";
+import { STATUS_TONE } from "@/features/appointment/schedule";
+import { visitPriceWords, visitStatusWords } from "@/lib/db/contact-visits";
+import type { VisitListRow, VisitsPageData } from "@/lib/db/visits";
+import { visitMomentWords } from "@/lib/visit-repeat";
+import {
+  VISITS_COPY,
+  VISITS_PAGE_SIZE,
+  cancelledVisitsWords,
+  visitCalendarHref,
+  visitsSummaryWords,
+} from "@/lib/visits-words";
+import { VisitsEmpty } from "./VisitsEmpty";
+import { VisitsFilters } from "./VisitsFilters";
+
+export function VisitsContent({
+  data,
+  people,
+  services,
+  initial,
+  viewHref,
+  pageHref,
+  clearHref,
+}: {
+  data: VisitsPageData;
+  people: { id: string; label: string }[];
+  services: { id: string; name: string }[];
+  initial: { staff: string; service: string; q: string };
+  viewHref: (view: "upcoming" | "past") => string;
+  pageHref: (page: number) => string;
+  clearHref: string;
+}) {
+  const filtering = Boolean(initial.q || initial.staff || initial.service);
+  const shownFrom = data.totalRows === 0 ? 0 : (data.page - 1) * VISITS_PAGE_SIZE + 1;
+  const shownTo = Math.min(data.page * VISITS_PAGE_SIZE, data.totalRows);
+
+  const columns: Column<VisitListRow>[] = [
+    {
+      key: "when",
+      header: "Day and time",
+      render: (row) => (
+        <span className="tabular-nums">{visitMomentWords(row.startsAt, data.timeZone)}</span>
+      ),
+    },
+    {
+      key: "person",
+      header: "Person",
+      render: (row) => <span className="font-medium wrap-anywhere text-ink">{row.contactName}</span>,
+    },
+    {
+      key: "service",
+      header: "Service",
+      render: (row) => <span className="wrap-anywhere">{row.serviceName ?? row.title}</span>,
+    },
+    {
+      key: "price",
+      header: "Price",
+      numeric: true,
+      render: (row) => (
+        <span className="tabular-nums">
+          {visitPriceWords(row.priceCents, data.currency) ?? VISITS_COPY.noPrice}
+        </span>
+      ),
+    },
+    {
+      key: "state",
+      header: "State",
+      render: (row) => (
+        <Badge tone={STATUS_TONE[row.status]}>{visitStatusWords(row.status)}</Badge>
+      ),
+    },
+    {
+      key: "servedBy",
+      header: "Served by",
+      render: (row) => <span>{row.staffName ?? VISITS_COPY.nobody}</span>,
+    },
+  ];
+
+  const empty = (
+    <VisitsEmpty
+      filtering={filtering}
+      hasAny={data.hasAny}
+      view={data.view}
+      clearHref={clearHref}
+    />
+  );
+
+  return (
+    <Card className="@container">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-2">
+        <ViewSwitcher
+          label="Visit views"
+          items={[
+            {
+              value: "upcoming",
+              label: "Upcoming",
+              href: viewHref("upcoming"),
+              isActive: data.view === "upcoming",
+            },
+            {
+              value: "past",
+              label: "Past",
+              href: viewHref("past"),
+              isActive: data.view === "past",
+            },
+          ]}
+        />
+      </header>
+      <CardBody flush className="divide-y divide-hairline">
+        <header className="px-4 py-3">
+          <VisitsFilters people={people} services={services} initial={initial} />
+        </header>
+
+        {data.totalRows > 0 ? (
+          <p className="px-4 py-3 text-sm tabular-nums text-ink">
+            {visitsSummaryWords({
+              view: data.view,
+              count: data.count,
+              totalCents: data.totalCents,
+              currency: data.currency,
+              marker: data.marker,
+              timeZone: data.timeZone,
+            })}
+            {data.cancelled > 0 ? (
+              <span className="text-muted"> {cancelledVisitsWords(data.cancelled)}</span>
+            ) : null}
+          </p>
+        ) : null}
+
+        <DataTable
+          embedded
+          rows={data.rows}
+          columns={columns}
+          getRowKey={(row) => row.id}
+          rowHref={(row) => visitCalendarHref(row.startsAt, row.id, data.timeZone)}
+          actions={(row) => (
+            <RowActions
+              name={`${row.contactName} on ${visitMomentWords(row.startsAt, data.timeZone)}`}
+              items={[
+                {
+                  label: "Open on calendar",
+                  icon: "calendar",
+                  href: visitCalendarHref(row.startsAt, row.id, data.timeZone),
+                },
+              ]}
+            />
+          )}
+          empty={empty}
+        />
+
+        {data.totalRows > 0 ? (
+          <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs tabular-nums text-muted">
+            <p>
+              Showing {shownFrom} to {shownTo} of {data.totalRows}
+            </p>
+            <Pagination
+              page={data.page}
+              pages={data.pageCount}
+              href={pageHref}
+              label="Visit pages"
+            />
+          </footer>
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}

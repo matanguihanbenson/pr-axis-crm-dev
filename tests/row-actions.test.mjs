@@ -28,7 +28,7 @@ test("every existing DataTable page supplies its shared action column", () => {
   const callers = scan("app").concat(scan("components")).filter((path) =>
     readFileSync(path, "utf8").includes("<DataTable"),
   );
-  assert.equal(callers.length, 11);
+  assert.equal(callers.length, 12);
   for (const path of callers) {
     assert.match(readFileSync(path, "utf8"), /actions=\{/u, `${path} has no action column`);
   }
