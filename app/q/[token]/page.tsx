@@ -4,13 +4,15 @@ import { QuotePrintButton } from "@/components/quote/QuotePrintButton";
 import { QuoteSheetView } from "@/components/quote/QuoteSheetView";
 import { getQuoteByToken } from "@/lib/db/quote-links";
 import { quoteSheet } from "@/lib/quote-sheet";
-import { QUOTE_CUSTOMER, dateWords } from "@/lib/quotes-words";
+import { QUOTE_CUSTOMER } from "@/lib/quotes-words";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import "./quote-print.css";
 
 export const metadata: Metadata = { title: "Your quote" };
 
 const UNAVAILABLE = "The quote page is not available right now.";
+const ANSWERED_NOTICE = "You answered this quote. The business has your answer.";
+const EXPIRED_NOTICE = "This quote has passed its end date. Ask the business for a new one.";
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -69,8 +71,20 @@ export default async function QuoteLinkPage({
   }
 
   const data = quote.data;
+  const notice =
+    data.state === "used"
+      ? ANSWERED_NOTICE
+      : data.state === "ended"
+        ? EXPIRED_NOTICE
+        : null;
   return (
     <Shell>
+      {notice ? (
+        <p className="mb-4 text-sm text-ink" data-print-hide>
+          {notice}
+        </p>
+      ) : null}
+
       <QuoteSheetView sheet={sheet} />
 
       <QuotePrintButton />
@@ -79,13 +93,7 @@ export default async function QuoteLinkPage({
         <div className="mt-5">
           <QuoteAnswer token={token} />
         </div>
-      ) : (
-        <p className="mt-4 text-sm text-muted" data-print-hide>
-          {data.state === "ended" && data.validUntil
-            ? QUOTE_CUSTOMER.ended(dateWords(data.validUntil))
-            : QUOTE_CUSTOMER.used}
-        </p>
-      )}
+      ) : null}
     </Shell>
   );
 }

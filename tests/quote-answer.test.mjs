@@ -278,7 +278,13 @@ if (!url || !anonKey || !serviceKey) {
 
     const revisited = await getQuoteByToken(service, token, TODAY);
     assert.equal(revisited.ok, true);
-    if (revisited.ok) assert.equal(revisited.data.state, "unknown", "an answered link reads invalid");
+    if (!revisited.ok) return;
+    assert.equal(revisited.data.state, "used", "an answered link stays readable");
+    assert.equal(revisited.data.answer, "accepted");
+    const revisitedSheet = quoteSheet(revisited.data);
+    assert.ok(revisitedSheet, "an answered quote keeps its sheet");
+    assert.equal(revisitedSheet.stateWords, "Accepted");
+    assert.equal(revisitedSheet.stateLine, "Accepted on Dec 14, 2026");
 
     const second = await answerQuoteByToken(
       service,
@@ -289,7 +295,7 @@ if (!url || !anonKey || !serviceKey) {
     );
     assert.equal(second.ok, true);
     if (!second.ok) return;
-    assert.equal(second.data, "unknown", "a link works once");
+    assert.equal(second.data, "used", "a link works once");
     const { data: kept } = await service
       .from("quotes")
       .select("status, decided_at")
@@ -368,6 +374,53 @@ if (!url || !anonKey || !serviceKey) {
         .single()
     ).data;
     assert.deepEqual(after, before, "the draft and its unused token are unchanged");
+  });
+
+  test("an unsent closed quote with a token reads as unknown and accepts no answer", async () => {
+    const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Closed unsent ${stamp}`);
+    const token = `s1${stamp}${"0".repeat(20)}`.slice(0, 48);
+    const { error } = await service
+      .from("quotes")
+      .update({
+        status: "accepted",
+        decided_at: NOW.toISOString(),
+        answer_source: "owner",
+        token,
+      })
+      .eq("id", id);
+    assert.equal(error, null, String(error));
+
+    const before = (
+      await service
+        .from("quotes")
+        .select("status, token, sent_at, token_used_at, decided_at, answer_source")
+        .eq("id", id)
+        .single()
+    ).data;
+    assert.equal(before.status, "accepted");
+    assert.equal(before.sent_at, null);
+    assert.equal(before.token, token);
+
+    const read = await getQuoteByToken(service, token, TODAY);
+    assert.equal(read.ok, true);
+    if (!read.ok) return;
+    assert.equal(read.data.state, "unknown");
+    assert.equal(read.data.number, null);
+    assert.equal(quoteSheet(read.data), null, "an unsent closed quote shows no sheet");
+
+    const wrote = await answerQuoteByToken(service, token, "declined", TODAY, NOW);
+    assert.equal(wrote.ok, true);
+    if (!wrote.ok) return;
+    assert.equal(wrote.data, "unknown");
+
+    const after = (
+      await service
+        .from("quotes")
+        .select("status, token, sent_at, token_used_at, decided_at, answer_source")
+        .eq("id", id)
+        .single()
+    ).data;
+    assert.deepEqual(after, before, "the unsent closed quote and its token are unchanged");
   });
 
   test("the customer's answer stands against an owner press", async () => {
@@ -602,7 +655,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.deepEqual(one.lines.map((line) => line.description), ["Hidden line"]);
   });
 
-  test("an expired or answered quote reads invalid on the public link", async () => {
+  test("an expired or answered quote stays readable without answer controls", async () => {
     const expiredId = await makeQuote(tenantA.id, personA.id, "2026-12-01", `Sheet ended ${stamp}`);
     const expiredToken = `h1${stamp}${"0".repeat(20)}`.slice(0, 48);
     await writeQuoteLink(
@@ -615,11 +668,18 @@ if (!url || !anonKey || !serviceKey) {
     const ended = await getQuoteByToken(service, expiredToken, TODAY);
     assert.equal(ended.ok, true);
     if (!ended.ok) return;
-    assert.equal(ended.data.state, "unknown");
-    assert.equal(quoteSheet(ended.data), null);
+    assert.equal(ended.data.state, "ended");
+    assert.equal(ended.data.answer, "expired");
+    const endedSheet = quoteSheet(ended.data);
+    assert.ok(endedSheet, "an expired quote still shows its sheet");
+    assert.equal(endedSheet.stateWords, "Expired");
+    assert.equal(endedSheet.stateLine, "Expired on Dec 1, 2026");
+    assert.equal(endedSheet.lines.length, 1);
+    assert.equal(endedSheet.totalWords, "$42.00");
     const endedWrite = await answerQuoteByToken(service, expiredToken, "accepted", TODAY, NOW);
     assert.equal(endedWrite.ok, true);
-    if (endedWrite.ok) assert.equal(endedWrite.data, "unknown");
+    if (!endedWrite.ok) return;
+    assert.equal(endedWrite.data, "ended");
 
     const acceptedId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Sheet accepted ${stamp}`);
     const acceptedToken = `i1${stamp}${"0".repeat(20)}`.slice(0, 48);
@@ -628,8 +688,12 @@ if (!url || !anonKey || !serviceKey) {
     const accepted = await getQuoteByToken(service, acceptedToken, TODAY);
     assert.equal(accepted.ok, true);
     if (!accepted.ok) return;
-    assert.equal(accepted.data.state, "unknown");
-    assert.equal(quoteSheet(accepted.data), null);
+    assert.equal(accepted.data.state, "used");
+    assert.equal(accepted.data.answer, "accepted");
+    const acceptedSheet = quoteSheet(accepted.data);
+    assert.ok(acceptedSheet);
+    assert.equal(acceptedSheet.stateWords, "Accepted");
+    assert.equal(acceptedSheet.stateLine, "Accepted on Dec 14, 2026");
 
     const declinedId = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Sheet declined ${stamp}`);
     const declinedToken = `j1${stamp}${"0".repeat(20)}`.slice(0, 48);
@@ -638,8 +702,12 @@ if (!url || !anonKey || !serviceKey) {
     const declined = await getQuoteByToken(service, declinedToken, TODAY);
     assert.equal(declined.ok, true);
     if (!declined.ok) return;
-    assert.equal(declined.data.state, "unknown");
-    assert.equal(quoteSheet(declined.data), null);
+    assert.equal(declined.data.state, "used");
+    assert.equal(declined.data.answer, "declined");
+    const declinedSheet = quoteSheet(declined.data);
+    assert.ok(declinedSheet);
+    assert.equal(declinedSheet.stateWords, "Declined");
+    assert.equal(declinedSheet.stateLine, "Declined on Dec 14, 2026");
   });
 
   test("a send on an accepted quote refuses with its sentence and changes nothing", async () => {
@@ -919,6 +987,17 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(kept.token, token);
     assert.ok(kept.token_used_at);
     assert.equal(kept.answer_source, "customer");
+  });
+
+  test("the public page shows the read-only lines and keeps answer controls for open quotes", () => {
+    const page = readFileSync("app/q/[token]/page.tsx", "utf8");
+    assert.ok(page.includes("You answered this quote. The business has your answer."));
+    assert.ok(page.includes("This quote has passed its end date. Ask the business for a new one."));
+    const openAt = page.indexOf('data.state === "open" ?');
+    const answerAt = page.indexOf("<QuoteAnswer token={token} />");
+    assert.ok(openAt > 0 && answerAt > openAt, "answer controls render only for an open quote");
+    assert.ok(page.includes('data.state === "used"'), "the answered state picks its notice");
+    assert.ok(page.includes('data.state === "ended"'), "the expired state picks its notice");
   });
 
   test("the print press sits with the details, not inside the accept area", () => {

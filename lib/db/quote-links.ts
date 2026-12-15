@@ -220,6 +220,7 @@ type TokenRow = {
   title: string;
   status: QuoteStatus;
   valid_until: string | null;
+  sent_at: string | null;
   token_used_at: string | null;
   answer_source: QuoteAnswerSource | null;
   created_at: string;
@@ -234,7 +235,7 @@ type TokenRow = {
 };
 
 const TOKEN_SELECT =
-  "id, number, title, status, valid_until, token_used_at, answer_source, created_at, decided_at, note, tenant:tenants(business_name, currency_code, timezone), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, sent_at, token_used_at, answer_source, created_at, decided_at, note, tenant:tenants(business_name, currency_code, timezone), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 const EMPTY_VIEW: QuoteTokenView = {
   state: "unknown",
@@ -254,11 +255,35 @@ const EMPTY_VIEW: QuoteTokenView = {
 };
 
 function tokenView(row: TokenRow, today: string): QuoteTokenView {
-  if (
-    row.status !== "sent" ||
-    row.token_used_at ||
-    quoteView(row.status, row.valid_until, today, row.answer_source).expired
-  ) {
+  const answeredByCustomer =
+    (row.status === "accepted" || row.status === "declined") &&
+    Boolean(row.sent_at) &&
+    Boolean(row.token_used_at) &&
+    row.answer_source === "customer";
+  const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+  const expired =
+    (row.status === "sent" || row.status === "expired") &&
+    Boolean(row.sent_at) &&
+    !row.token_used_at &&
+    view.expired;
+  const open =
+    row.status === "sent" &&
+    Boolean(row.sent_at) &&
+    !row.token_used_at &&
+    !view.expired;
+
+  let state: QuoteTokenView["state"];
+  let answer: QuoteSheetState;
+  if (answeredByCustomer && (row.status === "accepted" || row.status === "declined")) {
+    state = "used";
+    answer = row.status;
+  } else if (expired) {
+    state = "ended";
+    answer = "expired";
+  } else if (open) {
+    state = "open";
+    answer = "open";
+  } else {
     return EMPTY_VIEW;
   }
 
@@ -266,8 +291,8 @@ function tokenView(row: TokenRow, today: string): QuoteTokenView {
   const business = one(row.tenant);
 
   return {
-    state: "open",
-    answer: "open",
+    state,
+    answer,
     number: row.number,
     title: row.title,
     businessName: business?.business_name ?? null,
@@ -286,7 +311,8 @@ function tokenView(row: TokenRow, today: string): QuoteTokenView {
 /**
  * What the customer's link shows. The read runs with the service role client,
  * because the page has no sign-in: the token itself is the whole permission. A
- * draft, an answered or ended quote, and a missing token all read as unknown.
+ * draft, an unsent closed quote, and a missing token all read as unknown; an
+ * answered or expired quote stays readable without answer controls.
  */
 export async function getQuoteByToken(
   admin: SupabaseClient,
@@ -298,8 +324,7 @@ export async function getQuoteByToken(
       .from("quotes")
       .select(TOKEN_SELECT)
       .eq("token", token)
-      .eq("status", "sent")
-      .is("token_used_at", null)
+      .in("status", ["sent", "accepted", "declined", "expired"])
       .maybeSingle<TokenRow>(),
   );
   if (!row.ok) return row;
