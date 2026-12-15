@@ -7,6 +7,7 @@ import {
   PLAN_LABEL,
   type PaymentPlanCode,
 } from "@/lib/plans";
+import { paymentGraceBanner, type PaymentGraceBannerModel, type PaymentGraceInfo } from "./grace";
 import type { PaymentMethodView, PaymentProviderId } from "./types";
 
 export type PaymentCatalog = {
@@ -47,6 +48,7 @@ export type PaymentPlanView = {
 
 export type PaymentScreenModel = {
   currentPlanLabel: string;
+  graceBanner: PaymentGraceBannerModel | null;
   setupLine: string | null;
   upgradeRule: string;
   methods: PaymentMethodView[];
@@ -146,6 +148,7 @@ export function paymentScreenModel(input: {
   catalog: PaymentCatalog;
   configured: boolean;
   methods?: PaymentMethodView[];
+  grace?: PaymentGraceInfo | null;
 }): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
@@ -261,6 +264,7 @@ export function paymentScreenModel(input: {
 
   return {
     currentPlanLabel: PLAN_LABEL[input.currentPlan],
+    graceBanner: paymentGraceBanner(input.grace),
     setupLine,
     upgradeRule: PAYMENT_COPY.upgradeRule,
     methods,

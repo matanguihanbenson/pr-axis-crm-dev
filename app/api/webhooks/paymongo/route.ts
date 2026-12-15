@@ -82,6 +82,9 @@ export async function POST(request: Request) {
   if (event.type === "ignored") {
     return NextResponse.json({ ok: true, ignored: true, eventType: event.eventType });
   }
+  if (event.type !== "paid" && event.type !== "failed") {
+    return NextResponse.json({ ok: true, ignored: true, eventType: event.eventType });
+  }
 
   if (!UUID.test(event.orderId)) {
     const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {

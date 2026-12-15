@@ -1,5 +1,10 @@
 import { NextResponse } from "next/server";
-import { failPaymentOrder, fulfillPaymentOrder } from "@/lib/db/payments";
+import {
+  failPaymentOrder,
+  fulfillPaymentOrder,
+  restorePaymentGrace,
+  startPaymentGrace,
+} from "@/lib/db/payments";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { guardRequest } from "@/lib/http/request-guard";
@@ -15,6 +20,18 @@ const refusalLog = refusalHealthLogger({
   module: "payments",
   route: "/api/webhooks/polar",
 });
+
+async function tenantForOrder(admin: ReturnType<typeof getAdminSupabase>, orderId: string | null) {
+  if (!admin || !orderId || !UUID.test(orderId)) return null;
+  // Service role lookup that resolves a signed Polar webhook's payment order to its tenant.
+  const { data, error } = await admin
+    .from("payment_orders")
+    .select("tenant_id")
+    .eq("id", orderId)
+    .maybeSingle<{ tenant_id: string }>();
+  if (error || !data) return null;
+  return data.tenant_id;
+}
 
 /**
  * Polar's signed webhook. The Standard Webhooks headers are verified over the
@@ -88,23 +105,91 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!UUID.test(event.orderId)) {
-    const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {
-      detail: {
-        stage: "polar-webhook",
-        eventType: event.eventType,
-        reason: "invalid_order_id",
-      },
-      module: "payments",
+  if (event.type === "subscription_failed") {
+    const tenantId =
+      (event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null) ??
+      (await tenantForOrder(admin, event.orderId));
+    if (!tenantId) {
+      return NextResponse.json(
+        { ok: true, ignored: true, reason: "tenant_not_found" },
+        { status: 202 },
+      );
+    }
+    const started = await startPaymentGrace(admin, {
+      tenantId,
+      failedAt: event.failedAt,
     });
-    await logHealthEvent(admin, error, { module: "payments" });
-    return NextResponse.json(
-      { ok: true, ignored: true, reason: "order_not_found" },
-      { status: 202 },
-    );
+    if (!started.ok) {
+      const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {
+        detail: {
+          stage: "polar-webhook",
+          eventType: event.eventType,
+          reason: "grace_rpc",
+        },
+        module: "payments",
+      });
+      await logHealthEvent(admin, error, { module: "payments" });
+      return NextResponse.json(
+        { ok: false, code: "CRM_DATA_FAILED", message: "The failed payment event could not be recorded." },
+        { status: 500 },
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      state: started.data.state,
+      changed: started.data.changed,
+      duplicate: started.data.duplicate,
+      plan: started.data.plan,
+    });
+  }
+
+  if (event.type === "subscription_paid") {
+    const tenantId =
+      (event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null) ??
+      (await tenantForOrder(admin, event.orderId));
+    if (!tenantId) {
+      return NextResponse.json(
+        { ok: true, ignored: true, reason: "tenant_not_found" },
+        { status: 202 },
+      );
+    }
+    const restored = await restorePaymentGrace(admin, { tenantId, plan: null });
+    if (!restored.ok) {
+      const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {
+        detail: {
+          stage: "polar-webhook",
+          eventType: event.eventType,
+          reason: "restore_rpc",
+        },
+        module: "payments",
+      });
+      await logHealthEvent(admin, error, { module: "payments" });
+      return NextResponse.json(
+        { ok: false, code: "CRM_DATA_FAILED", message: "The payment recovery could not be recorded." },
+        { status: 500 },
+      );
+    }
+    if (!restored.data.changed) {
+      return NextResponse.json(
+        { ok: true, ignored: true, eventType: event.eventType },
+        { status: 202 },
+      );
+    }
+    return NextResponse.json({
+      ok: true,
+      restored: true,
+      state: restored.data.state,
+      plan: restored.data.plan,
+    });
   }
 
   if (event.type === "failed") {
+    if (!UUID.test(event.orderId)) {
+      return NextResponse.json(
+        { ok: true, ignored: true, reason: "order_not_found" },
+        { status: 202 },
+      );
+    }
     const failed = await failPaymentOrder(admin, event.orderId);
     if (!failed.ok) {
       const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {
@@ -129,6 +214,29 @@ export async function POST(request: Request) {
     });
   }
 
+  if (!UUID.test(event.orderId)) {
+    const tenantId = event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null;
+    if (tenantId) {
+      const restored = await restorePaymentGrace(admin, { tenantId, plan: null });
+      if (restored.ok && restored.data.changed) {
+        return NextResponse.json({ ok: true, restored: true, plan: restored.data.plan });
+      }
+    }
+    const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {
+      detail: {
+        stage: "polar-webhook",
+        eventType: event.eventType,
+        reason: "invalid_order_id",
+      },
+      module: "payments",
+    });
+    await logHealthEvent(admin, error, { module: "payments" });
+    return NextResponse.json(
+      { ok: true, ignored: true, reason: "order_not_found" },
+      { status: 202 },
+    );
+  }
+
   const fulfilled = await fulfillPaymentOrder(admin, {
     orderId: event.orderId,
     amountCents: event.amountCents,
@@ -138,6 +246,27 @@ export async function POST(request: Request) {
   });
   if (!fulfilled.ok) {
     const reason = String(fulfilled.error.detail.reason ?? "refused");
+    if (reason === "not_found") {
+      const tenantId =
+        (event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null) ??
+        (await tenantForOrder(admin, event.orderId));
+      if (tenantId) {
+        const restored = await restorePaymentGrace(admin, { tenantId, plan: null });
+        if (restored.ok && restored.data.changed) {
+          return NextResponse.json({
+            ok: true,
+            ignored: true,
+            restored: true,
+            reason: "order_not_found",
+            plan: restored.data.plan,
+          });
+        }
+      }
+      return NextResponse.json(
+        { ok: true, ignored: true, reason: "order_not_found" },
+        { status: 202 },
+      );
+    }
     const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {
       detail: {
         stage: "polar-webhook",
@@ -148,12 +277,6 @@ export async function POST(request: Request) {
       module: "payments",
     });
     await logHealthEvent(admin, error, { module: "payments" });
-    if (reason === "not_found") {
-      return NextResponse.json(
-        { ok: true, ignored: true, reason: "order_not_found" },
-        { status: 202 },
-      );
-    }
     return NextResponse.json(
       {
         ok: false,
@@ -162,6 +285,16 @@ export async function POST(request: Request) {
       },
       { status: 400 },
     );
+  }
+
+  const tenantId =
+    (event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null) ??
+    (await tenantForOrder(admin, event.orderId));
+  if (!fulfilled.data.duplicate && tenantId) {
+    await restorePaymentGrace(admin, {
+      tenantId,
+      plan: fulfilled.data.kind === "plan_upgrade" ? fulfilled.data.plan : null,
+    });
   }
 
   return NextResponse.json({

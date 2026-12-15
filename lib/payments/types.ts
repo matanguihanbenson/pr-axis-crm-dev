@@ -34,6 +34,7 @@ export type PaymentWebhookEvent =
       type: "paid";
       eventType: string;
       orderId: string;
+      tenantId?: string | null;
       checkoutId: string | null;
       paymentId: string | null;
       amountCents: number;
@@ -47,5 +48,18 @@ export type PaymentWebhookEvent =
       paymentId: string | null;
       amountCents: number | null;
       currency: string | null;
+    }
+  | {
+      type: "subscription_failed";
+      eventType: string;
+      tenantId: string | null;
+      orderId: string | null;
+      failedAt: string | null;
+    }
+  | {
+      type: "subscription_paid";
+      eventType: string;
+      tenantId: string | null;
+      orderId: string | null;
     }
   | { type: "ignored"; eventType: string };

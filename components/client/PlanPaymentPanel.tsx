@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { startPaymentAction } from "@/app/(client)/settings/plan/actions";
 import { Button } from "@/components/ui/Button";
+import { PaymentGraceBanner } from "@/components/client/PaymentGraceBanner";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import type { PaymentOption, PaymentScreenModel } from "@/lib/payments/words";
 import { PAYMENT_COPY } from "@/lib/payments/words";
@@ -33,6 +34,8 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
 
   return (
     <div className="space-y-4">
+      <PaymentGraceBanner banner={model.graceBanner} />
+
       <Card>
         <CardHeader title="Current plan" description={model.currentPlanLabel} />
       </Card>

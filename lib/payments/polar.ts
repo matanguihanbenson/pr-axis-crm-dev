@@ -333,6 +333,12 @@ function signatureMatches(expected: Buffer, provided: Buffer): boolean {
   return expected.length === provided.length && timingSafeEqual(expected, provided);
 }
 
+function timestampText(value: unknown): string | null {
+  const raw = text(value);
+  if (!raw) return null;
+  return Number.isNaN(Date.parse(raw)) ? null : raw;
+}
+
 function parseEvent(json: unknown): PaymentWebhookEvent {
   const root = record(json);
   const eventType = text(root.type) ?? "";
@@ -355,6 +361,7 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
       type: "paid",
       eventType,
       orderId,
+      tenantId: text(metadata.tenant_id),
       checkoutId: text(data.checkout_id),
       paymentId: text(data.id),
       amountCents,
@@ -362,11 +369,35 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
     };
   }
 
-  // Subscription events are acknowledged without changing the order. The plan
-  // change is applied once by the first order.paid and the shared fulfillment
-  // function keeps renewals idempotent.
-  if (eventType.startsWith("subscription.")) {
-    return { type: "ignored", eventType };
+  // A failed subscription renewal starts the seven day grace on the account.
+  if (eventType === "subscription.past_due") {
+    const metadata = record(data.metadata);
+    const customer = record(data.customer);
+    return {
+      type: "subscription_failed",
+      eventType,
+      tenantId: text(metadata.tenant_id) ?? text(customer.external_id),
+      orderId: text(metadata.order_id) ?? text(data.order_id),
+      failedAt: timestampText(root.timestamp),
+    };
+  }
+
+  // A recovered subscription puts the plan back at once. Cancellation,
+  // refund and pause events are not failed payments and stay ignored.
+  if (
+    eventType === "subscription.active" ||
+    eventType === "subscription.resumed" ||
+    eventType === "subscription.uncanceled" ||
+    (eventType === "subscription.updated" && text(data.status) === "active")
+  ) {
+    const metadata = record(data.metadata);
+    const customer = record(data.customer);
+    return {
+      type: "subscription_paid",
+      eventType,
+      tenantId: text(metadata.tenant_id) ?? text(customer.external_id),
+      orderId: text(metadata.order_id) ?? text(data.order_id),
+    };
   }
 
   return { type: "ignored", eventType };

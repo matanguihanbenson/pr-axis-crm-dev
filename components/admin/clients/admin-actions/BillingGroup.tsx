@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   changeTenantPlanAction,
   markInvoicePaidAction,
+  previewTenantPlanAction,
   sendBillingPortalLinkAction,
   sendInvoiceCopyAction,
 } from "@/app/(admin)/admin/clients/actions";
@@ -59,6 +60,21 @@ export function BillingGroup({
   const [note, setNote] = useState("");
   const [planOpen, setPlanOpen] = useState(false);
   const [nextPlan, setNextPlan] = useState<TenantPlan>(plan);
+  const [planPreview, setPlanPreview] = useState<{ confirmation: string | null; downgrade: boolean } | null>(null);
+  const [previewPending, setPreviewPending] = useState(false);
+
+  async function previewPlan(value: TenantPlan) {
+    setPlanPreview(null);
+    if (value === plan) return;
+    setPreviewPending(true);
+    const result = await previewTenantPlanAction({ tenantId, plan: value });
+    setPreviewPending(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setPlanPreview({ confirmation: result.confirmation, downgrade: result.downgrade });
+  }
 
   const currentModules = new Set(enabledModuleIds);
   const targetModules = new Set<string>(planModuleIds());
@@ -175,6 +191,8 @@ export function BillingGroup({
           disabled={pending}
           onClick={() => {
             setNextPlan(plan);
+            setPlanPreview(null);
+            setError(null);
             setPlanOpen(true);
           }}
         >
@@ -318,7 +336,7 @@ export function BillingGroup({
             </Button>
             <Button
               variant="primary"
-              disabled={pending || nextPlan === plan}
+              disabled={pending || previewPending || nextPlan === plan}
               onClick={() =>
                 run(
                   async () => {
@@ -342,9 +360,16 @@ export function BillingGroup({
           <Select
             label="New plan"
             value={nextPlan}
-            onChange={(value) => setNextPlan(value as TenantPlan)}
+            onChange={(value) => {
+              const chosen = value as TenantPlan;
+              setNextPlan(chosen);
+              void previewPlan(chosen);
+            }}
             options={PLANS}
           />
+          {planPreview?.downgrade && planPreview.confirmation ? (
+            <p className="text-sm font-medium text-ink">{planPreview.confirmation}</p>
+          ) : null}
           <div className="space-y-1 text-xs text-muted">
             {nextPlan === plan ? (
               <p>Choose a different plan to see the module changes.</p>

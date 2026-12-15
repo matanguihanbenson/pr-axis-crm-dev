@@ -72,7 +72,7 @@ import {
   sendInvoiceCopy,
   PAYMENT_METHODS,
 } from "@/lib/db/invoices";
-import { changeTenantPlan } from "@/lib/db/tenant-plan";
+import { changeTenantPlan, previewTenantPlanChange } from "@/lib/db/tenant-plan";
 import { PLAN_LABEL } from "@/lib/plans";
 import { resetTenantData } from "@/lib/db/tenant-reset";
 import { platformChannelAvailability, sendPlatformMessage } from "@/lib/providers/platform";
@@ -2959,16 +2959,70 @@ const planSchema = z.object({
   plan: z.enum(["starter", "crm_system", "full_automate"], { message: "Choose a plan." }),
 });
 
+export async function previewTenantPlanAction(
+  input: unknown,
+): Promise<{
+  error: string | null;
+  confirmation: string | null;
+  downgrade: boolean;
+  businessCount: number;
+  readOnlyCount: number;
+  seatsOver: number;
+}> {
+  const parsed = planSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      error: firstIssue(parsed.error),
+      confirmation: null,
+      downgrade: false,
+      businessCount: 0,
+      readOnlyCount: 0,
+      seatsOver: 0,
+    };
+  }
+  try {
+    await requireAdminContext();
+    const preview = await previewTenantPlanChange(parsed.data.tenantId, parsed.data.plan);
+    if (!preview.ok) {
+      return {
+        error: preview.error.message,
+        confirmation: null,
+        downgrade: false,
+        businessCount: 0,
+        readOnlyCount: 0,
+        seatsOver: 0,
+      };
+    }
+    return {
+      error: null,
+      confirmation: preview.data.confirmation,
+      downgrade: preview.data.downgrade,
+      businessCount: preview.data.businessCount,
+      readOnlyCount: preview.data.readOnlyCount,
+      seatsOver: preview.data.seatsOver,
+    };
+  } catch (cause) {
+    return {
+      error: cause instanceof AppError ? describeError(cause) : "The plan change could not be previewed.",
+      confirmation: null,
+      downgrade: false,
+      businessCount: 0,
+      readOnlyCount: 0,
+      seatsOver: 0,
+    };
+  }
+}
+
 export async function changeTenantPlanAction(
   input: unknown,
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; confirmation: string | null }> {
   const parsed = planSchema.safeParse(input);
-  if (!parsed.success) return { error: firstIssue(parsed.error) };
+  if (!parsed.success) return { error: firstIssue(parsed.error), confirmation: null };
 
   try {
     const { session } = await requireAdminContext();
     const changed = await changeTenantPlan(parsed.data.tenantId, parsed.data.plan);
-    if (!changed.ok) return { error: changed.error.message };
+    if (!changed.ok) return { error: changed.error.message, confirmation: null };
 
     await recordAuditOrThrow({
       tenantId: parsed.data.tenantId,
@@ -2982,14 +3036,20 @@ export async function changeTenantPlanAction(
         to: parsed.data.plan,
         enabled: changed.data.enabled,
         disabled: changed.data.disabled,
+        business_count: changed.data.businessCount,
+        read_only_count: changed.data.readOnlyCount,
+        seats_over: changed.data.seatsOver,
+        downgraded: changed.data.downgraded,
+        confirmation: changed.data.confirmation,
       },
     });
 
     revalidateClient(parsed.data.tenantId);
-    return { error: null };
+    return { error: null, confirmation: changed.data.confirmation };
   } catch (cause) {
     return {
       error: cause instanceof AppError ? describeError(cause) : "The plan was not changed.",
+      confirmation: null,
     };
   }
 }

@@ -27,6 +27,26 @@ export type FailedPaymentOrder = {
   changed: boolean;
 };
 
+export type PaymentGraceResult = {
+  changed: boolean;
+  duplicate: boolean;
+  state: "current" | "grace" | "dropped";
+  plan: string;
+  failedAt: string | null;
+  graceEndsAt: string | null;
+  restorePlan: string | null;
+};
+
+export type PaymentGraceAccount = {
+  tenantId: string;
+  businessName: string;
+  plan: string;
+  state: "grace" | "dropped";
+  failedAt: string | null;
+  graceEndsAt: string | null;
+  restorePlan: string | null;
+};
+
 function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -243,6 +263,169 @@ export async function fulfillPaymentOrder(
 }
 
 /** Mark a pending order failed. A paid order stays paid; nothing else changes. */
+export async function startPaymentGrace(
+  admin: SupabaseClient,
+  input: { tenantId: string; failedAt?: string | null },
+): Promise<Result<PaymentGraceResult>> {
+  try {
+    const { data, error } = await admin.rpc("start_payment_grace", {
+      p_tenant_id: input.tenantId,
+      p_failed_at: input.failedAt ?? null,
+    });
+    if (error) {
+      return {
+        ok: false,
+        error: new AppError("CRM_PAYMENT_FULFILL_FAILED", {
+          detail: databaseErrorDetail(error),
+        }),
+      };
+    }
+    const row = record(data);
+    if (row.ok !== true) {
+      return {
+        ok: false,
+        error: new AppError("CRM_PAYMENT_FULFILL_FAILED", {
+          detail: { reason: typeof row.reason === "string" ? row.reason : "refused" },
+        }),
+      };
+    }
+    const state = row.state === "grace" || row.state === "dropped" ? row.state : "current";
+    return {
+      ok: true,
+      data: {
+        changed: row.changed === true,
+        duplicate: row.duplicate === true,
+        state,
+        plan: String(row.plan ?? ""),
+        failedAt: textOrNull(row.failed_at),
+        graceEndsAt: textOrNull(row.grace_ends_at),
+        restorePlan: textOrNull(row.restore_plan),
+      },
+    };
+  } catch (cause) {
+    return { ok: false, error: toAppError(cause, "CRM_PAYMENT_FULFILL_FAILED") };
+  }
+}
+
+export async function restorePaymentGrace(
+  admin: SupabaseClient,
+  input: { tenantId: string; plan?: string | null },
+): Promise<Result<{ changed: boolean; state: string; plan: string }>> {
+  try {
+    const { data, error } = await admin.rpc("restore_payment_grace", {
+      p_tenant_id: input.tenantId,
+      p_plan: input.plan ?? null,
+    });
+    if (error) {
+      return {
+        ok: false,
+        error: new AppError("CRM_PAYMENT_FULFILL_FAILED", {
+          detail: databaseErrorDetail(error),
+        }),
+      };
+    }
+    const row = record(data);
+    if (row.ok !== true) {
+      return {
+        ok: false,
+        error: new AppError("CRM_PAYMENT_FULFILL_FAILED", {
+          detail: { reason: typeof row.reason === "string" ? row.reason : "refused" },
+        }),
+      };
+    }
+    return {
+      ok: true,
+      data: {
+        changed: row.changed === true,
+        state: String(row.state ?? "current"),
+        plan: String(row.plan ?? ""),
+      },
+    };
+  } catch (cause) {
+    return { ok: false, error: toAppError(cause, "CRM_PAYMENT_FULFILL_FAILED") };
+  }
+}
+
+export async function readPaymentGraceState(
+  admin: SupabaseClient,
+  tenantId: string,
+): Promise<Result<PaymentGraceResult & { daysLeft: number; readOnlyAt: string | null }>> {
+  try {
+    const { data, error } = await admin.rpc("payment_grace_state", {
+      p_tenant_id: tenantId,
+    });
+    if (error) {
+      return {
+        ok: false,
+        error: new AppError("CRM_DATA_FAILED", { detail: databaseErrorDetail(error) }),
+      };
+    }
+    const row = record(data);
+    const state = row.state === "grace" || row.state === "dropped" ? row.state : "current";
+    const days = Number(row.days_left ?? 0);
+    return {
+      ok: true,
+      data: {
+        changed: false,
+        duplicate: false,
+        state,
+        plan: String(row.plan ?? ""),
+        failedAt: textOrNull(row.failed_at),
+        graceEndsAt: textOrNull(row.grace_ends_at),
+        restorePlan: textOrNull(row.restore_plan),
+        daysLeft: Number.isFinite(days) ? Math.max(0, Math.floor(days)) : 0,
+        readOnlyAt: textOrNull(row.read_only_at),
+      },
+    };
+  } catch (cause) {
+    return { ok: false, error: toAppError(cause, "CRM_DATA_FAILED") };
+  }
+}
+
+export async function listPaymentGraceAccounts(
+  admin: SupabaseClient,
+): Promise<Result<PaymentGraceAccount[]>> {
+  try {
+    const { error: settleError } = await admin.rpc("settle_due_payment_grace");
+    if (settleError) {
+      return {
+        ok: false,
+        error: new AppError("CRM_DATA_FAILED", { detail: databaseErrorDetail(settleError) }),
+      };
+    }
+    // Service role read for the admin System -> Payments grace list; only names, dates and plan state are returned.
+    const { data, error } = await admin
+      .from("tenants")
+      .select("id, business_name, plan, payment_state, payment_failed_at, payment_grace_ends_at, payment_restore_plan")
+      .in("payment_state", ["grace", "dropped"])
+      .is("deleted_at", null)
+      .order("payment_grace_ends_at", { ascending: true });
+    if (error) {
+      return {
+        ok: false,
+        error: new AppError("CRM_DATA_FAILED", { detail: databaseErrorDetail(error) }),
+      };
+    }
+    return {
+      ok: true,
+      data: (data ?? []).map((raw) => {
+        const row = record(raw);
+        return {
+          tenantId: String(row.id ?? ""),
+          businessName: String(row.business_name ?? ""),
+          plan: String(row.plan ?? "starter"),
+          state: row.payment_state === "dropped" ? "dropped" : "grace",
+          failedAt: textOrNull(row.payment_failed_at),
+          graceEndsAt: textOrNull(row.payment_grace_ends_at),
+          restorePlan: textOrNull(row.payment_restore_plan),
+        };
+      }),
+    };
+  } catch (cause) {
+    return { ok: false, error: toAppError(cause, "CRM_DATA_FAILED") };
+  }
+}
+
 export async function failPaymentOrder(
   admin: SupabaseClient,
   orderId: string,

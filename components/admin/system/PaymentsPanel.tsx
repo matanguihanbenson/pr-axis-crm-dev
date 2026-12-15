@@ -6,6 +6,7 @@ import {
   paymentMethodView,
   readPaymentMethodSwitches,
 } from "@/lib/payments/methods";
+import { PaymentGraceList } from "./PaymentGraceList";
 import { PaymentMethodSwitch } from "./PaymentMethodSwitch";
 
 /** The platform switches that decide which payment provider a client can use. */
@@ -47,6 +48,8 @@ export async function PaymentsPanel() {
           })}
         </CardBody>
       </Card>
+
+      <PaymentGraceList />
     </div>
   );
 }
