@@ -52,6 +52,39 @@ export const INVOICE_PRESS_NOTE = {
 export const INVOICE_PAYMENT_NOTE =
   "The app does not take money. Mark as paid only records what you tell it.";
 
+export const INVOICE_SEND = {
+  press: "Send this invoice",
+  sending: "Sending",
+  sent: "Invoice sent. The customer has the link.",
+  failed: "The invoice was not sent. Try again.",
+  noEmail: "This customer has no email address. Add one before you send.",
+  notDraft: "Only a draft invoice can be sent.",
+  alreadySent: "This invoice has already been sent.",
+  closed: "This invoice is closed and cannot be sent.",
+  note: "This emails the customer a link to read the invoice and marks it sent.",
+} as const;
+
+export const INVOICE_SHEET = {
+  invoiceNumber: "Invoice number",
+  issueDay: "Issue day",
+  dueDay: "Due day",
+  customer: "Customer",
+  work: "Work",
+  quantity: "Quantity",
+  unitPrice: "Unit price",
+  amount: "Amount",
+  total: "Total",
+} as const;
+
+export const INVOICE_PUBLIC = {
+  title: "Your invoice",
+  unavailable: "The invoice page is not available right now.",
+  cancelled: "This invoice was cancelled. You do not need to pay it.",
+  billed: "This is what you were billed. Contact the business to pay.",
+  paid: "This invoice is paid. Thank you.",
+  print: "Print or save this invoice",
+} as const;
+
 export const INVOICE_CLOSED = {
   paid: "This invoice is paid. It cannot change.",
   void: "This invoice is void. It cannot change.",
@@ -98,7 +131,7 @@ export function invoiceSummaryWords(
   pastDueCount: number,
   currency: string | null,
 ): string {
-  return `${openCount} open, ${invoiceMoneyWords(openCents, currency)} unpaid. ${pastDueCount} past the due day.`;
+  return `${openCount} open, ${invoiceMoneyWords(openCents, currency)} unpaid. ${pastDueCount} sent past the due day.`;
 }
 
 export function invoiceOpen(state: CustomerInvoiceState): boolean {

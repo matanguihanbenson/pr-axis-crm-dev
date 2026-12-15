@@ -1,0 +1,266 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { CustomerInvoiceState } from "@/lib/invoice-words";
+import {
+  lineTotalCents,
+  type QuoteLineView,
+} from "@/lib/quotes-words";
+import { query, type Result } from "./result";
+
+type Joined<T> = T | T[] | null;
+
+function one<T>(value: Joined<T>): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? value[0] ?? null : value;
+}
+
+type LineRow = {
+  id: string;
+  description: string;
+  quantity: number | string;
+  unit_price_cents: number | string;
+  amount_cents: number | string;
+  position: number;
+};
+
+function invoiceLineViews(rows: LineRow[] | null): QuoteLineView[] {
+  return (rows ?? [])
+    .slice()
+    .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+    .map((line) => ({
+      id: line.id,
+      description: line.description,
+      quantity: Number(line.quantity),
+      unitPriceCents: Number(line.unit_price_cents),
+      position: line.position,
+      lineTotalCents:
+        line.amount_cents === null || line.amount_cents === undefined
+          ? lineTotalCents(Number(line.quantity), Number(line.unit_price_cents))
+          : Number(line.amount_cents),
+    }));
+}
+
+type SendRow = {
+  id: string;
+  number: string;
+  state: CustomerInvoiceState;
+  token: string | null;
+  contact_id: string | null;
+  issue_date: string;
+  due_date: string;
+  currency: string;
+  note: string | null;
+  total_cents: number | string;
+  contact: Joined<{ name: string | null; email: string | null }>;
+  lines: LineRow[] | null;
+};
+
+export type CustomerInvoiceForSend = {
+  id: string;
+  number: string;
+  state: CustomerInvoiceState;
+  token: string | null;
+  contactId: string | null;
+  contactName: string | null;
+  contactEmail: string | null;
+  issueDate: string;
+  dueDate: string;
+  currency: string;
+  note: string | null;
+  totalCents: number;
+  lines: QuoteLineView[];
+};
+
+const SEND_SELECT =
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, contact:contacts(name, email), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
+
+/**
+ * One invoice for the send path. It runs for one business and reads only that
+ * business's invoice with its customer and lines.
+ */
+export async function getCustomerInvoiceForSend(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<CustomerInvoiceForSend | null>> {
+  const result = await query<SendRow | null>(() =>
+    admin
+      .from("customer_invoices")
+      .select(SEND_SELECT)
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (!result.ok) return result;
+  if (!result.data) return { ok: true, data: null };
+
+  const row = result.data;
+  const person = one(row.contact);
+  const lines = invoiceLineViews(row.lines);
+  return {
+    ok: true,
+    data: {
+      id: row.id,
+      number: row.number,
+      state: row.state,
+      token: row.token,
+      contactId: row.contact_id,
+      contactName: person?.name ?? null,
+      contactEmail: person?.email ?? null,
+      issueDate: row.issue_date,
+      dueDate: row.due_date,
+      currency: row.currency,
+      note: row.note,
+      totalCents: Number(
+        row.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
+      ),
+      lines,
+    },
+  };
+}
+
+/**
+ * Claim the one send for a draft invoice with a fresh token. The database
+ * update is the lock: a second press or a racing press finds no row when the
+ * state is no longer draft or the token is already set.
+ */
+export async function claimCustomerInvoiceSend(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+  token: string,
+): Promise<Result<boolean>> {
+  return query<boolean>(async () => {
+    const { data, error } = await admin
+      .from("customer_invoices")
+      .update({ token })
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .eq("state", "draft")
+      .is("token", null)
+      .select("id");
+    if (error) return { data: null, error };
+    return { data: (data?.length ?? 0) === 1, error: null };
+  });
+}
+
+/** Release a claimed token when the mail did not go out. */
+export async function releaseCustomerInvoiceSend(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+  token: string,
+): Promise<void> {
+  await admin
+    .from("customer_invoices")
+    .update({ token: null })
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .eq("state", "draft")
+    .eq("token", token);
+}
+
+/** Mark the claimed draft sent only when the token still matches. */
+export async function markCustomerInvoiceSent(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+  token: string,
+  now: Date,
+): Promise<Result<boolean>> {
+  return query<boolean>(async () => {
+    const { data, error } = await admin
+      .from("customer_invoices")
+      .update({ state: "sent", sent_at: now.toISOString() })
+      .eq("tenant_id", tenantId)
+      .eq("state", "draft")
+      .eq("id", id)
+      .eq("token", token)
+      .select("id");
+    if (error) return { data: null, error };
+    return { data: (data?.length ?? 0) === 1, error: null };
+  });
+}
+
+export type CustomerInvoiceTokenView = {
+  state: "open" | "paid" | "unknown";
+  number: string | null;
+  businessName: string | null;
+  personName: string | null;
+  issueDate: string | null;
+  dueDate: string | null;
+  currency: string | null;
+  note: string | null;
+  timeZone: string | null;
+  totalCents: number;
+  lines: QuoteLineView[];
+};
+
+const EMPTY_VIEW: CustomerInvoiceTokenView = {
+  state: "unknown",
+  number: null,
+  businessName: null,
+  personName: null,
+  issueDate: null,
+  dueDate: null,
+  currency: null,
+  note: null,
+  timeZone: null,
+  totalCents: 0,
+  lines: [],
+};
+
+type TokenRow = SendRow & {
+  paid_at: string | null;
+  tenant: Joined<{ business_name: string | null; timezone: string | null }>;
+};
+
+const TOKEN_SELECT =
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), tenant:tenants(business_name, timezone)";
+
+/**
+ * What the customer's link shows. The read runs with the service role client,
+ * because the page has no sign-in: the token itself is the whole permission,
+ * and a token that matches no sent or paid invoice of any business reads as
+ * unknown. A void or draft invoice has no public page.
+ */
+export async function getCustomerInvoiceByToken(
+  admin: SupabaseClient,
+  token: string,
+): Promise<Result<CustomerInvoiceTokenView>> {
+  if (!/^[0-9a-f]{32,64}$/i.test(token)) return { ok: true, data: EMPTY_VIEW };
+  const row = await query<TokenRow | null>(() =>
+    admin
+      .from("customer_invoices")
+      .select(TOKEN_SELECT)
+      .eq("token", token)
+      .in("state", ["sent", "paid"])
+      .maybeSingle<TokenRow>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: true, data: EMPTY_VIEW };
+
+  const data = row.data;
+  const person = one(data.contact);
+  const tenant = one(data.tenant);
+  const lines = invoiceLineViews(data.lines);
+  return {
+    ok: true,
+    data: {
+      state: data.state === "paid" ? "paid" : "open",
+      number: data.number,
+      businessName: tenant?.business_name ?? null,
+      personName: person?.name ?? null,
+      issueDate: data.issue_date,
+      dueDate: data.due_date,
+      currency: data.currency,
+      note: data.note,
+      timeZone: tenant?.timezone ?? null,
+      totalCents: Number(
+        data.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
+      ),
+      lines,
+    },
+  };
+}

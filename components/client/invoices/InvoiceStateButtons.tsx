@@ -5,25 +5,27 @@ import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/useToast";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
-import { markInvoiceStateAction } from "@/app/(client)/invoices/actions";
+import { markInvoiceStateAction, sendInvoiceAction } from "@/app/(client)/invoices/actions";
 import {
   INVOICE_CLOSED,
   INVOICE_PRESS,
   INVOICE_PRESS_NOTE,
   INVOICE_REFUSED,
   INVOICE_SAVED,
+  INVOICE_SEND,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
 
 const STEPS: Array<{ state: "sent" | "paid" | "void"; variant: "primary" | "secondary" | "danger" }> = [
-  { state: "sent", variant: "primary" },
+  { state: "sent", variant: "secondary" },
   { state: "paid", variant: "secondary" },
   { state: "void", variant: "danger" },
 ];
 
 /**
- * One press per state, each with a plain sentence under it. A paid or void
- * invoice is closed and shows no presses that could change it.
+ * One press per state, each with a plain sentence under it. A draft can be
+ * sent by email in one press. A paid or void invoice is closed and shows no
+ * presses that could change it.
  */
 export function InvoiceStateButtons({
   invoiceId,
@@ -34,9 +36,30 @@ export function InvoiceStateButtons({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [pending, setPending] = useState<"sent" | "paid" | "void" | null>(null);
+  const [pending, setPending] = useState<"send" | "sent" | "paid" | "void" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmVoid, setConfirmVoid] = useState(false);
+
+  async function send() {
+    setError(null);
+    setPending("send");
+    try {
+      const result = await sendInvoiceAction(invoiceId);
+      if (result.error) {
+        setError(result.error);
+        toast.error("Not sent", result.error);
+        return;
+      }
+      toast.success(INVOICE_SEND.sent);
+      router.refresh();
+    } catch {
+      const message = INVOICE_SEND.failed;
+      setError(message);
+      toast.error("Not sent", message);
+    } finally {
+      setPending(null);
+    }
+  }
 
   async function mark(next: "sent" | "paid" | "void") {
     setError(null);
@@ -65,6 +88,21 @@ export function InvoiceStateButtons({
 
   return (
     <div className="space-y-4">
+      {state === "draft" ? (
+        <div>
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            disabled={pending !== null}
+            isLoading={pending === "send"}
+            onClick={() => void send()}
+          >
+            {pending === "send" ? INVOICE_SEND.sending : INVOICE_SEND.press}
+          </Button>
+          <p className="mt-1 text-xs text-muted">{INVOICE_SEND.note}</p>
+        </div>
+      ) : null}
       {STEPS.map((step) => {
         const disabled = pending !== null || step.state === state;
         return (

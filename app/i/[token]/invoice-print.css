@@ -1,0 +1,90 @@
+/* Print rules for the customer invoice page only. The sheet keeps the business
+   name, invoice number, customer, issue day, due day, lines, total and the
+   quiet note. The shell, buttons and decorative parts stay off the paper. */
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  html,
+  body {
+    background: white !important;
+    color: black !important;
+  }
+
+  nav,
+  header,
+  footer,
+  aside,
+  button,
+  [data-print-hide] {
+    display: none !important;
+  }
+
+  main {
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .invoice-sheet-wrap {
+    width: auto !important;
+    max-width: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: white !important;
+  }
+
+  .invoice-sheet,
+  .invoice-sheet * {
+    color: black !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .invoice-sheet {
+    font-size: 11pt;
+    line-height: 1.4;
+  }
+
+  .invoice-sheet h1 {
+    font-size: 18pt;
+  }
+
+  .invoice-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .invoice-sheet thead {
+    display: table-header-group;
+  }
+
+  .invoice-sheet tr,
+  .invoice-sheet dl,
+  .invoice-sheet p {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .invoice-sheet th,
+  .invoice-sheet td {
+    padding: 0.25rem 0.5rem 0.25rem 0;
+    border-bottom: 0.5pt solid black;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .invoice-sheet th:not(:first-child),
+  .invoice-sheet td:not(:first-child) {
+    text-align: right;
+  }
+
+  .invoice-sheet .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

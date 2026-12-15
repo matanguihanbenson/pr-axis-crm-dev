@@ -99,7 +99,7 @@ function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
     totalCents: Number(row.total_cents),
     state: row.state,
     stateWords: INVOICE_STATE[row.state],
-    pastDue: (row.state === "draft" || row.state === "sent") && row.due_date < today,
+    pastDue: row.state === "sent" && row.due_date < today,
   };
 }
 
@@ -251,7 +251,7 @@ export async function getCustomerInvoice(
       paidAt: row.paid_at,
       voidedAt: row.voided_at,
       createdAt: row.created_at,
-      pastDue: (row.state === "draft" || row.state === "sent") && row.due_date < today,
+      pastDue: row.state === "sent" && row.due_date < today,
       lines,
     },
   };

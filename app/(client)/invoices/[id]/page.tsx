@@ -180,9 +180,7 @@ export default async function InvoiceDetailPage({
               <p className="text-xs text-danger">Past the due day.</p>
             ) : null}
             {data.sentAt ? (
-              <p className="text-xs text-muted">
-                Marked sent on {formatDateTime(data.sentAt, timeZone)}.
-              </p>
+              <p className="text-xs text-muted">Sent on {formatDateTime(data.sentAt, timeZone)}.</p>
             ) : null}
             {data.paidAt ? (
               <p className="text-xs text-muted">

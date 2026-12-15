@@ -12,8 +12,11 @@ import {
 } from "@/lib/db/customer-invoices";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
-import { INVOICE_REFUSED } from "@/lib/invoice-words";
+import { INVOICE_REFUSED, INVOICE_SEND } from "@/lib/invoice-words";
+import { platformFromAddress } from "@/lib/mail/test-message";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { sendInvoiceToCustomer } from "./send";
 
 type InvoiceActionResult = { error: string | null; id?: string; number?: string };
 
@@ -71,6 +74,34 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
     return { error: null, id: result.data.id, number: result.data.number };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+/** Send the invoice mail and mark a draft sent in the same press. */
+export async function sendInvoiceAction(invoiceId: string): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const from = platformFromAddress();
+    if (!from) return { error: INVOICE_SEND.failed };
+
+    const result = await sendInvoiceToCustomer(admin, {
+      tenant: session.tenant,
+      invoiceId,
+      from,
+    });
+    if (result.status === "failed") return { error: result.message };
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_SEND.failed, tenantId) };
   }
 }
 
