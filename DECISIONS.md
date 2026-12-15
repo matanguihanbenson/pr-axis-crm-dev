@@ -5182,6 +5182,14 @@ Why: D-312 already rejected masked client content as still client content, but t
 Status: owner's decision, 15 Dec 2026
 Source: Owner decision in this chat, 15 Dec 2026; D-312; `agents/reports/code-review-6.md` section 9 item 1; `agents/reports/staff-data-policy.md`
 
+### Amendment to D-332 (no id), 15 Dec 2026
+Area: Public doors, request budgets for token links and booking actions
+Context: Public invoice, quote and manage links had no request budget of their own, and booking server actions had only per-action in-process guards. A stranger could flood token guessing or POSTs without a per-address limit, and rotating a manage token reset the page-view budget. `isSignedInAdmin` also trusted a revoked admin session for public booking test mode.
+Decision: Add four route-table budgets in `lib/http/guarded-routes.ts`: `public-invoice` for `/i/<token>` GET (60/min), `public-quote` for `/q/<token>` GET and POST (60/min, 4 KiB cap), `public-manage` for `/manage/<token>` GET and POST (60/min, 2 KiB cap), and `public-booking` for `/booking/<slug>` GET and POST (60/min, 8 KiB cap). Each budget is keyed on the trusted address alone, never the token or slug, so rotating a token cannot buy a new budget, and every method spends the budget and must declare a body size when it carries one. Add the same session revocation check to `isSignedInAdmin` that `getAdminSession` uses.
+Why: The token doors already reject guessed, reused and cancelled links and do not reveal whether a record exists, but a missing per-address budget lets one caller try tokens or actions without limit. A revoked admin session must not keep a public booking privilege until its token expires.
+Status: owner's decision, 15 Dec 2026
+Source: Owner request in this chat, 15 Dec 2026; D-332; SEC-301, SEC-302 and SEC-304; `lib/http/guarded-routes.ts`; `lib/auth/session.ts`
+
 ### Amendment to D-393 (no id), 15 Dec 2026
 Area: Custom fields and contact import, health and identity data
 Context: `agents/reports/code-review-6.md` section 7 and section 9 item 6; D-393; `agents/specs/prohibited-data.md` PD7

@@ -273,6 +273,7 @@ export async function isSignedInAdmin(): Promise<boolean> {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) return false;
+  if (await sessionIsRevoked(supabase)) return false;
 
   const { data } = await supabase
     .from("profiles")

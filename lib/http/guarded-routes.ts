@@ -136,6 +136,41 @@ export const GUARDED_ROUTES: readonly GuardedRoute[] = [
     limit: 10,
     windowSeconds: 60,
   },
+  // Public token doors. The budget is keyed on the address alone, so rotating
+  // the token in the path cannot buy a fresh budget, and every method spends
+  // it so a POST to a read-only page cannot skip the guard.
+  {
+    scope: "public-invoice",
+    match: /^\/i\/[^/]+\/?$/,
+    methods: ["GET"],
+    maxBytes: 0,
+    limit: 60,
+    windowSeconds: 60,
+  },
+  {
+    scope: "public-quote",
+    match: /^\/q\/[^/]+\/?$/,
+    methods: ["GET", "POST"],
+    maxBytes: 4 * 1024,
+    limit: 60,
+    windowSeconds: 60,
+  },
+  {
+    scope: "public-manage",
+    match: /^\/manage\/[^/]+\/?$/,
+    methods: ["GET", "POST"],
+    maxBytes: 2 * 1024,
+    limit: 60,
+    windowSeconds: 60,
+  },
+  {
+    scope: "public-booking",
+    match: /^\/booking\/[^/]+\/?$/,
+    methods: ["GET", "POST"],
+    maxBytes: 8 * 1024,
+    limit: 60,
+    windowSeconds: 60,
+  },
 ];
 
 /** A path match is enough: a route never leaves its own guard behind. */
@@ -150,7 +185,7 @@ export function routeCoversMethod(route: GuardedRoute, method: string): boolean 
 /** A method the route does not export still carries a body it must declare. */
 export function requestNeedsDeclaredSize(route: GuardedRoute, method: string): boolean {
   const upper = method.toUpperCase();
-  if (routeCoversMethod(route, upper)) return route.methods.includes("POST");
+  if (routeCoversMethod(route, upper)) return upper === "POST";
   return upper !== "GET" && upper !== "HEAD" && upper !== "OPTIONS";
 }
 
