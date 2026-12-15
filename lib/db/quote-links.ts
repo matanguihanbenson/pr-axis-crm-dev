@@ -254,21 +254,20 @@ const EMPTY_VIEW: QuoteTokenView = {
 };
 
 function tokenView(row: TokenRow, today: string): QuoteTokenView {
+  if (
+    row.status !== "sent" ||
+    row.token_used_at ||
+    quoteView(row.status, row.valid_until, today, row.answer_source).expired
+  ) {
+    return EMPTY_VIEW;
+  }
+
   const lines = lineViews(row.lines);
   const business = one(row.tenant);
-  const answered =
-    Boolean(row.token_used_at) || row.status === "accepted" || row.status === "declined";
-  const view = quoteView(row.status, row.valid_until, today, row.answer_source);
-  const answer: QuoteSheetState =
-    row.status === "accepted" || row.status === "declined"
-      ? row.status
-      : view.expired
-        ? "expired"
-        : "open";
 
   return {
-    state: answered ? "used" : view.expired ? "ended" : "open",
-    answer,
+    state: "open",
+    answer: "open",
     number: row.number,
     title: row.title,
     businessName: business?.business_name ?? null,
@@ -286,8 +285,8 @@ function tokenView(row: TokenRow, today: string): QuoteTokenView {
 
 /**
  * What the customer's link shows. The read runs with the service role client,
- * because the page has no sign-in: the token itself is the whole permission, and
- * a token that matches no row of any business reads as unknown.
+ * because the page has no sign-in: the token itself is the whole permission. A
+ * draft, an answered or ended quote, and a missing token all read as unknown.
  */
 export async function getQuoteByToken(
   admin: SupabaseClient,
@@ -295,7 +294,13 @@ export async function getQuoteByToken(
   today?: string,
 ): Promise<Result<QuoteTokenView>> {
   const row = await query<TokenRow | null>(() =>
-    admin.from("quotes").select(TOKEN_SELECT).eq("token", token).maybeSingle<TokenRow>(),
+    admin
+      .from("quotes")
+      .select(TOKEN_SELECT)
+      .eq("token", token)
+      .eq("status", "sent")
+      .is("token_used_at", null)
+      .maybeSingle<TokenRow>(),
   );
   if (!row.ok) return row;
   if (!row.data) return { ok: true, data: EMPTY_VIEW };
@@ -320,9 +325,10 @@ export async function answerQuoteByToken(
   if (!seen.ok) return seen;
   if (seen.data.state === "unknown") return { ok: true, data: "unknown" };
   if (seen.data.state === "ended") return { ok: true, data: "ended" };
+  if (seen.data.state === "used") return { ok: true, data: "used" };
 
   // The customer's press has no session, so this write runs with the service role
-  // client, and the token plus its unused state is the whole permission.
+  // client, and the token plus its sent, unused state is the whole permission.
   return query<"saved" | "used" | "unknown">(async () => {
     const { data, error } = await admin
       .from("quotes")
@@ -333,6 +339,7 @@ export async function answerQuoteByToken(
         answer_source: "customer",
       })
       .eq("token", token)
+      .eq("status", "sent")
       .is("token_used_at", null)
       .select("id");
     if (error) return { data: null, error };
