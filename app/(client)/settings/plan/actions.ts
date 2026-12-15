@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getClientSession } from "@/lib/auth/session";
-import { attachPaymentCheckout, failPaymentOrder, startPaymentOrder } from "@/lib/db/payments";
+import { startPaymentOrder } from "@/lib/db/payments";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction, logHealthEvent } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
@@ -10,6 +10,7 @@ import {
   readPaymentMethodViews,
   readPaymentMethodSwitches,
 } from "@/lib/payments/methods";
+import { openHostedCheckout } from "@/lib/payments/checkout";
 import { getPaymentProvider } from "@/lib/payments/provider";
 import type { PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
@@ -172,47 +173,16 @@ export async function startPaymentAction(input: unknown): Promise<StartPaymentRe
             ? `Plan upgrade to ${PLAN_LABEL[order.plan as "crm_system" | "full_automate"]}`
             : "Extra business slot";
 
-        const checkout = await provider.createCheckout({
-          orderId: order.id,
-          tenantId: order.tenantId,
-          kind: order.kind,
-          plan: order.plan,
-          amountCents: order.amountCents,
-          currency: order.currency,
+        const opened = await openHostedCheckout(admin, {
+          order,
+          tenantId: session.data.tenant.id,
           productName,
-          successUrl: `${appUrl}/settings/plan/return?order=${order.id}`,
-          cancelUrl: `${appUrl}/settings/plan`,
+          appUrl,
         });
-        if (!checkout.ok) {
-          await failPaymentOrder(admin, order.id);
-          const error = new AppError("CRM_PAYMENT_START_FAILED", {
-            detail: {
-              stage: "checkout-create",
-              orderId: order.id,
-              provider: provider.id,
-              reason: checkout.reason,
-              status: checkout.status ?? null,
-              providerDetail: checkout.detail ?? null,
-            },
-            module: "payments",
-          });
-          await logHealthEvent(admin, error, { tenantId, module: "payments" });
+        if (!opened.ok) {
           return { error: PAYMENT_COPY.startFailed };
         }
-
-        const attached = await attachPaymentCheckout(admin, {
-          orderId: order.id,
-          tenantId: order.tenantId,
-          checkoutId: checkout.checkoutId,
-          checkoutUrl: checkout.checkoutUrl,
-        });
-        if (!attached.ok) {
-          await failPaymentOrder(admin, order.id);
-          await logHealthEvent(admin, attached.error, { tenantId, module: "payments" });
-          return { error: PAYMENT_COPY.startFailed };
-        }
-
-        return { error: null, checkoutUrl: checkout.checkoutUrl };
+        return { error: null, checkoutUrl: opened.checkoutUrl };
       },
     );
 

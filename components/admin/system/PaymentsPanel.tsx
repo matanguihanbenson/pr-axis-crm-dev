@@ -6,6 +6,7 @@ import {
   paymentMethodView,
   readPaymentMethodSwitches,
 } from "@/lib/payments/methods";
+import { ModulePurchasesList } from "./ModulePurchasesList";
 import { PaymentGraceList } from "./PaymentGraceList";
 import { PaymentMethodSwitch } from "./PaymentMethodSwitch";
 
@@ -50,6 +51,7 @@ export async function PaymentsPanel() {
       </Card>
 
       <PaymentGraceList />
+      <ModulePurchasesList />
     </div>
   );
 }

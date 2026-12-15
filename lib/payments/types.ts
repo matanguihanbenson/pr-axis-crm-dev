@@ -1,4 +1,5 @@
-export type PaymentKind = "plan_upgrade" | "slot";
+export type PaymentKind = "plan_upgrade" | "slot" | "module_purchase";
+export type ModuleBilling = "once" | "month";
 export type PaymentProviderId = "paymongo" | "polar";
 export type PaymentOrderStatus = "pending" | "paid" | "failed";
 
@@ -18,6 +19,8 @@ export type PaymentOrder = {
   provider: PaymentProviderId;
   kind: PaymentKind;
   plan: string | null;
+  moduleCode: string | null;
+  billing: ModuleBilling | null;
   amountCents: number;
   currency: string;
   status: PaymentOrderStatus;

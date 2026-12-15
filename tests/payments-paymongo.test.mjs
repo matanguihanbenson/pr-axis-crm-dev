@@ -290,6 +290,7 @@ beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261215009500_business_add.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261215012500_payment_orders.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261215013000_plan_prices.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261215021000_module_store.sql", "utf8"));
 
   for (const name of ENV_NAMES) {
     savedEnv.set(name, process.env[name]);

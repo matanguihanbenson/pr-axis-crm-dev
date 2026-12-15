@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
 import type {
+  ModuleBilling,
   PaymentKind,
   PaymentOrder,
   PaymentOrderStatus,
@@ -20,6 +21,8 @@ export type FulfilledPaymentOrder = {
   kind: string;
   plan: string | null;
   slotId: string | null;
+  moduleCode: string | null;
+  granted: boolean;
 };
 
 export type FailedPaymentOrder = {
@@ -62,7 +65,9 @@ function parseOrder(raw: unknown): PaymentOrder {
   const status: PaymentOrderStatus =
     row.status === "paid" || row.status === "failed" ? row.status : "pending";
   const provider: PaymentProviderId = row.provider === "polar" ? "polar" : "paymongo";
-  const kind: PaymentKind = row.kind === "plan_upgrade" ? "plan_upgrade" : "slot";
+  const kind: PaymentKind =
+    row.kind === "plan_upgrade" || row.kind === "module_purchase" ? row.kind : "slot";
+  const billing: ModuleBilling | null = row.billing === "month" ? "month" : row.billing === "once" ? "once" : null;
   return {
     id: String(row.id ?? ""),
     tenantId: String(row.tenant_id ?? ""),
@@ -70,6 +75,8 @@ function parseOrder(raw: unknown): PaymentOrder {
     provider,
     kind,
     plan: textOrNull(row.plan),
+    moduleCode: textOrNull(row.module_code),
+    billing,
     amountCents: Number(row.amount_cents ?? 0),
     currency: String(row.currency ?? "PHP"),
     status,
@@ -102,6 +109,26 @@ function mapStartError(error: {
       detail: { ...detail, reason: "not_upgrade" },
     });
   }
+  if (raw.includes("CRM_MODULE_ONE_TIME_REFUSED")) {
+    return new AppError("CRM_VALIDATION_FAILED", {
+      detail: { ...detail, reason: "module_one_time_refused" },
+    });
+  }
+  if (raw.includes("CRM_MODULE_ALREADY_OWNED")) {
+    return new AppError("CRM_VALIDATION_FAILED", {
+      detail: { ...detail, reason: "module_already_owned" },
+    });
+  }
+  if (raw.includes("CRM_MODULE_NOT_SELLABLE")) {
+    return new AppError("CRM_VALIDATION_FAILED", {
+      detail: { ...detail, reason: "module_not_sellable" },
+    });
+  }
+  if (raw.includes("CRM_MODULE_PRICE_MISSING")) {
+    return new AppError("CRM_VALIDATION_FAILED", {
+      detail: { ...detail, reason: "module_price_missing" },
+    });
+  }
   if (raw.includes("CRM_UNAUTHORIZED")) {
     return new AppError("CRM_UNAUTHORIZED", { detail });
   }
@@ -124,16 +151,29 @@ export async function startPaymentOrder(
     provider: PaymentProviderId;
     kind: PaymentKind;
     plan: string | null;
+    moduleCode?: string | null;
+    billing?: ModuleBilling | null;
   },
 ): Promise<Result<StartedPaymentOrder>> {
   try {
-    const { data, error } = await admin.rpc("create_payment_order", {
-      p_tenant_id: input.tenantId,
-      p_user_id: input.userId,
-      p_kind: input.kind,
-      p_plan: input.kind === "plan_upgrade" ? input.plan : null,
-      p_provider: input.provider,
-    });
+    const { data, error } = await admin.rpc(
+      input.kind === "module_purchase" ? "create_module_payment_order" : "create_payment_order",
+      input.kind === "module_purchase"
+        ? {
+            p_tenant_id: input.tenantId,
+            p_user_id: input.userId,
+            p_provider: input.provider,
+            p_module_code: input.moduleCode ?? null,
+            p_billing: input.billing ?? null,
+          }
+        : {
+            p_tenant_id: input.tenantId,
+            p_user_id: input.userId,
+            p_kind: input.kind,
+            p_plan: input.kind === "plan_upgrade" ? input.plan : null,
+            p_provider: input.provider,
+          },
+    );
     if (error) return { ok: false, error: mapStartError(error) };
     const row = record(data);
     return {
@@ -255,6 +295,8 @@ export async function fulfillPaymentOrder(
         kind: String(row.kind ?? ""),
         plan: textOrNull(row.plan),
         slotId: textOrNull(row.slot_id),
+        moduleCode: textOrNull(row.module_code),
+        granted: row.granted === true,
       },
     };
   } catch (cause) {

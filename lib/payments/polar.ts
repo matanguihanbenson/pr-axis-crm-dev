@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { readModuleProduct } from "@/lib/db/module-store";
 import { getSystemSetting, setSystemSettingInternal } from "@/lib/db/systemSettings";
 import type { PaymentWebhookEvent } from "./types";
 import type {
@@ -217,22 +218,20 @@ async function createPolarProduct(input: {
  * do not create products again. A changed price creates one replacement and
  * updates the stored id.
  */
-async function ensureProduct(
-  key: ProductKey,
+async function ensureStoredProduct(
+  spec: {
+    name: string;
+    amountCents: number;
+    interval: "month" | null;
+    settingKey: string;
+  },
   token: string,
   baseUrl: string,
 ): Promise<ApiResult<{ id: string }>> {
-  const spec = PRODUCT_SETTINGS[key];
-  const rawAmount = await getSystemSetting(spec.key);
-  const amountCents = rawAmount && /^\d+$/.test(rawAmount.trim()) ? Number(rawAmount.trim()) : null;
-  if (amountCents === null || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
-    return { ok: false, reason: "provider_error", status: null, detail: `${spec.key} is not set` };
-  }
-
-  const stored = parseStoredProduct(await getSystemSetting(spec.setting));
+  const stored = parseStoredProduct(await getSystemSetting(spec.settingKey));
   if (
     stored &&
-    stored.amountCents === amountCents &&
+    stored.amountCents === spec.amountCents &&
     stored.currency === "USD" &&
     stored.interval === spec.interval
   ) {
@@ -243,7 +242,7 @@ async function ensureProduct(
     token,
     baseUrl,
     name: spec.name,
-    amountCents,
+    amountCents: spec.amountCents,
     currency: "USD",
     interval: spec.interval,
   });
@@ -255,7 +254,7 @@ async function ensureProduct(
         token,
         baseUrl,
         name: spec.name,
-        amountCents,
+        amountCents: spec.amountCents,
         currency: "USD",
         interval: spec.interval,
       });
@@ -263,12 +262,12 @@ async function ensureProduct(
 
   const next: StoredProduct = {
     id: created.data.id,
-    amountCents,
+    amountCents: spec.amountCents,
     currency: "USD",
     interval: spec.interval,
   };
   try {
-    await setSystemSettingInternal(spec.setting, JSON.stringify(next));
+    await setSystemSettingInternal(spec.settingKey, JSON.stringify(next));
   } catch (cause) {
     return {
       ok: false,
@@ -278,6 +277,54 @@ async function ensureProduct(
     };
   }
   return created;
+}
+
+async function ensureProduct(
+  key: ProductKey,
+  token: string,
+  baseUrl: string,
+): Promise<ApiResult<{ id: string }>> {
+  const spec = PRODUCT_SETTINGS[key];
+  const rawAmount = await getSystemSetting(spec.key);
+  const amountCents = rawAmount && /^\d+$/.test(rawAmount.trim()) ? Number(rawAmount.trim()) : null;
+  if (amountCents === null || !Number.isSafeInteger(amountCents) || amountCents <= 0) {
+    return { ok: false, reason: "provider_error", status: null, detail: `${spec.key} is not set` };
+  }
+  return ensureStoredProduct(
+    { name: spec.name, amountCents, interval: spec.interval, settingKey: spec.setting },
+    token,
+    baseUrl,
+  );
+}
+
+async function ensureModuleProduct(
+  code: string | null,
+  billing: "once" | "month" | null,
+  token: string,
+  baseUrl: string,
+): Promise<ApiResult<{ id: string }>> {
+  if (!code || !billing) {
+    return { ok: false, reason: "provider_error", status: null, detail: "module order has no product" };
+  }
+  const product = await readModuleProduct(code);
+  if (!product.ok || !product.data || !product.data.active) {
+    return { ok: false, reason: "provider_error", status: null, detail: "module product is not sellable" };
+  }
+  const amountCents =
+    billing === "month" ? product.data.priceMonthlyCents : product.data.priceOnceCents;
+  if (amountCents === null || amountCents <= 0) {
+    return { ok: false, reason: "provider_error", status: null, detail: "module price is not set" };
+  }
+  return ensureStoredProduct(
+    {
+      name: `Module: ${product.data.name}`,
+      amountCents,
+      interval: billing === "month" ? "month" : null,
+      settingKey: `polar_product_module_${code}_${billing}`,
+    },
+    token,
+    baseUrl,
+  );
 }
 
 /**
@@ -421,7 +468,15 @@ export const polarProvider: PaymentProvider = {
     if (!token || !baseUrl) return { ok: false, reason: "not_configured" };
 
     try {
-      const product = await ensureCatalog(input, token, baseUrl);
+      const product =
+        input.kind === "module_purchase"
+          ? await ensureModuleProduct(
+              input.moduleCode ?? null,
+              input.billing ?? null,
+              token,
+              baseUrl,
+            )
+          : await ensureCatalog(input, token, baseUrl);
       if (!product.ok) return product;
 
       const metadata: Record<string, string> = {
@@ -430,6 +485,8 @@ export const polarProvider: PaymentProvider = {
         kind: input.kind,
       };
       if (input.plan) metadata.plan = input.plan;
+      if (input.moduleCode) metadata.module_code = input.moduleCode;
+      if (input.billing) metadata.billing = input.billing;
 
       const response = await fetch(`${baseUrl}/checkouts/`, {
         method: "POST",

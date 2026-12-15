@@ -9,6 +9,8 @@ export type CreateCheckoutInput = {
   tenantId: string;
   kind: PaymentKind;
   plan: string | null;
+  moduleCode?: string | null;
+  billing?: "once" | "month" | null;
   amountCents: number;
   currency: string;
   productName: string;

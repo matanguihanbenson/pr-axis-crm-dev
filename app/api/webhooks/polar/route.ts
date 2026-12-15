@@ -303,5 +303,7 @@ export async function POST(request: Request) {
     status: "paid",
     kind: fulfilled.data.kind,
     plan: fulfilled.data.plan,
+    moduleCode: fulfilled.data.moduleCode,
+    granted: fulfilled.data.granted,
   });
 }

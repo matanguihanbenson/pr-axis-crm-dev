@@ -13,6 +13,8 @@ import {
   platformModuleState,
   readPlatformSettings,
 } from "@/lib/db/platform-modules";
+import { hasModule } from "@/lib/db/module-store";
+import { MODULE_PRODUCT_CODES } from "@/lib/payments/module-store";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { isSessionActive } from "./session-security";
@@ -309,9 +311,15 @@ async function loadEnabledModuleIds(tenantId: string): Promise<string[]> {
   const rows = new Map(
     (data ?? []).map((row) => [row.module_id as string, row.enabled === true]),
   );
+  const paidCodes: readonly string[] = MODULE_PRODUCT_CODES;
+  const paidOff = MODULES.filter(
+    (module) => !module.alwaysOn && rows.get(module.id) !== true && paidCodes.includes(module.id),
+  );
+  const entitled = await Promise.all(paidOff.map((module) => hasModule(tenantId, module.id)));
+  const entitledIds = new Set(paidOff.filter((_, index) => entitled[index]).map((module) => module.id));
   return MODULES.filter((module) => {
     if (!platformModuleState(platform, module.id).platformEnabled) return false;
-    return module.alwaysOn || rows.get(module.id) === true;
+    return module.alwaysOn || rows.get(module.id) === true || entitledIds.has(module.id);
   }).map((module) => module.id);
 }
 

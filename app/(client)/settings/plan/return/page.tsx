@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { getClientSession } from "@/lib/auth/session";
 import { readPaymentOrder } from "@/lib/db/payments";
+import { MODULE_STORE_COPY } from "@/lib/payments/module-store";
 import type { PaymentOrder } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -56,7 +57,9 @@ export default async function PaymentReturnPage({
     body =
       order.kind === "slot"
         ? PAYMENT_COPY.returnPaidSlotBody
-        : PAYMENT_COPY.returnPaidPlanBody;
+        : order.kind === "module_purchase"
+          ? MODULE_STORE_COPY.returnPaidBody
+          : PAYMENT_COPY.returnPaidPlanBody;
   } else if (order?.status === "failed") {
     title = PAYMENT_COPY.returnFailedTitle;
     body = PAYMENT_COPY.returnFailedBody;
