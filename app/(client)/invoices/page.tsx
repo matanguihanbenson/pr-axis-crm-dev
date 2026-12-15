@@ -43,7 +43,7 @@ const views = ["all", ...INVOICE_STATES] as const;
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string; page?: string }>;
+  searchParams: Promise<{ state?: string; company?: string; page?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -74,11 +74,13 @@ export default async function InvoicesPage({
   const today = todayIn(timeZone);
   const params = await searchParams;
   const state = z.enum(views).catch("all").parse(params.state);
+  const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
 
   const invoices = await listCustomerInvoices(supabase, tenant.id, today, {
     state: stateFilter,
+    companyId,
     page,
   });
   if (!invoices.ok) {
@@ -99,16 +101,28 @@ export default async function InvoicesPage({
 
   const total = invoices.data.total;
   const pages = Math.ceil(total / INVOICE_PAGE_SIZE);
-  const href = (index: number) =>
-    state === "all" ? `/invoices?page=${index}` : `/invoices?state=${state}&page=${index}`;
+  const hrefFor = (options: {
+    nextState: typeof state | "all";
+    nextCompanyId?: string;
+    page?: number;
+  }) => {
+    const query = new URLSearchParams();
+    if (options.nextState !== "all") query.set("state", options.nextState);
+    if (options.nextCompanyId) query.set("company", options.nextCompanyId);
+    if (options.page && options.page > 1) query.set("page", String(options.page));
+    const text = query.toString();
+    return text ? `/invoices?${text}` : "/invoices";
+  };
+  const href = (index: number) => hrefFor({ nextState: state, nextCompanyId: companyId, page: index });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
 
   const viewItems = views.map((value) => ({
     value,
     label: value === "all" ? "All" : INVOICE_STATE[value],
-    href: value === "all" ? "/invoices" : `/invoices?state=${value}`,
+    href: hrefFor({ nextState: value, nextCompanyId: companyId }),
     isActive: value === state,
   }));
+  const hasFilter = state !== "all" || Boolean(companyId);
 
   return (
     <>
@@ -116,35 +130,46 @@ export default async function InvoicesPage({
         title="Invoices"
         description="What you have billed your customers, and where each invoice stands."
         actions={
-          <Button href="/quotes" variant="secondary" size="sm">
-            Quotes
-          </Button>
+          <div className="flex items-center gap-2">
+            {companyId ? (
+              <Button href={hrefFor({ nextState: state })} variant="ghost" size="sm">
+                Clear company
+              </Button>
+            ) : null}
+            <Button href="/quotes" variant="secondary" size="sm">
+              Quotes
+            </Button>
+          </div>
         }
       />
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
           <ViewSwitcher label="Invoice state" items={viewItems} />
-          <p className="text-xs tabular-nums text-muted">
-            {invoiceSummaryWords(
-              summary.data.openCount,
-              summary.data.openCents,
-              summary.data.pastDueCount,
-              tenant.currency_code ?? null,
-            )}
-          </p>
+          {companyId ? (
+            <p className="text-xs text-muted">Showing invoices for this company.</p>
+          ) : (
+            <p className="text-xs tabular-nums text-muted">
+              {invoiceSummaryWords(
+                summary.data.openCount,
+                summary.data.openCents,
+                summary.data.pastDueCount,
+                tenant.currency_code ?? null,
+              )}
+            </p>
+          )}
         </header>
         <CardBody flush className="border-t border-hairline">
           {invoices.data.rows.length === 0 ? (
             <EmptyState
               icon={ReceiptText}
-              title={state === "all" ? "No invoices yet" : "No matching invoices"}
+              title={hasFilter ? "No matching invoices" : "No invoices yet"}
               headingLevel={2}
-              description={state === "all" ? INVOICE_EMPTY.list : INVOICE_EMPTY.filtered}
+              description={hasFilter ? INVOICE_EMPTY.filtered : INVOICE_EMPTY.list}
               action={
-                state === "all" ? (
-                  <Button href="/quotes?status=accepted">Accepted quotes</Button>
-                ) : (
+                hasFilter ? (
                   <Button href="/invoices">All invoices</Button>
+                ) : (
+                  <Button href="/quotes?status=accepted">Accepted quotes</Button>
                 )
               }
             />

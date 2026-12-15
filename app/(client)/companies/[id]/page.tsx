@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
+import { CompanyMoneyBlock } from "@/components/client/company/CompanyMoneyBlock";
 import { ProjectsBlock } from "@/components/client/projects/ProjectsBlock";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -14,6 +15,8 @@ import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { customerSinceWords, getCompanyContent } from "@/lib/db/company-content";
+import { getCompanyMoney } from "@/lib/db/money";
+import { dateInZone } from "@/lib/booking";
 import { listProjectsForCompany } from "@/lib/db/projects";
 import { featureKey } from "@/lib/modules";
 import { PROJECTS_EMPTY } from "@/lib/projects";
@@ -77,6 +80,13 @@ export default async function CompanyPage({ params, searchParams }: {
   const activity = await readActivityPage(supabase, tenant.id, { companyId: id }, enabled, before ?? after, !before && !!after);
   const activityFailure = activity.ok ? null : await logPageFailure(activity.error, { tenantId: tenant.id, module: "companies" });
   const features = await getEnabledFeatureKeys(tenant.id);
+  const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
+  const money = invoicesOn
+    ? await getCompanyMoney(supabase, tenant.id, id, dateInZone(new Date(), timeZone))
+    : null;
+  const moneyFailure = money && !money.ok
+    ? await logPageFailure(money.error, { tenantId: tenant.id, module: "quotes" })
+    : null;
   const projectsOn = features.includes(featureKey("core_crm", "projects"));
   const projects = projectsOn ? await listProjectsForCompany(supabase, tenant.id, id) : null;
   const projectsFailure = projects && !projects.ok
@@ -104,6 +114,19 @@ export default async function CompanyPage({ params, searchParams }: {
       />
 
       <div className="space-y-4">
+        {invoicesOn && (
+          money?.ok ? (
+            <CompanyMoneyBlock
+              companyId={id}
+              owedCents={money.data.owedCents}
+              owedCount={money.data.owedCount}
+              hasInvoices={money.data.hasInvoices}
+              currency={tenant.currency_code ?? null}
+            />
+          ) : moneyFailure ? (
+            <PanelError failure={moneyFailure} />
+          ) : null
+        )}
         {projectsOn && (
           projects?.ok ? (
             <ProjectsBlock

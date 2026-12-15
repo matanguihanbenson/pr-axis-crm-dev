@@ -140,7 +140,7 @@ export async function listCustomerInvoices(
   supabase: SupabaseClient,
   tenantId: string,
   today: string,
-  options: { state?: CustomerInvoiceState; page?: number } = {},
+  options: { state?: CustomerInvoiceState; companyId?: string; page?: number } = {},
 ): Promise<Result<{ rows: CustomerInvoiceListRow[]; total: number; page: number }>> {
   const page = Math.max(1, options.page ?? 1);
   const from = (page - 1) * INVOICE_PAGE_SIZE;
@@ -155,6 +155,7 @@ export async function listCustomerInvoices(
       )
       .eq("tenant_id", tenantId);
     if (options.state) request = request.eq("state", options.state);
+    if (options.companyId) request = request.eq("company_id", options.companyId);
     return request
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })

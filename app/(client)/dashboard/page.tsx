@@ -18,6 +18,7 @@ import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { SetupChecklist } from "@/components/client/SetupChecklist";
+import { MoneyCard } from "@/components/client/MoneyCard";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -29,6 +30,7 @@ import {
   type DashboardStats,
 } from "@/lib/db/dashboard";
 import { getSetupChecklist, type SetupChecklist as SetupChecklistData } from "@/lib/db/setup";
+import { getMoneyAtAGlance } from "@/lib/db/money";
 import type { Result } from "@/lib/db/result";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -125,6 +127,22 @@ async function Setup({ setup, tenantId }: { setup: Promise<Result<SetupChecklist
   const result = await setup;
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   return <SetupChecklist checklist={result.data} />;
+}
+
+async function MoneySection({
+  tenantId,
+  today,
+  currency,
+}: {
+  tenantId: string;
+  today: string;
+  currency: string | null;
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const result = await getMoneyAtAGlance(db, tenantId, today);
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return <MoneyCard data={result.data} currency={currency} />;
 }
 
 async function DashboardSummary({
@@ -390,6 +408,8 @@ export default async function DashboardPage({
   const contacts = features.includes(featureKey("core_crm", "contacts"));
   const showAttention = contacts && (enabled.includes("instant_reply") || enabled.includes("nurture"));
   const reporting = enabled.includes("reporting");
+  const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
+  const today = dateInZone(asOf, timeZone);
   const canAddLead = features.includes(featureKey("core_crm", "leads")) && can(role, "contacts.write");
 
   return (
@@ -412,6 +432,15 @@ export default async function DashboardPage({
       />
 
       <section aria-label="Dashboard" className="grid grid-cols-1 gap-4">
+        {invoicesOn && (
+          <Suspense fallback={<PanelSkeleton label="Loading money" compact />}>
+            <MoneySection
+              tenantId={tenant.id}
+              today={today}
+              currency={tenant.currency_code ?? null}
+            />
+          </Suspense>
+        )}
         <Suspense fallback={<PanelSkeleton label="Loading what needs you now" />}>
           <NeedsNow tenantId={tenant.id} enabled={enabled} features={features} timeZone={timeZone} asOf={asOf} />
         </Suspense>
