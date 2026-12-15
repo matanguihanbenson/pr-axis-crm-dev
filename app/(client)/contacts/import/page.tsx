@@ -40,7 +40,7 @@ export default async function ImportPeoplePage() {
           <InfoPopover
             title="Import people"
             label="Import people"
-            body="Choose a comma-separated file or paste the text. The first row holds the column names. Pick which column is the name, the phone, the email, the company and the tags. The app shows the first five rows before you save. A person whose phone or email is already on your list is skipped and named, never added twice."
+            body="Choose a comma-separated file or paste the text. The first row holds the column names. Pick which column is the name, the phone, the email, the company and the tags. A column that is not one of these can become your own field on each person, fill one of your fields, or be skipped. The app shows the first five rows before you save. A person whose phone or email is already on your list is skipped and named, never added twice, and a value they already hold is kept."
           />
         }
       />

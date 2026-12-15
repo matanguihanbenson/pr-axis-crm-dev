@@ -6,12 +6,15 @@ import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Select, Textarea } from "@/components/ui/Input";
+import { Input, Select, Textarea } from "@/components/ui/Input";
 import { useToast } from "@/components/shared/useToast";
+import { FIELD_TYPES, fieldRoomSentence, typeLabel, type FieldType } from "@/lib/fields-words";
 import {
   importPeopleAction,
   previewImportAction,
   readColumnsAction,
+  type ColumnGuess,
+  type ImportExistingField,
   type ImportResult,
   type PreviewRow,
 } from "@/app/(client)/contacts/import/actions";
@@ -27,6 +30,15 @@ const FIELDS: Array<{ key: Field; label: string; required: boolean }> = [
 ];
 
 const NOT_IN_FILE = "Not in this file";
+
+type ChoiceMode = "skip" | "new" | "existing";
+type ColumnChoice = {
+  mode: ChoiceMode;
+  label: string;
+  type: FieldType;
+  choices: string;
+  fieldId: string;
+};
 
 /**
  * One screen: read the columns, choose what each one holds, look at the first
@@ -47,7 +59,18 @@ export function ImportPeople() {
     company: "",
     tags: "",
   });
-  const [preview, setPreview] = useState<{ rows: PreviewRow[]; newPeople: number; duplicates: number; missingNames: number } | null>(null);
+  const [guesses, setGuesses] = useState<ColumnGuess[]>([]);
+  const [existingFields, setExistingFields] = useState<ImportExistingField[]>([]);
+  const [room, setRoom] = useState(0);
+  const [columnChoices, setColumnChoices] = useState<Record<number, ColumnChoice>>({});
+  const [preview, setPreview] = useState<{
+    rows: PreviewRow[];
+    newPeople: number;
+    duplicates: number;
+    missingNames: number;
+    roomSentence: string | null;
+    fieldRefused: string[];
+  } | null>(null);
   const [outcome, setOutcome] = useState<Extract<ImportResult, { error: null }> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<"read" | "preview" | "import" | null>(null);
@@ -62,11 +85,63 @@ export function ImportPeople() {
     };
   }
 
+  function usedColumns() {
+    return new Set(
+      Object.values(map)
+        .filter((value) => value !== "")
+        .map(Number),
+    );
+  }
+
+  function extraColumns() {
+    return (headers ?? []).map((_, index) => index).filter((index) => !usedColumns().has(index));
+  }
+
+  function defaultChoice(column: number): ColumnChoice {
+    const guess = guesses[column] ?? { type: "text" as FieldType, choices: [] };
+    return {
+      mode: "skip",
+      label: headers?.[column] ?? `Column ${column + 1}`,
+      type: guess.type,
+      choices: guess.choices.join("\n"),
+      fieldId: existingFields[0]?.id ?? "",
+    };
+  }
+
+  function choiceOf(column: number): ColumnChoice {
+    return columnChoices[column] ?? defaultChoice(column);
+  }
+
+  function updateChoice(column: number, patch: Partial<ColumnChoice>) {
+    setColumnChoices((current) => ({ ...current, [column]: { ...defaultChoice(column), ...current[column], ...patch } }));
+    setPreview(null);
+  }
+
+  function fieldChoices() {
+    return extraColumns().map((column) => {
+      const choice = choiceOf(column);
+      if (choice.mode === "skip") return { column, mode: "skip" as const };
+      if (choice.mode === "new") {
+        return {
+          column,
+          mode: "new" as const,
+          label: choice.label,
+          type: choice.type,
+          choices: choice.type === "choice" ? choice.choices.split("\n") : [],
+        };
+      }
+      return { column, mode: "existing" as const, fieldId: choice.fieldId };
+    });
+  }
+
   function restart() {
     setHeaders(null);
     setPreview(null);
     setOutcome(null);
     setFound(0);
+    setGuesses([]);
+    setExistingFields([]);
+    setColumnChoices({});
   }
 
   async function chooseFile(file: File) {
@@ -94,6 +169,21 @@ export function ImportPeople() {
       }
       setHeaders(result.headers);
       setFound(result.found ?? 0);
+      setGuesses(result.guesses ?? []);
+      setExistingFields(result.fields ?? []);
+      setRoom(result.room ?? 0);
+      const next: Record<number, ColumnChoice> = {};
+      result.headers.forEach((header, index) => {
+        const guess = result.guesses[index] ?? { type: "text" as FieldType, choices: [] };
+        next[index] = {
+          mode: "skip",
+          label: header,
+          type: guess.type,
+          choices: guess.choices.join("\n"),
+          fieldId: result.fields[0]?.id ?? "",
+        };
+      });
+      setColumnChoices(next);
     } finally {
       setPending(null);
     }
@@ -104,7 +194,7 @@ export function ImportPeople() {
     setOutcome(null);
     setPending("preview");
     try {
-      const result = await previewImportAction(text, columnMap());
+      const result = await previewImportAction(text, columnMap(), fieldChoices());
       if (result.error !== null) {
         setError(result.error);
         setPreview(null);
@@ -115,6 +205,8 @@ export function ImportPeople() {
         newPeople: result.newPeople,
         duplicates: result.duplicates,
         missingNames: result.missingNames,
+        roomSentence: result.roomSentence,
+        fieldRefused: result.fieldRefused,
       });
     } finally {
       setPending(null);
@@ -125,7 +217,7 @@ export function ImportPeople() {
     setError(null);
     setPending("import");
     try {
-      const result = await importPeopleAction(text, columnMap());
+      const result = await importPeopleAction(text, columnMap(), fieldChoices());
       if (result.error !== null) {
         setError(result.error);
         toast.error("Not saved", result.error);
@@ -142,6 +234,13 @@ export function ImportPeople() {
 
   const options = (headers ?? []).map((label, index) => ({ value: String(index), label }));
   const notInFile = { value: "", label: NOT_IN_FILE };
+  const extras = extraColumns();
+  const neededFields = extras.filter((column) => choiceOf(column).mode === "new").length;
+  const roomSentence = neededFields > room ? fieldRoomSentence(neededFields, room) : null;
+  const existingOptions = existingFields.map((field) => ({
+    value: field.id,
+    label: `${field.label} (${typeLabel(field.type)})`,
+  }));
 
   return (
     <div className="space-y-4">
@@ -202,6 +301,89 @@ export function ImportPeople() {
                 />
               ))}
             </div>
+
+            {extras.length ? (
+              <div className="space-y-3 border-t border-hairline pt-3">
+                <div>
+                  <h2 className="text-sm font-medium text-ink">Other columns</h2>
+                  <p className="text-xs text-muted">
+                    A column that is not one of the built-in facts can become your own field on each person, or be skipped.
+                  </p>
+                </div>
+                {extras.map((column) => {
+                  const choice = choiceOf(column);
+                  const header = headers[column] ?? `Column ${column + 1}`;
+                  const guess = guesses[column];
+                  return (
+                    <div key={column} className="space-y-2 rounded-control border border-hairline p-3">
+                      <p className="text-sm font-medium text-ink">{header}</p>
+                      <Select
+                        label="What to do with this column"
+                        options={[
+                          { value: "skip", label: "Skip this column" },
+                          { value: "new", label: "Add as a new field" },
+                          { value: "existing", label: "Use an existing field" },
+                        ]}
+                        value={choice.mode}
+                        onChange={(value) => updateChoice(column, { mode: value as ChoiceMode })}
+                      />
+                      {choice.mode === "new" ? (
+                        <div className="grid gap-3 sm:grid-cols-2">
+                          <Input
+                            label="Field name"
+                            value={choice.label}
+                            onChange={(event) => updateChoice(column, { label: event.target.value })}
+                            maxLength={60}
+                          />
+                          <Select
+                            label="Type"
+                            options={FIELD_TYPES.map((entry) => ({ value: entry.value, label: entry.label }))}
+                            value={choice.type}
+                            onChange={(value) => updateChoice(column, { type: value as FieldType })}
+                          />
+                          {guess ? (
+                            <p className="text-xs text-muted sm:col-span-2">
+                              Guessed from the first rows as {typeLabel(guess.type)}. Change it if it is wrong.
+                            </p>
+                          ) : null}
+                          {choice.type === "choice" ? (
+                            <div className="sm:col-span-2">
+                              <Textarea
+                                label="Choices"
+                                hint="One choice on each line, up to 20."
+                                value={choice.choices}
+                                onChange={(event) => updateChoice(column, { choices: event.target.value })}
+                                rows={4}
+                              />
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                      {choice.mode === "existing" ? (
+                        existingOptions.length ? (
+                          <Select
+                            label="Field"
+                            options={existingOptions}
+                            value={choice.fieldId}
+                            onChange={(value) => updateChoice(column, { fieldId: value })}
+                          />
+                        ) : (
+                          <p className="text-sm text-muted">
+                            No field yet. Add one in Settings, or add this column as a new field.
+                          </p>
+                        )
+                      ) : null}
+                    </div>
+                  );
+                })}
+                {roomSentence ? (
+                  <p role="status" className="text-sm text-danger">
+                    {roomSentence}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
+
             <Button variant="primary" onClick={previewRows} disabled={pending !== null}>
               {pending === "preview" ? "Reading rows" : "See the first five rows"}
             </Button>
@@ -218,6 +400,21 @@ export function ImportPeople() {
               {preview.duplicates === 1 ? "already on your list" : "already on your list"},{" "}
               {preview.missingNames} without a name.
             </p>
+            {preview.roomSentence ? (
+              <p role="alert" className="text-sm text-danger">
+                {preview.roomSentence}
+              </p>
+            ) : null}
+            {preview.fieldRefused.length ? (
+              <div className="space-y-1">
+                <p className="text-sm text-ink">Columns that will not be imported:</p>
+                <ul className="space-y-1 text-sm text-muted">
+                  {preview.fieldRefused.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
                 <thead className="text-xs text-muted">

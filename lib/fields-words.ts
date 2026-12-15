@@ -37,6 +37,13 @@ export const FIELDS_EMPTY = {
 } as const;
 export const FIELD_LIMIT_SENTENCE = `This business has ${FIELD_LIMIT} fields for a person. Set one aside to add another.`;
 
+export function fieldRoomSentence(needed: number, room: number): string {
+  if (room <= 0) {
+    return `This file needs ${needed} new ${needed === 1 ? "field" : "fields"} and you have no room for a new field. Set a field aside, or skip these columns.`;
+  }
+  return `This file needs ${needed} new ${needed === 1 ? "field" : "fields"} and you have room for ${room}. Pick ${room} ${room === 1 ? "column" : "columns"}, or set a field aside.`;
+}
+
 export function typeLabel(type: FieldType): string {
   return FIELD_TYPES.find((entry) => entry.value === type)?.label ?? "Text";
 }
@@ -57,6 +64,34 @@ export function cleanChoices(choices: string[]): string[] {
     if (kept.length === 20) break;
   }
   return kept;
+}
+
+const MONEY_GUESS = /^(?:[$€£¥₱]|PHP|USD|EUR|GBP|AUD|CAD|SGD|JPY|INR)\s*-?[\d,]+(?:\.\d{1,2})?$/i;
+const NUMBER_GUESS = /^-?\d+(?:\.\d+)?$/;
+const DATE_GUESS = /^\d{4}-\d{2}-\d{2}$/;
+
+function realDay(value: string): boolean {
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+/** The type a welcome screen starts on, read from the first rows of a column. */
+export function guessFieldType(values: string[]): { type: FieldType; choices: string[] } {
+  const clean = values.map((value) => value.trim()).filter(Boolean);
+  if (clean.length === 0) return { type: "text", choices: [] };
+  if (clean.every((value) => MONEY_GUESS.test(value))) return { type: "money", choices: [] };
+  if (clean.every((value) => NUMBER_GUESS.test(value) && Number.isFinite(Number(value)))) {
+    return { type: "number", choices: [] };
+  }
+  if (clean.every((value) => DATE_GUESS.test(value) && realDay(value))) return { type: "date", choices: [] };
+  if (clean.every((value) => ["yes", "no"].includes(value.toLowerCase()))) {
+    return { type: "yesno", choices: [] };
+  }
+  const distinct = [...new Set(clean)];
+  if (distinct.length <= 20 && distinct.every((value) => value.length <= 40)) {
+    return { type: "choice", choices: distinct };
+  }
+  return { type: "text", choices: [] };
 }
 
 export function moneyWords(cents: number, currency: string | null): string {
@@ -119,7 +154,9 @@ export function checkValue(field: Pick<FieldDef, "type" | "label" | "choices" | 
         ? { ok: true, data: typed }
         : { ok: false, error: `Enter a number for ${field.label}.` };
     case "money": {
-      const match = /^(\d{0,9})(?:\.(\d{1,2}))?$/.exec(typed.replace(/,/g, ""));
+      const match = /^(\d{0,9})(?:\.(\d{1,2}))?$/.exec(
+        typed.replace(/^(?:[$€£¥₱]|PHP|USD|EUR|GBP|AUD|CAD|SGD|JPY|INR)\s*/i, "").replace(/,/g, ""),
+      );
       if (!match) return { ok: false, error: `Enter a price for ${field.label}, such as 180 or 180.50.` };
       const cents = Number(match[1] || "0") * 100 + Number((match[2] ?? "").padEnd(2, "0") || "0");
       return { ok: true, data: String(cents) };
@@ -135,8 +172,10 @@ export function checkValue(field: Pick<FieldDef, "type" | "label" | "choices" | 
       return { ok: true, data: typed };
     }
     case "yesno":
-      if (typed === "yes" || typed === "no") return { ok: true, data: typed };
-      if (["true", "1", "on"].includes(typed.toLowerCase())) return { ok: true, data: "yes" };
+      const lower = typed.toLowerCase();
+      if (lower === "yes" || lower === "no") return { ok: true, data: lower };
+      if (["true", "1", "on"].includes(lower)) return { ok: true, data: "yes" };
+      if (["false", "0", "off"].includes(lower)) return { ok: true, data: "no" };
       return { ok: false, error: `Choose Yes or No for ${field.label}.` };
     case "choice":
       if (field.choices.length === 0) {

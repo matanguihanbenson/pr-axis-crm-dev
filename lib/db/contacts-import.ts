@@ -1,4 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  FIELD_LIMIT,
+  FIELD_TYPES,
+  checkValue,
+  cleanChoices,
+  cleanLabel,
+  fieldRoomSentence,
+  guessFieldType,
+  typeLabel,
+  type FieldDef,
+  type FieldType,
+} from "@/lib/fields-words";
 import { createCompany } from "./companies";
 import {
   emailKey,
@@ -8,6 +20,7 @@ import {
   type PeopleIndex,
   type PersonMatch,
 } from "./contacts";
+import { addField, listFieldDefs, type FieldActor } from "./custom-fields";
 import { query, type Result } from "./result";
 
 export type ImportRefusal =
@@ -94,6 +107,10 @@ export function readImportFile(text: string): ImportRead {
   return { ok: true, data: { headers, rows: body } };
 }
 
+export function guessColumn(file: ImportFile, column: number): { type: FieldType; choices: string[] } {
+  return guessFieldType(file.rows.slice(0, 20).map((row) => row[column] ?? ""));
+}
+
 export type ColumnMap = {
   name: number;
   phone: number;
@@ -102,6 +119,198 @@ export type ColumnMap = {
   tags: number;
 };
 
+export type ImportFieldChoice = {
+  column: number;
+  mode: "new" | "existing" | "skip";
+  label?: string;
+  type?: FieldType;
+  choices?: string[];
+  fieldId?: string;
+};
+
+export type ImportFieldRefusal = {
+  column: number;
+  header: string;
+  label: string;
+  reason: string;
+};
+
+export type ImportFieldColumn =
+  | { column: number; header: string; kind: "existing"; def: FieldDef }
+  | { column: number; header: string; kind: "new"; label: string; type: FieldType; choices: string[] };
+
+export type ImportFieldPlan = {
+  columns: ImportFieldColumn[];
+  refused: ImportFieldRefusal[];
+  needed: number;
+  room: number;
+  roomSentence: string | null;
+};
+
+const BUILT_IN_KEYS: Array<keyof ColumnMap> = ["name", "phone", "email", "company", "tags"];
+
+const cell = (values: string[], index: number) => (index >= 0 ? (values[index] ?? "").trim() : "");
+
+function valueSentence(header: string, value: string, label: string, type: FieldType): string {
+  return `Column "${header}" has the value "${value}", which the ${typeLabel(type)} field "${label}" cannot hold.`;
+}
+
+function firstBadValue(
+  field: { type: FieldType; label: string; choices: string[] },
+  values: string[],
+): string | null {
+  for (const value of values) {
+    const checked = checkValue({ ...field, is_required: false }, value);
+    if (!checked.ok) return value;
+  }
+  return null;
+}
+
+/**
+ * Every column that is not a built-in fact gets one plan: a new field, an
+ * existing active field, or nothing. The room and the types are checked here so
+ * the screen and the save say the same thing.
+ */
+export function resolveImportFields(
+  headers: string[],
+  rows: string[][],
+  map: ColumnMap,
+  choices: ImportFieldChoice[],
+  defs: { active: FieldDef[]; retired: FieldDef[] },
+): ImportFieldPlan {
+  const builtInColumns = new Set(BUILT_IN_KEYS.map((key) => map[key]).filter((index) => index >= 0));
+  const activeById = new Map(defs.active.map((def) => [def.id, def]));
+  const activeByLabel = new Map(defs.active.map((def) => [def.label.trim().toLowerCase(), def]));
+  const retiredLabels = new Set(defs.retired.map((def) => def.label.trim().toLowerCase()));
+  const room = Math.max(0, FIELD_LIMIT - defs.active.length);
+
+  const columns: ImportFieldColumn[] = [];
+  const refused: ImportFieldRefusal[] = [];
+  const usedColumns = new Set<number>();
+  const newLabels = new Set<string>();
+  let acceptedNew = 0;
+  let needed = 0;
+
+  for (const choice of choices) {
+    if (!Number.isInteger(choice.column) || choice.column < 0 || choice.column >= headers.length) continue;
+    if (builtInColumns.has(choice.column) || usedColumns.has(choice.column)) continue;
+    usedColumns.add(choice.column);
+
+    const header = headers[choice.column] ?? `Column ${choice.column + 1}`;
+    if (choice.mode === "skip") continue;
+    const values = rows.map((row) => cell(row, choice.column)).filter(Boolean);
+
+    if (choice.mode === "existing") {
+      const def = choice.fieldId ? activeById.get(choice.fieldId) : undefined;
+      if (!def) {
+        refused.push({
+          column: choice.column,
+          header,
+          label: header,
+          reason: `Column "${header}" was not imported because its field is set aside or gone.`,
+        });
+        continue;
+      }
+      const bad = firstBadValue(def, values);
+      if (bad !== null) {
+        refused.push({ column: choice.column, header, label: def.label, reason: valueSentence(header, bad, def.label, def.type) });
+        continue;
+      }
+      columns.push({ column: choice.column, header, kind: "existing", def });
+      continue;
+    }
+
+    const label = cleanLabel(choice.label ?? header);
+    if (!label) {
+      refused.push({ column: choice.column, header, label: header, reason: `Column "${header}" needs a field name.` });
+      continue;
+    }
+    const type = choice.type;
+    if (!type || !FIELD_TYPES.some((entry) => entry.value === type)) {
+      refused.push({ column: choice.column, header, label, reason: `Column "${header}" has a field type the app does not know.` });
+      continue;
+    }
+
+    const sameLabel = activeByLabel.get(label.toLowerCase());
+    if (sameLabel) {
+      const bad = firstBadValue(sameLabel, values);
+      if (bad !== null) {
+        refused.push({
+          column: choice.column,
+          header,
+          label: sameLabel.label,
+          reason: valueSentence(header, bad, sameLabel.label, sameLabel.type),
+        });
+        continue;
+      }
+      columns.push({ column: choice.column, header, kind: "existing", def: sameLabel });
+      continue;
+    }
+    if (retiredLabels.has(label.toLowerCase())) {
+      refused.push({
+        column: choice.column,
+        header,
+        label,
+        reason: `Column "${header}" cannot use the name "${label}" because a field with that name is set aside.`,
+      });
+      continue;
+    }
+    if (newLabels.has(label.toLowerCase())) {
+      refused.push({
+        column: choice.column,
+        header,
+        label,
+        reason: `Column "${header}" cannot use the name "${label}" because another column in this file uses it.`,
+      });
+      continue;
+    }
+
+    let fieldChoices: string[] = [];
+    if (type === "choice") {
+      const fromFile = choice.choices?.length ? choice.choices : values;
+      fieldChoices = cleanChoices(fromFile);
+      if (fieldChoices.length === 0) {
+        refused.push({
+          column: choice.column,
+          header,
+          label,
+          reason: `Column "${header}" needs at least one choice to become a Pick one field.`,
+        });
+        continue;
+      }
+    }
+
+    needed += 1;
+    if (defs.active.length + acceptedNew >= FIELD_LIMIT) {
+      refused.push({
+        column: choice.column,
+        header,
+        label,
+        reason: `Column "${header}" was not added because this business has ${FIELD_LIMIT} fields for a person.`,
+      });
+      continue;
+    }
+
+    const bad = firstBadValue({ type, label, choices: fieldChoices }, values);
+    if (bad !== null) {
+      refused.push({ column: choice.column, header, label, reason: valueSentence(header, bad, label, type) });
+      continue;
+    }
+
+    newLabels.add(label.toLowerCase());
+    acceptedNew += 1;
+    columns.push({ column: choice.column, header, kind: "new", label, type, choices: fieldChoices });
+  }
+
+  return {
+    columns,
+    refused,
+    needed,
+    room,
+    roomSentence: needed > room ? fieldRoomSentence(needed, room) : null,
+  };
+}
+
 export type ImportRow = {
   line: number;
   name: string;
@@ -109,14 +318,13 @@ export type ImportRow = {
   email: string | null;
   company: string | null;
   tags: string[];
+  cells: string[];
 };
 
 export type PlannedRow = ImportRow & {
   status: "new" | "duplicate" | "no_name";
   match: PersonMatch | null;
 };
-
-const cell = (values: string[], index: number) => (index >= 0 ? (values[index] ?? "").trim() : "");
 
 export function rowFromLine(values: string[], map: ColumnMap, line: number): ImportRow {
   const tags = cell(values, map.tags)
@@ -130,6 +338,7 @@ export function rowFromLine(values: string[], map: ColumnMap, line: number): Imp
     email: cell(values, map.email) || null,
     company: cell(values, map.company) || null,
     tags,
+    cells: values.map((value) => value.trim()),
   };
 }
 
@@ -174,6 +383,7 @@ export type ImportPlan = {
   newPeople: number;
   duplicates: number;
   missingNames: number;
+  fields: ImportFieldPlan;
 };
 
 export async function planImport(
@@ -181,9 +391,12 @@ export async function planImport(
   tenantId: string,
   file: ImportFile,
   map: ColumnMap,
+  fieldChoices: ImportFieldChoice[] = [],
 ): Promise<Result<ImportPlan>> {
   const index = await readPeopleIndex(supabase, tenantId);
   if (!index.ok) return index;
+  const defs = await listFieldDefs(supabase, tenantId, "person");
+  if (!defs.ok) return defs;
   const planned = planRows(file.rows, map, index.data);
   return {
     ok: true,
@@ -194,6 +407,7 @@ export async function planImport(
       newPeople: planned.filter((row) => row.status === "new").length,
       duplicates: planned.filter((row) => row.status === "duplicate").length,
       missingNames: planned.filter((row) => row.status === "no_name").length,
+      fields: resolveImportFields(file.headers, file.rows, map, fieldChoices, defs.data),
     },
   };
 }
@@ -203,17 +417,51 @@ export type ImportOutcome = {
   skipped: number;
   failed: Array<{ line: number; name: string; reason: string }>;
   skippedRows: Array<{ line: number; name: string; match: { id: string; name: string } | null }>;
+  fieldsAdded: Array<{ id: string; label: string; type: FieldType }>;
+  fieldsRefused: ImportFieldRefusal[];
+  keptExisting: number;
+  sentence: string;
 };
+
+export function importSentence(
+  outcome: Pick<ImportOutcome, "added" | "skipped" | "fieldsAdded" | "fieldsRefused" | "keptExisting">,
+): string {
+  const parts = [
+    `Added ${outcome.added} ${outcome.added === 1 ? "person" : "people"}. Skipped ${outcome.skipped} that ${outcome.skipped === 1 ? "was" : "were"} already on your list.`,
+  ];
+  if (outcome.fieldsAdded.length) {
+    parts.push(
+      `Added ${outcome.fieldsAdded.length} new ${outcome.fieldsAdded.length === 1 ? "field" : "fields"}: ${outcome.fieldsAdded.map((field) => field.label).join(", ")}.`,
+    );
+  }
+  if (outcome.keptExisting > 0) {
+    parts.push(
+      `${outcome.keptExisting} ${outcome.keptExisting === 1 ? "person" : "people"} already had a value and kept it.`,
+    );
+  }
+  if (outcome.fieldsRefused.length) {
+    parts.push(
+      `Refused ${outcome.fieldsRefused.length} ${outcome.fieldsRefused.length === 1 ? "column" : "columns"}: ${outcome.fieldsRefused.map((field) => field.reason).join(" ")}`,
+    );
+  }
+  return parts.join(" ");
+}
+
+function isRealPersonId(id: string): boolean {
+  return !id.startsWith("line-");
+}
 
 /**
  * The plan is the promise: only rows marked new are written. A row that fails
  * its own insert is named and the rest still save, so one bad line cannot lose
- * a whole file.
+ * a whole file. Own fields are created and filled in the same press; a field
+ * that cannot be added or held is named and never stops the people.
  */
 export async function runImport(
   supabase: SupabaseClient,
   tenantId: string,
   plan: ImportPlan,
+  actor: FieldActor,
 ): Promise<Result<ImportOutcome>> {
   const fresh = plan.rows.filter((row) => row.status === "new");
   const duplicateRows = plan.rows.filter((row) => row.status === "duplicate");
@@ -222,6 +470,69 @@ export async function runImport(
     name: row.name,
     match: row.match ? { id: row.match.id, name: row.match.name } : null,
   }));
+
+  const fieldsAdded: Array<{ id: string; label: string; type: FieldType }> = [];
+  const fieldsRefused: ImportFieldRefusal[] = [...plan.fields.refused];
+  type Target = { column: number; header: string; def: FieldDef };
+  const targets: Target[] = [];
+
+  for (const column of plan.fields.columns) {
+    if (column.kind === "existing") {
+      targets.push({ column: column.column, header: column.header, def: column.def });
+      continue;
+    }
+    const added = await addField(supabase, tenantId, actor, {
+      label: column.label,
+      type: column.type,
+      choices: column.choices,
+      isRequired: false,
+    });
+    if (!added.ok) {
+      fieldsRefused.push({
+        column: column.column,
+        header: column.header,
+        label: column.label,
+        reason: `Column "${column.header}" was not added: ${added.error.message}`,
+      });
+      continue;
+    }
+    fieldsAdded.push({ id: added.data.id, label: column.label, type: column.type });
+    targets.push({
+      column: column.column,
+      header: column.header,
+      def: {
+        id: added.data.id,
+        record_type: "person",
+        label: column.label,
+        type: column.type,
+        choices: column.choices,
+        is_required: false,
+        position: added.data.position,
+        retired_at: null,
+      },
+    });
+  }
+
+  const duplicateTargets = duplicateRows.filter((row) => row.match && isRealPersonId(row.match.id));
+  const duplicateIds = [...new Set(duplicateTargets.map((row) => row.match!.id))];
+  const existingValues = new Map<string, string>();
+  if (duplicateIds.length > 0 && targets.length > 0) {
+    for (let start = 0; start < duplicateIds.length; start += 100) {
+      const chunk = duplicateIds.slice(start, start + 100);
+      const rows = await query<Array<{ record_id: string; field_id: string; value_text: string }>>(() =>
+        supabase
+          .from("custom_field_values")
+          .select("record_id, field_id, value_text")
+          .eq("tenant_id", tenantId)
+          .in("record_id", chunk)
+          .in("field_id", targets.map((target) => target.def.id)),
+      );
+      if (!rows.ok) return rows;
+      for (const row of rows.data) {
+        existingValues.set(`${row.record_id}:${row.field_id}`, row.value_text);
+      }
+    }
+  }
 
   const companyNames = [...new Set(fresh.map((row) => row.company).filter((name): name is string => Boolean(name)))];
   const companyIds = new Map<string, string>();
@@ -232,56 +543,116 @@ export async function runImport(
   }
 
   const now = new Date().toISOString();
-  const payload = fresh.map((row) => ({
+  const pending = fresh.map((row) => ({ row, id: crypto.randomUUID() }));
+  const payloadOf = (entry: { row: PlannedRow; id: string }) => ({
+    id: entry.id,
     tenant_id: tenantId,
-    name: row.name,
-    phone: row.phone,
-    email: row.email ? row.email.toLowerCase() : null,
+    name: entry.row.name,
+    phone: entry.row.phone,
+    email: entry.row.email ? entry.row.email.toLowerCase() : null,
     source: "import",
     lifecycle: "won",
     won_at: now,
     last_activity_at: now,
-    tags: row.tags,
-    company_id: row.company ? (companyIds.get(row.company.toLowerCase()) ?? null) : null,
-  }));
+    tags: entry.row.tags,
+    company_id: entry.row.company ? (companyIds.get(entry.row.company.toLowerCase()) ?? null) : null,
+  });
 
   const failed: ImportOutcome["failed"] = [];
+  const savedNew: Array<{ row: PlannedRow; id: string }> = [];
   let added = 0;
-  for (let start = 0; start < payload.length; start += 100) {
-    const chunk = payload.slice(start, start + 100);
+  for (let start = 0; start < pending.length; start += 100) {
+    const chunk = pending.slice(start, start + 100);
     const written = await query<Array<{ id: string }>>(() =>
-      supabase.from("contacts").insert(chunk).select("id"),
+      supabase.from("contacts").insert(chunk.map(payloadOf)).select("id"),
     );
     if (written.ok) {
       added += written.data.length;
+      const saved = new Set(written.data.map((row) => row.id));
+      for (const entry of chunk) if (saved.has(entry.id)) savedNew.push(entry);
       continue;
     }
     // A chunk failed as a whole, so each row is tried alone and the bad one is named.
-    for (const row of fresh.slice(start, start + 100)) {
+    for (const entry of chunk) {
       const one = await query<Array<{ id: string }>>(() =>
-        supabase
-          .from("contacts")
-          .insert({
-            tenant_id: tenantId,
-            name: row.name,
-            phone: row.phone,
-            email: row.email ? row.email.toLowerCase() : null,
-            source: "import",
-            lifecycle: "won",
-            won_at: now,
-            last_activity_at: now,
-            tags: row.tags,
-            company_id: row.company ? (companyIds.get(row.company.toLowerCase()) ?? null) : null,
-          })
-          .select("id"),
+        supabase.from("contacts").insert(payloadOf(entry)).select("id"),
       );
-      if (one.ok) added += one.data.length;
-      else failed.push({ line: row.line, name: row.name, reason: "This row was not saved." });
+      if (one.ok && one.data.length > 0) {
+        added += one.data.length;
+        savedNew.push(entry);
+      } else {
+        failed.push({ line: entry.row.line, name: entry.row.name, reason: "This row was not saved." });
+      }
     }
   }
 
-  return {
-    ok: true,
-    data: { added, skipped: skippedRows.length, failed, skippedRows },
+  const keptIds = new Set<string>();
+  for (const target of targets) {
+    const records: Array<{ tenant_id: string; field_id: string; record_id: string; value_text: string }> = [];
+    const seen = new Set<string>();
+    const check = (raw: string) =>
+      checkValue(
+        { type: target.def.type, label: target.def.label, choices: target.def.choices, is_required: false },
+        raw,
+      );
+
+    for (const entry of savedNew) {
+      const raw = cell(entry.row.cells, target.column);
+      if (!raw) continue;
+      const checked = check(raw);
+      if (!checked.ok || checked.data === null) continue;
+      const key = `${entry.id}:${target.def.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      records.push({ tenant_id: tenantId, field_id: target.def.id, record_id: entry.id, value_text: checked.data });
+    }
+
+    for (const row of duplicateTargets) {
+      const raw = cell(row.cells, target.column);
+      if (!raw) continue;
+      const checked = check(raw);
+      if (!checked.ok || checked.data === null) continue;
+      const recordId = row.match!.id;
+      const key = `${recordId}:${target.def.id}`;
+      const existing = existingValues.get(key);
+      if (existing !== undefined && existing.trim() !== "") {
+        keptIds.add(recordId);
+        continue;
+      }
+      if (seen.has(key)) continue;
+      seen.add(key);
+      records.push({ tenant_id: tenantId, field_id: target.def.id, record_id: recordId, value_text: checked.data });
+    }
+
+    for (let start = 0; start < records.length; start += 200) {
+      const chunk = records.slice(start, start + 200);
+      const saved = await query<null>(async () => {
+        const { error } = await supabase
+          .from("custom_field_values")
+          .upsert(chunk, { onConflict: "field_id,record_id" });
+        return { data: null, error };
+      });
+      if (!saved.ok) {
+        fieldsRefused.push({
+          column: target.column,
+          header: target.header,
+          label: target.def.label,
+          reason: `Column "${target.header}" had values that could not be saved.`,
+        });
+        break;
+      }
+    }
+  }
+
+  const keptExisting = keptIds.size;
+  const outcome: Omit<ImportOutcome, "sentence"> = {
+    added,
+    skipped: skippedRows.length,
+    failed,
+    skippedRows,
+    fieldsAdded,
+    fieldsRefused,
+    keptExisting,
   };
+  return { ok: true, data: { ...outcome, sentence: importSentence(outcome) } };
 }

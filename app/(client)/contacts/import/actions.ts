@@ -5,12 +5,17 @@ import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import {
+  guessColumn,
   planImport,
   readImportFile,
   refusalSentence,
   runImport,
   type ColumnMap,
+  type ImportFieldChoice,
+  type ImportFieldRefusal,
 } from "@/lib/db/contacts-import";
+import { listFieldDefs } from "@/lib/db/custom-fields";
+import { FIELD_LIMIT, type FieldType } from "@/lib/fields-words";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -22,9 +27,38 @@ const mapSchema = z.object({
   tags: z.number().int().min(-1),
 });
 
+const fieldTypeSchema = z.enum(["text", "number", "money", "date", "yesno", "choice"]);
+
+const fieldChoiceSchema = z.object({
+  column: z.number().int().min(0),
+  mode: z.enum(["new", "existing", "skip"]),
+  label: z.string().max(200).optional(),
+  type: fieldTypeSchema.optional(),
+  choices: z.array(z.string().max(200)).max(60).optional(),
+  fieldId: z.string().max(100).optional(),
+});
+
+const fieldChoicesSchema = z.array(fieldChoiceSchema).max(200);
+
+export type ColumnGuess = { type: FieldType; choices: string[] };
+
+export type ImportExistingField = {
+  id: string;
+  label: string;
+  type: FieldType;
+  choices: string[];
+};
+
 export type ColumnsResult =
   | { error: string }
-  | { error: null; headers: string[]; found: number };
+  | {
+      error: null;
+      headers: string[];
+      found: number;
+      guesses: ColumnGuess[];
+      fields: ImportExistingField[];
+      room: number;
+    };
 
 export type PreviewRow = {
   line: number;
@@ -45,6 +79,8 @@ export type PreviewResult =
       newPeople: number;
       duplicates: number;
       missingNames: number;
+      roomSentence: string | null;
+      fieldRefused: string[];
     };
 
 export type ImportResult =
@@ -56,6 +92,9 @@ export type ImportResult =
       skipped: number;
       skippedRows: Array<{ line: number; name: string; id: string | null; matchName: string | null }>;
       failed: Array<{ line: number; name: string }>;
+      fieldsAdded: Array<{ label: string; type: FieldType }>;
+      fieldsRefused: Array<{ column: number; header: string; reason: string }>;
+      keptExisting: number;
     };
 
 async function context() {
@@ -76,7 +115,26 @@ export async function readColumnsAction(text: string): Promise<ColumnsResult> {
 
   const file = readImportFile(text);
   if (!file.ok) return { error: refusalSentence(file.refusal) };
-  return { error: null, headers: file.data.headers, found: file.data.rows.length };
+
+  const defs = await listFieldDefs(ready.supabase, ready.session.tenant.id, "person");
+  if (!defs.ok) {
+    await failAction(defs.error, { tenantId: ready.session.tenant.id, module: "contacts" });
+    return { error: "The columns could not be read. Nothing was saved. Try again." };
+  }
+
+  return {
+    error: null,
+    headers: file.data.headers,
+    found: file.data.rows.length,
+    guesses: file.data.headers.map((_, index) => guessColumn(file.data, index)),
+    fields: defs.data.active.map((field) => ({
+      id: field.id,
+      label: field.label,
+      type: field.type,
+      choices: field.choices,
+    })),
+    room: Math.max(0, FIELD_LIMIT - defs.data.active.length),
+  };
 }
 
 function previewOf(plan: Awaited<ReturnType<typeof planImport>>): PreviewRow[] {
@@ -93,11 +151,17 @@ function previewOf(plan: Awaited<ReturnType<typeof planImport>>): PreviewRow[] {
 }
 
 /** The first five rows, marked with what a save would do. Nothing is written. */
-export async function previewImportAction(text: string, map: ColumnMap): Promise<PreviewResult> {
+export async function previewImportAction(
+  text: string,
+  map: ColumnMap,
+  fields: ImportFieldChoice[] = [],
+): Promise<PreviewResult> {
   const ready = await context();
   if (ready.error) return { error: ready.error };
   const parsedMap = mapSchema.safeParse(map);
   if (!parsedMap.success) return { error: "Choose a column for each field and try again." };
+  const parsedFields = fieldChoicesSchema.safeParse(fields);
+  if (!parsedFields.success) return { error: "Check the choice for each extra column and try again." };
 
   const file = readImportFile(text);
   if (!file.ok) return { error: refusalSentence(file.refusal) };
@@ -105,7 +169,13 @@ export async function previewImportAction(text: string, map: ColumnMap): Promise
     return { error: refusalSentence({ code: "CRM_IMPORT_NO_NAME", headers: file.data.headers }) };
   }
 
-  const plan = await planImport(ready.supabase, ready.session.tenant.id, file.data, parsedMap.data);
+  const plan = await planImport(
+    ready.supabase,
+    ready.session.tenant.id,
+    file.data,
+    parsedMap.data,
+    parsedFields.data,
+  );
   if (!plan.ok) {
     await failAction(plan.error, { tenantId: ready.session.tenant.id, module: "contacts" });
     return { error: "The file could not be read. Nothing was saved. Try again." };
@@ -118,15 +188,23 @@ export async function previewImportAction(text: string, map: ColumnMap): Promise
     newPeople: plan.data.newPeople,
     duplicates: plan.data.duplicates,
     missingNames: plan.data.missingNames,
+    roomSentence: plan.data.fields.roomSentence,
+    fieldRefused: plan.data.fields.refused.map((field) => field.reason),
   };
 }
 
 /** The one write. The plan is made again, so the counts and the rows agree. */
-export async function importPeopleAction(text: string, map: ColumnMap): Promise<ImportResult> {
+export async function importPeopleAction(
+  text: string,
+  map: ColumnMap,
+  fields: ImportFieldChoice[] = [],
+): Promise<ImportResult> {
   const ready = await context();
   if (ready.error) return { error: ready.error };
   const parsedMap = mapSchema.safeParse(map);
   if (!parsedMap.success) return { error: "Choose a column for each field and try again." };
+  const parsedFields = fieldChoicesSchema.safeParse(fields);
+  if (!parsedFields.success) return { error: "Check the choice for each extra column and try again." };
 
   const file = readImportFile(text);
   if (!file.ok) return { error: refusalSentence(file.refusal) };
@@ -135,13 +213,16 @@ export async function importPeopleAction(text: string, map: ColumnMap): Promise<
   }
 
   const tenantId = ready.session.tenant.id;
-  const plan = await planImport(ready.supabase, tenantId, file.data, parsedMap.data);
+  const plan = await planImport(ready.supabase, tenantId, file.data, parsedMap.data, parsedFields.data);
   if (!plan.ok) {
     await failAction(plan.error, { tenantId, module: "contacts" });
     return { error: "The file could not be read. Nothing was saved. Try again." };
   }
 
-  const outcome = await runImport(ready.supabase, tenantId, plan.data);
+  const outcome = await runImport(ready.supabase, tenantId, plan.data, {
+    userId: ready.session.userId,
+    role: ready.session.role,
+  });
   if (!outcome.ok) {
     await failAction(outcome.error, { tenantId, module: "contacts" });
     return { error: "The file was not imported. Nothing was saved. Try again." };
@@ -149,10 +230,11 @@ export async function importPeopleAction(text: string, map: ColumnMap): Promise<
 
   revalidatePath("/contacts");
   revalidatePath("/contacts/import");
-  const { added, skipped, skippedRows, failed } = outcome.data;
+  if (outcome.data.fieldsAdded.length > 0) revalidatePath("/settings/fields");
+  const { added, skipped, skippedRows, failed, sentence } = outcome.data;
   return {
     error: null,
-    sentence: `Added ${added} ${added === 1 ? "person" : "people"}. Skipped ${skipped} that ${skipped === 1 ? "was" : "were"} already on your list.`,
+    sentence,
     added,
     skipped,
     skippedRows: skippedRows.map((row) => ({
@@ -162,6 +244,12 @@ export async function importPeopleAction(text: string, map: ColumnMap): Promise<
       matchName: row.match?.name ?? null,
     })),
     failed: failed.map((row) => ({ line: row.line, name: row.name })),
+    fieldsAdded: outcome.data.fieldsAdded.map((field) => ({ label: field.label, type: field.type })),
+    fieldsRefused: outcome.data.fieldsRefused.map((field: ImportFieldRefusal) => ({
+      column: field.column,
+      header: field.header,
+      reason: field.reason,
+    })),
+    keptExisting: outcome.data.keptExisting,
   };
 }
-
