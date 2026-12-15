@@ -352,7 +352,7 @@ export async function startPaymentGrace(
 export async function restorePaymentGrace(
   admin: SupabaseClient,
   input: { tenantId: string; plan?: string | null },
-): Promise<Result<{ changed: boolean; state: string; plan: string }>> {
+): Promise<Result<{ changed: boolean; state: string; plan: string; previousState: string | null }>> {
   try {
     const { data, error } = await admin.rpc("restore_payment_grace", {
       p_tenant_id: input.tenantId,
@@ -381,6 +381,7 @@ export async function restorePaymentGrace(
         changed: row.changed === true,
         state: String(row.state ?? "current"),
         plan: String(row.plan ?? ""),
+        previousState: textOrNull(row.previous_state),
       },
     };
   } catch (cause) {

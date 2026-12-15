@@ -413,6 +413,10 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
       paymentId: text(data.id),
       amountCents,
       currency,
+      subscriptionId: text(data.subscription_id),
+      billing: text(metadata.billing),
+      moduleCode: text(metadata.module_code),
+      occurredAt: timestampText(root.timestamp),
     };
   }
 
@@ -420,17 +424,41 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
   if (eventType === "subscription.past_due") {
     const metadata = record(data.metadata);
     const customer = record(data.customer);
+    const amountCents =
+      positiveInteger(data.net_amount) ??
+      positiveInteger(data.total_amount) ??
+      positiveInteger(data.amount);
+    const currency = text(data.currency)?.toUpperCase() ?? null;
     return {
       type: "subscription_failed",
       eventType,
       tenantId: text(metadata.tenant_id) ?? text(customer.external_id),
       orderId: text(metadata.order_id) ?? text(data.order_id),
       failedAt: timestampText(root.timestamp),
+      resourceId: text(data.id),
+      occurredAt: timestampText(root.timestamp),
+      amountCents,
+      currency,
     };
   }
 
-  // A recovered subscription puts the plan back at once. Cancellation,
-  // refund and pause events are not failed payments and stay ignored.
+  // Cancellation and revocation are saved as lifecycle history. They are not
+  // failed payments, so they start no grace.
+  if (eventType === "subscription.canceled" || eventType === "subscription.revoked") {
+    const metadata = record(data.metadata);
+    const customer = record(data.customer);
+    return {
+      type: eventType === "subscription.canceled" ? "subscription_canceled" : "subscription_revoked",
+      eventType,
+      tenantId: text(metadata.tenant_id) ?? text(customer.external_id),
+      orderId: text(metadata.order_id) ?? text(data.order_id),
+      resourceId: text(data.id),
+      occurredAt: timestampText(root.timestamp),
+    };
+  }
+
+  // A recovered subscription puts the plan back at once. Refund and pause
+  // events are not failed payments and stay ignored.
   if (
     eventType === "subscription.active" ||
     eventType === "subscription.resumed" ||
@@ -444,6 +472,8 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
       eventType,
       tenantId: text(metadata.tenant_id) ?? text(customer.external_id),
       orderId: text(metadata.order_id) ?? text(data.order_id),
+      resourceId: text(data.id),
+      occurredAt: timestampText(root.timestamp),
     };
   }
 

@@ -10,6 +10,7 @@ import { logHealthEvent } from "@/lib/errors/log";
 import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { getPaymentProvider } from "@/lib/payments/provider";
+import { recordSubscriptionHistory } from "@/lib/db/subscription-history";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 const UNVERIFIED_MESSAGE = "The webhook could not be verified.";
@@ -20,6 +21,31 @@ const refusalLog = refusalHealthLogger({
   module: "payments",
   route: "/api/webhooks/polar",
 });
+
+function historyBaseKey(
+  webhookId: string | null,
+  eventType: string,
+  parts: Array<string | number | null | undefined>,
+): string {
+  const id = webhookId?.trim();
+  if (id) return `${eventType}:${id}`;
+  return [
+    eventType,
+    ...parts.map((part) => (part === null || part === undefined ? "" : String(part))),
+  ].join(":");
+}
+
+async function saveHistory(
+  admin: NonNullable<ReturnType<typeof getAdminSupabase>>,
+  input: Parameters<typeof recordSubscriptionHistory>[1],
+): Promise<boolean> {
+  const saved = await recordSubscriptionHistory(admin, input);
+  if (!saved.ok) {
+    await logHealthEvent(admin, saved.error, { module: "payments" });
+    return false;
+  }
+  return saved.data.inserted;
+}
 
 async function tenantForOrder(admin: ReturnType<typeof getAdminSupabase>, orderId: string | null) {
   if (!admin || !orderId || !UUID.test(orderId)) return null;
@@ -66,6 +92,7 @@ export async function POST(request: Request) {
   }
 
   const provider = getPaymentProvider("polar");
+  const webhookId = request.headers.get("webhook-id")?.trim() || null;
   const verified = provider.verifyWebhook({
     rawBody: guarded.text,
     signature: request.headers.get("webhook-signature"),
@@ -105,6 +132,34 @@ export async function POST(request: Request) {
     );
   }
 
+  if (event.type === "subscription_canceled" || event.type === "subscription_revoked") {
+    const tenantId =
+      (event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null) ??
+      (await tenantForOrder(admin, event.orderId));
+    if (!tenantId) {
+      return NextResponse.json(
+        { ok: true, ignored: true, reason: "tenant_not_found", eventType: event.eventType },
+        { status: 202 },
+      );
+    }
+    const kind = event.type === "subscription_canceled" ? "cancellation" : "revocation";
+    const historyKey = historyBaseKey(webhookId, event.eventType, [
+      event.resourceId,
+      event.orderId,
+      event.occurredAt,
+    ]);
+    const inserted = await saveHistory(admin, {
+      tenantId,
+      kind,
+      occurredAt: event.occurredAt,
+      eventKey: `${kind}:${historyKey}`,
+    });
+    return NextResponse.json(
+      { ok: true, recorded: inserted, eventType: event.eventType },
+      { status: 202 },
+    );
+  }
+
   if (event.type === "subscription_failed") {
     const tenantId =
       (event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null) ??
@@ -134,6 +189,20 @@ export async function POST(request: Request) {
         { status: 500 },
       );
     }
+    const historyKey = historyBaseKey(webhookId, event.eventType, [
+      event.resourceId,
+      event.orderId,
+      event.failedAt ?? event.occurredAt,
+    ]);
+    await saveHistory(admin, {
+      tenantId,
+      kind: "failed_retry",
+      plan: started.data.restorePlan ?? started.data.plan ?? null,
+      amountCents: event.amountCents ?? null,
+      currency: event.currency ?? null,
+      occurredAt: event.failedAt ?? event.occurredAt ?? null,
+      eventKey: `failed_retry:${historyKey}`,
+    });
     return NextResponse.json({
       ok: true,
       state: started.data.state,
@@ -174,6 +243,20 @@ export async function POST(request: Request) {
         { ok: true, ignored: true, eventType: event.eventType },
         { status: 202 },
       );
+    }
+    if (restored.data.previousState === "grace") {
+      const historyKey = historyBaseKey(webhookId, event.eventType, [
+        event.resourceId,
+        event.orderId,
+        event.occurredAt,
+      ]);
+      await saveHistory(admin, {
+        tenantId,
+        kind: "grace_recovery",
+        plan: restored.data.plan,
+        occurredAt: event.occurredAt ?? null,
+        eventKey: `grace_recovery:${historyKey}`,
+      });
     }
     return NextResponse.json({
       ok: true,
@@ -219,6 +302,22 @@ export async function POST(request: Request) {
     if (tenantId) {
       const restored = await restorePaymentGrace(admin, { tenantId, plan: null });
       if (restored.ok && restored.data.changed) {
+        if (restored.data.previousState === "grace") {
+          const historyKey = historyBaseKey(webhookId, event.eventType, [
+            event.orderId,
+            event.paymentId,
+            event.amountCents,
+          ]);
+          await saveHistory(admin, {
+            tenantId,
+            kind: "grace_recovery",
+            plan: restored.data.plan,
+            amountCents: event.amountCents,
+            currency: event.currency,
+            occurredAt: event.occurredAt ?? null,
+            eventKey: `grace_recovery:${historyKey}`,
+          });
+        }
         return NextResponse.json({ ok: true, restored: true, plan: restored.data.plan });
       }
     }
@@ -253,6 +352,22 @@ export async function POST(request: Request) {
       if (tenantId) {
         const restored = await restorePaymentGrace(admin, { tenantId, plan: null });
         if (restored.ok && restored.data.changed) {
+          if (restored.data.previousState === "grace") {
+            const historyKey = historyBaseKey(webhookId, event.eventType, [
+              event.orderId,
+              event.paymentId,
+              event.amountCents,
+            ]);
+            await saveHistory(admin, {
+              tenantId,
+              kind: "grace_recovery",
+              plan: restored.data.plan,
+              amountCents: event.amountCents,
+              currency: event.currency,
+              occurredAt: event.occurredAt ?? null,
+              eventKey: `grace_recovery:${historyKey}`,
+            });
+          }
           return NextResponse.json({
             ok: true,
             ignored: true,
@@ -291,10 +406,41 @@ export async function POST(request: Request) {
     (event.tenantId && UUID.test(event.tenantId) ? event.tenantId : null) ??
     (await tenantForOrder(admin, event.orderId));
   if (!fulfilled.data.duplicate && tenantId) {
-    await restorePaymentGrace(admin, {
+    const restored = await restorePaymentGrace(admin, {
       tenantId,
       plan: fulfilled.data.kind === "plan_upgrade" ? fulfilled.data.plan : null,
     });
+    const paidKey = historyBaseKey(webhookId, event.eventType, [
+      event.orderId,
+      event.paymentId,
+      event.amountCents,
+    ]);
+    if (restored.ok && restored.data.changed && restored.data.previousState === "grace") {
+      await saveHistory(admin, {
+        tenantId,
+        kind: "grace_recovery",
+        plan: restored.data.plan,
+        amountCents: event.amountCents,
+        currency: event.currency,
+        occurredAt: event.occurredAt ?? null,
+        eventKey: `grace_recovery:${paidKey}`,
+      });
+    }
+    const recurring =
+      Boolean(event.subscriptionId) ||
+      event.billing === "month" ||
+      fulfilled.data.kind === "plan_upgrade";
+    if (recurring) {
+      await saveHistory(admin, {
+        tenantId,
+        kind: "renewal",
+        plan: fulfilled.data.plan,
+        amountCents: event.amountCents,
+        currency: event.currency,
+        occurredAt: event.occurredAt ?? null,
+        eventKey: `renewal:${paidKey}`,
+      });
+    }
   }
 
   return NextResponse.json({

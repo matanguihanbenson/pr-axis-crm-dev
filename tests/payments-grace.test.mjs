@@ -157,6 +157,9 @@ async function makeOwner(tenantRow) {
 
 beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261215017000_payment_grace_downgrade.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261215021000_module_store.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261215023000_subscription_history_fees.sql", "utf8"));
+  await db.unsafe("notify pgrst, 'reload schema'");
   savedSecret = process.env.POLAR_WEBHOOK_SECRET;
   process.env.POLAR_WEBHOOK_SECRET = TEST_SECRET;
 

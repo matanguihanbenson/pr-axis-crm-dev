@@ -5386,6 +5386,16 @@ Status: agent's call - pending riv
 Outcome: Added `lib/plan-usage.ts`, `components/client/PlanUsageCard.tsx` and `tests/settings-plan-card.test.mjs`; changed `app/(client)/settings/page.tsx`, `components/client/BusinessSwitcher.tsx` and the stale switcher route assertion in `tests/payments-paymongo.test.mjs`. See the chat for check results.
 Source: Owner request in this chat, 15 Dec 2026; `app/(client)/settings/page.tsx`; `components/shared/PlanLimitLine.tsx`; `lib/db/limits.ts`; `lib/payments/prices.ts`; `lib/limits.ts`.
 
+ID: D-448
+Date: 2026-12-15
+Area: Admin reports payment fee rates and subscription lifecycle history
+Problem: The admin reports page had no saved card fee rate, so payment fees and money kept stayed "Not tracked yet". It also had no lifecycle history for churn, cancellations, failed retries, grace recovery or store money.
+Decision: Seed `payment_fee_percent_usd` = `5` and `payment_fee_fixed_usd` = `50` in `system_settings`; reserve `payment_fee_percent_php` and `payment_fee_fixed_php` for PayMongo and seed no guessed PHP value. `lib/payments/fees.ts` reads them at runtime and returns null when a rate is missing, so the page keeps saying "Not tracked yet". Add `subscription_history` with account, kind, plan, optional amount and currency, event time and a unique provider event key; record renewals (paid recurring orders), cancellations, revocations, failed retries (`subscription.past_due`) and grace recovery (including the paid plan-order trigger path) from the Polar webhook path. Add `admin_subscription_history(p_kind, p_from, p_to)` returning counts, money by currency and plan counts only, with `store_purchase` reading the existing `module_entitlements` rows. Add `lib/db/subscription-history.ts` for the webhook writer and admin wrapper.
+Why: Fee rates and plan prices are settings, not constants; missing data must stay honest. A unique event key makes webhook retries and replays write nothing twice, and one admin read function gives the reports page counts and money without any tenant contacts, notes or messages.
+Status: agent's call - pending riv
+Outcome: Added `supabase/migrations/20261215023000_subscription_history_fees.sql`, `lib/payments/fees.ts`, `lib/db/subscription-history.ts` and `tests/subscription-history.test.mjs`; changed `app/api/webhooks/polar/route.ts`, `lib/payments/polar.ts`, `lib/payments/types.ts`, `lib/db/payments.ts`, `tests/module-store.test.mjs`, `tests/payments-grace.test.mjs`, `tests/payments-polar.test.mjs`, `agents/tasks.md`, `agents/status.md`, `DECISIONS.md` and `agents/decisions-one.txt`. Applied the migration to dev. See the chat for check results.
+Source: Owner request in this chat, 15 Dec 2026; `agents/rules/commits.md`; `supabase/migrations/20261215017000_payment_grace_downgrade.sql`; `supabase/migrations/20261215020000_admin_reports.sql`; `supabase/migrations/20261215021000_module_store.sql`; Polar fee figures given by the owner.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

@@ -42,6 +42,10 @@ export type PaymentWebhookEvent =
       paymentId: string | null;
       amountCents: number;
       currency: string;
+      subscriptionId?: string | null;
+      billing?: string | null;
+      moduleCode?: string | null;
+      occurredAt?: string | null;
     }
   | {
       type: "failed";
@@ -58,11 +62,33 @@ export type PaymentWebhookEvent =
       tenantId: string | null;
       orderId: string | null;
       failedAt: string | null;
+      resourceId?: string | null;
+      occurredAt?: string | null;
+      amountCents?: number | null;
+      currency?: string | null;
     }
   | {
       type: "subscription_paid";
       eventType: string;
       tenantId: string | null;
       orderId: string | null;
+      resourceId?: string | null;
+      occurredAt?: string | null;
+    }
+  | {
+      type: "subscription_canceled";
+      eventType: string;
+      tenantId: string | null;
+      orderId: string | null;
+      resourceId: string | null;
+      occurredAt: string | null;
+    }
+  | {
+      type: "subscription_revoked";
+      eventType: string;
+      tenantId: string | null;
+      orderId: string | null;
+      resourceId: string | null;
+      occurredAt: string | null;
     }
   | { type: "ignored"; eventType: string };
