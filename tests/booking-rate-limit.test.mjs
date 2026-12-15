@@ -33,7 +33,7 @@ mock.module("next/headers", () => ({
 }));
 
 const { BOOKING_LIMIT, recordBookingAttempt } = await import("@/lib/db/booking-attempts");
-const { createBookingAction } = await import("@/app/booking/[slug]/actions");
+const { createBookingAction, leaveQueueAction } = await import("@/app/booking/[slug]/actions");
 
 const db = connectDatabase(databaseUrl);
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
@@ -135,4 +135,58 @@ test("a booking whose budget is already spent is refused and writes no contact",
   assert.equal(contacts.data?.length, 0, "a refused booking creates no contact");
   const appointments = await service.from("appointments").select("id").eq("tenant_id", tenant.id);
   assert.equal(appointments.data?.length, 0, "a refused booking creates no appointment");
+});
+
+test("leave-queue calls over the burst limit refuse and leave the queue row alone", async () => {
+  const tenant = await makeTenant("leave");
+  const date = "2027-03-01";
+  const start = `${date}T09:00:00.000Z`;
+  const leaveToken = `leave-row-${stamp}`;
+  const blockedToken = `blocked-row-${stamp}`;
+  const input = (token) => ({ slug: tenant.slug, date, start, token });
+
+  const seeded = await service.from("booking_presence").insert({
+    tenant_id: tenant.id,
+    booking_date: date,
+    slot_hour: 9,
+    visitor_token: leaveToken,
+    status: "waiting",
+  });
+  assert.equal(seeded.error, null, String(seeded.error));
+
+  currentIp = "198.18.13.1";
+  const left = await leaveQueueAction(input(leaveToken));
+  assert.equal(left.error, null, "the first leave call works");
+  const gone = await service
+    .from("booking_presence")
+    .select("id")
+    .eq("tenant_id", tenant.id)
+    .eq("visitor_token", leaveToken);
+  assert.equal(gone.data?.length, 0, "the normal leave removes its row");
+
+  for (let index = 0; index < 9; index += 1) {
+    const dummy = await leaveQueueAction(input(`dummy-row-${stamp}-${index}`));
+    assert.equal(dummy.error, null, "the remaining allowance is used");
+  }
+
+  const blocked = await service.from("booking_presence").insert({
+    tenant_id: tenant.id,
+    booking_date: date,
+    slot_hour: 9,
+    visitor_token: blockedToken,
+    status: "waiting",
+  });
+  assert.equal(blocked.error, null, String(blocked.error));
+
+  const refused = await leaveQueueAction(input(blockedToken));
+  assert.equal(refused.error, "Too many queue requests. Try again in a minute.");
+  assert.equal(refused.state, null);
+
+  const row = await service
+    .from("booking_presence")
+    .select("status")
+    .eq("tenant_id", tenant.id)
+    .eq("visitor_token", blockedToken);
+  assert.equal(row.data?.length, 1, "the refused leave writes nothing");
+  assert.equal(row.data?.[0]?.status, "waiting");
 });

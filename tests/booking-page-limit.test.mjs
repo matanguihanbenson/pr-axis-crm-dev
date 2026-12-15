@@ -47,6 +47,12 @@ function bookingRequest(slug, ip, init = {}) {
   });
 }
 
+function manageRequest(token, ip) {
+  return new NextRequest(`http://localhost/manage/${token}`, {
+    headers: { "x-real-ip": ip },
+  });
+}
+
 beforeAll(async () => {
   const migration = readFileSync(
     "supabase/migrations/20261210000500_booking_page_limit.sql",
@@ -54,14 +60,28 @@ beforeAll(async () => {
   );
   await db.unsafe(migration);
   await db.unsafe(migration);
+  const requestAttempts = readFileSync(
+    "supabase/migrations/20261211000100_request_attempts.sql",
+    "utf8",
+  );
+  await db.unsafe(requestAttempts);
+  await db.unsafe(requestAttempts);
+  await db`delete from public.request_attempts
+    where scope = 'public-booking'
+      and key in ('unknown', '198.18.32.1', '198.18.33.1', '198.18.33.2', '198.18.33.3', '198.18.33.4')`;
+  await db`delete from public.request_attempts where scope = 'public-manage' and key = '198.18.34.1'`;
   await db`delete from public.health_events
-    where code = 'CRM_RATE_LIMITED' and detail->>'scope' = 'booking_page'`;
+    where code = 'CRM_RATE_LIMITED' and tenant_id is null`;
 });
 
 afterAll(async () => {
   await db`delete from public.booking_page_views where slug like ${`booking-page-%-${stamp}`}`;
+  await db`delete from public.request_attempts
+    where scope = 'public-booking'
+      and key in ('unknown', '198.18.32.1', '198.18.33.1', '198.18.33.2', '198.18.33.3', '198.18.33.4')`;
+  await db`delete from public.request_attempts where scope = 'public-manage' and key = '198.18.34.1'`;
   await db`delete from public.health_events
-    where code = 'CRM_RATE_LIMITED' and detail->>'scope' = 'booking_page'`;
+    where code = 'CRM_RATE_LIMITED' and tenant_id is null`;
   await db.close();
 });
 
@@ -120,6 +140,24 @@ test("the proxy answers the thirty-first GET with 429 and a short cache header o
   assert.equal(rows[0].occurrences, 1, "the refusal is counted once");
   assert.equal(rows[0].detail.slug, slug);
   assert.equal(rows[0].detail.limit, BOOKING_PAGE_LIMIT);
+});
+
+test("the manage route keeps one sixty-read address budget when the token changes", async () => {
+  const firstToken = "a".repeat(48);
+  const secondToken = "b".repeat(48);
+  const ip = "198.18.34.1";
+  await db`delete from public.request_attempts where scope = 'public-manage' and key = ${ip}`;
+
+  for (let index = 0; index < 60; index += 1) {
+    const response = await proxy(manageRequest(firstToken, ip));
+    assert.equal(response.status, 200, `manage read ${index + 1} is served`);
+    assert.equal(response.headers.get("cache-control"), "private, no-store");
+  }
+
+  const limited = await proxy(manageRequest(secondToken, ip));
+  assert.equal(limited.status, 429, "a new manage token does not reset the address budget");
+  const body = await limited.json();
+  assert.equal(body.code, "CRM_RATE_LIMITED");
 });
 
 test("a POST, a test-mode read and an RSC read take no shared cache header", async () => {

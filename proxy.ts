@@ -122,24 +122,10 @@ export async function proxy(request: NextRequest) {
   }
 
   // A customer's own booking link is public and reads one appointment by its
-  // token. It shares the booking page's durable per-address budget, keyed on
-  // the link instead of a slug, so a flood costs one store write and not a
-  // service-role read of every booking.
+  // token. The public-manage route budget above already limits one address to
+  // 60 reads a minute across every token, so this branch only keeps the
+  // response private.
   if (request.method === "GET" && pathname.startsWith("/manage/")) {
-    const token = pathname.split("/")[2] ?? "";
-    const key = token.length === 48 ? `manage:${token.slice(0, 8)}` : "manage:unknown";
-    const ip = resolveTrustedAddress(request.headers);
-    const view = await recordBookingPageView(ip, key);
-    if (view.ok && !view.data.allowed) {
-      const limited = NextResponse.json(
-        { code: "CRM_RATE_LIMITED", message: ERROR_CATALOG.CRM_RATE_LIMITED.messageUser },
-        { status: 429 },
-      );
-      return withPolicy(limited, contentSecurityPolicy);
-    }
-    if (!view.ok) {
-      console.error("[manage_page_limit_read_failed]", view.error.code, view.error.message);
-    }
     const response = NextResponse.next({ request });
     response.headers.set("Cache-Control", "private, no-store");
     return withPolicy(response, contentSecurityPolicy);

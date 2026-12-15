@@ -466,5 +466,21 @@ export async function queueStatusAction(input: QueueInput): Promise<QueueResult>
 export async function leaveQueueAction(input: QueueInput): Promise<QueueResult> {
   const values = parseQueue(input);
   if (!values) return { error: "Choose a time again.", state: null };
-  return queueCall(values, leaveBookingQueue, false);
+
+  const address = resolveClientIp(await headers());
+  const guarded = await guardAction(
+    {
+      scope: "booking-queue-leave",
+      key: `${address}:${values.slug}`,
+      limit: 10,
+      windowMs: 60_000,
+      payload: values,
+      ...QUEUE_ACTION_LIMIT,
+    },
+    () => queueCall(values, leaveBookingQueue, false),
+  );
+  if (!guarded.ok) {
+    return { error: "Too many queue requests. Try again in a minute.", state: null };
+  }
+  return guarded.value;
 }
