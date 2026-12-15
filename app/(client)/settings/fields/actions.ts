@@ -8,6 +8,7 @@ import {
   addField,
   restoreField,
   retireField,
+  type FieldRecordType,
   type FieldType,
 } from "@/lib/db/custom-fields";
 import { AppError } from "@/lib/errors";
@@ -20,6 +21,7 @@ const fieldInput = z.object({
   type: z.enum(["text", "number", "money", "date", "yesno", "choice"]),
   choices: z.array(z.string()).max(20),
   isRequired: z.boolean(),
+  recordType: z.enum(["person", "deal", "company"]).default("person"),
 });
 
 const FIELD_ACTION_LIMIT = {
@@ -76,11 +78,19 @@ function plainError(error: AppError): string {
   return typeof error.detail?.thrown === "string" ? error.detail.thrown : error.message;
 }
 
+function revalidateFieldScreens() {
+  revalidatePath("/settings/fields");
+  revalidatePath("/contacts");
+  revalidatePath("/companies");
+  revalidatePath("/pipeline");
+}
+
 export async function addFieldAction(input: {
   label: string;
   type: FieldType;
   choices: string[];
   isRequired: boolean;
+  recordType?: FieldRecordType;
 }): Promise<FieldActionResult> {
   const ready = await fieldContext();
   if (!ready.ok) return { error: ready.error };
@@ -99,14 +109,14 @@ export async function addFieldAction(input: {
         type: parsed.data.type,
         choices: parsed.data.choices,
         isRequired: parsed.data.isRequired,
+        recordType: parsed.data.recordType,
       });
       if (!added.ok) {
         await failAction(added.error, { tenantId: ready.session.tenantId, module: "core_crm" });
         return { error: plainError(added.error) };
       }
 
-      revalidatePath("/settings/fields");
-      revalidatePath("/contacts");
+      revalidateFieldScreens();
       return { error: null };
     },
   );
@@ -129,8 +139,7 @@ export async function retireFieldAction(fieldId: string): Promise<FieldActionRes
         return { error: "The field was not set aside. Nothing changed. Try again." };
       }
 
-      revalidatePath("/settings/fields");
-      revalidatePath("/contacts");
+      revalidateFieldScreens();
       return { error: null };
     },
   );
@@ -153,8 +162,7 @@ export async function restoreFieldAction(fieldId: string): Promise<FieldActionRe
         return { error: "The field was not restored. Try again." };
       }
 
-      revalidatePath("/settings/fields");
-      revalidatePath("/contacts");
+      revalidateFieldScreens();
       return { error: null };
     },
   );

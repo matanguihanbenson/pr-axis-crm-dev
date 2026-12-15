@@ -1,13 +1,14 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   FIELD_LIMIT,
-  FIELD_LIMIT_SENTENCE,
   checkValue,
   cleanChoices,
   cleanLabel,
+  fieldLimitSentence,
   refusedFieldKind,
   refusedFieldSentence,
   type FieldDef,
+  type FieldRecordType,
   type FieldType,
   type FieldWithValue,
   type RecordType,
@@ -101,6 +102,31 @@ export async function readRecordFields(
 
 export * from "@/lib/fields-words";
 
+/** Values for many records of one type, keyed by record id, in one read. */
+export async function readFieldValuesForRecords(
+  supabase: SupabaseClient,
+  tenantId: string,
+  fieldIds: string[],
+  recordIds: string[],
+): Promise<Result<Record<string, Record<string, string>>>> {
+  if (fieldIds.length === 0 || recordIds.length === 0) return { ok: true, data: {} };
+  const rows = await query<Array<{ field_id: string; record_id: string; value_text: string }>>(() =>
+    supabase
+      .from("custom_field_values")
+      .select("field_id, record_id, value_text")
+      .eq("tenant_id", tenantId)
+      .in("field_id", fieldIds)
+      .in("record_id", recordIds),
+  );
+  if (!rows.ok) return rows;
+  const byRecord: Record<string, Record<string, string>> = {};
+  for (const row of rows.data) {
+    const record = (byRecord[row.record_id] ??= {});
+    record[row.field_id] = row.value_text;
+  }
+  return { ok: true, data: byRecord };
+}
+
 export type FieldWrite = { field: FieldDef; value: string | null };
 
 /** Check every typed value before anything is written, so one bad field stops no half save. */
@@ -143,12 +169,19 @@ export async function addField(
   supabase: SupabaseClient,
   tenantId: string,
   actor: FieldActor,
-  input: { label: string; type: FieldType; choices: string[]; isRequired: boolean },
+  input: {
+    label: string;
+    type: FieldType;
+    choices: string[];
+    isRequired: boolean;
+    recordType?: FieldRecordType;
+  },
 ): Promise<Result<{ id: string; position: number }>> {
-  const defs = await listFieldDefs(supabase, tenantId, "person");
+  const recordType = input.recordType ?? "person";
+  const defs = await listFieldDefs(supabase, tenantId, recordType);
   if (!defs.ok) return defs;
   if (defs.data.active.length >= FIELD_LIMIT) {
-    return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { message: FIELD_LIMIT_SENTENCE }) };
+    return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { message: fieldLimitSentence(recordType) }) };
   }
   const label = cleanLabel(input.label);
   if (!label) {
@@ -168,7 +201,7 @@ export async function addField(
       .from("custom_field_defs")
       .insert({
         tenant_id: tenantId,
-        record_type: "person",
+        record_type: recordType,
         label,
         type: input.type,
         choices,
@@ -188,7 +221,7 @@ export async function addField(
     action: "custom_field.added",
     targetType: "custom_field",
     targetId: added.data.id,
-    detail: { label, type: input.type, position },
+    detail: { label, type: input.type, position, record_type: recordType },
     module: "core_crm",
   });
   return { ok: true, data: { id: added.data.id, position } };

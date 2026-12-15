@@ -5,6 +5,13 @@
 
 export type FieldType = "text" | "number" | "money" | "date" | "yesno" | "choice";
 export type RecordType = "person" | "deal" | "company" | "visit" | "task";
+export type FieldRecordType = "person" | "deal" | "company";
+
+export const FIELD_RECORDS: Array<{ value: FieldRecordType; label: string; noun: string }> = [
+  { value: "person", label: "Person", noun: "person" },
+  { value: "deal", label: "Deal", noun: "deal" },
+  { value: "company", label: "Company", noun: "company" },
+];
 
 export type FieldDef = {
   id: string;
@@ -35,7 +42,36 @@ export const FIELDS_EMPTY = {
   values: "No field has a value yet. Add a field in Settings, then fill it here.",
   emptyValue: "Not filled in",
 } as const;
-export const FIELD_LIMIT_SENTENCE = `This business has ${FIELD_LIMIT} fields for a person. Set one aside to add another.`;
+export function fieldNoun(recordType: FieldRecordType): string {
+  return FIELD_RECORDS.find((entry) => entry.value === recordType)?.noun ?? "person";
+}
+
+export function noFieldsSentence(recordType: FieldRecordType = "person"): string {
+  return `No field yet. Press Add a field to keep one of your own facts on a ${fieldNoun(recordType)}.`;
+}
+
+export function fieldLimitSentence(recordType: FieldRecordType = "person"): string {
+  return `This business has ${FIELD_LIMIT} fields for a ${fieldNoun(recordType)}. Set one aside to add another.`;
+}
+
+export const FIELD_LIMIT_SENTENCE = fieldLimitSentence("person");
+
+/** Form inputs show money in whole units, while storage keeps cents. */
+export function fieldInputValues(fields: FieldWithValue[]): Record<string, string> {
+  const values: Record<string, string> = {};
+  for (const field of fields) {
+    values[field.id] =
+      field.type === "money" && field.value ? String(Number(field.value) / 100) : (field.value ?? "");
+  }
+  return values;
+}
+
+export function fieldsWithValues(
+  fields: FieldDef[],
+  values: Record<string, string> | undefined,
+): FieldWithValue[] {
+  return fields.map((field) => ({ ...field, value: values?.[field.id] ?? null }));
+}
 
 /**
  * One list of field names and kinds that must never become a custom field:

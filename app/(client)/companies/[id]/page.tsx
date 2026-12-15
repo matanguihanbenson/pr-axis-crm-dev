@@ -5,6 +5,7 @@ import { readActivityPage } from "@/lib/db/contacts";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
+import { ContactFields } from "@/components/client/ContactFields";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
 import { CompanyMoneyBlock } from "@/components/client/company/CompanyMoneyBlock";
 import { ProjectsBlock } from "@/components/client/projects/ProjectsBlock";
@@ -18,6 +19,7 @@ import { customerSinceWords, getCompanyContent } from "@/lib/db/company-content"
 import { getCompanyMoney } from "@/lib/db/money";
 import { dateInZone } from "@/lib/booking";
 import { listProjectsForCompany } from "@/lib/db/projects";
+import { readRecordFields } from "@/lib/db/custom-fields";
 import { featureKey } from "@/lib/modules";
 import { PROJECTS_EMPTY } from "@/lib/projects";
 import { AppError } from "@/lib/errors";
@@ -92,6 +94,10 @@ export default async function CompanyPage({ params, searchParams }: {
   const projectsFailure = projects && !projects.ok
     ? await logPageFailure(projects.error, { tenantId: tenant.id, module: "projects" })
     : null;
+  const companyFields = await readRecordFields(supabase, tenant.id, "company", id, tenant.currency_code);
+  const fieldsFailure = companyFields.ok
+    ? null
+    : await logPageFailure(companyFields.error, { tenantId: tenant.id, module: "companies" });
 
   return (
     <>
@@ -109,6 +115,8 @@ export default async function CompanyPage({ params, searchParams }: {
               email: record.email,
               website: record.website,
             }}
+            fields={companyFields.ok ? companyFields.data.fields : []}
+            currency={tenant.currency_code ?? null}
           />
         }
       />
@@ -141,6 +149,12 @@ export default async function CompanyPage({ params, searchParams }: {
           ) : null
         )}
         <CompanyContentBlocks data={content.data} timeZone={timeZone} enabled={enabled} />
+
+        {companyFields.ok ? (
+          <ContactFields fields={companyFields.data.fields} currency={tenant.currency_code ?? null} />
+        ) : fieldsFailure ? (
+          <PanelError failure={fieldsFailure} />
+        ) : null}
 
         {activity.ok ? (
           <ActivityFeed {...activity.data} timeZone={timeZone} baseHref={`/companies/${id}`} hasCursor={!!(before || after)} />

@@ -18,6 +18,8 @@ import { isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { listCompaniesWithCounts, type CompanyListRow } from "@/lib/db/companies";
+import { listFieldDefs, readFieldValuesForRecords } from "@/lib/db/custom-fields";
+import { fieldsWithValues } from "@/lib/fields-words";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { companyPeopleLine } from "@/lib/companies";
@@ -61,6 +63,17 @@ export default async function CompaniesPage({
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
   });
+
+  const companyFields = await listFieldDefs(supabase, tenant.id, "company");
+  const companyFieldValues =
+    companyFields.ok && companies.ok && companies.data.rows.length
+      ? await readFieldValuesForRecords(
+          supabase,
+          tenant.id,
+          companyFields.data.active.map((field) => field.id),
+          companies.data.rows.map((row) => row.id),
+        )
+      : null;
 
   const pageCount = companies.ok ? Math.max(1, Math.ceil(companies.data.total / PAGE_SIZE)) : 1;
   const pageHref = (target: number) => {
@@ -141,7 +154,20 @@ export default async function CompaniesPage({
               <DataTable
               embedded
               rowHref={(row) => `/companies/${row.id}`}
-                actions={(row) => <CompanyRowActions company={row} />}
+                actions={(row) => (
+                  <CompanyRowActions
+                    company={row}
+                    fields={
+                      companyFields.ok
+                        ? fieldsWithValues(
+                            companyFields.data.active,
+                            companyFieldValues?.ok ? companyFieldValues.data[row.id] : undefined,
+                          )
+                        : undefined
+                    }
+                    currency={tenant.currency_code ?? null}
+                  />
+                )}
                 columns={columns}
                 rows={companies.data.rows}
                 getRowKey={(row) => row.id}

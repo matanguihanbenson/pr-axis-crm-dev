@@ -48,6 +48,13 @@ import {
   updateOpportunity,
 } from "@/lib/db/opportunities";
 import {
+  checkWrites,
+  listFieldDefs,
+  saveRecordFields,
+  type FieldWrite,
+} from "@/lib/db/custom-fields";
+import type { Result } from "@/lib/db/result";
+import {
   createPipeline,
   createStage,
   deletePipeline,
@@ -188,12 +195,38 @@ const opportunitySchema = z.object({
     .default(null),
   notes: z.string().trim().max(4000).nullable().default(null),
   value: valueSchema,
+  fields: z.record(z.string(), z.string()).optional(),
 });
 
 async function tenantCurrency(supabase: Awaited<ReturnType<typeof getServerSupabase>>, tenantId: string) {
   if (!supabase) return null;
   const result = await getTenantCurrency(supabase, tenantId);
   return result.ok ? result.data : null;
+}
+
+async function prepareDealFields(
+  supabase: NonNullable<Awaited<ReturnType<typeof getServerSupabase>>>,
+  tenantId: string,
+  raw: Record<string, string> | undefined,
+): Promise<Result<FieldWrite[]>> {
+  const defs = await listFieldDefs(supabase, tenantId, "deal");
+  if (!defs.ok) return defs;
+  return checkWrites(defs.data.active, raw ?? {});
+}
+
+async function saveDealFields(
+  supabase: NonNullable<Awaited<ReturnType<typeof getServerSupabase>>>,
+  tenantId: string,
+  writes: FieldWrite[],
+  dealId: string,
+): Promise<{ error: string | null }> {
+  if (writes.length === 0) return { error: null };
+  const saved = await saveRecordFields(supabase, tenantId, writes, dealId);
+  if (!saved.ok) {
+    await failAction(saved.error, { tenantId, module: "pipeline" });
+    return { error: "The deal was saved, but a field value was not. Try again." };
+  }
+  return { error: null };
 }
 
 export async function createOpportunityAction(
@@ -213,6 +246,12 @@ export async function createOpportunityAction(
       };
     }
 
+    const writes = await prepareDealFields(supabase, tenantId, parsed.data.fields);
+    if (!writes.ok) {
+      await failAction(writes.error, { tenantId, module: "pipeline" });
+      return { error: writes.error.message };
+    }
+
     const result = await createOpportunity(
       supabase,
       tenantId,
@@ -230,8 +269,11 @@ export async function createOpportunityAction(
       await failAction(result.error, { tenantId, module: "pipeline" });
       return { error: NOT_SAVED };
     }
+    const savedFields = await saveDealFields(supabase, tenantId, writes.data, result.data.id);
+    if (savedFields.error) return { error: savedFields.error };
 
     refresh();
+    revalidatePath(`/pipeline/${result.data.id}`);
     return { error: null, id: result.data.id };
   } catch (cause) {
     return { error: await caught(cause, "pipeline", NOT_SAVED, tenantId) };
@@ -259,7 +301,13 @@ export async function updateOpportunityAction(
       };
     }
 
-    const { id, value, ...patch } = parsed.data;
+    const { id, value, fields: rawFields, ...patch } = parsed.data;
+    const writes = await prepareDealFields(supabase, tenantId, rawFields);
+    if (!writes.ok) {
+      await failAction(writes.error, { tenantId, module: "pipeline" });
+      return { error: writes.error.message };
+    }
+
     const result = await updateOpportunity(
       supabase,
       tenantId,
@@ -282,8 +330,11 @@ export async function updateOpportunityAction(
       await failAction(result.error, { tenantId, module: "pipeline" });
       return { error: NOT_SAVED };
     }
+    const savedFields = await saveDealFields(supabase, tenantId, writes.data, result.data.id);
+    if (savedFields.error) return { error: savedFields.error };
 
     refresh();
+    revalidatePath(`/pipeline/${result.data.id}`);
     return { error: null, id: result.data.id };
   } catch (cause) {
     return { error: await caught(cause, "pipeline", NOT_SAVED, tenantId) };

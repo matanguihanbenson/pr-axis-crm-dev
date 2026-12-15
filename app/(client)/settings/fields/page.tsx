@@ -37,9 +37,19 @@ export default async function FieldsPage() {
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
 
-  const fields = await listFieldDefs(supabase, tenant.id, "person");
-  if (!fields.ok) {
-    return <PageError failure={await logPageFailure(fields.error, { tenantId: tenant.id, module: "core_crm" })} />;
+  const [personFields, dealFields, companyFields] = await Promise.all([
+    listFieldDefs(supabase, tenant.id, "person"),
+    listFieldDefs(supabase, tenant.id, "deal"),
+    listFieldDefs(supabase, tenant.id, "company"),
+  ]);
+  if (!personFields.ok) {
+    return <PageError failure={await logPageFailure(personFields.error, { tenantId: tenant.id, module: "core_crm" })} />;
+  }
+  if (!dealFields.ok) {
+    return <PageError failure={await logPageFailure(dealFields.error, { tenantId: tenant.id, module: "core_crm" })} />;
+  }
+  if (!companyFields.ok) {
+    return <PageError failure={await logPageFailure(companyFields.error, { tenantId: tenant.id, module: "core_crm" })} />;
   }
 
   return (
@@ -48,16 +58,22 @@ export default async function FieldsPage() {
         title="Your fields"
         backHref="/settings"
         breadcrumbs={[{ label: "Settings", href: "/settings" }, { label: "Your fields" }]}
-        description="Keep the facts you already track on a person, inside the CRM."
+        description="Keep the facts you already track on a person, a deal or a company, inside the CRM."
         info={
           <InfoPopover
             title="Your fields"
             label="Your fields"
-            body="A field is one fact you keep on a person, such as a bike size or a serial number. Add up to 20 for a person. A field shows on every person's card and in the edit form. Set one aside to hide it; its values rest for 30 days. Never keep health or identity data in a custom field."
+            body="A field is one fact you keep on a person, a deal or a company, such as a bike size or a serial number. Add up to 20 for each one. A field shows on every record of that kind and in its edit form. Set one aside to hide it; its values rest for 30 days. Never keep health or identity data in a custom field."
           />
         }
       />
-      <FieldsEditor fields={fields.data} />
+      <FieldsEditor
+        fieldsByType={{
+          person: personFields.data,
+          deal: dealFields.data,
+          company: companyFields.data,
+        }}
+      />
     </>
   );
 }

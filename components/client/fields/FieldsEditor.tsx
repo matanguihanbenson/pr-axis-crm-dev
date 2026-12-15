@@ -4,16 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Select, Textarea } from "@/components/ui/Input";
-import { Input } from "@/components/ui/Input";
+import { Input, Select, Textarea } from "@/components/ui/Input";
 import { useToast } from "@/components/shared/useToast";
 import {
   FIELD_LIMIT,
-  FIELD_LIMIT_SENTENCE,
+  FIELD_RECORDS,
   FIELD_TYPES,
   FIELDS_EMPTY,
+  fieldLimitSentence,
+  fieldNoun,
+  noFieldsSentence,
   typeLabel,
   type FieldDef,
+  type FieldRecordType,
   type FieldType,
 } from "@/lib/fields-words";
 import { addFieldAction, retireFieldAction, restoreFieldAction } from "@/app/(client)/settings/fields/actions";
@@ -22,9 +25,14 @@ import { toastFailed } from "@/lib/toast";
 type Fields = { active: FieldDef[]; retired: FieldDef[] };
 
 /** One record type at a time, the owner's order, one press adds a field. */
-export function FieldsEditor({ fields }: { fields: Fields }) {
+export function FieldsEditor({
+  fieldsByType,
+}: {
+  fieldsByType: Record<FieldRecordType, Fields>;
+}) {
   const router = useRouter();
   const toast = useToast();
+  const [recordType, setRecordType] = useState<FieldRecordType>("person");
   const [label, setLabel] = useState("");
   const [type, setType] = useState<FieldType>("text");
   const [choices, setChoices] = useState("");
@@ -33,7 +41,15 @@ export function FieldsEditor({ fields }: { fields: Fields }) {
   const [pending, setPending] = useState(false);
   const [retiring, setRetiring] = useState<FieldDef | null>(null);
 
+  const fields = fieldsByType[recordType];
+  const noun = fieldNoun(recordType);
   const full = fields.active.length >= FIELD_LIMIT;
+
+  function chooseRecordType(next: FieldRecordType) {
+    setRecordType(next);
+    setError(null);
+    setRetiring(null);
+  }
 
   async function add() {
     setError(null);
@@ -44,13 +60,19 @@ export function FieldsEditor({ fields }: { fields: Fields }) {
         type,
         choices: choices.split("\n"),
         isRequired: required,
+        recordType,
       });
       if (result.error) {
         setError(result.error);
         toast.error("Not saved", result.error);
         return;
       }
-      toast.success("Field added", `${label.trim()} is on every person's card.`);
+      toast.success(
+        "Field added",
+        recordType === "person"
+          ? `${label.trim()} is on every person's card.`
+          : `${label.trim()} is on every ${noun}.`,
+      );
       setLabel("");
       setType("text");
       setChoices("");
@@ -78,7 +100,12 @@ export function FieldsEditor({ fields }: { fields: Fields }) {
       toast.show(toastFailed("restore the field", result.error));
       return;
     }
-    toast.success("Field restored", `${field.label} is back on every person's card.`);
+    toast.success(
+      "Field restored",
+      recordType === "person"
+        ? `${field.label} is back on every person's card.`
+        : `${field.label} is back on every ${noun}.`,
+    );
     router.refresh();
   }
 
@@ -87,7 +114,7 @@ export function FieldsEditor({ fields }: { fields: Fields }) {
       <Card>
         <CardHeader
           title="Your fields"
-          description="Facts you track that the app does not ask for. Everyone in your business sees every field."
+          description={`Facts you track on a ${noun}. Everyone in your business sees every field.`}
           action={
             <p className="text-xs tabular-nums text-muted">
               {fields.active.length} of {FIELD_LIMIT} fields used.
@@ -96,7 +123,9 @@ export function FieldsEditor({ fields }: { fields: Fields }) {
         />
         <CardBody className="border-t border-hairline">
           {fields.active.length === 0 ? (
-            <p className="text-sm text-muted">{FIELDS_EMPTY.none}</p>
+            <p className="text-sm text-muted">
+              {recordType === "person" ? FIELDS_EMPTY.none : noFieldsSentence(recordType)}
+            </p>
           ) : (
             <ul className="divide-y divide-hairline">
               {fields.active.map((field) => (
@@ -124,8 +153,14 @@ export function FieldsEditor({ fields }: { fields: Fields }) {
       <Card>
         <CardHeader title="Add a field" />
         <CardBody className="space-y-3 border-t border-hairline">
+          <Select
+            label="Field goes on"
+            options={FIELD_RECORDS.map((entry) => ({ value: entry.value, label: entry.label }))}
+            value={recordType}
+            onChange={(value) => chooseRecordType(value as FieldRecordType)}
+          />
           {full ? (
-            <p className="text-sm text-muted">{FIELD_LIMIT_SENTENCE}</p>
+            <p className="text-sm text-muted">{fieldLimitSentence(recordType)}</p>
           ) : (
             <>
               <Input
@@ -205,7 +240,7 @@ export function FieldsEditor({ fields }: { fields: Fields }) {
             <CardHeader title={`Set aside ${retiring.label}?`} />
             <CardBody className="space-y-3 border-t border-hairline">
               <p className="text-sm text-ink">
-                The field leaves every person card. Its values rest here for 30 days, then they are removed. You can
+                The field leaves every {recordType === "person" ? "person card" : noun}. Its values rest here for 30 days, then they are removed. You can
                 restore the field in that time.
               </p>
               <div className="flex justify-end gap-2">

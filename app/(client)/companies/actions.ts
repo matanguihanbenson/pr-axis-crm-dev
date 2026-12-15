@@ -5,6 +5,7 @@ import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { updateCompany } from "@/lib/db/companies";
+import { checkWrites, listFieldDefs, saveRecordFields } from "@/lib/db/custom-fields";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -13,6 +14,7 @@ const companyEdit = z.object({
   phone: z.string().trim().max(40),
   email: z.string().trim().max(200),
   website: z.string().trim().max(200),
+  fields: z.record(z.string(), z.string()).optional(),
 });
 
 export type CompanyEditResult = {
@@ -44,6 +46,14 @@ export async function updateCompanyAction(
   if (!supabase) return { error: "The app is not configured. Contact pr-axis." };
   const tenantId = session.data.tenant.id;
 
+  const defs = await listFieldDefs(supabase, tenantId, "company");
+  if (!defs.ok) {
+    await failAction(defs.error, { tenantId, module: "companies" });
+    return { error: "The company was not saved. Nothing changed. Try again." };
+  }
+  const writes = checkWrites(defs.data.active, parsed.data.fields ?? {});
+  if (!writes.ok) return { error: writes.error.message };
+
   const result = await updateCompany(supabase, tenantId, id, {
     name: parsed.data.name,
     phone: parsed.data.phone || null,
@@ -53,6 +63,13 @@ export async function updateCompanyAction(
   if (!result.ok) {
     await failAction(result.error, { tenantId, module: "companies" });
     return { error: result.error.code === "CRM_VALIDATION_FAILED" ? "Check the company name and try again." : "The company was not saved. Nothing changed. Try again." };
+  }
+  if (writes.data.length) {
+    const saved = await saveRecordFields(supabase, tenantId, writes.data, id);
+    if (!saved.ok) {
+      await failAction(saved.error, { tenantId, module: "companies" });
+      return { error: "The company was saved, but a field value was not. Try again." };
+    }
   }
 
   revalidatePath("/companies");

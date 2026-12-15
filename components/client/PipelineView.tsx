@@ -31,6 +31,7 @@ import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
 import { moveOpportunityAction } from "@/app/(client)/pipeline/actions";
 import type { OpportunityCard, Pipeline, PipelineStage } from "@/lib/db/types";
+import { fieldsWithValues, type FieldDef } from "@/lib/fields-words";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 import { cn } from "@/lib/utils/cn";
@@ -93,6 +94,8 @@ export function PipelineView({
   maxPipelines,
   stagesByPipeline,
   allTags,
+  dealFields,
+  dealFieldValues,
   sort,
   sortParams,
 }: {
@@ -112,6 +115,8 @@ export function PipelineView({
   maxPipelines: number;
   stagesByPipeline: Record<string, PipelineStage[]>;
   allTags: string[];
+  dealFields: FieldDef[];
+  dealFieldValues: Record<string, Record<string, string>>;
   sort: SortState;
   sortParams: TableParams;
 }) {
@@ -653,6 +658,7 @@ export function PipelineView({
         stages={openStages}
         currency={currency}
         initialStageId={createStage ?? undefined}
+        fields={fieldsWithValues(dealFields, undefined)}
       />
 
       <OpportunityDialog
@@ -663,6 +669,7 @@ export function PipelineView({
         currency={currency}
         key={editing?.id ?? "edit"}
         opportunity={editing}
+        fields={editing ? fieldsWithValues(dealFields, dealFieldValues[editing.id]) : []}
         followUp={editing && cards.filter(card => card.id === editing.id).map(card =>
           <FollowUpEditor key={card.updated_at} opportunity={card} members={members} userId={userId} />
         )}

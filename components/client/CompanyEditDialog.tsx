@@ -5,14 +5,18 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil } from "lucide-react";
 import { updateCompanyAction } from "@/app/(client)/companies/actions";
+import { FieldInputs } from "@/components/client/fields/FieldInputs";
 import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { fieldInputValues, type FieldWithValue } from "@/lib/fields-words";
 
 /** The one company editor. The company page owns the press and the fields. */
 export function CompanyEditDialog({
   company,
+  fields = [],
+  currency = null,
   open: controlledOpen,
   onOpenChange,
 }: {
@@ -23,6 +27,8 @@ export function CompanyEditDialog({
     email: string | null;
     website: string | null;
   };
+  fields?: FieldWithValue[];
+  currency?: string | null;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -38,7 +44,10 @@ export function CompanyEditDialog({
     email: company.email ?? "",
     website: company.website ?? "",
   });
-  const [fields, setFields] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>(() =>
+    fieldInputValues(fields),
+  );
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -46,7 +55,8 @@ export function CompanyEditDialog({
     if (pending) return;
     setOpen(false);
     setError(null);
-    setFields({});
+    setFieldErrors({});
+    setFieldValues(fieldInputValues(fields));
     setForm({
       name: company.name,
       phone: company.phone ?? "",
@@ -58,14 +68,14 @@ export function CompanyEditDialog({
   async function save() {
     setError(null);
     if (!form.name.trim()) {
-      setFields({ name: "Add a company name." });
+      setFieldErrors({ name: "Add a company name." });
       return;
     }
     setPending(true);
     try {
-      const result = await updateCompanyAction(company.id, form);
+      const result = await updateCompanyAction(company.id, { ...form, fields: fieldValues });
       if (result.fields) {
-        setFields(result.fields);
+        setFieldErrors(result.fields);
         return;
       }
       if (result.error) {
@@ -109,12 +119,12 @@ export function CompanyEditDialog({
           <Input
             label="Company name"
             value={form.name}
-            error={fields.name}
+            error={fieldErrors.name}
             maxLength={120}
             required
             onChange={(event) => {
               setForm((current) => ({ ...current, name: event.target.value }));
-              if (fields.name) setFields((current) => ({ ...current, name: "" }));
+              if (fieldErrors.name) setFieldErrors((current) => ({ ...current, name: "" }));
             }}
           />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -130,11 +140,11 @@ export function CompanyEditDialog({
               label="Email"
               type="email"
               value={form.email}
-              error={fields.email}
+              error={fieldErrors.email}
               maxLength={200}
               onChange={(event) => {
                 setForm((current) => ({ ...current, email: event.target.value }));
-                if (fields.email) setFields((current) => ({ ...current, email: "" }));
+                if (fieldErrors.email) setFieldErrors((current) => ({ ...current, email: "" }));
               }}
             />
           </div>
@@ -145,6 +155,14 @@ export function CompanyEditDialog({
             onChange={(event) =>
               setForm((current) => ({ ...current, website: event.target.value }))
             }
+          />
+          <FieldInputs
+            fields={fields}
+            values={fieldValues}
+            onChange={(fieldId, value) =>
+              setFieldValues((current) => ({ ...current, [fieldId]: value }))
+            }
+            currency={currency}
           />
           {error ? (
             <p role="alert" className="text-xs text-danger">

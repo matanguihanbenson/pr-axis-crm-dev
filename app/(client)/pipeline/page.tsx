@@ -11,6 +11,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { pickUpLaterLeads } from "@/lib/db/leads";
 import { listOpportunityCards } from "@/lib/db/opportunities";
+import { listFieldDefs, readFieldValuesForRecords } from "@/lib/db/custom-fields";
 import { boardSummary } from "@/lib/db/opportunities-board";
 import {
   getTenantCurrency,
@@ -104,6 +105,17 @@ export default async function PipelinePage({
     { sort: single("sort"), dir: single("dir") },
     { key: "created", direction: "desc" },
   );
+  const dealFields = await listFieldDefs(supabase, tenantId, "deal");
+  if (!dealFields.ok) return <ErrorBox error={dealFields.error} showCode={role === "praxis_admin"} />;
+  const dealFieldValues = await readFieldValuesForRecords(
+    supabase,
+    tenantId,
+    dealFields.data.active.map((field) => field.id),
+    filtered.map((card) => card.id),
+  );
+  if (!dealFieldValues.ok) {
+    return <ErrorBox error={dealFieldValues.error} showCode={role === "praxis_admin"} />;
+  }
   const tenantCurrency = currency.ok ? currency.data : null;
   const summary = boardSummary(filtered, stages.data, {
     today: dateInZone(new Date(), tenant.timezone ?? "UTC"),
@@ -147,6 +159,8 @@ export default async function PipelinePage({
         summary={summary}
         maxPipelines={enabledModules.includes("extra_pipeline") ? 6 : 1}
         allTags={allTags}
+        dealFields={dealFields.data.active}
+        dealFieldValues={dealFieldValues.data}
         sort={sort}
         sortParams={query}
         stagesByPipeline={Object.fromEntries(

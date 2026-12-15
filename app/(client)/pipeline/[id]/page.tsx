@@ -11,6 +11,8 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { DEAL_EMPTY, dealEmpties, getDealPage, type DealPage } from "@/lib/db/opportunities";
+import { ContactFields } from "@/components/client/ContactFields";
+import { readRecordFields } from "@/lib/db/custom-fields";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -66,6 +68,20 @@ export default async function DealDetailPage({
   const empties = dealEmpties(page);
   const quiet = quietLine(page.quietDays);
   const timeZone = tenant.timezone ?? "UTC";
+  const dealFields = await readRecordFields(
+    supabase,
+    tenant.id,
+    "deal",
+    id,
+    tenant.currency_code,
+  );
+  if (!dealFields.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(dealFields.error, { tenantId: tenant.id, module: "pipeline" })}
+      />
+    );
+  }
 
   return (
     <>
@@ -174,6 +190,8 @@ export default async function DealDetailPage({
             )}
           </CardBody>
         </Card>
+
+        <ContactFields fields={dealFields.data.fields} currency={tenant.currency_code ?? null} />
 
         <Card className="lg:col-span-2">
           <CardHeader

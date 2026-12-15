@@ -11,7 +11,9 @@ import { NumberInput } from "@astryxdesign/core/NumberInput";
 import { Button } from "@/components/ui/Button";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import { Modal } from "@/components/shared/Modal";
+import { FieldInputs } from "@/components/client/fields/FieldInputs";
 import { useToast } from "@/components/shared/useToast";
+import { fieldInputValues, type FieldWithValue } from "@/lib/fields-words";
 import {
   createCompanyAction,
   createContactInlineAction,
@@ -43,6 +45,7 @@ export function OpportunityDialog({
   opportunity,
   initialStageId,
   followUp,
+  fields = [],
 }: {
   open: boolean;
   onClose: () => void;
@@ -52,6 +55,7 @@ export function OpportunityDialog({
   opportunity?: OpportunityCard | null;
   initialStageId?: string;
   followUp?: React.ReactNode;
+  fields?: FieldWithValue[];
 }) {
   const toast = useToast();
   const router = useRouter();
@@ -85,6 +89,9 @@ export function OpportunityDialog({
     opportunity?.expected_close_date ?? "",
   );
   const [notes, setNotes] = useState(opportunity?.notes ?? "");
+  const [fieldValues, setFieldValues] = useState<Record<string, string>>(() =>
+    fieldInputValues(fields),
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [attempted, setAttempted] = useState(false);
@@ -169,6 +176,7 @@ export function OpportunityDialog({
           currency: currencyCode.trim() || null,
           rate: needsRate ? rate : null,
         },
+        fields: fieldValues,
       };
 
       const result = editing
@@ -343,6 +351,15 @@ export function OpportunityDialog({
           value={notes}
           onChange={(event) => setNotes(event.target.value)}
           placeholder="Anything worth remembering about this deal."
+        />
+
+        <FieldInputs
+          fields={fields}
+          values={fieldValues}
+          onChange={(fieldId, value) =>
+            setFieldValues((current) => ({ ...current, [fieldId]: value }))
+          }
+          currency={currency}
         />
 
         {error ? (
