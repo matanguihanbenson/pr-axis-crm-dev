@@ -1,10 +1,10 @@
-# pr-axis CRM
+# PR-AXIS CRM
 
 A multi-tenant CRM for service businesses: leads, contacts, pipeline, bookings, quotes, invoices, projects, email, and files in one place.
 
 For small businesses and freelancers who sell services online.
 
-<img src="docs/assets/banner.png" alt="pr-axis CRM banner" width="100%" />
+<img src="docs/assets/banner.png" alt="PR-AXIS CRM dashboard preview" width="100%" />
 
 ![Status: in development](https://img.shields.io/badge/status-in%20development-yellow)
 ![License: not chosen yet](https://img.shields.io/badge/license-not%20chosen%20yet-lightgrey)
