@@ -96,7 +96,7 @@ export default async function SettingsPage({
             ["reviews", "Where people leave a review"],
           ].map(([id, label]) => (
             <li key={id}>
-              <a href={`#${id}`} className="inline-block py-2 hover:text-ink hover:underline">
+              <a href={`#${id}`} className="inline-flex min-h-11 items-center py-2 hover:text-ink hover:underline sm:min-h-0">
                 {label}
               </a>
             </li>
