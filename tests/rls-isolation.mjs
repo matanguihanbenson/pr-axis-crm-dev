@@ -670,7 +670,7 @@ try {
     .eq("tenant_id", tenantA);
   check(
     "a tenant reads its own source list",
-    (ownSources.data?.length ?? 0) === 8,
+    (ownSources.data?.length ?? 0) === 9,
     ownSources.error?.message ?? `rows returned: ${ownSources.data?.length ?? 0}`,
   );
 

@@ -17,6 +17,7 @@ const TAB_LABELS: Record<LeadTabKey, string> = {
   waiting: "Waiting for a first reply",
   revisit: "Revisit set",
   not_contacted: "Not contacted",
+  found: "Find clients",
 };
 
 const GROUP_EMPTY: Record<string, string> = {
@@ -25,6 +26,7 @@ const GROUP_EMPTY: Record<string, string> = {
   form: "No lead came from a form.",
   phone: "No lead came from a call.",
   import: "No lead came in from an import.",
+  found: "No lead was found on the map yet.",
   hand: "No lead was added by hand.",
 };
 

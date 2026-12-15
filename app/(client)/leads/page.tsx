@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Pagination } from "@/components/shared/Pagination";
 import { notFound, redirect } from "next/navigation";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
+import { FoundLeads } from "@/components/client/leads/FoundLeads";
 import { LeadsBand } from "@/components/client/leads/LeadsBand";
 import { LeadsList } from "@/components/client/leads/LeadsList";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -61,7 +62,7 @@ export default async function LeadsPage({
     );
   }
 
-  const pages = Math.ceil(page.data.tabs[tab] / LEAD_PAGE_SIZE);
+  const pages = tab === "found" ? 0 : Math.ceil(page.data.tabs[tab] / LEAD_PAGE_SIZE);
   const href = (target: number) => `/leads?tab=${tab}&page=${target}`;
   if (index > 1 && index > pages) redirect(href(Math.max(1, pages)));
   return (
@@ -83,12 +84,18 @@ export default async function LeadsPage({
         }
       />
 
-      <LeadsBand band={page.data.band} />
-      <LeadsList groups={page.data.groups} tabs={page.data.tabs} tab={tab} />
-      {pages > 1 && (
-        <footer className="mt-3 flex justify-center text-xs">
-          <Pagination page={index} pages={pages} href={href} />
-        </footer>
+      {tab === "found" ? (
+        <FoundLeads />
+      ) : (
+        <>
+          <LeadsBand band={page.data.band} />
+          <LeadsList groups={page.data.groups} tabs={page.data.tabs} tab={tab} />
+          {pages > 1 && (
+            <footer className="mt-3 flex justify-center text-xs">
+              <Pagination page={index} pages={pages} href={href} />
+            </footer>
+          )}
+        </>
       )}
     </>
   );

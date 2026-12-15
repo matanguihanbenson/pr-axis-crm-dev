@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { query, type Result } from "./result";
 
-export type LeadTabKey = "all" | "waiting" | "revisit" | "not_contacted";
+export type LeadTabKey = "all" | "waiting" | "revisit" | "not_contacted" | "found";
 
 export type LeadItem = {
   id: string;
@@ -43,9 +43,10 @@ export const LEADS_EMPTY = {
   revisit: "No lead has a revisit date.",
   notContacted: "Every lead has been contacted.",
   search: "No lead matches that search.",
+  found: "Search the free public map for a kind of business in a place.",
 } as const;
 
-export const LEAD_TABS: LeadTabKey[] = ["all", "waiting", "revisit", "not_contacted"];
+export const LEAD_TABS: LeadTabKey[] = ["all", "waiting", "revisit", "not_contacted", "found"];
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -68,6 +69,7 @@ const SOURCES = [
   { key: "form", values: ["form"], label: "From a form", phrase: "from a form" },
   { key: "phone", values: ["phone", "missed_call"], label: "From a call", phrase: "from a call" },
   { key: "import", values: ["import"], label: "Imported", phrase: "from an import" },
+  { key: "found", values: ["found"], label: "Found", phrase: "found on the map" },
 ];
 const HAND = { key: "hand", label: "Added by hand", phrase: "by hand" };
 export const SOURCE_ORDER = [...SOURCES.map(({ key }) => key), HAND.key];
@@ -150,7 +152,7 @@ export async function getLeadsPage(
   page = 1,
 ): Promise<Result<LeadsPage>> {
   const start = zonedTimeToUtc(addDays(dateInZone(now, timeZone), -6), "00:00", timeZone).toISOString();
-  const aliases = [...LEAD_TABS, ...SOURCE_ORDER];
+  const aliases = [...new Set([...LEAD_TABS, ...SOURCE_ORDER])];
   // The database counts the entire directory independently of the current 50 rows.
   const summary = query<LeadCounts>(() => {
     const columns = aliases.map((key) => `${key}:contacts(count${key === "not_contacted" ? ",messages()" : ""})`);
@@ -161,11 +163,14 @@ export async function getLeadsPage(
       read = read.eq(`${key}.tenant_id`, tenantId).is(`${key}.deleted_at`, null);
       if (key === "waiting" || key === "oldest") {
         read = read.eq(`${key}.lifecycle`, "lead").eq(`${key}.replied`, false).not(`${key}.last_activity_at`, "is", null);
+      } else if (key === "found") {
+        read = read.in(`${key}.lifecycle`, ["lead", "later"]).eq(`${key}.source`, "found");
       } else {
         read = read.in(`${key}.lifecycle`, ["lead", "later"]);
       }
     }
     for (const { key, values } of SOURCES) {
+      if (key === "found") continue;
       read = read.gte(`${key}.created_at`, start).in(`${key}.source`, values);
     }
     return read
@@ -186,6 +191,7 @@ export async function getLeadsPage(
       : request.in("lifecycle", ["lead", "later"]);
     if (tab === "revisit") request = request.not("later_until", "is", null);
     if (tab === "not_contacted") request = request.is("messages", null);
+    if (tab === "found") request = request.eq("source", "found");
     return request.order("created_at", { ascending: false }).order("id", { ascending: false })
       .range((page - 1) * LEAD_PAGE_SIZE, page * LEAD_PAGE_SIZE - 1);
   });
@@ -224,7 +230,13 @@ export async function getLeadsPage(
         waiting: total("waiting"),
         oldestWaitDays: waitDays(counts.data.oldest[0]?.last_activity_at ?? null, now),
       },
-      tabs: { all: total("all"), waiting: total("waiting"), revisit: total("revisit"), not_contacted: total("not_contacted") },
+      tabs: {
+        all: total("all"),
+        waiting: total("waiting"),
+        revisit: total("revisit"),
+        not_contacted: total("not_contacted"),
+        found: total("found"),
+      },
       groups,
     },
   };
