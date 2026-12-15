@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { DAYS } from "@/lib/onboarding-fields";
 import { addDays, dateInZone, zonedTimeToUtc } from "@/lib/booking";
+import { workMethodDisplay } from "@/lib/visit-method";
 import { query, type Result } from "./result";
 
 export type CalendarStatus = "booked" | "confirmed" | "completed" | "no_show" | "cancelled";
@@ -13,7 +14,11 @@ export type CalendarBlock = {
   href: string;
   status: CalendarStatus;
   method: string;
-  /** The person who serves the visit, or null when nobody is named. */
+  /** A call link a person can open, or null when there is none. */
+  methodLink: string | null;
+  /** The place for in-person work, or null when there is none. */
+  place: string | null;
+  /** The person who handles the work, or null when nobody is named. */
   staffName: string | null;
   startsAt: string;
   timeRange: string;
@@ -125,13 +130,13 @@ type Row = {
   ends_at: string;
   status: CalendarStatus;
   created_at: string;
-  meeting_method: { label?: unknown } | null;
+  meeting_method: unknown;
   staff_name: string | null;
 };
 
-function methodWords(value: Row["meeting_method"]): string {
-  const label = value && typeof value.label === "string" ? value.label.trim() : "";
-  return label || "Appointment";
+function methodWords(value: unknown): string {
+  const display = workMethodDisplay(value);
+  return display.label || "Appointment";
 }
 
 function relativeBooked(createdAt: string, now: Date): string {
@@ -224,6 +229,8 @@ export async function getCalendarWeek(
         href: `/contacts/${row.contact_id}`,
         status: row.status,
         method: methodWords(row.meeting_method),
+        methodLink: workMethodDisplay(row.meeting_method).link,
+        place: workMethodDisplay(row.meeting_method).place,
         staffName: row.staff_name ?? null,
         startsAt: row.starts_at,
         timeRange: timeRange(row, timeZone),

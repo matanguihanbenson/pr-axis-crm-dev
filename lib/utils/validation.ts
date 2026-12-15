@@ -59,6 +59,7 @@ export const tenantSettingsSchema = z.object({
     .string()
     .trim()
     .regex(/^#[0-9a-fA-F]{6}$/, `Choose a color in the format ${defaultBrandColor}.`),
+  workWord: z.enum(["visit", "session", "call", "project", "booking"]).optional(),
 });
 
 const dayHours = z.object({

@@ -1,16 +1,39 @@
 import { dateInZone } from "@/lib/booking";
-import { VISITS_EMPTY, moneyWords } from "@/lib/db/contact-visits";
+import { moneyWords } from "@/lib/db/contact-visits";
 import { visitMomentWords } from "@/lib/visit-repeat";
+import { DEFAULT_WORK_WORD, WORK_WORD_EMPTY, workCountWords, workWords } from "@/lib/visit-words";
 
 export type VisitsView = "upcoming" | "past";
 
 export const VISITS_PAGE_SIZE = 25;
 
+export function visitsCopy(workWord: unknown = DEFAULT_WORK_WORD) {
+  const word = workWords(workWord);
+  return {
+    title: word.many,
+    description: `Every ${word.lowerOne} today and later, and every ${word.lowerOne} before today.`,
+    emptyBusiness: WORK_WORD_EMPTY.none(workWord),
+    emptyFilter: `No ${word.lowerMany} match that. Clear the filters to see all of them.`,
+    emptyUpcoming: `No ${word.lowerMany} in Upcoming. ${word.many} for today and later will show here.`,
+    emptyPast: `No ${word.lowerMany} in Past. ${word.many} before today will show here.`,
+    clearFilters: "Clear filters",
+    openCalendar: "Open calendar",
+    everyone: "Everyone",
+    allServices: "All services",
+    noPrice: "No price",
+    nobody: "Nobody yet",
+    searchLabel: `Search ${word.lowerMany}`,
+    searchPlaceholder: "Name or service",
+    summary: (count: number) => workCountWords(count, workWord),
+  };
+}
+
+/** Kept for callers of the original default-word copy. */
 export const VISITS_COPY = {
-  emptyBusiness: VISITS_EMPTY.none,
-  emptyFilter: "No visits match that. Clear the filters to see all of them.",
-  emptyUpcoming: "No visits in Upcoming. Visits for today and later will show here.",
-  emptyPast: "No visits in Past. Visits before today will show here.",
+  emptyBusiness: WORK_WORD_EMPTY.none(DEFAULT_WORK_WORD),
+  emptyFilter: visitsCopy(DEFAULT_WORK_WORD).emptyFilter,
+  emptyUpcoming: visitsCopy(DEFAULT_WORK_WORD).emptyUpcoming,
+  emptyPast: visitsCopy(DEFAULT_WORK_WORD).emptyPast,
   clearFilters: "Clear filters",
   openCalendar: "Open calendar",
   everyone: "Everyone",
@@ -28,6 +51,7 @@ export function visitsSummaryWords({
   currency,
   marker,
   timeZone,
+  workWord = DEFAULT_WORK_WORD,
 }: {
   view: VisitsView;
   count: number;
@@ -35,8 +59,9 @@ export function visitsSummaryWords({
   currency: string | null;
   marker: string | null;
   timeZone: string;
+  workWord?: unknown;
 }): string {
-  const people = `${count} ${count === 1 ? "visit" : "visits"}`;
+  const people = workCountWords(count, workWord);
   const money = moneyWords(totalCents, currency);
   if (!marker) return `${people}, ${money} in all.`;
   const when = visitMomentWords(marker, timeZone).replace(", ", " at ");
@@ -56,7 +81,7 @@ export function calendarWeekStart(day: string): string {
   return value.toISOString().slice(0, 10);
 }
 
-/** Opens the visit on the calendar for its day, in the existing visit form. */
+/** Opens one entry on the calendar for its day, in the existing work form. */
 export function visitCalendarHref(startsAt: string, visitId: string, timeZone: string): string {
   const day = dateInZone(new Date(startsAt), timeZone);
   const week = calendarWeekStart(day);

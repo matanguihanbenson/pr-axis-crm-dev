@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { formatMoney } from "@/lib/utils/money";
+import { DEFAULT_WORK_WORD, workCountWords, workWords } from "@/lib/visit-words";
 import { query, type Result } from "./result";
 
 export type VisitStatus = "booked" | "confirmed" | "completed" | "no_show" | "cancelled";
@@ -66,24 +67,27 @@ export function visitPriceWords(priceCents: number | null, currency: string | nu
   return moneyWords(priceCents, currency);
 }
 
-export function visitsSentence(count: number, totalCents: number, currency: string | null): string {
-  const people = `${count} ${count === 1 ? "visit" : "visits"}`;
+export function visitsSentence(count: number, totalCents: number, currency: string | null, workWord: unknown = DEFAULT_WORK_WORD): string {
+  const people = workCountWords(count, workWord);
   return `${people}, ${moneyWords(totalCents, currency)} in all.`;
 }
 
-export function nextVisitSentence(next: { day: string; time: string; name: string }): string {
-  return `Next visit ${next.day}, ${next.time}, ${next.name}.`;
+export function nextVisitSentence(next: { day: string; time: string; name: string }, workWord: unknown = DEFAULT_WORK_WORD): string {
+  return `Next ${workWords(workWord).lowerOne} ${next.day}, ${next.time}, ${next.name}.`;
 }
 
-/** The one line under a visit that names the person who served it. */
+/** The one line under a visit that names the person who handled it. */
 export function servedByWords(name: string): string {
-  return `Served by ${name}`;
+  return `Handled by ${name}`;
 }
 
-/** The tab list for one person: Visits needs the calendar module to be on. */
-export function contactTabs(calendarOn: boolean): Array<{ key: "overview" | "visits"; label: string }> {
+/** The tab list for one person; the work tab needs the calendar module to be on. */
+export function contactTabs(
+  calendarOn: boolean,
+  workWord: unknown = DEFAULT_WORK_WORD,
+): Array<{ key: "overview" | "visits"; label: string }> {
   const tabs: Array<{ key: "overview" | "visits"; label: string }> = [{ key: "overview", label: "Overview" }];
-  if (calendarOn) tabs.push({ key: "visits", label: "Visits" });
+  if (calendarOn) tabs.push({ key: "visits", label: workWords(workWord).many });
   return tabs;
 }
 

@@ -1,3 +1,5 @@
+import { workWords } from "@/lib/visit-words";
+
 export type ModuleId =
   | "core_crm"
   | "missed_call"
@@ -524,6 +526,7 @@ export function planModuleIds(): ModuleId[] {
 export function buildNav(
   enabledModuleIds: readonly string[],
   enabledFeatureKeys?: readonly string[],
+  workWord?: unknown,
 ): ModuleRoute[] {
   const enabled = new Set(enabledModuleIds);
   const features = enabledFeatureKeys ? new Set(enabledFeatureKeys) : null;
@@ -543,7 +546,11 @@ export function buildNav(
     return true;
   });
 
-  return [...unique, SETTINGS_ROUTE].sort(
+  const named = unique.map((route) =>
+    route.href === "/visits" ? { ...route, label: workWords(workWord).many } : route,
+  );
+
+  return [...named, SETTINGS_ROUTE].sort(
     (a, b) => NAV_ORDER.indexOf(a.icon) - NAV_ORDER.indexOf(b.icon),
   );
 }

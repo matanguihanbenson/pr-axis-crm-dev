@@ -23,6 +23,7 @@ export async function updateSettingsAction(
       throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Role cannot change settings" } });
     }
 
+    const workWord = formData.get("workWord");
     const parsed = tenantSettingsSchema.safeParse({
       businessName: formData.get("businessName"),
       contactName: formData.get("contactName") ?? "",
@@ -33,6 +34,7 @@ export async function updateSettingsAction(
       bookingLink: formData.get("bookingLink") ?? "",
       reviewLink: formData.get("reviewLink") ?? "",
       brandColor: formData.get("brandColor") ?? defaultBrandColor,
+      ...(workWord ? { workWord } : {}),
     });
 
     if (!parsed.success) {
@@ -58,6 +60,7 @@ export async function updateSettingsAction(
       p_booking_link: parsed.data.bookingLink,
       p_review_link: parsed.data.reviewLink ?? "",
       p_brand_color: parsed.data.brandColor,
+      p_work_word: parsed.data.workWord ?? null,
     });
 
     if (error) {
@@ -66,6 +69,7 @@ export async function updateSettingsAction(
 
     revalidatePath("/settings");
     revalidatePath("/dashboard");
+    revalidatePath("/calendar");
     return { error: null, notice: "Your settings are saved.", fields: {} };
   } catch (cause) {
     const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");

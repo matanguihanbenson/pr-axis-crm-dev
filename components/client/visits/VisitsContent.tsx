@@ -8,11 +8,12 @@ import { STATUS_TONE } from "@/features/appointment/schedule";
 import { visitPriceWords, visitStatusWords } from "@/lib/db/contact-visits";
 import type { VisitListRow, VisitsPageData } from "@/lib/db/visits";
 import { visitMomentWords } from "@/lib/visit-repeat";
+import { DEFAULT_WORK_WORD, workWords } from "@/lib/visit-words";
 import {
-  VISITS_COPY,
   VISITS_PAGE_SIZE,
   cancelledVisitsWords,
   visitCalendarHref,
+  visitsCopy,
   visitsSummaryWords,
 } from "@/lib/visits-words";
 import { VisitsEmpty } from "./VisitsEmpty";
@@ -26,6 +27,7 @@ export function VisitsContent({
   viewHref,
   pageHref,
   clearHref,
+  workWord = DEFAULT_WORK_WORD,
 }: {
   data: VisitsPageData;
   people: { id: string; label: string }[];
@@ -34,7 +36,10 @@ export function VisitsContent({
   viewHref: (view: "upcoming" | "past") => string;
   pageHref: (page: number) => string;
   clearHref: string;
+  workWord?: unknown;
 }) {
+  const words = workWords(workWord);
+  const copy = visitsCopy(workWord);
   const filtering = Boolean(initial.q || initial.staff || initial.service);
   const shownFrom = data.totalRows === 0 ? 0 : (data.page - 1) * VISITS_PAGE_SIZE + 1;
   const shownTo = Math.min(data.page * VISITS_PAGE_SIZE, data.totalRows);
@@ -63,7 +68,7 @@ export function VisitsContent({
       numeric: true,
       render: (row) => (
         <span className="tabular-nums">
-          {visitPriceWords(row.priceCents, data.currency) ?? VISITS_COPY.noPrice}
+          {visitPriceWords(row.priceCents, data.currency) ?? copy.noPrice}
         </span>
       ),
     },
@@ -76,8 +81,8 @@ export function VisitsContent({
     },
     {
       key: "servedBy",
-      header: "Served by",
-      render: (row) => <span>{row.staffName ?? VISITS_COPY.nobody}</span>,
+      header: "Handled by",
+      render: (row) => <span>{row.staffName ?? copy.nobody}</span>,
     },
   ];
 
@@ -87,6 +92,7 @@ export function VisitsContent({
       hasAny={data.hasAny}
       view={data.view}
       clearHref={clearHref}
+      workWord={workWord}
     />
   );
 
@@ -94,7 +100,7 @@ export function VisitsContent({
     <Card className="@container">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-2">
         <ViewSwitcher
-          label="Visit views"
+          label={`${words.many} views`}
           items={[
             {
               value: "upcoming",
@@ -113,7 +119,7 @@ export function VisitsContent({
       </header>
       <CardBody flush className="divide-y divide-hairline">
         <header className="px-4 py-3">
-          <VisitsFilters people={people} services={services} initial={initial} />
+          <VisitsFilters people={people} services={services} initial={initial} workWord={workWord} />
         </header>
 
         {data.totalRows > 0 ? (
@@ -125,6 +131,7 @@ export function VisitsContent({
               currency: data.currency,
               marker: data.marker,
               timeZone: data.timeZone,
+              workWord,
             })}
             {data.cancelled > 0 ? (
               <span className="text-muted"> {cancelledVisitsWords(data.cancelled)}</span>
@@ -162,7 +169,7 @@ export function VisitsContent({
               page={data.page}
               pages={data.pageCount}
               href={pageHref}
-              label="Visit pages"
+              label={`${words.many} pages`}
             />
           </footer>
         ) : null}

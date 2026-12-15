@@ -55,7 +55,7 @@ export function ClientAppFrame({
         className="min-h-dvh bg-bg text-ink"
       >
         <AppShell
-          nav={buildNav(enabledModuleIds, enabledFeatureKeys)}
+          nav={buildNav(enabledModuleIds, enabledFeatureKeys, tenant.work_word)}
           businessName={tenant.business_name}
           businesses={businesses}
           email={email}

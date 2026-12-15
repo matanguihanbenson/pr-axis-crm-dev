@@ -100,6 +100,7 @@ export type VisitForEdit = {
   serviceId: string | null;
   startsAt: string;
   staffUserId: string | null;
+  meetingMethod: unknown;
 };
 
 /** The one visit the calendar form opens, held to this business. */
@@ -114,10 +115,11 @@ export async function getVisitForEdit(
     service_id: string | null;
     starts_at: string | null;
     staff_user_id: string | null;
+    meeting_method: unknown;
   } | null>(() =>
     supabase
       .from("appointments")
-      .select("id, contact_id, service_id, starts_at, staff_user_id")
+      .select("id, contact_id, service_id, starts_at, staff_user_id, meeting_method")
       .eq("tenant_id", tenantId)
       .eq("id", appointmentId)
       .is("deleted_at", null)
@@ -133,6 +135,7 @@ export async function getVisitForEdit(
       serviceId: result.data.service_id,
       startsAt: result.data.starts_at,
       staffUserId: result.data.staff_user_id,
+      meetingMethod: result.data.meeting_method,
     },
   };
 }

@@ -11,9 +11,13 @@ import { followUpAssignees } from "@/lib/db/follow-up";
 import { listActiveServices } from "@/lib/db/services";
 import { getVisitsPage } from "@/lib/db/visits";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { workWords } from "@/lib/visit-words";
 import type { VisitsView } from "@/lib/visits-words";
 
-export const metadata: Metadata = { title: "Visits" };
+export async function generateMetadata(): Promise<Metadata> {
+  const session = await getClientSession();
+  return { title: workWords(session.ok ? session.data.tenant.work_word : undefined).many };
+}
 
 export default async function VisitsPage({
   searchParams,
@@ -30,6 +34,7 @@ export default async function VisitsPage({
   if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant } = session.data;
+  const words = workWords(tenant.work_word);
   const supabase = await getServerSupabase();
   if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
@@ -84,12 +89,12 @@ export default async function VisitsPage({
   return (
     <>
       <PageHeader
-        title="Visits"
-        description="Every visit today and later, and every visit before today."
+        title={words.many}
+        description={`Every ${words.lowerOne} today and later, and every ${words.lowerOne} before today.`}
         info={
           <InfoPopover
-            title="Visits"
-            body="Upcoming lists today and later, nearest first. Past lists visits before today, latest first. Filter by the person who serves the visit or by service."
+            title={words.many}
+            body={`Upcoming lists today and later, nearest first. Past lists ${words.lowerMany} before today, latest first. Filter by the person who handles the ${words.lowerOne} or by service.`}
           />
         }
       />
@@ -101,6 +106,7 @@ export default async function VisitsPage({
         viewHref={(nextView) => href(nextView)}
         pageHref={(nextPage) => href(view, nextPage)}
         clearHref={href(view)}
+        workWord={tenant.work_word}
       />
     </>
   );

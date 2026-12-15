@@ -58,7 +58,7 @@ export default async function BookingDetails({params,searchParams}:{
               rows={[
                 ...(booking.ends_at ? [["Ends at", formatDateTime(booking.ends_at, zone)] as [string, string]] : []),
                 ["Meeting method", booking.meeting_method?.label ?? "Not set"],
-                ...(booking.staff_name ? [["Served by", booking.staff_name] as [string, string]] : []),
+                ...(booking.staff_name ? [["Handled by", booking.staff_name] as [string, string]] : []),
                 ...(booking.meeting_method?.details ? [["Meeting details", booking.meeting_method.details] as [string, string]] : []),
                 ["Created", formatDateTime(booking.created_at, zone)],
               ]}

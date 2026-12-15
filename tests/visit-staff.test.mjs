@@ -192,7 +192,7 @@ afterAll(async () => {
   await db.close();
 });
 
-test("a visit keeps the staff it was given and the tab shows Served by Ana Cruz", async () => {
+test("a visit keeps the staff it was given and the tab shows Handled by Ana Cruz", async () => {
   const { data, error } = await service
     .from("appointments")
     .select("staff_user_id, staff_name")
@@ -207,7 +207,7 @@ test("a visit keeps the staff it was given and the tab shows Served by Ana Cruz"
   if (!page.ok) return;
   const visit = page.data.visits.find((row) => row.id === staffedVisit);
   assert.equal(visit.staffName, "Ana Cruz");
-  assert.equal(servedByWords(visit.staffName), "Served by Ana Cruz");
+  assert.equal(servedByWords(visit.staffName), "Handled by Ana Cruz");
 
   const component = readFileSync("components/client/ContactVisits.tsx", "utf8");
   assert.match(component, /servedByWords\(visit\.staffName\)/);
@@ -320,7 +320,7 @@ test("the calendar form saves the person with the rest of the visit in one press
   assert.equal(after.staff_name, null);
 
   const dialog = readFileSync("components/client/VisitDialog.tsx", "utf8");
-  assert.match(dialog, /label="Served by"/);
+  assert.match(dialog, /label="Handled by"/);
   assert.match(dialog, /Nobody yet/);
   assert.match(dialog, /saveVisitAction/);
 });

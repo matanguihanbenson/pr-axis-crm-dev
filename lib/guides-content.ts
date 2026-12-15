@@ -2164,6 +2164,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Does not repeat**, **Every week**, **Every 2 weeks** or **Every 4 weeks**, and **How many visits** from 2 to 26.",
       },
       {
+        text: "The word for the work is your business's own. Open **Settings** and choose **Visit**, **Session**, **Call**, **Project** or **Booking** under **What do you call the work?** to change it.",
+        see: "The menu, the calendar and the **Visits** list use your word, and the choice saves with your other business settings.",
+      },
+      {
         text: "To sync another calendar, press **Connect**, or open **Settings, Connections**.",
         see: "**Google Calendar connected.** when the sync is on.",
       },

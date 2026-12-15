@@ -30,6 +30,8 @@ import {
   shiftMonth,
 } from "@/lib/utils/calendar-week";
 import { formatMonth } from "@/lib/utils/format";
+import { workWords } from "@/lib/visit-words";
+import { workMethodFormValues } from "@/lib/visit-method";
 
 export const metadata: Metadata = { title: "Calendar" };
 
@@ -51,6 +53,7 @@ export default async function CalendarPage({
   if (!session.ok) return <ClientPageFailure error={session.error} />;
 
   const { tenant } = session.data;
+  const words = workWords(tenant.work_word);
   const supabase = await getServerSupabase();
   if (!supabase) {
     return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
@@ -183,10 +186,15 @@ export default async function CalendarPage({
     serviceId: string | null;
     startsAt: string;
     staffUserId: string | null;
+    how: string;
+    place: string;
+    meetingLink: string;
+    phoneNumber: string;
   } | null = null;
   if (editId) {
     const editing = await getVisitForEdit(supabase, tenantId, editId);
     if (editing.ok && editing.data) {
+      const method = workMethodFormValues(editing.data.meetingMethod);
       formOpen = true;
       editingVisit = {
         id: editing.data.id,
@@ -194,11 +202,15 @@ export default async function CalendarPage({
         serviceId: editing.data.serviceId,
         startsAt: wallClockValue(editing.data.startsAt, timeZone),
         staffUserId: editing.data.staffUserId,
+        how: method.how,
+        place: method.place,
+        meetingLink: method.meetingLink,
+        phoneNumber: method.phoneNumber,
       };
     }
   }
   let formData: {
-    contacts: Array<{ id: string; name: string }>;
+    contacts: Array<{ id: string; name: string; phone: string | null }>;
     services: Array<{ id: string; name: string }>;
     people: Array<{ id: string; label: string }>;
   } | null = null;
@@ -215,7 +227,7 @@ export default async function CalendarPage({
     if (!people.ok)
       return <ClientPageFailure error={people.error} tenantId={tenantId} module="appointment" />;
     formData = {
-      contacts: contacts.data.map((contact) => ({ id: contact.id, name: contact.name })),
+      contacts: contacts.data.map((contact) => ({ id: contact.id, name: contact.name, phone: contact.phone })),
       services: services.data.map((service) => ({ id: service.id, name: service.name })),
       people: people.data.map((person) => ({ id: person.id, label: person.label })),
     };
@@ -244,7 +256,7 @@ export default async function CalendarPage({
               ]}
             />
             <Button size="sm" variant="primary" href={addHref}>
-              Add visit
+              Add {words.lowerOne}
             </Button>
             <Button size="sm" href={view === "month" ? `/calendar?view=month&month=${today.slice(0, 7)}&day=${today}` : "/calendar"}>
               Today
@@ -278,6 +290,7 @@ export default async function CalendarPage({
           selected={week.data.selected}
           canBook={bookingOpen}
           editHref={editHref}
+          workWord={tenant.work_word}
         />
       ) : monthView}
 
@@ -290,6 +303,7 @@ export default async function CalendarPage({
           people={formData.people}
           defaultStartsAt={`${selectedKey ?? today}T09:00`}
           closeHref={closeHref}
+          workWord={tenant.work_word}
         />
       ) : null}
     </>

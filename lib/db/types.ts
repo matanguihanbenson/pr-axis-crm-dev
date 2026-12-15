@@ -45,6 +45,7 @@ export type Tenant = {
   booking_window_start: string | null;
   booking_window_end: string | null;
   booking_meeting_methods: unknown;
+  work_word: "visit" | "session" | "call" | "project" | "booking";
   booking_intro: string;
   services: unknown[];
   logo_url: string | null;

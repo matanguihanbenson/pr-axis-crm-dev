@@ -17,6 +17,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { getContactPage } from "@/lib/db/contact-page";
 import { contactTabs, getContactVisits } from "@/lib/db/contact-visits";
+import { WORK_TAB_KEY } from "@/lib/visit-words";
 import { readRecordFields } from "@/lib/db/custom-fields";
 import { findSamePersonPeers, getContact, getContactTimeline } from "@/lib/db/contacts";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -64,7 +65,7 @@ export default async function ContactDetailPage({
   const hasMessages = features.includes(featureKey("instant_reply", "messages"));
   const hasPipeline = features.includes(featureKey("core_crm", "pipeline"));
   const hasCalendar = features.includes(featureKey("appointment", "calendar"));
-  const tabs = [...contactTabs(hasCalendar), { key: "activity", label: "Activity" }];
+  const tabs = [...contactTabs(hasCalendar, tenant.work_word), { key: "activity", label: "Activity" }];
   const active = tabs.find((tab) => tab.key === options.tab)?.key ?? "overview";
   const page = active === "overview"
     ? await getContactPage(supabase, tenantId, id, enabled, timeZone, new Date(), { hasMessages, hasPipeline })
@@ -78,7 +79,7 @@ export default async function ContactDetailPage({
   const [peers, fields, visits, activity] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
-    active === "visits" ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
+    active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
     active === "activity" ? getContactTimeline(supabase, tenantId, id, enabled, before ?? after, !before && !!after) : null,
   ]);
   for (const result of [fields, visits, activity]) {
@@ -97,7 +98,7 @@ export default async function ContactDetailPage({
       {activity?.ok && (
         <ActivityFeed {...activity.data} timeZone={timeZone} baseHref={`/contacts/${id}?tab=activity`} hasCursor={!!(before || after)} />
       )}
-      {visits?.ok && <ContactVisits data={visits.data} />}
+      {visits?.ok && <ContactVisits data={visits.data} workWord={tenant.work_word} />}
       {page?.data && (
         <ContactPageBlocks
           data={page.data}

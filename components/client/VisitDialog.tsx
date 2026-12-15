@@ -8,8 +8,17 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
 import { saveVisitAction } from "@/app/(client)/calendar/actions";
 import {
+  DEFAULT_WORK_METHOD,
+  MEETING_LINK_ERROR,
+  WORK_METHOD_CHOICES,
+  contactPhoneNumber,
+  isWebAddress,
+  workMethodFrom,
+  type WorkMethodId,
+} from "@/lib/visit-method";
+import { DEFAULT_WORK_WORD, repeatCountError, workWords } from "@/lib/visit-words";
+import {
   REPEAT_CHOICES,
-  REPEAT_COUNT_ERROR,
   REPEAT_DEFAULT,
   REPEAT_MAX,
   REPEAT_MIN,
@@ -23,12 +32,16 @@ export type VisitFormValues = {
   /** The wall clock the field shows, in the business time zone. */
   startsAt: string;
   staffUserId: string | null;
+  how?: WorkMethodId | string;
+  place?: string;
+  meetingLink?: string;
+  phoneNumber?: string;
 };
 
 /**
- * One small form for a new visit and for a change to an existing one. The
- * customer, the service, the time and the person who serves it are saved in one
- * press. Nobody yet is the default, even when the business has one person.
+ * One small form for new work and for a change to existing work. The customer,
+ * the service, the time, how it happens and the person who handles it are saved
+ * in one press. Nobody yet is the default, even when the business has one person.
  */
 export function VisitDialog({
   open,
@@ -38,23 +51,30 @@ export function VisitDialog({
   people,
   defaultStartsAt,
   closeHref,
+  workWord = DEFAULT_WORK_WORD,
 }: {
   open: boolean;
   visit: VisitFormValues | null;
-  contacts: Array<{ id: string; name: string }>;
+  contacts: Array<{ id: string; name: string; phone?: string | null }>;
   services: Array<{ id: string; name: string }>;
   people: Array<{ id: string; label: string }>;
   defaultStartsAt: string;
   /** The calendar URL without the form, used when the dialog closes. */
   closeHref: string;
+  workWord?: unknown;
 }) {
   const router = useRouter();
   const toast = useToast();
+  const words = workWords(workWord);
   const editing = Boolean(visit);
   const [contactId, setContactId] = useState(visit?.contactId ?? "");
   const [serviceId, setServiceId] = useState(visit?.serviceId ?? "");
   const [startsAt, setStartsAt] = useState(visit?.startsAt ?? defaultStartsAt);
   const [staffUserId, setStaffUserId] = useState(visit?.staffUserId ?? "");
+  const [how, setHow] = useState<WorkMethodId>(workMethodFrom(visit?.how ?? DEFAULT_WORK_METHOD));
+  const [place, setPlace] = useState(visit?.how === "in_person" || !visit?.how ? visit?.place ?? "" : visit?.place ?? "");
+  const [meetingLink, setMeetingLink] = useState(visit?.meetingLink ?? "");
+  const [phoneNumber, setPhoneNumber] = useState(visit?.phoneNumber ?? "");
   const [repeatWeeks, setRepeatWeeks] = useState("0");
   const [count, setCount] = useState(String(REPEAT_DEFAULT));
   const [pending, setPending] = useState(false);
@@ -66,21 +86,38 @@ export function VisitDialog({
     router.replace(closeHref);
   }
 
+  function chooseCustomer(nextId: string) {
+    setContactId(nextId);
+    if (how === "phone") setPhoneNumber(contactPhoneNumber(contacts, nextId));
+  }
+
+  function chooseHow(nextHow: string) {
+    const method = workMethodFrom(nextHow);
+    setHow(method);
+    if (method !== "in_person") setPlace("");
+    if (method !== "video_call") setMeetingLink("");
+    if (method === "phone") setPhoneNumber(contactPhoneNumber(contacts, contactId));
+  }
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     if (!contactId) {
-      setError("Choose a customer for this visit.");
+      setError(`Choose a customer for this ${words.lowerOne}.`);
       return;
     }
     if (!startsAt) {
-      setError("Choose the date and time of the visit.");
+      setError(`Choose the date and time of the ${words.lowerOne}.`);
+      return;
+    }
+    if (how === "video_call" && meetingLink.trim() && !isWebAddress(meetingLink)) {
+      setError(MEETING_LINK_ERROR);
       return;
     }
     const weeks = editing ? 0 : repeatWeeksFrom(repeatWeeks);
     const visits = Number(count);
     if (weeks > 0 && (!Number.isInteger(visits) || visits < REPEAT_MIN || visits > REPEAT_MAX)) {
-      setError(REPEAT_COUNT_ERROR);
+      setError(repeatCountError(workWord));
       return;
     }
 
@@ -94,12 +131,16 @@ export function VisitDialog({
         staffUserId: staffUserId || null,
         repeatWeeks: weeks,
         count: weeks > 0 ? visits : undefined,
+        how,
+        place: how === "in_person" ? place : "",
+        meetingLink: how === "video_call" ? meetingLink : "",
+        phoneNumber: how === "phone" ? phoneNumber : "",
       });
       if (result.error) {
         setError(result.error);
         return;
       }
-      toast.success(editing ? "Visit saved" : weeks > 0 ? "Visits added" : "Visit added");
+      toast.success(editing ? `${words.one} saved` : weeks > 0 ? `${words.many} added` : `${words.one} added`);
       router.replace(closeHref);
       router.refresh();
     } finally {
@@ -111,25 +152,25 @@ export function VisitDialog({
     <Modal
       open={open}
       onClose={close}
-      title={editing ? "Edit visit" : "Add a visit"}
-      description="The customer, the service, the time and the person who serves it."
+      title={editing ? `Edit ${words.lowerOne}` : `Add a ${words.lowerOne}`}
+      description="The customer, the service, the time, how it happens and the person who handles it."
       width="31.25rem"
       footer={
         <>
           <Button variant="ghost" onClick={close} disabled={pending}>
             Cancel
           </Button>
-          <Button variant="primary" type="submit" form="visit-form" disabled={pending}>
-            {pending ? "Saving" : editing ? "Save visit" : "Add visit"}
+          <Button variant="primary" type="submit" form="work-form" disabled={pending}>
+            {pending ? "Saving" : editing ? `Save ${words.lowerOne}` : `Add ${words.lowerOne}`}
           </Button>
         </>
       }
     >
-      <form id="visit-form" onSubmit={submit} className="grid gap-3">
+      <form id="work-form" onSubmit={submit} className="grid gap-3">
         <Select
           label="Customer"
           value={contactId}
-          onChange={setContactId}
+          onChange={chooseCustomer}
           options={[
             { value: "", label: "Choose a customer" },
             ...contacts.map((contact) => ({ value: contact.id, label: contact.name })),
@@ -157,7 +198,7 @@ export function VisitDialog({
           />
         </label>
         <Select
-          label="Served by"
+          label="Handled by"
           value={staffUserId}
           onChange={setStaffUserId}
           options={[
@@ -165,6 +206,42 @@ export function VisitDialog({
             ...people.map((person) => ({ value: person.id, label: person.label })),
           ]}
         />
+        <Select
+          label="How it happens"
+          value={how}
+          onChange={chooseHow}
+          options={WORK_METHOD_CHOICES.map((choice) => ({
+            value: choice.id,
+            label: choice.label,
+          }))}
+        />
+        {how === "in_person" ? (
+          <Input
+            label="Place"
+            value={place}
+            onChange={(event) => setPlace(event.target.value)}
+            placeholder="Where the work happens"
+          />
+        ) : null}
+        {how === "video_call" ? (
+          <Input
+            label="Meeting link"
+            value={meetingLink}
+            onChange={(event) => setMeetingLink(event.target.value)}
+            placeholder="https://"
+            inputMode="url"
+            hint="Optional. A web address a person can open."
+          />
+        ) : null}
+        {how === "phone" ? (
+          <Input
+            label="Phone number"
+            value={phoneNumber}
+            onChange={(event) => setPhoneNumber(event.target.value)}
+            type="tel"
+            hint="Optional."
+          />
+        ) : null}
         {editing ? null : (
           <>
             <Select
@@ -178,7 +255,7 @@ export function VisitDialog({
             />
             {repeating ? (
               <Input
-                label="How many visits"
+                label={`How many ${words.lowerMany}`}
                 value={count}
                 onChange={(event) => setCount(event.target.value)}
                 inputMode="numeric"

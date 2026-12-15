@@ -8,6 +8,7 @@ import { setAppointmentStatusAction } from "@/app/(client)/calendar/actions";
 import { STATUS_TONE, statusLabel } from "@/features/appointment/schedule";
 import type { Appointment } from "@/lib/db/types";
 import { formatDate, formatDateTime } from "@/lib/utils/format";
+import { workMethodDisplay } from "@/lib/visit-method";
 import { toastFailed } from "@/lib/toast";
 
 /** One booking as both the week grid and the day popover show it. */
@@ -27,6 +28,7 @@ export function AppointmentRow({
 }) {
   const [pending, startTransition] = useTransition();
   const toast = useToast();
+  const method = appointment.meeting_method ? workMethodDisplay(appointment.meeting_method) : null;
 
   function setStatus(status: "completed" | "no_show") {
     const when = appointment.starts_at
@@ -56,11 +58,27 @@ export function AppointmentRow({
               {formatDateTime(appointment.starts_at, timeZone)}
             </p>
           ) : null}
-          {appointment.meeting_method ? (
-            <p className="text-[0.6875rem] text-muted">{appointment.meeting_method.label}</p>
+          {method ? (
+            <p className="text-[0.6875rem] text-muted">
+              <span>{method.label}</span>
+              {method.link ? (
+                <>
+                  {" · "}
+                  <a
+                    href={method.link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-medium text-accent underline underline-offset-2"
+                  >
+                    Join call
+                  </a>
+                </>
+              ) : null}
+              {method.place ? <>{" · "}{method.place}</> : null}
+            </p>
           ) : null}
           {appointment.staff_name ? (
-            <p className="text-[0.6875rem] text-muted">Served by {appointment.staff_name}</p>
+            <p className="text-[0.6875rem] text-muted">Handled by {appointment.staff_name}</p>
           ) : null}
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-1">

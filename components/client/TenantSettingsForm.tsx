@@ -12,6 +12,7 @@ import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import type { Tenant } from "@/lib/db/types";
 import { defaultBrandColor } from "@/lib/themes";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
+import { DEFAULT_WORK_WORD, WORK_WORD_OPTIONS, WORK_WORD_SENTENCE } from "@/lib/visit-words";
 
 export function TenantSettingsForm({
   tenant,
@@ -38,6 +39,35 @@ export function TenantSettingsForm({
 
   return (
     <form action={formAction} className="space-y-4">
+      <fieldset id="work-word" disabled={!canWrite} className="min-w-0 scroll-mt-36 md:scroll-mt-24">
+        <legend className="sr-only">What do you call the work?</legend>
+        <Card>
+          <CardHeader
+            title="What do you call the work?"
+            description={WORK_WORD_SENTENCE}
+          />
+          <CardBody className="border-t border-hairline pt-4">
+            <div className="flex flex-wrap gap-2">
+              {WORK_WORD_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex min-h-11 cursor-pointer items-center gap-2 rounded-control border border-hairline px-3 text-sm text-ink has-[:checked]:border-accent has-[:checked]:bg-raised"
+                >
+                  <input
+                    type="radio"
+                    name="workWord"
+                    value={option.value}
+                    defaultChecked={(tenant.work_word ?? DEFAULT_WORK_WORD) === option.value}
+                    className="accent-accent"
+                  />
+                  {option.label}
+                </label>
+              ))}
+            </div>
+          </CardBody>
+        </Card>
+      </fieldset>
+
       <fieldset id="business-details" disabled={!canWrite} className="min-w-0 scroll-mt-36 md:scroll-mt-24">
         <legend className="sr-only">Business details</legend>
         <Card>

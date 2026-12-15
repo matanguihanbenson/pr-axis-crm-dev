@@ -213,7 +213,7 @@ test("the Visits tab hides when the calendar module is off", async () => {
   assert.deepEqual(contactTabs(false).map((tab) => tab.key), ["overview"]);
   assert.deepEqual(contactTabs(true).map((tab) => tab.key), ["overview", "visits"]);
   const page = readFileSync("app/(client)/contacts/[id]/page.tsx", "utf8");
-  assert.match(page, /contactTabs\(hasCalendar\)/);
+  assert.match(page, /contactTabs\(hasCalendar, tenant\.work_word\)/);
   assert.match(page, /const hasCalendar = features\.includes\(featureKey\("appointment", "calendar"\)\)/);
   assert.match(page, /<ContactTabs/);
   assert.equal(page.match(/getContactVisits\(/g)?.length, 1, "one visit reader call in the page");

@@ -10,7 +10,11 @@ import { recordAudit } from "@/lib/db/audit";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import {
-  REPEAT_COUNT_ERROR,
+  MEETING_LINK_ERROR,
+  isWebAddress,
+  workMethodPayload,
+} from "@/lib/visit-method";
+import {
   REPEAT_DEFAULT,
   REPEAT_MAX,
   REPEAT_MIN,
@@ -19,6 +23,7 @@ import {
   visitMomentWords,
   visitSlotTakenWords,
 } from "@/lib/visit-repeat";
+import { DEFAULT_WORK_WORD, repeatCountError, workWordFrom, workWords, type WorkWord } from "@/lib/visit-words";
 import {
   triggerAppointmentCancelled,
   triggerAppointmentConfirmed,
@@ -37,6 +42,10 @@ const VISIT_INPUT = z.object({
   staffUserId: z.uuid().nullish(),
   repeatWeeks: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(4)]).optional(),
   count: z.number().optional(),
+  how: z.enum(["in_person", "video_call", "phone"]).optional(),
+  place: z.string().trim().max(200).optional(),
+  meetingLink: z.string().trim().max(500).optional(),
+  phoneNumber: z.string().trim().max(60).optional(),
 });
 
 /**
@@ -52,20 +61,28 @@ export async function saveVisitAction(input: {
   staffUserId?: string | null;
   repeatWeeks?: number;
   count?: number;
+  how?: string;
+  place?: string;
+  meetingLink?: string;
+  phoneNumber?: string;
 }): Promise<{ error: string | null; appointmentId?: string; created?: number }> {
+  let word: WorkWord = DEFAULT_WORK_WORD;
   const parsed = VISIT_INPUT.safeParse(input);
-  if (!parsed.success) return { error: "Check the visit fields, then try again." };
+  if (!parsed.success) return { error: "Check the fields, then try again." };
   const values = parsed.data;
   const [date = "", time = ""] = values.startsAt.split("T");
   if (!z.iso.date().safeParse(date).success) {
-    return { error: "Choose a real date for the visit." };
+    return { error: `Choose a real date for the ${workWords(word).lowerOne}.` };
+  }
+  if (values.how === "video_call" && values.meetingLink && !isWebAddress(values.meetingLink)) {
+    return { error: MEETING_LINK_ERROR };
   }
   const repeatWeeks = values.id ? 0 : repeatWeeksFrom(values.repeatWeeks ?? 0);
   let count = 1;
   if (repeatWeeks > 0) {
     count = values.count ?? REPEAT_DEFAULT;
     if (!Number.isInteger(count) || count < REPEAT_MIN || count > REPEAT_MAX) {
-      return { error: REPEAT_COUNT_ERROR };
+      return { error: repeatCountError(word) };
     }
   }
 
@@ -77,6 +94,8 @@ export async function saveVisitAction(input: {
     if (!session.ok) throw session.error;
     tenantId = session.data.tenant.id;
     zone = session.data.tenant.timezone ?? "Asia/Manila";
+    word = workWordFrom(session.data.tenant.work_word);
+    const words = workWords(word);
     const supabase = await getServerSupabase();
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
 
@@ -120,15 +139,21 @@ export async function saveVisitAction(input: {
           .maybeSingle(),
       );
       if (!found.ok) throw found.error;
-      if (!found.data) return { error: "That visit was not found. Reload the calendar." };
+      if (!found.data) return { error: `That ${words.lowerOne} was not found. Reload the calendar.` };
       existing = found.data;
     }
 
     const start = zonedTimeToUtc(date, time, zone);
-    if (Number.isNaN(start.getTime())) return { error: "Choose a real date and time for the visit." };
+    if (Number.isNaN(start.getTime())) return { error: `Choose a real date and time for the ${words.lowerOne}.` };
     const minutes = service?.length_minutes ?? session.data.tenant.booking_slot_minutes ?? 30;
     const end = new Date(start.getTime() + Math.max(1, minutes) * 60_000);
-    const title = service?.name ?? existing?.title ?? `Visit: ${contact.data.name}`;
+    const title = service?.name ?? existing?.title ?? contact.data.name;
+    const meetingMethod = workMethodPayload({
+      how: values.how,
+      place: values.place,
+      meetingLink: values.meetingLink,
+      phoneNumber: values.phoneNumber,
+    });
     let appointmentId: string | undefined;
 
     if (existing) {
@@ -147,7 +172,7 @@ export async function saveVisitAction(input: {
       );
       if (!clash.ok) throw clash.error;
       if (clash.data.length > 0) {
-        return { error: visitSlotTakenWords(visitMomentWords(start.toISOString(), zone)) };
+        return { error: visitSlotTakenWords(visitMomentWords(start.toISOString(), zone), word) };
       }
 
       const saved = await query<{ id: string }>(() =>
@@ -163,6 +188,7 @@ export async function saveVisitAction(input: {
             // The trigger replaces this with the person's name when one is set.
             // A null here is the form's Nobody yet, so the old name is cleared.
             staff_name: null,
+            meeting_method: meetingMethod,
           })
           .eq("tenant_id", tenantId)
           .eq("id", existing.id)
@@ -171,13 +197,13 @@ export async function saveVisitAction(input: {
           .maybeSingle(),
       );
       if (!saved.ok) throw saved.error;
-      if (!saved.data) return { error: "That visit was not found. Reload the calendar." };
+      if (!saved.data) return { error: `That ${words.lowerOne} was not found. Reload the calendar.` };
       appointmentId = saved.data.id;
     } else {
       const dates = repeatWeeks > 0 ? repeatDates(date, repeatWeeks, count) : [date];
       const starts = dates.map((day) => zonedTimeToUtc(day, time, zone));
       if (starts.some((value) => Number.isNaN(value.getTime()))) {
-        return { error: "Choose a real date and time for the visit." };
+        return { error: `Choose a real date and time for the ${words.lowerOne}.` };
       }
       const startsIso = starts.map((value) => value.toISOString());
       const endsIso = starts.map((value) =>
@@ -192,11 +218,12 @@ export async function saveVisitAction(input: {
           p_starts_at: startsIso,
           p_ends_at: endsIso,
           p_staff_user_id: values.staffUserId ?? null,
+          p_meeting_method: meetingMethod,
         }),
       );
       if (!saved.ok) throw saved.error;
       appointmentId = saved.data?.[0];
-      if (!appointmentId) return { error: "The visit was not saved. Try again." };
+      if (!appointmentId) return { error: `The ${words.lowerOne} was not saved. Try again.` };
     }
 
     revalidatePath("/calendar");
@@ -210,20 +237,21 @@ export async function saveVisitAction(input: {
     const error = toAppError(cause, "CRM_APPOINTMENT_UPDATE_FAILED");
     const thrown = String(error.detail.thrown ?? "");
     const slot = /CRM_VISIT_SLOT_TAKEN:([^\s"]+)/.exec(thrown);
-    if (slot?.[1]) return { error: visitSlotTakenWords(visitMomentWords(slot[1], zone)) };
+    if (slot?.[1]) return { error: visitSlotTakenWords(visitMomentWords(slot[1], zone), word) };
+    const catchWords = workWords(word);
     if (thrown.includes("CRM_STAFF_NOT_AVAILABLE") || thrown.includes("appointments_staff_member_fkey")) {
-      return { error: "That person cannot serve a visit for this business. Choose another person." };
+      return { error: `That person cannot be on this ${catchWords.lowerOne} for this business. Choose another person.` };
     }
     if (thrown.includes("appointments_tenant_slot_unique")) {
-      return { error: "Another visit already holds that time. Choose another time." };
+      return { error: `Another ${catchWords.lowerOne} already holds that time. Choose another time.` };
     }
     return {
       error: await failAction(
         error,
         { tenantId, module: "appointment" },
         visitCount > 1
-          ? "The visits were not saved. Check the fields, then try again."
-          : "The visit was not saved. Check the fields, then try again.",
+          ? `The ${catchWords.lowerMany} were not saved. Check the fields, then try again.`
+          : `The ${catchWords.lowerOne} was not saved. Check the fields, then try again.`,
       ),
     };
   }

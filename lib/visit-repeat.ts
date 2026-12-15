@@ -1,4 +1,5 @@
 import { addDays } from "@/lib/booking";
+import { DEFAULT_WORK_WORD, workWords } from "@/lib/visit-words";
 
 export const REPEAT_CHOICES = [
   { value: "0", label: "Does not repeat" },
@@ -41,6 +42,6 @@ export function visitMomentWords(iso: string, timeZone: string): string {
   return `${day}, ${time}`;
 }
 
-export function visitSlotTakenWords(when: string): string {
-  return `${when} already has a visit for this person. Nothing was saved.`;
+export function visitSlotTakenWords(when: string, workWord: unknown = DEFAULT_WORK_WORD): string {
+  return `${when} already has a ${workWords(workWord).lowerOne} for this person. Nothing was saved.`;
 }

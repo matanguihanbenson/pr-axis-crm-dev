@@ -2,7 +2,6 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import {
-  VISITS_EMPTY,
   nextVisitSentence,
   servedByWords,
   visitPriceWords,
@@ -10,6 +9,7 @@ import {
   visitsSentence,
   type VisitsPage,
 } from "@/lib/db/contact-visits";
+import { DEFAULT_WORK_WORD, WORK_WORD_EMPTY, workWords } from "@/lib/visit-words";
 
 const TONE: Record<string, "neutral" | "ok" | "warn" | "danger"> = {
   booked: "neutral",
@@ -19,22 +19,23 @@ const TONE: Record<string, "neutral" | "ok" | "warn" | "danger"> = {
   cancelled: "warn",
 };
 
-/** Every visit this person has, newest first, and what they came to. */
-export function ContactVisits({ data }: { data: VisitsPage }) {
+/** Every piece of work this person has, newest first, and what they came to. */
+export function ContactVisits({ data, workWord = DEFAULT_WORK_WORD }: { data: VisitsPage; workWord?: unknown }) {
+  const words = workWords(workWord);
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title="Visits" />
+        <CardHeader title={words.many} />
         <CardBody className="space-y-1 border-t border-hairline">
           {data.visits.length === 0 ? (
-            <p className="text-sm text-muted">{VISITS_EMPTY.none}</p>
+            <p className="text-sm text-muted">{WORK_WORD_EMPTY.none(workWord)}</p>
           ) : (
             <>
               <p className="text-sm font-medium text-ink">
-                {visitsSentence(data.count, data.totalCents, data.currency)}
+                {visitsSentence(data.count, data.totalCents, data.currency, workWord)}
               </p>
               {data.next ? (
-                <p className="text-sm text-muted">{nextVisitSentence(data.next)}</p>
+                <p className="text-sm text-muted">{nextVisitSentence(data.next, workWord)}</p>
               ) : null}
             </>
           )}
@@ -43,7 +44,7 @@ export function ContactVisits({ data }: { data: VisitsPage }) {
 
       {data.visits.length === 0 ? null : (
         <Card>
-          <CardHeader title="Every visit" />
+          <CardHeader title={`Every ${words.lowerOne}`} />
           <CardBody flush className="border-t border-hairline">
             <ul className="divide-y divide-hairline">
               {data.visits.map((visit) => {
@@ -67,7 +68,7 @@ export function ContactVisits({ data }: { data: VisitsPage }) {
                       <p className="text-xs text-muted">{servedByWords(visit.staffName)}</p>
                     ) : null}
                     {visit.cancelled ? (
-                      <p className="text-xs text-muted">{VISITS_EMPTY.cancelled}</p>
+                      <p className="text-xs text-muted">{WORK_WORD_EMPTY.cancelled(workWord)}</p>
                     ) : null}
                   </li>
                 );
