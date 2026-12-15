@@ -5182,6 +5182,14 @@ Why: D-312 already rejected masked client content as still client content, but t
 Status: owner's decision, 15 Dec 2026
 Source: Owner decision in this chat, 15 Dec 2026; D-312; `agents/reports/code-review-6.md` section 9 item 1; `agents/reports/staff-data-policy.md`
 
+### Amendment to D-393 (no id), 15 Dec 2026
+Area: Custom fields and contact import, health and identity data
+Context: `agents/reports/code-review-6.md` section 7 and section 9 item 6; D-393; `agents/specs/prohibited-data.md` PD7
+Decision: The field form and the contact importer share one list of refused field names and kinds, held in `lib/fields-words.ts`. A field whose name names health or identity information, including Blood type, diagnosis, MyKad number, NRIC, passport, SSN and the other listed names and spellings, is refused by the field form and by an import. An imported column with a refused name is skipped and reported as "The column named Blood type was not imported. This kind of information is not kept."; the other columns still import, no field is created and no cell is stored. The same refusal applies when the name is chosen as a field label in the import screen or matches an existing field, even if that field already exists. This is an app-level check; no database migration is added, so an existing refused field is refused by name at import and cannot be added through either app path.
+Why: D-393 and PD7 say the app must not hold health or identity data in a field or an import, while the custom-field migration left that as copy only. The import could create such a field from any sheet column and fill every row.
+Status: owner's decision, 15 Dec 2026
+Source: Owner request in this chat, 15 Dec 2026; D-393; `agents/reports/code-review-6.md` sections 7 and 9 item 6; `agents/specs/prohibited-data.md` PD7; `lib/fields-words.ts`
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

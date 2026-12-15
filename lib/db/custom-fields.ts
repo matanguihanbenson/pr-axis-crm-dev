@@ -5,6 +5,8 @@ import {
   checkValue,
   cleanChoices,
   cleanLabel,
+  refusedFieldKind,
+  refusedFieldSentence,
   type FieldDef,
   type FieldType,
   type FieldWithValue,
@@ -151,6 +153,9 @@ export async function addField(
   const label = cleanLabel(input.label);
   if (!label) {
     return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { message: "Give the field a name, then try again." }) };
+  }
+  if (refusedFieldKind(label)) {
+    return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { message: refusedFieldSentence(label, "field") }) };
   }
   const choices = input.type === "choice" ? cleanChoices(input.choices) : [];
   if (input.type === "choice" && choices.length === 0) {

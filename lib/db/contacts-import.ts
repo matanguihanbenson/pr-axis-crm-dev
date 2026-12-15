@@ -7,6 +7,8 @@ import {
   cleanLabel,
   fieldRoomSentence,
   guessFieldType,
+  refusedFieldKind,
+  refusedFieldSentence,
   typeLabel,
   type FieldDef,
   type FieldType,
@@ -197,6 +199,15 @@ export function resolveImportFields(
     usedColumns.add(choice.column);
 
     const header = headers[choice.column] ?? `Column ${choice.column + 1}`;
+    if (refusedFieldKind(header)) {
+      refused.push({
+        column: choice.column,
+        header,
+        label: cleanLabel(choice.label ?? header),
+        reason: refusedFieldSentence(header, "column"),
+      });
+      continue;
+    }
     if (choice.mode === "skip") continue;
     const values = rows.map((row) => cell(row, choice.column)).filter(Boolean);
 
@@ -208,6 +219,15 @@ export function resolveImportFields(
           header,
           label: header,
           reason: `Column "${header}" was not imported because its field is set aside or gone.`,
+        });
+        continue;
+      }
+      if (refusedFieldKind(def.label)) {
+        refused.push({
+          column: choice.column,
+          header,
+          label: def.label,
+          reason: refusedFieldSentence(header, "column"),
         });
         continue;
       }
@@ -225,6 +245,15 @@ export function resolveImportFields(
       refused.push({ column: choice.column, header, label: header, reason: `Column "${header}" needs a field name.` });
       continue;
     }
+    if (refusedFieldKind(label)) {
+      refused.push({
+        column: choice.column,
+        header,
+        label,
+        reason: refusedFieldSentence(header, "column"),
+      });
+      continue;
+    }
     const type = choice.type;
     if (!type || !FIELD_TYPES.some((entry) => entry.value === type)) {
       refused.push({ column: choice.column, header, label, reason: `Column "${header}" has a field type the app does not know.` });
@@ -233,6 +262,15 @@ export function resolveImportFields(
 
     const sameLabel = activeByLabel.get(label.toLowerCase());
     if (sameLabel) {
+      if (refusedFieldKind(sameLabel.label)) {
+        refused.push({
+          column: choice.column,
+          header,
+          label: sameLabel.label,
+          reason: refusedFieldSentence(header, "column"),
+        });
+        continue;
+      }
       const bad = firstBadValue(sameLabel, values);
       if (bad !== null) {
         refused.push({

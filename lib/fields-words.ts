@@ -37,6 +37,211 @@ export const FIELDS_EMPTY = {
 } as const;
 export const FIELD_LIMIT_SENTENCE = `This business has ${FIELD_LIMIT} fields for a person. Set one aside to add another.`;
 
+/**
+ * One list of field names and kinds that must never become a custom field:
+ * health data and identity documents. The field form and the importer both call
+ * this list, so there is one rule and one sentence.
+ */
+export type RefusedFieldKind = "health" | "identity";
+export type RefusedFieldTerm = { term: string; kind: RefusedFieldKind };
+
+export const REFUSED_FIELD_TERMS: readonly RefusedFieldTerm[] = [
+  // Health, English and common spellings.
+  { term: "blood type", kind: "health" },
+  { term: "bloodtype", kind: "health" },
+  { term: "blood group", kind: "health" },
+  { term: "bloodgroup", kind: "health" },
+  { term: "blood pressure", kind: "health" },
+  { term: "blood sugar", kind: "health" },
+  { term: "blood test", kind: "health" },
+  { term: "allergy", kind: "health" },
+  { term: "allergies", kind: "health" },
+  { term: "allergic", kind: "health" },
+  { term: "diagnosis", kind: "health" },
+  { term: "diagnoses", kind: "health" },
+  { term: "diagnose", kind: "health" },
+  { term: "diagnostic", kind: "health" },
+  { term: "medical", kind: "health" },
+  { term: "medical history", kind: "health" },
+  { term: "medical condition", kind: "health" },
+  { term: "medical notes", kind: "health" },
+  { term: "medical record", kind: "health" },
+  { term: "health", kind: "health" },
+  { term: "health notes", kind: "health" },
+  { term: "health condition", kind: "health" },
+  { term: "health information", kind: "health" },
+  { term: "health insurance", kind: "health" },
+  { term: "patient", kind: "health" },
+  { term: "prescription", kind: "health" },
+  { term: "prescriptions", kind: "health" },
+  { term: "medication", kind: "health" },
+  { term: "medications", kind: "health" },
+  { term: "medicine", kind: "health" },
+  { term: "treatment", kind: "health" },
+  { term: "treatment plan", kind: "health" },
+  { term: "therapy", kind: "health" },
+  { term: "therapist", kind: "health" },
+  { term: "symptom", kind: "health" },
+  { term: "symptoms", kind: "health" },
+  { term: "illness", kind: "health" },
+  { term: "disease", kind: "health" },
+  { term: "disability", kind: "health" },
+  { term: "doctor", kind: "health" },
+  { term: "doctors notes", kind: "health" },
+  { term: "hospital", kind: "health" },
+  { term: "surgery", kind: "health" },
+  { term: "pregnancy", kind: "health" },
+  { term: "pregnant", kind: "health" },
+  { term: "hiv", kind: "health" },
+  { term: "cancer", kind: "health" },
+  { term: "diabetes", kind: "health" },
+  { term: "asthma", kind: "health" },
+  { term: "mental health", kind: "health" },
+  { term: "vaccine", kind: "health" },
+  { term: "vaccination", kind: "health" },
+  { term: "immunization", kind: "health" },
+  { term: "lab result", kind: "health" },
+  { term: "lab results", kind: "health" },
+  { term: "x ray", kind: "health" },
+  { term: "ecg", kind: "health" },
+  { term: "ekg", kind: "health" },
+  { term: "bmi", kind: "health" },
+  { term: "haemoglobin", kind: "health" },
+  { term: "hemoglobin", kind: "health" },
+  { term: "insurance claim", kind: "health" },
+  // Health, other languages and spellings.
+  { term: "golongan darah", kind: "health" },
+  { term: "kumpulan darah", kind: "health" },
+  { term: "jenis darah", kind: "health" },
+  { term: "tekanan darah", kind: "health" },
+  { term: "darah", kind: "health" },
+  { term: "penyakit", kind: "health" },
+  { term: "ubat", kind: "health" },
+  { term: "preskripsi", kind: "health" },
+  { term: "rawatan", kind: "health" },
+  { term: "alergi", kind: "health" },
+  { term: "gejala", kind: "health" },
+  { term: "doktor", kind: "health" },
+  { term: "uri ng dugo", kind: "health" },
+  { term: "pangkat ng dugo", kind: "health" },
+  { term: "presyon ng dugo", kind: "health" },
+  { term: "sakit", kind: "health" },
+  { term: "karamdaman", kind: "health" },
+  { term: "gamot", kind: "health" },
+  { term: "reseta", kind: "health" },
+  { term: "ospital", kind: "health" },
+  { term: "pasaporte", kind: "health" },
+  { term: "alergya", kind: "health" },
+  { term: "sintomas", kind: "health" },
+  { term: "pagbubuntis", kind: "health" },
+  { term: "tipo de sangre", kind: "health" },
+  { term: "grupo sanguineo", kind: "health" },
+  { term: "presion arterial", kind: "health" },
+  { term: "diagnostico", kind: "health" },
+  { term: "alergia", kind: "health" },
+  { term: "medicamento", kind: "health" },
+  { term: "medicamentos", kind: "health" },
+  { term: "receta", kind: "health" },
+  { term: "tratamiento", kind: "health" },
+  { term: "enfermedad", kind: "health" },
+  { term: "sintoma", kind: "health" },
+  { term: "seguro social", kind: "identity" },
+  // Identity documents and numbers.
+  { term: "mykad", kind: "identity" },
+  { term: "my kad", kind: "identity" },
+  { term: "ic number", kind: "identity" },
+  { term: "ic no", kind: "identity" },
+  { term: "no ic", kind: "identity" },
+  { term: "no kp", kind: "identity" },
+  { term: "kad pengenalan", kind: "identity" },
+  { term: "nric", kind: "identity" },
+  { term: "fin number", kind: "identity" },
+  { term: "identity card", kind: "identity" },
+  { term: "identity number", kind: "identity" },
+  { term: "identity document", kind: "identity" },
+  { term: "proof of identity", kind: "identity" },
+  { term: "id card", kind: "identity" },
+  { term: "national id", kind: "identity" },
+  { term: "national identity", kind: "identity" },
+  { term: "government id", kind: "identity" },
+  { term: "citizen id", kind: "identity" },
+  { term: "passport", kind: "identity" },
+  { term: "passport number", kind: "identity" },
+  { term: "driver license", kind: "identity" },
+  { term: "drivers license", kind: "identity" },
+  { term: "driving license", kind: "identity" },
+  { term: "driving licence", kind: "identity" },
+  { term: "license number", kind: "identity" },
+  { term: "licence number", kind: "identity" },
+  { term: "ssn", kind: "identity" },
+  { term: "social security", kind: "identity" },
+  { term: "sss number", kind: "identity" },
+  { term: "sss", kind: "identity" },
+  { term: "philhealth", kind: "identity" },
+  { term: "phil health", kind: "identity" },
+  { term: "gsis", kind: "identity" },
+  { term: "pag ibig", kind: "identity" },
+  { term: "umid", kind: "identity" },
+  { term: "tin", kind: "identity" },
+  { term: "tax id", kind: "identity" },
+  { term: "aadhaar", kind: "identity" },
+  { term: "aadhar", kind: "identity" },
+  { term: "pan card", kind: "identity" },
+  { term: "ktp", kind: "identity" },
+  { term: "nik number", kind: "identity" },
+  { term: "cccd", kind: "identity" },
+  { term: "cmnd", kind: "identity" },
+  { term: "national insurance", kind: "identity" },
+  { term: "tax file number", kind: "identity" },
+  { term: "tfn", kind: "identity" },
+  { term: "medicare number", kind: "identity" },
+  { term: "health card", kind: "identity" },
+  { term: "insurance number", kind: "identity" },
+  { term: "birth certificate", kind: "identity" },
+  { term: "voter id", kind: "identity" },
+  { term: "voters id", kind: "identity" },
+  { term: "residence permit", kind: "identity" },
+  { term: "alien registration", kind: "identity" },
+];
+
+function fieldTermWords(value: string): string[] {
+  return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/['\u2019]/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+}
+
+const REFUSED_FIELD_MATCHERS = REFUSED_FIELD_TERMS.map((entry) => {
+  const words = fieldTermWords(entry.term);
+  return { kind: entry.kind, words, compact: words.join("") };
+});
+
+/** The kind of refused information a field name names, or null when it is allowed. */
+export function refusedFieldKind(label: string): RefusedFieldKind | null {
+  const words = fieldTermWords(label);
+  if (words.length === 0) return null;
+  const compact = words.join("");
+  for (const entry of REFUSED_FIELD_MATCHERS) {
+    if (entry.compact.length >= 4 && compact.includes(entry.compact)) return entry.kind;
+    for (let start = 0; start <= words.length - entry.words.length; start += 1) {
+      if (entry.words.every((word, offset) => words[start + offset] === word)) return entry.kind;
+    }
+  }
+  return null;
+}
+
+/** The one plain refusal sentence for a column or a field the app will not keep. */
+export function refusedFieldSentence(label: string, noun: "column" | "field" = "field"): string {
+  const action = noun === "column" ? "imported" : "added";
+  return `The ${noun} named ${label} was not ${action}. This kind of information is not kept.`;
+}
+
 export function fieldRoomSentence(needed: number, room: number): string {
   if (room <= 0) {
     return `This file needs ${needed} new ${needed === 1 ? "field" : "fields"} and you have no room for a new field. Set a field aside, or skip these columns.`;

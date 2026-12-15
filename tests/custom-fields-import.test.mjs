@@ -36,6 +36,7 @@ const supabaseModule = await import("@/lib/supabase/server");
 mock.module("@/lib/supabase/server", () => ({ ...supabaseModule, getServerSupabase: async () => service }));
 
 const { importPeopleAction, previewImportAction } = await import("@/app/(client)/contacts/import/actions");
+const { addFieldAction } = await import("@/app/(client)/settings/fields/actions");
 const {
   FIELD_LIMIT,
   fieldRoomSentence,
@@ -328,4 +329,155 @@ test("the summary names what was kept and what was refused", async () => {
   assert.equal(values.find((row) => row.record_id === anaId).value_text, "54 cm", "the existing value is kept");
   const ben = await contactByPhone(tenantId, "09170000009");
   assert.equal(values.find((row) => row.record_id === ben.id).value_text, "58 cm");
+});
+
+test("a sheet with health and identity columns keeps the other column and refuses those columns", async () => {
+  const tenantId = await tenant("refused");
+  const text =
+    "Name,Phone,Blood type,Bike size,MyKad number\n" +
+    "Ana Cruz,09170000010,O+,54 cm,900101-14-5566\n" +
+    "Ben Cruz,09170000011,A-,58 cm,900101-14-5567";
+  const fields = [
+    { column: 2, mode: "new", label: "Info", type: "text" },
+    { column: 3, mode: "new", label: "Bike size", type: "text" },
+    { column: 4, mode: "new", label: "MyKad number", type: "text" },
+  ];
+  const preview = await previewImportAction(text, MAP, fields);
+  assert.equal(preview.error, null);
+  if (preview.error !== null) return;
+  assert.deepEqual(preview.fieldRefused, [
+    "The column named Blood type was not imported. This kind of information is not kept.",
+    "The column named MyKad number was not imported. This kind of information is not kept.",
+  ]);
+
+  const result = await importPeopleAction(text, MAP, fields);
+  assert.equal(result.error, null);
+  assert.equal(result.added, 2, "the people still arrive");
+  assert.deepEqual(result.fieldsAdded.map((field) => field.label), ["Bike size"]);
+  assert.deepEqual(result.fieldsRefused.map((field) => field.reason), [
+    "The column named Blood type was not imported. This kind of information is not kept.",
+    "The column named MyKad number was not imported. This kind of information is not kept.",
+  ]);
+  assert.match(
+    result.sentence,
+    /The column named Blood type was not imported\. This kind of information is not kept\./,
+  );
+  assert.match(
+    result.sentence,
+    /The column named MyKad number was not imported\. This kind of information is not kept\./,
+  );
+
+  const defs = await listFieldDefs(service, tenantId, "person");
+  assert.equal(defs.ok, true);
+  if (!defs.ok) return;
+  assert.deepEqual(defs.data.active.map((field) => field.label), ["Bike size"]);
+  const values = await valuesOf(tenantId);
+  assert.equal(values.length, 2, "only the accepted field holds row cells");
+  assert.equal(values.some((row) => row.value_text === "O+" || row.value_text === "A-"), false);
+  assert.equal(values.some((row) => row.value_text.startsWith("900101")), false);
+  assert.equal(values.every((row) => row.value_text === "54 cm" || row.value_text === "58 cm"), true);
+});
+
+test("a refused field in another language or spelling is refused from the same list", async () => {
+  const tenantId = await tenant("language");
+  const text =
+    "Name,Phone,Golongan darah,No. KP,Bike size\n" +
+    "Ana Cruz,09170000013,O+,900101-14-5566,54 cm";
+  const result = await importPeopleAction(text, MAP, [
+    { column: 2, mode: "new", label: "Golongan darah", type: "text" },
+    { column: 3, mode: "new", label: "No. KP", type: "text" },
+    { column: 4, mode: "new", label: "Bike size", type: "text" },
+  ]);
+  assert.equal(result.error, null);
+  assert.equal(result.added, 1);
+  assert.deepEqual(result.fieldsAdded.map((field) => field.label), ["Bike size"]);
+  assert.deepEqual(result.fieldsRefused.map((field) => field.reason), [
+    "The column named Golongan darah was not imported. This kind of information is not kept.",
+    "The column named No. KP was not imported. This kind of information is not kept.",
+  ]);
+  const defs = await listFieldDefs(service, tenantId, "person");
+  assert.equal(defs.ok, true);
+  if (!defs.ok) return;
+  assert.deepEqual(defs.data.active.map((field) => field.label), ["Bike size"]);
+  assert.equal((await valuesOf(tenantId)).length, 1);
+});
+
+test("the field form and a renamed import column refuse the same kind with the same list", async () => {
+  const tenantId = await tenant("form");
+  const form = await addFieldAction({
+    label: "Blood type",
+    type: "text",
+    choices: [],
+    isRequired: false,
+  });
+  assert.equal(
+    form.error,
+    "The field named Blood type was not added. This kind of information is not kept.",
+  );
+  const otherLanguage = await addFieldAction({
+    label: "Golongan darah",
+    type: "text",
+    choices: [],
+    isRequired: false,
+  });
+  assert.equal(
+    otherLanguage.error,
+    "The field named Golongan darah was not added. This kind of information is not kept.",
+  );
+  let defs = await listFieldDefs(service, tenantId, "person");
+  assert.equal(defs.ok, true);
+  if (!defs.ok) return;
+  assert.equal(defs.data.active.length, 0, "the field form created no field");
+
+  const text = `Name,Phone,Profile info\nAna Cruz,09170000014,900101-14-5566`;
+  const result = await importPeopleAction(text, MAP, [
+    { column: 2, mode: "new", label: "MyKad number", type: "text" },
+  ]);
+  assert.equal(result.error, null);
+  assert.equal(result.added, 1);
+  assert.equal(result.fieldsAdded.length, 0);
+  assert.deepEqual(result.fieldsRefused.map((field) => field.reason), [
+    "The column named Profile info was not imported. This kind of information is not kept.",
+  ]);
+  defs = await listFieldDefs(service, tenantId, "person");
+  assert.equal(defs.ok, true);
+  if (!defs.ok) return;
+  assert.equal(defs.data.active.length, 0);
+  assert.equal((await valuesOf(tenantId)).length, 0);
+});
+
+test("an import is refused when a refused field already exists", async () => {
+  const tenantId = await tenant("existing-refused");
+  const existing = await service
+    .from("custom_field_defs")
+    .insert({
+      tenant_id: tenantId,
+      record_type: "person",
+      label: "Blood type",
+      type: "text",
+      choices: [],
+      is_required: false,
+      position: 1,
+      created_by: actor.userId,
+    })
+    .select("id")
+    .single();
+  assert.equal(existing.error, null, String(existing.error));
+  if (existing.error) return;
+
+  const text =
+    "Name,Phone,Info,Blood type\n" +
+    "Ana Cruz,09170000015,900101-14-5566,O+";
+  const result = await importPeopleAction(text, MAP, [
+    { column: 2, mode: "existing", fieldId: existing.data.id },
+    { column: 3, mode: "new", label: "Blood type", type: "text" },
+  ]);
+  assert.equal(result.error, null);
+  assert.equal(result.added, 1);
+  assert.equal(result.fieldsAdded.length, 0);
+  assert.deepEqual(result.fieldsRefused.map((field) => field.reason), [
+    "The column named Info was not imported. This kind of information is not kept.",
+    "The column named Blood type was not imported. This kind of information is not kept.",
+  ]);
+  assert.equal((await valuesOf(tenantId)).length, 0, "no cell was stored on the existing field");
 });
