@@ -33,8 +33,18 @@ export function businessLimitSentence(
   limit: number,
   slotPriceCents: number,
   slotMonthlyCents: number,
+  plan?: { label: string; nextLabel: string | null; nextLimit: number | null },
 ): string {
-  return `You have used all ${limit} ${limit === 1 ? "business" : "businesses"} on this plan. Add a slot for ${dollarsFromCents(slotPriceCents)}, then ${dollarsFromCents(slotMonthlyCents)} a month while a business uses it.`;
+  const count = `${limit} ${limit === 1 ? "business" : "businesses"}`;
+  const slot = `add a slot for ${dollarsFromCents(slotPriceCents)} once and ${dollarsFromCents(slotMonthlyCents)} a month while a business uses it`;
+  if (!plan) {
+    return `You have used all ${count} on this plan. Add a slot for ${dollarsFromCents(slotPriceCents)}, then ${dollarsFromCents(slotMonthlyCents)} a month while a business uses it.`;
+  }
+  if (plan.nextLabel && plan.nextLimit !== null) {
+    const nextCount = `${plan.nextLimit} ${plan.nextLimit === 1 ? "business" : "businesses"}`;
+    return `You have used all ${count} on ${plan.label}; upgrade to ${plan.nextLabel} for ${nextCount}, or ${slot}.`;
+  }
+  return `You have used all ${count} on ${plan.label}; contact pr-axis to raise it, or ${slot}.`;
 }
 
 export type BusinessFieldErrors = {

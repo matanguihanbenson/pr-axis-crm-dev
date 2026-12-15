@@ -2956,7 +2956,7 @@ export async function markInvoicePaidAction(
 
 const planSchema = z.object({
   tenantId: z.string().uuid(),
-  plan: z.enum(["crm_system", "full_automate"], { message: "Choose a plan." }),
+  plan: z.enum(["starter", "crm_system", "full_automate"], { message: "Choose a plan." }),
 });
 
 export async function changeTenantPlanAction(

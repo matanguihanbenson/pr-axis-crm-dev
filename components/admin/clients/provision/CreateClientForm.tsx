@@ -18,13 +18,10 @@ import type { CreateClientState } from "@/lib/forms/states";
 import { MODULES } from "@/lib/modules";
 import { getField, timezoneOptions, TIMEZONE_NOT_SET } from "@/lib/onboarding-fields";
 import type { TenantPlan } from "@/lib/db/types";
+import { PLANS } from "@/lib/plans";
 import { createClientSchema } from "@/lib/utils/validation";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 
-const PLANS: Array<{ value: TenantPlan; label: string }> = [
-  { value: "crm_system", label: "Growth" },
-  { value: "full_automate", label: "Agency" },
-];
 
 const PHONE_MODES = [
   { value: "new", label: "Provision a new number" },

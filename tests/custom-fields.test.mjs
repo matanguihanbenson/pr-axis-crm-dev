@@ -49,7 +49,6 @@ const {
   sweepRetired,
   valueWords,
   FIELD_LIMIT,
-  FIELD_LIMIT_SENTENCE,
 } = await import("@/lib/db/custom-fields");
 const { addFieldAction, restoreFieldAction, retireFieldAction } = await import("@/app/(client)/settings/fields/actions");
 
@@ -247,7 +246,12 @@ test("the limit closes the add press at 20", async () => {
   }
   const over = await addField(service, tenantA, actor, { label: "One too many", type: "text", choices: [], isRequired: false });
   assert.equal(over.ok, false);
-  if (!over.ok) assert.equal(over.error.message, FIELD_LIMIT_SENTENCE);
+  if (!over.ok) {
+    assert.equal(
+      over.error.message,
+      "You have used all 20 fields for a person on Growth; contact pr-axis to raise it.",
+    );
+  }
 });
 
 test("a retired field disappears, comes back in 30 days, and the sweep takes it after", async () => {

@@ -415,11 +415,15 @@ test("the limit refuses with the plan number and prices and writes nothing", asy
   assert.equal(refused.slotPriceCents, 2500);
   assert.equal(refused.slotMonthlyCents, 1500);
   const expected =
-    "You have used all 1 business on this plan. Add a slot for $25, then $15 a month while a business uses it.";
+    "You have used all 1 business on Growth; upgrade to Agency for 3 businesses, or add a slot for $25 once and $15 a month while a business uses it.";
   assert.equal(refused.error, expected);
   assert.equal(refused.fields.slot, expected);
   assert.equal(
-    businessLimitSentence(1, 2500, 1500),
+    businessLimitSentence(1, 2500, 1500, {
+      label: "Growth",
+      nextLabel: "Agency",
+      nextLimit: 3,
+    }),
     expected,
     "the sentence comes from the settings numbers",
   );
@@ -458,7 +462,7 @@ test("the limit refuses with the plan number and prices and writes nothing", asy
   });
   assert.equal(
     repriced.error,
-    "You have used all 1 business on this plan. Add a slot for $30, then $18 a month while a business uses it.",
+    "You have used all 1 business on Growth; upgrade to Agency for 3 businesses, or add a slot for $30 once and $18 a month while a business uses it.",
   );
 
   const requestKey = crypto.randomUUID();
@@ -525,7 +529,7 @@ test("the limit refuses with the plan number and prices and writes nothing", asy
   assert.equal(fullThird.limit, 3);
   assert.match(
     fullThird.fields.slot,
-    /^You have used all 3 businesses on this plan\. Add a slot for \$30, then \$18 a month while a business uses it\.$/,
+    /^You have used all 3 businesses on Agency; contact pr-axis to raise it, or add a slot for \$30 once and \$18 a month while a business uses it\.$/,
   );
   assert.equal((await ownedTenants(ownerFull.id)).length, 3);
 });

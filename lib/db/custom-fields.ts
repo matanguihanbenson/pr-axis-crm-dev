@@ -1,10 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  FIELD_LIMIT,
   checkValue,
   cleanChoices,
   cleanLabel,
-  fieldLimitSentence,
   refusedFieldKind,
   refusedFieldSentence,
   type FieldDef,
@@ -15,6 +13,7 @@ import {
 } from "@/lib/fields-words";
 import { AppError } from "@/lib/errors";
 import { recordAudit } from "./audit";
+import { planLimitRefusal } from "./limits";
 import { query, type Result } from "./result";
 
 type DefRow = {
@@ -178,11 +177,18 @@ export async function addField(
   },
 ): Promise<Result<{ id: string; position: number }>> {
   const recordType = input.recordType ?? "person";
+  const refused = await planLimitRefusal(supabase, tenantId, "custom_fields", { recordType });
+  if (refused) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        message: refused,
+        detail: { planLimit: "custom_fields", recordType },
+      }),
+    };
+  }
   const defs = await listFieldDefs(supabase, tenantId, recordType);
   if (!defs.ok) return defs;
-  if (defs.data.active.length >= FIELD_LIMIT) {
-    return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { message: fieldLimitSentence(recordType) }) };
-  }
   const label = cleanLabel(input.label);
   if (!label) {
     return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { message: "Give the field a name, then try again." }) };

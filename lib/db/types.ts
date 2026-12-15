@@ -7,7 +7,7 @@ export type TenantStatus =
   | "active"
   | "paused"
   | "offboarded";
-export type TenantPlan = "crm_system" | "full_automate";
+export type TenantPlan = "starter" | "crm_system" | "full_automate";
 export type TelephonyProvider = "plivo" | "twilio";
 export type A2pStatus = "pending" | "approved" | "rejected" | "not_required";
 export type TenantTheme = ThemeId;

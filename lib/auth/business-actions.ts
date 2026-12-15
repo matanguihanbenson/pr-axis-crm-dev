@@ -5,6 +5,9 @@ import { revalidatePath } from "next/cache";
 import { getClientSession } from "@/lib/auth/session";
 import { businessLimitSentence, type BusinessFieldErrors } from "@/lib/business-words";
 import { addBusinessSlot, createBusinessForOwner, readBusinessAddState } from "@/lib/db/businesses";
+import { readPlanLimitState } from "@/lib/db/limits";
+import { nextPlan } from "@/lib/limits";
+import { PLAN_LABEL } from "@/lib/plans";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -92,10 +95,22 @@ export async function addBusinessAction(input: {
       if (result.error.code === "CRM_BUSINESS_LIMIT_REACHED") {
         const state = await readBusinessAddState(supabase);
         if (state.ok) {
+          const limits = await readPlanLimitState(admin, tenantId);
+          const plan = limits.ok ? limits.data.plan : null;
+          const next = plan ? nextPlan(plan) : null;
+          const nextLimit =
+            limits.ok && next ? limits.data.plans[next].limits.businesses : null;
           const sentence = businessLimitSentence(
             state.data.limit,
             state.data.slotPriceCents,
             state.data.slotMonthlyCents,
+            plan
+              ? {
+                  label: PLAN_LABEL[plan],
+                  nextLabel: next ? PLAN_LABEL[next] : null,
+                  nextLimit: typeof nextLimit === "number" ? nextLimit : null,
+                }
+              : undefined,
           );
           return {
             error: sentence,

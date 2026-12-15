@@ -122,7 +122,7 @@ export const createClientSchema = z
       .max(120, "Contact name is too long."),
     contactEmail: z.string().trim().email("Enter a valid email address."),
     contactPhone: phone,
-    plan: z.enum(["crm_system", "full_automate"], { message: "Choose a plan." }),
+    plan: z.enum(["starter", "crm_system", "full_automate"], { message: "Choose a plan." }),
     modules: z
       .array(z.string())
       .min(1, "Choose at least one module.")
