@@ -5,8 +5,11 @@ import {
   PROJECT_STAGES,
   isProjectStage,
   type ProjectChoice,
+  type ProjectEventKind,
   type ProjectStage,
 } from "@/lib/projects";
+import { QUOTE_STATUS, quoteTotalCents, type QuoteStatus } from "@/lib/quotes-words";
+import { INVOICE_STATE, type CustomerInvoiceState } from "@/lib/invoice-words";
 
 export const PROJECT_PAGE_SIZE = 50;
 
@@ -57,6 +60,66 @@ export type ProjectInput = {
 };
 
 export type ProjectCounts = Record<ProjectStage, number>;
+
+export type ProjectEvent = {
+  id: number;
+  kind: ProjectEventKind;
+  fromStage: ProjectStage | null;
+  toStage: ProjectStage | null;
+  actorId: string | null;
+  actorLabel: string;
+  createdAt: string;
+};
+
+export type ProjectQuote = {
+  id: string;
+  number: string;
+  title: string;
+  statusWords: string;
+  totalCents: number;
+  validUntil: string | null;
+};
+
+export type ProjectInvoice = {
+  id: string;
+  number: string;
+  stateWords: string;
+  totalCents: number;
+  currency: string;
+  issueDate: string;
+  dueDate: string;
+};
+
+type RawProjectEvent = {
+  id: number;
+  kind: string;
+  from_stage: string | null;
+  to_stage: string | null;
+  actor_id: string | null;
+  actor_label: string;
+  created_at: string;
+};
+
+type RawQuoteLine = { quantity: number | string; unit_price_cents: number };
+
+type RawProjectQuote = {
+  id: string;
+  number: string;
+  title: string;
+  status: string;
+  valid_until: string | null;
+  lines: RawQuoteLine[] | null;
+};
+
+type RawProjectInvoice = {
+  id: string;
+  number: string;
+  state: string;
+  total_cents: number | string;
+  currency: string;
+  issue_date: string;
+  due_date: string;
+};
 
 function firstRelation(value: Relation): { id: string; name: string } | null {
   if (!value) return null;
@@ -295,4 +358,144 @@ export async function listContactCompanies(
     if (company) map[row.id] = { id: company.id, label: company.name };
   }
   return { ok: true, data: map };
+}
+
+export async function saveProjectNotes(
+  supabase: SupabaseClient,
+  tenantId: string,
+  projectId: string,
+  notes: string | null,
+): Promise<Result<{ saved: boolean }>> {
+  if (!z.uuid().safeParse(projectId).success) return { ok: true, data: { saved: false } };
+  return query(async () => {
+    const { data, error } = await supabase
+      .from("projects")
+      .update({ notes })
+      .eq("id", projectId)
+      .eq("tenant_id", tenantId)
+      .select("id")
+      .maybeSingle();
+    if (error) return { data: null, error };
+    return { data: { saved: Boolean(data) }, error: null };
+  });
+}
+
+export async function listProjectEvents(
+  supabase: SupabaseClient,
+  tenantId: string,
+  projectId: string,
+  limit = 50,
+): Promise<Result<ProjectEvent[]>> {
+  if (!z.uuid().safeParse(projectId).success) return { ok: true, data: [] };
+  const result = await query<RawProjectEvent[]>(async () => {
+    const { data, error } = await supabase
+      .from("project_events")
+      .select("id, kind, from_stage, to_stage, actor_id, actor_label, created_at")
+      .eq("tenant_id", tenantId)
+      .eq("project_id", projectId)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(Math.min(50, Math.max(1, limit)));
+    if (error) return { data: null, error };
+    return { data: (data ?? []) as RawProjectEvent[], error: null };
+  });
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: result.data.map((row) => ({
+      id: Number(row.id),
+      kind: row.kind === "stage_changed" || row.kind === "notes_changed" ? row.kind : "created",
+      fromStage: isProjectStage(row.from_stage) ? row.from_stage : null,
+      toStage: isProjectStage(row.to_stage) ? row.to_stage : null,
+      actorId: row.actor_id,
+      actorLabel: row.actor_label,
+      createdAt: row.created_at,
+    })),
+  };
+}
+
+export async function listProjectQuotes(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { companyId: string | null; contactId: string | null; limit?: number },
+): Promise<Result<ProjectQuote[]>> {
+  const companyId = z.uuid().safeParse(options.companyId).success ? options.companyId : null;
+  const contactId = z.uuid().safeParse(options.contactId).success ? options.contactId : null;
+  if (!companyId && !contactId) return { ok: true, data: [] };
+  const limit = Math.min(10, Math.max(1, options.limit ?? 5));
+  const result = await query<RawProjectQuote[]>(async () => {
+    const quoteSelect =
+      "id, number, title, status, valid_until, lines:quote_lines(quantity, unit_price_cents), contact:contacts(name)";
+    const select = companyId
+      ? quoteSelect.replace("contact:contacts(name)", "contact:contacts!inner(name, company_id)")
+      : quoteSelect;
+    let request = supabase
+      .from("quotes")
+      .select(select)
+      .eq("tenant_id", tenantId);
+    if (companyId) request = request.eq("contacts.company_id", companyId);
+    else if (contactId) request = request.eq("contact_id", contactId);
+    const { data, error } = await request
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limit);
+    if (error) return { data: null, error };
+    return { data: (data ?? []) as unknown as RawProjectQuote[], error: null };
+  });
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: result.data.map((row) => ({
+      id: row.id,
+      number: row.number,
+      title: row.title,
+      statusWords: QUOTE_STATUS[row.status as QuoteStatus] ?? "Draft",
+      totalCents: quoteTotalCents(
+        (row.lines ?? []).map((line) => ({
+          description: "",
+          quantity: Number(line.quantity),
+          unitPriceCents: Number(line.unit_price_cents),
+        })),
+      ),
+      validUntil: row.valid_until,
+    })),
+  };
+}
+
+export async function listProjectInvoices(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { companyId: string | null; contactId: string | null; limit?: number },
+): Promise<Result<ProjectInvoice[]>> {
+  const companyId = z.uuid().safeParse(options.companyId).success ? options.companyId : null;
+  const contactId = z.uuid().safeParse(options.contactId).success ? options.contactId : null;
+  if (!companyId && !contactId) return { ok: true, data: [] };
+  const limit = Math.min(10, Math.max(1, options.limit ?? 5));
+  const result = await query<RawProjectInvoice[]>(async () => {
+    let request = supabase
+      .from("customer_invoices")
+      .select("id, number, state, total_cents, currency, issue_date, due_date")
+      .eq("tenant_id", tenantId);
+    if (companyId) request = request.eq("company_id", companyId);
+    else if (contactId) request = request.eq("contact_id", contactId);
+    const { data, error } = await request
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limit);
+    if (error) return { data: null, error };
+    return { data: (data ?? []) as RawProjectInvoice[], error: null };
+  });
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: result.data.map((row) => ({
+      id: row.id,
+      number: row.number,
+      stateWords: INVOICE_STATE[row.state as CustomerInvoiceState] ?? row.state,
+      totalCents: Number(row.total_cents),
+      currency: row.currency,
+      issueDate: row.issue_date,
+      dueDate: row.due_date,
+    })),
+  };
 }

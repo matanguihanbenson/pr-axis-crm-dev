@@ -21,7 +21,7 @@ export function PageHeader({
   className,
 }: {
   title?: string;
-  description?: string;
+  description?: ReactNode;
   /** An InfoPopover node for this screen's feature. */
   info?: ReactNode;
   /** Status badges that belong beside the title. */

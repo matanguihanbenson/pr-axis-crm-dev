@@ -23,9 +23,13 @@ if (!url || !anonKey || !serviceKey) {
     createProject,
     getProject,
     listContactCompanies,
+    listProjectEvents,
+    listProjectInvoices,
+    listProjectQuotes,
     listProjectsForCompany,
     listProjectsForContact,
     listProjectsPage,
+    saveProjectNotes,
     setProjectStage,
     updateProject,
   } = await import("@/lib/db/projects");
@@ -156,6 +160,9 @@ if (!url || !anonKey || !serviceKey) {
       if (user?.client) await user.client.auth.signOut();
     }
     for (const id of tenants) {
+      await service.from("tasks").delete().eq("tenant_id", id);
+      await service.from("customer_invoices").delete().eq("tenant_id", id);
+      await service.from("quotes").delete().eq("tenant_id", id);
       await service.from("projects").delete().eq("tenant_id", id);
       await service.from("contacts").delete().eq("tenant_id", id);
       await service.from("companies").delete().eq("tenant_id", id);
@@ -449,6 +456,257 @@ if (!url || !anonKey || !serviceKey) {
     const ids = [...first.data.rows, ...second.data.rows].map((row) => row.id);
     assert.equal(new Set(ids).size, ids.length);
     assert.equal(ids.length, first.data.total);
+  });
+
+  test("the project page blocks show only that project's and that business's rows", async () => {
+    const { listTasks } = await import("@/lib/db/tasks");
+    const project = await createProject(ownerA.client, tenantA, {
+      name: `Blocks project ${stamp}`,
+      companyId: companyA1,
+      contactId: contactA1,
+      valueCents: null,
+      startDate: null,
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    assert.equal(project.ok, true, JSON.stringify(project));
+    if (!project.ok) return;
+    const otherProject = await createProject(ownerA.client, tenantA, {
+      name: `Blocks other project ${stamp}`,
+      companyId: companyA2,
+      contactId: contactA2,
+      valueCents: null,
+      startDate: null,
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    assert.equal(otherProject.ok, true, JSON.stringify(otherProject));
+    if (!otherProject.ok) return;
+    const foreignProject = await createProject(ownerB.client, tenantB, {
+      name: `Blocks foreign project ${stamp}`,
+      companyId: companyB,
+      contactId: contactB,
+      valueCents: null,
+      startDate: null,
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    assert.equal(foreignProject.ok, true, JSON.stringify(foreignProject));
+    if (!foreignProject.ok) return;
+
+    const ownTask = await ownerA.client.from("tasks").insert({
+      tenant_id: tenantA,
+      title: `Project task ${stamp}`,
+      due_date: "2027-01-05",
+      project_id: project.data.id,
+    }).select("id").single();
+    assert.equal(ownTask.error, null, String(ownTask.error));
+    const otherTask = await ownerA.client.from("tasks").insert({
+      tenant_id: tenantA,
+      title: `Other project task ${stamp}`,
+      due_date: "2027-01-05",
+      project_id: otherProject.data.id,
+    }).select("id").single();
+    assert.equal(otherTask.error, null, String(otherTask.error));
+    const foreignTask = await service.from("tasks").insert({
+      tenant_id: tenantB,
+      title: `Foreign project task ${stamp}`,
+      due_date: "2027-01-05",
+      project_id: foreignProject.data.id,
+    }).select("id").single();
+    assert.equal(foreignTask.error, null, String(foreignTask.error));
+
+    const ownQuote = await service.from("quotes").insert({
+      tenant_id: tenantA,
+      contact_id: contactA1,
+      title: `Project quote ${stamp}`,
+    }).select("id").single();
+    assert.equal(ownQuote.error, null, String(ownQuote.error));
+    const otherQuote = await service.from("quotes").insert({
+      tenant_id: tenantA,
+      contact_id: contactA2,
+      title: `Other company quote ${stamp}`,
+    }).select("id").single();
+    assert.equal(otherQuote.error, null, String(otherQuote.error));
+    const foreignQuote = await service.from("quotes").insert({
+      tenant_id: tenantB,
+      contact_id: contactB,
+      title: `Foreign quote ${stamp}`,
+    }).select("id").single();
+    assert.equal(foreignQuote.error, null, String(foreignQuote.error));
+
+    const ownInvoice = await service.from("customer_invoices").insert({
+      tenant_id: tenantA,
+      number: `INV-PROJ-${stamp}-1`,
+      company_id: companyA1,
+      contact_id: contactA1,
+      issue_date: "2026-12-15",
+      due_date: "2027-01-15",
+      total_cents: 12000,
+    }).select("id").single();
+    assert.equal(ownInvoice.error, null, String(ownInvoice.error));
+    const otherInvoice = await service.from("customer_invoices").insert({
+      tenant_id: tenantA,
+      number: `INV-PROJ-${stamp}-2`,
+      company_id: companyA2,
+      contact_id: contactA2,
+      issue_date: "2026-12-15",
+      due_date: "2027-01-15",
+      total_cents: 22000,
+    }).select("id").single();
+    assert.equal(otherInvoice.error, null, String(otherInvoice.error));
+    const foreignInvoice = await service.from("customer_invoices").insert({
+      tenant_id: tenantB,
+      number: `INV-PROJ-${stamp}-3`,
+      company_id: companyB,
+      contact_id: contactB,
+      issue_date: "2026-12-15",
+      due_date: "2027-01-15",
+      total_cents: 32000,
+    }).select("id").single();
+    assert.equal(foreignInvoice.error, null, String(foreignInvoice.error));
+
+    const tasks = await listTasks(ownerA.client, tenantA, { projectId: project.data.id });
+    assert.equal(tasks.ok, true, JSON.stringify(tasks));
+    if (tasks.ok) {
+      assert.deepEqual(tasks.data.rows.map((row) => row.title), [`Project task ${stamp}`]);
+      assert.equal(tasks.data.rows[0].project?.id, project.data.id);
+    }
+    const foreignTasks = await listTasks(ownerB.client, tenantB, { projectId: project.data.id });
+    assert.equal(foreignTasks.ok, true);
+    if (foreignTasks.ok) assert.equal(foreignTasks.data.total, 0);
+
+    const quotes = await listProjectQuotes(ownerA.client, tenantA, {
+      companyId: companyA1,
+      contactId: contactA1,
+    });
+    assert.equal(quotes.ok, true, JSON.stringify(quotes));
+    if (quotes.ok) {
+      const ids = quotes.data.map((row) => row.id);
+      assert.equal(ids.includes(ownQuote.data.id), true);
+      assert.equal(ids.includes(otherQuote.data.id), false);
+      assert.equal(ids.includes(foreignQuote.data.id), false);
+    }
+    const foreignQuotes = await listProjectQuotes(ownerB.client, tenantB, {
+      companyId: companyA1,
+      contactId: contactA1,
+    });
+    assert.equal(foreignQuotes.ok, true);
+    if (foreignQuotes.ok) assert.deepEqual(foreignQuotes.data, []);
+
+    const invoices = await listProjectInvoices(ownerA.client, tenantA, {
+      companyId: companyA1,
+      contactId: contactA1,
+    });
+    assert.equal(invoices.ok, true, JSON.stringify(invoices));
+    if (invoices.ok) {
+      const ids = invoices.data.map((row) => row.id);
+      assert.equal(ids.includes(ownInvoice.data.id), true);
+      assert.equal(ids.includes(otherInvoice.data.id), false);
+      assert.equal(ids.includes(foreignInvoice.data.id), false);
+    }
+    const foreignInvoices = await listProjectInvoices(ownerB.client, tenantB, {
+      companyId: companyA1,
+      contactId: contactA1,
+    });
+    assert.equal(foreignInvoices.ok, true);
+    if (foreignInvoices.ok) assert.deepEqual(foreignInvoices.data, []);
+  });
+
+  test("a stage change writes a timeline row with the day and who", async () => {
+    const created = await createProject(ownerA.client, tenantA, {
+      name: `Timeline stage ${stamp}`,
+      companyId: companyA1,
+      contactId: contactA1,
+      valueCents: null,
+      startDate: null,
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    assert.equal(created.ok, true, JSON.stringify(created));
+    if (!created.ok) return;
+    const moved = await setProjectStage(ownerA.client, tenantA, created.data.id, "review");
+    assert.equal(moved.ok, true, JSON.stringify(moved));
+
+    const events = await listProjectEvents(ownerA.client, tenantA, created.data.id);
+    assert.equal(events.ok, true, JSON.stringify(events));
+    if (!events.ok) return;
+    const kinds = events.data.map((event) => event.kind);
+    assert.equal(kinds.includes("created"), true);
+    const stageEvent = events.data.find((event) => event.kind === "stage_changed");
+    assert.ok(stageEvent, "the stage change wrote a timeline row");
+    assert.equal(stageEvent.fromStage, "plan");
+    assert.equal(stageEvent.toStage, "review");
+    assert.equal(stageEvent.actorId, ownerA.userId);
+    assert.equal(stageEvent.actorLabel.length > 0, true);
+    assert.equal(Number.isNaN(Date.parse(stageEvent.createdAt)), false);
+
+    const foreignEvents = await listProjectEvents(ownerB.client, tenantB, created.data.id);
+    assert.equal(foreignEvents.ok, true);
+    if (foreignEvents.ok) assert.deepEqual(foreignEvents.data, []);
+  });
+
+  test("a note saves, reads back, and records who changed it", async () => {
+    const created = await createProject(ownerA.client, tenantA, {
+      name: `Notes project ${stamp}`,
+      companyId: companyA1,
+      contactId: contactA1,
+      valueCents: null,
+      startDate: null,
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    assert.equal(created.ok, true, JSON.stringify(created));
+    if (!created.ok) return;
+    const note = `Bring the copy on Monday ${stamp}.`;
+    const saved = await saveProjectNotes(ownerA.client, tenantA, created.data.id, note);
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    if (saved.ok) assert.equal(saved.data.saved, true);
+    const read = await getProject(ownerA.client, tenantA, created.data.id);
+    assert.equal(read.ok, true);
+    if (read.ok) assert.equal(read.data?.notes, note);
+
+    const events = await listProjectEvents(ownerA.client, tenantA, created.data.id);
+    assert.equal(events.ok, true);
+    if (events.ok) {
+      const noteEvent = events.data.find((event) => event.kind === "notes_changed");
+      assert.ok(noteEvent, "the note save wrote a timeline row");
+      assert.equal(noteEvent.actorId, ownerA.userId);
+    }
+    const other = await saveProjectNotes(ownerB.client, tenantB, created.data.id, "Hijacked");
+    assert.equal(other.ok, true);
+    if (other.ok) assert.equal(other.data.saved, false);
+    const after = await getProject(ownerA.client, tenantA, created.data.id);
+    assert.equal(after.ok, true);
+    if (after.ok) assert.equal(after.data?.notes, note);
+  });
+
+  test("the page refuses another business's project id", async () => {
+    const created = await createProject(ownerA.client, tenantA, {
+      name: `Private project ${stamp}`,
+      companyId: companyA1,
+      contactId: contactA1,
+      valueCents: null,
+      startDate: null,
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    assert.equal(created.ok, true, JSON.stringify(created));
+    if (!created.ok) return;
+    const read = await getProject(ownerB.client, tenantB, created.data.id);
+    assert.equal(read.ok, true, JSON.stringify(read));
+    if (read.ok) assert.equal(read.data, null);
+    const events = await listProjectEvents(ownerB.client, tenantB, created.data.id);
+    assert.equal(events.ok, true);
+    if (events.ok) assert.deepEqual(events.data, []);
+    const pageSource = readFileSync("app/(client)/projects/[id]/page.tsx", "utf8");
+    assert.match(pageSource, /if \(!project\) notFound\(\);/);
   });
 
   test("Projects has its own feature key and menu entry", async () => {

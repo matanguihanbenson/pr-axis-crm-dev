@@ -43,7 +43,30 @@ export const PROJECTS_EMPTY = {
   company: "No project is set up for this company yet.",
   person: "No project is set up for this person yet.",
   notes: "No notes for this project yet.",
+  companyMissing: "No company is linked to this project yet.",
+  tasks: "No task is linked to this project yet.",
+  quotes: "No quote is linked to this project yet.",
+  invoices: "No invoice is linked to this project yet.",
+  timeline: "No activity recorded yet.",
 } as const;
+
+export type ProjectEventKind = "created" | "stage_changed" | "notes_changed";
+
+/** One line for a project timeline row: what happened, not who or when. */
+export function projectEventWords(
+  kind: ProjectEventKind,
+  fromStage: ProjectStage | null = null,
+  toStage: ProjectStage | null = null,
+): string {
+  if (kind === "created") return "Project created";
+  if (kind === "notes_changed") return "Notes changed";
+  if (kind === "stage_changed") {
+    return `Stage changed from ${fromStage ? PROJECT_STAGE_LABEL[fromStage] : "None"} to ${
+      toStage ? PROJECT_STAGE_LABEL[toStage] : "None"
+    }`;
+  }
+  return "Project updated";
+}
 
 export type ProjectChoice = { id: string; label: string };
 

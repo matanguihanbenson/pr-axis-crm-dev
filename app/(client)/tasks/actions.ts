@@ -43,7 +43,7 @@ async function caught(cause: unknown, fallback: string, tenantId?: string): Prom
 }
 
 const targetSchema = z.object({
-  kind: z.enum(["person", "company", "deal"]),
+  kind: z.enum(["person", "company", "deal", "project"]),
   id: z.uuid(),
 });
 
@@ -89,6 +89,7 @@ export async function createTaskAction(input: unknown): Promise<TaskActionResult
           contactId: parsed.data.target?.kind === "person" ? parsed.data.target.id : null,
           companyId: parsed.data.target?.kind === "company" ? parsed.data.target.id : null,
           opportunityId: parsed.data.target?.kind === "deal" ? parsed.data.target.id : null,
+          projectId: parsed.data.target?.kind === "project" ? parsed.data.target.id : null,
         }),
     );
     if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_SAVED, tenantId) };
@@ -143,6 +144,7 @@ export async function editTaskAction(
         contactId: parsed.data.target?.kind === "person" ? parsed.data.target.id : null,
         companyId: parsed.data.target?.kind === "company" ? parsed.data.target.id : null,
         opportunityId: parsed.data.target?.kind === "deal" ? parsed.data.target.id : null,
+        projectId: parsed.data.target?.kind === "project" ? parsed.data.target.id : null,
       }),
     );
     if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_SAVED, tenantId) };

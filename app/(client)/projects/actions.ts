@@ -9,6 +9,7 @@ import { listCompanyChoices } from "@/lib/db/companies";
 import { listContactChoices } from "@/lib/db/contacts";
 import {
   createProject,
+  saveProjectNotes,
   setProjectStage,
   updateProject,
   type ProjectInput,
@@ -158,6 +159,44 @@ export async function updateProjectAction(
     revalidatePath("/projects");
     revalidatePath(`/projects/${projectId}`);
     return { error: null, id: projectId };
+  } catch (cause) {
+    return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+export async function saveProjectNotesAction(
+  projectId: string,
+  notes: string,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(projectId).success) return { error: PROJECT_NOT_FOUND };
+    const parsed = z.string().max(4000).safeParse(notes);
+    if (!parsed.success) return { error: NOT_SAVED };
+    const clean = parsed.data.trim() ? parsed.data.trim() : null;
+
+    const guarded = await guardAction(
+      {
+        scope: "project",
+        key: session.userId,
+        limit: 60,
+        windowMs: 60_000,
+        maxBytes: 8 * 1024,
+        payload: { projectId, notes: clean },
+        timeoutMs: 15_000,
+      },
+      () => saveProjectNotes(supabase, tenantId!, projectId, clean),
+    );
+    if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_SAVED, tenantId) };
+    const result = guarded.value;
+    if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
+    if (!result.data.saved) return { error: PROJECT_NOT_FOUND };
+
+    revalidatePath("/projects");
+    revalidatePath(`/projects/${projectId}`);
+    return { error: null };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
   }

@@ -19,6 +19,7 @@ export type Task = {
   contact_id: string | null;
   company_id: string | null;
   opportunity_id: string | null;
+  project_id: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -27,6 +28,7 @@ export type TaskListItem = Task & {
   contact: { id: string; name: string } | null;
   company: { id: string; name: string } | null;
   opportunity: { id: string; title: string } | null;
+  project: { id: string; name: string } | null;
 };
 
 export type TaskHistoryEvent = {
@@ -44,7 +46,7 @@ export type TaskHistoryEvent = {
 };
 
 export type TaskTarget = {
-  kind: "deal" | "person" | "company";
+  kind: "deal" | "person" | "company" | "project";
   id: string;
   label: string;
   href: string;
@@ -69,12 +71,13 @@ export const TASK_EMPTY = {
 /** The last day that still counts as "later this week". */
 export const WEEK_AHEAD_DAYS = 6;
 
-const TASK_SELECT = "*, contact:contacts(id,name), company:companies(id,name), opportunity:opportunities(id,title)";
+const TASK_SELECT = "*, contact:contacts(id,name), company:companies(id,name), opportunity:opportunities(id,title), project:projects(id,name)";
 
 export const TASK_TARGET_KINDS = {
   deal: "Deal",
   person: "Person",
   company: "Company",
+  project: "Project",
 } as const;
 
 function daysBetween(today: string, date: string): number {
@@ -115,6 +118,14 @@ export function taskTarget(task: TaskListItem | null | undefined): TaskTarget | 
       id: task.company.id,
       label: task.company.name,
       href: `/companies/${task.company.id}`,
+    };
+  }
+  if (task.project) {
+    return {
+      kind: "project",
+      id: task.project.id,
+      label: task.project.name,
+      href: `/projects/${task.project.id}`,
     };
   }
   return null;
@@ -204,7 +215,7 @@ export async function listTaskHistory(
 export async function listTasks(
   supabase: SupabaseClient,
   tenantId: string,
-  { personId, history = false, page = 1 }: { personId?: string; history?: boolean; page?: number } = {},
+  { personId, projectId, history = false, page = 1 }: { personId?: string; projectId?: string; history?: boolean; page?: number } = {},
 ): Promise<Result<{ rows: TaskListItem[]; total: number }>> {
   return queryPage(() => {
     const from = (page - 1) * TASK_PAGE_SIZE;
@@ -214,6 +225,7 @@ export async function listTasks(
       .eq("tenant_id", tenantId)
       .eq("status", history ? "done" : "open");
     if (personId) request = request.eq("contact_id", personId);
+    if (projectId) request = request.eq("project_id", projectId);
     request = history
       ? request.order("done_at", { ascending: false, nullsFirst: false })
       : request.order("due_date").order("created_at");
@@ -232,6 +244,7 @@ export type NewTask = {
   contactId?: string | null;
   companyId?: string | null;
   opportunityId?: string | null;
+  projectId?: string | null;
 };
 
 export type TaskChanges = NewTask;
@@ -268,6 +281,7 @@ export async function createTask(
           contact_id: input.contactId ?? null,
           company_id: input.companyId ?? null,
           opportunity_id: input.opportunityId ?? null,
+          project_id: input.projectId ?? null,
         })
         .select("*")
         .single<Task>(),
@@ -296,6 +310,7 @@ export async function editTask(
           contact_id: input.contactId ?? null,
           company_id: input.companyId ?? null,
           opportunity_id: input.opportunityId ?? null,
+          project_id: input.projectId ?? null,
         })
         .eq("tenant_id", tenantId)
         .eq("id", taskId)

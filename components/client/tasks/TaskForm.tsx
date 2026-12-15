@@ -22,11 +22,13 @@ export function TaskForm({
   today,
   owners,
   person,
+  project,
   openHref,
   task,
 }: {
   today: string;
   person?: TargetChoice;
+  project?: TargetChoice;
   openHref: string;
   owners: Array<{ id: string; label: string }>;
   task?: TaskListItem;
@@ -46,6 +48,7 @@ export function TaskForm({
     if (task?.opportunity) return { id: `deal:${task.opportunity.id}`, label: task.opportunity.title };
     if (task?.contact) return { id: `person:${task.contact.id}`, label: task.contact.name };
     if (task?.company) return { id: `company:${task.company.id}`, label: task.company.name };
+    if (task?.project) return { id: `project:${task.project.id}`, label: task.project.name };
     return null;
   }
 
@@ -66,7 +69,7 @@ export function TaskForm({
       setError("Add a title for this task.");
       return;
     }
-    const [kind, id] = (person ?? target)?.id.split(":") ?? [];
+    const [kind, id] = (project ?? person ?? target)?.id.split(":") ?? [];
     start(async () => {
       const input = {
         title,
@@ -74,7 +77,7 @@ export function TaskForm({
         note: note.trim() || null,
         owner: owner || null,
         target:
-          kind === "person" || kind === "company" || kind === "deal"
+          kind === "person" || kind === "company" || kind === "deal" || kind === "project"
             ? { kind, id }
             : null,
       };
@@ -107,7 +110,7 @@ export function TaskForm({
         open={open}
         onClose={() => { if (!pending) setOpen(false); }}
         title={task ? "Edit task" : "Add a task"}
-        description={person ? `For ${person.label}` : "What to do, the day it is due, and who owns it."}
+        description={person || project ? `For ${(person ?? project)?.label}` : "What to do, the day it is due, and who owns it."}
         footer={
           <>
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>Cancel</Button>
@@ -147,7 +150,7 @@ export function TaskForm({
             options={[NO_OWNER, ...owners.map((row) => ({ value: row.id, label: row.label }))]}
             onChange={setOwner}
           />
-          {!person && (
+          {!person && !project && (
             <section className="sm:col-span-2">
               <SearchablePicker
                 label="Belongs to"
