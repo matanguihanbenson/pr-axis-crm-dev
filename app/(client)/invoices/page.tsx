@@ -214,6 +214,13 @@ export default async function InvoicesPage({
                   render: (invoice) => invoiceTotalWords(invoice.totalCents, invoice.currency),
                 },
                 {
+                  key: "owed",
+                  header: "Still owed",
+                  numeric: true,
+                  className: "font-medium tabular-nums text-ink wrap-anywhere",
+                  render: (invoice) => invoiceTotalWords(invoice.owedCents, invoice.currency),
+                },
+                {
                   key: "state",
                   header: "State",
                   render: (invoice) => (

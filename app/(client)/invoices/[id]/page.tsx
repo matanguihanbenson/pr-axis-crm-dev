@@ -7,6 +7,7 @@ import { RowActions } from "@/components/shared/RowActions";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
+import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -176,6 +177,18 @@ export default async function InvoiceDetailPage({
             </div>
 
             {data.note ? <p className="text-sm text-muted">{data.note}</p> : null}
+            <InvoicePayments
+              invoiceId={data.id}
+              state={data.state}
+              currency={currency}
+              totalCents={data.totalCents}
+              paidCents={data.paidCents}
+              owedCents={data.owedCents}
+              paidByPayments={data.paidByPayments}
+              payments={data.payments}
+              canWrite={canWrite}
+              today={today}
+            />
             {data.pastDue ? (
               <p className="text-xs text-danger">Past the due day.</p>
             ) : null}

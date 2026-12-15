@@ -25,9 +25,17 @@ if (!url || !anonKey || !serviceKey) {
     getCustomerInvoice,
     getCustomerInvoiceSummary,
     listCustomerInvoices,
+    recordCustomerInvoicePayment,
+    removeCustomerInvoicePayment,
     setCustomerInvoiceState,
   } = await import("@/lib/db/customer-invoices");
-  const { INVOICE_PUBLIC, invoiceSummaryWords } = await import("@/lib/invoice-words");
+  const {
+    INVOICE_PAYMENT,
+    INVOICE_PUBLIC,
+    invoiceBalanceWords,
+    invoiceSummaryWords,
+    parseInvoicePaymentAmount,
+  } = await import("@/lib/invoice-words");
   const { getCustomerInvoiceByToken } = await import("@/lib/db/customer-invoice-links");
   const { invoiceSheet } = await import("@/lib/invoice-sheet");
   const { createTestProvider } = await import("@/lib/mail/providers/test");
@@ -73,6 +81,7 @@ if (!url || !anonKey || !serviceKey) {
   let clientA;
   let clientB;
   let clientC;
+  let clientAMember;
   let personA;
   let personB;
   let companyA;
@@ -101,7 +110,7 @@ if (!url || !anonKey || !serviceKey) {
     return data;
   }
 
-  async function makeUser(tenantId, label) {
+  async function makeUser(tenantId, label, role = "client_admin") {
     const email = `invoices-${label}-${stamp}@example.com`;
     const password = `Invoices-${stamp}`;
     const created = await service.auth.admin.createUser({ email, password, email_confirm: true });
@@ -109,7 +118,7 @@ if (!url || !anonKey || !serviceKey) {
     users.push(created.data.user.id);
     const member = await service
       .from("tenant_members")
-      .insert({ tenant_id: tenantId, user_id: created.data.user.id, role: "client_admin" });
+      .insert({ tenant_id: tenantId, user_id: created.data.user.id, role });
     assert.equal(member.error, null, String(member.error));
     const profile = await service
       .from("profiles")
@@ -177,6 +186,7 @@ if (!url || !anonKey || !serviceKey) {
     clientA = await makeUser(tenantA.id, "a");
     clientB = await makeUser(tenantB.id, "b");
     clientC = await makeUser(tenantC.id, "c");
+    clientAMember = await makeUser(tenantA.id, "a-member", "client_user");
     companyA = await makeCompany(tenantA.id, `Buyer Co ${stamp}`);
     personAEmail = `quinn-${stamp}@example.com`;
     personA = await makePerson(
@@ -213,6 +223,7 @@ if (!url || !anonKey || !serviceKey) {
     if (clientA) await clientA.auth.signOut();
     if (clientB) await clientB.auth.signOut();
     if (clientC) await clientC.auth.signOut();
+    if (clientAMember) await clientAMember.auth.signOut();
     for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
     for (const [key, value] of savedSettings) {
@@ -891,5 +902,395 @@ if (!url || !anonKey || !serviceKey) {
     const sheetSource = readFileSync("lib/invoice-sheet.ts", "utf8");
     assert.match(sheetSource, /INVOICE_PUBLIC\.billed/);
     assert.match(sheetSource, /INVOICE_PUBLIC\.paid/);
+  });
+
+  async function makeSentPaymentInvoice(amountCents, title) {
+    const quoteId = await makeAcceptedQuote(
+      clientA,
+      tenantA.id,
+      personA,
+      [{ description: title, quantity: 1, unitPriceCents: amountCents }],
+      title,
+    );
+    const made = await createInvoiceFromQuote(clientA, tenantA.id, quoteId, TODAY);
+    assert.equal(made.ok, true, JSON.stringify(made));
+    if (!made.ok) throw new Error("payment test invoice was not made");
+    const sent = await setCustomerInvoiceState(clientA, tenantA.id, made.data.id, "sent");
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    return made.data.id;
+  }
+
+  test("a payment saves, lowers what is owed, and the public page, list and summary follow", async () => {
+    assert.equal(
+      invoiceBalanceWords(250000, 400000, 150000, "USD"),
+      "Paid $2,500 of $4,000. $1,500 still owed.",
+    );
+    const invoiceId = await makeSentPaymentInvoice(400000, `Website build ${stamp}`);
+
+    const beforeDetail = await getCustomerInvoice(clientA, tenantA.id, invoiceId, TODAY);
+    assert.equal(beforeDetail.ok, true, JSON.stringify(beforeDetail));
+    if (!beforeDetail.ok || !beforeDetail.data) return;
+    assert.equal(beforeDetail.data.paidCents, 0);
+    assert.equal(beforeDetail.data.owedCents, 400000, "an invoice with no payments reads fully owed");
+    assert.deepEqual(beforeDetail.data.payments, []);
+    const beforeList = await listCustomerInvoices(clientA, tenantA.id, TODAY);
+    assert.equal(beforeList.ok, true, JSON.stringify(beforeList));
+    if (!beforeList.ok) return;
+    const beforeRow = beforeList.data.rows.find((row) => row.id === invoiceId);
+    assert.equal(beforeRow?.owedCents, 400000, "the list row reads fully owed before a payment");
+
+    const beforeSummary = await getCustomerInvoiceSummary(clientA, TODAY);
+    assert.equal(beforeSummary.ok, true, JSON.stringify(beforeSummary));
+    if (!beforeSummary.ok) return;
+
+    const saved = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 250000,
+      paidOn: TODAY,
+      method: "bank_transfer",
+      note: "First part",
+    });
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    if (!saved.ok) return;
+
+    const detail = await getCustomerInvoice(clientA, tenantA.id, invoiceId, TODAY);
+    assert.equal(detail.ok, true, JSON.stringify(detail));
+    if (!detail.ok || !detail.data) return;
+    assert.equal(detail.data.state, "sent", "a part payment leaves the invoice sent");
+    assert.equal(detail.data.paidCents, 250000);
+    assert.equal(detail.data.owedCents, 150000, "the saved payment lowers what is owed");
+    assert.equal(detail.data.paidByPayments, false);
+    assert.equal(detail.data.payments.length, 1);
+    assert.equal(detail.data.payments[0].amountCents, 250000);
+    assert.equal(detail.data.payments[0].paidOn, TODAY);
+    assert.equal(detail.data.payments[0].methodWords, "Bank transfer");
+    assert.equal(detail.data.payments[0].note, "First part");
+
+    const stored = await service
+      .from("customer_invoice_payments")
+      .select("id, tenant_id, invoice_id, amount_cents, paid_on, method, note, recorded_by")
+      .eq("id", saved.data.id)
+      .single();
+    assert.equal(stored.error, null, String(stored.error));
+    assert.equal(stored.data.tenant_id, tenantA.id);
+    assert.equal(stored.data.invoice_id, invoiceId);
+    assert.equal(Number(stored.data.amount_cents), 250000);
+    assert.equal(stored.data.paid_on, TODAY);
+    assert.equal(stored.data.method, "bank_transfer");
+    assert.equal(stored.data.note, "First part");
+    assert.ok(stored.data.recorded_by, "the payment stores who recorded it");
+
+    const afterSummary = await getCustomerInvoiceSummary(clientA, TODAY);
+    assert.equal(afterSummary.ok, true, JSON.stringify(afterSummary));
+    if (!afterSummary.ok) return;
+    assert.equal(afterSummary.data.openCount, beforeSummary.data.openCount);
+    assert.equal(
+      afterSummary.data.openCents,
+      beforeSummary.data.openCents - 250000,
+      "the summary counts what is still owed, not the full total",
+    );
+
+    const list = await listCustomerInvoices(clientA, tenantA.id, TODAY, { state: "sent" });
+    assert.equal(list.ok, true, JSON.stringify(list));
+    if (!list.ok) return;
+    const row = list.data.rows.find((entry) => entry.id === invoiceId);
+    assert.equal(row?.totalCents, 400000);
+    assert.equal(row?.paidCents, 250000);
+    assert.equal(row?.owedCents, 150000, "the list row shows what is still owed");
+
+    const tokenRow = await service
+      .from("customer_invoices")
+      .select("token")
+      .eq("id", invoiceId)
+      .single();
+    assert.equal(tokenRow.error, null, String(tokenRow.error));
+    const view = await getCustomerInvoiceByToken(service, tokenRow.data.token);
+    assert.equal(view.ok, true, JSON.stringify(view));
+    if (!view.ok) return;
+    assert.equal(view.data.state, "open");
+    assert.equal(view.data.totalCents, 400000);
+    assert.equal(view.data.paidCents, 250000);
+    assert.equal(view.data.owedCents, 150000, "the public page reads what is still owed");
+    const sheet = invoiceSheet(view.data);
+    assert.ok(sheet);
+    assert.equal(sheet.showBalance, true);
+    assert.equal(sheet.paidWords, "$2,500.00");
+    assert.equal(sheet.owedWords, "$1,500.00");
+    assert.equal(sheet.message, INVOICE_PUBLIC.billed);
+    const html = renderToStaticMarkup(createElement(InvoiceSheetView, { sheet }));
+    assert.match(html, /Still owed/);
+    assert.match(html, /\$1,500\.00/);
+    assert.match(html, /This is what you were billed\. Contact the business to pay\./);
+    assert.doesNotMatch(html, /pay online|bank details|payment advice/i, "no payment advice is added");
+  });
+
+  test("a payment above what is left, zero or not a number is refused and writes nothing", async () => {
+    const invoiceId = await makeSentPaymentInvoice(400000, `Refusal check ${stamp}`);
+    const first = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 250000,
+      paidOn: TODAY,
+      method: "bank_transfer",
+    });
+    assert.equal(first.ok, true, JSON.stringify(first));
+
+    const zeroInput = parseInvoicePaymentAmount("0", 150000, "USD");
+    assert.equal(zeroInput.ok, false);
+    if (!zeroInput.ok) {
+      assert.match(zeroInput.error, /zero/i);
+      assert.match(zeroInput.error, /above zero/i, "the refusal says what to do");
+    }
+    const aboveInput = parseInvoicePaymentAmount("1500.01", 150000, "USD");
+    assert.equal(aboveInput.ok, false);
+    if (!aboveInput.ok) {
+      assert.match(aboveInput.error, /\$1,500/);
+      assert.match(aboveInput.error, /still owed/i);
+      assert.match(aboveInput.error, /or less/i, "the refusal says what to do");
+    }
+    const nanInput = parseInvoicePaymentAmount("not a number", 150000, "USD");
+    assert.equal(nanInput.ok, false);
+    if (!nanInput.ok) {
+      assert.match(nanInput.error, /not a number/i);
+      assert.match(nanInput.error, /2500 or 2500\.00/);
+    }
+
+    const tooHigh = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 150001,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(tooHigh.ok, false, "a payment above what is left is refused");
+    if (!tooHigh.ok) {
+      assert.match(JSON.stringify(tooHigh.error), /above what is still owed/i);
+    }
+    const zero = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 0,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(zero.ok, false, "a zero payment is refused");
+    if (!zero.ok) assert.match(JSON.stringify(zero.error), /above zero/i);
+    const negative = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: -500,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(negative.ok, false, "a negative payment is refused");
+
+    const rows = await service
+      .from("customer_invoice_payments")
+      .select("id")
+      .eq("invoice_id", invoiceId);
+    assert.equal(rows.error, null, String(rows.error));
+    assert.equal(rows.data.length, 1, "a refused payment writes nothing");
+    const detail = await getCustomerInvoice(clientA, tenantA.id, invoiceId, TODAY);
+    assert.equal(detail.ok && detail.data?.state, "sent");
+    assert.equal(detail.ok && detail.data?.paidCents, 250000);
+    assert.equal(detail.ok && detail.data?.owedCents, 150000);
+  });
+
+  test("only this business takes its payments and a Member is refused", async () => {
+    const invoiceId = await makeSentPaymentInvoice(100000, `Scope check ${stamp}`);
+
+    const cross = await recordCustomerInvoicePayment(clientB, tenantB.id, invoiceId, {
+      amountCents: 10000,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(cross.ok, false, "another business cannot pay this business's invoice");
+    const wrongTenant = await recordCustomerInvoicePayment(clientB, tenantA.id, invoiceId, {
+      amountCents: 10000,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(wrongTenant.ok, false);
+    assert.match(JSON.stringify(wrongTenant.error), /CRM_UNAUTHORIZED/);
+
+    const direct = await clientB.from("customer_invoice_payments").insert({
+      tenant_id: tenantA.id,
+      invoice_id: invoiceId,
+      amount_cents: 10000,
+      paid_on: TODAY,
+      method: "cash",
+    });
+    assert.notEqual(direct.error, null, "another business cannot write a payment row directly");
+
+    const member = await recordCustomerInvoicePayment(clientAMember, tenantA.id, invoiceId, {
+      amountCents: 10000,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(member.ok, false, "a Member is refused where the role rule says so");
+    assert.match(JSON.stringify(member.error), /CRM_UNAUTHORIZED/);
+    const memberInsert = await clientAMember.from("customer_invoice_payments").insert({
+      tenant_id: tenantA.id,
+      invoice_id: invoiceId,
+      amount_cents: 10000,
+      paid_on: TODAY,
+      method: "cash",
+    });
+    assert.notEqual(memberInsert.error, null, "a Member cannot write a payment row directly");
+
+    const none = await service
+      .from("customer_invoice_payments")
+      .select("id")
+      .eq("invoice_id", invoiceId);
+    assert.equal(none.error, null, String(none.error));
+    assert.equal(none.data.length, 0, "refused attempts write nothing");
+
+    const owner = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 10000,
+      paidOn: TODAY,
+      method: "cheque",
+    });
+    assert.equal(owner.ok, true, JSON.stringify(owner));
+    if (!owner.ok) return;
+
+    const memberRead = await clientAMember
+      .from("customer_invoice_payments")
+      .select("id")
+      .eq("invoice_id", invoiceId);
+    assert.equal(memberRead.error, null, String(memberRead.error));
+    assert.equal(memberRead.data.length, 1, "a Member in this business can read its payments");
+    const memberChange = await clientAMember
+      .from("customer_invoice_payments")
+      .update({ amount_cents: 1 })
+      .eq("id", owner.data.id);
+    assert.notEqual(memberChange.error, null, "a payment cannot be changed in place");
+
+    const crossRemove = await removeCustomerInvoicePayment(clientB, tenantB.id, owner.data.id);
+    assert.equal(crossRemove.ok, false, "another business cannot remove this payment");
+    const stillThere = await service
+      .from("customer_invoice_payments")
+      .select("id")
+      .eq("id", owner.data.id)
+      .maybeSingle();
+    assert.ok(stillThere.data, "the payment is still stored");
+  });
+
+  test("parts add up to paid and removal returns only payment-paid invoices to sent", async () => {
+    const invoiceId = await makeSentPaymentInvoice(100000, `Parts add up ${stamp}`);
+    const first = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 40000,
+      paidOn: "2026-12-10",
+      method: "card",
+    });
+    assert.equal(first.ok, true, JSON.stringify(first));
+    const onePart = await getCustomerInvoice(clientA, tenantA.id, invoiceId, TODAY);
+    assert.equal(onePart.ok && onePart.data?.state, "sent");
+    assert.equal(onePart.ok && onePart.data?.paidCents, 40000);
+    assert.equal(onePart.ok && onePart.data?.owedCents, 60000);
+
+    const second = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 60000,
+      paidOn: TODAY,
+      method: "Bank transfer",
+    });
+    assert.equal(second.ok, true, JSON.stringify(second));
+    const paid = await getCustomerInvoice(clientA, tenantA.id, invoiceId, TODAY);
+    assert.equal(paid.ok, true, JSON.stringify(paid));
+    if (!paid.ok || !paid.data) return;
+    assert.equal(paid.data.state, "paid", "the invoice flips to paid when the parts add up");
+    assert.equal(paid.data.paidByPayments, true);
+    assert.ok(paid.data.paidAt, "the paid day is stored");
+    assert.equal(paid.data.paidCents, 100000);
+    assert.equal(paid.data.owedCents, 0);
+    assert.equal(paid.data.payments.length, 2);
+    assert.equal(paid.data.payments.some((payment) => payment.methodWords === "Bank transfer"), true);
+
+    const tokenRow = await service
+      .from("customer_invoices")
+      .select("token")
+      .eq("id", invoiceId)
+      .single();
+    const paidView = await getCustomerInvoiceByToken(service, tokenRow.data.token);
+    assert.equal(paidView.ok && paidView.data.state, "paid");
+    assert.equal(paidView.ok && paidView.data.owedCents, 0);
+    const paidSheet = paidView.ok ? invoiceSheet(paidView.data) : null;
+    assert.equal(paidSheet?.message, INVOICE_PUBLIC.paid);
+
+    const extra = await recordCustomerInvoicePayment(clientA, tenantA.id, invoiceId, {
+      amountCents: 100,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(extra.ok, false, "a paid invoice takes no more payments");
+    if (!extra.ok) assert.match(JSON.stringify(extra.error), /paid invoice takes no more payments/i);
+    const stillTwo = await service
+      .from("customer_invoice_payments")
+      .select("id")
+      .eq("invoice_id", invoiceId);
+    assert.equal(stillTwo.data.length, 2, "the refused payment on a paid invoice writes nothing");
+
+    assert.equal(
+      INVOICE_PAYMENT.removePaidByPayments("$600", "$600"),
+      "This removes the $600 payment. The invoice goes back to Sent and $600 will still be owed.",
+    );
+    assert.equal(
+      INVOICE_PAYMENT.removePaidByHand("$100"),
+      "This removes the $100 payment. The invoice stays Paid because it was marked paid by hand.",
+    );
+    assert.match(INVOICE_PAYMENT.removeOpen("$250", "Sent", "$350"), /stays Sent and \$350/);
+
+    const removed = await removeCustomerInvoicePayment(
+      clientA,
+      tenantA.id,
+      second.data.id,
+    );
+    assert.equal(removed.ok, true, JSON.stringify(removed));
+    if (removed.ok) assert.equal(removed.data, "sent", "removing the last part returns it to sent");
+    const afterRemove = await getCustomerInvoice(clientA, tenantA.id, invoiceId, TODAY);
+    assert.equal(afterRemove.ok && afterRemove.data?.state, "sent");
+    assert.equal(afterRemove.ok && afterRemove.data?.paidByPayments, false);
+    assert.equal(afterRemove.ok && afterRemove.data?.paidAt, null, "the paid day is cleared");
+    assert.equal(afterRemove.ok && afterRemove.data?.paidCents, 40000);
+    assert.equal(afterRemove.ok && afterRemove.data?.owedCents, 60000);
+    assert.equal(afterRemove.ok && afterRemove.data?.payments.length, 1);
+    const openView = await getCustomerInvoiceByToken(service, tokenRow.data.token);
+    assert.equal(openView.ok && openView.data.state, "open");
+    assert.equal(openView.ok && openView.data.owedCents, 60000);
+
+    // A manually paid invoice stays paid even when its payment row is removed.
+    const manualId = await makeSentPaymentInvoice(100000, `Manual paid keeps ${stamp}`);
+    const partial = await recordCustomerInvoicePayment(clientA, tenantA.id, manualId, {
+      amountCents: 10000,
+      paidOn: TODAY,
+      method: "cash",
+    });
+    assert.equal(partial.ok, true, JSON.stringify(partial));
+    const manualPaid = await setCustomerInvoiceState(clientA, tenantA.id, manualId, "paid");
+    assert.equal(manualPaid.ok, true, JSON.stringify(manualPaid));
+    const manualBefore = await getCustomerInvoice(clientA, tenantA.id, manualId, TODAY);
+    assert.equal(manualBefore.ok && manualBefore.data?.state, "paid");
+    assert.equal(manualBefore.ok && manualBefore.data?.paidByPayments, false);
+    assert.equal(manualBefore.ok && manualBefore.data?.owedCents, 0);
+    if (!manualBefore.ok || !manualBefore.data) return;
+    const removedManual = await removeCustomerInvoicePayment(
+      clientA,
+      tenantA.id,
+      partial.data.id,
+    );
+    assert.equal(removedManual.ok, true, JSON.stringify(removedManual));
+    if (removedManual.ok) assert.equal(removedManual.data, "paid", "a manual paid invoice stays paid");
+    const manualAfter = await getCustomerInvoice(clientA, tenantA.id, manualId, TODAY);
+    assert.equal(manualAfter.ok && manualAfter.data?.state, "paid");
+    assert.equal(manualAfter.ok && manualAfter.data?.owedCents, 0);
+    assert.equal(manualAfter.ok && manualAfter.data?.paidCents, 0);
+    assert.equal(manualAfter.ok && manualAfter.data?.paidAt, manualBefore.data.paidAt);
+    assert.equal(manualAfter.ok && manualAfter.data?.payments.length, 0);
+
+    // A hand-paid invoice with no payment rows keeps reading as paid.
+    const handId = await makeSentPaymentInvoice(50000, `Hand paid ${stamp}`);
+    const handPaid = await setCustomerInvoiceState(clientA, tenantA.id, handId, "paid");
+    assert.equal(handPaid.ok, true, JSON.stringify(handPaid));
+    const handDetail = await getCustomerInvoice(clientA, tenantA.id, handId, TODAY);
+    assert.equal(handDetail.ok && handDetail.data?.state, "paid");
+    assert.equal(handDetail.ok && handDetail.data?.owedCents, 0);
+    assert.equal(handDetail.ok && handDetail.data?.paidByPayments, false);
+    assert.equal(handDetail.ok && handDetail.data?.payments.length, 0);
+    const paidList = await listCustomerInvoices(clientA, tenantA.id, TODAY, { state: "paid" });
+    assert.equal(paidList.ok, true, JSON.stringify(paidList));
+    if (paidList.ok) {
+      const handRow = paidList.data.rows.find((row) => row.id === handId);
+      assert.equal(handRow?.owedCents, 0, "a hand-paid row still reads paid with nothing owed");
+    }
   });
 }

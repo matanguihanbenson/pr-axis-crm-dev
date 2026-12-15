@@ -74,6 +74,9 @@ export const INVOICE_SHEET = {
   unitPrice: "Unit price",
   amount: "Amount",
   total: "Total",
+  totalBilled: "Total billed",
+  paid: "Paid",
+  stillOwed: "Still owed",
 } as const;
 
 export const INVOICE_PUBLIC = {
@@ -89,6 +92,120 @@ export const INVOICE_CLOSED = {
   paid: "This invoice is paid. It cannot change.",
   void: "This invoice is void. It cannot change.",
 };
+
+export const INVOICE_PAYMENT_METHODS = [
+  { value: "bank_transfer", label: "Bank transfer" },
+  { value: "card", label: "Card" },
+  { value: "cash", label: "Cash" },
+  { value: "cheque", label: "Cheque" },
+  { value: "other", label: "Other" },
+] as const;
+
+export type InvoicePaymentMethod = (typeof INVOICE_PAYMENT_METHODS)[number]["value"];
+
+export const INVOICE_PAYMENT_METHOD_LABEL: Record<InvoicePaymentMethod, string> = {
+  bank_transfer: "Bank transfer",
+  card: "Card",
+  cash: "Cash",
+  cheque: "Cheque",
+  other: "Other",
+};
+
+export function normalizeInvoicePaymentMethod(value: string): InvoicePaymentMethod | null {
+  const key = value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if (
+    key === "bank_transfer" ||
+    key === "card" ||
+    key === "cash" ||
+    key === "cheque" ||
+    key === "other"
+  ) {
+    return key;
+  }
+  return null;
+}
+
+export const INVOICE_PAYMENT = {
+  press: "Record a payment",
+  title: "Record a payment",
+  description: "Record money the customer paid. The app does not take money.",
+  amount: "Amount",
+  amountHint: (owedWords: string) =>
+    `${owedWords} still owed. The amount is filled with what is left.`,
+  day: "Day it arrived",
+  method: "How it arrived",
+  note: "Note (optional)",
+  save: "Record payment",
+  saving: "Saving",
+  saved: "Payment recorded",
+  savedDetail: "The amount still owed is lower.",
+  failed: "The payment was not saved. Try again.",
+  zero: "The amount is zero. Enter an amount above zero, up to what is still owed.",
+  badNumber: "The amount is not a number. Enter dollars and cents, for example 2500 or 2500.00.",
+  above: (owedWords: string) =>
+    `That amount is above the ${owedWords} still owed. Enter ${owedWords} or less.`,
+  aboveGeneric: "That amount is above what is still owed. Enter the amount still owed or less.",
+  paid: "This invoice is paid. A paid invoice takes no more payments.",
+  void: "This invoice is void. A void invoice takes no payments.",
+  badDay: "Choose the day the payment arrived.",
+  badMethod: "Choose how the payment arrived.",
+  badNote: "Keep the note to 2000 characters or less.",
+  notFound: "That invoice is not in this business.",
+  paymentNotFound: "That payment is not in this business.",
+  closed: "This invoice is void and takes no payment changes.",
+  paymentsTitle: "Payments",
+  empty: "No payment is recorded yet.",
+  remove: "Remove",
+  removeTitle: "Remove this payment?",
+  removeConfirm: "Remove payment",
+  removed: "Payment removed",
+  removeFailed: "The payment was not removed. Try again.",
+  removePaidByPayments: (amountWords: string, owedWords: string) =>
+    `This removes the ${amountWords} payment. The invoice goes back to Sent and ${owedWords} will still be owed.`,
+  removePaidByHand: (amountWords: string) =>
+    `This removes the ${amountWords} payment. The invoice stays Paid because it was marked paid by hand.`,
+  removeOpen: (amountWords: string, stateWords: string, owedWords: string) =>
+    `This removes the ${amountWords} payment. The invoice stays ${stateWords} and ${owedWords} will still be owed.`,
+};
+
+export function invoiceAmountInputWords(cents: number): string {
+  return (Math.max(0, Math.round(cents)) / 100).toFixed(2);
+}
+
+export function parseInvoicePaymentAmount(
+  input: string,
+  owedCents?: number,
+  currency: string | null = null,
+): { ok: true; cents: number } | { ok: false; error: string } {
+  const trimmed = input.trim();
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(trimmed)) {
+    return { ok: false, error: INVOICE_PAYMENT.badNumber };
+  }
+  const [wholePart, decimalPart = ""] = trimmed.replace(/,/g, "").split(".");
+  const cents =
+    Number(wholePart) * 100 + Number((decimalPart + "00").slice(0, 2));
+  if (!Number.isSafeInteger(cents)) {
+    return { ok: false, error: INVOICE_PAYMENT.badNumber };
+  }
+  if (cents === 0) {
+    return { ok: false, error: INVOICE_PAYMENT.zero };
+  }
+  if (owedCents !== undefined && cents > owedCents) {
+    return { ok: false, error: INVOICE_PAYMENT.above(invoiceMoneyWords(owedCents, currency)) };
+  }
+  return { ok: true, cents };
+}
+
+export function invoiceBalanceWords(
+  paidCents: number,
+  totalCents: number,
+  owedCents: number,
+  currency: string | null,
+  paidByHand = false,
+): string {
+  const paid = paidByHand ? totalCents : paidCents;
+  return `Paid ${invoiceMoneyWords(paid, currency)} of ${invoiceMoneyWords(totalCents, currency)}. ${invoiceMoneyWords(owedCents, currency)} still owed.`;
+}
 
 export const INVOICE_SAVED: Record<"sent" | "paid" | "void", string> = {
   sent: "Saved. The invoice is marked sent.",

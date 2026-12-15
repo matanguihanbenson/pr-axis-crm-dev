@@ -8,11 +8,20 @@ import { getClientSession } from "@/lib/auth/session";
 import { todayIn } from "@/lib/db/quotes";
 import {
   createInvoiceFromQuote,
+  recordCustomerInvoicePayment,
+  removeCustomerInvoicePayment,
   setCustomerInvoiceState,
 } from "@/lib/db/customer-invoices";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
-import { INVOICE_REFUSED, INVOICE_SEND } from "@/lib/invoice-words";
+import {
+  INVOICE_PAYMENT,
+  INVOICE_REFUSED,
+  INVOICE_SEND,
+  normalizeInvoicePaymentMethod,
+  parseInvoicePaymentAmount,
+  type CustomerInvoiceState,
+} from "@/lib/invoice-words";
 import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -40,12 +49,33 @@ function refusal(error: AppError): string | null {
   const detail = JSON.stringify(error.detail ?? "").toLowerCase();
   if (detail.includes("only an accepted quote")) return INVOICE_REFUSED.onlyAccepted;
   if (detail.includes("that quote is not in this business")) return INVOICE_REFUSED.quoteNotFound;
-  if (detail.includes("that invoice is not in this business")) return INVOICE_REFUSED.notFound;
+  if (detail.includes("that invoice is not in this business")) return INVOICE_PAYMENT.notFound;
+  if (detail.includes("payment amount must be above zero")) return INVOICE_PAYMENT.zero;
+  if (detail.includes("payment is above what is still owed")) return INVOICE_PAYMENT.aboveGeneric;
+  if (detail.includes("paid invoice takes no more payments")) return INVOICE_PAYMENT.paid;
+  if (detail.includes("void invoice takes no payments")) return INVOICE_PAYMENT.void;
+  if (detail.includes("payment method is not valid")) return INVOICE_PAYMENT.badMethod;
+  if (detail.includes("payment day is required")) return INVOICE_PAYMENT.badDay;
+  if (detail.includes("payment note is too long")) return INVOICE_PAYMENT.badNote;
+  if (detail.includes("that payment is not in this business")) return INVOICE_PAYMENT.paymentNotFound;
+  if (detail.includes("void invoice takes no payment changes")) return INVOICE_PAYMENT.closed;
   if (detail.includes("paid or void invoice cannot change") || detail.includes("sent invoice cannot go back")) {
     return INVOICE_REFUSED.closed;
   }
   return null;
 }
+
+function validDay(value: string): boolean {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+const paymentSchema = z.object({
+  amount: z.string().max(80),
+  paidOn: z.string().max(10),
+  method: z.string().max(40),
+  note: z.string().max(2000).optional().nullable(),
+});
 
 async function caught(cause: unknown, fallback: string, tenantId?: string): Promise<string> {
   if (!(cause instanceof AppError)) throw cause;
@@ -125,5 +155,77 @@ export async function markInvoiceStateAction(
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+export async function recordInvoicePaymentAction(
+  invoiceId: string,
+  input: { amount: string; paidOn: string; method: string; note?: string | null },
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_PAYMENT.notFound };
+
+    const parsed = paymentSchema.safeParse(input);
+    if (!parsed.success) {
+      const field = parsed.error.issues[0]?.path[0];
+      if (field === "amount") return { error: INVOICE_PAYMENT.badNumber };
+      if (field === "paidOn") return { error: INVOICE_PAYMENT.badDay };
+      if (field === "method") return { error: INVOICE_PAYMENT.badMethod };
+      if (field === "note") return { error: INVOICE_PAYMENT.badNote };
+      return { error: INVOICE_PAYMENT.failed };
+    }
+    if (!validDay(parsed.data.paidOn)) return { error: INVOICE_PAYMENT.badDay };
+
+    const amount = parseInvoicePaymentAmount(parsed.data.amount);
+    if (!amount.ok) return { error: amount.error };
+    const method = normalizeInvoicePaymentMethod(parsed.data.method);
+    if (!method) return { error: INVOICE_PAYMENT.badMethod };
+    const note = parsed.data.note?.trim() ? parsed.data.note.trim() : null;
+
+    const result = await recordCustomerInvoicePayment(supabase, tenantId, invoiceId, {
+      amountCents: amount.cents,
+      paidOn: parsed.data.paidOn,
+      method,
+      note,
+    });
+    if (!result.ok) {
+      return { error: await caught(result.error, INVOICE_PAYMENT.failed, tenantId) };
+    }
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_PAYMENT.failed, tenantId) };
+  }
+}
+
+export async function removeInvoicePaymentAction(
+  paymentId: string,
+  invoiceId?: string,
+): Promise<{ error: string | null; state?: CustomerInvoiceState }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(paymentId).success) {
+      return { error: INVOICE_PAYMENT.paymentNotFound };
+    }
+
+    const result = await removeCustomerInvoicePayment(supabase, tenantId, paymentId);
+    if (!result.ok) {
+      return { error: await caught(result.error, INVOICE_PAYMENT.removeFailed, tenantId) };
+    }
+
+    revalidatePath("/invoices");
+    if (invoiceId && z.uuid().safeParse(invoiceId).success) {
+      revalidatePath(`/invoices/${invoiceId}`);
+    }
+    return { error: null, state: result.data };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_PAYMENT.removeFailed, tenantId) };
   }
 }

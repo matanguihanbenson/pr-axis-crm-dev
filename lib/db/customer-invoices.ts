@@ -3,8 +3,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays } from "@/lib/booking";
 import {
+  INVOICE_PAYMENT_METHOD_LABEL,
   INVOICE_STATE,
   type CustomerInvoiceState,
+  type InvoicePaymentMethod,
 } from "@/lib/invoice-words";
 import { AppError } from "@/lib/errors";
 import { query, queryPage, type Result } from "./result";
@@ -20,6 +22,8 @@ export type CustomerInvoiceListRow = {
   dueDate: string;
   currency: string;
   totalCents: number;
+  paidCents: number;
+  owedCents: number;
   state: CustomerInvoiceState;
   stateWords: string;
   pastDue: boolean;
@@ -32,6 +36,17 @@ export type CustomerInvoiceLine = {
   unitPriceCents: number;
   amountCents: number;
   position: number;
+};
+
+export type CustomerInvoicePayment = {
+  id: string;
+  amountCents: number;
+  paidOn: string;
+  method: InvoicePaymentMethod;
+  methodWords: string;
+  note: string | null;
+  recordedBy: string | null;
+  createdAt: string;
 };
 
 export type CustomerInvoiceDetail = {
@@ -51,12 +66,16 @@ export type CustomerInvoiceDetail = {
   state: CustomerInvoiceState;
   stateWords: string;
   totalCents: number;
+  paidCents: number;
+  owedCents: number;
+  paidByPayments: boolean;
   sentAt: string | null;
   paidAt: string | null;
   voidedAt: string | null;
   createdAt: string;
   pastDue: boolean;
   lines: CustomerInvoiceLine[];
+  payments: CustomerInvoicePayment[];
 };
 
 export type CustomerInvoiceSummary = {
@@ -83,11 +102,23 @@ type ListRow = {
   created_at: string;
   contact: Joined<{ name: string | null }>;
   company: Joined<{ name: string | null }>;
+  payments: Array<{ amount_cents: number | string }> | null;
 };
+
+function sumPayments(payments: Array<{ amount_cents: number | string }> | null): number {
+  return (payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+}
+
+function owedCentsFor(state: CustomerInvoiceState, totalCents: number, paidCents: number): number {
+  if (state === "paid" || state === "void") return 0;
+  return Math.max(totalCents - paidCents, 0);
+}
 
 function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
   const contact = one(row.contact);
   const company = one(row.company);
+  const totalCents = Number(row.total_cents);
+  const paidCents = sumPayments(row.payments);
   return {
     id: row.id,
     number: row.number,
@@ -96,7 +127,9 @@ function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
     issueDate: row.issue_date,
     dueDate: row.due_date,
     currency: row.currency,
-    totalCents: Number(row.total_cents),
+    totalCents,
+    paidCents,
+    owedCents: owedCentsFor(row.state, totalCents, paidCents),
     state: row.state,
     stateWords: INVOICE_STATE[row.state],
     pastDue: row.state === "sent" && row.due_date < today,
@@ -117,7 +150,7 @@ export async function listCustomerInvoices(
     let request = supabase
       .from("customer_invoices")
       .select(
-        "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name)",
+        "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents)",
         { count: "exact" },
       )
       .eq("tenant_id", tenantId);
@@ -177,6 +210,7 @@ type DetailRow = {
   note: string | null;
   state: CustomerInvoiceState;
   total_cents: number | string;
+  paid_by_payments: boolean | null;
   sent_at: string | null;
   paid_at: string | null;
   voided_at: string | null;
@@ -192,6 +226,15 @@ type DetailRow = {
     amount_cents: number | string;
     position: number;
   }> | null;
+  payments: Array<{
+    id: string;
+    amount_cents: number | string;
+    paid_on: string;
+    method: InvoicePaymentMethod;
+    note: string | null;
+    recorded_by: string | null;
+    created_at: string;
+  }> | null;
 };
 
 export async function getCustomerInvoice(
@@ -204,7 +247,7 @@ export async function getCustomerInvoice(
     supabase
       .from("customer_invoices")
       .select(
-        "id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, sent_at, paid_at, voided_at, created_at, contact:contacts(name), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)",
+        "id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, paid_by_payments, sent_at, paid_at, voided_at, created_at, contact:contacts(name), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(id, amount_cents, paid_on, method, note, recorded_by, created_at)",
       )
       .eq("tenant_id", tenantId)
       .eq("id", id)
@@ -227,6 +270,23 @@ export async function getCustomerInvoice(
       position: line.position,
     }))
     .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id));
+  const payments = (row.payments ?? [])
+    .map((payment) => ({
+      id: payment.id,
+      amountCents: Number(payment.amount_cents),
+      paidOn: payment.paid_on,
+      method: payment.method,
+      methodWords: INVOICE_PAYMENT_METHOD_LABEL[payment.method] ?? "Other",
+      note: payment.note,
+      recordedBy: payment.recorded_by,
+      createdAt: payment.created_at,
+    }))
+    .sort(
+      (a, b) =>
+        b.paidOn.localeCompare(a.paidOn) || b.createdAt.localeCompare(a.createdAt),
+    );
+  const totalCents = Number(row.total_cents);
+  const paidCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
 
   return {
     ok: true,
@@ -246,13 +306,17 @@ export async function getCustomerInvoice(
       note: row.note,
       state: row.state,
       stateWords: INVOICE_STATE[row.state],
-      totalCents: Number(row.total_cents),
+      totalCents,
+      paidCents,
+      owedCents: owedCentsFor(row.state, totalCents, paidCents),
+      paidByPayments: Boolean(row.paid_by_payments),
       sentAt: row.sent_at,
       paidAt: row.paid_at,
       voidedAt: row.voided_at,
       createdAt: row.created_at,
       pastDue: row.state === "sent" && row.due_date < today,
       lines,
+      payments,
     },
   };
 }
@@ -303,4 +367,55 @@ export async function setCustomerInvoiceState(
     });
     return { data: Boolean(data), error };
   });
+}
+
+export async function recordCustomerInvoicePayment(
+  supabase: SupabaseClient,
+  tenantId: string,
+  invoiceId: string,
+  input: {
+    amountCents: number;
+    paidOn: string;
+    method: InvoicePaymentMethod;
+    note?: string | null;
+  },
+): Promise<Result<{ id: string }>> {
+  const made = await query<string | null>(async () => {
+    const { data, error } = await supabase.rpc("record_customer_invoice_payment", {
+      p_tenant: tenantId,
+      p_invoice: invoiceId,
+      p_amount_cents: input.amountCents,
+      p_paid_on: input.paidOn,
+      p_method: input.method,
+      p_note: input.note ?? null,
+    });
+    return { data: (data as string | null) ?? null, error };
+  });
+  if (!made.ok) return made;
+  if (!made.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: { id: made.data } };
+}
+
+export async function removeCustomerInvoicePayment(
+  supabase: SupabaseClient,
+  tenantId: string,
+  paymentId: string,
+): Promise<Result<CustomerInvoiceState>> {
+  const removed = await query<string | null>(async () => {
+    const { data, error } = await supabase.rpc("remove_customer_invoice_payment", {
+      p_tenant: tenantId,
+      p_payment: paymentId,
+    });
+    return { data: (data as string | null) ?? null, error };
+  });
+  if (!removed.ok) return removed;
+  if (
+    removed.data !== "draft" &&
+    removed.data !== "sent" &&
+    removed.data !== "paid" &&
+    removed.data !== "void"
+  ) {
+    return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  }
+  return { ok: true, data: removed.data };
 }

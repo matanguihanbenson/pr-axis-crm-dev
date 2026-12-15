@@ -56,10 +56,27 @@ export function InvoiceSheetView({ sheet }: { sheet: InvoiceSheet }) {
         </tbody>
       </table>
 
-      <p className="mt-3 flex items-center justify-between border-t border-hairline pt-3 font-semibold text-ink">
-        <span>{INVOICE_SHEET.total}</span>
-        <span className="tabular-nums">{sheet.totalWords}</span>
-      </p>
+      {sheet.showBalance ? (
+        <dl className="mt-3 space-y-1 border-t border-hairline pt-3 text-sm">
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <dt>{INVOICE_SHEET.totalBilled}</dt>
+            <dd className="tabular-nums">{sheet.totalWords}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 text-muted">
+            <dt>{INVOICE_SHEET.paid}</dt>
+            <dd className="tabular-nums">{sheet.paidWords}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-2 font-semibold text-ink">
+            <dt>{INVOICE_SHEET.stillOwed}</dt>
+            <dd className="tabular-nums">{sheet.owedWords}</dd>
+          </div>
+        </dl>
+      ) : (
+        <p className="mt-3 flex items-center justify-between border-t border-hairline pt-3 font-semibold text-ink">
+          <span>{INVOICE_SHEET.total}</span>
+          <span className="tabular-nums">{sheet.totalWords}</span>
+        </p>
+      )}
 
       {sheet.note ? <p className="mt-3 text-sm text-muted wrap-anywhere">{sheet.note}</p> : null}
       <p className="mt-4 border-t border-hairline pt-3 text-sm text-muted">{sheet.message}</p>

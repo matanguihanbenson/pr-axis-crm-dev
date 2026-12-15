@@ -194,6 +194,8 @@ export type CustomerInvoiceTokenView = {
   note: string | null;
   timeZone: string | null;
   totalCents: number;
+  paidCents: number;
+  owedCents: number;
   lines: QuoteLineView[];
 };
 
@@ -208,16 +210,19 @@ const EMPTY_VIEW: CustomerInvoiceTokenView = {
   note: null,
   timeZone: null,
   totalCents: 0,
+  paidCents: 0,
+  owedCents: 0,
   lines: [],
 };
 
 type TokenRow = SendRow & {
   paid_at: string | null;
   tenant: Joined<{ business_name: string | null; timezone: string | null }>;
+  payments: Array<{ amount_cents: number | string }> | null;
 };
 
 const TOKEN_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), tenant:tenants(business_name, timezone)";
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(amount_cents), tenant:tenants(business_name, timezone)";
 
 /**
  * What the customer's link shows. The read runs with the service role client,
@@ -245,6 +250,14 @@ export async function getCustomerInvoiceByToken(
   const person = one(data.contact);
   const tenant = one(data.tenant);
   const lines = invoiceLineViews(data.lines);
+  const totalCents = Number(
+    data.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
+  );
+  const paidCents = (data.payments ?? []).reduce(
+    (sum, payment) => sum + Number(payment.amount_cents),
+    0,
+  );
+  const owedCents = data.state === "paid" ? 0 : Math.max(totalCents - paidCents, 0);
   return {
     ok: true,
     data: {
@@ -257,9 +270,9 @@ export async function getCustomerInvoiceByToken(
       currency: data.currency,
       note: data.note,
       timeZone: tenant?.timezone ?? null,
-      totalCents: Number(
-        data.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
-      ),
+      totalCents,
+      paidCents,
+      owedCents,
       lines,
     },
   };

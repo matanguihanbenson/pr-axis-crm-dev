@@ -32,6 +32,9 @@ export type InvoiceSheet = {
   dueDateWords: string;
   lines: InvoiceSheetLine[];
   totalWords: string;
+  paidWords: string;
+  owedWords: string;
+  showBalance: boolean;
   note: string | null;
   message: string;
 };
@@ -44,6 +47,7 @@ export function invoiceSheet(view: CustomerInvoiceTokenView): InvoiceSheet | nul
   if (view.state === "unknown") return null;
   if (!view.businessName || !view.number || !view.dueDate) return null;
 
+  const showBalance = view.paidCents > 0;
   return {
     businessName: view.businessName,
     number: view.number,
@@ -58,6 +62,9 @@ export function invoiceSheet(view: CustomerInvoiceTokenView): InvoiceSheet | nul
       amountWords: invoiceTotalWords(line.lineTotalCents, view.currency),
     })),
     totalWords: invoiceTotalWords(view.totalCents, view.currency),
+    paidWords: invoiceTotalWords(view.paidCents, view.currency),
+    owedWords: invoiceTotalWords(view.owedCents, view.currency),
+    showBalance,
     note: view.note,
     message: view.state === "paid" ? INVOICE_PUBLIC.paid : INVOICE_PUBLIC.billed,
   };
