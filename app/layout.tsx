@@ -4,6 +4,7 @@ import type { CSSProperties } from "react";
 import { AstryxRoot } from "@/components/shared/AstryxRoot";
 import { FocusModality } from "@/components/shared/FocusModality";
 import { ToastProvider } from "@/components/shared/ToastProvider";
+import { SwitchOverlayProvider } from "@/components/client/SwitchOverlay";
 import { defaultMode, defaultTheme, themes, themeVariables } from "@/lib/themes";
 import "./globals.css";
 
@@ -48,7 +49,9 @@ export default function RootLayout({
       <body className="min-h-dvh bg-bg text-ink antialiased">
         <FocusModality />
         <AstryxRoot>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            <SwitchOverlayProvider>{children}</SwitchOverlayProvider>
+          </ToastProvider>
         </AstryxRoot>
       </body>
     </html>

@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { defaultBrandColor } from "@/lib/themes";
 import { firstIssue, tenantSettingsSchema } from "@/lib/utils/validation";
@@ -24,6 +25,13 @@ export async function updateSettingsAction(
     }
 
     const workWord = formData.get("workWord");
+    const hasLogo = formData.has("logoUrl");
+    const businessAddress = formData.has("businessAddress")
+      ? String(formData.get("businessAddress") ?? "")
+      : (session.data.tenant.business_address ?? "");
+    const timezone = formData.has("timezone")
+      ? String(formData.get("timezone") ?? "")
+      : (session.data.tenant.timezone ?? "");
     const parsed = tenantSettingsSchema.safeParse({
       businessName: formData.get("businessName"),
       contactName: formData.get("contactName") ?? "",
@@ -33,6 +41,9 @@ export async function updateSettingsAction(
       notifyPhone: formData.get("notifyPhone") ?? "",
       bookingLink: formData.get("bookingLink") ?? "",
       reviewLink: formData.get("reviewLink") ?? "",
+      businessAddress,
+      timezone,
+      ...(hasLogo ? { logoUrl: String(formData.get("logoUrl") ?? "") } : {}),
       brandColor: formData.get("brandColor") ?? defaultBrandColor,
       ...(workWord ? { workWord } : {}),
     });
@@ -48,6 +59,8 @@ export async function updateSettingsAction(
 
     const supabase = await getServerSupabase();
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+    const admin = hasLogo ? getAdminSupabase() : null;
+    if (hasLogo && !admin) throw new AppError("CRM_CONFIG_MISSING");
 
     const { error } = await supabase.rpc("update_tenant_settings", {
       p_tenant_id: session.data.tenant.id,
@@ -60,6 +73,10 @@ export async function updateSettingsAction(
       p_booking_link: parsed.data.bookingLink,
       p_review_link: parsed.data.reviewLink ?? "",
       p_brand_color: parsed.data.brandColor,
+      p_business_address: parsed.data.businessAddress ?? "",
+      p_business_phone: session.data.tenant.business_phone ?? "",
+      p_message_name: session.data.tenant.message_name ?? "",
+      p_timezone: parsed.data.timezone ?? "",
       p_work_word: parsed.data.workWord ?? null,
     });
 
@@ -67,9 +84,20 @@ export async function updateSettingsAction(
       throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(error) });
     }
 
+    if (hasLogo && admin) {
+      const { error: logoError } = await admin
+        .from("tenants")
+        .update({ logo_url: parsed.data.logoUrl || null, updated_at: new Date().toISOString() })
+        .eq("id", session.data.tenant.id);
+      if (logoError) {
+        throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(logoError) });
+      }
+    }
+
     revalidatePath("/settings");
     revalidatePath("/dashboard");
     revalidatePath("/calendar");
+    revalidatePath("/booking");
     return { error: null, notice: "Your settings are saved.", fields: {} };
   } catch (cause) {
     const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");

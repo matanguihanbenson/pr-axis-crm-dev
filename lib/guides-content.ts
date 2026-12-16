@@ -284,7 +284,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "A message is a text or an email that the app sent for you, or one that a customer sent back. The **Messages** page holds messages.",
       },
       {
-        text: "A business is one shop or company in your account. If you have more than one, the menu at the top of the left menu moves you between them. If you own the business, the same menu ends with **Add a business**.",
+        text: "A business is one shop or company in your account. If you have more than one, the menu at the top of the left menu moves you between them. If you own the business, the same menu shows **[+] Available Slot** rows for open places and ends with **Add a business**.",
       },
       {
         text: "A recipe is one automatic message with a trigger, such as a text back after a missed call.",
@@ -299,7 +299,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     notBuilt:
       "The Automations page is not in the app yet. There is no screen to turn a recipe on or off, and no run log.",
     source: "agents/specs/businesses.md section 0, the words; agents/specs/leads-companies.md",
-    labels: ["Leads", "Contacts", "Pipeline", "Calendar", "Messages"],
+    labels: ["Leads", "Contacts", "Pipeline", "Calendar", "Messages", "[+] Available Slot", "Add a business"],
     routes: ["/leads", "/contacts", "/pipeline", "/calendar", "/messages"],
   },
   {
@@ -368,7 +368,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "First steps",
     title: "Set your time zone",
     answer:
-      "Your time zone sets the clock for your business hours, your due dates, and the time a booking shows. Set it in onboarding, in the step called Opening hours.",
+      "Your time zone sets the clock for your business hours, your due dates, and the time a booking shows. Set it in onboarding, in the step called Opening hours, or later in Settings under Business details.",
     steps: [
       {
         text: "Open the onboarding page before you submit it.",
@@ -388,7 +388,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "If you already submitted onboarding, you cannot open it again. Ask pr-axis to change the time zone.",
+      "If you already submitted onboarding, open **Settings**, choose **Business details**, and change **Time zone**.",
       "If the list has no zone for your area, choose the nearest city in the same zone. Ask pr-axis if you are not sure.",
     ],
     whatHappensNext:
@@ -398,8 +398,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "The country field is not in the app yet. Only pr-axis can add it.",
     source:
       "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU7",
-    labels: ["Business details", "Opening hours", "Timezone", "Continue", "Contact info"],
-    routes: ["/onboarding", "/calendar"],
+    labels: ["Business details", "Opening hours", "Timezone", "Continue", "Contact info", "Settings", "Time zone"],
+    routes: ["/onboarding", "/calendar", "/settings"],
   },
   {
     topic: "setup",
@@ -570,10 +570,10 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Add one",
     title: "Add a second business",
     answer:
-      "Open the business menu at the top of the left menu, choose **Add a business**, and type the business name and an address name. You do not sign up again.",
+      "Open the business menu at the top of the left menu, choose **[+] Available Slot** or **Add a business**, and type the business name and an address name. You do not sign up again.",
     steps: [
       {
-        text: "Open the business menu at the top of the left menu and choose **Add a business**.",
+        text: "Open the business menu at the top of the left menu. Each open place reads **[+] Available Slot**. Choose **[+] Available Slot** or **Add a business**.",
         see: "The **Add a business** dialog with two fields: **Business name** and **Address name**.",
       },
       {
@@ -594,11 +594,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the sentence says you have used all the businesses on this plan, press **Add a slot** first. You can add the business in the same minute.",
     ],
     whatHappensNext:
-      "The new business has its own leads, customers, messages, settings and booking page. Your other business never sees them. Its country and time zone come from the business you added it from, and you can change them later.",
+      "The new business has its own leads, customers, messages, settings and booking page. Your other business never sees them. Its time zone comes from the business you added it from, and you can change it later in **Settings**, under **Business details**.",
     related: ["businesses/how-many-businesses", "businesses/what-a-slot-costs"],
     source:
       "billing-help-page.md, How do I add a second business?; agents/specs/businesses.md section 2; owner request 15 Dec 2026",
     labels: [
+      "[+] Available Slot",
       "Add a business",
       "Business name",
       "Address name",
@@ -607,8 +608,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Add a slot",
       "Slot added",
       "Dashboard",
+      "Settings",
+      "Business details",
     ],
-    routes: ["/dashboard"],
+    routes: ["/dashboard", "/settings"],
   },
   {
     topic: "businesses",
@@ -620,7 +623,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     stepsTitle: "The details",
     steps: [
       { text: "Your plan includes a number of businesses: 1 on the entry plan, 3 on the next plan." },
-      { text: "If you need one more, choose **Add a business** in the business menu. When the plan is full, the dialog says so and offers **Add a slot**." },
+      { text: "When the plan or slots allow another business, each open place reads **[+] Available Slot**. Choose **[+] Available Slot** or **Add a business**. When the plan is full, the dialog says so and offers **Add a slot**." },
       { text: "The slot is recorded at once and the price is shown. No card is charged on this screen. Press **Create** to add the business in the same minute." },
     ],
     ifThisDoesNotWork: [
@@ -630,7 +633,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     related: ["businesses/what-a-slot-costs", "businesses/add-a-second-business"],
     source:
       "billing-help-page.md, Does my plan limit how many businesses I can have?; agents/specs/businesses.md section 3; D-384; owner request 15 Dec 2026",
-    labels: ["Add a business", "Add a slot", "Create"],
+    labels: ["[+] Available Slot", "Add a business", "Add a slot", "Create"],
     routes: [],
   },
   {
@@ -2344,19 +2347,23 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "The Settings page",
     answer:
-      "**Settings** holds the word your business uses for the work, the details your customers see, the addresses your alerts go to, the links you send, and the accounts you connect. Change a field and press **Save settings**.",
+      "**Settings** holds the word your business uses for the work, the details your customers see, the addresses your alerts go to, the links you send, and the accounts you connect. Change a field and press **Save settings**. To switch businesses, use the business menu at the top of the left menu.",
     steps: [
       {
         text: "Open **Settings**.",
         see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **Plan and payment**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
       {
+        text: "To switch to another business, open the business menu at the top of the left menu and choose the business. Each open place reads **[+] Available Slot**.",
+        see: "The overlay **Switching to [business name]...** then the page shows the new business's data.",
+      },
+      {
         text: "Choose **Visit**, **Session**, **Call**, **Project** or **Booking** under **What do you call the work?**",
         see: "**This word is used across the app, and on your booking page.** The menu, calendar and visits list use your word.",
       },
       {
-        text: "Change **Business name**, **Contact name**, **Contact email**, **Contact phone** or **Brand color**.",
-        see: "The fields on the **Business details** card. Customers see these words on a message and on your booking page.",
+        text: "Change **Business name**, **Time zone**, **Location**, **Logo**, **Contact name**, **Contact email**, **Contact phone** or **Brand color**.",
+        see: "The fields on the **Business details** card. **Time zone** sets the clock for business hours, due dates and bookings. **Location** and **Logo** show on your booking page. **Logo** also shows in messages.",
       },
       {
         text: "Set **Alert email** and **Alert phone** on the **Notifications** card.",
@@ -2421,6 +2428,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Where people leave a review",
       "Business details",
       "Business name",
+      "Time zone",
+      "Location",
+      "Logo",
+      "[+] Available Slot",
       "Contact name",
       "Contact email",
       "Contact phone",

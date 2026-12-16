@@ -20,6 +20,7 @@ export function ClientAppFrame({
   notifications,
   canWrite,
   canAddBusiness = false,
+  availableSlots = 0,
   children,
 }: {
   tenant: Tenant;
@@ -32,6 +33,7 @@ export function ClientAppFrame({
   notifications: AppNotification[];
   canWrite: boolean;
   canAddBusiness?: boolean;
+  availableSlots?: number;
   children: ReactNode;
 }) {
   // A database that has not run the theme migration yet still renders, in the
@@ -65,6 +67,7 @@ export function ClientAppFrame({
           badges={badges}
           notifications={notifications}
           canAddBusiness={canAddBusiness}
+          availableSlots={availableSlots}
         >
           {children}
         </AppShell>

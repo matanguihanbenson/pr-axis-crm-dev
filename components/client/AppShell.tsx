@@ -56,6 +56,7 @@ export function AppShell({
   badges,
   notifications,
   canAddBusiness = false,
+  availableSlots = 0,
   children,
 }: {
   nav: ModuleRoute[];
@@ -66,6 +67,7 @@ export function AppShell({
   badges: ClientNavBadges;
   notifications: AppNotification[];
   canAddBusiness?: boolean;
+  availableSlots?: number;
   children: ReactNode;
 }) {
   const counts: Record<string, number> = {
@@ -92,6 +94,7 @@ export function AppShell({
       contextSlot={(isCollapsed) => (
         <BusinessSwitcher
           businesses={businesses}
+          availableSlots={availableSlots}
           isCollapsed={isCollapsed}
           canAddBusiness={canAddBusiness}
         />

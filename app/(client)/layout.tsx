@@ -8,10 +8,13 @@ import {
   getEnabledFeatureKeys,
   getEnabledModuleIds,
 } from "@/lib/auth/session";
+import { readBusinessAddState } from "@/lib/db/businesses";
+import { readBusinessLogos } from "@/lib/db/membership";
 import { EMPTY_CLIENT_NAV_BADGES, getClientNavBadges } from "@/lib/db/nav-badges";
 import { getClientNotificationFeed } from "@/lib/db/notification-feed";
 import { applyNotificationStates, getNotificationStates } from "@/lib/db/notification-state";
 import { bellNotifications, type AppNotification } from "@/lib/notifications";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 // Tenant pages are per-request, always. Nothing in the client app may be
@@ -39,10 +42,24 @@ export default async function ClientLayout({ children }: { children: ReactNode }
   }
 
   const supabase = await getServerSupabase();
-  const [enabled, enabledFeatures] = await Promise.all([
+  const admin = getAdminSupabase();
+  const [enabled, enabledFeatures, addState, logos] = await Promise.all([
     getEnabledModuleIds(tenant.id),
     getEnabledFeatureKeys(tenant.id),
+    supabase && role === "client_admin" ? readBusinessAddState(supabase) : Promise.resolve(null),
+    admin && businesses.length > 0
+      ? readBusinessLogos(
+          admin,
+          businesses.map((business) => business.tenantId),
+        )
+      : Promise.resolve(null),
   ]);
+  const businessList = logos?.ok
+    ? businesses.map((business) => ({
+        ...business,
+        logoUrl: logos.data[business.tenantId] ?? null,
+      }))
+    : businesses;
 
   // Loaded once here so no page loads its own badge count. Markers are written
   // by the pages, so a badge clears on the next navigation, not this one.
@@ -63,7 +80,7 @@ export default async function ClientLayout({ children }: { children: ReactNode }
   return (
     <ClientAppFrame
       tenant={tenant}
-      businesses={businesses}
+      businesses={businessList}
       email={session.data.email}
       name={session.data.profile.full_name ?? undefined}
       enabledModuleIds={enabled}
@@ -72,6 +89,7 @@ export default async function ClientLayout({ children }: { children: ReactNode }
       notifications={notifications}
       canWrite={can(role, "settings.write")}
       canAddBusiness={role === "client_admin"}
+      availableSlots={addState?.ok ? addState.data.available : 0}
     >
       {children}
     </ClientAppFrame>

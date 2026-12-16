@@ -4,12 +4,21 @@ import { DropdownMenu, type DropdownMenuOption } from "@astryxdesign/core/Dropdo
 import { Icon } from "@astryxdesign/core/Icon";
 import { Check, ChevronDown, CreditCard, Plus, Store } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useToast } from "@/components/shared/useToast";
 import { switchTenantAction } from "@/lib/auth/membership-actions";
 import { ADD_BUSINESS_COPY } from "@/lib/business-words";
 import type { Business } from "@/lib/db/membership";
 import { AddBusinessDialog } from "./AddBusinessDialog";
+import {
+  SWITCH_OVERLAY_FADE_MS,
+  SWITCH_OVERLAY_MIN_MS,
+  useSwitchOverlay,
+} from "./SwitchOverlay";
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
 
 /**
  * One login, several businesses. The list comes from tenant_members, so a
@@ -18,11 +27,14 @@ import { AddBusinessDialog } from "./AddBusinessDialog";
  */
 export function BusinessSwitcher({
   businesses,
+  availableSlots = 0,
   onSwitched,
   isCollapsed = false,
   canAddBusiness = false,
 }: {
   businesses: Business[];
+  /** Open places the owner can fill: plan allowance plus empty bought slots. */
+  availableSlots?: number;
   onSwitched?: () => void;
   /** The sidebar rail is collapsed, so the trigger is the store icon alone. */
   isCollapsed?: boolean;
@@ -31,25 +43,80 @@ export function BusinessSwitcher({
 }) {
   const toast = useToast();
   const router = useRouter();
+  const overlay = useSwitchOverlay();
   const [isSwitching, startSwitch] = useTransition();
   const [addOpen, setAddOpen] = useState(false);
+  const busyRef = useRef(false);
+  const releaseTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (releaseTimer.current !== null) {
+        window.clearTimeout(releaseTimer.current);
+        releaseTimer.current = null;
+      }
+    };
+  }, []);
 
   if (businesses.length === 0) return null;
 
   const active = businesses.find((business) => business.isActive) ?? null;
 
   const switchTo = (business: Business) => {
-    startSwitch(async () => {
-      const result = await switchTenantAction(business.tenantId);
-      if (result.error) {
-        toast.error("Could not switch business", result.error);
-        return;
-      }
+    if (business.isActive || busyRef.current || isSwitching) return;
+    busyRef.current = true;
+    overlay.show({ businessName: business.businessName, logoUrl: business.logoUrl ?? null });
+    const startedAt = Date.now();
 
-      toast.success("Business switched", `You are now working in ${business.businessName}.`);
-      onSwitched?.();
+    startSwitch(async () => {
+      let failed = false;
+      try {
+        const result = await switchTenantAction(business.tenantId);
+        if (result.error) {
+          failed = true;
+          toast.error("Could not switch business", result.error);
+          return;
+        }
+
+        if (onSwitched) {
+          onSwitched();
+        } else {
+          // Re-fetch the current route so the client router cache drops the old business.
+          router.refresh();
+        }
+
+        const remaining = Math.max(0, SWITCH_OVERLAY_MIN_MS - (Date.now() - startedAt));
+        if (remaining > 0) await wait(remaining);
+
+        toast.success("Business switched", `You are now working in ${business.businessName}.`);
+        overlay.finish();
+        releaseTimer.current = window.setTimeout(() => {
+          releaseTimer.current = null;
+          busyRef.current = false;
+        }, SWITCH_OVERLAY_FADE_MS);
+      } catch (cause) {
+        failed = true;
+        const message =
+          cause instanceof Error && cause.message
+            ? cause.message
+            : "The switch did not work. Try again.";
+        toast.error("Could not switch business", message);
+      } finally {
+        if (failed) {
+          overlay.hide();
+          busyRef.current = false;
+        }
+      }
     });
   };
+
+  const slotCount = canAddBusiness ? Math.max(0, Math.floor(availableSlots)) : 0;
+  const slotItems: DropdownMenuOption[] = Array.from({ length: slotCount }, (_, index) => ({
+    id: `available-slot-${index + 1}`,
+    label: "[+] Available Slot",
+    isDisabled: isSwitching,
+    onClick: () => setAddOpen(true),
+  }));
 
   const items: DropdownMenuOption[] = [
     ...businesses.map((business) => ({
@@ -59,6 +126,7 @@ export function BusinessSwitcher({
       isDisabled: isSwitching || business.isActive,
       onClick: () => switchTo(business),
     })),
+    ...slotItems,
     ...(canAddBusiness
       ? [
           { type: "divider" as const },

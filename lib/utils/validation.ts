@@ -50,6 +50,9 @@ export const tenantSettingsSchema = z.object({
     .union([z.string().trim().url("Enter a full link, starting with https://"), z.literal("")])
     .optional(),
   businessAddress: z.string().trim().max(200, "Business address is too long.").optional(),
+  logoUrl: z
+    .union([z.string().trim().url("Enter a full link, starting with https://"), z.literal("")])
+    .optional(),
   businessPhone: z.union([phone, z.literal("")]).optional(),
   messageName: z.string().trim().max(120, "Message name is too long.").optional(),
   timezone: z.string().trim().max(60, "Choose a timezone from the list.").optional(),

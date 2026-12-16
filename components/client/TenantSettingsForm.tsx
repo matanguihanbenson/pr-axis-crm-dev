@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useRef, useState } from "react";
 import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
@@ -7,14 +8,22 @@ import { useSettingsDirty } from "@/components/client/SettingsTabs";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Input } from "@/components/ui/Input";
+import { Input, Select } from "@/components/ui/Input";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { updateSettingsAction } from "@/app/(client)/settings/actions";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import type { Tenant } from "@/lib/db/types";
+import { timezoneOptions } from "@/lib/onboarding-fields";
 import { defaultBrandColor } from "@/lib/themes";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 import { DEFAULT_WORK_WORD, WORK_WORD_OPTIONS, WORK_WORD_SENTENCE } from "@/lib/visit-words";
+
+type BusinessDetailsValues = {
+  businessName: string;
+  timezone: string;
+  businessAddress: string;
+  logoUrl: string;
+};
 
 export function TenantSettingsForm({
   tenant,
@@ -27,22 +36,36 @@ export function TenantSettingsForm({
   bookingEnabled: boolean;
 }) {
   const toast = useToast();
+  const router = useRouter();
   const [state, setState] = useState<SettingsState>(EMPTY_SETTINGS_STATE);
   const [dirty, setDirty] = useState(false);
+  const [values, setValues] = useState<BusinessDetailsValues>(() => ({
+    businessName: tenant.business_name,
+    timezone: tenant.timezone ?? "",
+    businessAddress: tenant.business_address ?? "",
+    logoUrl: tenant.logo_url ?? "",
+  }));
   useSettingsDirty("business", dirty);
   const serverFields = useRef<Record<string, string>>({});
-  const { isPending: pending, mutate } = useOptimisticSave<SettingsState, FormData>({
-    value: state,
+  const serverResult = useRef<SettingsState>(EMPTY_SETTINGS_STATE);
+  const { isPending: pending, mutate, value: optimistic } = useOptimisticSave<
+    BusinessDetailsValues,
+    FormData
+  >({
+    value: values,
     loading: "Saving the settings…",
-    action: async (_next, formData) => {
+    action: async (next, formData) => {
       const result = await updateSettingsAction(EMPTY_SETTINGS_STATE, formData);
       serverFields.current = result.fields ?? {};
-      return { error: result.error, value: result };
+      serverResult.current = result;
+      return result.error ? { error: result.error } : { error: null, value: next };
     },
-    onSuccess: (result) => {
-      setState(result);
+    onSuccess: (saved) => {
+      setValues(saved);
+      setState(serverResult.current);
       setDirty(false);
       toast.show(TOAST_COPY.settingsSaved());
+      router.refresh();
     },
     onError: (error) => {
       setState({ error, notice: null, fields: serverFields.current });
@@ -50,13 +73,26 @@ export function TenantSettingsForm({
     },
   });
 
+  function setField<K extends keyof BusinessDetailsValues>(key: K, value: BusinessDetailsValues[K]) {
+    setValues((current) => ({ ...current, [key]: value }));
+    setDirty(true);
+  }
+
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canWrite || pending) return;
-    mutate(EMPTY_SETTINGS_STATE, new FormData(event.currentTarget));
+    mutate(values, new FormData(event.currentTarget));
   }
 
   const fieldError = (key: string) => state.fields[key];
+  const zones = timezoneOptions();
+  const timezoneList = optimistic.timezone && !zones.includes(optimistic.timezone)
+    ? [optimistic.timezone, ...zones]
+    : zones;
+  const timezoneChoices = [
+    ...(tenant.timezone ? [] : [{ value: "", label: "Not set" }]),
+    ...timezoneList.map((zone) => ({ value: zone, label: zone })),
+  ];
 
   return (
     <form onSubmit={submit} onChange={() => setDirty(true)} className="space-y-4">
@@ -110,8 +146,41 @@ export function TenantSettingsForm({
               id="businessName"
               name="businessName"
               required
-              defaultValue={tenant.business_name}
+              value={optimistic.businessName}
+              onChange={(event) => setField("businessName", event.target.value)}
               error={fieldError("businessName")}
+            />
+            <Select
+              label="Time zone"
+              id="timezone"
+              name="timezone"
+              value={optimistic.timezone}
+              options={timezoneChoices}
+              hasSearch
+              hint="Sets the clock for business hours, due dates and bookings."
+              error={fieldError("timezone")}
+              onChange={(next) => setField("timezone", next)}
+            />
+            <Input
+              label="Location"
+              id="businessAddress"
+              name="businessAddress"
+              value={optimistic.businessAddress}
+              onChange={(event) => setField("businessAddress", event.target.value)}
+              maxLength={200}
+              hint="Your business address, shown on your booking page."
+              error={fieldError("businessAddress")}
+            />
+            <Input
+              label="Logo"
+              id="logoUrl"
+              name="logoUrl"
+              type="url"
+              value={optimistic.logoUrl}
+              onChange={(event) => setField("logoUrl", event.target.value)}
+              placeholder="https://"
+              hint="Shown on your booking page and in messages."
+              error={fieldError("logoUrl")}
             />
             <Input
               label="Contact name"

@@ -10,6 +10,7 @@ export type Business = {
   businessName: string;
   role: MemberRole;
   isActive: boolean;
+  logoUrl?: string | null;
 };
 
 
@@ -61,6 +62,22 @@ export async function readSuspendedBusinessName(
   const result = await query<string | null>(() => client.rpc("my_suspended_active_tenant"));
   if (!result.ok) return result;
   return { ok: true, data: result.data ?? null };
+}
+
+/** Logos for the switch overlay. The ids come only from listMyTenants for this user, so this reads no business the user cannot enter. */
+export async function readBusinessLogos(
+  admin: SupabaseClient,
+  tenantIds: string[],
+): Promise<Result<Record<string, string | null>>> {
+  if (tenantIds.length === 0) return { ok: true, data: {} };
+  const result = await query<Array<{ id: string; logo_url: string | null }>>(() =>
+    admin.from("tenants").select("id, logo_url").in("id", tenantIds),
+  );
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: Object.fromEntries((result.data ?? []).map((row) => [row.id, row.logo_url])),
+  };
 }
 
 /** Every business this login can enter, with the active one marked. */
