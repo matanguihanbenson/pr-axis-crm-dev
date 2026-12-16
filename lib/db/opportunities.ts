@@ -189,6 +189,11 @@ export async function createOpportunity(
   });
 }
 
+export const DEAL_LINKED_EMPTY = {
+  contact: "No contact linked.",
+  company: "No company linked.",
+} as const;
+
 export const DEAL_EMPTY = {
   value: "No value is set on this deal.",
   closeDate: "No expected close date is set.",
@@ -196,7 +201,7 @@ export const DEAL_EMPTY = {
   owner: "No one is assigned this next step.",
   notes: "No note has been saved for this deal.",
   tags: "No tag is set on this deal.",
-  company: "This deal is not linked to a company.",
+  company: DEAL_LINKED_EMPTY.company,
   lastActivity: "No activity has been recorded for this deal.",
 } as const;
 
@@ -212,14 +217,18 @@ export type DealPage = {
   assignees: Array<{ id: string; label: string }>;
   stage: { id: string; name: string };
   pipeline: { id: string; name: string } | null;
-  contact: OpportunityContact & { company: { id: string; name: string } | null };
+  contact:
+    | (Omit<OpportunityContact, "company"> & {
+        company: { id: string; name: string; logo_url: string | null } | null;
+      })
+    | null;
   owner: string | null;
   quietDays: number | null;
   activity: DealActivityLine[];
 };
 
 const DEAL_SELECT =
-  "*, contact:contacts!inner(id,name,phone,email,source,last_activity_at,replied,booked,no_show,job_done,review_left,deleted_at,company:companies(id,name)), stage:pipeline_stages(id,name), pipeline:pipelines(id,name)";
+  "*, contact:contacts(id,name,phone,email,source,last_activity_at,replied,booked,no_show,job_done,review_left,deleted_at,company:companies(id,name,logo_url)), stage:pipeline_stages(id,name), pipeline:pipelines(id,name)";
 
 const DEAL_ACTIVITY_LIMIT = 12;
 
@@ -269,11 +278,16 @@ export async function getDealPage(
   if (!members.ok) return members;
 
   const row = deal.data;
-  const scope = row.contact.company
-    ? { companyId: row.contact.company.id }
-    : { contactId: row.contact.id };
-  const timeline = await readActivityPage(supabase, tenantId, scope, enabledModuleIds);
-  if (!timeline.ok) return timeline;
+  const activityItems = row.contact
+    ? await (async () => {
+        const scope = row.contact!.company
+          ? { companyId: row.contact!.company.id }
+          : { contactId: row.contact!.id };
+        const timeline = await readActivityPage(supabase, tenantId, scope, enabledModuleIds);
+        return timeline;
+      })()
+    : ({ ok: true as const, data: { items: [] } } as const);
+  if (!activityItems.ok) return activityItems;
 
   const lines: DealActivityLine[] = [
     { key: `created-${row.id}`, at: row.created_at, kind: "deal", text: "Deal created" },
@@ -281,7 +295,7 @@ export async function getDealPage(
   if (row.notes) {
     lines.push({ key: `note-${row.id}`, at: row.updated_at, kind: "deal", text: "Note saved" });
   }
-  for (const item of timeline.data.items) {
+  for (const item of activityItems.data.items) {
     if (item.kind === "message") {
       lines.push({
         key: `message-${item.id}`,
@@ -310,7 +324,7 @@ export async function getDealPage(
       owner: row.action_owner
         ? (members.data.find((member) => member.id === row.action_owner)?.label ?? null)
         : null,
-      quietDays: quietDaysLast(row.contact.last_activity_at, now),
+      quietDays: quietDaysLast(row.contact?.last_activity_at ?? null, now),
       activity: lines
         .toSorted((left, right) => right.at.localeCompare(left.at))
         .slice(0, DEAL_ACTIVITY_LIMIT),
@@ -328,8 +342,8 @@ export function dealEmpties(page: DealPage) {
     owner: page.owner ? null : DEAL_EMPTY.owner,
     notes: deal.notes ? null : DEAL_EMPTY.notes,
     tags: deal.tags.length > 0 ? null : DEAL_EMPTY.tags,
-    company: page.contact.company ? null : DEAL_EMPTY.company,
-    lastActivity: page.contact.last_activity_at ? null : DEAL_EMPTY.lastActivity,
+    company: page.contact?.company ? null : DEAL_EMPTY.company,
+    lastActivity: page.contact?.last_activity_at ? null : DEAL_EMPTY.lastActivity,
   };
 }
 
