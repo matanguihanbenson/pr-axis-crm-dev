@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CalendarDays, CreditCard, ListChecks, Mail, UserPlus, Users } from "lucide-react";
+import { CalendarDays, CreditCard, ListChecks, Mail, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { PlanUsageCard } from "@/components/client/PlanUsageCard";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
@@ -18,6 +18,7 @@ import { readPlanLimitState } from "@/lib/db/limits";
 import { getMetaApp } from "@/lib/oauth/apps";
 import { readPaymentCatalog } from "@/lib/payments/prices";
 import { getReviewSettings } from "@/lib/db/reviews";
+import { MODULE_STORE_PAGE } from "@/lib/module-store";
 import { PLAN_LABEL } from "@/lib/plans";
 import { connectionItems } from "@/lib/providers/connection-view";
 import { parseSettingsTab, type SettingsTabId } from "@/lib/settings-tabs";
@@ -168,6 +169,31 @@ export default async function SettingsPage({
                 </>
               ) : (
                 <p className="text-xs text-muted">Only the business owner can change the plan.</p>
+              )}
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader
+              title={MODULE_STORE_PAGE.title}
+              description={MODULE_STORE_PAGE.description}
+              icon={<Store className="size-4" aria-hidden />}
+            />
+            <CardBody className="border-t border-hairline pt-4">
+              {role === "client_admin" ? (
+                <>
+                  <p className="text-xs text-muted">{MODULE_STORE_PAGE.topLine}</p>
+                  <div className="mt-3">
+                    <Button
+                      href="/settings/store"
+                      size="sm"
+                      icon={<Store className="size-4" aria-hidden />}
+                    >
+                      {MODULE_STORE_PAGE.open}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-muted">{MODULE_STORE_PAGE.ownerLine}</p>
               )}
             </CardBody>
           </Card>

@@ -68,6 +68,7 @@ export function ClientAppFrame({
           notifications={notifications}
           canAddBusiness={canAddBusiness}
           availableSlots={availableSlots}
+          canWrite={canWrite}
         >
           {children}
         </AppShell>

@@ -34,6 +34,7 @@ export type NavIcon =
   | "visits"
   | "booking"
   | "reviews"
+  | "store"
   | "settings";
 
 export type ModuleRoute = {
@@ -42,6 +43,8 @@ export type ModuleRoute = {
   icon: NavIcon;
   /** The feature that owns this route. A route without one follows the module only. */
   featureId?: string;
+  /** Only the business owner sees this route in the menu. */
+  ownerOnly?: boolean;
 };
 
 export type ModuleFeatureKind = "route" | "public_page" | "workflow";
@@ -99,6 +102,7 @@ export const MODULES: readonly ModuleDefinition[] = [
       { href: "/quotes", label: "Quotes", icon: "quotes", featureId: "quotes" },
       { href: "/invoices", label: "Invoices", icon: "invoices", featureId: "quotes" },
       { href: "/projects", label: "Projects", icon: "projects", featureId: "projects" },
+      { href: "/settings/store", label: "Module store", icon: "store", ownerOnly: true },
     ],
     tables: ["contacts", "pipeline_stages", "tasks", "task_history", "services", "quotes", "projects"],
     workflows: [],
@@ -493,6 +497,7 @@ const NAV_ORDER: NavIcon[] = [
   "visits",
   "booking",
   "reviews",
+  "store",
   "settings",
 ];
 

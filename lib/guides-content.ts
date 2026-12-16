@@ -2730,6 +2730,64 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
   {
     topic: "account",
+    slug: "module-store",
+    section: "Plan and bill",
+    title: "Buy a one-time module",
+    answer:
+      "**Module store** lists the modules you can buy once for the whole account. A bought module stays after a plan downgrade. **AI** and **SMS** are never one-time modules.",
+    steps: [
+      {
+        text: "Open **Module store** from the left menu, or open **Settings**, choose the **Money** tab, and press **Open Module store**.",
+        see: "The **Module store** page with the note **Modules are bought once for the whole account and stay after a plan downgrade. AI and SMS are never one-time.**",
+      },
+      {
+        text: "Read each module row. A module you already own shows **Owned** and has no button.",
+        see: "The module name, one plain line on what it does, the price in dollars and the peso line.",
+      },
+      {
+        text: "Find a module with a **Buy** button and press **Buy**.",
+        see: "The **Buy [module name]** dialog with the module name and the exact price.",
+      },
+      {
+        text: "Check the module name and the price, then press **Continue to payment**.",
+        see: "The loading toast **Opening checkout** with a spinner while the app prepares the payment page.",
+      },
+      {
+        text: "Finish the payment on the payment provider page in the new tab.",
+        see: "The toast **Checkout opened**. Your card details go to the payment provider, never to this app.",
+      },
+      {
+        text: "Return to the **Module store** tab. The page refreshes and the module shows **Owned** after the payment is confirmed.",
+        see: "**Owned** beside the module name. The module is now on for this account and stays after a plan downgrade.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Buy** is missing and the row shows a sentence, read it. The sentence says why the module cannot be bought now. A Starter plan cannot buy modules; upgrade to Growth first.",
+      "If the toast reads **Not saved**, the checkout did not start and nothing was charged. Read the sentence on the page and press **Buy** again.",
+      "If a payment is still being confirmed, wait a moment and return to the **Module store** tab. The row changes to **Owned** when the server confirms the payment.",
+      "If the module still shows **Buy** after payment, read [[account/plan-and-payment]] and check the payment status.",
+    ],
+    whatHappensNext:
+      "A bought module is owned by the whole account. Read [[account/plans-and-limits]] to see what your plan includes, or [[account/settings]] to change your business details.",
+    related: ["account/plan-and-payment", "account/plans-and-limits", "account/settings"],
+    source:
+      "app/(client)/settings/store/page.tsx; app/(client)/settings/store/actions.ts; components/client/ModuleStore.tsx; lib/module-store.ts; lib/payments/module-store.ts; lib/db/module-store.ts; lib/modules.ts; owner request 16 Dec 2026",
+    labels: [
+      "Module store",
+      "Open Module store",
+      "Buy",
+      "Owned",
+      "Continue to payment",
+      "Opening checkout",
+      "Checkout opened",
+      "Not saved",
+      "No modules to show",
+      "Modules are bought once for the whole account and stay after a plan downgrade. AI and SMS are never one-time.",
+    ],
+    routes: ["/settings/store", "/settings", "/settings/plan"],
+  },
+  {
+    topic: "account",
     slug: "support",
     section: "Get help",
     title: "Ask support for help",

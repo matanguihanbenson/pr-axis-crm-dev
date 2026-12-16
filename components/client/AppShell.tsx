@@ -14,6 +14,7 @@ import {
   ReceiptText,
   Settings,
   Star,
+  Store,
   UserPlus,
   Users,
   Wrench,
@@ -43,6 +44,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   visits: MapPin,
   booking: Clock,
   reviews: Star,
+  store: Store,
   settings: Settings,
 };
 
@@ -57,6 +59,7 @@ export function AppShell({
   notifications,
   canAddBusiness = false,
   availableSlots = 0,
+  canWrite = false,
   children,
 }: {
   nav: ModuleRoute[];
@@ -68,6 +71,7 @@ export function AppShell({
   notifications: AppNotification[];
   canAddBusiness?: boolean;
   availableSlots?: number;
+  canWrite?: boolean;
   children: ReactNode;
 }) {
   const counts: Record<string, number> = {
@@ -79,7 +83,12 @@ export function AppShell({
   // Support and Settings are not modules. They live in the account panel at the
   // bottom of the rail, so they stay out of the link list.
   const items = nav
-    .filter((route) => route.href !== "/settings" && route.href !== "/support")
+    .filter(
+      (route) =>
+        route.href !== "/settings" &&
+        route.href !== "/support" &&
+        (!route.ownerOnly || canWrite),
+    )
     .map((route) => ({
       href: route.href,
       label: route.label,
