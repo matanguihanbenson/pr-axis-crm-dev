@@ -5467,6 +5467,16 @@ Status: agent's call - pending riv
 Outcome: Changed `lib/guides-content.ts` only. `npm run check:help` passes (58 articles, 13 topics, 207 addresses, 1115 labels), `check:prohibited` passes, `check:decisions` passes. No app code or admin help changed.
 Source: Owner request in this chat, 16 Dec 2026; `lib/guides-content.ts`; `components/client/ContactTimeline.tsx`; `components/client/held-mail/HeldMailList.tsx`; `lib/mail/held.ts`; `components/client/PaymentReturnModal.tsx`; `lib/payments/words.ts`.
 
+ID: D-456
+Date: 2026-12-16
+Area: Admin help for client Data actions and Resend
+Problem: The admin help tree had ten articles and none covered the client Data actions (Import contacts, Merge duplicate contacts, Delete a customer's data) or Resend a failed message. The deleted records article mentioned the Data panel only in passing. Code review 6 Help coverage marked this gap as medium.
+Decision: Add two admin help articles under the clients topic in a new Operations section: `clients/data-actions` covers the three Data panel actions with their preconditions, results, limits and cannot-do rules from the current admin actions and dialogs, and `clients/resend-a-failed-message` covers the Automations panel resend flow. Resend gets its own short article because it sits in the Automations panel, not the Data panel, and the two flows have different rules and failure lines. Link the new articles from `clients/deleted-records` and `clients/one-client`. Keep client and admin help separate, add no tenant data and no app code changes.
+Why: Staff need one accurate page per admin operation, named with labels the admin screens render, and the admin help check must prove every label and cross-link.
+Status: agent's call - pending riv
+Outcome: Changed `lib/admin-guides-content.ts` only. `npm run check:help` passes with 13 admin articles, 28 admin addresses, 194 admin labels and 7 admin cross-links; client help remains 58 articles. `check:prohibited` passes and `check:decisions` passes. No app code or admin screens changed.
+Source: Owner request in this chat, 16 Dec 2026; `agents/reports/code-review-6.md` Help coverage; `lib/admin-guides-content.ts`; `components/admin/clients/admin-actions/DataGroup.tsx`; `ImportContactsDialog.tsx`; `MergeContactsDialog.tsx`; `DeleteCustomerDialog.tsx`; `AutomationsGroup.tsx`; `app/(admin)/admin/clients/actions.ts`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
