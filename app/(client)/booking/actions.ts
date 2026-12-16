@@ -12,6 +12,7 @@ import {
   parseMeetingMethods,
 } from "@/lib/booking-settings";
 import { saveBookingCapacity } from "@/lib/db/booking-settings";
+import { saveBookingLinkActive } from "@/lib/db/booking-link";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import type { SettingsState } from "@/lib/forms/states";
@@ -75,6 +76,49 @@ export async function saveBookingSettingsAction(
       ),
       notice: null,
       fields: {},
+    };
+  }
+}
+
+export type BookingLinkToggleResult = {
+  error: string | null;
+  active: boolean | null;
+  url: string | null;
+};
+
+export async function setBookingLinkActiveAction(
+  active: boolean,
+): Promise<BookingLinkToggleResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      throw new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "Role cannot change the booking link" },
+      });
+    }
+    const saved = await saveBookingLinkActive(tenantId, active, {
+      actorId: session.data.userId,
+      actorRole: session.data.role,
+    });
+    if (!saved.ok) throw saved.error;
+
+    revalidatePath("/booking");
+    revalidatePath("/visits");
+    revalidatePath("/settings");
+    return { error: null, active: saved.data.active, url: saved.data.url };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    return {
+      error: await failAction(
+        error,
+        { tenantId, module: "booking_page" },
+        "The booking link could not be changed. Try again.",
+      ),
+      active: null,
+      url: null,
     };
   }
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { CalendarDays, CreditCard, ListChecks, Mail, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
+import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { PlanUsageCard } from "@/components/client/PlanUsageCard";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
 import { SettingsTabs } from "@/components/client/SettingsTabs";
@@ -13,6 +14,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { readBookingLink } from "@/lib/db/booking-link";
 import { loadConnections } from "@/lib/db/connections";
 import { readPlanLimitState } from "@/lib/db/limits";
 import { getMetaApp } from "@/lib/oauth/apps";
@@ -48,6 +50,8 @@ export default async function SettingsPage({
     getMetaApp(),
     getEnabledModuleIds(tenant.id),
   ]);
+  const bookingEnabled = enabled.includes("booking_page");
+  const bookingLink = bookingEnabled ? await readBookingLink(tenant.id) : null;
 
   const supabase = await getServerSupabase();
   const [reviewSettings, planState, paymentCatalog] = await Promise.all([
@@ -258,14 +262,23 @@ export default async function SettingsPage({
             icon={<CalendarDays className="size-4" aria-hidden />}
           />
           <CardBody className="border-t border-hairline pt-4">
-            {enabled.includes("booking_page") ? (
-              <Button
-                href="/booking"
-                size="sm"
-                icon={<CalendarDays className="size-4" aria-hidden />}
-              >
-                Open Booking and Appointments
-              </Button>
+            {bookingEnabled ? (
+              <div className="space-y-4">
+                {bookingLink?.ok ? (
+                  <BookingLinkCard
+                    url={bookingLink.data.url}
+                    active={bookingLink.data.active}
+                    canWrite={canWrite}
+                  />
+                ) : null}
+                <Button
+                  href="/booking"
+                  size="sm"
+                  icon={<CalendarDays className="size-4" aria-hidden />}
+                >
+                  Open Booking and Appointments
+                </Button>
+              </div>
             ) : (
               <p className="text-xs text-muted">Bookings are off for this business.</p>
             )}

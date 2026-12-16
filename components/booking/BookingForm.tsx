@@ -23,7 +23,10 @@ import {
   type MeetingMethod,
 } from "@/lib/booking";
 import type { BookingQueueState } from "@/lib/db/booking-queue";
+import { BOOKING_CONFIRMATION } from "@/lib/booking-link";
 import { timezoneOptions } from "@/lib/onboarding-fields";
+
+type PublicServiceOption = { id: string; name: string; priceLabel: string | null };
 
 type QueueSlot = { date: string; start: string };
 
@@ -116,6 +119,7 @@ export function BookingForm({
   businessName,
   businessPhone,
   logoUrl,
+  services,
   slotMinutes,
   businessTimeZone,
   today,
@@ -131,6 +135,8 @@ export function BookingForm({
   /** The number a visitor can call when a booking needs a change. */
   businessPhone: string | null;
   logoUrl: string | null;
+  /** Active services only, with the service's own price when it has one. */
+  services: PublicServiceOption[];
   slotMinutes: number;
   businessTimeZone: string;
   today: string;
@@ -161,15 +167,20 @@ export function BookingForm({
     managePath?: string | null;
     start: string | null;
     meetingMethod: MeetingMethod | null;
+    serviceName: string | null;
     ics: string | null;
   } | null>(null);
   const [visitorZone, setVisitorZone] = useState(businessTimeZone);
   // A business that offers one way to meet has already chosen it.
   const soloMeeting = meetingMethods.length === 1 ? (meetingMethods[0] ?? null) : null;
   const [meetingId, setMeetingId] = useState<string | null>(soloMeeting?.id ?? null);
+  const [serviceId, setServiceId] = useState<string | null>(
+    services.length === 1 ? (services[0]?.id ?? null) : null,
+  );
   const [pending, startTransition] = useTransition();
 
   const token = useRef(tokenFromBrowser());
+  const startedAt = useRef(new Date().toISOString());
   const queuedSlot = useRef<QueueSlot | null>(null);
   const entering = useRef(false);
   const submitting = useRef(false);
@@ -181,6 +192,7 @@ export function BookingForm({
   const hourLabel = day && start ? slotHourLabel(days, day.date, start) : null;
   const slotLabel = selectedSlot ? timeInZone(selectedSlot.start, visitorZone) : null;
   const chosenMeeting = meetingMethods.find((method) => method.id === meetingId) ?? null;
+  const chosenService = services.find((service) => service.id === serviceId) ?? null;
   const visitorDay =
     selectedSlot && dateInZone(new Date(selectedSlot.start), visitorZone) !== day?.date
       ? dayInZone(selectedSlot.start, visitorZone)
@@ -399,6 +411,12 @@ export function BookingForm({
     // A double click must book once, even before the pending render lands.
     if (submitting.current) return;
 
+    const service = services.find((entry) => entry.id === serviceId);
+    if (!service) {
+      setError("Choose a service.");
+      return;
+    }
+
     const meeting = meetingMethods.find((method) => method.id === meetingId);
     if (!meeting) {
       setError("Choose how you'll meet.");
@@ -416,6 +434,8 @@ export function BookingForm({
         phone: String(formData.get("phone") ?? ""),
         email: String(formData.get("email") ?? ""),
         meeting: meeting.id,
+        serviceId: service.id,
+        formStartedAt: startedAt.current,
         isTest: testMode,
         token: token.current,
         notes: String(formData.get("notes") ?? ""),
@@ -435,6 +455,7 @@ export function BookingForm({
         managePath: result.managePath ?? null,
         start: start ?? null,
         meetingMethod: result.meetingMethod ?? null,
+        serviceName: service.name,
         ics: result.ics ?? null,
       });
     });
@@ -457,6 +478,7 @@ export function BookingForm({
             {testMode ? "Test booking saved" : "You are booked"}
           </h1>
           <p className="text-sm break-words text-muted">{businessName}</p>
+          {!testMode ? <p className="text-sm text-ink">{BOOKING_CONFIRMATION}</p> : null}
         </div>
 
         {testMode ? (
@@ -476,6 +498,12 @@ export function BookingForm({
               </dd>
             ) : null}
           </div>
+          {confirmed.serviceName ? (
+            <div>
+              <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Service</dt>
+              <dd className="mt-0.5 font-medium break-words text-ink">{confirmed.serviceName}</dd>
+            </div>
+          ) : null}
           <div>
             <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Length</dt>
             <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
@@ -546,6 +574,33 @@ export function BookingForm({
             <div className="min-w-0">
               <h1 className="text-xl font-semibold break-words text-ink">{businessName}</h1>
               <p className="text-sm text-muted">Book an appointment</p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted">Choose a service</p>
+            <div role="group" aria-label="Choose a service" className="space-y-1.5">
+              {services.map((service) => (
+                <button
+                  key={service.id}
+                  type="button"
+                  aria-pressed={serviceId === service.id}
+                  onClick={() => {
+                    setServiceId(service.id);
+                    setError(null);
+                  }}
+                  className={`flex min-h-11 w-full cursor-pointer items-center justify-between gap-2 rounded-control border px-3 py-2 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${choiceClass(
+                    serviceId === service.id,
+                  )}`}
+                >
+                  <span className="min-w-0 break-words">{service.name}</span>
+                  {service.priceLabel ? (
+                    <span className="shrink-0 text-xs tabular-nums text-muted">
+                      {service.priceLabel}
+                    </span>
+                  ) : null}
+                </button>
+              ))}
             </div>
           </div>
 
@@ -701,6 +756,14 @@ export function BookingForm({
                     <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Business</dt>
                     <dd className="mt-0.5 font-medium text-ink">{businessName}</dd>
                   </div>
+                  {chosenService ? (
+                    <div>
+                      <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Service</dt>
+                      <dd className="mt-0.5 font-medium break-words text-ink">
+                        {chosenService.name}
+                      </dd>
+                    </div>
+                  ) : null}
                   <div>
                     <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Duration</dt>
                     <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>

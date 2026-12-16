@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { VisitsContent } from "@/components/client/visits/VisitsContent";
+import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession } from "@/lib/auth/session";
+import { can } from "@/lib/auth/roles";
+import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { readBookingLink } from "@/lib/db/booking-link";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { listActiveServices } from "@/lib/db/services";
 import { getVisitsPage } from "@/lib/db/visits";
@@ -38,7 +41,7 @@ export default async function VisitsPage({
   const session = await getClientSession();
   if (!session.ok) return <ClientPageFailure error={session.error} />;
 
-  const { tenant } = session.data;
+  const { tenant, role } = session.data;
   const words = workWords(tenant.work_word);
   const supabase = await getServerSupabase();
   if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
@@ -98,6 +101,9 @@ export default async function VisitsPage({
     redirect(href(view, targetPage));
   }
 
+  const bookingEnabled = (await getEnabledModuleIds(tenant.id)).includes("booking_page");
+  const bookingLink = bookingEnabled ? await readBookingLink(tenant.id) : null;
+
   return (
     <>
       <PageHeader
@@ -110,6 +116,15 @@ export default async function VisitsPage({
           />
         }
       />
+      {bookingLink?.ok ? (
+        <div className="mb-6">
+          <BookingLinkCard
+            url={bookingLink.data.url}
+            active={bookingLink.data.active}
+            canWrite={can(role, "settings.write")}
+          />
+        </div>
+      ) : null}
       <VisitsContent
         data={visits.data}
         people={people.data.map((person) => ({ id: person.id, label: person.label }))}

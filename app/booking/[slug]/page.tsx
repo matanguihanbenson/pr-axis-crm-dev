@@ -6,7 +6,9 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { isSignedInAdmin } from "@/lib/auth/session";
 import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
-import { getPublicBookingTenant, listBookingCounts } from "@/lib/db/booking";
+import { BOOKING_LINK_INACTIVE, BOOKING_SERVICES_EMPTY } from "@/lib/booking-link";
+import { listBookingCounts, listPublicBookingServices, resolvePublicBookingLink } from "@/lib/db/booking";
+import { priceWords } from "@/lib/services-words";
 
 export async function generateMetadata({
   params,
@@ -14,8 +16,9 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const tenant = await getPublicBookingTenant(slug);
-  const name = tenant.ok ? tenant.data?.business_name : null;
+  const resolved = await resolvePublicBookingLink(slug);
+  const name =
+    resolved.ok && resolved.data.state === "ok" ? resolved.data.tenant.business_name : null;
   return { title: { absolute: name ? `Book with ${name}` : "Book an appointment" } };
 }
 
@@ -29,12 +32,23 @@ export default async function PublicBookingPage({
   const { slug } = await params;
   const { test } = await searchParams;
 
-  const tenant = await getPublicBookingTenant(slug);
-  if (!tenant.ok) notFound();
+  const resolved = await resolvePublicBookingLink(slug);
+  if (!resolved.ok) notFound();
 
-  // A tenant that exists but is not active gets no form, no services and no
-  // calendar, and no reason is given.
-  if (!tenant.data) {
+  if (resolved.data.state === "inactive") {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
+        <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6">
+          <p role="status" className="text-center text-base text-ink">
+            {BOOKING_LINK_INACTIVE}
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  // A tenant that is closed or switched off gets no form and no reason.
+  if (resolved.data.state !== "ok") {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
         <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6">
@@ -47,15 +61,47 @@ export default async function PublicBookingPage({
       </main>
     );
   }
+  const tenant = resolved.data.tenant;
 
   // Test mode is for the admin's own test of the page. Without an admin
   // session the flag is ignored and the booking is a real one.
   const testMode = test === "1" && (await isSignedInAdmin());
-  const timeZone = tenant.data.timezone || "UTC";
-  const settings = bookingSettingsFrom(tenant.data);
+  const timeZone = tenant.timezone || "UTC";
+  const settings = bookingSettingsFrom(tenant);
   const now = new Date();
   const today = dateInZone(now, timeZone);
   const month = today.slice(0, 7);
+
+  const services = await listPublicBookingServices(tenant.id);
+  const bookableServices = (services.ok ? services.data : []).map((service) => ({
+    id: service.id,
+    name: service.name,
+    priceLabel: service.priceCents > 0 ? priceWords(service.priceCents, tenant.currency_code) : null,
+  }));
+  if (bookableServices.length === 0) {
+    return (
+      <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
+        <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6">
+          <div className="flex items-center gap-3">
+            {tenant.logo_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={tenant.logo_url}
+                alt=""
+                width={48}
+                height={48}
+                className="h-12 w-12 rounded-control object-contain"
+              />
+            ) : null}
+            <h1 className="min-w-0 text-xl font-semibold break-words text-ink">
+              {tenant.business_name}
+            </h1>
+          </div>
+          <p className="mt-4 text-center text-sm text-muted">{BOOKING_SERVICES_EMPTY}</p>
+        </div>
+      </main>
+    );
+  }
 
   // Without a way to meet there is nothing to book, so the page is the
   // fallback the spec asks for rather than a form that cannot be submitted.
@@ -64,7 +110,7 @@ export default async function PublicBookingPage({
       <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-4 py-10">
         <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-5 py-6">
           <h1 className="text-center text-xl font-semibold text-ink">
-            {tenant.data.business_name}
+            {tenant.business_name}
           </h1>
           {/* The same empty state as every other screen, so a closed page reads
               like the rest of the app instead of a one-off box. */}
@@ -74,8 +120,8 @@ export default async function PublicBookingPage({
               icon={CalendarOff}
               title="Not taking bookings online"
               description={
-                tenant.data.business_phone
-                  ? `This business is not taking bookings online right now. Call ${tenant.data.business_phone} to book.`
+                tenant.business_phone
+                  ? `This business is not taking bookings online right now. Call ${tenant.business_phone} to book.`
                   : "This business is not taking bookings online right now."
               }
             />
@@ -87,12 +133,12 @@ export default async function PublicBookingPage({
 
   // No opening hours means no day can ever be offered, so the page says what is
   // missing instead of painting a month grid with nothing in it.
-  if (tenant.data.business_hours === null) {
+  if (tenant.business_hours === null) {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-3 py-8 sm:px-4 sm:py-10">
         <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-4 py-6 sm:px-5">
           <h1 className="text-center text-xl font-semibold break-words text-ink">
-            {tenant.data.business_name}
+            {tenant.business_name}
           </h1>
           <div className="mt-4">
             <EmptyState
@@ -112,9 +158,9 @@ export default async function PublicBookingPage({
     );
   }
 
-  const counts = await listBookingCounts(tenant.data.id, timeZone, month);
+  const counts = await listBookingCounts(tenant.id, timeZone, month);
   const days = buildBookingDays(
-    tenant.data.business_hours,
+    tenant.business_hours,
     timeZone,
     counts.ok ? counts.data : { starts: [], dates: [] },
     settings,
@@ -135,10 +181,11 @@ export default async function PublicBookingPage({
       ) : null}
 
       <BookingForm
-        slug={tenant.data.slug}
-        businessName={tenant.data.business_name}
-        businessPhone={tenant.data.business_phone}
-        logoUrl={tenant.data.logo_url}
+        slug={slug}
+        businessName={tenant.business_name}
+        businessPhone={tenant.business_phone}
+        logoUrl={tenant.logo_url}
+        services={bookableServices}
         slotMinutes={settings.slotMinutes}
         businessTimeZone={timeZone}
         today={today}

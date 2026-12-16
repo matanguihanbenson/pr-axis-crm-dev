@@ -66,6 +66,7 @@ async function bookingInput(tenant, date) {
     phone: "+15555550123",
     email: `booking-rate-${stamp}@example.com`,
     meeting: "phone",
+    formStartedAt: new Date(Date.now() - 5000).toISOString(),
     isTest: false,
   };
 }

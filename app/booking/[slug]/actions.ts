@@ -18,9 +18,19 @@ import {
 } from "@/lib/booking";
 import { recordBookingAttempt } from "@/lib/db/booking-attempts";
 import {
+  BOOKING_FORM_MAX_AGE_MS,
+  BOOKING_FORM_TOO_FAST,
+  BOOKING_LINK_INACTIVE,
+  BOOKING_SERVICE_UNAVAILABLE,
+  BOOKING_SLOT_TAKEN,
+  MIN_BOOKING_SUBMIT_MS,
+  bookingFormElapsed,
+} from "@/lib/booking-link";
+import {
   createPublicBooking,
-  getPublicBookingTenant,
   listBookingCounts,
+  listPublicBookingServices,
+  resolvePublicBookingLink,
 } from "@/lib/db/booking";
 import {
   enterBookingQueue,
@@ -50,16 +60,22 @@ const bookingSchema = z.object({
     .min(7, "Enter a phone number with a country code.")
     .max(20, "Phone number is too long.")
     .regex(phonePattern, "Enter a phone number with a country code."),
-  email: z.string().trim().email("Enter a valid email address."),
-  meeting: z.string().trim().min(1, "Choose how you'll meet."),
+  email: z
+    .string()
+    .trim()
+    .max(254, "Email is too long.")
+    .email("Enter a valid email address."),
+  meeting: z.string().trim().min(1, "Choose how you'll meet.").max(80, "Choose how you'll meet."),
   notes: z
     .string()
     .trim()
     .max(500, "Keep the note under 500 characters.")
     .optional(),
+  serviceId: z.string().trim().uuid("Choose a service.").nullish(),
+  formStartedAt: z.string().datetime({ message: "Refresh the page and try again." }),
   isTest: z.boolean(),
   token: z.string().trim().min(16).max(64).nullish(),
-  website: z.string().max(0, "The booking could not be saved.").optional(),
+  website: z.string().max(200).optional(),
 });
 
 const queueSchema = z.object({
@@ -124,33 +140,37 @@ async function liveDays(
     }
   | { ok: false; error: string }
 > {
-  const tenant = await getPublicBookingTenant(slug);
-  if (!tenant.ok) {
+  const resolved = await resolvePublicBookingLink(slug);
+  if (!resolved.ok) {
     return {
       ok: false,
-      error: await failAction(tenant.error, { module: "booking" }, "The booking page could not be loaded. Try again."),
+      error: await failAction(resolved.error, { module: "booking" }, "The booking page could not be loaded. Try again."),
     };
   }
-  if (!tenant.data) return { ok: false, error: "Booking is not available for this account." };
+  if (resolved.data.state === "inactive") return { ok: false, error: BOOKING_LINK_INACTIVE };
+  if (resolved.data.state !== "ok") {
+    return { ok: false, error: "Booking is not available for this account." };
+  }
+  const tenant = resolved.data.tenant;
 
-  const timeZone = tenant.data.timezone || "UTC";
-  const settings = bookingSettingsFrom(tenant.data);
-  const counts = await listBookingCounts(tenant.data.id, timeZone, month);
+  const timeZone = tenant.timezone || "UTC";
+  const settings = bookingSettingsFrom(tenant);
+  const counts = await listBookingCounts(tenant.id, timeZone, month);
   if (!counts.ok) {
     return {
       ok: false,
-      error: await failAction(counts.error, { tenantId: tenant.data.id, module: "booking" }),
+      error: await failAction(counts.error, { tenantId: tenant.id, module: "booking" }),
     };
   }
 
   return {
     ok: true,
-    tenantId: tenant.data.id,
-    businessName: tenant.data.business_name,
+    tenantId: tenant.id,
+    businessName: tenant.business_name,
     timeZone,
     settings,
     days: buildBookingDays(
-      tenant.data.business_hours,
+      tenant.business_hours,
       timeZone,
       counts.data,
       settings,
@@ -211,6 +231,15 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
   // A filled honeypot is a bot. It gets a success-shaped answer and no write.
   if (values.website) return { error: null, when: null };
 
+  const elapsed = bookingFormElapsed(values.formStartedAt);
+  if (
+    !Number.isFinite(elapsed) ||
+    elapsed < MIN_BOOKING_SUBMIT_MS ||
+    elapsed > BOOKING_FORM_MAX_AGE_MS
+  ) {
+    return { error: BOOKING_FORM_TOO_FAST, when: null };
+  }
+
   const address = resolveClientIp(await headers());
 
   if (values.isTest && !(await isSignedInAdmin())) {
@@ -235,6 +264,21 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     tenantId = live.tenantId;
     const { days, timeZone, settings, businessName } = live;
 
+    const services = await listPublicBookingServices(tenantId);
+    if (!services.ok) {
+      return {
+        error: await failAction(services.error, { tenantId, module: "booking" }),
+        when: null,
+      };
+    }
+    let chosenService: (typeof services.data)[number] | null = null;
+    if (values.serviceId) {
+      chosenService = services.data.find((service) => service.id === values.serviceId) ?? null;
+      if (!chosenService) return { error: BOOKING_SERVICE_UNAVAILABLE, when: null };
+    } else if (services.data.length > 0) {
+      return { error: "Choose a service.", when: null };
+    }
+
     // The durable count survives a deploy and covers every instance. A store
     // failure refuses the booking, because an unchecked write can spend the
     // client's SMS or email credit.
@@ -247,6 +291,14 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     }
     if (!attempt.data.allowed) {
       return { error: "Too many booking attempts. Try again in an hour.", when: null };
+    }
+
+    const now = new Date();
+    if (
+      (values.start && Date.parse(values.start) <= now.getTime()) ||
+      (!values.start && values.date < dateInZone(now, timeZone))
+    ) {
+      return { error: "That time is no longer available. Choose another time.", when: null };
     }
 
     const day = days.find((entry) => entry.date === values.date);
@@ -292,16 +344,26 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
       meetingMethod: meeting,
       token: values.token ?? null,
       notes: values.notes ?? null,
+      serviceId: chosenService?.id ?? null,
     });
     if (!booking.ok) {
       const reason = booking.error.detail.reason;
-      if (reason === "hour_full" || reason === "slot_taken") {
+      if (reason === "slot_taken") {
+        return { error: BOOKING_SLOT_TAKEN, when: null };
+      }
+      if (reason === "hour_full") {
         return {
           error: selectedHour
             ? fullHourMessage(selectedHour.label)
             : "That time is no longer available. Choose another time.",
           when: null,
         };
+      }
+      if (reason === "service_unavailable") {
+        return { error: BOOKING_SERVICE_UNAVAILABLE, when: null };
+      }
+      if (reason === "inactive") {
+        return { error: BOOKING_LINK_INACTIVE, when: null };
       }
       if (reason === "hold_required") {
         return {
@@ -384,35 +446,39 @@ async function queueCall(
   ) => Promise<Result<BookingQueueState>>,
   requiresQueue = true,
 ): Promise<QueueResult> {
-  const tenant = await getPublicBookingTenant(values.slug);
-  if (!tenant.ok) {
+  const resolved = await resolvePublicBookingLink(values.slug);
+  if (!resolved.ok) {
     return {
       error: await failAction(
-        tenant.error,
+        resolved.error,
         { module: "booking" },
         "The booking page could not be loaded. Try again.",
       ),
       state: null,
     };
   }
-  if (!tenant.data) return { error: "Booking is not available for this account.", state: null };
+  if (resolved.data.state === "inactive") return { error: BOOKING_LINK_INACTIVE, state: null };
+  if (resolved.data.state !== "ok") {
+    return { error: "Booking is not available for this account.", state: null };
+  }
+  const tenant = resolved.data.tenant;
 
-  const settings = bookingSettingsFrom(tenant.data);
+  const settings = bookingSettingsFrom(tenant);
   if (requiresQueue && (settings.maxPerHour === null || settings.maxPerHour <= 1)) {
     return { error: null, state: { status: "none", position: 0, inside: 0 } };
   }
 
-  const timeZone = tenant.data.timezone || "UTC";
+  const timeZone = tenant.timezone || "UTC";
   const start = new Date(values.start);
   if (dateInZone(start, timeZone) !== values.date) {
     return { error: "Choose a time again.", state: null };
   }
 
   const hour = hourInZone(start, timeZone);
-  const result = await call(tenant.data.id, values.date, hour, values.token);
+  const result = await call(tenant.id, values.date, hour, values.token);
   if (!result.ok) {
     return {
-      error: await failAction(result.error, { tenantId: tenant.data.id, module: "booking" }),
+      error: await failAction(result.error, { tenantId: tenant.id, module: "booking" }),
       state: null,
     };
   }

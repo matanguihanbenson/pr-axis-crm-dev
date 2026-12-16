@@ -843,6 +843,8 @@ function bookingActionInput({ date, start, suffix, token = null, notes = undefin
     email: `action-${suffix}-${stamp}@example.com`,
     meeting: "phone",
     notes,
+    serviceId: null,
+    formStartedAt: new Date(Date.now() - 5000).toISOString(),
     isTest: false,
     token,
     website: "",
