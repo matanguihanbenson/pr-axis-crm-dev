@@ -112,6 +112,8 @@ export function invoicePdfFacts(
     state: source.state === "paid" ? "paid" : "open",
     number: source.number,
     businessName: brand.businessName,
+    logoUrl: brand.logoUrl,
+    paymentInstructions: null,
     personName: source.customerName,
     issueDate: source.issueDate,
     dueDate: source.dueDate,
@@ -121,6 +123,7 @@ export function invoicePdfFacts(
     totalCents: source.totalCents,
     paidCents: source.paidCents,
     owedCents: source.owedCents,
+    payments: [],
     lines: source.lines,
   });
   if (!sheet) throw new Error("invoice facts are incomplete");

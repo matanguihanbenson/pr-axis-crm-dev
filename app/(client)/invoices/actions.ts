@@ -21,6 +21,7 @@ import {
   setCustomerInvoiceRepeatState,
 } from "@/lib/db/customer-invoice-repeats";
 import { setCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
+import { setCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
 import { INVOICE_FILE } from "@/lib/invoice-files";
 import { sendCustomerInvoiceReminder } from "@/lib/invoice-reminder-send";
 import {
@@ -38,6 +39,7 @@ import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import {
   INVOICE_PAYMENT,
+  INVOICE_PAY_INSTRUCTIONS,
   INVOICE_REFUSED,
   INVOICE_SEND,
   normalizeInvoicePaymentMethod,
@@ -395,6 +397,32 @@ export async function setInvoiceRepeatStateAction(
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_REPEAT.stateFailed, tenantId) };
+  }
+}
+
+export async function setInvoicePaymentInstructionsAction(
+  instructions: string,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    const parsed = z.string().trim().max(1000).safeParse(instructions);
+    if (!parsed.success) return { error: INVOICE_PAY_INSTRUCTIONS.failed };
+
+    const result = await setCustomerInvoicePaymentInstructions(
+      supabase,
+      tenantId,
+      parsed.data,
+    );
+    if (!result.ok) {
+      return { error: await caught(result.error, INVOICE_PAY_INSTRUCTIONS.failed, tenantId) };
+    }
+
+    revalidatePath("/invoices");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_PAY_INSTRUCTIONS.failed, tenantId) };
   }
 }
 

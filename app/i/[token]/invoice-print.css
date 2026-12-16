@@ -1,20 +1,20 @@
-/* Print rules for the customer invoice page only. The sheet keeps the business
-   name, invoice number, customer, issue day, due day, lines, total and the
-   quiet note. The shell, buttons and decorative parts stay off the paper. */
+/* Print rules for the customer invoice page only. The sheet keeps the logo,
+   business name, amount owed, how to pay, payment history, items, totals and
+   footer on one tidy page. Controls and navigation stay off the paper. */
 @media print {
   @page {
-    margin: 16mm;
+    size: A4;
+    margin: 12mm;
   }
 
   html,
   body {
     background: white !important;
     color: black !important;
+    font-size: 10pt;
   }
 
   nav,
-  header,
-  footer,
   aside,
   button,
   [data-print-hide] {
@@ -47,33 +47,60 @@
   }
 
   .invoice-sheet {
-    font-size: 11pt;
-    line-height: 1.4;
+    max-width: none !important;
+    font-size: 9.5pt;
+    line-height: 1.3;
+  }
+
+  .invoice-sheet > * + * {
+    margin-top: 0.65rem !important;
   }
 
   .invoice-sheet h1 {
-    font-size: 18pt;
+    font-size: 16pt;
+    line-height: 1.2;
+  }
+
+  .invoice-sheet h2 {
+    font-size: 10.5pt;
+  }
+
+  .invoice-sheet img {
+    max-height: 12mm;
+    width: auto;
+    object-fit: contain;
+  }
+
+  .invoice-sheet section,
+  .invoice-sheet header,
+  .invoice-sheet footer,
+  .invoice-sheet table,
+  .invoice-sheet dl,
+  .invoice-sheet p,
+  .invoice-sheet li {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .invoice-sheet .invoice-amount {
+    padding: 0.5rem 0.75rem !important;
+    border: 0.5pt solid black !important;
+    border-radius: 0.25rem !important;
   }
 
   .invoice-sheet table {
     width: 100%;
     border-collapse: collapse;
+    font-size: 8.5pt;
   }
 
   .invoice-sheet thead {
     display: table-header-group;
   }
 
-  .invoice-sheet tr,
-  .invoice-sheet dl,
-  .invoice-sheet p {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
   .invoice-sheet th,
   .invoice-sheet td {
-    padding: 0.25rem 0.5rem 0.25rem 0;
+    padding: 0.15rem 0.35rem 0.15rem 0;
     border-bottom: 0.5pt solid black;
     text-align: left;
     vertical-align: top;

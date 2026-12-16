@@ -8,6 +8,7 @@ import type { CustomerInvoiceTokenView } from "@/lib/db/customer-invoice-links";
 import {
   INVOICE_PUBLIC,
   INVOICE_SHEET,
+  invoiceDueWords,
   invoiceTotalWords,
 } from "@/lib/invoice-words";
 import {
@@ -24,36 +25,81 @@ export type InvoiceSheetLine = {
   amountWords: string;
 };
 
+export type InvoiceSheetPayment = {
+  key: string;
+  paidOnWords: string;
+  amountWords: string;
+  balanceWords: string;
+};
+
 export type InvoiceSheet = {
   businessName: string;
+  logoUrl: string | null;
+  paymentInstructions: string | null;
   number: string;
   personName: string | null;
   issueDateWords: string;
   dueDateWords: string;
+  dueWords: string;
+  isPaid: boolean;
   lines: InvoiceSheetLine[];
   totalWords: string;
   paidWords: string;
   owedWords: string;
   showBalance: boolean;
+  payments: InvoiceSheetPayment[];
   note: string | null;
   message: string;
 };
+
+function dayIn(timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
 
 /**
  * One invoice from the token view. An unknown link has no sheet, and a sheet
  * carries exactly the lines the view holds, in their saved order.
  */
-export function invoiceSheet(view: CustomerInvoiceTokenView): InvoiceSheet | null {
+export function invoiceSheet(
+  view: CustomerInvoiceTokenView,
+  today?: string,
+): InvoiceSheet | null {
   if (view.state === "unknown") return null;
   if (!view.businessName || !view.number || !view.dueDate) return null;
 
-  const showBalance = view.paidCents > 0;
+  const isPaid = view.state === "paid";
+  const paidCents = isPaid && view.paidCents <= 0 ? view.totalCents : view.paidCents;
+  const showBalance = paidCents > 0 || isPaid || (view.payments?.length ?? 0) > 0;
+  const day = today ?? dayIn(view.timeZone ?? "Asia/Manila");
+  const payments = (view.payments ?? []).map((payment, index) => ({
+    key: `${payment.paidOn}-${index}`,
+    paidOnWords: dateWords(payment.paidOn),
+    amountWords: invoiceTotalWords(payment.amountCents, view.currency),
+    balanceWords: invoiceTotalWords(
+      payment.balanceAfterCents ?? view.owedCents,
+      view.currency,
+    ),
+  }));
+
   return {
     businessName: view.businessName,
+    logoUrl: view.logoUrl ?? null,
+    paymentInstructions: view.paymentInstructions ?? null,
     number: view.number,
     personName: view.personName,
     issueDateWords: view.issueDate ? dateWords(view.issueDate) : "No date",
     dueDateWords: dateWords(view.dueDate),
+    dueWords: invoiceDueWords(day, view.dueDate, isPaid ? "paid" : "sent", view.owedCents),
+    isPaid,
     lines: view.lines.map((line) => ({
       id: line.id,
       description: line.description,
@@ -62,11 +108,12 @@ export function invoiceSheet(view: CustomerInvoiceTokenView): InvoiceSheet | nul
       amountWords: invoiceTotalWords(line.lineTotalCents, view.currency),
     })),
     totalWords: invoiceTotalWords(view.totalCents, view.currency),
-    paidWords: invoiceTotalWords(view.paidCents, view.currency),
+    paidWords: invoiceTotalWords(paidCents, view.currency),
     owedWords: invoiceTotalWords(view.owedCents, view.currency),
     showBalance,
+    payments,
     note: view.note,
-    message: view.state === "paid" ? INVOICE_PUBLIC.paid : INVOICE_PUBLIC.billed,
+    message: isPaid ? INVOICE_PUBLIC.paid : INVOICE_PUBLIC.billed,
   };
 }
 

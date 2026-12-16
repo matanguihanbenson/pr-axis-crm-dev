@@ -3266,7 +3266,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "The customer opens the link without signing in.",
-        see: "The page shows the business name, invoice number, customer name, lines, total and due day, with the line **This is what you were billed. Contact the business to pay.** A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.**",
+        see: "The page shows the business logo when one is saved and the business name as text. The amount still owed sits in large type with the due day in words, such as **Due in 6 days** or **Overdue by 6 days**, and a part-paid invoice shows **Paid $500.00 of $2,000.00**. **How to pay** shows the business payment instructions and **Use INV-0007 as the payment reference.**, with a **Copy details** control. **Payment history** lists each payment with its date, amount and **Balance after: $1,500.00**, or says **No payment is recorded on this invoice yet.** The items, note and footer line **This invoice was sent by PR-AXIS CRM.** follow. A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** for one tidy page with the logo, amount owed, items and how to pay.",
       },
       {
         text: "Press **Mark as sent** if you sent the invoice yourself.",
@@ -3306,7 +3306,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Press **Send this invoice** to email the customer a link. When the customer pays in part or in full, press **Record a payment** on the invoice, or **Mark as paid** for the whole invoice. When a sent invoice is late, open it and press **Send a reminder**. Read [[calendar-reviews/invoices-page]] and [[calendar-reviews/invoice-page]].",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoice-page", "calendar-reviews/quotes", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/invoices/; app/(client)/quotes/[id]/page.tsx; app/i/[token]/; components/client/invoices/; components/invoice/; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/invoice-sheet.ts; supabase/migrations/20261215001000_customer_invoices.sql; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql",
+      "app/(client)/invoices/; app/(client)/quotes/[id]/page.tsx; app/i/[token]/; components/client/invoices/; components/invoice/; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/invoice-sheet.ts; supabase/migrations/20261215001000_customer_invoices.sql; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261216000000_invoice_payment_instructions.sql",
     labels: [
       "Invoices",
       "Make an invoice",
@@ -3348,6 +3348,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "This invoice was cancelled. You do not need to pay it.",
       "Print or save this invoice",
       "The app does not take money. Mark as paid only records what you tell it.",
+      "How to pay",
+      "This shows on every invoice you send.",
+      "Save payment instructions",
+      "Payment instructions saved",
+      "Copy details",
+      "Details copied",
+      "Copy failed",
+      "Payment history",
+      "No payment is recorded on this invoice yet.",
+      "Balance after:",
+      "This invoice was sent by PR-AXIS CRM.",
     ],
     routes: ["/invoices", "/invoices/[id]"],
   },
@@ -3362,6 +3373,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Open **Invoices**.",
         see: "**Quotes** at the top, then the invoice state filters **All**, **Draft**, **Sent**, **Paid** and **Void**, and a summary line such as **4 open, $5,200 unpaid. 2 sent past the due day.**",
+      },
+      {
+        text: "Under **How to pay**, type the payment instructions for your customers, then press **Save payment instructions**.",
+        see: "The helper line reads **This shows on every invoice you send.** The toast reads **Payment instructions saved** and **The customer sees these on the invoice link.** The invoice link shows the same words under **How to pay** with the invoice reference.",
       },
       {
         text: "Under **Automatic reminders**, choose **Off** (default), **Remind me to send a nudge**, or **Send one reminder 3 days after the due day**, then press **Save reminder setting**.",
@@ -3393,7 +3408,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder**, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoicePaymentInstructionsSetting.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261216000000_invoice_payment_instructions.sql",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
@@ -3428,6 +3443,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Accepted quotes",
       "All invoices",
       "No customer",
+      "How to pay",
+      "This shows on every invoice you send.",
+      "Save payment instructions",
+      "Payment instructions saved",
     ],
     routes: ["/invoices"],
   },

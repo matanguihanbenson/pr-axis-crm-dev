@@ -49,6 +49,7 @@ export type Tenant = {
   booking_intro: string;
   services: unknown[];
   logo_url: string | null;
+  payment_instructions: string | null;
   brand_color: string | null;
   theme: TenantTheme;
   mode: TenantMode;

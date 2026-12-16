@@ -87,6 +87,32 @@ export const INVOICE_PUBLIC = {
   billed: "This is what you were billed. Contact the business to pay.",
   paid: "This invoice is paid. Thank you.",
   print: "Print or save this invoice",
+  howToPay: "How to pay",
+  noInstructions: "Contact the business to pay.",
+  reference: (number: string) => `Use ${number} as the payment reference.`,
+  copyDetails: "Copy details",
+  copying: "Copying details...",
+  copied: "Details copied",
+  copyFailed: "Copy failed",
+  copiedDetail: "Paste the details into your payment app or message.",
+  copyFailedDetail: "Select the details and copy them by hand.",
+  paymentHistory: "Payment history",
+  noPayments: "No payment is recorded on this invoice yet.",
+  balanceAfter: (words: string) => `Balance after: ${words}`,
+  paidOf: (paid: string, total: string) => `Paid ${paid} of ${total}`,
+  paidInFull: "Paid in full",
+  sentBy: "This invoice was sent by PR-AXIS CRM.",
+} as const;
+
+export const INVOICE_PAY_INSTRUCTIONS = {
+  label: "How to pay",
+  helper: "This shows on every invoice you send.",
+  save: "Save payment instructions",
+  saving: "Saving",
+  saved: "Payment instructions saved",
+  savedDetail: "The customer sees these on the invoice link.",
+  failed: "The payment instructions were not saved. Try again.",
+  notSet: "No payment instructions are set yet.",
 } as const;
 
 export const INVOICE_CLOSED = {
@@ -265,6 +291,23 @@ export function invoiceOverdueDays(today: string, dueDate: string): number {
 
 export function invoiceOverdueWords(days: number): string {
   return days === 1 ? "Overdue by 1 day" : `Overdue by ${days} days`;
+}
+
+export function invoiceDueWords(
+  today: string,
+  dueDate: string,
+  state: CustomerInvoiceState,
+  owedCents: number,
+): string {
+  if (state === "paid" || owedCents <= 0) return INVOICE_PUBLIC.paidInFull;
+  const todayAt = Date.parse(`${today}T00:00:00.000Z`);
+  const dueAt = Date.parse(`${dueDate}T00:00:00.000Z`);
+  if (Number.isNaN(todayAt) || Number.isNaN(dueAt)) return "";
+  const days = Math.round((dueAt - todayAt) / 86_400_000);
+  if (days > 1) return `Due in ${days} days`;
+  if (days === 1) return "Due in 1 day";
+  if (days === 0) return "Due today";
+  return invoiceOverdueWords(-days);
 }
 
 export function invoiceOverdueDaysFor(

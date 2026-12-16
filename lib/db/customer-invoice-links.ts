@@ -219,10 +219,18 @@ export async function markCustomerInvoiceSent(
   });
 }
 
+export type CustomerInvoiceTokenPayment = {
+  paidOn: string;
+  amountCents: number;
+  balanceAfterCents: number;
+};
+
 export type CustomerInvoiceTokenView = {
   state: "open" | "paid" | "unknown";
   number: string | null;
   businessName: string | null;
+  logoUrl: string | null;
+  paymentInstructions: string | null;
   personName: string | null;
   issueDate: string | null;
   dueDate: string | null;
@@ -232,6 +240,7 @@ export type CustomerInvoiceTokenView = {
   totalCents: number;
   paidCents: number;
   owedCents: number;
+  payments: CustomerInvoiceTokenPayment[];
   lines: QuoteLineView[];
 };
 
@@ -239,6 +248,8 @@ const EMPTY_VIEW: CustomerInvoiceTokenView = {
   state: "unknown",
   number: null,
   businessName: null,
+  logoUrl: null,
+  paymentInstructions: null,
   personName: null,
   issueDate: null,
   dueDate: null,
@@ -248,17 +259,37 @@ const EMPTY_VIEW: CustomerInvoiceTokenView = {
   totalCents: 0,
   paidCents: 0,
   owedCents: 0,
+  payments: [],
   lines: [],
 };
 
-type TokenRow = SendRow & {
-  paid_at: string | null;
-  tenant: Joined<{ business_name: string | null; timezone: string | null }>;
-  payments: Array<{ amount_cents: number | string }> | null;
+type TokenPaymentRow = {
+  amount_cents: number | string;
+  paid_on: string;
+  created_at: string | null;
+};
+
+type TokenRow = {
+  number: string;
+  state: CustomerInvoiceState;
+  issue_date: string;
+  due_date: string;
+  currency: string;
+  note: string | null;
+  total_cents: number | string;
+  contact: Joined<{ name: string | null }>;
+  tenant: Joined<{
+    business_name: string | null;
+    logo_url: string | null;
+    timezone: string | null;
+    payment_instructions: string | null;
+  }>;
+  lines: LineRow[] | null;
+  payments: TokenPaymentRow[] | null;
 };
 
 const TOKEN_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(amount_cents), tenant:tenants(business_name, timezone)";
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(amount_cents, paid_on, created_at), tenant:tenants(business_name, logo_url, timezone, payment_instructions)";
 
 /**
  * What the customer's link shows. The read runs with the service role client,
@@ -289,17 +320,40 @@ export async function getCustomerInvoiceByToken(
   const totalCents = Number(
     data.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
   );
-  const paidCents = (data.payments ?? []).reduce(
-    (sum, payment) => sum + Number(payment.amount_cents),
-    0,
+  const rawPayments = (data.payments ?? []).map((payment, index) => ({
+    amountCents: Number(payment.amount_cents),
+    paidOn: payment.paid_on,
+    createdAt: payment.created_at ?? `${payment.paid_on}T00:00:00.000Z`,
+    index,
+  }));
+  rawPayments.sort(
+    (a, b) =>
+      a.paidOn.localeCompare(b.paidOn) ||
+      a.createdAt.localeCompare(b.createdAt) ||
+      a.index - b.index,
   );
+  let runningPaid = 0;
+  const payments = rawPayments
+    .map((payment) => {
+      runningPaid += payment.amountCents;
+      return {
+        paidOn: payment.paidOn,
+        amountCents: payment.amountCents,
+        balanceAfterCents: Math.max(totalCents - runningPaid, 0),
+      };
+    })
+    .reverse();
+  const paidCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
   const owedCents = data.state === "paid" ? 0 : Math.max(totalCents - paidCents, 0);
+  const instructions = tenant?.payment_instructions?.trim() ?? "";
   return {
     ok: true,
     data: {
       state: data.state === "paid" ? "paid" : "open",
       number: data.number,
       businessName: tenant?.business_name ?? null,
+      logoUrl: tenant?.logo_url ?? null,
+      paymentInstructions: instructions ? instructions : null,
       personName: person?.name ?? null,
       issueDate: data.issue_date,
       dueDate: data.due_date,
@@ -309,6 +363,7 @@ export async function getCustomerInvoiceByToken(
       totalCents,
       paidCents,
       owedCents,
+      payments,
       lines,
     },
   };
