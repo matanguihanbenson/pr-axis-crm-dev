@@ -5457,6 +5457,16 @@ Status: agent's call - pending riv
 Outcome: Added `lib/module-store.ts`, `app/(client)/settings/store/page.tsx`, `components/client/ModuleStore.tsx`, `components/client/ModuleStoreView.tsx` and `tests/module-store-screen.test.mjs`; changed `lib/modules.ts`, `components/client/AppShell.tsx`, `components/client/ClientAppFrame.tsx`, `app/(client)/settings/page.tsx` and `lib/guides-content.ts`. `tests/module-store-screen.test.mjs` passes 4 of 4 (the existing database-backed module store test skips without Supabase env). `check:decisions`, `check:tenant-scope` and `check:prohibited` pass. `check:help` reports only the other chats' held-mail and plan-and-payment labels; the new module store article passes. Full `npm run typecheck` fails only on the security chat's untracked `lib/payments/receipt.ts` (TS2353 lines 69 and 71). `npm run build` did not finish within 4 minutes while the dev server was running, so no build result is claimed. No browser visual check was done.
 Source: Owner request in this chat, 16 Dec 2026; `docs/product-design.md`; `lib/payments/module-store.ts`; `lib/db/module-store.ts`; `app/(client)/settings/store/actions.ts`; `lib/modules.ts`.
 
+ID: D-455
+Date: 2026-12-16
+Area: Client help accuracy for the contact page, held messages and payment return
+Problem: `check:help` reported stale labels in `inbox-messages/held-mail` and `account/plan-and-payment`, and the contact page help still described the older overview layout instead of the timeline and action strip.
+Decision: Update the client help articles only: replace the `contacts-companies/the-contact-page` answer and add steps for the Overview strip, Timeline, Customer link, Show more and the empty timeline line; align `inbox-messages/held-mail` with the current Held messages screen labels (Waiting, Handled, Message, Release, Delete, Released, Deleted and the current error and confirmation copy); replace the stale plan return label with the current `We are still confirming your payment…`. Keep client and admin help separate and make no app code changes.
+Why: Help must name the labels the app renders now, or the reader cannot find the control and the help check fails.
+Status: agent's call - pending riv
+Outcome: Changed `lib/guides-content.ts` only. `npm run check:help` passes (58 articles, 13 topics, 207 addresses, 1115 labels), `check:prohibited` passes, `check:decisions` passes. No app code or admin help changed.
+Source: Owner request in this chat, 16 Dec 2026; `lib/guides-content.ts`; `components/client/ContactTimeline.tsx`; `components/client/held-mail/HeldMailList.tsx`; `lib/mail/held.ts`; `components/client/PaymentReturnModal.tsx`; `lib/payments/words.ts`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
