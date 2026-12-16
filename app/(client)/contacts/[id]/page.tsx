@@ -8,6 +8,7 @@ import { ContactDetailActions } from "@/components/client/ContactDetailActions";
 import { ContactFields } from "@/components/client/ContactFields";
 import { ContactIdentityCard } from "@/components/client/ContactIdentityCard";
 import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
+import { ContactTimelinePanel } from "@/components/client/ContactTimeline";
 import { ContactTabs } from "@/components/client/ContactTabs";
 import { ContactVisits } from "@/components/client/ContactVisits";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -17,7 +18,13 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { getContactPage } from "@/lib/db/contact-page";
+import {
+  CONTACT_TIMELINE_MAX_PAGE,
+  CONTACT_TIMELINE_PAGE_SIZE,
+  getContactTimelinePage,
+} from "@/lib/db/contact-timeline";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
+import { todayIn } from "@/lib/db/quotes";
 import { listProjectsForContact } from "@/lib/db/projects";
 import { contactTabs, getContactVisits } from "@/lib/db/contact-visits";
 import { WORK_TAB_KEY } from "@/lib/visit-words";
@@ -34,7 +41,7 @@ export default async function ContactDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; before?: string; after?: string }>;
+  searchParams: Promise<{ tab?: string; before?: string; after?: string; tl?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -72,8 +79,14 @@ export default async function ContactDetailPage({
   const hasQuotes = features.includes(featureKey("core_crm", "quotes"));
   const tabs = [...contactTabs(hasCalendar, tenant.work_word), { key: "activity", label: "Activity" }];
   const active = tabs.find((tab) => tab.key === options.tab)?.key ?? "overview";
+  const now = new Date();
+  const today = todayIn(timeZone, now);
+  const timelinePage = Math.min(
+    CONTACT_TIMELINE_MAX_PAGE,
+    Math.max(1, Number.parseInt(options.tl ?? "1", 10) || 1),
+  );
   const page = active === "overview"
-    ? await getContactPage(supabase, tenantId, id, enabled, timeZone, new Date(), { hasMessages, hasPipeline })
+    ? await getContactPage(supabase, tenantId, id, enabled, timeZone, now, { hasMessages, hasPipeline })
     : null;
   const person = page ? null : await getContact(supabase, tenantId, id);
   if (page && !page.ok) return <PageError failure={await logPageFailure(page.error, { tenantId, module: "contacts" })} />;
@@ -81,15 +94,32 @@ export default async function ContactDetailPage({
   const record = page?.data?.contact ?? person?.data;
   if (!record) notFound();
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity, projects, repeats] = await Promise.all([
+  const [peers, fields, visits, activity, projects, repeats, timeline] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
     active === "activity" ? getContactTimeline(supabase, tenantId, id, enabled, before ?? after, !before && !!after) : null,
     page && hasProjects ? listProjectsForContact(supabase, tenantId, id) : null,
     page && hasQuotes ? listCustomerInvoiceRepeats(supabase, tenantId, { contactId: id }) : null,
+    active === "overview"
+      ? getContactTimelinePage(supabase, tenantId, id, {
+          limit: timelinePage * CONTACT_TIMELINE_PAGE_SIZE,
+          page: timelinePage,
+          timeZone,
+          now,
+          today,
+          workWord: tenant.work_word,
+          bookingDetailsAvailable: enabled.includes("booking_page"),
+          features: {
+            hasMessages,
+            hasPipeline,
+            hasCalendar: hasCalendar || enabled.includes("booking_page"),
+            hasQuotes,
+          },
+        })
+      : null,
   ]);
-  for (const result of [fields, visits, activity, projects, repeats]) {
+  for (const result of [fields, visits, activity, projects, repeats, timeline]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
 
@@ -102,6 +132,13 @@ export default async function ContactDetailPage({
       />
       <ContactIdentityCard contact={record} className="mb-3" />
       <ContactTabs tabs={tabs} active={active} basePath={`/contacts/${record.id}`} />
+      {timeline?.ok && timeline.data ? (
+        <ContactTimelinePanel
+          data={timeline.data}
+          timeZone={timeZone}
+          baseHref={`/contacts/${record.id}`}
+        />
+      ) : null}
       {activity?.ok && (
         <ActivityFeed {...activity.data} timeZone={timeZone} baseHref={`/contacts/${id}?tab=activity`} hasCursor={!!(before || after)} />
       )}
