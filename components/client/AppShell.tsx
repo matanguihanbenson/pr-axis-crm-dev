@@ -27,6 +27,7 @@ import type { Business } from "@/lib/db/membership";
 import type { NavIcon, ModuleRoute } from "@/lib/modules";
 import { CLIENT_NOTIFICATIONS_HREF, type AppNotification } from "@/lib/notifications";
 import { BusinessSwitcher } from "./BusinessSwitcher";
+import { GlobalSearchProvider } from "./GlobalSearch";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
@@ -97,28 +98,30 @@ export function AppShell({
     }));
 
   return (
-    <WorkspaceShell
-      home="/dashboard"
-      context={businessName}
-      contextSlot={(isCollapsed) => (
-        <BusinessSwitcher
-          businesses={businesses}
-          availableSlots={availableSlots}
-          isCollapsed={isCollapsed}
-          canAddBusiness={canAddBusiness}
-        />
-      )}
-      navLabel="Main"
-      sections={[{ title: "Main", items }]}
-      email={email}
-      name={name}
-      settingsHref="/settings"
-      helpHref="/support/guides"
-      supportHref="/support"
-      notifications={notifications}
-      notificationsHref={CLIENT_NOTIFICATIONS_HREF}
-    >
-      {children}
-    </WorkspaceShell>
+    <GlobalSearchProvider>
+      <WorkspaceShell
+        home="/dashboard"
+        context={businessName}
+        contextSlot={(isCollapsed) => (
+          <BusinessSwitcher
+            businesses={businesses}
+            availableSlots={availableSlots}
+            isCollapsed={isCollapsed}
+            canAddBusiness={canAddBusiness}
+          />
+        )}
+        navLabel="Main"
+        sections={[{ title: "Main", items }]}
+        email={email}
+        name={name}
+        settingsHref="/settings"
+        helpHref="/support/guides"
+        supportHref="/support"
+        notifications={notifications}
+        notificationsHref={CLIENT_NOTIFICATIONS_HREF}
+      >
+        {children}
+      </WorkspaceShell>
+    </GlobalSearchProvider>
   );
 }

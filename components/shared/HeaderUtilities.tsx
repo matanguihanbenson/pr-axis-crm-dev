@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowRight, Bell, BellOff, Settings } from "lucide-react";
+import { ArrowRight, Bell, BellOff, Search, Settings } from "lucide-react";
 import Link from "next/link";
 import { createContext, useContext, type ReactNode } from "react";
+import { useGlobalSearch } from "@/components/client/GlobalSearch";
 import { Button } from "@/components/ui/Button";
 import type { AppNotification } from "@/lib/notifications";
 import { CountBadge } from "./CountBadge";
@@ -34,15 +35,28 @@ export function HeaderUtilitiesProvider({
  */
 export function HeaderUtilities() {
   const { notifications, notificationsHref, settingsHref } = useContext(HeaderUtilitiesContext);
+  const search = useGlobalSearch();
   const total = notifications.length;
   // The bell stays once the inbox exists, even with nothing unread, so the
   // header does not lose a control when the last row is read.
   const hasBell = Boolean(notificationsHref) || total > 0;
 
-  if (!settingsHref && !hasBell) return null;
+  if (!search && !settingsHref && !hasBell) return null;
 
   return (
     <div className="flex items-center gap-1">
+      {search ? (
+        <button
+          type="button"
+          aria-label="Search records"
+          aria-keyshortcuts="Control+K Meta+K"
+          title="Search records (Ctrl+K)"
+          onClick={search.open}
+          className="inline-flex size-7 touch-target items-center justify-center rounded-control text-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        >
+          <Search className="size-4" aria-hidden />
+        </button>
+      ) : null}
       {hasBell ? (
         <Popover
           label="Notifications"
