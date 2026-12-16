@@ -5497,6 +5497,16 @@ Status: agent's call - pending riv
 Outcome: Added `lib/db/company-timeline.ts`, `components/client/CompanyTimeline.tsx`, `components/client/CompanyLogoControl.tsx`, `app/(client)/companies/logo-actions.ts`, `tests/company-timeline.test.mjs` and `tests/company-logo.test.mjs`; changed `lib/db/timeline-shared.ts`, `lib/db/deal-timeline.ts`, `lib/db/companies.ts`, `lib/db/company-content.ts`, `lib/timeline.ts`, `components/shared/TimelinePanel.tsx`, `components/client/company/CompanyContentBlocks.tsx`, `app/(client)/companies/[id]/page.tsx` and `tests/dashboard-money.test.mjs`; removed `components/client/company/CompanyMoneyBlock.tsx`. The existing `20261208000100_tenant_logos_bucket.sql` migration was missing on hosted and was applied there; no new migration was needed. `bun --env-file=.env.local test --timeout 90000 tests/company-timeline.test.mjs tests/company-logo.test.mjs tests/contact-timeline.test.mjs tests/deal-timeline.test.mjs tests/companies.test.mjs` passes 30 of 30, and company-content passes 13 of 13. `check:tenant-scope` and `check:prohibited` pass. `npm run build` compiled successfully but failed its TypeScript phase only on unrelated uncommitted dashboard and security receipt files; our files add no type errors. No browser visual check was done.
 Source: Owner request in this chat, 16 Dec 2026; D-457; `app/(client)/companies/[id]/page.tsx`; `components/shared/TimelinePanel.tsx`; `lib/db/timeline-shared.ts`; `supabase/migrations/20261208000100_tenant_logos_bucket.sql`; `supabase/migrations/20261216050000_deal_timeline.sql`.
 
+ID: D-459
+Date: 2026-12-16
+Area: Client help for the company page
+Problem: The company detail page changed to a top strip, shared Timeline and linked Contacts, Deals and Invoices cards with logo controls, but no client help article described it, and two help articles still named labels that no screen shows.
+Decision: Added `contacts-companies/the-company-page` to `lib/guides-content.ts` with the owner's exact answer and five steps, and updated `contacts-companies/the-companies-page` to describe the Companies list page with real labels and a link to the new article. Changed `calendar-reviews/quotes` to reach the company-filtered quote list through the project page's `Open quotes` press, and removed the stale labels `Who is here?`, `What is in play?`, `See all quotes`, `What has been paid or promised?`, `Accepted this year`, `What happened lately?`, `No one works at this company yet.` and the old company block copy. No app code changed.
+Why: Every bold label in the client help must exist on a real screen, and the help must match the new company page without mixing client help with admin help.
+Status: agent's call - pending riv
+Outcome: `npm run check:help`, `npm run check:prohibited` and `npm run check:decisions` pass. Changed `lib/guides-content.ts` and `DECISIONS.md`; no app code changed.
+Source: Owner request in this chat, 16 Dec 2026; D-458; `app/(client)/companies/[id]/page.tsx`; `app/(client)/companies/page.tsx`; `app/(client)/quotes/page.tsx`; `app/(client)/projects/[id]/page.tsx`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
