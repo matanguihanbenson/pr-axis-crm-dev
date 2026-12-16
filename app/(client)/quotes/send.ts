@@ -32,7 +32,9 @@ export type SendQuoteInput = {
 /**
  * One press sends one mail. A live link is sent again as it is, so a second
  * press cannot replace the link a customer already holds. Only an explicit
- * new-link press writes a fresh token, and a closed quote refuses both.
+ * new-link press writes a fresh token, and a closed quote refuses both. The
+ * write claims the row against the state this send read, so a racing answer
+ * or a second simultaneous press is refused before any mail leaves.
  */
 export async function sendQuoteToCustomer(
   admin: SupabaseClient,
@@ -51,17 +53,27 @@ export async function sendQuoteToCustomer(
 
   const liveToken = quote.token && !quote.tokenUsedAt ? quote.token : null;
   const reuse = !input.newLink && Boolean(liveToken);
-  let token: string;
-  let wrote = false;
+  const token = reuse ? (liveToken as string) : randomBytes(24).toString("hex");
 
-  if (reuse) {
-    token = liveToken as string;
-  } else {
-    token = randomBytes(24).toString("hex");
-    const written = await writeQuoteLink(admin, input.tenant.id, quote.id, token, now, input.today);
-    if (!written.ok) return { status: "failed", message: QUOTE_SEND.failed };
-    if (!written.data) return { status: "failed", message: QUOTE_SEND.closed };
-    wrote = true;
+  // The write claims the send against the exact row this send read. A customer
+  // answer or another send between the read and this write makes it fail, so
+  // the answer stands and no second mail leaves.
+  const written = await writeQuoteLink(admin, input.tenant.id, quote.id, token, now, input.today, {
+    status: quote.status,
+    token: quote.token,
+    updatedAt: quote.updatedAt,
+  });
+  if (!written.ok) return { status: "failed", message: QUOTE_SEND.failed };
+  if (!written.data) {
+    const latest = await getQuoteForSend(admin, input.tenant.id, quote.id);
+    if (
+      latest.ok &&
+      latest.data &&
+      quoteClosed(latest.data.status, latest.data.validUntil, input.today, latest.data.answerSource)
+    ) {
+      return { status: "failed", message: QUOTE_SEND.closed };
+    }
+    return { status: "failed", message: QUOTE_SEND.changed };
   }
 
   const sent = await sendQuoteMail(admin, {
@@ -81,15 +93,19 @@ export async function sendQuoteToCustomer(
   });
 
   if (!sent.ok) {
-    if (wrote) {
-      await restoreQuoteBeforeSend(admin, input.tenant.id, quote.id, {
+    await restoreQuoteBeforeSend(
+      admin,
+      input.tenant.id,
+      quote.id,
+      {
         token: quote.token,
         tokenUsedAt: quote.tokenUsedAt,
         status: quote.status,
         sentAt: quote.sentAt,
         answerSource: quote.answerSource,
-      });
-    }
+      },
+      token,
+    );
     return { status: "failed", message: QUOTE_SEND.failed };
   }
 

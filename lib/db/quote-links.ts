@@ -52,6 +52,7 @@ export type QuoteSendRow = {
   contactName: string | null;
   contactEmail: string | null;
   sentAt: string | null;
+  updatedAt: string;
   totalCents: number;
   lines: QuoteLineView[];
 };
@@ -67,12 +68,13 @@ type SendRowRaw = {
   answer_source: QuoteAnswerSource | null;
   contact_id: string | null;
   sent_at: string | null;
+  updated_at: string;
   contact: { name: string; email: string | null } | { name: string; email: string | null }[] | null;
   lines: LineRow[] | null;
 };
 
 const SEND_SELECT =
-  "id, number, title, status, valid_until, token, token_used_at, answer_source, contact_id, sent_at, contact:contacts(name, email), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, token, token_used_at, answer_source, contact_id, sent_at, updated_at, contact:contacts(name, email), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 /** The quote a send needs: the person's address and the money the mail names. */
 export async function getQuoteForSend(
@@ -109,6 +111,7 @@ export async function getQuoteForSend(
       contactName: person?.name ?? null,
       contactEmail: person?.email ?? null,
       sentAt: data.sent_at,
+      updatedAt: data.updated_at,
       totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
       lines,
     },
@@ -116,10 +119,16 @@ export async function getQuoteForSend(
 }
 
 /**
- * Write a new link only when the quote is live, its old token is unused and
- * not expired, and the new token is different. A closed quote refuses here,
- * even if a caller raced a customer's accept between its read and this write.
+ * Claim the send against the exact quote the caller read. The write refuses a
+ * closed quote, a used token, or any change since the read, including a
+ * customer's answer that landed between the read and this write.
  */
+export type QuoteSendExpectation = {
+  status: QuoteStatus;
+  token: string | null;
+  updatedAt: string;
+};
+
 export async function writeQuoteLink(
   admin: SupabaseClient,
   tenantId: string,
@@ -127,15 +136,22 @@ export async function writeQuoteLink(
   token: string,
   now: Date,
   today: string = now.toISOString().slice(0, 10),
+  expect?: QuoteSendExpectation,
 ): Promise<Result<boolean>> {
   return query<boolean>(async () => {
-    const { data, error } = await admin.rpc("write_quote_link", {
+    const params: Record<string, unknown> = {
       p_tenant_id: tenantId,
       p_quote_id: id,
       p_token: token,
       p_now: now.toISOString(),
       p_today: today,
-    });
+    };
+    if (expect) {
+      params.p_expected_updated_at = expect.updatedAt;
+      params.p_expected_token = expect.token;
+      params.p_expected_status = expect.status;
+    }
+    const { data, error } = await admin.rpc("write_quote_link", params);
     if (error) return { data: null, error };
     return { data: data === true, error: null };
   });
@@ -183,6 +199,7 @@ export async function restoreQuoteBeforeSend(
     sentAt: string | null;
     answerSource: QuoteAnswerSource | null;
   },
+  writtenToken: string,
 ): Promise<void> {
   await admin
     .from("quotes")
@@ -194,7 +211,10 @@ export async function restoreQuoteBeforeSend(
       answer_source: previous.answerSource,
     })
     .eq("tenant_id", tenantId)
-    .eq("id", id);
+    .eq("id", id)
+    .eq("token", writtenToken)
+    .eq("status", "sent")
+    .is("token_used_at", null);
 }
 
 export type QuoteTokenView = {

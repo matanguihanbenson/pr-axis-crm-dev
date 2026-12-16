@@ -101,10 +101,12 @@ export const QUOTE_SEND = {
   press: "Send to customer",
   again: "Send again",
   newLink: "Make a new link",
+  sending: "Sending the quote…",
   sent: "The quote is sent to the customer. The link works once.",
   noEmail: "This person has no email address. Add one before you send.",
   answered: "The customer already answered this quote. It cannot be sent again.",
   closed: "This quote is closed. Make a new quote to send again.",
+  changed: "This quote changed before the send. Reload the page and check it, then try again.",
   failed: "The quote did not send. Try again in a minute.",
 } as const;
 

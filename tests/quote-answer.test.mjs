@@ -1074,4 +1074,173 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(usedRow.token, token, "no new link replaces the old one");
     assert.equal(usedRow.status, "declined");
   });
+
+  test("a send racing a customer answer refuses and keeps the answer", async () => {
+    const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Race answer ${stamp}`);
+    const tenant = {
+      id: tenantA.id,
+      business_name: tenantA.business_name,
+      currency_code: "USD",
+    };
+    const first = await sendQuoteToCustomer(service, {
+      tenant,
+      quoteId: id,
+      from: "shop@example.com",
+      today: TODAY,
+      now: NOW,
+      provider: createTestProvider({ ok: true, providerMessageId: "race-first" }),
+    });
+    assert.equal(first.status, "sent", JSON.stringify(first));
+    const { data: live } = await service
+      .from("quotes")
+      .select("token")
+      .eq("id", id)
+      .single();
+    assert.ok(live.token);
+
+    let raced = false;
+    let afterAnswer = null;
+    const raceAdmin = new Proxy(service, {
+      get(target, prop) {
+        if (prop === "rpc") {
+          return (fn, args, options) => {
+            if (fn !== "write_quote_link" || raced) return target.rpc(fn, args, options);
+            raced = true;
+            return (async () => {
+              const answered = await answerQuoteByToken(
+                service,
+                live.token,
+                "accepted",
+                TODAY,
+                new Date("2026-12-14T05:00:00Z"),
+              );
+              assert.equal(answered.ok, true, JSON.stringify(answered));
+              afterAnswer = (
+                await service
+                  .from("quotes")
+                  .select("status, token, token_used_at, decided_at, answer_source, sent_at")
+                  .eq("id", id)
+                  .single()
+              ).data;
+              return target.rpc(fn, args, options);
+            })();
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+
+    const provider = createTestProvider({ ok: true, providerMessageId: "race-second" });
+    const racedSend = await sendQuoteToCustomer(raceAdmin, {
+      tenant,
+      quoteId: id,
+      from: "shop@example.com",
+      today: TODAY,
+      now: new Date("2026-12-14T05:00:00Z"),
+      provider,
+      newLink: true,
+    });
+    assert.equal(raced, true, "the answer lands between the send's read and its write");
+    assert.equal(racedSend.status, "failed");
+    assert.equal(racedSend.message, QUOTE_SEND.closed);
+    assert.equal(provider.calls.length, 0, "no mail leaves after the customer answered");
+    assert.ok(afterAnswer, "the answer row was read after it was saved");
+    const after = (
+      await service
+        .from("quotes")
+        .select("status, token, token_used_at, decided_at, answer_source, sent_at")
+        .eq("id", id)
+        .single()
+    ).data;
+    assert.deepEqual(after, afterAnswer, "the customer's answer and used token are kept");
+  });
+
+  test("a double press of Send sends one mail and refuses the second send", async () => {
+    const id = await makeQuote(tenantA.id, personA.id, "2026-12-31", `Double press ${stamp}`);
+    const tenant = {
+      id: tenantA.id,
+      business_name: tenantA.business_name,
+      currency_code: "USD",
+    };
+    let release;
+    const gate = new Promise((resolve) => {
+      release = resolve;
+    });
+    let writes = 0;
+    const doubleAdmin = new Proxy(service, {
+      get(target, prop) {
+        if (prop === "rpc") {
+          return (fn, args, options) => {
+            if (fn !== "write_quote_link") return target.rpc(fn, args, options);
+            writes += 1;
+            return (async () => {
+              if (writes === 1) await gate;
+              else if (writes === 2) release();
+              return target.rpc(fn, args, options);
+            })();
+          };
+        }
+        const value = Reflect.get(target, prop, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    const first = createTestProvider({ ok: true, providerMessageId: "double-1" });
+    const second = createTestProvider({ ok: true, providerMessageId: "double-2" });
+    const results = await Promise.all([
+      sendQuoteToCustomer(doubleAdmin, {
+        tenant,
+        quoteId: id,
+        from: "shop@example.com",
+        today: TODAY,
+        now: NOW,
+        provider: first,
+      }),
+      sendQuoteToCustomer(doubleAdmin, {
+        tenant,
+        quoteId: id,
+        from: "shop@example.com",
+        today: TODAY,
+        now: NOW,
+        provider: second,
+      }),
+    ]);
+    assert.equal(writes, 2, "both presses reach the guarded write");
+    const sent = results.filter((result) => result.status === "sent");
+    const refused = results.filter((result) => result.status === "failed");
+    assert.equal(sent.length, 1, JSON.stringify(results));
+    assert.equal(refused.length, 1, JSON.stringify(results));
+    assert.equal(refused[0].message, QUOTE_SEND.changed);
+    assert.equal(
+      first.calls.length + second.calls.length,
+      1,
+      "only one mail leaves for a double press",
+    );
+    const { data: row } = await service
+      .from("quotes")
+      .select("status, token, sent_at, token_used_at")
+      .eq("id", id)
+      .single();
+    assert.equal(row.status, "sent");
+    assert.ok(row.token);
+    assert.ok(row.sent_at);
+    assert.equal(row.token_used_at, null);
+  });
+
+  test("the Send button locks on the first press and waits for the server", () => {
+    const button = readFileSync("components/client/quotes/SendQuoteButton.tsx", "utf8");
+    const lockAt = button.indexOf("locked.current = true");
+    const pendingAt = button.indexOf("setPending(", lockAt);
+    assert.ok(lockAt >= 0 && pendingAt > lockAt, "the lock is taken before the pending render");
+    assert.ok(button.includes('type: "loading"'));
+    assert.ok(button.includes("QUOTE_SEND.sending"));
+    assert.ok(button.includes('isLoading={pending === "send"}'));
+    const actionAt = button.indexOf("await sendQuoteAction");
+    const successAt = button.indexOf("toast.success(QUOTE_SEND.sent)", actionAt);
+    assert.ok(actionAt > 0 && successAt > actionAt, "success shows only after the server confirms");
+    assert.equal(
+      QUOTE_SEND.changed,
+      "This quote changed before the send. Reload the page and check it, then try again.",
+    );
+  });
 }
