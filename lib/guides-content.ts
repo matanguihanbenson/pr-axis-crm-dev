@@ -1989,19 +1989,23 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. At the top, **Quick actions** holds the presses you use most. When Quotes is on, the next card is **Money**. Under it, **What needs you now** lists the work for today as real rows. Below are the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
+      "The **Dashboard** is the first screen after sign-in. At the top, **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. Below it, **Recent activity** shows the newest few changes across contacts and deals. Next come **Quick actions**, **Money** when Quotes is on, the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
     steps: [
       {
-        text: "Use **Quick actions** at the top of the Dashboard to add a contact, add a lead, start an invoice, add a booking, or invite a member.",
+        text: "Start with **Needs you today** at the top of the Dashboard. It shows what needs a decision first.",
+        see: "**Overdue invoices** gives the count, the total still owed, and the oldest one or two overdue invoices with customer and amount. **Today and next visits** lists today's visits and the next few upcoming visits with time, contact and service. **Deals that need a nudge** lists open deals whose next action is past due or that have no activity for 7 days. **Waiting for replies** lists people who wrote in and have not had a reply. Each row opens the record or conversation it names. When a group is empty it says so in one sentence, as in **No visits booked for today.**",
+      },
+      {
+        text: "Read **Recent activity** under it. It shows the newest five changes across contacts and deals, newest first.",
+        see: "Notes, new contacts, deals opened, stage moves, visits and invoices, each opening its record. Use **All contacts** or **All deals** to open the full lists.",
+      },
+      {
+        text: "Use **Quick actions** to add a contact, add a lead, start an invoice, add a booking, or invite a member.",
         see: "The presses are **Add contact**, **Add lead**, **New invoice**, **Add booking**, and **Invite member**. You see only the actions your role and your plan allow.",
       },
       {
-        text: "If the business has Quotes on, start with **Money**. It adds up what customers still owe on sent invoices.",
+        text: "If the business has Quotes on, read **Money**. It adds up what customers still owe on sent invoices.",
         see: "**Still owed**, **Unpaid invoices**, **Past the due day** and **Paid last 30 days**, then the unpaid invoices oldest due day first, each with its due day, a late badge when it is late and what is still owed. Press an invoice to open it, or press **Invoices**. When nothing is owed, read **Nothing is unpaid right now.** or **No invoices have been made yet.** and press **Send an invoice** to open accepted quotes. The question mark reads **Money counts sent invoices that still have a balance. Draft, paid and void invoices are not counted as owed. Paid last 30 days adds the payments you recorded in the last 30 days.**",
-      },
-      {
-        text: "Start with **What needs you now**. It has four groups: **Today's bookings**, **Waiting for a reply**, **New leads this week**, and **Deals with no activity for 7 days**. Each row opens the record and names the next step: **Open**, **Reply** or **Book**.",
-        see: "A count on each group and up to three rows. A group with nothing says so in one sentence, as in **No message is waiting for a reply.**",
       },
       {
         text: "Then read the **Setup** card and the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
@@ -2028,9 +2032,25 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
     source:
-      "app/(client)/dashboard/page.tsx; components/client/MoneyCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts",
+      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts",
     labels: [
       "Dashboard",
+      "Needs you today",
+      "Overdue invoices",
+      "Today and next visits",
+      "Today",
+      "Next visits",
+      "Deals that need a nudge",
+      "Waiting for replies",
+      "Recent activity",
+      "All contacts",
+      "All deals",
+      "No invoice is overdue.",
+      "No visits booked for today.",
+      "No upcoming visits are booked.",
+      "No deal needs a nudge today.",
+      "No message is waiting for a reply.",
+      "No recent activity yet.",
       "Quick actions",
       "Add contact",
       "Add lead",

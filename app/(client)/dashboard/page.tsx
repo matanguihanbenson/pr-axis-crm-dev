@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
-import { NeedsNowCard, type Group } from "@/components/client/NeedsNowCard";
-import { getNeedsNow } from "@/lib/db/dashboard-now";
+import { NeedsYouToday, type TodaySection } from "@/components/client/NeedsYouToday";
+import { RecentActivity } from "@/components/client/RecentActivity";
+import { getNeedsYouToday } from "@/lib/db/dashboard-today";
+import { getRecentActivity } from "@/lib/db/dashboard-activity";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
@@ -181,41 +183,146 @@ async function QuickActions({
   return <DashboardQuickActions>{actions}</DashboardQuickActions>;
 }
 
-async function NeedsNow({
+async function NeedsYou({
   tenantId,
   enabled,
   timeZone,
   features,
   asOf,
+  currency,
 }: {
   tenantId: string;
   enabled: string[];
   timeZone: string;
   features: string[];
   asOf: Date;
+  currency: string | null;
 }) {
   const db = await getServerSupabase();
   if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
-  const now = await getNeedsNow(db, tenantId, enabled, timeZone, asOf);
-  const sections = [
-    ["bookings", featureKey("appointment", "calendar"), "Today's bookings", "No booking is left today."],
-    ["waiting", featureKey("instant_reply", "messages"), "Waiting for a reply", "No message is waiting for a reply."],
-    ["leads", featureKey("core_crm", "leads"), "New leads this week", "No new lead arrived this week."],
-    ["quiet", featureKey("core_crm", "pipeline"), "Deals with no activity for 7 days", "No deal has gone quiet this week."],
-  ] as const;
-  const groups: Group[] = [];
-  const failures = [];
-  for (const [key, feature, title, empty] of sections) {
-    if (!features.includes(feature)) continue;
-    const result = now[key];
-    if (result.ok) groups.push({ key, title, empty, block: result.data });
-    else failures.push(<SectionFailure key={key} error={result.error} tenantId={tenantId} />);
-  }
+  const now = await getNeedsYouToday(
+    db,
+    tenantId,
+    enabled,
+    features,
+    timeZone,
+    asOf,
+    currency,
+  );
+  const sections: TodaySection[] = [];
+  const failures: ReactNode[] = [];
+
+  const addOverdue = () => {
+    if (!features.includes(featureKey("core_crm", "quotes"))) return;
+    if (now.overdue.ok) {
+      sections.push({
+        key: "invoices",
+        title: "Overdue invoices",
+        href: "/invoices",
+        block: now.overdue.data,
+        empty: "No invoice is overdue.",
+      });
+    } else {
+      failures.push(<SectionFailure key="invoices" error={now.overdue.error} tenantId={tenantId} />);
+    }
+  };
+  const addVisits = () => {
+    if (!features.includes(featureKey("appointment", "calendar"))) return;
+    if (now.visits.ok) {
+      sections.push({
+        key: "visits",
+        title: "Today and next visits",
+        href: "/visits",
+        block: now.visits.data,
+        emptyToday: "No visits booked for today.",
+        emptyUpcoming: "No upcoming visits are booked.",
+      });
+    } else {
+      failures.push(<SectionFailure key="visits" error={now.visits.error} tenantId={tenantId} />);
+    }
+  };
+  const addDeals = () => {
+    if (!features.includes(featureKey("core_crm", "pipeline"))) return;
+    if (now.deals.ok) {
+      sections.push({
+        key: "deals",
+        title: "Deals that need a nudge",
+        href: "/pipeline",
+        block: now.deals.data,
+        empty: "No deal needs a nudge today.",
+        rule: "A deal needs a nudge when its next action is past due or it has no activity for 7 days.",
+      });
+    } else {
+      failures.push(<SectionFailure key="deals" error={now.deals.error} tenantId={tenantId} />);
+    }
+  };
+  const addReplies = () => {
+    if (!features.includes(featureKey("instant_reply", "messages"))) return;
+    if (now.replies.ok) {
+      sections.push({
+        key: "replies",
+        title: "Waiting for replies",
+        href: "/messages?view=reply",
+        block: now.replies.data,
+        empty: "No message is waiting for a reply.",
+      });
+    } else {
+      failures.push(<SectionFailure key="replies" error={now.replies.error} tenantId={tenantId} />);
+    }
+  };
+
+  addOverdue();
+  addVisits();
+  addDeals();
+  addReplies();
   return (
     <>
-      {groups.length > 0 && <NeedsNowCard groups={groups} />}
+      {sections.length > 0 && <NeedsYouToday sections={sections} currency={currency} />}
       {failures}
     </>
+  );
+}
+
+async function RecentActivitySection({
+  tenantId,
+  enabled,
+  features,
+  timeZone,
+  asOf,
+  showContacts,
+  showPipeline,
+}: {
+  tenantId: string;
+  enabled: string[];
+  features: string[];
+  timeZone: string;
+  asOf: Date;
+  showContacts: boolean;
+  showPipeline: boolean;
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const result = await getRecentActivity(
+    db,
+    tenantId,
+    enabled,
+    {
+      hasPipeline: showPipeline,
+      hasCalendar: features.includes(featureKey("appointment", "calendar")),
+      hasQuotes: features.includes(featureKey("core_crm", "quotes")),
+    },
+    timeZone,
+    asOf,
+    5,
+  );
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return (
+    <RecentActivity
+      entries={result.data}
+      timeZone={timeZone}
+      showContacts={showContacts}
+      showPipeline={showPipeline}
+    />
   );
 }
 
@@ -532,6 +639,27 @@ export default async function DashboardPage({
       />
 
       <section aria-label="Dashboard" className="grid grid-cols-1 gap-4">
+        <Suspense fallback={<PanelSkeleton label="Loading what needs you today" />}>
+          <NeedsYou
+            tenantId={tenant.id}
+            enabled={enabled}
+            features={features}
+            timeZone={timeZone}
+            asOf={asOf}
+            currency={tenant.currency_code ?? null}
+          />
+        </Suspense>
+        <Suspense fallback={<PanelSkeleton label="Loading recent activity" />}>
+          <RecentActivitySection
+            tenantId={tenant.id}
+            enabled={enabled}
+            features={features}
+            timeZone={timeZone}
+            asOf={asOf}
+            showContacts={contacts}
+            showPipeline={pipeline}
+          />
+        </Suspense>
         <Suspense fallback={<PanelSkeleton label="Loading quick actions" compact />}>
           <QuickActions
             tenantId={tenant.id}
@@ -551,9 +679,6 @@ export default async function DashboardPage({
             />
           </Suspense>
         )}
-        <Suspense fallback={<PanelSkeleton label="Loading what needs you now" />}>
-          <NeedsNow tenantId={tenant.id} enabled={enabled} features={features} timeZone={timeZone} asOf={asOf} />
-        </Suspense>
         <Suspense fallback={<PanelSkeleton label="Loading setup" compact />}>
           <Setup tenantId={tenant.id} setup={setup} />
         </Suspense>
