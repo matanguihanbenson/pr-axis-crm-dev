@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-186 Put Reports in the client sidebar and document Reports and top bar record search in client help (owner). See D-461 and `tests/nav-reports.test.mjs`.
+
 - [x] T-185 Rebuild the client Reports page around real payments, balances, completed visits with saved prices, deals and top services, with This month, Last month, This quarter and This year ranges (owner). See D-460 and `tests/reports.test.mjs`. Reports is not in the sidebar because `lib/modules.ts` was off-limits.
 
 - [x] T-184 Give the company detail page the shared timeline, top strip, linked records and owner logo upload/remove (owner). See D-458 and `tests/company-timeline.test.mjs`, `tests/company-logo.test.mjs`. The existing `tenant-logos` bucket migration was applied to hosted.

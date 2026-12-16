@@ -3,6 +3,7 @@
 import {
   Building2,
   CalendarDays,
+  ChartColumn,
   Clock,
   FileText,
   FolderKanban,
@@ -31,6 +32,7 @@ import { GlobalSearchProvider } from "./GlobalSearch";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
+  reports: ChartColumn,
   leads: UserPlus,
   contacts: Users,
   companies: Building2,

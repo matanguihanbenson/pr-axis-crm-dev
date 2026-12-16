@@ -108,6 +108,11 @@ export const TOPICS: readonly HelpTopic[] = [
     summary: "Work that runs for a while, with its stage and due date.",
   },
   {
+    id: "reports",
+    title: "Reports",
+    summary: "Money, visits and deals from your records for the range you pick.",
+  },
+  {
     id: "calendar-reviews",
     title: "Calendar and reviews",
     summary: "The bookings you take, and the review you ask for after a job.",
@@ -2106,6 +2111,56 @@ export const ARTICLES: readonly HelpArticle[] = [
 
   {
     topic: "start-here",
+    slug: "find-anything-fast",
+    section: "Every day",
+    title: "Find anything fast",
+    answer: "Search your records from the top bar, or press Ctrl+K (Cmd+K on Mac).",
+    steps: [
+      {
+        text: "Press **Search** in the top bar, or press Ctrl+K (Cmd+K on Mac).",
+        see: "A search box opens.",
+      },
+      {
+        text: "Type at least 2 characters.",
+        see: "Contacts match by name, email or phone. Companies match by name. Deals match by title. Invoices match by number or customer name. Quotes match by title or number. Services match by name.",
+      },
+      {
+        text: "Pick a result.",
+        see: "Results are grouped by record type, up to 5 per group with a total. Choosing one opens the record. You only see records in the business you are signed in to and features your plan includes.",
+      },
+      {
+        text: "Press Escape to close the search.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the search reads **Type at least 2 characters to search.**, type one more character.",
+      "If the search reads **No records match that search.**, try a shorter word or check the spelling.",
+      "If the search reads **Search could not load. Try again.**, close the search and try again.",
+    ],
+    whatHappensNext:
+      "Read [[start-here/the-dashboard]] to see today's numbers, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
+    related: ["start-here/the-dashboard", "leads/what-the-leads-page-shows"],
+    source:
+      "components/client/GlobalSearch.tsx; components/shared/HeaderUtilities.tsx; lib/db/record-search.ts; lib/record-search.ts; commit 4378efc",
+    labels: [
+      "Search",
+      "Search records",
+      "Type at least 2 characters to search.",
+      "No records match that search.",
+      "Search could not load. Try again.",
+      "Contacts",
+      "Companies",
+      "Deals",
+      "Invoices",
+      "Quotes",
+      "Services",
+      "Dashboard",
+    ],
+    routes: ["/dashboard", "/contacts", "/companies", "/pipeline", "/invoices", "/quotes", "/services"],
+  },
+
+  {
+    topic: "start-here",
     slug: "tasks",
     section: "Every day",
     title: "Tasks",
@@ -4057,6 +4112,84 @@ export const ARTICLES: readonly HelpArticle[] = [
       "(default)",
     ],
     routes: ["/pipeline", "/pipeline/archive", "/leads"],
+  },
+
+  {
+    topic: "reports",
+    slug: "reports-page",
+    section: "Reports",
+    title: "The Reports page",
+    answer:
+      "**Reports** shows how the business is doing beyond today. Every block reads the records for this business, and money uses the business currency.",
+    steps: [
+      {
+        text: "Open **Reports**.",
+        see: "The five blocks: **Money in**, **Still owed**, **Visits**, **Deals** and **Top services**.",
+      },
+      {
+        text: "Pick a range at the top: **This month**, **Last month**, **This quarter** or **This year**.",
+        see: "**This month** is the default. The range is a full calendar period in the business time zone, and the dates show under the buttons.",
+      },
+      {
+        text: "Read **Money in**.",
+        see: "Payments received in the range, with a total and a month-by-month bar list. When there are none, it says **No payments received in this range.**",
+      },
+      {
+        text: "Read **Still owed**.",
+        see: "Sent invoices that still have a balance as of today, split into **Not yet due** and **Overdue**, with the total at the top. An invoice due today counts as not yet due. When none has a balance, it says **No sent invoice has a balance.**",
+      },
+      {
+        text: "Read **Visits**.",
+        see: "**Completed visits** in the range and **Booking value** from the price saved on each visit, not today's service price. When there are none, it says **No completed visits in this range.**",
+      },
+      {
+        text: "Read **Deals**.",
+        see: "**Won** and **Lost** deals in the range, each with a count and total value, and **Open pipeline** at the end of the range. When no deal was won or lost, it says **No deal was won or lost in this range.**",
+      },
+      {
+        text: "Read **Top services**.",
+        see: "The three services with the most completed visits in the range. When no service has one, it says **No service has a completed visit in this range.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a block shows its empty line, there are no matching records in that range. Pick another range to check a different period.",
+      "**Still owed** always shows the balance as of today, so changing the range does not change it.",
+      "If money shows in the wrong currency symbol, check the business currency in Settings.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/invoices-page]] for invoices and payments, or [[pipeline/what-the-board-shows]] for open deals.",
+    related: [
+      "calendar-reviews/invoices-page",
+      "pipeline/what-the-board-shows",
+      "calendar-reviews/your-calendar",
+    ],
+    source:
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; components/shared/ComparisonBars.tsx; D-460",
+    labels: [
+      "Reports",
+      "This month",
+      "Last month",
+      "This quarter",
+      "This year",
+      "Money in",
+      "No payments received in this range.",
+      "Still owed",
+      "Not yet due",
+      "Overdue",
+      "No sent invoice has a balance.",
+      "Visits",
+      "Completed visits",
+      "Booking value",
+      "No completed visits in this range.",
+      "Deals",
+      "Won",
+      "Lost",
+      "Open pipeline",
+      "No deal was won or lost in this range.",
+      "Top services",
+      "No service has a completed visit in this range.",
+    ],
+    routes: ["/reports"],
   },
 ] as const;
 

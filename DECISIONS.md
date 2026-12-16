@@ -5518,6 +5518,17 @@ Status: agent's call - pending riv
 Outcome: `tests/reports.test.mjs` passes 8 tests covering range boundaries, tenant scope, money in, still owed, saved visit prices, won and lost deals, open pipeline at range end, empty states and totals. `tests/presentation.test.mjs` passes 4 tests. `check:help`, `check:prohibited`, `check:tenant-scope` and `check:decisions` pass. Typecheck fails only on the security chat's `lib/payments/receipt.ts`; our files add no type errors. Reports was not added to the sidebar because `lib/modules.ts` was off-limits in this job. No browser visual check was done.
 Source: Owner request in this chat, 16 Dec 2026; D-421; `app/(client)/reports/page.tsx`; `lib/db/reports.ts`; `components/shared/ComparisonBars.tsx`; `tests/reports.test.mjs`; `supabase/migrations/20261216060000_visit_price_snapshot.sql`; `supabase/migrations/20261211001100_opportunity_archive.sql`; `supabase/migrations/20261215005000_customer_invoice_payments.sql`.
 
+ID: D-461
+Date: 2026-12-16
+Owner: benny
+Area: Reports sidebar entry and client help
+Problem: /reports had no sidebar entry, and client help had no article for the rebuilt Reports page or the global record search in the top bar.
+Decision: Added a Reports route to the reporting module in `lib/modules.ts` with a new `reports` nav icon (`ChartColumn` in `components/client/AppShell.tsx`), sorted right after Dashboard. The route follows the reporting module and plan defaults like other entries, with no new feature flag. Added client help topic `reports` and article `reports/reports-page` with the Reports wording from D-460; the slug differs from the admin help path `reports/the-reports-page` so `check:help` passes. Added `start-here/find-anything-fast` beside the dashboard article with the record-search wording from commit 4378efc. Added `tests/nav-reports.test.mjs`; no other app code, top bar, global search files, payments files or admin guides were changed.
+Why: Owners can reach Reports from the sidebar and read help that matches the new screen and the top bar search.
+Status: agent's call - pending riv
+Outcome: `tests/nav-reports.test.mjs`, `tests/presentation.test.mjs` and `tests/booking-settings.test.mjs` pass 12 tests. `check:help` passes 61 articles and 14 topics; `check:prohibited`, `check:tenant-scope` and `check:decisions` pass. Typecheck fails only on other chats' `components/client/BookingLinkCard.tsx` and `lib/payments/receipt.ts`; our files add no errors.
+Source: Owner request in this chat, 16 Dec 2026; D-460; commits 54030bb and 4378efc; `lib/modules.ts`; `components/client/AppShell.tsx`; `lib/guides-content.ts`; `lib/record-search.ts`; `components/client/GlobalSearch.tsx`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

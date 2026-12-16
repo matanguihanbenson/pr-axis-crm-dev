@@ -20,6 +20,7 @@ export type ModuleCategory = "core" | "automation" | "communication" | "reportin
 
 export type NavIcon =
   | "dashboard"
+  | "reports"
   | "leads"
   | "contacts"
   | "companies"
@@ -358,11 +359,11 @@ export const MODULES: readonly ModuleDefinition[] = [
   {
     id: "reporting",
     name: "Reporting",
-    description: "Dashboard numbers and the weekly email summary.",
+    description: "Dashboard numbers, the Reports page and the weekly email summary.",
     category: "reporting",
     defaultEnabled: true,
     alwaysOn: false,
-    routes: [],
+    routes: [{ href: "/reports", label: "Reports", icon: "reports" }],
     tables: ["contacts", "messages", "appointments", "workflow_runs"],
     workflows: [],
     dependsOn: ["core_crm"],
@@ -483,6 +484,7 @@ export const MODULE_CATEGORIES: ModuleCategory[] = MODULES.reduce<ModuleCategory
 
 const NAV_ORDER: NavIcon[] = [
   "dashboard",
+  "reports",
   "leads",
   "contacts",
   "companies",
