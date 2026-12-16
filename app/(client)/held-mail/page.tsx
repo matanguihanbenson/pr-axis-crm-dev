@@ -54,7 +54,7 @@ export default async function HeldMailPage({
           <InfoPopover
             title={HELD_COPY.pageTitle}
             label="Held mail"
-            body="A held message was received for your business but not forwarded. Open it to read it, try it again, or close it so it is never sent."
+            body={HELD_COPY.pageDescription}
           />
         }
       />
@@ -71,7 +71,7 @@ export default async function HeldMailPage({
             },
             {
               value: "closed",
-              label: HELD_COPY.closed,
+              label: HELD_COPY.handled,
               href: "/held-mail?view=closed",
               isActive: view === "closed",
             },

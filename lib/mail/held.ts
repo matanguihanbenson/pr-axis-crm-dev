@@ -119,8 +119,8 @@ export function bulkDeleteConfirmText(count: number): string {
   return `${HELD_COPY.delete} ${count} messages? They will not be sent.`;
 }
 
-/** What a failed release says, in plain words and with the reason. */
-export function heldReleaseFailureText(reason: string, detail?: string | null): string {
+/** What a failed retry says, in plain words and with the reason. */
+export function heldRetryFailureText(reason: string, detail?: string | null): string {
   switch (reason) {
     case "no_forward_address":
       return "This message was not sent because the business has no alert email address. Add an alert email in Settings, then try again.";

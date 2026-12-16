@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-173 Restore held-mail imports and align the screen with the current data contract (owner). Typecheck and production build pass; see D-449 and agents/reports/T-173.md. Hosted DB needs 20261215024000_held_messages.sql if it has not been applied.
+
 - [ ] T-172 Improve table action button spacing, contrast, and labeled overflow separators (owner). Core UI is implemented and typechecked; completion awaits the required built-output doctor and signed-in visual check. See agents/reports/T-172.md.
 
 - [x] T-171 Add attributed task history and details, confirmed task actions and consistent icon actions across all data tables (owner). See D-430 and agents/reports/T-171.md.

@@ -5233,7 +5233,7 @@ Source: Owner request in this chat, 15 Dec 2026; `supabase/migrations/2026121500
 Area: Held mail, retry and close races
 Decision: `mail_messages.state` includes `sending`, with `claimed_at` and `claimed_by`. `claim_held_mail` atomically moves one open held row to `sending` when it is held, or when it is sending with a claim older than five minutes, and returns `claimed`, `sending`, `closed`, `gone` or `missing`. A retry claims the row before `deliverForward`; a provider failure calls `release_held_mail`, which returns the row to `held`, clears the claim and stores the failure reason only for the same claimant. A successful retry marks `forwarded` with resolution `sent` only where the row is still `sending` and claimed by that user. `close_held_mail` closes only a row still in `held` and reports `sending` for a claimed row, so close cannot win the race after a retry starts. The screen shows Sending, disables close and retry while sending, and refuses close with "This message is going out and cannot be closed."
 Why: Without one atomic claim, a close could mark a message closed after a retry already sent it, or two retries could send the same message twice. A five-minute lease lets a dead attempt be retried without stranding the row.
-Status: owner's decision, 15 Dec 2026
+Status: superseded by D-449
 Source: Owner request in this chat, 15 Dec 2026; `supabase/migrations/20261215006000_held_mail_sending.sql`; `lib/db/held-mail.ts`; `app/(client)/held-mail/actions.ts`; `lib/mail/held.ts`; commit `f17f548`
 
 ID: D-433
@@ -5395,6 +5395,16 @@ Why: Fee rates and plan prices are settings, not constants; missing data must st
 Status: agent's call - pending riv
 Outcome: Added `supabase/migrations/20261215023000_subscription_history_fees.sql`, `lib/payments/fees.ts`, `lib/db/subscription-history.ts` and `tests/subscription-history.test.mjs`; changed `app/api/webhooks/polar/route.ts`, `lib/payments/polar.ts`, `lib/payments/types.ts`, `lib/db/payments.ts`, `tests/module-store.test.mjs`, `tests/payments-grace.test.mjs`, `tests/payments-polar.test.mjs`, `agents/tasks.md`, `agents/status.md`, `DECISIONS.md` and `agents/decisions-one.txt`. Applied the migration to dev. See the chat for check results.
 Source: Owner request in this chat, 15 Dec 2026; `agents/rules/commits.md`; `supabase/migrations/20261215017000_payment_grace_downgrade.sql`; `supabase/migrations/20261215020000_admin_reports.sql`; `supabase/migrations/20261215021000_module_store.sql`; Polar fee figures given by the owner.
+
+ID: D-449
+Date: 2026-12-16
+Area: Held mail release and deletion contract
+Problem: The current held-mail screen still used the earlier close and retry contract after the data layer moved to release and delete semantics. That left imports unresolved and labels and result handling inconsistent with the committed migration.
+Decision: Preserve the five-minute atomic send claim and tenant-scoped reads. A successful retry stores `state = forwarded` with `resolution = sent`; the screen presents it as Released. Deletion calls the existing atomic `delete_held_mail` RPC and keeps the audit row; the screen presents it as Deleted. The `closeHeldMailRow` helper remains a compatibility adapter to that single delete writer. Retry errors use the shared `heldRetryFailureText` helper. No schema change is part of this fix.
+Why: The committed migration is the current data contract. Keeping the row and using the same claim and delete RPCs preserves audit history and prevents a send and delete from winning the same race.
+Status: agent's call — pending riv
+Outcome: Restored the held body and sent-state helpers, aligned the action results and list copy with sent/released/deleted states, and updated the page's handled view. `npm run typecheck`, `npm run build`, tenant-scope, AI-input, prohibited-copy, Modern Web Guidance legacy-scan and the Astryx built-project check passed. `check:help` could not start because Bun is unavailable; `npm audit` was blocked by automatic review because it would send dependency metadata to the public npm registry. The scan reported nine unrelated legacy findings. See `agents/reports/T-173.md`.
+Source: Owner request in this chat, 16 Dec 2026; the prior held-mail send-claim decision; `supabase/migrations/20261215024000_held_messages.sql`; `lib/db/held-mail.ts`; `lib/mail/held.ts`; `app/(client)/held-mail/actions.ts`.
 
 ## Corrections
 

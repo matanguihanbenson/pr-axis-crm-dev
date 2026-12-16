@@ -20,23 +20,21 @@ import { HELD_COPY, heldDateTimeText } from "@/lib/mail/held";
 import { HeldMailBody } from "./HeldMailBody";
 
 function statusLabel(row: HeldMailItem): string {
-  if (row.status === "sent") return "Sent";
+  if (row.status === "released") return HELD_COPY.released;
   if (row.status === "sending") return HELD_COPY.sending;
-  if (row.status === "closed") return "Marked as closed";
-  return "Waiting to go out";
+  if (row.status === "deleted") return HELD_COPY.deleted;
+  return HELD_COPY.waiting;
 }
 
 function statusTone(row: HeldMailItem): "neutral" | "ok" | "warn" {
-  if (row.status === "sent") return "ok";
-  if (row.status === "closed") return "neutral";
+  if (row.status === "released") return "ok";
+  if (row.status === "deleted") return "neutral";
   return "warn";
 }
 
 /**
- * The held-mail list. A row leaves this view the moment it is closed or sent,
- * and a second press can only read the server's already-closed or already-gone
- * sentence. Close always goes through the shared confirmation dialog with the
- * irreversible warning, and the body opens as text in the shared modal.
+ * A handled row leaves Waiting after it is sent or deleted. Deletion uses the
+ * shared confirmation dialog, and the body opens as text in the shared modal.
  */
 export function HeldMailList({
   rows,
@@ -50,7 +48,7 @@ export function HeldMailList({
   const router = useRouter();
   const toast = useToast();
   const [items, setItems] = useState(rows);
-  const [pending, setPending] = useState<{ id: string; action: "retry" | "close" } | null>(null);
+  const [pending, setPending] = useState<{ id: string; action: "retry" | "delete" } | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [bodyOpen, setBodyOpen] = useState(false);
@@ -108,7 +106,7 @@ export function HeldMailList({
         router.refresh();
         return;
       }
-      if (result.status === "already_closed" || result.status === "already_gone") {
+      if (result.status === "already_deleted" || result.status === "already_gone") {
         toast.info(result.message, "Nothing else was done.");
         removeRow(row.id);
         router.refresh();
@@ -127,13 +125,13 @@ export function HeldMailList({
     }
   }
 
-  async function close(row: HeldMailItem) {
-    setPending({ id: row.id, action: "close" });
+  async function remove(row: HeldMailItem) {
+    setPending({ id: row.id, action: "delete" });
     clearError(row.id);
     try {
       const result = await closeHeldMailAction(row.id);
       if (result.ok) {
-        toast.success("Message closed", result.message);
+        toast.success(HELD_COPY.deleted, result.message);
         removeRow(row.id);
         router.refresh();
         return;
@@ -143,7 +141,7 @@ export function HeldMailList({
         router.refresh();
         return;
       }
-      if (result.status === "already_closed" || result.status === "already_gone") {
+      if (result.status === "already_deleted" || result.status === "already_gone") {
         toast.info(result.message, "Nothing else was done.");
         removeRow(row.id);
         router.refresh();
@@ -156,7 +154,7 @@ export function HeldMailList({
         return;
       }
       setErrors((current) => ({ ...current, [row.id]: result.message }));
-      toast.error("Not closed", result.message);
+      toast.error("Not deleted", result.message);
     } finally {
       setPending(null);
     }
@@ -171,11 +169,11 @@ export function HeldMailList({
           <EmptyState
             headingLevel={2}
             icon={view === "waiting" ? Inbox : Eye}
-            title={view === "waiting" ? HELD_COPY.emptyWaitingTitle : HELD_COPY.emptyClosedTitle}
+            title={view === "waiting" ? HELD_COPY.emptyWaitingTitle : HELD_COPY.emptyHandledTitle}
             description={
               view === "waiting"
                 ? HELD_COPY.emptyWaitingDescription
-                : HELD_COPY.emptyClosedDescription
+                : HELD_COPY.emptyHandledDescription
             }
           />
         </Card>
@@ -250,7 +248,7 @@ export function HeldMailList({
                           onClick={() => void openBody(row)}
                           disabled={busy}
                         >
-                          {HELD_COPY.seeMail}
+                          {HELD_COPY.messageLabel}
                         </Button>
                         {view === "waiting" ? (
                           <>
@@ -262,8 +260,8 @@ export function HeldMailList({
                               disabled={busy || row.status === "sending"}
                             >
                               {pending?.id === row.id && pending.action === "retry"
-                                ? "Trying"
-                                : HELD_COPY.tryAgain}
+                                ? HELD_COPY.sending
+                                : HELD_COPY.release}
                             </Button>
                             <Button
                               size="sm"
@@ -272,7 +270,7 @@ export function HeldMailList({
                               onClick={() => setConfirmId(row.id)}
                               disabled={busy || row.status === "sending"}
                             >
-                              {HELD_COPY.markClosed}
+                              {HELD_COPY.delete}
                             </Button>
                           </>
                         ) : null}
@@ -288,20 +286,20 @@ export function HeldMailList({
 
       <ConfirmDialog
         open={confirmRow !== null}
-        title={HELD_COPY.markClosed}
-        description={HELD_COPY.closeWarning}
-        confirmLabel={HELD_COPY.markClosed}
+        title={HELD_COPY.deleteConfirm}
+        description={HELD_COPY.deleteDescription}
+        confirmLabel={HELD_COPY.delete}
         destructive
         onClose={() => setConfirmId(null)}
         onConfirm={async () => {
-          if (confirmRow) await close(confirmRow);
+          if (confirmRow) await remove(confirmRow);
         }}
       />
 
       <Modal
         open={bodyOpen}
         onClose={() => setBodyOpen(false)}
-        title={HELD_COPY.seeMail}
+        title={HELD_COPY.messageLabel}
         description="The message as it arrived."
         width="42rem"
         purpose="info"

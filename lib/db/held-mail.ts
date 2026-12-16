@@ -5,6 +5,7 @@ import type { MailRow } from "@/lib/db/mail";
 import {
   HELD_MAIL_PAGE_SIZE,
   heldKindLabel,
+  heldMailKind,
   heldReasonText,
 } from "@/lib/mail/held";
 import { query, queryPage, type Result } from "./result";
@@ -44,6 +45,20 @@ export type HeldMailPage = {
   total: number;
   waitingCount: number;
   oldestHeldAt: string | null;
+};
+
+export type HeldMailBody = {
+  id: string;
+  status: HeldMailStatus;
+  heldAt: string;
+  handledAt: string | null;
+  reasonText: string;
+  recipient: string;
+  sender: string;
+  subject: string;
+  kind: "incoming" | "reply";
+  kindLabel: string;
+  bodyText: string;
 };
 
 export type HeldMailFullRow = MailRow & {
@@ -94,7 +109,7 @@ function toItem(row: HeldMailListRow, namesByEmail: Map<string, string>): HeldMa
     recipientLabel: recipientName ?? row.address,
     sender: row.sender,
     subject: row.subject,
-    kind: heldKindLabel(row.address) === "Reply" ? "reply" : "incoming",
+    kind: heldMailKind(row.address),
     kindLabel: heldKindLabel(row.address),
     bodyText: row.body_text,
   };
@@ -207,14 +222,51 @@ export async function getHeldMailRecord(
   );
 }
 
+/** The stored body as text, limited to held-origin rows for this tenant. */
+export async function getHeldMailBody(
+  admin: SupabaseClient,
+  input: { tenantId: string; messageId: string },
+): Promise<Result<HeldMailBody | null>> {
+  const found = await getHeldMailRecord(admin, input);
+  if (!found.ok) return found;
+  const row = found.data;
+  if (
+    !row ||
+    (row.state !== "held" &&
+      row.state !== "sending" &&
+      row.resolution !== "closed" &&
+      row.resolution !== "sent" &&
+      row.resolution !== "released" &&
+      row.resolution !== "deleted")
+  ) {
+    return { ok: true, data: null };
+  }
+  return {
+    ok: true,
+    data: {
+      id: row.id,
+      status: statusOf({ state: row.state, closed_at: row.closed_at, resolution: row.resolution }),
+      heldAt: row.received_at,
+      handledAt: row.closed_at,
+      reasonText: heldReasonText(row.held_reason),
+      recipient: row.address,
+      sender: row.sender,
+      subject: row.subject,
+      kind: heldMailKind(row.address),
+      kindLabel: heldKindLabel(row.address),
+      bodyText: row.body_text,
+    },
+  };
+}
+
 /**
  * After a release sends, the row leaves Waiting and appears in Handled as
  * released. The state check in the same update stops a second press from
  * writing again.
  */
-export async function markHeldMailReleased(
+export async function markHeldMailSent(
   admin: SupabaseClient,
-  input: { tenantId: string; messageId: string; releasedBy: string | null; at?: string },
+  input: { tenantId: string; messageId: string; sentBy: string | null; at?: string },
 ): Promise<Result<boolean>> {
   const updated = await query<{ id: string }[]>(() =>
     admin
@@ -222,13 +274,13 @@ export async function markHeldMailReleased(
       .update({
         state: "forwarded",
         closed_at: input.at ?? new Date().toISOString(),
-        closed_by: input.releasedBy,
-        resolution: "released",
+        closed_by: input.sentBy,
+        resolution: "sent",
       })
       .eq("tenant_id", input.tenantId)
       .eq("id", input.messageId)
       .eq("state", "sending")
-      .eq("claimed_by", input.releasedBy)
+      .eq("claimed_by", input.sentBy)
       .is("closed_at", null)
       .select("id"),
   );
@@ -323,4 +375,16 @@ export async function deleteHeldMailRow(
     return { ok: true, data: value };
   }
   return { ok: true, data: "unchanged" };
+}
+
+/** Keep the screen's close action on the current delete RPC and audit trail. */
+export async function closeHeldMailRow(
+  admin: SupabaseClient,
+  input: { tenantId: string; messageId: string; closedBy: string | null },
+): Promise<Result<DeleteHeldMailResult>> {
+  return deleteHeldMailRow(admin, {
+    tenantId: input.tenantId,
+    messageId: input.messageId,
+    deletedBy: input.closedBy,
+  });
 }

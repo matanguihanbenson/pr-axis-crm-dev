@@ -23,10 +23,10 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
 const idSchema = z.string().uuid();
 
 export type HeldMailActionResult =
-  | { ok: true; status: "sent" | "closed"; message: string }
+  | { ok: true; status: "sent" | "deleted"; message: string }
   | {
       ok: false;
-      status: "already_closed" | "already_gone" | "sending" | "failed" | "denied" | "missing";
+      status: "already_deleted" | "already_gone" | "sending" | "failed" | "denied" | "missing";
       message: string;
     };
 
@@ -57,9 +57,9 @@ function denied(message: string): HeldMailActionResult {
 }
 
 /**
- * Try one held message again. The row is claimed as sending before the
- * provider call, so a close and a second retry see the claim and stop. A
- * provider failure puts the row back in held with the reason.
+ * Retry one held message. The row is claimed as sending before the provider
+ * call, so a delete and a second retry see the claim and stop. A provider
+ * failure puts the row back in held with the reason.
  */
 export async function retryHeldMailAction(messageId: string): Promise<HeldMailActionResult> {
   const context = await actionContext();
@@ -96,20 +96,19 @@ export async function retryHeldMailAction(messageId: string): Promise<HeldMailAc
         return { ok: false, status: "failed", message };
       }
       const row = found.data;
-      if (
-        !row ||
-        (row.state !== "held" &&
-          row.state !== "sending" &&
-          row.resolution !== "closed" &&
-          row.resolution !== "sent")
-      ) {
+      if (!row) {
         return { ok: false, status: "missing", message: "This message could not be found." };
       }
-      if (row.resolution === "closed") {
+      if (row.resolution === "deleted" || row.resolution === "closed") {
         revalidatePath("/held-mail");
-        return { ok: false, status: "already_closed", message: HELD_COPY.alreadyClosed };
+        return { ok: false, status: "already_deleted", message: HELD_COPY.alreadyDeleted };
       }
-      if (row.resolution === "sent" || row.state === "forwarded" || row.state === "forward_failed") {
+      if (
+        row.resolution === "sent" ||
+        row.resolution === "released" ||
+        row.state === "forwarded" ||
+        row.state === "forward_failed"
+      ) {
         revalidatePath("/held-mail");
         return { ok: false, status: "already_gone", message: HELD_COPY.alreadyGone };
       }
@@ -136,9 +135,9 @@ export async function retryHeldMailAction(messageId: string): Promise<HeldMailAc
         case "sending":
           revalidatePath("/held-mail");
           return { ok: false, status: "sending", message: HELD_COPY.alreadySending };
-        case "closed":
+        case "deleted":
           revalidatePath("/held-mail");
-          return { ok: false, status: "already_closed", message: HELD_COPY.alreadyClosed };
+          return { ok: false, status: "already_deleted", message: HELD_COPY.alreadyDeleted };
         case "gone":
           revalidatePath("/held-mail");
           return { ok: false, status: "already_gone", message: HELD_COPY.alreadyGone };
@@ -182,7 +181,7 @@ export async function retryHeldMailAction(messageId: string): Promise<HeldMailAc
       const marked = await markHeldMailSent(admin, {
         tenantId: context.tenantId,
         messageId: row.id,
-        closedBy: context.userId,
+        sentBy: context.userId,
       });
       if (!marked.ok) {
         await logHealthEvent(
@@ -213,8 +212,8 @@ export async function retryHeldMailAction(messageId: string): Promise<HeldMailAc
 }
 
 /**
- * Mark one held message as closed. It is never sent and cannot be undone. A
- * second press reads the already-closed sentence and changes nothing.
+ * Delete one held message without sending it. The row remains for its audit
+ * history, and a second press changes nothing.
  */
 export async function closeHeldMailAction(messageId: string): Promise<HeldMailActionResult> {
   const context = await actionContext();
@@ -222,14 +221,14 @@ export async function closeHeldMailAction(messageId: string): Promise<HeldMailAc
 
   const parsed = idSchema.safeParse(messageId);
   if (!parsed.success) {
-    return { ok: false, status: "failed", message: "Choose a held message to close." };
+    return { ok: false, status: "failed", message: "Choose a held message to delete." };
   }
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, status: "failed", message: "The app is not configured. Contact pr-axis." };
 
   const guarded = await guardAction(
     {
-      scope: "held-mail-close",
+      scope: "held-mail-delete",
       key: context.userId,
       limit: 20,
       windowMs: 60_000,
@@ -247,25 +246,26 @@ export async function closeHeldMailAction(messageId: string): Promise<HeldMailAc
         const message = await failAction(
           closed.error,
           { tenantId: context.tenantId, module: "mail" },
-          "The message was not closed. Reload the page and try again.",
+          "The message was not deleted. Reload the page and try again.",
         );
         return { ok: false, status: "failed", message };
       }
 
       switch (closed.data) {
-        case "closed":
+        case "deleted":
           revalidatePath("/held-mail");
-          return { ok: true, status: "closed", message: "The message was marked as closed." };
-        case "already_closed":
-        case "unchanged":
+          return { ok: true, status: "deleted", message: "The message was deleted." };
+        case "already_deleted":
           revalidatePath("/held-mail");
-          return { ok: false, status: "already_closed", message: HELD_COPY.alreadyClosed };
+          return { ok: false, status: "already_deleted", message: HELD_COPY.alreadyDeleted };
         case "already_gone":
           revalidatePath("/held-mail");
           return { ok: false, status: "already_gone", message: HELD_COPY.alreadyGone };
         case "sending":
           revalidatePath("/held-mail");
-          return { ok: false, status: "sending", message: HELD_COPY.closeWhileSending };
+          return { ok: false, status: "sending", message: HELD_COPY.deleteWhileSending };
+        case "unchanged":
+          return { ok: false, status: "missing", message: "This message could not be found." };
         default:
           return { ok: false, status: "missing", message: "This message could not be found." };
       }

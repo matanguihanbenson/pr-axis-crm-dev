@@ -39,7 +39,7 @@ export function HeldMailBody({
         <p className="text-xs text-muted">{HELD_COPY.sendingHint}</p>
       ) : mail.status !== "waiting" ? (
         <p className="text-xs text-muted">
-          {mail.status === "sent" ? "This message was sent." : "This message was marked as closed."}
+          {mail.status === "released" ? "This message was sent." : "This message was deleted."}
         </p>
       ) : null}
     </div>
