@@ -61,6 +61,7 @@ if (!url || !anonKey || !serviceKey) {
   const { createTestProvider } = await import("@/lib/mail/providers/test");
   const { sendInvoiceToCustomer } = await import("@/app/(client)/invoices/send");
   const { InvoiceSheetView } = await import("@/components/invoice/InvoiceSheetView");
+  const { connectDatabase, databaseUrlFromEnv } = await import("./support/database.mjs");
   const { createElement } = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
 
@@ -275,6 +276,8 @@ if (!url || !anonKey || !serviceKey) {
       ["total_cents", 1],
       ["currency", "EUR"],
       ["contact_id", null],
+      ["quote_id", null],
+      ["token", "b".repeat(48)],
     ]) {
       const changed = await service
         .from("customer_invoices")
@@ -325,6 +328,35 @@ if (!url || !anonKey || !serviceKey) {
       .order("position", { ascending: true });
     assert.deepEqual(linesAfter, linesBefore, "no line was added, changed or removed");
   }
+
+  test("invoice policies are select-only for signed-in clients", async () => {
+    const databaseUrl = databaseUrlFromEnv();
+    if (!databaseUrl) return;
+    const db = connectDatabase(databaseUrl);
+    const policies = await db`
+      select tablename, cmd
+      from pg_policies
+      where schemaname = 'public'
+        and tablename in ('customer_invoices', 'customer_invoice_lines', 'customer_invoice_counters')
+      order by tablename
+    `;
+    assert.equal(policies.length, 3, "each invoice table has one authenticated policy");
+    assert.equal(
+      policies.every((policy) => policy.cmd === "SELECT"),
+      true,
+      "authenticated policies are select-only",
+    );
+    const writeGrants = await db`
+      select table_name, privilege_type
+      from information_schema.role_table_grants
+      where table_schema = 'public'
+        and table_name in ('customer_invoices', 'customer_invoice_lines', 'customer_invoice_counters')
+        and grantee in ('authenticated', 'anon')
+        and privilege_type <> 'SELECT'
+    `;
+    assert.equal(writeGrants.length, 0, "signed-in and anonymous clients get no direct write grant");
+    await db.close();
+  });
 
   test("an invoice made from a quote copies its lines and total and leaves the quote alone", async () => {
     const quoteBefore = await getQuote(clientA, tenantA.id, quoteA, TODAY);
