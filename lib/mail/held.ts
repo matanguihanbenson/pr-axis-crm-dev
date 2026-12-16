@@ -3,33 +3,43 @@ import { replyTokenFromAddress } from "./address";
 import { FORWARD_ADDRESS_REFUSAL } from "./forward";
 
 /**
- * The words the held-mail screen uses. A hold reason is a sentence a person
- * can read, never the setting key the inbound route stored.
+ * The words the held-messages screen uses. A hold reason is a sentence a
+ * person can read, never the setting key the inbound route stored.
  */
 export const HELD_MAIL_PAGE_SIZE = 25;
 
 export const HELD_COPY = {
-  pageTitle: "Held mail",
+  pageTitle: "Held messages",
   pageDescription:
-    "Messages we received for your business but did not forward yet. Try one again, or close it.",
+    "Messages we received for your business but did not forward yet. Read one, release it, or delete it.",
   waiting: "Waiting",
+  handled: "Handled",
   sending: "Sending",
-  closed: "Closed",
-  tryAgain: "Try again",
-  markClosed: "Mark as closed",
-  seeMail: "See the mail",
-  closeWarning: "It will not be sent. This cannot be undone.",
-  alreadyClosed: "This message is already closed.",
+  release: "Release",
+  delete: "Delete",
+  released: "Released",
+  deleted: "Deleted",
+  releasedConfirm: "Released",
+  messageLabel: "Message",
+  noBody: "This message has no body text.",
+  releaseConfirmPrefix: "Release this message to ",
+  deleteConfirm: "Delete this message? It will not be sent.",
+  releaseDescription: "The message will be sent now.",
+  deleteDescription: "This cannot be undone.",
+  bulkReleaseDescription: "The selected messages will be sent now.",
+  bulkDeleteDescription: "The selected messages will not be sent. This cannot be undone.",
+  alreadyDeleted: "This message was already deleted.",
   alreadyGone: "This message has already gone.",
   alreadySending: "This message is going out. Wait a moment, then look again.",
-  closeWhileSending: "This message is going out and cannot be closed.",
-  sendingHint: "This message is going out now. It cannot be closed while it is sending.",
-  emptyWaitingTitle: "No held mail",
+  deleteWhileSending: "This message is going out and cannot be deleted.",
+  sendingHint: "This message is going out now. It cannot be deleted while it is sending.",
+  memberReadOnly: "Only the owner can release messages.",
+  emptyWaitingTitle: "No messages are held for review.",
   emptyWaitingDescription:
     "A message appears here if the mail service has to hold it.",
-  emptyClosedTitle: "Nothing is closed yet",
-  emptyClosedDescription:
-    "A message you close or send after it was held appears here.",
+  emptyHandledTitle: "No messages have been handled yet",
+  emptyHandledDescription:
+    "A message you release or delete appears here.",
 } as const;
 
 const HELD_REASON_TEXT: Record<string, string> = {
@@ -85,13 +95,32 @@ export function heldDateTimeText(iso: string, timeZone = "UTC"): string {
 
 /** One summary line in words, with no setting key or mail term inside. */
 export function heldSummary(count: number, oldestHeldAt: string | null, timeZone = "UTC"): string {
-  if (count <= 0 || !oldestHeldAt) return "No messages are waiting to go out.";
+  if (count <= 0 || !oldestHeldAt) return "No messages are held for review.";
   const subject = count === 1 ? "1 message is" : `${count} messages are`;
-  return `${subject} waiting to go out. The oldest was held on ${heldDayText(oldestHeldAt, timeZone)}.`;
+  return `${subject} held for review. The oldest was held on ${heldDayText(oldestHeldAt, timeZone)}.`;
 }
 
-/** What a failed retry says, in plain words and with the reason. */
-export function heldRetryFailureText(reason: string, detail?: string | null): string {
+export function releaseConfirmText(recipientLabel: string): string {
+  return `${HELD_COPY.releaseConfirmPrefix}${recipientLabel}?`;
+}
+
+export function bulkActionLabel(action: "release" | "delete", count: number): string {
+  const noun = count === 1 ? "message" : "messages";
+  return `${action === "release" ? HELD_COPY.release : HELD_COPY.delete} ${count} ${noun}`;
+}
+
+export function bulkReleaseConfirmText(count: number): string {
+  const noun = count === 1 ? "message" : "messages";
+  return `${HELD_COPY.release} ${count} ${noun}?`;
+}
+
+export function bulkDeleteConfirmText(count: number): string {
+  if (count === 1) return HELD_COPY.deleteConfirm;
+  return `${HELD_COPY.delete} ${count} messages? They will not be sent.`;
+}
+
+/** What a failed release says, in plain words and with the reason. */
+export function heldReleaseFailureText(reason: string, detail?: string | null): string {
   switch (reason) {
     case "no_forward_address":
       return "This message was not sent because the business has no alert email address. Add an alert email in Settings, then try again.";
@@ -108,7 +137,7 @@ export function heldRetryFailureText(reason: string, detail?: string | null): st
     case "paused":
       return detail?.trim() || userMessage("CRM_MAIL_PAUSED");
     case "provider":
-      return "The mail service did not accept the message again. Try again in a minute.";
+      return "The mail service did not accept the message. It was not sent. Try again in a minute.";
     case "config":
       return "The mail service is not set up correctly, so the message was not sent. Contact pr-axis.";
     case "build":
