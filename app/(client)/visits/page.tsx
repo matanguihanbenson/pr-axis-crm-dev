@@ -12,7 +12,12 @@ import { listActiveServices } from "@/lib/db/services";
 import { getVisitsPage } from "@/lib/db/visits";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { workWords } from "@/lib/visit-words";
-import type { VisitsView } from "@/lib/visits-words";
+import {
+  knownVisitFilterId,
+  visitsPageHref,
+  visitsSearchText,
+  type VisitsView,
+} from "@/lib/visits-words";
 
 export async function generateMetadata(): Promise<Metadata> {
   const session = await getClientSession();
@@ -42,23 +47,15 @@ export default async function VisitsPage({
 
   const params = await searchParams;
   const view: VisitsView = params.view === "past" ? "past" : "upcoming";
-  const staffUserId = z.uuid().safeParse(params.staff).success ? (params.staff as string) : null;
-  const serviceId = z.uuid().safeParse(params.service).success ? (params.service as string) : null;
-  const q = z.string().trim().max(120).catch("").parse(params.q ?? "");
+  const rawStaff = typeof params.staff === "string" ? params.staff : null;
+  const rawService = typeof params.service === "string" ? params.service : null;
+  const rawQ = typeof params.q === "string" ? params.q : null;
+  const shapeStaff = z.uuid().safeParse(rawStaff).success ? rawStaff : null;
+  const shapeService = z.uuid().safeParse(rawService).success ? rawService : null;
+  const q = visitsSearchText(rawQ ?? undefined);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const currency = tenant.currency_code ?? null;
-
-  function href(nextView: VisitsView, nextPage = 1) {
-    const search = new URLSearchParams();
-    if (nextView === "past") search.set("view", "past");
-    if (q) search.set("q", q);
-    if (staffUserId) search.set("staff", staffUserId);
-    if (serviceId) search.set("service", serviceId);
-    if (nextPage > 1) search.set("page", String(nextPage));
-    const text = search.toString();
-    return text ? `/visits?${text}` : "/visits";
-  }
 
   const [visits, people, services] = await Promise.all([
     getVisitsPage(
@@ -66,7 +63,7 @@ export default async function VisitsPage({
       tenant.id,
       timeZone,
       currency,
-      { view, staffUserId, serviceId, q },
+      { view, staffUserId: shapeStaff, serviceId: shapeService, q },
       page,
     ),
     followUpAssignees(supabase),
@@ -82,8 +79,23 @@ export default async function VisitsPage({
     return <ClientPageFailure error={services.error} tenantId={tenant.id} module="appointment" />;
   }
 
-  if (page > 1 && page > visits.data.pageCount) {
-    redirect(href(view, visits.data.pageCount));
+  const staffUserId = knownVisitFilterId(
+    rawStaff ?? undefined,
+    people.data.map((person) => person.id),
+  );
+  const serviceId = knownVisitFilterId(
+    rawService ?? undefined,
+    services.data.map((service) => service.id),
+  );
+  function href(nextView: VisitsView, nextPage = 1) {
+    return visitsPageHref({ view: nextView, q, staffUserId, serviceId, page: nextPage });
+  }
+
+  const rawChanged = (rawStaff ?? null) !== staffUserId || (rawService ?? null) !== serviceId;
+  const qChanged = (rawQ ?? "") !== q;
+  const targetPage = page > visits.data.pageCount ? visits.data.pageCount : page;
+  if (rawChanged || qChanged || targetPage !== page) {
+    redirect(href(view, targetPage));
   }
 
   return (

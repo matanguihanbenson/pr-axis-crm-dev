@@ -6,6 +6,42 @@ import { DEFAULT_WORK_WORD, WORK_WORD_EMPTY, workCountWords, workWords } from "@
 export type VisitsView = "upcoming" | "past";
 
 export const VISITS_PAGE_SIZE = 25;
+export const VISITS_SEARCH_MAX_LENGTH = 120;
+
+export function visitsSearchText(raw: string | undefined): string {
+  return (raw ?? "").trim().slice(0, VISITS_SEARCH_MAX_LENGTH);
+}
+
+export function knownVisitFilterId(
+  raw: string | undefined,
+  allowedIds: readonly string[],
+): string | null {
+  if (!raw || !allowedIds.includes(raw)) return null;
+  return raw;
+}
+
+export function visitsPageHref({
+  view,
+  q = "",
+  staffUserId = null,
+  serviceId = null,
+  page = 1,
+}: {
+  view: VisitsView;
+  q?: string;
+  staffUserId?: string | null;
+  serviceId?: string | null;
+  page?: number;
+}): string {
+  const search = new URLSearchParams();
+  if (view === "past") search.set("view", "past");
+  if (q) search.set("q", q);
+  if (staffUserId) search.set("staff", staffUserId);
+  if (serviceId) search.set("service", serviceId);
+  if (page > 1) search.set("page", String(page));
+  const text = search.toString();
+  return text ? `/visits?${text}` : "/visits";
+}
 
 export function visitsCopy(workWord: unknown = DEFAULT_WORK_WORD) {
   const word = workWords(workWord);
