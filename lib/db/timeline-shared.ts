@@ -6,6 +6,7 @@ import {
   invoiceMoneyWords,
   invoiceOverdueWords,
 } from "@/lib/invoice-words";
+import { quoteTotalWords, type QuoteDetail } from "@/lib/quotes-words";
 import type { TimelineEntry, TimelineTone } from "@/lib/timeline";
 import { workWords } from "@/lib/visit-words";
 import { visitStatusWords, type Visit } from "./contact-visits";
@@ -20,6 +21,7 @@ export type InvoiceRow = {
 
 export type EmailRow = {
   id: string;
+  contact_id?: string | null;
   subject: string | null;
   workflow: string | null;
   status: string;
@@ -47,6 +49,7 @@ export type StageEventRow = {
 
 export type InvoiceScope = {
   contactId?: string | null;
+  contactIds?: string[];
   companyId?: string | null;
 };
 
@@ -56,35 +59,62 @@ export async function readInvoices(
   scope: InvoiceScope,
   today: string,
 ): Promise<Result<InvoiceRow[]>> {
-  const contactId = scope.contactId ?? null;
+  const contactIds = [
+    ...new Set(
+      [scope.contactId ?? "", ...(scope.contactIds ?? [])].filter((id): id is string => !!id),
+    ),
+  ];
   const companyId = scope.companyId ?? null;
-  if (!contactId && !companyId) return { ok: true, data: [] };
+  if (contactIds.length === 0 && !companyId) return { ok: true, data: [] };
 
   // The invoice helpers read one invoice by id and have no contact or company
   // filter, so this lookup selects only the ids; every amount, state, date and
   // token comes from the existing invoice helpers.
-  const ids = await query<Array<{ id: string }>>(() => {
-    let request = supabase
-      .from("customer_invoices")
-      .select("id")
-      .eq("tenant_id", tenantId);
-    if (contactId && companyId) {
-      request = request.or(`contact_id.eq.${contactId},company_id.eq.${companyId}`);
-    } else if (contactId) {
-      request = request.eq("contact_id", contactId);
-    } else {
-      request = request.eq("company_id", companyId);
+  const lookups: Array<Promise<Result<Array<{ id: string; updated_at: string }>>>> = [];
+  if (companyId) {
+    lookups.push(
+      query<Array<{ id: string; updated_at: string }>>(() =>
+        supabase
+          .from("customer_invoices")
+          .select("id, updated_at")
+          .eq("tenant_id", tenantId)
+          .eq("company_id", companyId)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(500),
+      ),
+    );
+  }
+  if (contactIds.length > 0) {
+    lookups.push(
+      query<Array<{ id: string; updated_at: string }>>(() =>
+        supabase
+          .from("customer_invoices")
+          .select("id, updated_at")
+          .eq("tenant_id", tenantId)
+          .in("contact_id", contactIds)
+          .order("updated_at", { ascending: false })
+          .order("id", { ascending: false })
+          .limit(500),
+      ),
+    );
+  }
+  const results = await Promise.all(lookups);
+  const merged = new Map<string, string>();
+  for (const result of results) {
+    if (!result.ok) return result;
+    for (const row of result.data) {
+      if (!merged.has(row.id)) merged.set(row.id, row.updated_at ?? "");
     }
-    return request
-      .order("updated_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(500);
-  });
-  if (!ids.ok) return ids;
-  if (ids.data.length === 0) return { ok: true, data: [] };
+  }
+  const ids = [...merged.entries()]
+    .sort((left, right) => right[1].localeCompare(left[1]) || right[0].localeCompare(left[0]))
+    .slice(0, 500)
+    .map(([id]) => id);
+  if (ids.length === 0) return { ok: true, data: [] };
 
   const details = await Promise.all(
-    ids.data.map((row) => getCustomerInvoice(supabase, tenantId, row.id, today)),
+    ids.map((id) => getCustomerInvoice(supabase, tenantId, id, today)),
   );
   const rows: CustomerInvoiceDetail[] = [];
   for (const result of details) {
@@ -112,21 +142,47 @@ export async function readInvoices(
 export async function readStageEvents(
   supabase: SupabaseClient,
   tenantId: string,
-  scope: { contactId?: string; opportunityId?: string },
+  scope: { contactId?: string; opportunityId?: string; opportunityIds?: string[] },
   limit: number,
 ): Promise<Result<StageEventRow[]>> {
+  if (scope.opportunityIds && scope.opportunityIds.length === 0) {
+    return { ok: true, data: [] };
+  }
   return query<StageEventRow[]>(() => {
     let request = supabase
       .from("opportunity_stage_events")
       .select("id, opportunity_id, from_stage_id, to_stage_id, moved_at")
       .eq("tenant_id", tenantId);
     if (scope.opportunityId) request = request.eq("opportunity_id", scope.opportunityId);
+    if (scope.opportunityIds) request = request.in("opportunity_id", scope.opportunityIds);
     if (scope.contactId) request = request.eq("contact_id", scope.contactId);
     return request
       .order("moved_at", { ascending: false })
       .order("id", { ascending: false })
       .limit(limit);
   });
+}
+
+export async function readEmailRowsForContacts(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactIds: string[],
+  limit: number,
+): Promise<Result<EmailRow[]>> {
+  if (contactIds.length === 0) return { ok: true, data: [] };
+  return query<EmailRow[]>(() =>
+    supabase
+      .from("messages")
+      .select("id, contact_id, subject, workflow, status, sent_at, created_at")
+      .eq("tenant_id", tenantId)
+      .in("contact_id", contactIds)
+      .eq("channel", "email")
+      .eq("direction", "outbound")
+      .eq("is_test", false)
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(limit),
+  );
 }
 
 export async function readEmailRows(
@@ -138,7 +194,7 @@ export async function readEmailRows(
   return query<EmailRow[]>(() =>
     supabase
       .from("messages")
-      .select("id, subject, workflow, status, sent_at, created_at")
+      .select("id, contact_id, subject, workflow, status, sent_at, created_at")
       .eq("tenant_id", tenantId)
       .eq("contact_id", contactId)
       .eq("channel", "email")
@@ -278,26 +334,71 @@ export function paymentEntries(detail: CustomerInvoiceDetail): TimelineEntry[] {
   }));
 }
 
+export function quoteEntries(quote: QuoteDetail, currency: string | null): TimelineEntry[] {
+  const entries: TimelineEntry[] = [];
+  const detail =
+    [quote.serviceName, quoteTotalWords(quote.totalCents, currency)].filter(Boolean).join(" · ") ||
+    null;
+  if (quote.sentAt) {
+    entries.push({
+      key: `quote-sent-${quote.id}`,
+      kind: "quote",
+      at: quote.sentAt,
+      title: `Quote ${quote.number} sent: ${quote.title}`,
+      detail,
+      state: "Sent",
+      tone: "neutral",
+      href: `/quotes/${quote.id}`,
+      secondaryHref: null,
+      failed: false,
+    });
+  }
+  if (quote.status === "accepted" || quote.status === "declined") {
+    const answerAt = quote.decidedAt ?? quote.sentAt;
+    if (answerAt) {
+      entries.push({
+        key: `quote-answer-${quote.id}`,
+        kind: "quote",
+        at: answerAt,
+        title: `Quote ${quote.number} ${quote.status}: ${quote.title}`,
+        detail,
+        state: quote.status === "accepted" ? "Accepted" : "Declined",
+        tone: quote.status === "accepted" ? "ok" : "danger",
+        href: `/quotes/${quote.id}`,
+        secondaryHref: null,
+        failed: false,
+      });
+    }
+  }
+  return entries;
+}
+
 export function buildEmailEntries({
   emailRows,
   heldRows,
   contactId,
   contactEmail,
+  contactEmails,
   matches,
+  hrefFor,
 }: {
   emailRows: EmailRow[];
   heldRows: HeldRow[];
-  contactId: string;
-  contactEmail: string;
+  contactId?: string;
+  contactEmail?: string;
+  contactEmails?: string[];
   matches?: (text: string) => boolean;
+  hrefFor?: (row: EmailRow) => string;
 }): TimelineEntry[] {
   const entries: TimelineEntry[] = [];
   const matchesText = (text: string) => (matches ? matches(text) : true);
+  const addresses = new Set(
+    [contactEmail ?? "", ...(contactEmails ?? [])]
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  );
   const matchedHeld = heldRows.filter(
-    (row) =>
-      contactEmail &&
-      row.address.trim().toLowerCase() === contactEmail.toLowerCase() &&
-      matchesText(row.subject),
+    (row) => addresses.has(row.address.trim().toLowerCase()) && matchesText(row.subject),
   );
   const heldSubjects = new Set(
     matchedHeld.map((row) => row.subject.trim().toLowerCase()).filter(Boolean),
@@ -322,6 +423,13 @@ export function buildEmailEntries({
     if (heldSubjects.has(subject.toLowerCase())) continue;
     if (!matchesText(`${row.subject ?? ""} ${row.workflow ?? ""}`.toLowerCase())) continue;
     const state = emailState(row.status);
+    const href = hrefFor
+      ? hrefFor(row)
+      : contactId
+        ? `/messages?c=${contactId}`
+        : row.contact_id
+          ? `/messages?c=${row.contact_id}`
+          : "/messages";
     entries.push({
       key: `email-${row.id}`,
       kind: "email",
@@ -330,7 +438,7 @@ export function buildEmailEntries({
       detail: null,
       state: state.word,
       tone: state.tone,
-      href: `/messages?c=${contactId}`,
+      href,
       secondaryHref: null,
       failed: state.failed,
     });

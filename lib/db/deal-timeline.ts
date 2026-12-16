@@ -12,6 +12,7 @@ import {
   invoiceEntry,
   invoiceStateWord,
   paymentEntries,
+  quoteEntries,
   readEmailRows,
   readHeldRows,
   readInvoices,
@@ -29,7 +30,7 @@ import {
 } from "@/lib/timeline";
 import { formatMoney } from "@/lib/utils/money";
 import { workWords } from "@/lib/visit-words";
-import { quoteTotalWords, type QuoteDetail } from "@/lib/quotes-words";
+import type { QuoteDetail } from "@/lib/quotes-words";
 
 export const DEAL_TIMELINE_PAGE_SIZE = TIMELINE_PAGE_SIZE;
 export const DEAL_TIMELINE_MAX_PAGE = TIMELINE_MAX_PAGE;
@@ -303,40 +304,7 @@ export async function getDealTimelinePage(
   const nextVisitRow = visitSummary.nextVisitRow;
 
   for (const quote of quotes) {
-    const detail =
-      [quote.serviceName, quoteTotalWords(quote.totalCents, currency)].filter(Boolean).join(" · ") ||
-      null;
-    if (quote.sentAt) {
-      entries.push({
-        key: `quote-sent-${quote.id}`,
-        kind: "quote",
-        at: quote.sentAt,
-        title: `Quote ${quote.number} sent: ${quote.title}`,
-        detail,
-        state: "Sent",
-        tone: "neutral",
-        href: `/quotes/${quote.id}`,
-        secondaryHref: null,
-        failed: false,
-      });
-    }
-    if (quote.status === "accepted" || quote.status === "declined") {
-      const answerAt = quote.decidedAt ?? quote.sentAt;
-      if (answerAt) {
-        entries.push({
-          key: `quote-answer-${quote.id}`,
-          kind: "quote",
-          at: answerAt,
-          title: `Quote ${quote.number} ${quote.status}: ${quote.title}`,
-          detail,
-          state: quote.status === "accepted" ? "Accepted" : "Declined",
-          tone: quote.status === "accepted" ? "ok" : "danger",
-          href: `/quotes/${quote.id}`,
-          secondaryHref: null,
-          failed: false,
-        });
-      }
-    }
+    entries.push(...quoteEntries(quote, currency));
   }
 
   const openOwed = new Map<string, number>();

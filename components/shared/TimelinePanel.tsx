@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -35,14 +36,17 @@ const TIMELINE_ICONS: Record<TimelineKind, LucideIcon> = {
   payment: CircleDollarSign,
 };
 
-function StripCell({ label, value, detail, href }: ActionStripCell) {
+function StripCell({ label, value, detail, href, media }: ActionStripCell) {
   const body = (
     <>
-      <span className="block text-xs text-muted">{label}</span>
-      <span className="mt-0.5 block text-sm font-semibold tabular-nums wrap-anywhere text-ink">
-        {value}
+      {media ? <span className="shrink-0">{media}</span> : null}
+      <span className="min-w-0">
+        <span className="block text-xs text-muted">{label}</span>
+        <span className="mt-0.5 block text-sm font-semibold tabular-nums wrap-anywhere text-ink">
+          {value}
+        </span>
+        {detail ? <span className="mt-0.5 block text-xs wrap-anywhere text-muted">{detail}</span> : null}
       </span>
-      {detail ? <span className="mt-0.5 block text-xs wrap-anywhere text-muted">{detail}</span> : null}
     </>
   );
   return (
@@ -50,12 +54,12 @@ function StripCell({ label, value, detail, href }: ActionStripCell) {
       {href ? (
         <Link
           href={href}
-          className="flex min-h-11 flex-col justify-center rounded-sm py-1 hover:text-accent"
+          className="flex min-h-11 items-center gap-3 rounded-sm py-1 hover:text-accent"
         >
           {body}
         </Link>
       ) : (
-        <div className="flex min-h-11 flex-col justify-center py-1">{body}</div>
+        <div className="flex min-h-11 items-center gap-3 py-1">{body}</div>
       )}
     </div>
   );
@@ -92,6 +96,9 @@ export function TimelinePanel({
   description,
   emptyTitle,
   maxPage = TIMELINE_MAX_PAGE,
+  title = "Timeline",
+  icon,
+  action,
 }: {
   entries: TimelineEntry[];
   hasMore: boolean;
@@ -101,6 +108,9 @@ export function TimelinePanel({
   description: string;
   emptyTitle: string;
   maxPage?: number;
+  title?: string;
+  icon?: ReactNode;
+  action?: ReactNode;
 }) {
   const showMoreHref =
     hasMore && page < maxPage ? `${baseHref}?tl=${page + 1}#timeline` : null;
@@ -109,9 +119,10 @@ export function TimelinePanel({
     <div id="timeline" className="min-w-0 scroll-mt-4">
       <Card>
         <CardHeader
-          title="Timeline"
-          icon={<History className="size-4" aria-hidden />}
+          title={title}
+          icon={icon ?? <History className="size-4" aria-hidden />}
           description={description}
+          action={action}
         />
         <CardBody flush className="border-t border-hairline">
           {entries.length === 0 ? (

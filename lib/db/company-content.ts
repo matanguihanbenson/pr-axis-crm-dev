@@ -109,9 +109,9 @@ export type CompanyContent = {
 };
 
 export const COMPANY_EMPTY = {
-  people: "No one works at this company yet.",
+  people: "No contacts linked yet.",
   quotes: "No quote is open for this company.",
-  deals: "This company has no deal.",
+  deals: "No deals linked yet.",
   bookings: "No appointment is booked for anyone at this company.",
   messages: "No message has gone to or from anyone at this company.",
   activity: "Nothing has happened for this company yet.",

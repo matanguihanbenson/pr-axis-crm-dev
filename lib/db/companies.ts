@@ -150,6 +150,40 @@ export async function updateCompany(
   );
 }
 
+export type CompanyLogoRow = { id: string; logo_url: string | null };
+
+export async function getCompanyLogo(
+  supabase: SupabaseClient,
+  tenantId: string,
+  companyId: string,
+): Promise<Result<CompanyLogoRow | null>> {
+  return query<CompanyLogoRow | null>(() =>
+    supabase
+      .from("companies")
+      .select("id, logo_url")
+      .eq("tenant_id", tenantId)
+      .eq("id", companyId)
+      .maybeSingle<CompanyLogoRow>(),
+  );
+}
+
+export async function setCompanyLogo(
+  supabase: SupabaseClient,
+  tenantId: string,
+  companyId: string,
+  logoUrl: string | null,
+): Promise<Result<CompanyLogoRow>> {
+  return query<CompanyLogoRow>(() =>
+    supabase
+      .from("companies")
+      .update({ logo_url: logoUrl, updated_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId)
+      .eq("id", companyId)
+      .select("id, logo_url")
+      .single<CompanyLogoRow>(),
+  );
+}
+
 export async function setCompanyArchived(
   supabase: SupabaseClient,
   tenantId: string,

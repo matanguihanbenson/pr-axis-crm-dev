@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 export const TIMELINE_PAGE_SIZE = 20;
 export const TIMELINE_MAX_PAGE = 100;
 
@@ -33,6 +35,7 @@ export type ActionStripCell = {
   value: string;
   detail: string | null;
   href: string | null;
+  media?: ReactNode | null;
 };
 
 export function moneyMapToRows(map: Map<string, number>): TimelineMoney[] {

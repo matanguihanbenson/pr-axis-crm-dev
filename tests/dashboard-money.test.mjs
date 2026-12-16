@@ -16,8 +16,7 @@ if (!url || !anonKey || !serviceKey) {
   const { getMoneyAtAGlance, getCompanyMoney } = await import("@/lib/db/money");
   const { listCustomerInvoices } = await import("@/lib/db/customer-invoices");
   const { MoneyCard } = await import("@/components/client/MoneyCard");
-  const { CompanyMoneyBlock } = await import("@/components/client/company/CompanyMoneyBlock");
-  const { MONEY, companyMoneyWords, daysLate, daysLateWords } = await import("@/lib/money-words");
+  const { MONEY, daysLate, daysLateWords } = await import("@/lib/money-words");
 
   const service = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -398,46 +397,4 @@ if (!url || !anonKey || !serviceKey) {
     });
   });
 
-  test("the company block renders one owed line and quiet empty lines", () => {
-    assert.equal(
-      companyMoneyWords(190000, 2, true, "USD"),
-      "$1,900 still owed across 2 invoices.",
-    );
-    const owedHtml = renderToStaticMarkup(
-      createElement(CompanyMoneyBlock, {
-        companyId: companyA1,
-        owedCents: 190000,
-        owedCount: 2,
-        hasInvoices: true,
-        currency: "USD",
-      }),
-    );
-    assert.match(owedHtml, /\$1,900 still owed across 2 invoices\./);
-    assert.match(owedHtml, new RegExp(`href="/invoices\\?company=${companyA1}"`));
-    assert.match(owedHtml, /Open invoices/);
-
-    const nothingOwed = renderToStaticMarkup(
-      createElement(CompanyMoneyBlock, {
-        companyId: companyA1,
-        owedCents: 0,
-        owedCount: 0,
-        hasInvoices: true,
-        currency: "USD",
-      }),
-    );
-    assert.match(nothingOwed, /Nothing is owed on this company(?:'|&#x27;)s invoices\./);
-    assert.doesNotMatch(nothingOwed, /\$0/);
-
-    const noInvoices = renderToStaticMarkup(
-      createElement(CompanyMoneyBlock, {
-        companyId: companyA3,
-        owedCents: 0,
-        owedCount: 0,
-        hasInvoices: false,
-        currency: "USD",
-      }),
-    );
-    assert.match(noInvoices, /No invoices for this company yet\./);
-    assert.doesNotMatch(noInvoices, /\$0/);
-  });
 }
