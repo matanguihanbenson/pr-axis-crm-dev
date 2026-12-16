@@ -70,7 +70,7 @@ export function ServicesContent({
   if (bookingsEnabled) {
     columns.push(
       { key: "bookings", header: "Bookings this year", numeric: true, render: (row) => row.bookings },
-      { key: "money", header: "Value at current price", numeric: true, render: (row) => row.moneyCents ? row.moneyWords : "0" },
+      { key: "money", header: "Booking value", numeric: true, render: (row) => row.moneyCents ? row.moneyWords : "0" },
     );
   }
   return (

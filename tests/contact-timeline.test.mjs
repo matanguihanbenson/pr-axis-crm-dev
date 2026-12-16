@@ -95,7 +95,7 @@ async function makePerson(tenantId, name, extra = {}) {
   return row.data.id;
 }
 
-async function makeVisit(tenantId, contactId, title, startsAt, status) {
+async function makeVisit(tenantId, contactId, title, startsAt, status, visitServiceId = serviceId) {
   const start = new Date(startsAt);
   const row = await service
     .from("appointments")
@@ -106,7 +106,7 @@ async function makeVisit(tenantId, contactId, title, startsAt, status) {
       starts_at: start.toISOString(),
       ends_at: new Date(start.getTime() + 60 * 60_000).toISOString(),
       status,
-      service_id: serviceId,
+      service_id: visitServiceId,
       is_test: false,
     })
     .select("id")
@@ -210,7 +210,7 @@ beforeAll(async () => {
     "booked",
   );
   // A row of another business that names this person must not appear.
-  await makeVisit(tenantB, fullContact, "Other business visit", "2026-12-12T09:00:00Z", "completed");
+  await makeVisit(tenantB, fullContact, "Other business visit", "2026-12-12T09:00:00Z", "completed", null);
 
   overdueInvoiceToken = token();
   sentInvoiceToken = token();

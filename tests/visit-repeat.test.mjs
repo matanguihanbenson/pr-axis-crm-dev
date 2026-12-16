@@ -51,7 +51,7 @@ const { visitMomentWords, visitSlotTakenWords } = await import("@/lib/visit-repe
 async function makeAppointments(contact) {
   const { data, error } = await service
     .from("appointments")
-    .select("id, starts_at, ends_at, contact_id, service_id, staff_user_id, staff_name, status, title")
+    .select("id, starts_at, ends_at, contact_id, service_id, staff_user_id, staff_name, status, title, price_cents")
     .eq("tenant_id", tenantId)
     .eq("contact_id", contact)
     .is("deleted_at", null)
@@ -375,12 +375,50 @@ test("a public booking never writes a repeat", async () => {
   assert.doesNotMatch(bookingWriter, /save_visits|repeatWeeks/);
 });
 
+test("a repeat takes the current service price after an old visit keeps its saved price", async () => {
+  const pricePerson = await makeContact("Price Repeat Customer");
+  const old = await service
+    .from("appointments")
+    .insert({
+      tenant_id: tenantId,
+      contact_id: pricePerson,
+      service_id: serviceId,
+      title: "Weekly wash",
+      starts_at: "2027-10-01T09:00:00Z",
+      ends_at: "2027-10-01T10:00:00Z",
+      status: "completed",
+      is_test: false,
+    })
+    .select("id")
+    .single();
+  assert.equal(old.error, null, String(old.error));
+  const before = await makeAppointments(pricePerson);
+  assert.equal(before[0].price_cents, 5000);
+
+  await service.from("services").update({ price_cents: 7000 }).eq("id", serviceId).eq("tenant_id", tenantId);
+  const saved = await saveVisitAction({
+    contactId: pricePerson,
+    serviceId,
+    startsAt: "2027-11-01T09:00",
+    staffUserId: null,
+    repeatWeeks: 1,
+    count: 3,
+  });
+  assert.equal(saved.error, null, String(saved.error));
+  assert.equal(saved.created, 3);
+
+  const rows = await makeAppointments(pricePerson);
+  assert.equal(rows.length, 4);
+  assert.equal(rows[0].price_cents, 5000);
+  assert.deepEqual(rows.slice(1).map((row) => row.price_cents), [7000, 7000, 7000]);
+});
+
 test("the calendar article keeps the repeat sentence and passes check:help", async () => {
   const guides = readFileSync("lib/guides-content.ts", "utf8");
   const start = guides.indexOf('slug: "your-calendar"');
   assert.ok(start > 0);
   const article = guides.slice(start, guides.indexOf('slug: "reviews"', start));
-  assert.match(article, /To make a visit repeat, press \*\*Add visit\*\*, choose \*\*Repeats\*\*/);
+  assert.match(article, /To make a visit repeat, choose \*\*Repeats\*\* and \*\*How many visits\*\*, then press \*\*Add visit\*\* to save them all\./);
   assert.match(article, /"Repeats"/);
   assert.match(article, /"How many visits"/);
 });

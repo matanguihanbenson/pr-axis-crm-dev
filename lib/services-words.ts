@@ -17,7 +17,7 @@ export type ServiceRow = {
   updatedAt: string;
   /** Bookings this year, real ones only: a test booking does not count. */
   bookings: number;
-  /** What those bookings came to at today's price. */
+  /** What those bookings came to at the price saved on each visit. */
   moneyCents: number;
   bookingsWords: string;
   moneyWords: string;

@@ -34,8 +34,8 @@ export function ServiceDetails({ service, detail, currency, timeZone, bookingLin
               <Stat icon={<CalendarDays className="size-4" aria-hidden />} label="Bookings this year" value={service.bookings} />
               <Stat
                 icon={<Calculator className="size-4" aria-hidden />}
-                label="Value at current price"
-                info={<InfoPopover title="Booking value" body="This year's bookings, including cancellations, multiplied by the current price. Payments and historical prices are not tracked here." />}
+                label="Booking value"
+                info={<InfoPopover title="Booking value" body="This year's bookings, including cancellations, at the price saved on each visit. Payments are not tracked here." />}
                 value={service.moneyCents === 0 ? "0" : service.moneyWords}
               />
             </>

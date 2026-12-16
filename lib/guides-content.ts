@@ -3291,7 +3291,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Needs a nudge** shows no quotes, read **Nothing is waiting on you. Every quote is answered or still in time.**",
     ],
     whatHappensNext:
-      "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The estimate uses today's price and includes cancellations. Choose a service on a new quote to fill its first line.",
+      "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The booking value adds the price saved on each visit this year and includes cancellations. Choose a service on a new quote to fill its first line.",
     related: ["calendar-reviews/reviews", "account/settings", "contacts-companies/the-companies-page"],
     source:
       "app/(client)/quotes/; app/q/[token]/; components/client/quotes/; components/quote/; components/client/company/CompanyContentBlocks.tsx; lib/quotes-words.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts",

@@ -209,6 +209,26 @@ test("only this business's visits are read", async () => {
   );
 });
 
+test("contact visit money keeps the saved price after the service price changes", async () => {
+  const priceService = await service
+    .from("services")
+    .insert({ tenant_id: tenantA, name: `Price stay ${stamp}`, price_cents: 5000, length_minutes: 60 })
+    .select("id")
+    .single();
+  assert.equal(priceService.error, null, String(priceService.error));
+  const pricePerson = await person(tenantA, "Price Stay Person");
+  await visit(tenantA, pricePerson, "Price stay", "2026-12-03T09:00:00Z", "completed", priceService.data.id);
+  await service.from("services").update({ price_cents: 8000 }).eq("id", priceService.data.id);
+  await visit(tenantA, pricePerson, "Price stay", "2026-12-04T09:00:00Z", "completed", priceService.data.id);
+
+  const page = await getContactVisits(service, tenantA, pricePerson, "UTC", "USD", now);
+  assert.equal(page.ok, true);
+  if (!page.ok) return;
+  assert.equal(page.data.count, 2);
+  assert.equal(page.data.totalCents, 13000);
+  assert.deepEqual(page.data.visits.map((visit) => visit.priceCents).sort((a, b) => a - b), [5000, 8000]);
+});
+
 test("the Visits tab hides when the calendar module is off", async () => {
   assert.deepEqual(contactTabs(false).map((tab) => tab.key), ["overview"]);
   assert.deepEqual(contactTabs(true).map((tab) => tab.key), ["overview", "visits"]);

@@ -177,6 +177,7 @@ beforeAll(async () => {
   wash = await makeService(tenantA, "Wash", 5000);
   detail = await makeService(tenantA, "Detail", 3000);
   staffCut = await makeService(tenantA, "Ananas Cut", 2000);
+  const bulkService = await makeService(tenantC, "Ananas Cut", 2000);
   staffOther = await makeService(tenantB, "Other Wash", 7000);
 
   // Past, before 15 Dec.
@@ -203,7 +204,7 @@ beforeAll(async () => {
   for (let index = 0; index < 60; index += 1) {
     const day = new Date(Date.UTC(2027, 0, 1 + index));
     const date = day.toISOString().slice(0, 10);
-    await visit(tenantC, bulkPerson, staffCut, `${date}T09:00:00Z`, "booked", null);
+    await visit(tenantC, bulkPerson, bulkService, `${date}T09:00:00Z`, "booked", null);
   }
 });
 
@@ -406,6 +407,21 @@ test("another business's visits never appear", async () => {
   const other = await page(tenantB, "upcoming");
   assert.equal(other.rows.some((row) => row.id === otherVisitId), true);
   assert.equal(other.rows.some((row) => row.contactName === "Ana Customer"), false);
+});
+
+test("a past visit keeps its saved price after the service price changes", async () => {
+  const priceService = await makeService(tenantB, "Price check", 4000);
+  const oldPerson = await makeContact(tenantB, "Old Price Person");
+  const newPerson = await makeContact(tenantB, "New Price Person");
+  await visit(tenantB, oldPerson, priceService, "2026-12-02T09:00:00Z", "completed", staffB);
+  await service.from("services").update({ price_cents: 9000 }).eq("id", priceService).eq("tenant_id", tenantB);
+  await visit(tenantB, newPerson, priceService, "2026-12-03T09:00:00Z", "completed", staffB);
+
+  const data = await page(tenantB, "past", { serviceId: priceService });
+  assert.equal(data.totalRows, 2);
+  assert.equal(data.totalCents, 13000);
+  assert.equal(data.rows.find((row) => row.contactName === "Old Price Person")?.priceCents, 4000);
+  assert.equal(data.rows.find((row) => row.contactName === "New Price Person")?.priceCents, 9000);
 });
 
 test("a row opens the visit on the calendar for its day and the nav lists Visits", async () => {

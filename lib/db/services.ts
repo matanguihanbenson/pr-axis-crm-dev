@@ -228,30 +228,48 @@ export async function getServicesPage(
     }
   }
 
-  const result = await queryPage(() => {
-    let request = client.from("services").select(fields.join(","), { count: "exact" }).eq("tenant_id", tenantId);
-    for (const relation of relations) {
-      request = request
-        .eq(`${relation}.tenant_id`, tenantId)
-        .eq(`${relation}.is_test`, false)
-        .is(`${relation}.deleted_at`, null)
-        .or(period, { referencedTable: relation });
-      if (relation === "recent") {
-        request = request.order("created_at", { referencedTable: relation, ascending: false })
-          .order("id", { referencedTable: relation }).limit(5, { referencedTable: relation });
-      } else if (relation !== "appointments") {
-        request = request.eq(`${relation}.status`, relation);
+  type MoneyRow = { service_id: string; money_cents: number | string };
+  const [result, moneyResult] = await Promise.all([
+    queryPage(() => {
+      let request = client.from("services").select(fields.join(","), { count: "exact" }).eq("tenant_id", tenantId);
+      for (const relation of relations) {
+        request = request
+          .eq(`${relation}.tenant_id`, tenantId)
+          .eq(`${relation}.is_test`, false)
+          .is(`${relation}.deleted_at`, null)
+          .or(period, { referencedTable: relation });
+        if (relation === "recent") {
+          request = request.order("created_at", { referencedTable: relation, ascending: false })
+            .order("id", { referencedTable: relation }).limit(5, { referencedTable: relation });
+        } else if (relation !== "appointments") {
+          request = request.eq(`${relation}.status`, relation);
+        }
       }
-    }
-    if (serviceId) request = request.eq("id", serviceId);
-    const from = serviceId ? 0 : (page - 1) * SERVICES_PER_PAGE;
-    return request
-      .order("is_active", { ascending: false })
-      .order("name").order("id")
-      .range(from, serviceId ? 0 : from + SERVICES_PER_PAGE - 1)
-      .returns<ServiceRowDb[]>();
-  });
+      if (serviceId) request = request.eq("id", serviceId);
+      const from = serviceId ? 0 : (page - 1) * SERVICES_PER_PAGE;
+      return request
+        .order("is_active", { ascending: false })
+        .order("name").order("id")
+        .range(from, serviceId ? 0 : from + SERVICES_PER_PAGE - 1)
+        .returns<ServiceRowDb[]>();
+    }),
+    bookingsEnabled
+      ? query<MoneyRow[]>(() =>
+          client.rpc("services_booking_money", {
+            p_tenant_id: tenantId,
+            p_after: after,
+            p_before: before,
+            p_start_day: start,
+            p_end_day: end,
+          }),
+        )
+      : Promise.resolve({ ok: true as const, data: [] as MoneyRow[] }),
+  ]);
   if (!result.ok) return result;
+  if (!moneyResult.ok) return moneyResult;
+  const moneyByService = new Map(
+    moneyResult.data.map((row) => [row.service_id, Number(row.money_cents)]),
+  );
 
   const first = result.data.rows[0];
   const detail = first && serviceId && bookingsEnabled ? {
@@ -263,7 +281,7 @@ export async function getServicesPage(
     const bookings = detail
       ? Object.values(detail.statuses).reduce((sum, count) => sum + count, 0)
       : row.appointments?.[0]?.count ?? 0;
-    const moneyCents = bookings * row.price_cents;
+    const moneyCents = bookingsEnabled ? (moneyByService.get(row.id) ?? 0) : 0;
     return {
       id: row.id,
       name: row.name,

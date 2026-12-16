@@ -355,6 +355,38 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(after.price_cents, 9900);
   });
 
+  test("booking value keeps the saved price after the service price changes", async () => {
+    const priceService = await createService(clientA, tenantA, {
+      name: `Price stay ${stamp}`,
+      priceCents: 5000,
+      lengthMinutes: 60,
+      description: null,
+      offered: true,
+    });
+    assert.equal(priceService.ok, true, JSON.stringify(priceService));
+    if (!priceService.ok) return;
+    const id = priceService.data.id;
+
+    await addBooking(tenantA, contactA, id, "2026-04-01T01:00:00Z");
+    const raised = await updateService(clientA, tenantA, id, {
+      name: `Price stay ${stamp}`,
+      priceCents: 8000,
+      lengthMinutes: 60,
+      description: null,
+      offered: true,
+    });
+    assert.equal(raised.ok, true, JSON.stringify(raised));
+    await addBooking(tenantA, contactA, id, "2026-04-02T01:00:00Z");
+
+    const page = await getServicesPage(clientA, tenantA, NOW);
+    assert.equal(page.ok, true, JSON.stringify(page));
+    if (!page.ok) return;
+    const row = page.data.rows.find((service) => service.id === id);
+    assert.ok(row);
+    assert.equal(row.bookings, 2);
+    assert.equal(row.moneyCents, 13000);
+  });
+
   test("the admin role reads no service", async () => {
     const read = await adminClient.from("services").select("id, name");
     assert.equal(read.error, null, String(read.error));

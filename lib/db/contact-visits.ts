@@ -106,7 +106,8 @@ type Row = {
   status: VisitStatus;
   is_test: boolean;
   staff_name: string | null;
-  service: { name: string; price_cents: number } | { name: string; price_cents: number }[] | null;
+  price_cents: number | null;
+  service: { name: string } | { name: string }[] | null;
 };
 
 function serviceOf(row: Row) {
@@ -130,7 +131,7 @@ export async function getContactVisits(
   const rows = await query<Row[]>(() =>
     supabase
       .from("appointments")
-      .select("id, title, starts_at, status, is_test, staff_name, service:services(name, price_cents)")
+      .select("id, title, starts_at, status, is_test, staff_name, price_cents, service:services(name)")
       .eq("tenant_id", tenantId)
       .eq("contact_id", contactId)
       .eq("is_test", false)
@@ -150,7 +151,7 @@ export async function getContactVisits(
       day: dayWords(start, timeZone),
       time: timeWords(start, timeZone),
       serviceName: service?.name ?? null,
-      priceCents: service?.price_cents ?? null,
+      priceCents: row.price_cents ?? null,
       staffName: row.staff_name ?? null,
       status: row.status,
       cancelled: row.status === "cancelled",
