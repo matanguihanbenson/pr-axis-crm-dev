@@ -1,6 +1,14 @@
 type Bar = { key: string; label: string; count: number };
 
-export function ComparisonBars({ rows, label }: { rows: readonly Bar[]; label: string }) {
+export function ComparisonBars({
+  rows,
+  label,
+  formatValue,
+}: {
+  rows: readonly Bar[];
+  label: string;
+  formatValue?: (value: number) => string;
+}) {
   const largest = Math.max(1, ...rows.map((row) => row.count));
 
   return (
@@ -11,7 +19,7 @@ export function ComparisonBars({ rows, label }: { rows: readonly Bar[]; label: s
             <dt className="min-w-0 flex-1 pr-2 wrap-anywhere text-ink">{row.label}</dt>
             <dd className="contents">
               <strong className="text-right font-semibold tabular-nums text-ink">
-                {row.count.toLocaleString("en-US")}
+                {formatValue ? formatValue(row.count) : row.count.toLocaleString("en-US")}
               </strong>
               <svg aria-hidden className="h-1.5 w-full flex-none rounded-full bg-raised">
                 <rect width={`${(row.count / largest) * 100}%`} height="100%" className="fill-accent" />

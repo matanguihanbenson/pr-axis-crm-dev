@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-185 Rebuild the client Reports page around real payments, balances, completed visits with saved prices, deals and top services, with This month, Last month, This quarter and This year ranges (owner). See D-460 and `tests/reports.test.mjs`. Reports is not in the sidebar because `lib/modules.ts` was off-limits.
+
 - [x] T-184 Give the company detail page the shared timeline, top strip, linked records and owner logo upload/remove (owner). See D-458 and `tests/company-timeline.test.mjs`, `tests/company-logo.test.mjs`. The existing `tenant-logos` bucket migration was applied to hosted.
 
 - [x] T-173 Restore held-mail imports and align the screen with the current data contract (owner). Typecheck and production build pass; see D-449 and agents/reports/T-173.md. Hosted DB needs 20261215024000_held_messages.sql if it has not been applied.

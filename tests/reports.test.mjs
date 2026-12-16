@@ -4,14 +4,6 @@ import { createClient } from "@supabase/supabase-js";
 
 mock.module("server-only", () => ({}));
 
-/**
- * The reports page counts rows, it does not guess. This test writes a known
- * month and a known month before it, then reads the numbers and the sentences
- * back: only this business's rows count, a cancelled appointment is not kept,
- * money won needs a won deal inside the range, the change sentence needs data
- * in both months, a service counts its rows, and the source split adds up.
- */
-
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -19,25 +11,19 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !anonKey || !serviceKey) {
   console.log("SKIP reports test: Supabase environment is not set.");
 } else {
-  const {
-    appointmentsSentence,
-    bestSourceSentence,
-    busiestSentence,
-    getReports,
-    openSentence,
-    peopleSentence,
-    reportRange,
-    wonSentence,
-  } = await import("@/lib/db/reports");
+  const { getReports, rangeDates, reportRange, REPORT_EMPTY } = await import("@/lib/db/reports");
 
   const service = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   const TODAY = "2026-12-14";
+  const TIME_ZONE = "Asia/Manila";
   const stamp = Date.now();
   const tenants = [];
   const users = [];
+  const contactPhones = [];
+  const invoiceSequence = new Map();
 
   let tenantA;
   let tenantB;
@@ -47,7 +33,7 @@ if (!url || !anonKey || !serviceKey) {
   let clientC;
   let stagesA;
 
-  async function makeTenant(label) {
+  async function makeTenant(label, timezone = TIME_ZONE) {
     const { data, error } = await service
       .from("tenants")
       .insert({
@@ -58,7 +44,7 @@ if (!url || !anonKey || !serviceKey) {
         provider: "plivo",
         a2p_status: "not_required",
         currency_code: "USD",
-        timezone: "UTC",
+        timezone,
       })
       .select("id")
       .single();
@@ -87,7 +73,7 @@ if (!url || !anonKey || !serviceKey) {
     });
     const signIn = await signed.auth.signInWithPassword({ email, password });
     assert.equal(signIn.error, null, String(signIn.error));
-    return { client: signed, userId: created.data.user.id };
+    return signed;
   }
 
   async function stages(tenantId) {
@@ -111,14 +97,16 @@ if (!url || !anonKey || !serviceKey) {
     return { pipelineId: pipeline.id, open: open.id, won: won.id, lost: lost.id };
   }
 
-  async function makeContact(tenantId, name, source, createdAt) {
+  async function makeContact(tenantId, name, createdAt = "2026-11-01T09:00:00Z") {
+    const phone = `+1668${String(stamp).slice(-6)}${String(contactPhones.length).padStart(2, "0")}`;
+    contactPhones.push(phone);
     const { data, error } = await service
       .from("contacts")
       .insert({
         tenant_id: tenantId,
         name,
-        phone: `+1668${String(stamp).slice(-6)}${Math.floor(Math.random() * 90 + 10)}`,
-        source,
+        phone,
+        source: "manual",
         lifecycle: "lead",
         created_at: createdAt,
       })
@@ -128,18 +116,63 @@ if (!url || !anonKey || !serviceKey) {
     return data.id;
   }
 
-  async function makeDeal(tenantId, ids, contactId, amount) {
+  async function makeService(tenantId, name, priceCents) {
     const { data, error } = await service
-      .from("opportunities")
+      .from("services")
+      .insert({ tenant_id: tenantId, name, price_cents: priceCents, length_minutes: 60 })
+      .select("id, price_cents")
+      .single();
+    assert.equal(error, null, String(error));
+    return data.id;
+  }
+
+  async function makeAppointment(tenantId, contactId, options) {
+    const {
+      startsAt,
+      bookingDate,
+      status = "completed",
+      serviceId = null,
+      isTest = false,
+      deletedAt = null,
+    } = options;
+    const { data, error } = await service
+      .from("appointments")
       .insert({
         tenant_id: tenantId,
-        pipeline_id: ids.pipelineId,
-        stage_id: ids.open,
         contact_id: contactId,
-        title: `Open deal ${stamp} ${amount}`,
-        next_action: "Call back",
-        value_amount: amount,
-        value_currency_code: "USD",
+        title: `Visit ${stamp} ${status}`,
+        starts_at: startsAt,
+        ends_at: new Date(new Date(startsAt).getTime() + 3600_000).toISOString(),
+        booking_date: bookingDate ?? startsAt.slice(0, 10),
+        status,
+        is_test: isTest,
+        deleted_at: deletedAt,
+        service_id: serviceId,
+        meeting_method: { id: "in_person", label: "In person", details: "" },
+      })
+      .select("id, price_cents")
+      .single();
+    assert.equal(error, null, String(error));
+    return data;
+  }
+
+  async function makeInvoice(tenantId, label, options) {
+    const sequence = (invoiceSequence.get(tenantId) ?? 0) + 1;
+    invoiceSequence.set(tenantId, sequence);
+    const { totalCents, dueDate, state = "sent" } = options;
+    const { data, error } = await service
+      .from("customer_invoices")
+      .insert({
+        tenant_id: tenantId,
+        number: `INV-${label}-${stamp}-${sequence}`,
+        issue_date: "2026-11-01",
+        due_date: dueDate,
+        currency: "USD",
+        state,
+        total_cents: totalCents,
+        sent_at: state === "sent" || state === "paid" ? "2026-11-01T00:00:00Z" : null,
+        paid_at: state === "paid" ? "2026-11-10T00:00:00Z" : null,
+        voided_at: state === "void" ? "2026-11-05T00:00:00Z" : null,
       })
       .select("id")
       .single();
@@ -147,21 +180,62 @@ if (!url || !anonKey || !serviceKey) {
     return data.id;
   }
 
-  /**
-   * A won deal the way the app makes one: the lead changes state, then the
-   * deal row is deleted and the archive trigger keeps it. The day of the win is
-   * the archive date, so the test sets it.
-   */
-  async function makeClosedDeal(tenantId, ids, contactId, amount, at, lifecycle) {
-    const marked = await service
-      .from("contacts")
-      .update(
-        lifecycle === "won"
-          ? { lifecycle: "won", won_at: at }
-          : { lifecycle: "lost", lost_at: at, lost_reason: "Price" },
-      )
-      .eq("id", contactId);
-    assert.equal(marked.error, null, String(marked.error));
+  async function makePayment(tenantId, invoiceId, amountCents, paidOn) {
+    const { error } = await service.from("customer_invoice_payments").insert({
+      tenant_id: tenantId,
+      invoice_id: invoiceId,
+      amount_cents: amountCents,
+      paid_on: paidOn,
+      method: "cash",
+    });
+    assert.equal(error, null, String(error));
+  }
+
+  async function makeOpenDeal(tenantId, ids, contactId, options) {
+    const { value, createdAt, archivedAt = null } = options;
+    const { data, error } = await service
+      .from("opportunities")
+      .insert({
+        tenant_id: tenantId,
+        pipeline_id: ids.pipelineId,
+        stage_id: ids.open,
+        contact_id: contactId,
+        title: `Open deal ${stamp} ${value}`,
+        next_action: "Call back",
+        value_amount: value,
+        value_currency_code: "USD",
+        created_at: createdAt,
+        archived_at: archivedAt,
+      })
+      .select("id")
+      .single();
+    assert.equal(error, null, String(error));
+    return data.id;
+  }
+
+  async function makeClosedDeal(tenantId, ids, options) {
+    const { value, createdAt, archivedAt, lifecycle } = options;
+    const contactId = await makeContact(tenantId, `Deal person ${stamp} ${value} ${lifecycle}`, createdAt);
+
+    if (lifecycle === "won") {
+      const marked = await service
+        .from("contacts")
+        .update({ lifecycle: "won", won_at: archivedAt })
+        .eq("id", contactId);
+      assert.equal(marked.error, null, String(marked.error));
+    } else if (lifecycle === "lost") {
+      const marked = await service
+        .from("contacts")
+        .update({ lifecycle: "lost", lost_at: archivedAt, lost_reason: "Price" })
+        .eq("id", contactId);
+      assert.equal(marked.error, null, String(marked.error));
+    } else if (lifecycle === "later") {
+      const marked = await service
+        .from("contacts")
+        .update({ lifecycle: "later", later_until: "2027-01-10" })
+        .eq("id", contactId);
+      assert.equal(marked.error, null, String(marked.error));
+    }
 
     const { data, error } = await service
       .from("opportunities")
@@ -170,10 +244,11 @@ if (!url || !anonKey || !serviceKey) {
         pipeline_id: ids.pipelineId,
         stage_id: ids.open,
         contact_id: contactId,
-        title: `Closed deal ${stamp} ${amount} ${lifecycle}`,
+        title: `Closed deal ${stamp} ${value} ${lifecycle}`,
         next_action: "Call back",
-        value_amount: amount,
+        value_amount: value,
         value_currency_code: "USD",
+        created_at: createdAt,
       })
       .select("id")
       .single();
@@ -184,7 +259,7 @@ if (!url || !anonKey || !serviceKey) {
 
     const dated = await service
       .from("opportunity_archive")
-      .update({ archived_at: at })
+      .update({ archived_at: archivedAt })
       .eq("opportunity_id", data.id)
       .select("id, contact_lifecycle");
     assert.equal(dated.error, null, String(dated.error));
@@ -193,191 +268,421 @@ if (!url || !anonKey || !serviceKey) {
     return data.id;
   }
 
-  async function makeAppointment(tenantId, contactId, startsAt, status, method) {
-    const { data, error } = await service
-      .from("appointments")
-      .insert({
-        tenant_id: tenantId,
-        contact_id: contactId,
-        title: `Appointment ${stamp} ${method ?? status}`,
-        starts_at: startsAt,
-        ends_at: new Date(new Date(startsAt).getTime() + 3600_000).toISOString(),
-        booking_date: startsAt.slice(0, 10),
-        status,
-        meeting_method:
-          method == null ? null : { id: method.id, label: method.label, details: "" },
-      })
-      .select("id")
-      .single();
-    assert.equal(error, null, String(error));
-    return data.id;
-  }
-
-  const IN_PERSON = { id: "in_person", label: "In person" };
-  const VIDEO = { id: "video", label: "Video call" };
-  const PHONE = { id: "phone", label: "Phone call" };
-
-  let c1;
-  let c2;
-  let c3;
+  let visitsA;
+  let invoiceA1;
+  let invoiceA2;
 
   beforeAll(async () => {
     tenantA = await makeTenant("a");
     tenantB = await makeTenant("b");
     tenantC = await makeTenant("c");
-    clientA = (await makeUser(tenantA, "a")).client;
-    clientB = (await makeUser(tenantB, "b")).client;
-    clientC = (await makeUser(tenantC, "c")).client;
+
+    clientA = await makeUser(tenantA, "a");
+    clientB = await makeUser(tenantB, "b");
+    clientC = await makeUser(tenantC, "c");
 
     stagesA = await stages(tenantA);
-
-    c1 = await makeContact(tenantA, "Rosa Lim", "form", "2026-12-02T09:00:00Z");
-    c2 = await makeContact(tenantA, "Dan Cruz", "form", "2026-12-05T09:00:00Z");
-    c3 = await makeContact(tenantA, "Anne Go", "manual", "2026-12-10T09:00:00Z");
-    const c4 = await makeContact(tenantA, "Old Person", "email", "2026-11-20T09:00:00Z");
-
-    // Won inside the range: 5,000 + 7,400 = 12,400 over 2 deals.
-    await makeClosedDeal(tenantA, stagesA, c1, 5000, "2026-12-03T10:00:00Z", "won");
-    await makeClosedDeal(tenantA, stagesA, c2, 7400, "2026-12-09T10:00:00Z", "won");
-    // Won before the range: the month before, 9,100 over 1 deal.
-    await makeClosedDeal(tenantA, stagesA, c4, 9100, "2026-11-15T10:00:00Z", "won");
-    // Won after the range, and a lost deal inside it: neither is money won.
-    await makeClosedDeal(tenantA, stagesA, c3, 4000, "2027-01-05T10:00:00Z", "won");
-    await makeClosedDeal(tenantA, stagesA, c3, 8000, "2026-12-06T10:00:00Z", "lost");
-    // Still open.
-    await makeDeal(tenantA, stagesA, c3, 2500);
-
-    await makeAppointment(tenantA, c1, "2026-12-02T11:00:00Z", "completed", IN_PERSON);
-    await makeAppointment(tenantA, c2, "2026-12-05T11:00:00Z", "completed", IN_PERSON);
-    await makeAppointment(tenantA, c3, "2026-12-10T11:00:00Z", "confirmed", VIDEO);
-    await makeAppointment(tenantA, c1, "2026-12-04T11:00:00Z", "cancelled", IN_PERSON);
-    await makeAppointment(tenantA, c2, "2026-12-07T11:00:00Z", "no_show", PHONE);
-    await makeAppointment(tenantA, c1, "2026-12-11T11:00:00Z", "cancelled", VIDEO);
-
-    // Another business with a busy December: none of it may reach A's report.
     const idsB = await stages(tenantB);
-    const personB = await makeContact(tenantB, "Other Business Person", "form", "2026-12-04T09:00:00Z");
-    await makeClosedDeal(tenantB, idsB, personB, 99999, "2026-12-04T10:00:00Z", "won");
-    await makeAppointment(tenantB, personB, "2026-12-04T11:00:00Z", "completed", IN_PERSON);
 
-    // A business with one won deal this month and nothing the month before.
-    const idsC = await stages(tenantC);
-    const personC = await makeContact(tenantC, "Quiet Person", "form", "2026-12-08T09:00:00Z");
-    await makeClosedDeal(tenantC, idsC, personC, 1000, "2026-12-08T10:00:00Z", "won");
+    const visitContactA = await makeContact(tenantA, "Visit Person A");
+    const serviceA = await makeService(tenantA, "Service A", 5000);
+    const serviceB = await makeService(tenantA, "Service B", 7000);
+    const serviceC = await makeService(tenantA, "Service C", 3000);
+    const serviceD = await makeService(tenantA, "Service D", 1000);
+
+    const v1 = await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-02T03:00:00Z",
+      serviceId: serviceA,
+    });
+    const v2 = await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-03T03:00:00Z",
+      serviceId: serviceA,
+    });
+    const v3 = await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-04T03:00:00Z",
+      serviceId: serviceB,
+    });
+    const v4 = await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-05T03:00:00Z",
+      serviceId: serviceC,
+    });
+    const v5 = await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-06T03:00:00Z",
+      serviceId: serviceD,
+    });
+    await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-11-30T16:30:00Z",
+      bookingDate: "2026-12-01",
+      serviceId: serviceB,
+    });
+    await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-11-30T15:30:00Z",
+      bookingDate: "2026-11-30",
+      serviceId: serviceA,
+    });
+
+    await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-08T03:00:00Z",
+      status: "cancelled",
+      serviceId: serviceA,
+    });
+    await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-09T03:00:00Z",
+      status: "confirmed",
+      serviceId: serviceA,
+    });
+    await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-10T03:00:00Z",
+      status: "no_show",
+      serviceId: serviceA,
+    });
+    await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-11T03:00:00Z",
+      serviceId: serviceA,
+      isTest: true,
+    });
+    await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-12T03:00:00Z",
+      serviceId: serviceA,
+      deletedAt: "2026-12-13T00:00:00Z",
+    });
+
+    assert.equal(v1.price_cents, 5000, "the first visit saves the service price of its day");
+
+    const repricedA = await service.from("services").update({ price_cents: 9999 }).eq("id", serviceA);
+    assert.equal(repricedA.error, null, String(repricedA.error));
+    const repricedB = await service.from("services").update({ price_cents: 1 }).eq("id", serviceB);
+    assert.equal(repricedB.error, null, String(repricedB.error));
+
+    const v6 = await makeAppointment(tenantA, visitContactA, {
+      startsAt: "2026-12-07T03:00:00Z",
+      serviceId: serviceA,
+    });
+    assert.equal(v6.price_cents, 9999, "a later visit saves the newer service price");
+    visitsA = { v1, v2, v3, v4, v5, v6 };
+
+    invoiceA1 = await makeInvoice(tenantA, "A", { totalCents: 10000, dueDate: "2026-12-20" });
+    await makePayment(tenantA, invoiceA1, 3000, "2026-12-02");
+    await makePayment(tenantA, invoiceA1, 2000, "2026-11-15");
+
+    invoiceA2 = await makeInvoice(tenantA, "A", { totalCents: 8000, dueDate: "2026-12-05" });
+    await makePayment(tenantA, invoiceA2, 1500, "2026-12-10");
+
+    await makeInvoice(tenantA, "A", { totalCents: 2000, dueDate: "2026-12-14" });
+
+    const invoiceA4 = await makeInvoice(tenantA, "A", { totalCents: 5000, dueDate: "2026-12-18" });
+    await makePayment(tenantA, invoiceA4, 5000, "2026-12-12");
+
+    await makeInvoice(tenantA, "A", { totalCents: 9000, dueDate: "2026-12-20", state: "draft" });
+    await makeInvoice(tenantA, "A", { totalCents: 4000, dueDate: "2026-12-20", state: "paid" });
+    await makeInvoice(tenantA, "A", { totalCents: 6000, dueDate: "2026-12-20", state: "void" });
+    await makeInvoice(tenantA, "A", { totalCents: 3000, dueDate: "2026-11-30" });
+
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 5000,
+      createdAt: "2026-11-10T00:00:00Z",
+      archivedAt: "2026-12-03T10:00:00Z",
+      lifecycle: "won",
+    });
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 7400,
+      createdAt: "2026-11-12T00:00:00Z",
+      archivedAt: "2026-12-09T10:00:00Z",
+      lifecycle: "won",
+    });
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 9100,
+      createdAt: "2026-11-01T00:00:00Z",
+      archivedAt: "2026-11-15T10:00:00Z",
+      lifecycle: "won",
+    });
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 4000,
+      createdAt: "2026-12-20T00:00:00Z",
+      archivedAt: "2027-01-05T10:00:00Z",
+      lifecycle: "won",
+    });
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 8000,
+      createdAt: "2026-11-05T00:00:00Z",
+      archivedAt: "2026-12-06T10:00:00Z",
+      lifecycle: "lost",
+    });
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 3000,
+      createdAt: "2026-11-02T00:00:00Z",
+      archivedAt: "2026-11-20T10:00:00Z",
+      lifecycle: "lost",
+    });
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 6000,
+      createdAt: "2026-11-08T00:00:00Z",
+      archivedAt: "2026-12-07T10:00:00Z",
+      lifecycle: "later",
+    });
+    await makeClosedDeal(tenantA, stagesA, {
+      value: 500,
+      createdAt: "2026-11-09T00:00:00Z",
+      archivedAt: "2026-12-08T10:00:00Z",
+      lifecycle: "lead",
+    });
+
+    await makeOpenDeal(tenantA, stagesA, await makeContact(tenantA, "Open Person 1"), {
+      value: 2500,
+      createdAt: "2026-11-12T00:00:00Z",
+    });
+    await makeOpenDeal(tenantA, stagesA, await makeContact(tenantA, "Open Person 2"), {
+      value: 1500,
+      createdAt: "2026-12-20T00:00:00Z",
+    });
+    await makeOpenDeal(tenantA, stagesA, await makeContact(tenantA, "Open Person 3"), {
+      value: 900,
+      createdAt: "2026-11-25T00:00:00Z",
+      archivedAt: "2026-12-18T00:00:00Z",
+    });
+    await makeOpenDeal(tenantA, stagesA, await makeContact(tenantA, "Open Person 4"), {
+      value: 1100,
+      createdAt: "2026-12-28T00:00:00Z",
+      archivedAt: "2027-01-10T00:00:00Z",
+    });
+
+    const contactB = await makeContact(tenantB, "Other Business Person", "2026-12-01T09:00:00Z");
+    const serviceB2 = await makeService(tenantB, "Other Service", 50000);
+    await makeAppointment(tenantB, contactB, {
+      startsAt: "2026-12-04T03:00:00Z",
+      serviceId: serviceB2,
+    });
+    const invoiceB = await makeInvoice(tenantB, "B", {
+      totalCents: 77777,
+      dueDate: "2026-12-20",
+    });
+    await makePayment(tenantB, invoiceB, 77777, "2026-12-03");
+    await makeClosedDeal(tenantB, idsB, {
+      value: 99999,
+      createdAt: "2026-12-01T00:00:00Z",
+      archivedAt: "2026-12-04T10:00:00Z",
+      lifecycle: "won",
+    });
   });
 
   afterAll(async () => {
     for (const client of [clientA, clientB, clientC]) if (client) await client.auth.signOut();
+    for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) {
       await service.from("appointments").delete().eq("tenant_id", id);
-      await service.from("opportunity_archive").delete().eq("tenant_id", id);
+      await service.from("services").delete().eq("tenant_id", id);
       await service.from("opportunities").delete().eq("tenant_id", id);
       await service.from("contacts").delete().eq("tenant_id", id);
     }
-    for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
   });
 
-  async function reportOf(tenantId, client = clientA) {
+  async function reportOf(tenantId, key = "this_month", client = clientA) {
     const result = await getReports(client ?? service, tenantId, {
-      key: "this_month",
+      key,
       today: TODAY,
+      timeZone: TIME_ZONE,
       currency: "USD",
     });
     assert.equal(result.ok, true, JSON.stringify(result));
     return result.data;
   }
 
-  test("the range is the month of the day it is asked about", () => {
-    const range = reportRange("this_month", TODAY);
+  test("range boundaries follow the business calendar", () => {
+    const dec = reportRange("this_month", TODAY, TIME_ZONE);
     assert.deepEqual(
-      { from: range.from, to: range.to, label: range.label },
-      { from: "2026-12-01", to: "2026-12-31", label: "this month" },
+      { from: dec.from, to: dec.to, title: dec.title, label: dec.label },
+      { from: "2026-12-01", to: "2026-12-31", title: "This month", label: "this month" },
     );
+    assert.equal(dec.startIso, "2026-11-30T16:00:00.000Z");
+    assert.equal(dec.endIso, "2026-12-31T16:00:00.000Z");
+    assert.deepEqual(dec.months.map((month) => month.key), ["2026-12"]);
+    assert.equal(rangeDates(dec), "1 December 2026 to 31 December 2026");
+
+    const nov = reportRange("last_month", TODAY, TIME_ZONE);
     assert.deepEqual(
-      { from: range.previous.from, to: range.previous.to, label: range.previous.label },
-      { from: "2026-11-01", to: "2026-11-30", label: "last month" },
+      { from: nov.from, to: nov.to, title: nov.title, label: nov.label },
+      { from: "2026-11-01", to: "2026-11-30", title: "Last month", label: "last month" },
     );
+    assert.equal(nov.startIso, "2026-10-31T16:00:00.000Z");
+    assert.equal(nov.endIso, "2026-11-30T16:00:00.000Z");
+    assert.deepEqual(nov.months.map((month) => month.key), ["2026-11"]);
+
+    const quarter = reportRange("this_quarter", TODAY, TIME_ZONE);
+    assert.deepEqual({ from: quarter.from, to: quarter.to }, { from: "2026-10-01", to: "2026-12-31" });
+    assert.equal(quarter.startIso, "2026-09-30T16:00:00.000Z");
+    assert.deepEqual(quarter.months.map((month) => month.key), [
+      "2026-10",
+      "2026-11",
+      "2026-12",
+    ]);
+
+    const q1 = reportRange("this_quarter", "2026-01-15", TIME_ZONE);
+    assert.deepEqual({ from: q1.from, to: q1.to }, { from: "2026-01-01", to: "2026-03-31" });
+    const q2 = reportRange("this_quarter", "2026-04-01", TIME_ZONE);
+    assert.deepEqual({ from: q2.from, to: q2.to }, { from: "2026-04-01", to: "2026-06-30" });
+
+    const year = reportRange("this_year", TODAY, TIME_ZONE);
+    assert.deepEqual({ from: year.from, to: year.to }, { from: "2026-01-01", to: "2026-12-31" });
+    assert.equal(year.startIso, "2025-12-31T16:00:00.000Z");
+    assert.equal(year.endIso, "2026-12-31T16:00:00.000Z");
+    assert.deepEqual(year.months.map((month) => month.key), [
+      "2026-01",
+      "2026-02",
+      "2026-03",
+      "2026-04",
+      "2026-05",
+      "2026-06",
+      "2026-07",
+      "2026-08",
+      "2026-09",
+      "2026-10",
+      "2026-11",
+      "2026-12",
+    ]);
+
+    const januaryLast = reportRange("last_month", "2026-01-10", TIME_ZONE);
     assert.deepEqual(
-      { from: reportRange("this_year", TODAY).from, to: reportRange("this_year", TODAY).to },
-      { from: "2026-01-01", to: "2026-12-31" },
+      { from: januaryLast.from, to: januaryLast.to },
+      { from: "2025-12-01", to: "2025-12-31" },
     );
+    assert.deepEqual(januaryLast.months.map((month) => month.key), ["2025-12"]);
+
+    const leap = reportRange("this_month", "2024-02-10", "UTC");
+    assert.deepEqual({ from: leap.from, to: leap.to }, { from: "2024-02-01", to: "2024-02-29" });
   });
 
   test("only this business's rows count", async () => {
-    const data = await reportOf(tenantA);
-    assert.equal(data.won.count, 2, "A won 2 deals in December, not B's one");
-    assert.equal(data.won.amount, 12400);
-    assert.equal(data.open.count, 1);
-    assert.equal(data.people.total, 3, "three people came in for A, not B's one");
-    assert.equal(data.appointments.made, 6);
+    const a = await reportOf(tenantA, "this_month", clientA);
+    const b = await reportOf(tenantB, "this_month", clientB);
+    assert.equal(a.moneyIn.totalCents, 9500);
+    assert.equal(b.moneyIn.totalCents, 77777);
+    assert.equal(a.deals.wonValueCents, 12400);
+    assert.equal(b.deals.wonValueCents, 99999);
+    assert.equal(a.visits.bookingValueCents, 37999);
+    assert.equal(b.visits.bookingValueCents, 50000);
 
-    const theirs = await reportOf(tenantB, clientB);
-    assert.equal(theirs.won.count, 1);
-    assert.equal(theirs.won.amount, 99999);
-    assert.equal(theirs.people.total, 1);
+    const cross = await reportOf(tenantB, "this_month", clientA);
+    assert.equal(cross.moneyIn.totalCents, 0);
+    assert.equal(cross.stillOwed.totalCents, 0);
+    assert.equal(cross.visits.completedCount, 0);
+    assert.equal(cross.deals.wonCount, 0);
+    assert.deepEqual(cross.topServices, []);
   });
 
-  test("money won counts only won deals inside the range", async () => {
-    const data = await reportOf(tenantA);
-    const sentence = wonSentence(data);
-    assert.equal(data.won.count, 2);
-    assert.equal(data.won.amount, 12400);
-    assert.equal(sentence, "You won 2 deals for $12,400 this month, up from $9,100 last month.");
-    const nextMonth = reportRange("last_month", TODAY);
-    assert.equal(nextMonth.from, "2026-11-01");
-  });
-
-  test("a cancelled appointment is not counted as kept", async () => {
-    const data = await reportOf(tenantA);
-    assert.deepEqual(data.appointments, { made: 6, kept: 3, cancelled: 2, noShow: 1 });
-    assert.equal(
-      appointmentsSentence(data),
-      "You made 6 appointments this month: 3 kept, 2 cancelled and 1 did not show.",
-    );
-  });
-
-  test("the change sentence appears only when the earlier month has data", async () => {
-    const withPrevious = wonSentence(await reportOf(tenantA));
-    assert.ok(withPrevious.includes("up from $9,100 last month"), withPrevious);
-
-    const noPrevious = wonSentence(await reportOf(tenantC, clientC));
-    assert.equal(noPrevious, "You won 1 deal for $1,000 this month.");
-    assert.equal(noPrevious.includes("up from"), false);
-    assert.equal(noPrevious.includes("down from"), false);
-  });
-
-  test("the busiest service counts the rows correctly", async () => {
-    const data = await reportOf(tenantA);
-    const byLabel = Object.fromEntries(data.services.map((row) => [row.label, row]));
-    assert.equal(byLabel["In person"].booked, 3);
-    assert.equal(byLabel["Video call"].booked, 2);
-    assert.equal(byLabel["Phone call"].booked, 1);
-    assert.equal(byLabel["In person"].amount, 12400, "the money of the people served in person");
+  test("money in adds payments in range and keeps each month total", async () => {
+    const dec = await reportOf(tenantA);
+    assert.equal(dec.moneyIn.totalCents, 9500);
     assert.deepEqual(
-      data.busiest.map((row) => `${row.label} ${row.count}`),
-      ["In person 3", "Video call 2", "Phone call 1"],
+      dec.moneyIn.months.map((month) => ({ key: month.key, amountCents: month.amountCents })),
+      [{ key: "2026-12", amountCents: 9500 }],
     );
-    assert.equal(
-      busiestSentence(data),
-      "Your busiest meeting types this month: In person (3), Video call (2), Phone call (1).",
+
+    const nov = await reportOf(tenantA, "last_month");
+    assert.equal(nov.moneyIn.totalCents, 2000);
+    assert.deepEqual(
+      nov.moneyIn.months.map((month) => ({ key: month.key, amountCents: month.amountCents })),
+      [{ key: "2026-11", amountCents: 2000 }],
     );
   });
 
-  test("the source split adds up to the total people", async () => {
-    const data = await reportOf(tenantA);
-    const sum = data.people.rows.reduce((total, row) => total + row.count, 0);
-    assert.equal(sum, data.people.total);
-    assert.equal(data.people.total, 3);
-    assert.equal(
-      peopleSentence(data),
-      "3 people came in this month: 2 from Website form, 1 from Added by hand.",
+  test("still owed counts sent invoices with a balance and splits them by today", async () => {
+    const dec = await reportOf(tenantA);
+    assert.deepEqual(dec.stillOwed, {
+      totalCents: 16500,
+      notYetDueCents: 7000,
+      overdueCents: 9500,
+      notYetDueCount: 2,
+      overdueCount: 2,
+    });
+    assert.equal(dec.stillOwed.totalCents, dec.stillOwed.notYetDueCents + dec.stillOwed.overdueCents);
+
+    const nov = await reportOf(tenantA, "last_month");
+    assert.equal(nov.stillOwed.totalCents, 16500, "still owed is the balance as of today");
+  });
+
+  test("visits count completed rows and booking value uses saved visit prices", async () => {
+    const dec = await reportOf(tenantA);
+    assert.equal(dec.visits.completedCount, 7);
+    assert.equal(dec.visits.bookingValueCents, 37999);
+    assert.deepEqual(
+      dec.topServices.map((service) => `${service.name} ${service.completedCount}`),
+      ["Service A 3", "Service B 2", "Service C 1"],
     );
-    assert.deepEqual(data.bestSource, { key: "form", label: "Website form", count: 2 });
-    assert.equal(
-      bestSourceSentence(data),
-      "The most people you served came from Website form: 2 people this month.",
+
+    const nov = await reportOf(tenantA, "last_month");
+    assert.equal(nov.visits.completedCount, 1);
+    assert.equal(nov.visits.bookingValueCents, 5000);
+    assert.deepEqual(
+      nov.topServices.map((service) => `${service.name} ${service.completedCount}`),
+      ["Service A 1"],
     );
-    assert.equal(openSentence(data), "1 deal is open, worth $2,500.");
+
+    assert.equal(visitsA.v1.price_cents, 5000);
+    assert.equal(visitsA.v6.price_cents, 9999);
+  });
+
+  test("won and lost deals follow the archive rules and open pipeline sits at the range end", async () => {
+    const dec = await reportOf(tenantA);
+    assert.deepEqual(dec.deals, {
+      wonCount: 2,
+      wonValueCents: 12400,
+      lostCount: 1,
+      lostValueCents: 8000,
+      openCount: 4,
+      openValueCents: 9100,
+    });
+
+    const nov = await reportOf(tenantA, "last_month");
+    assert.deepEqual(nov.deals, {
+      wonCount: 1,
+      wonValueCents: 9100,
+      lostCount: 1,
+      lostValueCents: 3000,
+      openCount: 7,
+      openValueCents: 30300,
+    });
+  });
+
+  test("empty ranges return zero totals and each block has a plain empty line", async () => {
+    const empty = await reportOf(tenantC, "this_month", clientC);
+    assert.equal(empty.moneyIn.totalCents, 0);
+    assert.deepEqual(empty.moneyIn.months.map((month) => month.amountCents), [0]);
+    assert.deepEqual(empty.stillOwed, {
+      totalCents: 0,
+      notYetDueCents: 0,
+      overdueCents: 0,
+      notYetDueCount: 0,
+      overdueCount: 0,
+    });
+    assert.deepEqual(empty.visits, { completedCount: 0, bookingValueCents: 0 });
+    assert.deepEqual(empty.deals, {
+      wonCount: 0,
+      wonValueCents: 0,
+      lostCount: 0,
+      lostValueCents: 0,
+      openCount: 0,
+      openValueCents: 0,
+    });
+    assert.deepEqual(empty.topServices, []);
+    assert.equal(REPORT_EMPTY.moneyIn, "No payments received in this range.");
+    assert.equal(REPORT_EMPTY.stillOwed, "No sent invoice has a balance.");
+    assert.equal(REPORT_EMPTY.visits, "No completed visits in this range.");
+    assert.equal(REPORT_EMPTY.deals, "No deal was won or lost in this range.");
+    assert.equal(REPORT_EMPTY.topServices, "No service has a completed visit in this range.");
+    assert.equal(JSON.stringify(empty).includes("NaN"), false);
+  });
+
+  test("totals match the rows behind them", async () => {
+    const dec = await reportOf(tenantA);
+    assert.equal(
+      dec.moneyIn.totalCents,
+      dec.moneyIn.months.reduce((total, month) => total + month.amountCents, 0),
+    );
+    assert.equal(dec.stillOwed.totalCents, 16500);
+    assert.equal(dec.stillOwed.notYetDueCents + dec.stillOwed.overdueCents, dec.stillOwed.totalCents);
+    assert.equal(dec.visits.bookingValueCents, 37999);
+    assert.equal(dec.deals.wonValueCents + dec.deals.lostValueCents, 20400);
+    assert.equal(dec.deals.openValueCents, 9100);
   });
 }

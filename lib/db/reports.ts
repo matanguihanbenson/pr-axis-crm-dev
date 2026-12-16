@@ -1,148 +1,214 @@
+import "server-only";
+
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { zonedTimeToUtc } from "@/lib/booking";
 import { query, type Result } from "./result";
 
-/**
- * The numbers behind `/reports`. Every block reads real rows for one business
- * and one range, so the page can print a sentence a person can check against
- * the rows behind it:
- *
- *   - money won is the sum of the deal rows the win left in `opportunity_archive`,
- *     dated by the day the deal was archived;
- *   - money open is the sum of deals that have no close date;
- *   - people are the contacts created inside the range, split by source;
- *   - appointments are split into made, kept, cancelled and no-show;
- *   - a service is a meeting type, counted by the appointments that start in
- *     the range, and its money is the won money of the people served by it.
- */
+export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
+export type ReportKey = (typeof REPORT_KEYS)[number];
 
-const DAY = 86_400_000;
+export const REPORT_RANGES: ReadonlyArray<{ key: ReportKey; label: string }> = [
+  { key: "this_month", label: "This month" },
+  { key: "last_month", label: "Last month" },
+  { key: "this_quarter", label: "This quarter" },
+  { key: "this_year", label: "This year" },
+];
 
-export type ReportKey = "this_month" | "last_month" | "this_year";
+export const REPORT_EMPTY = {
+  moneyIn: "No payments received in this range.",
+  stillOwed: "No sent invoice has a balance.",
+  visits: "No completed visits in this range.",
+  deals: "No deal was won or lost in this range.",
+  topServices: "No service has a completed visit in this range.",
+} as const;
+
+export type ReportMonth = {
+  key: string;
+  shortLabel: string;
+  fullLabel: string;
+};
 
 export type ReportRange = {
   key: ReportKey;
-  /** The button words, as in "This month". */
   title: string;
-  /** The words in a sentence, as in "this month". */
   label: string;
-  /** The first day, inclusive. */
   from: string;
-  /** The last day, inclusive. */
   to: string;
-  previous: { label: string; from: string; to: string };
+  startIso: string;
+  endIso: string;
+  months: ReportMonth[];
 };
 
 export type ReportData = {
   range: ReportRange;
   currency: string | null;
-  won: { count: number; amount: number; previousCount: number; previousAmount: number };
-  open: { count: number; amount: number };
-  people: { total: number; rows: Array<{ key: string; label: string; count: number }> };
-  appointments: { made: number; kept: number; cancelled: number; noShow: number };
-  busiest: Array<{ label: string; count: number }>;
-  bestSource: { key: string; label: string; count: number } | null;
-  services: Array<{ label: string; booked: number; amount: number }>;
+  moneyIn: {
+    totalCents: number;
+    months: Array<{ key: string; label: string; fullLabel: string; amountCents: number }>;
+  };
+  stillOwed: {
+    totalCents: number;
+    notYetDueCents: number;
+    overdueCents: number;
+    notYetDueCount: number;
+    overdueCount: number;
+  };
+  visits: {
+    completedCount: number;
+    bookingValueCents: number;
+  };
+  deals: {
+    wonCount: number;
+    wonValueCents: number;
+    lostCount: number;
+    lostValueCents: number;
+    openCount: number;
+    openValueCents: number;
+  };
+  topServices: Array<{ serviceId: string; name: string; completedCount: number }>;
 };
 
-const SOURCE_FALLBACK: Record<string, string> = {
-  form: "Website form",
-  booking: "Booking page",
-  social: "Social message",
-  phone: "Phone call",
-  text: "Text message",
-  email: "Email",
-  manual: "Added by hand",
-  import: "Imported",
+type MonthRef = { year: number; month: number };
+
+type PaymentRow = {
+  amount_cents: number | string;
+  paid_on: string;
 };
 
-const NO_METHOD = "No meeting type given";
+type InvoiceRow = {
+  due_date: string;
+  total_cents: number | string;
+  payments: Array<{ amount_cents: number | string }> | null;
+};
 
-function iso(date: Date): string {
-  return date.toISOString().slice(0, 10);
+type ServiceJoin = { name: string | null } | Array<{ name: string | null }> | null;
+
+type VisitRow = {
+  price_cents: number | string | null;
+  service_id: string | null;
+  service: ServiceJoin;
+};
+
+type ArchiveRow = {
+  contact_lifecycle?: string | null;
+  value_amount: number | string | null;
+  value_currency_code: string | null;
+  archived_at: string;
+  row?: unknown;
+};
+
+type OpenRow = {
+  value_amount: number | string | null;
+  value_currency_code: string | null;
+  created_at: string;
+  closed_at: string | null;
+  archived_at: string | null;
+  deleted_at: string | null;
+};
+
+function pad(value: number): string {
+  return String(value).padStart(2, "0");
 }
 
-function startOfMonth(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1));
+function isoDay(year: number, month: number, day: number): string {
+  return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-function endOfMonth(date: Date): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0));
+function addMonth(ref: MonthRef, delta: number): MonthRef {
+  const total = ref.year * 12 + (ref.month - 1) + delta;
+  return { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 + 1 };
 }
 
-function addMonths(date: Date, months: number): Date {
-  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
+function daysInMonth(ref: MonthRef): number {
+  return new Date(Date.UTC(ref.year, ref.month, 0)).getUTCDate();
 }
 
-/** Midnight at the start of a day, as Postgres reads a timestamp. */
-export function dayStart(date: string): string {
-  return `${date}T00:00:00.000Z`;
+function monthKey(ref: MonthRef): string {
+  return `${ref.year}-${pad(ref.month)}`;
 }
 
-/** Midnight at the start of the day after, so the last day is inside the range. */
-export function dayAfterStart(date: string): string {
-  return new Date(new Date(dayStart(date)).getTime() + DAY).toISOString();
+function monthLabel(ref: MonthRef, style: "short" | "long"): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: style === "short" ? "short" : "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${monthKey(ref)}-01T12:00:00Z`));
 }
 
-export function reportRange(key: ReportKey, today: string): ReportRange {
-  const on = new Date(dayStart(today));
-  const month = startOfMonth(on);
-
-  if (key === "this_month") {
-    const previous = addMonths(month, -1);
+function monthsFrom(start: MonthRef, count: number): ReportMonth[] {
+  return Array.from({ length: count }, (_, index) => {
+    const ref = addMonth(start, index);
     return {
-      key,
-      title: "This month",
-      label: "this month",
-      from: iso(month),
-      to: iso(endOfMonth(month)),
-      previous: {
-        label: "last month",
-        from: iso(previous),
-        to: iso(endOfMonth(previous)),
-      },
+      key: monthKey(ref),
+      shortLabel: monthLabel(ref, "short"),
+      fullLabel: monthLabel(ref, "long"),
     };
-  }
+  });
+}
+
+function parseToday(today: string): MonthRef {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(today);
+  if (!match) return { year: 1970, month: 1 };
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isFinite(year) || month < 1 || month > 12) return { year: 1970, month: 1 };
+  return { year, month };
+}
+
+export function reportRange(key: ReportKey, today: string, timeZone = "UTC"): ReportRange {
+  const current = parseToday(today);
+  let first: MonthRef;
+  let last: MonthRef;
+  let nextMonth: MonthRef;
+  let monthCount: number;
+  let title: string;
+  let label: string;
 
   if (key === "last_month") {
-    const previous = addMonths(month, -1);
-    const before = addMonths(month, -2);
-    return {
-      key,
-      title: "Last month",
-      label: "last month",
-      from: iso(previous),
-      to: iso(endOfMonth(previous)),
-      previous: { label: "the month before", from: iso(before), to: iso(endOfMonth(before)) },
-    };
+    first = addMonth(current, -1);
+    last = first;
+    nextMonth = current;
+    monthCount = 1;
+    title = "Last month";
+    label = "last month";
+  } else if (key === "this_quarter") {
+    const quarterStartMonth = Math.floor((current.month - 1) / 3) * 3 + 1;
+    first = { year: current.year, month: quarterStartMonth };
+    last = addMonth(first, 2);
+    nextMonth = addMonth(first, 3);
+    monthCount = 3;
+    title = "This quarter";
+    label = "this quarter";
+  } else if (key === "this_year") {
+    first = { year: current.year, month: 1 };
+    last = { year: current.year, month: 12 };
+    nextMonth = { year: current.year + 1, month: 1 };
+    monthCount = 12;
+    title = "This year";
+    label = "this year";
+  } else {
+    first = current;
+    last = current;
+    nextMonth = addMonth(current, 1);
+    monthCount = 1;
+    title = "This month";
+    label = "this month";
   }
 
-  const year = on.getUTCFullYear();
+  const from = isoDay(first.year, first.month, 1);
+  const to = isoDay(last.year, last.month, daysInMonth(last));
+  const endExclusive = isoDay(nextMonth.year, nextMonth.month, 1);
+
   return {
     key,
-    title: "This year",
-    label: "this year",
-    from: `${year}-01-01`,
-    to: `${year}-12-31`,
-    previous: {
-      label: "last year",
-      from: `${year - 1}-01-01`,
-      to: `${year - 1}-12-31`,
-    },
+    title,
+    label,
+    from,
+    to,
+    startIso: zonedTimeToUtc(from, "00:00", timeZone).toISOString(),
+    endIso: zonedTimeToUtc(endExclusive, "00:00", timeZone).toISOString(),
+    months: monthsFrom(first, monthCount),
   };
-}
-
-/** Whole money where it is whole, so a sentence reads "$12,400". */
-export function moneyShort(amount: number, currency: string | null): string {
-  const code = (currency ?? "USD").toUpperCase();
-  try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: code,
-      maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-    }).format(amount);
-  } catch {
-    return `${code} ${amount.toFixed(2)}`;
-  }
 }
 
 export function rangeDates(range: ReportRange): string {
@@ -152,250 +218,223 @@ export function rangeDates(range: ReportRange): string {
       month: "long",
       year: "numeric",
       timeZone: "UTC",
-    }).format(new Date(dayStart(date)));
+    }).format(new Date(`${date}T00:00:00.000Z`));
   return `${format(range.from)} to ${format(range.to)}`;
 }
 
-type WonRow = {
-  id: string;
-  contact_id: string;
-  value_amount: number | null;
-  value_currency_code: string | null;
-  archived_at: string;
-  contact_lifecycle: string | null;
-};
+function numberValue(value: number | string | null | undefined): number {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount) ? amount : 0;
+}
 
-type OpenRow = { id: string; value_amount: number | null; value_currency_code: string | null };
+function wholeCents(value: number | string | null | undefined): number {
+  return Math.round(numberValue(value));
+}
 
-type PersonRow = { id: string; source: string };
+function joinedService(value: ServiceJoin): { name: string | null } | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
 
-type AppointmentRow = {
-  id: string;
-  contact_id: string | null;
-  starts_at: string | null;
-  created_at: string;
-  status: string;
-  meeting_method: { id?: string; label?: string } | null;
-  contact: { id: string; source: string } | null;
-};
+function dealAmount(
+  row: { value_amount: number | string | null; value_currency_code: string | null },
+  currency: string | null,
+): number {
+  if (row.value_amount == null) return 0;
+  const amount = numberValue(row.value_amount);
+  if (currency == null) return amount;
+  return (row.value_currency_code ?? "").toUpperCase() === currency.toUpperCase() ? amount : 0;
+}
+
+function archivedCreatedAt(row: unknown): string | null {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const created = (row as Record<string, unknown>).created_at;
+  return typeof created === "string" ? created : null;
+}
 
 export async function getReports(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { key: ReportKey; today: string; currency: string | null },
+  options: { key: ReportKey; today: string; timeZone?: string; currency: string | null },
 ): Promise<Result<ReportData>> {
-  const range = reportRange(options.key, options.today);
+  const range = reportRange(options.key, options.today, options.timeZone ?? "UTC");
   const currency = options.currency;
-  const start = dayStart(range.from);
-  const end = dayAfterStart(range.to);
-  const previousStart = dayStart(range.previous.from);
+  const today = options.today;
 
-  // A won deal leaves `opportunities` and lands here, with the person's life
-  // cycle at that moment. Winning the lead is what deletes the deal, so this
-  // table is the record of money won and the day it was won.
-  // One read covers the range and the range before it, because the change
-  // sentence needs both and they sit next to each other.
-  const won = await query<WonRow[]>(() =>
-    supabase
-      .from("opportunity_archive")
-      .select("id, contact_id, value_amount, value_currency_code, archived_at, contact_lifecycle")
-      .eq("tenant_id", tenantId)
-      .eq("contact_lifecycle", "won")
-      .gte("archived_at", previousStart)
-      .lt("archived_at", end),
-  );
-  if (!won.ok) return won;
+  const visitRange = `and(starts_at.gte.${range.startIso},starts_at.lt.${range.endIso}),and(starts_at.is.null,booking_date.gte.${range.from},booking_date.lte.${range.to})`;
 
-  const open = await query<OpenRow[]>(() =>
-    supabase
-      .from("opportunities")
-      .select("id, value_amount, value_currency_code")
-      .eq("tenant_id", tenantId)
-      .is("closed_at", null),
-  );
-  if (!open.ok) return open;
+  const [
+    paymentsResult,
+    invoicesResult,
+    visitsResult,
+    closedDealsResult,
+    currentDealsResult,
+    laterArchivedResult,
+  ] = await Promise.all([
+    query<PaymentRow[]>(() =>
+      supabase
+        .from("customer_invoice_payments")
+        .select("amount_cents, paid_on")
+        .eq("tenant_id", tenantId)
+        .gte("paid_on", range.from)
+        .lte("paid_on", range.to),
+    ),
+    query<InvoiceRow[]>(() =>
+      supabase
+        .from("customer_invoices")
+        .select("due_date, total_cents, payments:customer_invoice_payments(amount_cents)")
+        .eq("tenant_id", tenantId)
+        .eq("state", "sent"),
+    ),
+    query<VisitRow[]>(() =>
+      supabase
+        .from("appointments")
+        .select("price_cents, service_id, service:services(name)")
+        .eq("tenant_id", tenantId)
+        .eq("status", "completed")
+        .eq("is_test", false)
+        .is("deleted_at", null)
+        .or(visitRange),
+    ),
+    query<ArchiveRow[]>(() =>
+      supabase
+        .from("opportunity_archive")
+        .select("contact_lifecycle, value_amount, value_currency_code, archived_at, row")
+        .eq("tenant_id", tenantId)
+        .in("contact_lifecycle", ["won", "lost"])
+        .gte("archived_at", range.startIso)
+        .lt("archived_at", range.endIso),
+    ),
+    query<OpenRow[]>(() =>
+      supabase
+        .from("opportunities")
+        .select(
+          "value_amount, value_currency_code, created_at, closed_at, archived_at, deleted_at, contact:contacts!inner(deleted_at)",
+        )
+        .eq("tenant_id", tenantId)
+        .lt("created_at", range.endIso)
+        .is("contact.deleted_at", null),
+    ),
+    query<ArchiveRow[]>(() =>
+      supabase
+        .from("opportunity_archive")
+        .select("value_amount, value_currency_code, archived_at, row")
+        .eq("tenant_id", tenantId)
+        .gte("archived_at", range.endIso),
+    ),
+  ]);
 
-  const people = await query<PersonRow[]>(() =>
-    supabase
-      .from("contacts")
-      .select("id, source")
-      .eq("tenant_id", tenantId)
-      .is("deleted_at", null)
-      .gte("created_at", start)
-      .lt("created_at", end),
-  );
-  if (!people.ok) return people;
+  if (!paymentsResult.ok) return paymentsResult;
+  if (!invoicesResult.ok) return invoicesResult;
+  if (!visitsResult.ok) return visitsResult;
+  if (!closedDealsResult.ok) return closedDealsResult;
+  if (!currentDealsResult.ok) return currentDealsResult;
+  if (!laterArchivedResult.ok) return laterArchivedResult;
 
-  const appointments = await query<AppointmentRow[]>(() =>
-    supabase
-      .from("appointments")
-      .select("id, contact_id, starts_at, created_at, status, meeting_method, contact:contacts(id, source)")
-      .eq("tenant_id", tenantId)
-      .eq("is_test", false)
-      .is("deleted_at", null)
-      .or(
-        `and(starts_at.gte.${start},starts_at.lt.${end}),and(created_at.gte.${start},created_at.lt.${end})`,
-      )
-      .returns<AppointmentRow[]>(),
-  );
-  if (!appointments.ok) return appointments;
-
-  const sources = await query<Array<{ key: string; label: string }>>(() =>
-    supabase.from("lead_sources").select("key, label").eq("tenant_id", tenantId),
-  );
-  if (!sources.ok) return sources;
-
-  const sourceLabels = new Map(sources.data.map((row) => [row.key, row.label]));
-  const labelOf = (key: string) => sourceLabels.get(key) ?? SOURCE_FALLBACK[key] ?? key;
-
-  const amountOf = (row: { value_amount: number | null; value_currency_code: string | null }) => {
-    if (row.value_amount == null) return 0;
-    if (currency == null) return row.value_amount;
-    const code = (row.value_currency_code ?? "").toUpperCase();
-    return code === currency.toUpperCase() ? row.value_amount : 0;
-  };
-
-  const currentWon = won.data.filter((row) => row.archived_at >= start);
-  const previousWon = won.data.filter((row) => row.archived_at < start);
-
-  // People, split by the source they came in from.
-  const bySource = new Map<string, number>();
-  for (const person of people.data) {
-    bySource.set(person.source, (bySource.get(person.source) ?? 0) + 1);
+  const monthTotals = new Map(range.months.map((month) => [month.key, 0]));
+  let moneyInTotal = 0;
+  for (const payment of paymentsResult.data) {
+    const amount = wholeCents(payment.amount_cents);
+    moneyInTotal += amount;
+    const key = payment.paid_on.slice(0, 7);
+    if (monthTotals.has(key)) monthTotals.set(key, (monthTotals.get(key) ?? 0) + amount);
   }
-  const peopleRows = [...bySource.entries()]
-    .map(([key, count]) => ({ key, label: labelOf(key), count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  const moneyInMonths = range.months.map((month) => ({
+    key: month.key,
+    label: range.months.length === 1 ? month.fullLabel : month.shortLabel,
+    fullLabel: month.fullLabel,
+    amountCents: monthTotals.get(month.key) ?? 0,
+  }));
 
-  // Appointments: made counts the bookings taken in the range, the other three
-  // count the outcomes of the appointments that start in it. A cancelled
-  // appointment is never kept.
-  const made = appointments.data.filter(
-    (row) => row.created_at >= start && row.created_at < end,
-  ).length;
-  const starting = appointments.data.filter(
-    (row) => row.starts_at != null && row.starts_at >= start && row.starts_at < end,
-  );
-  const kept = starting.filter((row) => row.status === "completed" || row.status === "confirmed").length;
-  const cancelled = starting.filter((row) => row.status === "cancelled").length;
-  const noShow = starting.filter((row) => row.status === "no_show").length;
-
-  const methodLabel = (row: AppointmentRow) => row.meeting_method?.label ?? NO_METHOD;
-
-  const booked = new Map<string, number>();
-  for (const row of starting) {
-    const label = methodLabel(row);
-    booked.set(label, (booked.get(label) ?? 0) + 1);
-  }
-
-  // The service of a person is the meeting type of their latest kept
-  // appointment in the range. Their won money lands on that service once.
-  const served = new Map<string, { label: string; source: string; at: string }>();
-  for (const row of starting) {
-    if (row.status !== "completed" || !row.contact) continue;
-    const at = row.starts_at ?? "";
-    const held = served.get(row.contact.id);
-    if (!held || at > held.at) {
-      served.set(row.contact.id, { label: methodLabel(row), source: row.contact.source, at });
+  let notYetDueCents = 0;
+  let overdueCents = 0;
+  let notYetDueCount = 0;
+  let overdueCount = 0;
+  for (const invoice of invoicesResult.data) {
+    const paid = (invoice.payments ?? []).reduce(
+      (sum, payment) => sum + wholeCents(payment.amount_cents),
+      0,
+    );
+    const owed = Math.max(wholeCents(invoice.total_cents) - paid, 0);
+    if (owed === 0) continue;
+    if (invoice.due_date < today) {
+      overdueCents += owed;
+      overdueCount += 1;
+    } else {
+      notYetDueCents += owed;
+      notYetDueCount += 1;
     }
   }
 
-  const serviceMoney = new Map<string, number>();
-  for (const row of currentWon) {
-    const held = served.get(row.contact_id);
-    if (!held) continue;
-    serviceMoney.set(held.label, (serviceMoney.get(held.label) ?? 0) + amountOf(row));
+  let completedCount = 0;
+  let bookingValueCents = 0;
+  const byService = new Map<string, { serviceId: string; name: string; completedCount: number }>();
+  for (const visit of visitsResult.data) {
+    completedCount += 1;
+    bookingValueCents += wholeCents(visit.price_cents);
+    if (!visit.service_id) continue;
+    const name = joinedService(visit.service)?.name?.trim() || "Service";
+    const held = byService.get(visit.service_id);
+    if (held) held.completedCount += 1;
+    else byService.set(visit.service_id, { serviceId: visit.service_id, name, completedCount: 1 });
+  }
+  const topServices = [...byService.values()]
+    .sort((left, right) => right.completedCount - left.completedCount || left.name.localeCompare(right.name))
+    .slice(0, 3);
+
+  let wonCount = 0;
+  let wonValueCents = 0;
+  let lostCount = 0;
+  let lostValueCents = 0;
+  for (const deal of closedDealsResult.data) {
+    const amount = dealAmount(deal, currency);
+    if (deal.contact_lifecycle === "won") {
+      wonCount += 1;
+      wonValueCents += amount;
+    } else if (deal.contact_lifecycle === "lost") {
+      lostCount += 1;
+      lostValueCents += amount;
+    }
   }
 
-  const services = [...booked.entries()]
-    .map(([label, count]) => ({ label, booked: count, amount: serviceMoney.get(label) ?? 0 }))
-    .sort((a, b) => b.booked - a.booked || a.label.localeCompare(b.label));
-
-  const servedBySource = new Map<string, number>();
-  for (const held of served.values()) {
-    servedBySource.set(held.source, (servedBySource.get(held.source) ?? 0) + 1);
+  const openAtEnd: Array<{ value_amount: number | string | null; value_currency_code: string | null }> = [];
+  for (const deal of currentDealsResult.data) {
+    if (deal.closed_at && deal.closed_at < range.endIso) continue;
+    if (deal.archived_at && deal.archived_at < range.endIso) continue;
+    if (deal.deleted_at && deal.deleted_at < range.endIso) continue;
+    openAtEnd.push(deal);
   }
-  const bestSourceRow = [...servedBySource.entries()]
-    .map(([key, count]) => ({ key, label: labelOf(key), count }))
-    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))[0];
-  const bestSource = bestSourceRow ?? null;
+  for (const deal of laterArchivedResult.data) {
+    const created = archivedCreatedAt(deal.row);
+    if (created && created >= range.endIso) continue;
+    openAtEnd.push(deal);
+  }
+  const openCount = openAtEnd.length;
+  const openValueCents = openAtEnd.reduce((sum, deal) => sum + dealAmount(deal, currency), 0);
 
   return {
     ok: true,
     data: {
       range,
       currency,
-      won: {
-        count: currentWon.length,
-        amount: currentWon.reduce((total, row) => total + amountOf(row), 0),
-        previousCount: previousWon.length,
-        previousAmount: previousWon.reduce((total, row) => total + amountOf(row), 0),
+      moneyIn: { totalCents: moneyInTotal, months: moneyInMonths },
+      stillOwed: {
+        totalCents: notYetDueCents + overdueCents,
+        notYetDueCents,
+        overdueCents,
+        notYetDueCount,
+        overdueCount,
       },
-      open: {
-        count: open.data.length,
-        amount: open.data.reduce((total, row) => total + amountOf(row), 0),
+      visits: { completedCount, bookingValueCents },
+      deals: {
+        wonCount,
+        wonValueCents,
+        lostCount,
+        lostValueCents,
+        openCount,
+        openValueCents,
       },
-      people: { total: people.data.length, rows: peopleRows },
-      appointments: { made, kept, cancelled, noShow },
-      busiest: services.slice(0, 3).map((row) => ({ label: row.label, count: row.booked })),
-      bestSource,
-      services,
+      topServices,
     },
   };
-}
-
-export function wonSentence(data: ReportData): string {
-  const { won, range } = data;
-  if (won.count === 0) return `No deal was won ${range.label}.`;
-  const deals = won.count === 1 ? "1 deal" : `${won.count} deals`;
-  let sentence = `You won ${deals} for ${moneyShort(won.amount, data.currency)} ${range.label}`;
-  if (won.previousCount > 0) {
-    const before = moneyShort(won.previousAmount, data.currency);
-    if (won.amount > won.previousAmount) sentence += `, up from ${before} ${range.previous.label}`;
-    else if (won.amount < won.previousAmount)
-      sentence += `, down from ${before} ${range.previous.label}`;
-    else sentence += `, the same as ${range.previous.label}`;
-  }
-  return `${sentence}.`;
-}
-
-export function openSentence(data: ReportData): string {
-  const { open } = data;
-  if (open.count === 0) return "No deal is open.";
-  const deals = open.count === 1 ? "1 deal is" : `${open.count} deals are`;
-  if (open.amount === 0) return `${deals} open, with no value set.`;
-  return `${deals} open, worth ${moneyShort(open.amount, data.currency)}.`;
-}
-
-export function peopleSentence(data: ReportData): string {
-  const { people, range } = data;
-  if (people.total === 0) return `No person came in ${range.label}.`;
-  const one = people.total === 1 ? "1 person came in" : `${people.total} people came in`;
-  const parts = people.rows.map((row) => `${row.count} from ${row.label}`);
-  return `${one} ${range.label}: ${parts.join(", ")}.`;
-}
-
-export function appointmentsSentence(data: ReportData): string {
-  const { appointments, range } = data;
-  if (appointments.made === 0 && appointments.kept + appointments.cancelled + appointments.noShow === 0) {
-    return `No appointment was made ${range.label}.`;
-  }
-  const made = appointments.made === 1 ? "1 appointment" : `${appointments.made} appointments`;
-  return `You made ${made} ${range.label}: ${appointments.kept} kept, ${appointments.cancelled} cancelled and ${appointments.noShow} did not show.`;
-}
-
-export function busiestSentence(data: ReportData): string {
-  if (data.busiest.length === 0) return `No meeting type was booked ${data.range.label}.`;
-  const parts = data.busiest.map((row) => `${row.label} (${row.count})`);
-  return `Your busiest meeting types ${data.range.label}: ${parts.join(", ")}.`;
-}
-
-export function bestSourceSentence(data: ReportData): string {
-  if (!data.bestSource) return `No one was served ${data.range.label}.`;
-  const count = data.bestSource.count === 1 ? "1 person" : `${data.bestSource.count} people`;
-  return `The most people you served came from ${data.bestSource.label}: ${count} ${data.range.label}.`;
-}
-
-export function servicesEmpty(data: ReportData): string {
-  return `No service was booked ${data.range.label}.`;
 }

@@ -1,82 +1,258 @@
 import type { Metadata } from "next";
-import { CalendarDays, ChartColumn, CircleDollarSign, UsersRound } from "lucide-react";
-import { ComparisonBars } from "@/components/shared/ComparisonBars";
-import { EmptyState } from "@/components/shared/EmptyState";
-import { DataTable } from "@/components/shared/DataTable";
-import { RowActions } from "@/components/shared/RowActions";
-import { InfoPopover } from "@/components/shared/InfoPopover";
-import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import {
+  BriefcaseBusiness,
+  CalendarDays,
+  ChartColumn,
+  ReceiptText,
+  Wallet,
+  Wrench,
+} from "lucide-react";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { ComparisonBars } from "@/components/shared/ComparisonBars";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { requireModuleEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import {
-  bestSourceSentence,
   getReports,
-  moneyShort,
-  openSentence,
   rangeDates,
-  servicesEmpty,
-  wonSentence,
+  REPORT_EMPTY,
+  REPORT_RANGES,
   type ReportData,
-  type ReportKey,
 } from "@/lib/db/reports";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
+import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Reports" };
 
-const RANGES: Array<{ key: ReportKey; label: string }> = [
-  { key: "this_month", label: "This month" },
-  { key: "last_month", label: "Last month" },
-  { key: "this_year", label: "This year" },
-];
+const rangeKey = z
+  .enum(["this_month", "last_month", "this_quarter", "this_year"])
+  .catch("this_month");
 
-const rangeKey = z.enum(["this_month", "last_month", "this_year"]).catch("this_month");
+function money(cents: number, currency: string | null): string {
+  return invoiceMoneyWords(cents, currency);
+}
 
-function ServiceBreakdown({ data }: { data: ReportData }) {
+function dealCountWords(count: number, word: "won" | "lost"): string {
+  if (count === 0) return `No deal ${word}`;
+  return count === 1 ? `1 deal ${word}` : `${count} deals ${word}`;
+}
+
+function openCountWords(count: number): string {
+  if (count === 0) return "No open deal";
+  return count === 1 ? "1 open deal" : `${count} open deals`;
+}
+
+function MoneyInCard({ data }: { data: ReportData }) {
+  const { moneyIn, currency } = data;
   return (
     <Card>
       <CardHeader
-        title="Each service"
-        icon={<ChartColumn className="size-4" />}
-        description="Bookings by meeting type and the money won from people served."
+        title="Money in"
+        icon={<Wallet className="size-4" aria-hidden />}
+        description="Payments received in this range."
+        action={
+          <strong className="text-lg tabular-nums text-ink">
+            {money(moneyIn.totalCents, currency)}
+          </strong>
+        }
       />
-      <CardBody flush className="border-t border-hairline">
-        <DataTable
-          embedded
-          rows={data.services}
-          getRowKey={(row) => row.label}
-          actions={(row) => (
-            <RowActions
-              name={row.label}
-              items={[{ label: "Copy service name", icon: "copy", copyText: row.label }]}
-            />
-          )}
-          empty={<p className="px-4 py-3 text-sm text-muted">{servicesEmpty(data)}</p>}
-          columns={[
-            { key: "service", header: "Service", render: (row) => row.label },
-            {
-              key: "booked",
-              header: "Times booked",
-              numeric: true,
-              render: (row) => row.booked,
-            },
-            {
-              key: "won",
-              header: "Money won",
-              numeric: true,
-              className: "font-medium",
-              render: (row) => moneyShort(row.amount, data.currency),
-            },
-          ]}
-        />
+      <CardBody className="border-t border-hairline">
+        {moneyIn.totalCents === 0 ? (
+          <EmptyState compact icon={ChartColumn} title={REPORT_EMPTY.moneyIn} />
+        ) : (
+          <ComparisonBars
+            label="Money in by month"
+            rows={moneyIn.months.map((month) => ({
+              key: month.key,
+              label: month.label,
+              count: month.amountCents,
+            }))}
+            formatValue={(cents) => money(cents, currency)}
+          />
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function StillOwedCard({ data }: { data: ReportData }) {
+  const { stillOwed, currency } = data;
+  return (
+    <Card>
+      <CardHeader
+        title="Still owed"
+        icon={<ReceiptText className="size-4" aria-hidden />}
+        description="Sent invoices with a balance, as of today."
+        action={
+          <strong className="text-lg tabular-nums text-ink">
+            {money(stillOwed.totalCents, currency)}
+          </strong>
+        }
+      />
+      <CardBody className="border-t border-hairline">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Stat
+            label="Not yet due"
+            value={
+              <>
+                {money(stillOwed.notYetDueCents, currency)}
+                <p className="mt-1 text-xs font-normal text-muted">
+                  {stillOwed.notYetDueCount === 0
+                    ? "No invoice"
+                    : stillOwed.notYetDueCount === 1
+                      ? "1 invoice"
+                      : `${stillOwed.notYetDueCount} invoices`}
+                </p>
+              </>
+            }
+          />
+          <Stat
+            label="Overdue"
+            value={
+              <>
+                {money(stillOwed.overdueCents, currency)}
+                <p className="mt-1 text-xs font-normal text-muted">
+                  {stillOwed.overdueCount === 0
+                    ? "No invoice"
+                    : stillOwed.overdueCount === 1
+                      ? "1 invoice"
+                      : `${stillOwed.overdueCount} invoices`}
+                </p>
+              </>
+            }
+          />
+        </dl>
+        {stillOwed.totalCents === 0 ? (
+          <div className="mt-4">
+            <EmptyState compact icon={ReceiptText} title={REPORT_EMPTY.stillOwed} />
+          </div>
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}
+
+function VisitsCard({ data }: { data: ReportData }) {
+  const { visits, currency } = data;
+  return (
+    <Card>
+      <CardHeader
+        title="Visits"
+        icon={<CalendarDays className="size-4" aria-hidden />}
+        description="Completed visits in this range, valued at the price saved on each visit."
+      />
+      <CardBody className="border-t border-hairline">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Stat
+            label="Completed visits"
+            value={visits.completedCount.toLocaleString("en-US")}
+          />
+          <Stat label="Booking value" value={money(visits.bookingValueCents, currency)} />
+        </dl>
+        {visits.completedCount === 0 ? (
+          <div className="mt-4">
+            <EmptyState compact icon={CalendarDays} title={REPORT_EMPTY.visits} />
+          </div>
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}
+
+function DealsCard({ data }: { data: ReportData }) {
+  const { deals, currency } = data;
+  return (
+    <Card>
+      <CardHeader
+        title="Deals"
+        icon={<BriefcaseBusiness className="size-4" aria-hidden />}
+        description="Won and lost in this range, and open pipeline at the end of the range."
+      />
+      <CardBody className="border-t border-hairline">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Stat
+            label="Won"
+            value={
+              <>
+                {money(deals.wonValueCents, currency)}
+                <p className="mt-1 text-xs font-normal text-muted">
+                  {dealCountWords(deals.wonCount, "won")}
+                </p>
+              </>
+            }
+          />
+          <Stat
+            label="Lost"
+            value={
+              <>
+                {money(deals.lostValueCents, currency)}
+                <p className="mt-1 text-xs font-normal text-muted">
+                  {dealCountWords(deals.lostCount, "lost")}
+                </p>
+              </>
+            }
+          />
+          <Stat
+            label="Open pipeline"
+            value={
+              <>
+                {money(deals.openValueCents, currency)}
+                <p className="mt-1 text-xs font-normal text-muted">
+                  {openCountWords(deals.openCount)}
+                </p>
+              </>
+            }
+          />
+        </dl>
+        {deals.wonCount === 0 && deals.lostCount === 0 ? (
+          <div className="mt-4">
+            <EmptyState compact icon={BriefcaseBusiness} title={REPORT_EMPTY.deals} />
+          </div>
+        ) : null}
+      </CardBody>
+    </Card>
+  );
+}
+
+function TopServicesCard({ data }: { data: ReportData }) {
+  return (
+    <Card>
+      <CardHeader
+        title="Top services"
+        icon={<Wrench className="size-4" aria-hidden />}
+        description="The three services with the most completed visits in this range."
+      />
+      <CardBody className="border-t border-hairline">
+        {data.topServices.length === 0 ? (
+          <EmptyState compact icon={Wrench} title={REPORT_EMPTY.topServices} />
+        ) : (
+          <ol className="divide-y divide-hairline">
+            {data.topServices.map((service) => (
+              <li
+                key={service.serviceId}
+                className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+              >
+                <span className="min-w-0 font-medium wrap-anywhere text-ink">
+                  {service.name}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted">
+                  {service.completedCount.toLocaleString("en-US")}{" "}
+                  {service.completedCount === 1 ? "visit" : "visits"}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
       </CardBody>
     </Card>
   );
@@ -114,10 +290,12 @@ export default async function ReportsPage({
 
   const params = await searchParams;
   const key = rangeKey.parse(params.range);
-  const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
+  const timeZone = tenant.timezone ?? "UTC";
+  const today = dateInZone(new Date(), timeZone);
   const result = await getReports(supabase, tenant.id, {
     key,
     today,
+    timeZone,
     currency: tenant.currency_code,
   });
 
@@ -130,23 +308,16 @@ export default async function ReportsPage({
   }
 
   const data = result.data;
-  const { appointments, people, won, open } = data;
-  const outcomes = [
-    { key: "kept", label: "Confirmed or completed", count: appointments.kept },
-    { key: "cancelled", label: "Canceled", count: appointments.cancelled },
-    { key: "noShow", label: "No-show", count: appointments.noShow },
-  ];
-
   return (
     <>
       <PageHeader
         title="Reports"
-        description="Deals, new people and appointments for your business."
+        description="Money, visits and deals from your records for the range you pick."
         info={
           <InfoPopover
             title="Reports"
             label="Reports"
-            body="The date range applies to wins, new people and bookings. Open deals show what is in your pipeline now."
+            body="Every block reads the records for this business. The range changes money in, completed visits, top services and won or lost deals. Still owed shows sent invoices with a balance as of today. Open pipeline value is rebuilt at the end of the range. Money uses your business currency."
           />
         }
       />
@@ -154,7 +325,7 @@ export default async function ReportsPage({
         <header className="flex flex-wrap items-center justify-between gap-2">
           <ViewSwitcher
             label="Report range"
-            items={RANGES.map((range) => ({
+            items={REPORT_RANGES.map((range) => ({
               value: range.key,
               label: range.label,
               href: `/reports?range=${range.key}`,
@@ -164,80 +335,15 @@ export default async function ReportsPage({
           <p className="text-xs tabular-nums text-muted">{rangeDates(data.range)}</p>
         </header>
 
-        <Card>
-          <CardHeader title="Deals" icon={<CircleDollarSign className="size-4" />} />
-          <dl className="grid grid-cols-1 gap-px border-t border-hairline bg-hairline md:grid-cols-2">
-            <Stat
-              className="bg-surface px-4 py-3"
-              label="Money won"
-              value={
-                <>
-                  {moneyShort(won.amount, data.currency)}
-                  <p className="mt-1 text-xs font-normal text-muted">{wonSentence(data)}</p>
-                </>
-              }
-            />
-            <Stat
-              className="bg-surface px-4 py-3"
-              label="Money still open today"
-              value={
-                <>
-                  {moneyShort(open.amount, data.currency)}
-                  <p className="mt-1 text-xs font-normal text-muted">{openSentence(data)}</p>
-                </>
-              }
-            />
-          </dl>
-        </Card>
-
-        <section aria-label="People and appointments" className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader
-              title="People who came in"
-              icon={<UsersRound className="size-4" />}
-              description="New contacts by source"
-              action={<strong className="text-lg tabular-nums">{people.total}</strong>}
-            />
-            <CardBody className="border-t border-hairline">
-              {people.rows.length ? (
-                <ComparisonBars rows={people.rows} label="New contacts by source" />
-              ) : (
-                <EmptyState
-                  compact
-                  icon={UsersRound}
-                  title={`No new contacts ${data.range.label}.`}
-                />
-              )}
-            </CardBody>
-            <footer className="border-t border-hairline bg-raised/40 px-4 py-3">
-              <h3 className="text-xs font-medium text-ink">Best source by people served</h3>
-              <p className="mt-1 text-xs text-muted">{bestSourceSentence(data)}</p>
-            </footer>
-          </Card>
-
-          <Card>
-            <CardHeader
-              title="Appointments"
-              description="Created in this period"
-              icon={<CalendarDays className="size-4" />}
-              action={<strong className="text-lg tabular-nums">{appointments.made}</strong>}
-            />
-            <CardBody className="border-t border-hairline">
-              <h3 className="mb-3 text-xs font-medium text-muted">Scheduled to start in this period</h3>
-              {outcomes.some((row) => row.count > 0) ? (
-                <ComparisonBars rows={outcomes} label="Appointments by status" />
-              ) : (
-                <EmptyState
-                  compact
-                  icon={CalendarDays}
-                  title="No confirmed, completed, canceled or missed appointments."
-                />
-              )}
-            </CardBody>
-          </Card>
-        </section>
-
-        <ServiceBreakdown data={data} />
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <MoneyInCard data={data} />
+          <StillOwedCard data={data} />
+        </div>
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <VisitsCard data={data} />
+          <DealsCard data={data} />
+        </div>
+        <TopServicesCard data={data} />
       </section>
     </>
   );
