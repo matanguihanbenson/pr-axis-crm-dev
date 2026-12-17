@@ -1,4 +1,5 @@
 import { BriefcaseBusiness } from "lucide-react";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Pagination } from "@/components/shared/Pagination";
@@ -86,6 +87,7 @@ export function PipelineClosedDeals({
         title="Pipeline"
         description="Closed deals in the report range."
         backHref="/pipeline"
+        actions={<DownloadCsvButton kind="deals" params={{ range: rangeSlug, outcome }} />}
       />
       <div className="mb-4">
         <ReportRangeLine

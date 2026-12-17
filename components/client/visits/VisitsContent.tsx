@@ -18,6 +18,7 @@ import {
 } from "@/lib/visits-words";
 import { VisitsEmpty } from "./VisitsEmpty";
 import { VisitsFilters } from "./VisitsFilters";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 
 export function VisitsContent({
   data,
@@ -29,6 +30,7 @@ export function VisitsContent({
   clearHref,
   reportMode = false,
   workWord = DEFAULT_WORK_WORD,
+  exportParams,
 }: {
   data: VisitsPageData;
   people: { id: string; label: string }[];
@@ -39,6 +41,7 @@ export function VisitsContent({
   clearHref: string;
   reportMode?: boolean;
   workWord?: unknown;
+  exportParams?: Record<string, string | undefined>;
 }) {
   const words = workWords(workWord);
   const copy = visitsCopy(workWord);
@@ -119,8 +122,13 @@ export function VisitsContent({
               },
             ]}
           />
+          <DownloadCsvButton kind="visits" params={exportParams} />
         </header>
-      ) : null}
+      ) : (
+        <header className="flex justify-end border-b border-hairline px-4 py-3">
+          <DownloadCsvButton kind="visits" params={exportParams} />
+        </header>
+      )}
       <CardBody flush className="divide-y divide-hairline">
         <header className="px-4 py-3">
           <VisitsFilters people={people} services={services} initial={initial} workWord={workWord} />

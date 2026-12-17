@@ -162,6 +162,54 @@ async function nameTaken(
 
 export type ServiceChoice = { id: string; name: string; lengthMinutes: number };
 
+export type ServiceExportRow = {
+  id: string;
+  name: string;
+  priceCents: number;
+  lengthMinutes: number;
+  active: boolean;
+  createdAt: string;
+};
+
+/** Every service for a spreadsheet download, in the same order as the screen. */
+export async function listServicesForExport(
+  client: SupabaseClient,
+  tenantId: string,
+): Promise<Result<ServiceExportRow[]>> {
+  const pageSize = 1000;
+  const rows: ServiceExportRow[] = [];
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+  while (rows.length < total) {
+    const result = await queryPage<ServiceRowDb>(() =>
+      client
+        .from("services")
+        .select(SERVICE_SELECT, { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .order("is_active", { ascending: false })
+        .order("name")
+        .order("id")
+        .range(offset, offset + pageSize - 1)
+        .returns<ServiceRowDb[]>(),
+    );
+    if (!result.ok) return result;
+    total = result.data.total;
+    rows.push(
+      ...result.data.rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        priceCents: row.price_cents,
+        lengthMinutes: row.length_minutes,
+        active: row.is_active,
+        createdAt: row.created_at,
+      })),
+    );
+    if (result.data.rows.length < pageSize) break;
+    offset += pageSize;
+  }
+  return { ok: true, data: rows };
+}
+
 /** The services this business still offers, for the visit form. */
 export async function listActiveServices(
   client: SupabaseClient,

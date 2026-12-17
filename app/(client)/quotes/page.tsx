@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
@@ -127,7 +128,13 @@ export default async function QuotesPage({ searchParams }: {
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
           <ViewSwitcher label="Quote status" items={viewItems} />
-          <p className="text-xs tabular-nums text-muted">{quotes.total} {quotes.total === 1 ? "quote" : "quotes"} · Newest first</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs tabular-nums text-muted">{quotes.total} {quotes.total === 1 ? "quote" : "quotes"} · Newest first</p>
+            <DownloadCsvButton
+              kind="quotes"
+              params={{ status: status === "all" ? undefined : status, company: companyId }}
+            />
+          </div>
         </header>
         <CardBody flush className="border-t border-hairline">
           {quotes.data.length === 0 ? (

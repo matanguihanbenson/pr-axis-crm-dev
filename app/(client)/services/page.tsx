@@ -6,6 +6,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { ServiceDetails } from "@/components/client/services/ServiceDetails";
 import { ServiceDialog } from "@/components/client/services/ServiceDialog";
 import { ServicesContent } from "@/components/client/services/ServicesContent";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -96,7 +97,12 @@ export default async function ServicesPage({ searchParams }: {
         title="Services"
         description="Prices, duration and availability for the work you offer."
         info={<InfoPopover title="Services" body="Open a service to see its full description and pricing. You can keep a service on file when you stop offering it." />}
-        actions={canWrite ? <ServiceDialog currency={data.currency} /> : undefined}
+        actions={
+          <div className="flex items-center gap-2">
+            <DownloadCsvButton kind="services" />
+            {canWrite ? <ServiceDialog currency={data.currency} /> : null}
+          </div>
+        }
       />
       <ServicesContent {...data} page={page} bookingsEnabled={bookingsEnabled} canWrite={canWrite} />
       {pages > 1 && (

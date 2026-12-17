@@ -234,12 +234,15 @@ export default async function InvoicesPage({
                 )}
               </p>
             )}
-            {!report ? (
-              <DownloadCsvButton
-                kind="invoices"
-                params={{ state, company: companyId }}
-              />
-            ) : null}
+            <DownloadCsvButton
+              kind="invoices"
+              params={{
+                state,
+                company: companyId,
+                range: report?.slug,
+                filter: report?.filter,
+              }}
+            />
           </div>
         </header>
         {invoiceLimitLine ? (

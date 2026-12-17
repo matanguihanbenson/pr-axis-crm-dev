@@ -19,6 +19,7 @@ export type VisitsFilter = {
     startIso: string;
     endIso: string;
   } | null;
+  pageSize?: number;
 };
 
 export type VisitListRow = {
@@ -83,7 +84,8 @@ export async function getVisitsPage(
 ): Promise<Result<VisitsPageData>> {
   const today = dateInZone(now, timeZone);
   const todayStart = zonedTimeToUtc(today, "00:00", timeZone).toISOString();
-  const offset = (page - 1) * VISITS_PAGE_SIZE;
+  const pageSize = Math.min(100, Math.max(1, filter.pageSize ?? VISITS_PAGE_SIZE));
+  const offset = (page - 1) * pageSize;
 
   const result = await query<unknown>(() =>
     supabase.rpc("visits_page", {
@@ -93,7 +95,7 @@ export async function getVisitsPage(
       p_staff_user_id: filter.staffUserId,
       p_service_id: filter.serviceId,
       p_query: filter.q,
-      p_limit: VISITS_PAGE_SIZE,
+      p_limit: pageSize,
       p_offset: offset,
       p_range_start: filter.reportRange?.startIso ?? null,
       p_range_end: filter.reportRange?.endIso ?? null,
@@ -127,7 +129,7 @@ export async function getVisitsPage(
       marker: data.marker,
       hasAny: data.hasAny,
       page,
-      pageCount: Math.max(1, Math.ceil(totalRows / VISITS_PAGE_SIZE)),
+      pageCount: Math.max(1, Math.ceil(totalRows / pageSize)),
       currency,
       view: filter.view,
       timeZone,

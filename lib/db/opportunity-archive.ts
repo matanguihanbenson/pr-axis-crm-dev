@@ -17,6 +17,7 @@ export type ArchivedDeal = {
   archived_at: string;
   archived_by: string | null;
   archived_by_role: string | null;
+  row?: unknown;
 };
 
 /** The deals a tenant closed or deleted, newest first. Read only. */
@@ -36,7 +37,7 @@ export async function listArchivedDeals(
     let request = supabase
       .from("opportunity_archive")
       .select(
-        "id, opportunity_id, contact_id, contact_name, contact_lifecycle, pipeline_id, stage_id, stage_name, title, value_amount, value_currency_code, expected_close_date, archived_at, archived_by, archived_by_role",
+        "id, opportunity_id, contact_id, contact_name, contact_lifecycle, pipeline_id, stage_id, stage_name, title, value_amount, value_currency_code, expected_close_date, archived_at, archived_by, archived_by_role, row",
         { count: "exact" },
       )
       .eq("tenant_id", tenantId);

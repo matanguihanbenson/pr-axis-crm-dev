@@ -163,6 +163,14 @@ export default async function VisitsPage({
         clearHref={report ? "/visits" : href(view)}
         reportMode={Boolean(report)}
         workWord={tenant.work_word}
+        exportParams={{
+          view,
+          staff: staffUserId ?? undefined,
+          service: serviceId ?? undefined,
+          q: q || undefined,
+          range: report?.slug,
+          status: report ? "completed" : undefined,
+        }}
       />
     </>
   );

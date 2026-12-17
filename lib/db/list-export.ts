@@ -9,14 +9,34 @@ import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
 import { listContacts } from "./contacts";
 import { listCustomerInvoicesForExport } from "./customer-invoices";
+import { listArchivedDeals, type ArchivedDeal } from "./opportunity-archive";
 import { listOpportunityCards } from "./opportunities";
 import { matchesOpportunity, openPipelineCards } from "./opportunities-board";
 import { listPipelines, listStagesForPipeline } from "./pipeline";
-import { todayIn } from "./quotes";
+import { listQuotesForExport, todayIn, type QuoteListStatus } from "./quotes";
+import { reportRange } from "./reports";
 import { query, type Result } from "./result";
+import { listServicesForExport } from "./services";
 import type { Company, Contact, OpportunityCard, PipelineStage, Tenant } from "./types";
+import { getVisitsPage } from "./visits";
+import { visitStatusWords } from "./contact-visits";
+import {
+  parseInvoiceReportQuery,
+  parsePipelineReportQuery,
+  parseVisitsReportQuery,
+} from "@/lib/report-links";
+import { visitMomentWords } from "@/lib/visit-repeat";
+import { visitsSearchText } from "@/lib/visits-words";
 
-export const LIST_EXPORT_KINDS = ["contacts", "companies", "deals", "invoices"] as const;
+export const LIST_EXPORT_KINDS = [
+  "contacts",
+  "companies",
+  "deals",
+  "invoices",
+  "visits",
+  "quotes",
+  "services",
+] as const;
 export type ListExportKind = (typeof LIST_EXPORT_KINDS)[number];
 
 export type ListExportQuery = {
@@ -33,7 +53,16 @@ export type ListExportQuery = {
   activity?: string;
   pipeline?: string;
   state?: string;
+  range?: string;
+  filter?: string;
+  outcome?: string;
+  status?: string;
+  view?: string;
+  staff?: string;
+  service?: string;
 };
+
+type ExportTenant = Pick<Tenant, "id" | "timezone"> & { currency_code?: string | null };
 
 export type ListExport = {
   filename: string;
@@ -228,23 +257,48 @@ async function readCompaniesExport(
   };
 }
 
+function archivedCreatedAt(row: unknown): string | null {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const created = (row as Record<string, unknown>).created_at;
+  return typeof created === "string" ? created : null;
+}
+
+async function readCompanyNamesByContact(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactIds: string[],
+): Promise<Result<Map<string, string>>> {
+  type Row = {
+    id: string;
+    company: { name: string | null } | Array<{ name: string | null }> | null;
+  };
+  const names = new Map<string, string>();
+  for (let start = 0; start < contactIds.length; start += 100) {
+    const ids = contactIds.slice(start, start + 100);
+    const page = await query<Row[]>(() =>
+      supabase
+        .from("contacts")
+        .select("id, company:companies(name)")
+        .eq("tenant_id", tenantId)
+        .in("id", ids),
+    );
+    if (!page.ok) return page;
+    for (const row of page.data) {
+      const company = Array.isArray(row.company) ? row.company[0] : row.company;
+      if (company?.name) names.set(row.id, company.name);
+    }
+  }
+  return { ok: true, data: names };
+}
+
 async function readDealsExport(
   supabase: SupabaseClient,
-  tenant: Pick<Tenant, "id" | "timezone">,
+  tenant: ExportTenant,
   params: ListExportQuery,
   now: Date,
 ): Promise<Result<ListExport>> {
-  const pipelines = await listPipelines(supabase, tenant.id, { includeArchived: true });
-  if (!pipelines.ok) return pipelines;
-
-  const live = pipelines.data.filter((row) => row.archived_at === null);
-  const pipeline =
-    live.find((row) => row.id === params.pipeline) ??
-    live.find((row) => row.is_default) ??
-    live[0];
-
   const timeZone = tenant.timezone ?? "Asia/Manila";
-  const today = dateInZone(now, timeZone);
+  const today = todayIn(timeZone, now);
   const headers = [
     "Title",
     "Stage",
@@ -255,6 +309,67 @@ async function readDealsExport(
     "Expected close date",
     "Created date",
   ];
+  const reportQuery = parsePipelineReportQuery({
+    range: params.range,
+    outcome: params.outcome,
+  });
+  if (reportQuery) {
+    const range = reportRange(reportQuery.key, today, timeZone);
+    const archived: ArchivedDeal[] = [];
+    let offset = 0;
+    let total = Number.POSITIVE_INFINITY;
+    while (archived.length < total) {
+      const page = await listArchivedDeals(supabase, tenant.id, {
+        limit: 1000,
+        offset,
+        lifecycle: reportQuery.outcome,
+        archivedFrom: range.startIso,
+        archivedBefore: range.endIso,
+      });
+      if (!page.ok) return page;
+      total = page.data.total;
+      archived.push(...page.data.rows);
+      if (page.data.rows.length < 1000) break;
+      offset += 1000;
+    }
+    const contacts = await readCompanyNamesByContact(
+      supabase,
+      tenant.id,
+      archived.map((row) => row.contact_id),
+    );
+    if (!contacts.ok) return contacts;
+    const rows = archived.map((row) => {
+      const created = archivedCreatedAt(row.row) ?? row.archived_at;
+      return [
+        row.title,
+        row.stage_name ?? "",
+        row.value_amount ?? "",
+        row.value_currency_code ?? "",
+        row.contact_name ?? "",
+        contacts.data.get(row.contact_id) ?? "",
+        row.expected_close_date ?? "",
+        createdDay(created, timeZone),
+      ];
+    });
+    return {
+      ok: true,
+      data: {
+        filename: `deals-${today}.csv`,
+        csv: toDownloadCsv(headers, rows),
+        rowCount: rows.length,
+      },
+    };
+  }
+
+  const pipelines = await listPipelines(supabase, tenant.id, { includeArchived: true });
+  if (!pipelines.ok) return pipelines;
+
+  const live = pipelines.data.filter((row) => row.archived_at === null);
+  const pipeline =
+    live.find((row) => row.id === params.pipeline) ??
+    live.find((row) => row.is_default) ??
+    live[0];
+
   if (!pipeline) {
     return {
       ok: true,
@@ -315,20 +430,30 @@ async function readDealsExport(
 
 async function readInvoicesExport(
   supabase: SupabaseClient,
-  tenant: Pick<Tenant, "id" | "timezone">,
+  tenant: ExportTenant,
   params: ListExportQuery,
   now: Date,
 ): Promise<Result<ListExport>> {
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = todayIn(timeZone, now);
-  const state =
+  const parsedState =
     params.state && (INVOICE_STATES as readonly string[]).includes(params.state)
       ? (params.state as CustomerInvoiceState)
       : undefined;
+  const reportQuery = parseInvoiceReportQuery({ range: params.range, filter: params.filter });
+  const report = reportQuery
+    ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
+    : null;
+  const state = report?.filter === "unpaid" ? ("sent" as const) : parsedState;
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
   const invoices = await listCustomerInvoicesForExport(supabase, tenant.id, today, {
     state,
     companyId,
+    paymentRange:
+      report?.filter === "payments"
+        ? { from: report.range.from, to: report.range.to }
+        : undefined,
+    sentWithBalance: report?.filter === "unpaid" ? true : undefined,
   });
   if (!invoices.ok) return invoices;
 
@@ -362,13 +487,139 @@ async function readInvoicesExport(
   };
 }
 
+async function readVisitsExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  params: ListExportQuery,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const currency = tenant.currency_code ?? null;
+  const today = todayIn(timeZone, now);
+  const reportQuery = parseVisitsReportQuery({ range: params.range, status: params.status });
+  const report = reportQuery
+    ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
+    : null;
+  const view = report ? "past" : params.view === "past" ? "past" : "upcoming";
+  const staffUserId = z.uuid().safeParse(params.staff).success ? params.staff! : null;
+  const serviceId = z.uuid().safeParse(params.service).success ? params.service! : null;
+  const q = visitsSearchText(params.q);
+  const filter = {
+    view: view as "upcoming" | "past",
+    staffUserId,
+    serviceId,
+    q,
+    reportRange: report?.range ?? null,
+    pageSize: 100,
+  };
+  const first = await getVisitsPage(supabase, tenant.id, timeZone, currency, filter, 1, now);
+  if (!first.ok) return first;
+  const visits = [...first.data.rows];
+  for (let page = 2; page <= first.data.pageCount; page += 1) {
+    const next = await getVisitsPage(supabase, tenant.id, timeZone, currency, filter, page, now);
+    if (!next.ok) return next;
+    visits.push(...next.data.rows);
+  }
+  const headers = ["Day and time", "Person", "Service", "Price", "State", "Handled by"];
+  const rows = visits.map((row) => [
+    visitMomentWords(row.startsAt, timeZone),
+    row.contactName,
+    row.serviceName ?? row.title,
+    row.priceCents === null ? "" : centsToAmount(row.priceCents),
+    visitStatusWords(row.status),
+    row.staffName ?? "",
+  ]);
+  return {
+    ok: true,
+    data: {
+      filename: `visits-${today}.csv`,
+      csv: toDownloadCsv(headers, rows),
+      rowCount: rows.length,
+    },
+  };
+}
+
+const QUOTE_LIST_STATUSES = ["all", "draft", "sent", "accepted", "declined", "expired", "nudge"] as const;
+
+async function readQuotesExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  params: ListExportQuery,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = todayIn(timeZone, now);
+  const status = z.enum(QUOTE_LIST_STATUSES).catch("all").parse(params.status);
+  const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
+  const quotes = await listQuotesForExport(supabase, tenant.id, today, {
+    status: status === "all" ? undefined : (status as QuoteListStatus),
+    timeZone,
+    companyId,
+  });
+  if (!quotes.ok) return quotes;
+  const headers = [
+    "Number",
+    "Customer name",
+    "Status",
+    "Issue date",
+    "Expiry date",
+    "Total",
+    "Currency",
+  ];
+  const currency = tenant.currency_code ?? "";
+  const rows = quotes.data.map((quote) => [
+    quote.number,
+    quote.contactName ?? "",
+    quote.statusWords,
+    createdDay(quote.createdAt, timeZone),
+    quote.validUntil ?? "",
+    centsToAmount(quote.totalCents),
+    currency,
+  ]);
+  return {
+    ok: true,
+    data: {
+      filename: `quotes-${today}.csv`,
+      csv: toDownloadCsv(headers, rows),
+      rowCount: rows.length,
+    },
+  };
+}
+
+async function readServicesExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = todayIn(timeZone, now);
+  const services = await listServicesForExport(supabase, tenant.id);
+  if (!services.ok) return services;
+  const headers = ["Name", "Active", "Price", "Duration", "Created date"];
+  const rows = services.data.map((service) => [
+    service.name,
+    service.active ? "Yes" : "No",
+    centsToAmount(service.priceCents),
+    service.lengthMinutes,
+    createdDay(service.createdAt, timeZone),
+  ]);
+  return {
+    ok: true,
+    data: {
+      filename: `services-${today}.csv`,
+      csv: toDownloadCsv(headers, rows),
+      rowCount: rows.length,
+    },
+  };
+}
+
 /**
  * Builds one client list download for the signed-in tenant only. The route
  * resolves the tenant from the session and never accepts a tenant id.
  */
 export async function readListExport(
   supabase: SupabaseClient,
-  tenant: Pick<Tenant, "id" | "timezone">,
+  tenant: ExportTenant,
   params: ListExportQuery,
   options: { now?: Date } = {},
 ): Promise<Result<ListExport>> {
@@ -382,5 +633,11 @@ export async function readListExport(
       return readDealsExport(supabase, tenant, params, now);
     case "invoices":
       return readInvoicesExport(supabase, tenant, params, now);
+    case "visits":
+      return readVisitsExport(supabase, tenant, params, now);
+    case "quotes":
+      return readQuotesExport(supabase, tenant, params, now);
+    case "services":
+      return readServicesExport(supabase, tenant, now);
   }
 }

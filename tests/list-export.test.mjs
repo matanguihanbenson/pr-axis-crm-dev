@@ -22,6 +22,10 @@ if (!url || !serviceKey) {
 
 const { readListExport } = await import("@/lib/db/list-export");
 const { todayIn } = await import("@/lib/db/quotes");
+const { listCustomerInvoices } = await import("@/lib/db/customer-invoices");
+const { getVisitsPage } = await import("@/lib/db/visits");
+const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
+const { reportRange } = await import("@/lib/db/reports");
 
 const service = createClient(url, serviceKey, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -37,6 +41,12 @@ let pipelineB;
 let openStageA;
 let openStageB;
 let openStageNameA;
+let reportCompanyB;
+let reportContact;
+let reportService;
+let invoiceDec;
+let invoiceNov;
+let invoiceOpen;
 
 const tenants = [];
 
@@ -284,6 +294,310 @@ beforeAll(async () => {
     },
   ]);
   assert.equal(invoices.error, null, String(invoices.error));
+
+  const reportCompany = await service
+    .from("companies")
+    .select("id")
+    .eq("tenant_id", tenantA)
+    .eq("name", `Beta LLC ${stamp}`)
+    .single();
+  assert.equal(reportCompany.error, null, String(reportCompany.error));
+  reportCompanyB = reportCompany.data.id;
+  reportContact = await makeContact(tenantA, `Report Lead ${stamp}`, {
+    lifecycle: "lead",
+    company_id: reportCompanyB,
+    created_at: "2026-12-02T10:00:00.000Z",
+  });
+
+  const reportServiceInsert = await service
+    .from("services")
+    .insert({
+      tenant_id: tenantA,
+      name: `Report Service ${stamp}`,
+      price_cents: 5000,
+      length_minutes: 60,
+      is_active: true,
+      created_at: "2026-12-04T10:00:00.000Z",
+    })
+    .select("id")
+    .single();
+  assert.equal(reportServiceInsert.error, null, String(reportServiceInsert.error));
+  reportService = reportServiceInsert.data.id;
+
+  const reportInvoices = await service
+    .from("customer_invoices")
+    .insert([
+      {
+        tenant_id: tenantA,
+        number: `INV-REP-DEC-${stamp}`,
+        company_id: reportCompanyB,
+        contact_id: reportContact,
+        issue_date: "2026-12-05",
+        due_date: "2026-12-20",
+        total_cents: 30000,
+        state: "sent",
+        created_at: "2026-12-05T10:00:00.000Z",
+      },
+      {
+        tenant_id: tenantA,
+        number: `INV-REP-NOV-${stamp}`,
+        company_id: reportCompanyB,
+        contact_id: reportContact,
+        issue_date: "2026-11-05",
+        due_date: "2026-11-20",
+        total_cents: 40000,
+        state: "sent",
+        created_at: "2026-11-05T10:00:00.000Z",
+      },
+      {
+        tenant_id: tenantA,
+        number: `INV-REP-OPEN-${stamp}`,
+        company_id: reportCompanyB,
+        contact_id: reportContact,
+        issue_date: "2026-12-06",
+        due_date: "2026-12-21",
+        total_cents: 5000,
+        state: "sent",
+        created_at: "2026-12-06T10:00:00.000Z",
+      },
+    ])
+    .select("id, number");
+  assert.equal(reportInvoices.error, null, String(reportInvoices.error));
+  invoiceDec = reportInvoices.data.find((row) => row.number === `INV-REP-DEC-${stamp}`).id;
+  invoiceNov = reportInvoices.data.find((row) => row.number === `INV-REP-NOV-${stamp}`).id;
+  invoiceOpen = reportInvoices.data.find((row) => row.number === `INV-REP-OPEN-${stamp}`).id;
+  const payments = await service.from("customer_invoice_payments").insert([
+    {
+      tenant_id: tenantA,
+      invoice_id: invoiceDec,
+      amount_cents: 10000,
+      paid_on: "2026-12-10",
+      method: "card",
+    },
+    {
+      tenant_id: tenantA,
+      invoice_id: invoiceNov,
+      amount_cents: 15000,
+      paid_on: "2026-11-10",
+      method: "cash",
+    },
+  ]);
+  assert.equal(payments.error, null, String(payments.error));
+
+  const visits = await service.from("appointments").insert([
+    {
+      tenant_id: tenantA,
+      contact_id: reportContact,
+      service_id: reportService,
+      title: "Report visit Dec 1",
+      starts_at: "2026-12-05T10:00:00.000Z",
+      ends_at: "2026-12-05T11:00:00.000Z",
+      status: "completed",
+      price_cents: 5000,
+      staff_name: "Sam Staff",
+    },
+    {
+      tenant_id: tenantA,
+      contact_id: reportContact,
+      service_id: reportService,
+      title: "Report visit Dec 2",
+      starts_at: "2026-12-10T10:00:00.000Z",
+      ends_at: "2026-12-10T11:00:00.000Z",
+      status: "completed",
+      price_cents: 5000,
+      staff_name: "Sam Staff",
+    },
+    {
+      tenant_id: tenantA,
+      contact_id: reportContact,
+      service_id: reportService,
+      title: "Report visit Dec 3",
+      starts_at: "2026-12-15T10:00:00.000Z",
+      ends_at: "2026-12-15T11:00:00.000Z",
+      status: "completed",
+      price_cents: 5000,
+      staff_name: "Sam Staff",
+    },
+    {
+      tenant_id: tenantA,
+      contact_id: reportContact,
+      service_id: reportService,
+      title: "Report visit Nov",
+      starts_at: "2026-11-10T10:00:00.000Z",
+      ends_at: "2026-11-10T11:00:00.000Z",
+      status: "completed",
+      price_cents: 5000,
+      staff_name: "Sam Staff",
+    },
+    {
+      tenant_id: tenantA,
+      contact_id: reportContact,
+      service_id: reportService,
+      title: "Report visit cancelled",
+      starts_at: "2026-12-12T10:00:00.000Z",
+      ends_at: "2026-12-12T11:00:00.000Z",
+      status: "cancelled",
+      price_cents: 5000,
+      staff_name: "Sam Staff",
+    },
+  ]);
+  assert.equal(visits.error, null, String(visits.error));
+
+  const archived = await service.from("opportunity_archive").insert([
+    {
+      tenant_id: tenantA,
+      opportunity_id: "00000000-0000-4000-8000-000000000101",
+      contact_id: reportContact,
+      contact_name: `Report Lead ${stamp}`,
+      contact_lifecycle: "won",
+      pipeline_id: pipelineA,
+      stage_id: openStageA,
+      stage_name: openStageNameA,
+      title: `Report Won Dec A ${stamp}`,
+      value_amount: 1200,
+      value_currency_code: "USD",
+      expected_close_date: "2026-12-20",
+      archived_at: "2026-12-10T10:00:00.000Z",
+      row: { created_at: "2026-12-01T10:00:00.000Z" },
+    },
+    {
+      tenant_id: tenantA,
+      opportunity_id: "00000000-0000-4000-8000-000000000102",
+      contact_id: reportContact,
+      contact_name: `Report Lead ${stamp}`,
+      contact_lifecycle: "won",
+      pipeline_id: pipelineA,
+      stage_id: openStageA,
+      stage_name: openStageNameA,
+      title: `Report Won Dec B ${stamp}`,
+      value_amount: 800,
+      value_currency_code: "USD",
+      expected_close_date: "2026-12-21",
+      archived_at: "2026-12-11T10:00:00.000Z",
+      row: { created_at: "2026-12-02T10:00:00.000Z" },
+    },
+    {
+      tenant_id: tenantA,
+      opportunity_id: "00000000-0000-4000-8000-000000000103",
+      contact_id: reportContact,
+      contact_name: `Report Lead ${stamp}`,
+      contact_lifecycle: "lost",
+      pipeline_id: pipelineA,
+      stage_id: openStageA,
+      stage_name: openStageNameA,
+      title: `Report Lost Dec ${stamp}`,
+      value_amount: 300,
+      value_currency_code: "USD",
+      archived_at: "2026-12-12T10:00:00.000Z",
+      row: { created_at: "2026-12-03T10:00:00.000Z" },
+    },
+    {
+      tenant_id: tenantA,
+      opportunity_id: "00000000-0000-4000-8000-000000000104",
+      contact_id: reportContact,
+      contact_name: `Report Lead ${stamp}`,
+      contact_lifecycle: "won",
+      pipeline_id: pipelineA,
+      stage_id: openStageA,
+      stage_name: openStageNameA,
+      title: `Report Won Nov ${stamp}`,
+      value_amount: 900,
+      value_currency_code: "USD",
+      archived_at: "2026-11-12T10:00:00.000Z",
+      row: { created_at: "2026-11-01T10:00:00.000Z" },
+    },
+  ]);
+  assert.equal(archived.error, null, String(archived.error));
+
+  const quoteInserts = await service
+    .from("quotes")
+    .insert([
+      {
+        tenant_id: tenantA,
+        contact_id: reportContact,
+        number: `Q-EXP-1-${stamp}`,
+        title: `Quote Draft ${stamp}`,
+        status: "draft",
+        valid_until: "2026-12-31",
+        created_at: "2026-12-03T10:00:00.000Z",
+      },
+      {
+        tenant_id: tenantA,
+        contact_id: reportContact,
+        number: `Q-EXP-2-${stamp}`,
+        title: `Quote Accepted ${stamp}`,
+        status: "accepted",
+        valid_until: "2026-12-31",
+        created_at: "2026-12-04T10:00:00.000Z",
+      },
+      {
+        tenant_id: tenantA,
+        contact_id: reportContact,
+        number: `Q-EXP-3-${stamp}`,
+        title: `Quote Expired ${stamp}`,
+        status: "sent",
+        valid_until: "2026-11-30",
+        created_at: "2026-12-05T10:00:00.000Z",
+      },
+      {
+        tenant_id: tenantB,
+        contact_id: carol,
+        number: `Q-EXP-B-${stamp}`,
+        title: `Foreign Quote ${stamp}`,
+        status: "draft",
+        created_at: "2026-12-06T10:00:00.000Z",
+      },
+    ])
+    .select("id, number");
+  assert.equal(quoteInserts.error, null, String(quoteInserts.error));
+  const quoteLines = await service.from("quote_lines").insert(
+    quoteInserts.data
+      .filter((row) => row.number.startsWith("Q-EXP-") && !row.number.includes("-B-"))
+      .map((row) => ({
+        quote_id: row.id,
+        description: `Line ${row.number}`,
+        quantity: 1,
+        unit_price_cents: 12500,
+        position: 0,
+      })),
+  );
+  assert.equal(quoteLines.error, null, String(quoteLines.error));
+
+  const services = await service.from("services").insert([
+    {
+      tenant_id: tenantA,
+      name: `Zeta Service ${stamp}`,
+      price_cents: 6500,
+      length_minutes: 90,
+      is_active: true,
+      created_at: "2026-12-01T10:00:00.000Z",
+    },
+    {
+      tenant_id: tenantA,
+      name: `Alpha Service ${stamp}`,
+      price_cents: 0,
+      length_minutes: 30,
+      is_active: false,
+      created_at: "2026-12-02T10:00:00.000Z",
+    },
+    {
+      tenant_id: tenantA,
+      name: `Beta Service ${stamp}`,
+      price_cents: 2500,
+      length_minutes: 60,
+      is_active: true,
+      created_at: "2026-12-03T10:00:00.000Z",
+    },
+    {
+      tenant_id: tenantB,
+      name: `Foreign Service ${stamp}`,
+      price_cents: 9900,
+      length_minutes: 45,
+      is_active: true,
+      created_at: "2026-12-05T10:00:00.000Z",
+    },
+  ]);
+  assert.equal(services.error, null, String(services.error));
 });
 
 afterAll(async () => {
@@ -484,4 +798,196 @@ test("invoices export keeps state and company filters, amounts and tenant scope"
   assert.equal(other[1][5], "99.00");
   assert.equal(other[1][7], "99.00");
   assert.equal(TODAY.startsWith("2026-12-"), true);
+});
+
+test("report-filtered invoices export matches the visible filtered list", async () => {
+  const tenantAO = { id: tenantA, timezone: "UTC", currency_code: "USD" };
+  const range = reportRange("this_month", TODAY, "UTC");
+  const visiblePayments = await listCustomerInvoices(service, tenantA, TODAY, {
+    paymentRange: { from: range.from, to: range.to },
+  });
+  assert.equal(visiblePayments.ok, true, String(visiblePayments.error));
+  const payments = rowsOf(
+    await readListExport(
+      service,
+      tenantAO,
+      { kind: "invoices", range: "this-month", filter: "payments" },
+      { now: NOW },
+    ),
+  );
+  assert.equal(payments.length - 1, visiblePayments.ok ? visiblePayments.data.total : -1);
+  assert.equal(payments.length, 2, "headers plus the December payment invoice");
+  assert.equal(payments[1][0], `INV-REP-DEC-${stamp}`);
+  assert.deepEqual(payments[0], [
+    "Number",
+    "Customer name",
+    "Status",
+    "Issue date",
+    "Due date",
+    "Total",
+    "Amount paid",
+    "Balance",
+  ]);
+
+  const visibleUnpaid = await listCustomerInvoices(service, tenantA, TODAY, { sentWithBalance: true });
+  assert.equal(visibleUnpaid.ok, true, String(visibleUnpaid.error));
+  const unpaid = rowsOf(
+    await readListExport(
+      service,
+      tenantAO,
+      { kind: "invoices", range: "this-month", filter: "unpaid" },
+      { now: NOW },
+    ),
+  );
+  assert.equal(unpaid.length - 1, visibleUnpaid.ok ? visibleUnpaid.data.total : -1);
+  assert.equal(unpaid.length - 1, 3, "three sent invoices have a balance");
+  assert.deepEqual(unpaid.slice(1).map((row) => row[0]).sort(), [
+    `INV-REP-DEC-${stamp}`,
+    `INV-REP-NOV-${stamp}`,
+    `INV-REP-OPEN-${stamp}`,
+  ].sort());
+});
+
+test("report-filtered visits export matches the visible filtered list", async () => {
+  const tenantAO = { id: tenantA, timezone: "UTC", currency_code: "USD" };
+  const range = reportRange("this_month", TODAY, "UTC");
+  const filter = {
+    view: "past",
+    staffUserId: null,
+    serviceId: reportService,
+    q: "",
+    reportRange: range,
+  };
+  const visible = await getVisitsPage(service, tenantA, "UTC", "USD", filter, 1, NOW);
+  assert.equal(visible.ok, true, String(visible.error));
+  const exported = rowsOf(
+    await readListExport(
+      service,
+      tenantAO,
+      { kind: "visits", range: "this-month", status: "completed", service: reportService },
+      { now: NOW },
+    ),
+  );
+  assert.deepEqual(exported[0], ["Day and time", "Person", "Service", "Price", "State", "Handled by"]);
+  assert.equal(exported.length - 1, visible.ok ? visible.data.totalRows : -1);
+  assert.equal(exported.length - 1, 3, "only completed December visits in the range");
+  assert.equal(exported.some((row) => row[4] !== "Completed" && row[0] !== "Day and time"), false);
+
+  const normalVisible = await getVisitsPage(
+    service,
+    tenantA,
+    "UTC",
+    "USD",
+    { view: "past", staffUserId: null, serviceId: reportService, q: "Report" },
+    1,
+    NOW,
+  );
+  assert.equal(normalVisible.ok, true, String(normalVisible.error));
+  const normalExported = rowsOf(
+    await readListExport(
+      service,
+      tenantAO,
+      { kind: "visits", view: "past", service: reportService, q: "Report" },
+      { now: NOW },
+    ),
+  );
+  assert.equal(normalExported.length - 1, normalVisible.ok ? normalVisible.data.totalRows : -1);
+});
+
+test("report-filtered closed deals export matches the visible filtered list", async () => {
+  const tenantAO = { id: tenantA, timezone: "UTC", currency_code: "USD" };
+  const range = reportRange("this_month", TODAY, "UTC");
+  const visible = await listArchivedDeals(service, tenantA, {
+    limit: 50,
+    offset: 0,
+    lifecycle: "won",
+    archivedFrom: range.startIso,
+    archivedBefore: range.endIso,
+  });
+  assert.equal(visible.ok, true, String(visible.error));
+  const exported = rowsOf(
+    await readListExport(
+      service,
+      tenantAO,
+      { kind: "deals", range: "this-month", outcome: "won" },
+      { now: NOW },
+    ),
+  );
+  assert.deepEqual(exported[0], [
+    "Title",
+    "Stage",
+    "Amount",
+    "Currency",
+    "Contact name",
+    "Company name",
+    "Expected close date",
+    "Created date",
+  ]);
+  assert.equal(exported.length - 1, visible.ok ? visible.data.total : -1);
+  assert.equal(exported.length - 1, 2, "only won deals archived in December");
+  assert.deepEqual(exported.slice(1).map((row) => row[0]).sort(), [
+    `Report Won Dec A ${stamp}`,
+    `Report Won Dec B ${stamp}`,
+  ]);
+  const row = exported.find((entry) => entry[0] === `Report Won Dec A ${stamp}`);
+  assert.equal(row[5], `Beta LLC ${stamp}`);
+  assert.equal(row[7], "2026-12-01");
+});
+
+test("quotes export keeps columns, filters, sort and tenant scope", async () => {
+  const tenantAO = { id: tenantA, timezone: "UTC", currency_code: "USD" };
+  const all = rowsOf(await readListExport(service, tenantAO, { kind: "quotes" }, { now: NOW }));
+  assert.deepEqual(all[0], [
+    "Number",
+    "Customer name",
+    "Status",
+    "Issue date",
+    "Expiry date",
+    "Total",
+    "Currency",
+  ]);
+  assert.equal(all.length, 4);
+  assert.deepEqual(all.slice(1).map((row) => row[0]), [
+    `Q-EXP-3-${stamp}`,
+    `Q-EXP-2-${stamp}`,
+    `Q-EXP-1-${stamp}`,
+  ]);
+  assert.deepEqual(all[3], [
+    `Q-EXP-1-${stamp}`,
+    `Report Lead ${stamp}`,
+    "Draft",
+    "2026-12-03",
+    "2026-12-31",
+    "125.00",
+    "USD",
+  ]);
+
+  const accepted = rowsOf(
+    await readListExport(service, tenantAO, { kind: "quotes", status: "accepted" }, { now: NOW }),
+  );
+  assert.deepEqual(accepted.slice(1).map((row) => row[0]), [`Q-EXP-2-${stamp}`]);
+
+  const expired = rowsOf(
+    await readListExport(service, tenantAO, { kind: "quotes", status: "expired" }, { now: NOW }),
+  );
+  assert.deepEqual(expired.slice(1).map((row) => row[0]), [`Q-EXP-3-${stamp}`]);
+
+  const byCompany = rowsOf(
+    await readListExport(service, tenantAO, { kind: "quotes", company: reportCompanyB }, { now: NOW }),
+  );
+  assert.equal(byCompany.length, 4);
+  assert.equal(all.some((row) => row[0] === `Q-EXP-B-${stamp}`), false, "another business never leaks in");
+});
+
+test("services export keeps columns, sort and tenant scope", async () => {
+  const tenantAO = { id: tenantA, timezone: "UTC", currency_code: "USD" };
+  const all = rowsOf(await readListExport(service, tenantAO, { kind: "services" }, { now: NOW }));
+  assert.deepEqual(all[0], ["Name", "Active", "Price", "Duration", "Created date"]);
+  assert.deepEqual(all.slice(1), [
+    [`Beta Service ${stamp}`, "Yes", "25.00", "60", "2026-12-03"],
+    [`Report Service ${stamp}`, "Yes", "50.00", "60", "2026-12-04"],
+    [`Zeta Service ${stamp}`, "Yes", "65.00", "90", "2026-12-01"],
+    [`Alpha Service ${stamp}`, "No", "0.00", "30", "2026-12-02"],
+  ]);
+  assert.equal(all.some((row) => row[0] === `Foreign Service ${stamp}`), false, "another business never leaks in");
 });

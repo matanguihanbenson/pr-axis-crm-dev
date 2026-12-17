@@ -16,7 +16,7 @@ import {
 } from "@/lib/quotes-words";
 import { query, queryPage, type Result } from "./result";
 
-export type QuoteListRow = QuoteSummary & { nudge: QuoteNudge | null };
+export type QuoteListRow = QuoteSummary & { nudge: QuoteNudge | null; createdAt: string };
 export type QuoteListStatus = QuoteStatus | "nudge";
 
 export type QuoteInput = {
@@ -46,6 +46,7 @@ type ListRow = {
   decided_at: string | null;
   sent_at: string | null;
   answer_source: QuoteAnswerSource | null;
+  created_at: string;
   contact: Link;
   lines: Array<{ quantity: number; unit_price_cents: number }> | null;
 };
@@ -183,9 +184,31 @@ export async function listQuotes(
           today,
           timeZone,
         }),
+        createdAt: row.created_at,
       };
     }),
   };
+}
+
+/** Every matching quote for a spreadsheet download, newest first, in pages. */
+export async function listQuotesForExport(
+  client: SupabaseClient,
+  tenantId: string,
+  today: string,
+  options: { status?: QuoteListStatus; timeZone?: string; companyId?: string } = {},
+): Promise<Result<QuoteListRow[]>> {
+  const rows: QuoteListRow[] = [];
+  let page = 1;
+  let total = Number.POSITIVE_INFINITY;
+  while (rows.length < total) {
+    const result = await listQuotes(client, tenantId, today, { ...options, page });
+    if (!result.ok) return result;
+    total = result.total ?? 0;
+    rows.push(...result.data);
+    if (result.data.length === 0) break;
+    page += 1;
+  }
+  return { ok: true, data: rows };
 }
 
 /** One quote, held to this business, with its lines in the order they were typed. */

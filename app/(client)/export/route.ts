@@ -4,16 +4,20 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { LIST_EXPORT_KINDS, readListExport, type ListExportKind, type ListExportQuery } from "@/lib/db/list-export";
+import type { ModuleId } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const FEATURE_BY_KIND: Record<ListExportKind, { moduleId: "core_crm"; featureId: string }> = {
+const FEATURE_BY_KIND: Record<ListExportKind, { moduleId: ModuleId; featureId: string }> = {
   contacts: { moduleId: "core_crm", featureId: "contacts" },
   companies: { moduleId: "core_crm", featureId: "contacts" },
   deals: { moduleId: "core_crm", featureId: "pipeline" },
   invoices: { moduleId: "core_crm", featureId: "quotes" },
+  visits: { moduleId: "appointment", featureId: "calendar" },
+  quotes: { moduleId: "core_crm", featureId: "quotes" },
+  services: { moduleId: "core_crm", featureId: "services" },
 };
 
 function refused(status: number, message: string): Response {
@@ -60,6 +64,13 @@ export async function GET(request: NextRequest): Promise<Response> {
     activity: value("activity"),
     pipeline: value("pipeline"),
     state: value("state"),
+    range: value("range"),
+    filter: value("filter"),
+    outcome: value("outcome"),
+    status: value("status"),
+    view: value("view"),
+    staff: value("staff"),
+    service: value("service"),
   };
 
   const result = await readListExport(supabase, tenant, query);
