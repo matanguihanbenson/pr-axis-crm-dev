@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
-  Eye,
   Mail,
   Plus,
   Save,
@@ -29,9 +28,12 @@ import {
   EMAIL_TEMPLATE_KINDS,
   EMAIL_TEMPLATE_KIND_LABELS,
   MERGE_TAGS,
+  SAMPLE_CUSTOMER,
   SAMPLE_TEMPLATES,
   draftFromTemplate,
+  emailTemplatePreviewSchema,
   newEmailTemplateDraft,
+  sendingDomainFallbackLine,
   type EmailBlock,
   type EmailBlockType,
   type EmailBusinessFacts,
@@ -71,12 +73,16 @@ export function EmailTemplatesWorkspace({
   business,
   senderEmail,
   defaultAccentColor,
+  sendingDomainVerified,
+  businessDomain,
 }: {
   templates: EmailTemplateRecord[];
   canWrite: boolean;
   business: EmailBusinessFacts;
   senderEmail: string;
   defaultAccentColor: string;
+  sendingDomainVerified: boolean;
+  businessDomain: string | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -84,15 +90,62 @@ export function EmailTemplatesWorkspace({
   const [draft, setDraft] = useState<EmailTemplateDraft>(() =>
     templates[0] ? draftFromTemplate(templates[0]) : newEmailTemplateDraft(defaultAccentColor),
   );
-  const [preview, setPreview] = useState<{ subject: string; html: string } | null>(null);
+  const [preview, setPreview] = useState<{
+    subject: string;
+    html: string;
+    unknownTags: string[];
+  } | null>(null);
   const [previewPending, setPreviewPending] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [savePending, setSavePending] = useState(false);
   const [testPending, setTestPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const [pendingSample, setPendingSample] = useState<SampleEmailTemplate | null>(null);
   const [lastField, setLastField] = useState<string | null>(null);
+  const previewRequest = useRef(0);
+
+  useEffect(() => {
+    const parsed = emailTemplatePreviewSchema.safeParse(draft);
+    if (!parsed.success) {
+      setPreviewPending(false);
+      setPreviewError(parsed.error.issues[0]?.message ?? "Check the template and try again.");
+      return;
+    }
+
+    const requestId = ++previewRequest.current;
+    setPreviewPending(true);
+    setPreviewError(null);
+    // Give typing a short pause so one edit does not start one MJML build per key.
+    const timer = window.setTimeout(async () => {
+      try {
+        const result = await previewEmailTemplateAction(draft);
+        if (requestId !== previewRequest.current) return;
+        if (!result.ok) {
+          setPreviewError(result.error);
+          return;
+        }
+        setPreview({
+          subject: result.subject,
+          html: result.html,
+          unknownTags: result.unknownTags,
+        });
+      } catch {
+        if (requestId === previewRequest.current) {
+          setPreviewError("The email preview could not be built. Check the template and try again.");
+        }
+      } finally {
+        if (requestId === previewRequest.current) setPreviewPending(false);
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      previewRequest.current += 1;
+    };
+  }, [draft]);
 
   function change(patch: Partial<EmailTemplateDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -104,6 +157,8 @@ export function EmailTemplatesWorkspace({
     setSelectedId(template.id);
     setDraft(draftFromTemplate(template));
     setPreview(null);
+    setPreviewError(null);
+    setPendingSample(null);
     setError(null);
     setFields({});
     setNotice(null);
@@ -113,13 +168,14 @@ export function EmailTemplatesWorkspace({
     setSelectedId(null);
     setDraft(newEmailTemplateDraft(defaultAccentColor));
     setPreview(null);
+    setPreviewError(null);
+    setPendingSample(null);
     setError(null);
     setFields({});
     setNotice("New template. Choose a sample or write your own.");
   }
 
   function applySample(sample: SampleEmailTemplate) {
-    setSelectedId(null);
     setDraft({
       name: sample.name,
       kind: sample.kind,
@@ -129,9 +185,18 @@ export function EmailTemplatesWorkspace({
       font: draft.font,
     });
     setPreview(null);
+    setPreviewError(null);
     setError(null);
     setFields({});
     setNotice("Sample applied. Press Save template to keep it.");
+  }
+
+  function requestSample(sample: SampleEmailTemplate) {
+    if (selectedId) {
+      setPendingSample(sample);
+      return;
+    }
+    applySample(sample);
   }
 
   function updateBlock(index: number, next: EmailBlock) {
@@ -243,28 +308,18 @@ export function EmailTemplatesWorkspace({
     }
   }
 
-  async function showPreview() {
-    if (previewPending) return;
-    setPreviewPending(true);
-    setError(null);
-    try {
-      const result = await previewEmailTemplateAction(draft);
-      if (!result.ok) {
-        setError(result.error);
-        return;
-      }
-      setPreview({ subject: result.subject, html: result.html });
-    } finally {
-      setPreviewPending(false);
-    }
-  }
-
   async function sendTest() {
     if (!canWrite || testPending) return;
     setTestPending(true);
     setError(null);
+    const loadingId = toast.show({
+      type: "loading",
+      title: "Sending the test email...",
+      duration: null,
+    });
     try {
       const result = await sendEmailTemplateTestAction(draft);
+      if (loadingId) toast.dismiss(loadingId);
       if (!result.ok) {
         setError(result.error);
         toast.error("Test not sent", result.error);
@@ -273,6 +328,7 @@ export function EmailTemplatesWorkspace({
       setNotice(`Test email sent to ${result.to}.`);
       toast.success("Test email sent", `Sent to ${result.to}.`);
     } finally {
+      if (loadingId) toast.dismiss(loadingId);
       setTestPending(false);
     }
   }
@@ -289,6 +345,7 @@ export function EmailTemplatesWorkspace({
     setSelectedId(null);
     setDraft(newEmailTemplateDraft(defaultAccentColor));
     setPreview(null);
+    setPreviewError(null);
     setNotice("Template deleted.");
     router.refresh();
   }
@@ -300,9 +357,12 @@ export function EmailTemplatesWorkspace({
           Only the business owner can change email templates. You can read and preview them.
         </p>
       ) : null}
+      {!sendingDomainVerified ? (
+        <p className="text-xs text-muted">{sendingDomainFallbackLine(businessDomain)}</p>
+      ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-        <div className="space-y-4">
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.15fr)]">
+        <div className="min-w-0 space-y-4">
           <Card>
             <CardHeader
               title="Your templates"
@@ -362,8 +422,8 @@ export function EmailTemplatesWorkspace({
                     <p className="text-sm font-medium text-ink">{sample.name}</p>
                     <p className="text-xs text-muted">{EMAIL_TEMPLATE_KIND_LABELS[sample.kind]}</p>
                   </div>
-                  <Button size="sm" variant="secondary" onClick={() => applySample(sample)}>
-                    Use this sample
+                  <Button size="sm" variant="secondary" onClick={() => requestSample(sample)}>
+                    Use this template
                   </Button>
                 </div>
               ))}
@@ -371,7 +431,7 @@ export function EmailTemplatesWorkspace({
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div className="space-y-4 xl:contents">
           <Card>
             <CardHeader
               title={selectedId ? "Edit template" : "New template"}
@@ -546,8 +606,8 @@ export function EmailTemplatesWorkspace({
               <div className="space-y-2 rounded-control border border-hairline p-3">
                 <h3 className="text-sm font-semibold text-ink">Tags</h3>
                 <p className="text-xs text-muted">
-                  Put the cursor in the subject or a block, then press Insert. The preview uses sample
-                  values for the customer.
+                  Put the cursor in the subject or a block, then press Insert. The preview uses{" "}
+                  {SAMPLE_CUSTOMER.name} and your saved business facts.
                 </p>
                 <ul className="divide-y divide-hairline">
                   {MERGE_TAGS.map((tag) => (
@@ -583,19 +643,11 @@ export function EmailTemplatesWorkspace({
                 ) : null}
                 <Button
                   variant="secondary"
-                  icon={<Eye className="size-4" aria-hidden />}
-                  onClick={showPreview}
-                  disabled={previewPending}
-                >
-                  {previewPending ? "Building preview" : "Preview"}
-                </Button>
-                <Button
-                  variant="secondary"
                   icon={<Send className="size-4" aria-hidden />}
                   onClick={sendTest}
                   disabled={!canWrite || testPending}
                 >
-                  {testPending ? "Sending" : "Send a test email"}
+                  {testPending ? "Sending" : "Send test email"}
                 </Button>
                 <Button
                   variant="primary"
@@ -607,36 +659,71 @@ export function EmailTemplatesWorkspace({
                 </Button>
               </div>
               <p className="text-xs text-muted">
-                A test email goes only to you, not to a customer. It goes to {senderEmail}.
+                A test email goes only to you, not to a customer. It goes to {senderEmail} from
+                PR-AXIS with your business name.
               </p>
             </CardBody>
           </Card>
 
-          <Card>
+          <Card className="xl:sticky xl:top-4 xl:self-start">
             <CardHeader
               title="Preview"
-              description="The filled-in email with sample customer values and your saved business facts."
+              description={`Filled with ${SAMPLE_CUSTOMER.name} and your saved business facts. Updates as you type.`}
+              action={
+                previewPending ? <span className="text-xs text-muted">Updating...</span> : undefined
+              }
             />
-            <CardBody className="border-t border-hairline">
+            <CardBody className="space-y-2 border-t border-hairline">
+              {previewError ? (
+                <p role="alert" className="text-xs text-danger">
+                  {previewError}
+                </p>
+              ) : null}
               {preview ? (
-                <div className="space-y-2">
-                  <p className="text-xs text-muted">Subject: {preview.subject}</p>
-                  <iframe
-                    title="Email preview"
-                    sandbox=""
-                    srcDoc={preview.html}
-                    className="h-[32rem] w-full rounded-control border border-hairline bg-white"
-                  />
-                </div>
+                <>
+                  {preview.unknownTags.length > 0 ? (
+                    <p
+                      role="status"
+                      className="rounded-control border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn"
+                    >
+                      Unknown tags stay as typed: {preview.unknownTags.join(", ")}.
+                    </p>
+                  ) : null}
+                  <p className="text-xs text-muted">
+                    Subject: {preview.subject || "No subject yet"}
+                  </p>
+                  <div className="overflow-x-auto rounded-control border border-hairline bg-white">
+                    <iframe
+                      title="Email preview"
+                      sandbox=""
+                      srcDoc={preview.html}
+                      className="block h-[32rem] w-[600px] max-w-none"
+                    />
+                  </div>
+                </>
               ) : (
                 <p className="text-sm text-muted">
-                  Press Preview to see the email with sample values.
+                  {previewPending
+                    ? `Building the preview with ${SAMPLE_CUSTOMER.name} and your saved business facts.`
+                    : "Start typing to see the preview."}
                 </p>
               )}
             </CardBody>
           </Card>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={pendingSample !== null}
+        title="Use this template?"
+        description="This replaces the template in the editor. Your saved template stays as it is until you press Save template. Any unsaved changes in the editor are replaced."
+        confirmLabel="Use this template"
+        destructive={false}
+        onConfirm={() => {
+          if (pendingSample) applySample(pendingSample);
+        }}
+        onClose={() => setPendingSample(null)}
+      />
 
       <ConfirmDialog
         open={deleteOpen}

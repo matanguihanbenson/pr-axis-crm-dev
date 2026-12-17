@@ -9,7 +9,9 @@ import { getSystemSetting } from "@/lib/db/systemSettings";
 import {
   emailTemplateDraftSchema,
   emailTemplateFieldErrors,
+  emailTemplatePreviewSchema,
   emailTemplateSaveSchema,
+  unknownMergeTags,
   type EmailTemplateRecord,
 } from "@/lib/email-templates";
 import { AppError, toAppError } from "@/lib/errors";
@@ -28,7 +30,7 @@ export type EmailTemplateSaveResult =
   | { ok: false; error: string; fields?: Record<string, string> };
 
 export type EmailTemplatePreviewResult =
-  | { ok: true; subject: string; html: string; text: string }
+  | { ok: true; subject: string; html: string; text: string; unknownTags: string[] }
   | { ok: false; error: string };
 
 export type EmailTemplateTestResult =
@@ -135,14 +137,14 @@ export async function previewEmailTemplateAction(
     if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
     tenantId = session.data.tenant.id;
 
-    const parsed = emailTemplateDraftSchema.safeParse(input);
+    const parsed = emailTemplatePreviewSchema.safeParse(input);
     if (!parsed.success) {
       const fields = emailTemplateFieldErrors(parsed.error);
       return { ok: false, error: firstMessage(fields) };
     }
 
     const rendered = await renderEmailTemplate(parsed.data, emailBusinessFacts(session.data.tenant));
-    return { ok: true, ...rendered };
+    return { ok: true, ...rendered, unknownTags: unknownMergeTags(parsed.data) };
   } catch (cause) {
     const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_RENDER_FAILED");
     return {

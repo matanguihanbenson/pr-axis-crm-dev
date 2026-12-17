@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   EMAIL_FONTS,
   EMAIL_TEMPLATE_KINDS,
+  EMAIL_TEMPLATE_KIND_LABELS,
   MERGE_TAGS,
   SAMPLE_TEMPLATES,
   buildEmailTemplate,
@@ -11,6 +12,7 @@ import {
   emailTemplateFieldErrors,
   emailTemplateSaveSchema,
   newEmailTemplateDraft,
+  unknownMergeTags,
 } from "@/lib/email-templates";
 
 mock.module("server-only", () => ({}));
@@ -45,9 +47,9 @@ const draft = {
   font: "sans",
 };
 
-test("the editor offers general message, new leads notice and payment receipt kinds", () => {
-  assert.deepEqual([...EMAIL_TEMPLATE_KINDS], ["general", "new_leads", "receipt"]);
-  assert.equal(JSON.stringify(EMAIL_TEMPLATE_KINDS).toLowerCase().includes("invoice"), false);
+test("the editor offers general message, new leads notice, payment receipt and invoice email kinds", () => {
+  assert.deepEqual([...EMAIL_TEMPLATE_KINDS], ["general", "new_leads", "receipt", "invoice"]);
+  assert.equal(EMAIL_TEMPLATE_KIND_LABELS.invoice, "Invoice email");
   assert.ok(EMAIL_FONTS.length >= 3);
   assert.ok(EMAIL_FONTS.every((font) => !font.stack.includes("<") && !font.stack.includes(">")));
 });
@@ -188,13 +190,11 @@ test("a missing logo falls back to the escaped business name", () => {
 });
 
 test("an unknown tag stays as typed and is escaped as literal text", () => {
-  const built = buildEmailTemplate(
-    { ...draft, blocks: [{ type: "text", text: "Unsubscribe: {{unsubscribe}}" }] },
-    business,
-    customer,
-  );
+  const unknown = { ...draft, blocks: [{ type: "text", text: "Unsubscribe: {{unsubscribe}}" }] };
+  const built = buildEmailTemplate(unknown, business, customer);
   assert.ok(built.mjml.includes("Unsubscribe: {{unsubscribe}}"));
   assert.ok(built.text.includes("{{unsubscribe}}"));
+  assert.deepEqual(unknownMergeTags(unknown), ["{{unsubscribe}}"]);
 });
 
 test("payment receipt merge tags fill the amount, plan name and date without escaping twice", () => {

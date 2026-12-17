@@ -8,7 +8,10 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listEmailTemplates } from "@/lib/db/email-templates";
 import { AppError } from "@/lib/errors";
+import { normalizeDomain } from "@/lib/mail/domain";
+import { readSendingDomainView } from "@/lib/mail/domain-check";
 import { emailBusinessFacts } from "@/lib/mail/email-template-facts";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { defaultBrandColor } from "@/lib/themes";
 
@@ -21,8 +24,17 @@ export default async function EmailTemplatesPage() {
   const supabase = await getServerSupabase();
   if (!supabase) return <ClientPageFailure error={new AppError("CRM_CONFIG_MISSING")} />;
 
-  const templates = await listEmailTemplates(supabase, session.data.tenant.id);
+  const admin = getAdminSupabase();
+  const [templates, sendingDomain] = await Promise.all([
+    listEmailTemplates(supabase, session.data.tenant.id),
+    admin ? readSendingDomainView(admin, session.data.tenant.id) : Promise.resolve(null),
+  ]);
   if (!templates.ok) return <ClientPageFailure error={templates.error} />;
+
+  const businessDomainResult = normalizeDomain(
+    session.data.tenant.contact_email ?? session.data.tenant.notify_email ?? "",
+  );
+  const businessDomain = businessDomainResult.ok ? businessDomainResult.domain : null;
 
   return (
     <>
@@ -35,7 +47,7 @@ export default async function EmailTemplatesPage() {
           <InfoPopover
             title="Email templates"
             label="Email templates"
-            body="A template belongs to this business. Tags fill in saved facts when the email is sent. A test email goes only to you. A Payment receipt template is used for the receipt after a confirmed payment; without one, a plain receipt with the amount, plan and date is sent."
+            body="A template belongs to this business. Tags fill in saved facts when the email is sent. The preview updates as you type with Ana Cruz and your saved business facts. A test email goes only to you. A Payment receipt template is used for the receipt after a confirmed payment; without one, a plain receipt with the amount, plan and date is sent."
           />
         }
       />
@@ -46,6 +58,8 @@ export default async function EmailTemplatesPage() {
         business={emailBusinessFacts(session.data.tenant)}
         senderEmail={session.data.email}
         defaultAccentColor={session.data.tenant.brand_color ?? defaultBrandColor}
+        sendingDomainVerified={sendingDomain?.canSend ?? false}
+        businessDomain={businessDomain}
       />
     </>
   );

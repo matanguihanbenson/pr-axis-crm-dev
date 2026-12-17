@@ -1,12 +1,13 @@
 import { z } from "zod";
 
-export const EMAIL_TEMPLATE_KINDS = ["general", "new_leads", "receipt"] as const;
+export const EMAIL_TEMPLATE_KINDS = ["general", "new_leads", "receipt", "invoice"] as const;
 export type EmailTemplateKind = (typeof EMAIL_TEMPLATE_KINDS)[number];
 
 export const EMAIL_TEMPLATE_KIND_LABELS: Record<EmailTemplateKind, string> = {
   general: "General message",
   new_leads: "New leads notice",
   receipt: "Payment receipt",
+  invoice: "Invoice email",
 };
 
 export const EMAIL_FONTS = [
@@ -86,8 +87,8 @@ export type EmailCustomerSample = {
 };
 
 export const SAMPLE_CUSTOMER: EmailCustomerSample = {
-  name: "Jordan Lee",
-  email: "jordan.lee@example.com",
+  name: "Ana Cruz",
+  email: "ana.cruz@example.com",
 };
 
 export const MERGE_TAGS = [
@@ -159,8 +160,43 @@ export type SampleEmailTemplate = {
 
 export const SAMPLE_TEMPLATES: readonly SampleEmailTemplate[] = [
   {
-    id: "follow-up",
-    name: "A friendly follow-up",
+    id: "invoice",
+    name: "An invoice email",
+    kind: "invoice",
+    subject: "Your invoice from {{business.name}}",
+    blocks: [
+      { type: "logo" },
+      { type: "heading", text: "Your invoice from {{business.name}}" },
+      {
+        type: "text",
+        text: "Hi {{customer.name}},\n\nYour invoice from {{business.name}} is ready. Open the invoice link below to see the invoice and how to pay.\n\nWhen your plan sends PDFs, the invoice PDF is attached to this email. If no PDF is attached, the invoice link has everything you need.",
+      },
+      {
+        type: "button",
+        label: "View invoice",
+        url: "https://example.com/i/your-invoice-link",
+      },
+      { type: "footer", text: "You received this invoice from {{business.name}}." },
+    ],
+  },
+  {
+    id: "new-lead",
+    name: "A new lead notice",
+    kind: "new_leads",
+    subject: "We found 12 new places near you",
+    blocks: [
+      { type: "logo" },
+      { type: "heading", text: "New leads near {{business.name}}" },
+      {
+        type: "text",
+        text: "We found 12 new places near you with no website.\n\nOpen your Leads page to see them and pick who to call first.",
+      },
+      { type: "footer", text: "This notice goes to your business." },
+    ],
+  },
+  {
+    id: "general",
+    name: "A quote or follow-up",
     kind: "general",
     subject: "A quick follow-up from {{business.name}}",
     blocks: [
@@ -168,42 +204,11 @@ export const SAMPLE_TEMPLATES: readonly SampleEmailTemplate[] = [
       { type: "heading", text: "Hello {{customer.name}}" },
       {
         type: "text",
-        text: "Thank you for taking the time to talk with {{business.name}}. I wanted to follow up and see if you have any questions.",
+        text: "Thank you for taking the time to talk with {{business.name}}. I wanted to follow up on your quote and see if you have any questions.\n\nIf you are ready, book a time below.",
       },
       { type: "button", label: "Book a time", url: "{{business.booking_link}}" },
       { type: "divider" },
       { type: "footer", text: "You received this message from {{business.name}}." },
-    ],
-  },
-  {
-    id: "thank-you",
-    name: "A thank you after a visit",
-    kind: "general",
-    subject: "Thank you from {{business.name}}",
-    blocks: [
-      { type: "logo" },
-      { type: "heading", text: "Thank you, {{customer.name}}" },
-      {
-        type: "text",
-        text: "Thank you for choosing {{business.name}}. If you need anything else, reply to this email or call {{business.phone}}.",
-      },
-      { type: "footer", text: "You received this message from {{business.name}}." },
-    ],
-  },
-  {
-    id: "new-lead",
-    name: "A new lead notice",
-    kind: "new_leads",
-    subject: "New lead: {{customer.name}}",
-    blocks: [
-      { type: "logo" },
-      { type: "heading", text: "A new lead came in" },
-      {
-        type: "text",
-        text: "{{customer.name}} just came in for {{business.name}}.\n\nEmail: {{customer.email}}\n\nOpen your Leads page to see the next step.",
-      },
-      { type: "button", label: "Reply to the lead", url: "mailto:{{customer.email}}" },
-      { type: "footer", text: "This notice goes to your business." },
     ],
   },
   {
@@ -257,6 +262,22 @@ const blockSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
+// The live preview runs while the owner types, so empty words and a link that
+// is still being typed must not stop it. The save and test actions keep the
+// strict schema above.
+const previewBlockSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("heading"), text: z.string().max(160, "The heading is too long.") }),
+  z.object({ type: z.literal("text"), text: z.string().max(4000, "The message is too long.") }),
+  z.object({
+    type: z.literal("button"),
+    label: z.string().max(80, "The button label is too long."),
+    url: z.string().max(500, "The button link is too long."),
+  }),
+  z.object({ type: z.literal("logo") }),
+  z.object({ type: z.literal("divider") }),
+  z.object({ type: z.literal("footer"), text: z.string().max(500, "The footer is too long.") }),
+]);
+
 export const emailTemplateDraftSchema = z.object({
   name: z.string().trim().min(1, "Name the template.").max(80, "The template name is too long."),
   kind: z.enum(EMAIL_TEMPLATE_KINDS),
@@ -270,6 +291,21 @@ export const emailTemplateDraftSchema = z.object({
     .array(blockSchema)
     .min(1, "Add at least one block.")
     .max(20, "An email can have at most 20 blocks."),
+  accentColor: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Choose a color in the format #60a5fa."),
+  font: z.enum(EMAIL_FONT_IDS),
+});
+
+export const emailTemplatePreviewSchema = z.object({
+  name: z.string().max(80, "The template name is too long."),
+  kind: z.enum(EMAIL_TEMPLATE_KINDS),
+  subject: z
+    .string()
+    .max(200, "The subject is too long.")
+    .refine((value) => !/[\r\n]/.test(value), "The subject must be one line."),
+  blocks: z.array(previewBlockSchema).max(20, "An email can have at most 20 blocks."),
   accentColor: z
     .string()
     .trim()
@@ -302,6 +338,8 @@ export function escapeHtml(value: string): string {
 }
 
 const TAG_PATTERN = /\{\{\s*([a-z][a-z0-9_.]*)\s*\}\}/g;
+const ANY_TAG_PATTERN = /\{\{\s*([^{}]+?)\s*\}\}/g;
+const KNOWN_TAG_KEYS = new Set<string>(MERGE_TAGS.map((tag) => tag.key));
 
 export const SAMPLE_RECEIPT_VALUES: Record<string, string> = {
   "payment.amount": "$19",
@@ -338,6 +376,37 @@ export function fillMergeTags(
     if (mode === "subject") return value.replace(/[\r\n]+/g, " ");
     return value;
   });
+}
+
+/**
+ * The tags the owner typed that no saved fact fills in. They stay as typed in
+ * the preview and the preview lists them so a typo is easy to spot.
+ */
+export function unknownMergeTags(template: EmailTemplateDraft): string[] {
+  const texts: string[] = [template.subject];
+  for (const block of template.blocks) {
+    if (block.type === "heading" || block.type === "text" || block.type === "footer") {
+      texts.push(block.text);
+    } else if (block.type === "button") {
+      texts.push(block.label, block.url);
+    }
+  }
+
+  const found = new Set<string>();
+  for (const text of texts) {
+    for (const match of text.matchAll(ANY_TAG_PATTERN)) {
+      const key = match[1]?.trim() ?? "";
+      if (key && !KNOWN_TAG_KEYS.has(key)) found.add(`{{${key}}}`);
+    }
+  }
+  return [...found];
+}
+
+/** The one plain line shown while the sending domain is not verified yet. */
+export function sendingDomainFallbackLine(domain: string | null): string {
+  return domain
+    ? `Email sends from PR-AXIS with the business name until your domain (${domain}) is verified.`
+    : "Email sends from PR-AXIS with the business name until your own domain is verified.";
 }
 
 export function isSafeButtonUrl(value: string): boolean {

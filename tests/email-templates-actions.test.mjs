@@ -241,13 +241,13 @@ if (!url || !serviceKey) {
       }),
     );
     assert.equal(preview.ok, true, JSON.stringify(preview));
-    assert.equal(preview.subject, "Hello Jordan Lee from Ana <b>Shop</b>");
-    assert.ok(preview.html.includes("Jordan Lee"));
+    assert.equal(preview.subject, "Hello Ana Cruz from Ana <b>Shop</b>");
+    assert.ok(preview.html.includes("Ana Cruz"));
     assert.ok(preview.html.includes("Ana &lt;b&gt;Shop&lt;/b&gt;"));
     assert.equal(preview.html.includes("<b>Shop</b>"), false);
     assert.ok(preview.html.includes(`https://example.com/a-${stamp}/book`));
     assert.equal(preview.html.includes(tenantB.booking_link), false);
-    assert.ok(preview.text.includes("Hi Jordan Lee from Ana <b>Shop</b>."));
+    assert.ok(preview.text.includes("Hi Ana Cruz from Ana <b>Shop</b>."));
 
     actAs(tenantA);
     const other = await previewEmailTemplateAction(draft());
@@ -266,7 +266,7 @@ if (!url || !serviceKey) {
     assert.equal(call.to, session.data.email);
     assert.equal(call.from, "onboarding@example.com");
     assert.equal(call.businessName, tenantA.business_name);
-    assert.ok(call.subject.includes("Jordan Lee"));
+    assert.ok(call.subject.includes("Ana Cruz"));
     assert.ok(call.text.includes(tenantA.business_name));
     assert.match(call.html, /<html/i);
   });
