@@ -1,8 +1,14 @@
-import { Check, Store } from "lucide-react";
+import { Store } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { MODULE_STORE_PAGE, type ModuleStoreItem } from "@/lib/module-store";
+
+const DOT_TONES = {
+  ok: "bg-ok",
+  info: "bg-[var(--color-info)]",
+  muted: "bg-muted",
+} as const;
 
 export function ModuleStoreView({
   items,
@@ -61,11 +67,20 @@ export function ModuleStoreView({
                     </div>
 
                     <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2">
-                      {item.state === "owned" ? (
-                        <span className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ok sm:min-h-0">
-                          <Check className="size-4" aria-hidden /> {MODULE_STORE_PAGE.owned}
+                      {item.statusLabel && item.statusTone ? (
+                        <span className="inline-flex items-center gap-1.5 text-sm font-medium text-ink">
+                          <span
+                            aria-hidden="true"
+                            className={`size-2 shrink-0 rounded-full ${DOT_TONES[item.statusTone]}`}
+                          />
+                          {item.statusLabel}
                         </span>
-                      ) : item.state === "available" ? (
+                      ) : item.statusLabel ? (
+                        <p className="max-w-xs text-xs text-muted wrap-anywhere">
+                          {item.statusLabel}
+                        </p>
+                      ) : null}
+                      {item.state === "available" ? (
                         <Button
                           variant="primary"
                           onClick={() => onBuy(item)}
@@ -76,11 +91,12 @@ export function ModuleStoreView({
                             ? MODULE_STORE_PAGE.loading
                             : MODULE_STORE_PAGE.buy}
                         </Button>
-                      ) : (
+                      ) : null}
+                      {item.state === "unavailable" && !item.statusLabel ? (
                         <p className="max-w-xs text-xs text-muted wrap-anywhere">
                           {item.reason}
                         </p>
-                      )}
+                      ) : null}
                     </div>
                   </li>
                 ))}

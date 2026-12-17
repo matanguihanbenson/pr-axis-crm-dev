@@ -7,6 +7,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { planFeatureRefusal } from "@/lib/db/limits";
 import { readModuleEntitlements, readModuleProducts } from "@/lib/db/module-store";
 import { buildModuleStoreItems, MODULE_STORE_PAGE } from "@/lib/module-store";
+import { planModuleIds } from "@/lib/modules";
 import { readPaymentMethodViews } from "@/lib/payments/methods";
 import { PAYMENT_COPY } from "@/lib/payments/words";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -53,6 +54,7 @@ export default async function ModuleStorePage() {
   const items = buildModuleStoreItems({
     products: products.data,
     ownedCodes: entitlements.data.map((entitlement) => entitlement.moduleCode),
+    includedCodes: planModuleIds(),
     planRefusal,
     paymentMethodLine,
   });

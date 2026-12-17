@@ -38,7 +38,7 @@ const products = [
   },
 ];
 
-test("the store model shows owned, available and unavailable one-time modules only", () => {
+test("the store model shows in-plan, bought, available and unavailable one-time modules only", () => {
   const available = buildModuleStoreItems({
     products,
     ownedCodes: ["payment_link"],
@@ -46,13 +46,33 @@ test("the store model shows owned, available and unavailable one-time modules on
     paymentMethodLine: null,
   });
   assert.deepEqual(
-    available.map((item) => [item.code, item.state, item.priceUsd, item.pricePhp]),
+    available.map((item) => [item.code, item.state, item.statusLabel, item.priceUsd, item.pricePhp]),
     [
-      ["payment_link", "owned", "$24 once", "No peso price is set."],
-      ["extra_pipeline", "available", "$19 once", "No peso price is set."],
+      ["payment_link", "bought", "Bought", "$24 once", "No peso price is set."],
+      ["extra_pipeline", "available", "Available", "$19 once", "No peso price is set."],
     ],
     "AI is never one-time and stays out of the one-time list",
   );
+
+  const included = buildModuleStoreItems({
+    products: [products[0], products[1]],
+    ownedCodes: [],
+    includedCodes: ["payment_link"],
+    planRefusal: null,
+    paymentMethodLine: null,
+  });
+  assert.equal(included[0]?.state, "in_plan");
+  assert.equal(included[0]?.statusLabel, "In your plan");
+  assert.equal(included[0]?.statusTone, "ok");
+
+  const boughtAndIncluded = buildModuleStoreItems({
+    products: [products[0]],
+    ownedCodes: ["payment_link"],
+    includedCodes: ["payment_link"],
+    planRefusal: null,
+    paymentMethodLine: null,
+  });
+  assert.equal(boughtAndIncluded[0]?.state, "bought", "a bought module stays Bought");
 
   const starter = buildModuleStoreItems({
     products,
@@ -61,8 +81,12 @@ test("the store model shows owned, available and unavailable one-time modules on
     paymentMethodLine: null,
   });
   assert.equal(starter.some((item) => item.state === "available"), false);
+  const starterPipeline = starter.find((item) => item.code === "extra_pipeline");
+  assert.equal(starterPipeline?.state, "unavailable");
+  assert.equal(starterPipeline?.statusLabel, MODULE_STORE_PAGE.notAvailableStarter);
+  assert.equal(starterPipeline?.statusTone, null);
   assert.equal(
-    starter.find((item) => item.code === "extra_pipeline")?.reason,
+    starterPipeline?.reason,
     "Store buying is not included in Starter; upgrade to Growth to use it.",
   );
 
@@ -79,10 +103,11 @@ test("the store model shows owned, available and unavailable one-time modules on
     paymentMethodLine: null,
   });
   assert.equal(monthlyOnly[0]?.state, "unavailable");
+  assert.equal(monthlyOnly[0]?.statusLabel, null);
   assert.equal(monthlyOnly[0]?.reason, MODULE_STORE_COPY.monthlyOnly);
 });
 
-test("the store view renders Owned, Available with Buy, unavailable reason, prices and the top line", () => {
+test("the store view renders In your plan, Bought, Available with Buy, unavailable reason, prices and the top line", () => {
   const items = buildModuleStoreItems({
     products: [
       products[0],
@@ -92,12 +117,18 @@ test("the store view renders Owned, Available with Buy, unavailable reason, pric
       },
       {
         ...products[1],
+        code: "included_module",
+        name: "Included module",
+      },
+      {
+        ...products[1],
         code: "paused_module",
         name: "Paused module",
         active: false,
       },
     ],
     ownedCodes: ["payment_link"],
+    includedCodes: ["included_module"],
     planRefusal: null,
     paymentMethodLine: null,
   });
@@ -113,13 +144,38 @@ test("the store view renders Owned, Available with Buy, unavailable reason, pric
   assert.match(html, /Payment links/);
   assert.match(html, /\$24 once/);
   assert.match(html, /No peso price is set\./);
-  assert.match(html, /Owned<\/span>/);
+  assert.match(html, /Bought<\/span>/);
+  assert.match(html, /bg-\[var\(--color-info\)\]/);
+  assert.doesNotMatch(html, /Owned/);
+  assert.match(html, /Included module/);
+  assert.match(html, /In your plan/);
+  assert.match(html, /bg-ok/);
   assert.match(html, /Additional pipelines/);
   assert.match(html, /\$19 once/);
   assert.match(html, /₱1,080 once/);
+  assert.match(html, /Available<\/span>/);
+  assert.match(html, /bg-muted/);
   assert.match(html, />Buy</);
   assert.match(html, /Paused module/);
   assert.match(html, new RegExp(MODULE_STORE_COPY.notSellable));
+
+  const starter = buildModuleStoreItems({
+    products: [products[1]],
+    ownedCodes: [],
+    planRefusal: "Store buying is not included in Starter; upgrade to Growth to use it.",
+    paymentMethodLine: null,
+  });
+  const starterHtml = renderToStaticMarkup(
+    createElement(ModuleStoreView, {
+      items: starter,
+      error: null,
+      pendingCode: null,
+      onBuy: () => {},
+    }),
+  );
+  assert.match(starterHtml, /Not available on Starter/);
+  assert.doesNotMatch(starterHtml, /Store buying is not included in Starter/);
+  assert.doesNotMatch(starterHtml, />Buy</);
 
   const unavailable = buildModuleStoreItems({
     products: [products[1]],
@@ -146,8 +202,9 @@ test("the store view renders Owned, Available with Buy, unavailable reason, pric
       onBuy: () => {},
     }),
   );
-  assert.match(ownedOnly, /Owned<\/span>/);
-  assert.doesNotMatch(ownedOnly, />Buy</, "an owned module has no button");
+  assert.match(ownedOnly, /Bought<\/span>/);
+  assert.doesNotMatch(ownedOnly, />Buy</, "a bought module has no button");
+  assert.doesNotMatch(ownedOnly, /Owned/);
 });
 
 test("the store view shows a plain empty state when there are no modules", () => {
@@ -192,6 +249,7 @@ test("the buy click confirms the module and price, calls purchaseModule, shows t
   assert.match(page, /readModuleEntitlements\(tenant\.id\)/);
   assert.match(page, /planFeatureRefusal\(supabase, tenant\.id, "store"\)/);
   assert.match(page, /readPaymentMethodViews\(\)/);
+  assert.match(page, /planModuleIds\(\)/);
   assert.match(page, /if \(session\.data\.role !== "client_admin"\) notFound\(\);/);
   assert.match(page, /<ModuleStore items=\{items\} \/>/);
 
@@ -207,10 +265,14 @@ test("the buy click confirms the module and price, calls purchaseModule, shows t
   assert.ok(start > 0);
   const article = guides.slice(start, guides.indexOf('slug: "support"', start));
   assert.match(article, /Open \*\*Module store\*\*/);
+  assert.match(article, /In your plan/);
+  assert.match(article, /Bought/);
+  assert.match(article, /Available/);
+  assert.match(article, /Not available on Starter/);
+  assert.doesNotMatch(article, /\*\*Owned\*\*/);
   assert.match(article, /Continue to payment/);
   assert.match(article, /Opening checkout/);
   assert.match(article, /Checkout opened/);
-  assert.match(article, /Owned/);
   assert.match(article, /\/settings\/store/);
   assert.equal(MODULE_STORE_PAGE.title, "Module store");
 });

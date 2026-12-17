@@ -6,13 +6,16 @@ export type ModuleStoreProduct = ModuleProduct & {
   priceOncePhpCentavos?: number | null;
 };
 
-export type ModuleStoreState = "owned" | "available" | "unavailable";
+export type ModuleStoreState = "in_plan" | "bought" | "available" | "unavailable";
+export type ModuleStoreStatusTone = "ok" | "info" | "muted";
 
 export type ModuleStoreItem = {
   code: string;
   name: string;
   description: string;
   state: ModuleStoreState;
+  statusLabel: string | null;
+  statusTone: ModuleStoreStatusTone | null;
   reason: string | null;
   priceUsd: string | null;
   pricePhp: string | null;
@@ -26,7 +29,10 @@ export const MODULE_STORE_PAGE = {
   sectionTitle: "Modules",
   open: "Open Module store",
   buy: "Buy",
-  owned: "Owned",
+  inPlan: "In your plan",
+  bought: "Bought",
+  available: "Available",
+  notAvailableStarter: "Not available on Starter",
   emptyTitle: "No modules to show",
   emptyDescription: "There are no one-time modules for sale right now.",
   confirmTitle: (name: string) => `Buy ${name}`,
@@ -36,7 +42,7 @@ export const MODULE_STORE_PAGE = {
   loading: "Opening checkout",
   started: "Checkout opened",
   startedDetail:
-    "Finish the payment in the new tab. This module shows as Owned after the payment is confirmed.",
+    "Finish the payment in the new tab. This module shows as Bought after the payment is confirmed.",
   notSaved: "Not saved",
   unknownError: "The payment could not be started. Nothing was charged. Try again.",
   ownerLine: "Only the business owner can buy modules.",
@@ -45,10 +51,12 @@ export const MODULE_STORE_PAGE = {
 export function buildModuleStoreItems(input: {
   products: readonly ModuleStoreProduct[];
   ownedCodes: readonly string[];
+  includedCodes?: readonly string[];
   planRefusal: string | null;
   paymentMethodLine: string | null;
 }): ModuleStoreItem[] {
   const owned = new Set(input.ownedCodes);
+  const included = new Set(input.includedCodes ?? []);
   const items: ModuleStoreItem[] = [];
 
   for (const product of input.products) {
@@ -68,7 +76,24 @@ export function buildModuleStoreItems(input: {
         code: product.code,
         name: product.name,
         description: product.description,
-        state: "owned",
+        state: "bought",
+        statusLabel: MODULE_STORE_PAGE.bought,
+        statusTone: "info",
+        reason: null,
+        priceUsd,
+        pricePhp,
+      });
+      continue;
+    }
+
+    if (included.has(product.code)) {
+      items.push({
+        code: product.code,
+        name: product.name,
+        description: product.description,
+        state: "in_plan",
+        statusLabel: MODULE_STORE_PAGE.inPlan,
+        statusTone: "ok",
         reason: null,
         priceUsd,
         pricePhp,
@@ -87,11 +112,18 @@ export function buildModuleStoreItems(input: {
           : MODULE_STORE_COPY.notSellable;
     }
 
+    const starterRestricted = reason !== null && input.planRefusal !== null && reason === input.planRefusal;
     items.push({
       code: product.code,
       name: product.name,
       description: product.description,
       state: reason ? "unavailable" : "available",
+      statusLabel: starterRestricted
+        ? MODULE_STORE_PAGE.notAvailableStarter
+        : reason
+          ? null
+          : MODULE_STORE_PAGE.available,
+      statusTone: starterRestricted ? null : reason ? null : "muted",
       reason,
       priceUsd,
       pricePhp,

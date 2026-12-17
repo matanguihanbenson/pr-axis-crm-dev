@@ -909,13 +909,17 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
       },
       {
         text: "Read **Money this month and last month** for money in by currency, payment fees, money kept, and the peso and dollar split.",
-        see: "Money in comes from paid payment orders. Payment fees and money kept say Not tracked yet when no fee rate is saved.",
+        see: "Money and fees. Payment fees and money kept use the saved fee rate for each currency. Each paid order pays a percent of its amount plus a fixed fee for that currency: 5% plus ₱15 for peso orders, and 5% plus $0.50 for dollar orders. Money kept is the paid amount minus those fees. A currency with no saved rate says \"Not tracked yet\". No currency is converted.",
       },
       {
         text: "Read **Recurring revenue** for active accounts on each plan and monthly recurring revenue. Prices come from system_settings, never from code.",
       },
       {
-        text: "Read **Plans changing**, **Churn**, **Where they stop**, **Failed payments**, and **Slots and store**. A number that cannot be read from saved data says Not tracked yet.",
+        text: "Read **Plans changing**, **Where they stop**, **Failed payments**, and **Slots and store**. A number that cannot be read from saved data says Not tracked yet.",
+      },
+      {
+        text: "Read **Churn** for the month.",
+        see: "Churn. Churn for a month is the paying accounts lost in that month divided by the paying accounts saved at the start of that month. A month that has not started yet, has no saved starting base, or had no paying accounts at its start shows a plain line instead of a percentage. The daily cleanup saves the starting base on the first day of each month in Manila. The six-month total adds the saved bases and lost accounts for those months; if any started month has no base row, no six-month total is shown. Months without a base are left off the churn line.",
       },
       {
         text: "Read the two lines at the bottom for six-month revenue and six-month churn. An empty section shows the shared empty state instead of a guessed line.",
@@ -923,19 +927,23 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "The page refuses you. Only a platform admin can open Reports. A client or a tenant member cannot reach the page or its data.",
-      "A fee or churn number says Not tracked yet. That is expected until the fee rate and renewal history are stored in the data.",
+      "A currency's fee or money kept says **Not tracked yet**. That is expected when no fee rate is saved for that currency.",
+      "A churn month shows a plain line instead of a percentage. The month has not started, has no saved starting base, or had no paying accounts at its start.",
       "A total looks quiet. Zeros are shown honestly for a quiet month, and the range line names the exact period.",
     ],
     whatHappensNext:
       "Use the range control to compare another month or the last six months. The page is read-only and never edits a client record.",
     related: ["system/the-system-page", "clients/the-client-list"],
-    source: "app/(admin)/admin/reports; supabase/migrations/20261215020000_admin_reports.sql",
+    source:
+      "app/(admin)/admin/reports/page.tsx; lib/reports/admin-reports.ts; lib/payments/fees.ts; supabase/migrations/20261218020000_fee_rates_churn_base.sql; commit cc8ce10",
     labels: [
       "Reports",
       "This month",
       "Last month",
       "Last 6 months",
       "Money in",
+      "Money kept",
+      "Payment fees we paid",
       "Recurring revenue",
       "Plans changing",
       "Churn",
