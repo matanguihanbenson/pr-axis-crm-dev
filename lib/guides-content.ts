@@ -157,7 +157,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pr-axis CRM keeps the people who contact your business, the next step for each one, the messages you send to them, the work you do, and the bills you send in one place. The menu on the left holds every part of the app.",
     steps: [
       {
-        text: "Open **Dashboard**. It shows four numbers for today: **New leads today**, **Replies waiting**, **Bookings today**, and **Jobs done this week**.",
+        text: "Open **Dashboard**. For a new business, **Set up your workspace** sits above **Needs you today** until each step is done or you dismiss it. The page also shows four numbers for today: **New leads today**, **Replies waiting**, **Bookings today**, and **Jobs done this week**.",
         see: "Your business name and a greeting at the top of the page.",
       },
       {
@@ -205,6 +205,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     source: "pr-axis-crm-platform-spec.md section 7, the client app screens; lib/modules.ts",
     labels: [
       "Dashboard",
+      "Set up your workspace",
+      "Needs you today",
       "New leads today",
       "Replies waiting",
       "Bookings today",
@@ -321,8 +323,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The business name on the left.",
       },
       {
-        text: "Read the **Setup** card on the Dashboard. It lists the first jobs for a new account.",
-        see: "Three rows with **Open** or **Done** at the right.",
+        text: "Read the **Set up your workspace** card on the **Dashboard**, above **Needs you today**. It lists the first six jobs for a new business.",
+        see: "Progress such as **2 of 6 done**, a tick or an open circle on each step, and **Dismiss**.",
       },
       {
         text: "Open **Settings** and check **Business name**, **Contact email**, and **Alert email**. Press **Save settings** after a change.",
@@ -344,12 +346,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open **Leads** every morning. The person at the top of the list has the nearest due date.",
     related: ["setup/set-your-time-zone", "setup/what-happens-to-a-new-lead"],
     source:
-      "agents/specs/phase-4-automations.md MU1 to MU4; app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx",
+      "app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx; lib/db/workspace-setup.ts",
     labels: [
       "Dashboard",
-      "Setup",
-      "Open",
-      "Done",
+      "Set up your workspace",
+      "Needs you today",
+      "Dismiss",
       "Settings",
       "Business name",
       "Contact email",
@@ -360,6 +362,95 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Forgot password?",
     ],
     routes: ["/dashboard", "/settings", "/leads", "/messages", "/login"],
+  },
+
+  {
+    topic: "start-here",
+    slug: "set-up-your-workspace",
+    section: "Your first day",
+    title: "Set up your workspace",
+    answer:
+      "The **Set up your workspace** card on the **Dashboard** lists six first jobs for a new business. Each job links to the page where you do it, and the card hides itself when every step is done or after you press **Dismiss**.",
+    steps: [
+      {
+        text: "Open **Dashboard** and find **Set up your workspace** above **Needs you today**.",
+        see: "The line **Finish these steps to get the most from PR-AXIS.**, progress such as **2 of 6 done**, six steps, and **Dismiss**.",
+      },
+      {
+        text: "Press **Add your business details** to open **Settings** on **Business details**. Check **Business name**, **Time zone**, **Location** and **Logo**, then press **Save settings**.",
+        see: "The step shows a tick when your business details record is saved.",
+      },
+      {
+        text: "Press **Add your first contact** to open **Contacts**, then press **Add person** and save the person.",
+        see: "The step shows a tick when the business has at least one contact.",
+      },
+      {
+        text: "Press **Add your first company** to open **Companies**, then press **Add company** and save the company.",
+        see: "The step shows a tick when the business has at least one company.",
+      },
+      {
+        text: "Press **Check your email sender** to open **Settings** on **Email**. Your **Business name** is the sender name on your email. To use your own domain, add it under **Sending domain**, add the records, then press **Check domain** until it reads **Verified**.",
+        see: "The step shows a tick when a sender name is saved or a **Sending domain** is **Verified**.",
+      },
+      {
+        text: "Press **Create an email template** to open **Email templates**. Choose a sample or press **New template**, then press **Save template**.",
+        see: "The step shows a tick when the business has at least one saved email template.",
+      },
+      {
+        text: "Press **Build your first automation** to open **Automations**, press **New automation**, pick a trigger and a step, then press **Create automation**.",
+        see: "The step shows a tick when the business has at least one automation.",
+      },
+      {
+        text: "Read the plain line on a locked step. Press **Dismiss** to hide the card for your account.",
+        see: "A locked step shows **Ask the owner to do this step.** or **This step is not included in your plan.** and never shows a tick. The card stays hidden after **Dismiss**, and it also hides itself once every step shows a tick.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a step shows a lock, read the line under it. Ask the owner of the business to do the step, or check the plan for the business.",
+      "If a step does not show a tick after you saved the record, open the page from the step and check that the save worked.",
+      "A dismissed card stays hidden for your account when you come back.",
+    ],
+    whatHappensNext:
+      "Once the six steps are done, work from **Needs you today** and the rest of the **Dashboard** every day. Read [[setup/send-a-test-message]] to check a message in your own inbox.",
+    related: ["start-here/the-dashboard", "start-here/your-first-day", "setup/send-a-test-message"],
+    source:
+      "app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx; lib/db/workspace-setup.ts; supabase/migrations/20261218070000_workspace_setup_checklist.sql",
+    labels: [
+      "Set up your workspace",
+      "Finish these steps to get the most from PR-AXIS.",
+      "Needs you today",
+      "Dismiss",
+      "Add your business details",
+      "Add your first contact",
+      "Add your first company",
+      "Check your email sender",
+      "Create an email template",
+      "Build your first automation",
+      "Settings",
+      "Business details",
+      "Business name",
+      "Time zone",
+      "Location",
+      "Logo",
+      "Save settings",
+      "Contacts",
+      "Add person",
+      "Companies",
+      "Add company",
+      "Email",
+      "Sending domain",
+      "Check domain",
+      "Verified",
+      "Email templates",
+      "New template",
+      "Save template",
+      "Automations",
+      "New automation",
+      "Create automation",
+      "Ask the owner to do this step.",
+      "This step is not included in your plan.",
+    ],
+    routes: ["/dashboard", "/settings", "/contacts", "/companies", "/settings/emails", "/automations"],
   },
 
   {
@@ -2090,10 +2181,14 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. At the top, **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. Below it, **Recent activity** shows the newest few changes across contacts and deals. Next come **Quick actions**, **Money** when Quotes is on, the setup list, four counts, the follow-ups that are due, and the leads that need a touch.",
+      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. Below it, **Recent activity** shows the newest few changes across contacts and deals. Next come **Quick actions**, **Money** when Quotes is on, four counts, the follow-ups that are due, and the leads that need a touch.",
     steps: [
       {
-        text: "Start with **Needs you today** at the top of the Dashboard. It shows what needs a decision first.",
+        text: "If this is a new business, start with **Set up your workspace** above **Needs you today**.",
+        see: "Six steps with a tick or an open circle, a link to the page for each step, progress such as **2 of 6 done**, and **Dismiss**. A locked step shows **Ask the owner to do this step.** or **This step is not included in your plan.**",
+      },
+      {
+        text: "Under the checklist, start with **Needs you today**. It shows what needs a decision first.",
         see: "**Overdue invoices** gives the count, the total still owed, and the oldest one or two overdue invoices with customer and amount. **Today and next visits** lists today's visits and the next few upcoming visits with time, contact and service. **Deals that need a nudge** lists open deals whose next action is past due or that have no activity for 7 days. **Waiting for replies** lists people who wrote in and have not had a reply. Each row opens the record or conversation it names. When a group is empty it says so in one sentence, as in **No visits booked for today.**",
       },
       {
@@ -2109,8 +2204,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Still owed**, **Unpaid invoices**, **Past the due day** and **Paid last 30 days**, then the unpaid invoices oldest due day first, each with its due day, a late badge when it is late and what is still owed. Press an invoice to open it, or press **Invoices**. When nothing is owed, read **Nothing is unpaid right now.** or **No invoices have been made yet.** and press **Send an invoice** to open accepted quotes. The question mark reads **Money counts sent invoices that still have a balance. Draft, paid and void invoices are not counted as owed. Paid last 30 days adds the payments you recorded in the last 30 days.**",
       },
       {
-        text: "Then read the **Setup** card and the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
-        see: "The setup sentence with its rows, then a number on each card. The small question mark on a card explains what it counts.",
+        text: "Then read the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
+        see: "A number on each card. The small question mark on a card explains what it counts.",
       },
       {
         text: "Work the **Follow-ups** card, from top to bottom. It is grouped as **Overdue**, **Due today**, **Upcoming** and **No next action**.",
@@ -2158,7 +2253,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "New invoice",
       "Add booking",
       "Invite member",
-      "Setup",
+      "Set up your workspace",
+      "Finish these steps to get the most from PR-AXIS.",
+      "Dismiss",
+      "Add your business details",
+      "Add your first contact",
+      "Add your first company",
+      "Check your email sender",
+      "Create an email template",
+      "Build your first automation",
+      "Ask the owner to do this step.",
+      "This step is not included in your plan.",
       "New leads today",
       "Replies waiting",
       "Bookings today",
@@ -2188,7 +2293,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No customer",
       "Money counts sent invoices that still have a balance. Draft, paid and void invoices are not counted as owed. Paid last 30 days adds the payments you recorded in the last 30 days.",
     ],
-    routes: ["/dashboard", "/contacts", "/pipeline", "/invoices", "/quotes"],
+    routes: ["/dashboard", "/contacts", "/companies", "/pipeline", "/invoices", "/quotes", "/settings", "/settings/emails", "/automations"],
   },
 
   {

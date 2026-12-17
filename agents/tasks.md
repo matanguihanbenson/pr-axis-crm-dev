@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-195 Add the `Set up your workspace` checklist card on Dashboard home above Needs you today with six real-data steps, role and plan locks, per-user persistent dismiss, migration and client help. Read D-479. Done 18 Dec 2026; `check:help`, `check:decisions`, `check:prohibited`, `check:tenant-scope` and `typecheck` pass.
+
 - [x] T-194 Update Automations client help for the Run log. Add How to pay to Settings, Money, hide the public section when empty, show the text on the in-app invoice page, update Settings and invoice help, apply the 600-character owner-only migration. Read D-478. Done 18 Dec 2026; `check:help`, `check:decisions`, `check:prohibited`, `check:tenant-scope` and `typecheck` pass.
 
 - [x] T-193 Add Quote accepted, Invoice paid, Booking confirmed and Deal stage changed triggers to `/automations`, with the stage choice for the chosen business stage, one trigger definition table, event hooks, migration and tests. Read D-477. Done 18 Dec 2026; `tests/automation-triggers.test.mjs` passes 3 tests and `tests/automations.test.mjs` passes 10 tests.

@@ -45,7 +45,10 @@ import {
   type DashboardSnapshot,
   type DashboardStats,
 } from "@/lib/db/dashboard";
-import { getSetupChecklist, type SetupChecklist as SetupChecklistData } from "@/lib/db/setup";
+import {
+  getWorkspaceSetupChecklist,
+  type WorkspaceSetupChecklist as SetupChecklistData,
+} from "@/lib/db/workspace-setup";
 import { getMoneyAtAGlance } from "@/lib/db/money";
 import type { Result } from "@/lib/db/result";
 import { AppError } from "@/lib/errors";
@@ -326,7 +329,13 @@ async function RecentActivitySection({
   );
 }
 
-async function Setup({ setup, tenantId }: { setup: Promise<Result<SetupChecklistData>>; tenantId: string }) {
+async function WorkspaceSetup({
+  setup,
+  tenantId,
+}: {
+  setup: Promise<Result<SetupChecklistData>>;
+  tenantId: string;
+}) {
   const result = await setup;
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   return <SetupChecklist checklist={result.data} />;
@@ -611,7 +620,12 @@ export default async function DashboardPage({
   const asOf = new Date();
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const snapshot = getDashboardSnapshot(supabase, tenant.id, enabled, timeZone, asOf);
-  const setup = getSetupChecklist(supabase, tenant);
+  const setup = getWorkspaceSetupChecklist(supabase, tenant, {
+    userId: session.data.userId,
+    role,
+    enabledModuleIds: enabled,
+    enabledFeatureKeys: features,
+  });
   const pipeline = features.includes(featureKey("core_crm", "pipeline"));
   const contacts = features.includes(featureKey("core_crm", "contacts"));
   const showAttention = contacts && (enabled.includes("instant_reply") || enabled.includes("nurture"));
@@ -639,6 +653,9 @@ export default async function DashboardPage({
       />
 
       <section aria-label="Dashboard" className="grid grid-cols-1 gap-4">
+        <Suspense fallback={<PanelSkeleton label="Loading workspace setup" />}>
+          <WorkspaceSetup tenantId={tenant.id} setup={setup} />
+        </Suspense>
         <Suspense fallback={<PanelSkeleton label="Loading what needs you today" />}>
           <NeedsYou
             tenantId={tenant.id}
@@ -679,9 +696,6 @@ export default async function DashboardPage({
             />
           </Suspense>
         )}
-        <Suspense fallback={<PanelSkeleton label="Loading setup" compact />}>
-          <Setup tenantId={tenant.id} setup={setup} />
-        </Suspense>
         <Suspense fallback={<PanelSkeleton label="Loading summary" compact />}>
           <DashboardSummary stats={snapshot.stats} tenantId={tenant.id} enabled={enabled} />
         </Suspense>
