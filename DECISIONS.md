@@ -5551,6 +5551,17 @@ Status: agent's call - pending riv
 Outcome: Added `tests/csv-export.test.mjs` (4 tests: BOM and headers, escaping, formula guard, route and copy guards) and `tests/list-export.test.mjs` (4 tests: tenant scope, search, filters, sort and row shape for all four lists). 8 tests pass. `npm run typecheck` exits 0; `check:help`, `check:prohibited`, `check:tenant-scope` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 16 Dec 2026; `lib/utils/csv.ts`; `lib/db/list-export.ts`; `lib/db/customer-invoices.ts`; `app/(client)/export/route.ts`; `components/client/DownloadCsvButton.tsx`; `app/(admin)/admin/clients/export/route.ts`; `lib/db/tenant-export.ts`; `pr-axis-crm-toast-notification-spec.md`.
 
+ID: D-464
+Date: 2026-12-16
+Owner: benny
+Area: Client help for booking link and CSV downloads
+Problem: Client help had no article for the Booking link card and the public booking page, and no article for the new Download CSV buttons on Contacts, Companies, Deals and Invoices. The supplied wording named the Copy booking link button as the on/off control and said a service must have a price to show on the public page, which did not match the code.
+Decision: Added `calendar-reviews/booking-link` and `contacts-companies/download-a-list` in `lib/guides-content.ts` using the real screens in `BookingLinkCard`, the public booking page and `DownloadCsvButton`. The booking article says the **Booking link active** switch turns the link on or off and only the owner can change it; it says a service with a price shows its price, while all active services are shown without a price. It names the public page labels **Choose a service**, **Pick a time**, **How you'll meet**, **Book an appointment**, **You are booked**, the off line **This booking link is not active.** and the slot-taken line **That time is no longer available. Choose another time.** The CSV article names the real list screen **Pipeline** where the supplied wording said Deals, and uses the button **Download CSV** and toasts **Preparing the CSV...**, **CSV downloaded**, **CSV not downloaded** and **The file did not download. Try again.** It lists every column, the blank field rule, the open-deal and pipeline rule, the Show deleted and Show archived rule, the plan has no row cap and the formula guard, including a phone number that starts with +. No app code, modules, admin help or nav files changed.
+Why: Owners can read help that matches the real labels and behavior of the booking link and CSV download screens.
+Status: agent's call - pending riv
+Outcome: `npm run check:help` passes 63 articles and 14 topics (1217 labels, 115 cross-links). `check:decisions`, `check:prohibited` and `check:tenant-scope` pass. No browser visual check was done.
+Source: Owner request in this chat, 16 Dec 2026; `components/client/BookingLinkCard.tsx`; `components/booking/BookingForm.tsx`; `app/booking/[slug]/page.tsx`; `lib/booking-link.ts`; `components/client/DownloadCsvButton.tsx`; `lib/utils/csv.ts`; `lib/toast.ts`; commits 9226d3e and 931f213.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

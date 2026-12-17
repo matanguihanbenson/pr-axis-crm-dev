@@ -1810,6 +1810,93 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
 
   {
+    topic: "contacts-companies",
+    slug: "download-a-list",
+    section: "The list",
+    title: "Download a list as a CSV file",
+    answer:
+      "On **Contacts**, **Companies**, **Pipeline** and **Invoices**, the **Download CSV** button next to the list controls saves the records you can see as a spreadsheet file.",
+    steps: [
+      {
+        text: "Open the list and set its search, filters and sort. On **Pipeline**, pick the pipeline first.",
+        see: "The **Download CSV** button next to the list controls.",
+      },
+      {
+        text: "Press **Download CSV**.",
+        see: "The toast **Preparing the CSV...** while the file is made. When it is ready, the file downloads and the toast says **CSV downloaded** with the file name. If it fails, the toast says **CSV not downloaded** and **The file did not download. Try again.**",
+      },
+      {
+        text: "Read the file in a spreadsheet. It has a header row with plain column names and one row per record.",
+        see: "The columns by list: **Contacts**: Name, Email, Phone, Company, Tags, Created date. **Companies**: Name, Main contact name, Phone, Email, Created date. **Deals**: Title, Stage, Amount, Currency, Contact name, Company name, Expected close date, Created date. **Invoices**: Number, Customer name, Status, Issue date, Due date, Total, Amount paid, Balance.",
+      },
+      {
+        text: "Check how the rows match the screen.",
+        see: "The file uses the same search, filters, sort and timezone dates as the screen. It includes every matching record, not only the rows on the current page. Your plan does not cap the rows in these lists.",
+      },
+      {
+        text: "Read the list rules.",
+        see: "A field with no value is blank. Deals include open deals in the selected pipeline only. Contacts include deleted or archived people only when **Show deleted** or **Show archived** is on.",
+      },
+      {
+        text: "Open the file in a spreadsheet.",
+        see: "A cell that starts with =, +, - or @ gets a leading apostrophe so a spreadsheet cannot run it. This includes a phone number that starts with +.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the toast says **CSV not downloaded** and **The file did not download. Try again.**, press **Download CSV** again.",
+      "If the file has fewer rows than the list, check the search and filters. The file matches the screen.",
+      "If a phone cell begins with an apostrophe, that is the formula guard for a phone number that starts with +.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/the-contacts-page]], [[contacts-companies/the-companies-page]], [[pipeline/the-board-tabs-and-filters]] or [[calendar-reviews/invoices-page]] for the list on screen.",
+    related: [
+      "contacts-companies/the-contacts-page",
+      "contacts-companies/the-companies-page",
+      "pipeline/the-board-tabs-and-filters",
+      "calendar-reviews/invoices-page",
+    ],
+    source:
+      "components/client/DownloadCsvButton.tsx; lib/utils/csv.ts; lib/db/list-export.ts; app/(client)/export/route.ts; lib/toast.ts; commit 931f213; D-463",
+    labels: [
+      "Download CSV",
+      "Preparing the CSV...",
+      "CSV downloaded",
+      "CSV not downloaded",
+      "The file did not download. Try again.",
+      "Contacts",
+      "Companies",
+      "Pipeline",
+      "Invoices",
+      "Show deleted",
+      "Show archived",
+      "Name",
+      "Email",
+      "Phone",
+      "Company",
+      "Tags",
+      "Created date",
+      "Main contact name",
+      "Deals",
+      "Title",
+      "Stage",
+      "Amount",
+      "Currency",
+      "Contact name",
+      "Company name",
+      "Expected close date",
+      "Number",
+      "Customer name",
+      "Status",
+      "Issue date",
+      "Due date",
+      "Total",
+      "Amount paid",
+      "Balance",
+    ],
+    routes: ["/contacts", "/companies", "/pipeline", "/invoices"],
+  },
+
+  {
     topic: "pipeline",
     slug: "what-the-board-shows",
     section: "The board",
@@ -3151,6 +3238,78 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Visits added",
     ],
     routes: ["/visits", "/calendar"],
+  },
+
+  {
+    topic: "calendar-reviews",
+    slug: "booking-link",
+    section: "Booking link",
+    title: "Your booking link and public booking page",
+    answer:
+      "Your booking link is the public page where customers pick a service and a time. Copy it and turn it on or off from **Booking link** on **Settings**, then **Bookings**, or on **Visits**. When the link is off, the public page reads **This booking link is not active.**",
+    steps: [
+      {
+        text: "Open **Settings**, choose the **Bookings** tab, or open **Visits**.",
+        see: "The **Booking link** card. It holds the link, **Copy booking link** and the **Booking link active** switch.",
+      },
+      {
+        text: "Press **Copy booking link** to copy the link.",
+        see: "The button reads **Copied**.",
+      },
+      {
+        text: "Use the **Booking link active** switch to turn the link on or off. The caption reads **On** or **Off**.",
+        see: "Only the business owner can change the switch. When the link is on, anyone with it can see your active services and free times.",
+      },
+      {
+        text: "When the link is off, open it as a customer would.",
+        see: "The page reads **This booking link is not active.**",
+      },
+      {
+        text: "When the link is on, the public booking page shows your business name and logo, then your active services under **Choose a service**.",
+        see: "Only active services are shown. A service with a price shows its price on the button.",
+      },
+      {
+        text: "The customer picks a service, chooses an available day and time under **Pick a time**, picks **How you'll meet**, and enters **Name**, **Phone** and **Email**. No account is needed.",
+        see: "The **Book appointment** press. **Anything to add? (optional)** is there too.",
+      },
+      {
+        text: "Press **Book appointment**.",
+        see: "The visit appears in **Visits** with the service and the service price saved on it. The page reads **You are booked** and **Booked. You will get a message from us before the visit.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a time was just taken, the page reads **That time is no longer available. Choose another time.** Pick another time.",
+      "If the page reads **No services are open for booking right now.**, no service is marked active.",
+      "If the switch is read only, only the business owner can change the booking link.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/visits]] to find the new visit, or [[calendar-reviews/your-calendar]] to see it on the calendar.",
+    related: ["calendar-reviews/visits", "calendar-reviews/your-calendar", "account/settings"],
+    source:
+      "components/client/BookingLinkCard.tsx; app/(client)/settings/page.tsx; app/(client)/visits/page.tsx; components/booking/BookingForm.tsx; app/booking/[slug]/page.tsx; lib/booking-link.ts; lib/db/booking.ts; commit 9226d3e; D-462",
+    labels: [
+      "Booking link",
+      "Copy booking link",
+      "Copied",
+      "Booking link active",
+      "Settings",
+      "Bookings",
+      "Visits",
+      "Choose a service",
+      "Pick a time",
+      "How you'll meet",
+      "Name",
+      "Phone",
+      "Email",
+      "Anything to add? (optional)",
+      "Book appointment",
+      "You are booked",
+      "Booked. You will get a message from us before the visit.",
+      "This booking link is not active.",
+      "That time is no longer available. Choose another time.",
+      "No services are open for booking right now.",
+    ],
+    routes: ["/settings", "/visits", "/booking/[slug]"],
   },
 
   {
