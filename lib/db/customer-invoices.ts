@@ -179,6 +179,42 @@ export async function listCustomerInvoices(
   };
 }
 
+/** Every matching invoice for a spreadsheet download, newest first, in pages. */
+export async function listCustomerInvoicesForExport(
+  supabase: SupabaseClient,
+  tenantId: string,
+  today: string,
+  options: { state?: CustomerInvoiceState; companyId?: string } = {},
+): Promise<Result<CustomerInvoiceListRow[]>> {
+  const pageSize = 1000;
+  const rows: CustomerInvoiceListRow[] = [];
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+  while (rows.length < total) {
+    const result = await queryPage<ListRow>(() => {
+      let request = supabase
+        .from("customer_invoices")
+        .select(
+          "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+          { count: "exact" },
+        )
+        .eq("tenant_id", tenantId);
+      if (options.state) request = request.eq("state", options.state);
+      if (options.companyId) request = request.eq("company_id", options.companyId);
+      return request
+        .order("created_at", { ascending: false })
+        .order("id", { ascending: false })
+        .range(offset, offset + pageSize - 1);
+    });
+    if (!result.ok) return result;
+    total = result.data.total;
+    rows.push(...result.data.rows.map((row) => mapListRow(row, today)));
+    if (result.data.rows.length < pageSize) break;
+    offset += pageSize;
+  }
+  return { ok: true, data: rows };
+}
+
 export async function getCustomerInvoiceSummary(
   supabase: SupabaseClient,
   today: string,

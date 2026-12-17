@@ -24,6 +24,7 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import { useToast } from "@/components/shared/useToast";
 import { useCachedViews } from "@/components/client/useCachedViews";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { OpportunityDialog } from "./OpportunityDialog";
 import { closeDateLine, dueLine, hasNextStep, quietDaysLast, quietLine } from "./pipeline/deal-labels";
 import {
@@ -551,7 +552,20 @@ export function PipelineView({
         />
 
         {/* Left aligned when the row wraps on a phone, trailing from `sm` up. */}
-        <div className="flex items-center gap-2 sm:ml-auto">
+        <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <DownloadCsvButton
+            kind="deals"
+            params={{
+              pipeline: state.pipelineId,
+              q: filters.q,
+              source: filters.source,
+              tag: filters.tag,
+              stage: filters.stage,
+              activity: filters.activity,
+              sort: sort.key,
+              dir: sort.direction,
+            }}
+          />
           <Button variant="secondary" icon={<Plus className="size-4" />} onClick={() => setCreateOpen(true)}>
             Create
           </Button>

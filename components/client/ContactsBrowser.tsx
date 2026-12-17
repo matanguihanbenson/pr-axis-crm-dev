@@ -8,6 +8,7 @@ import { loadContactsPageAction } from "@/app/(client)/contacts/actions";
 import { setContactsArchivedAction, setContactsDeletedAction } from "@/app/(client)/bulk/actions";
 import { BulkActionBar, type BulkProgress } from "@/components/client/BulkActionBar";
 import { ContactFilters } from "@/components/client/ContactFilters";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { ContactRowActions } from "@/components/client/contacts/ContactRowActions";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { ContactMethods } from "@/components/shared/ContactMethods";
@@ -436,11 +437,25 @@ export function ContactsBrowser({
         <CardBody flush className="divide-y divide-hairline">
           <header className="px-4 py-3">
             {filtersPanel}
-            {limitLine ? (
-              <div className="mt-2">
-                <PlanLimitLine line={limitLine} />
-              </div>
-            ) : null}
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <DownloadCsvButton
+                kind="contacts"
+                params={{
+                  q: view.q,
+                  company: view.company,
+                  tag: view.tag,
+                  deleted: view.showDeleted ? "on" : undefined,
+                  archived: view.showArchived ? "on" : undefined,
+                  sort: view.sort.key,
+                  dir: view.sort.direction,
+                }}
+              />
+              {limitLine ? (
+                <div className="min-w-0 flex-1 basis-60">
+                  <PlanLimitLine line={limitLine} />
+                </div>
+              ) : null}
+            </div>
             {loading ? (
               <p role="status" aria-live="polite" className="mt-2 text-xs text-muted">
                 Loading…

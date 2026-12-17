@@ -63,3 +63,28 @@ export function toCsv(rows: Array<Array<string | number | null | undefined>>): s
     )
     .join("\r\n");
 }
+
+export const CSV_BOM = "\uFEFF";
+
+/**
+ * One cell of a download. A leading =, +, - or @ becomes text so a
+ * spreadsheet cannot run it, then commas, quotes and line breaks are quoted
+ * under RFC 4180.
+ */
+export function escapeDownloadCsvCell(value: string | number | null | undefined): string {
+  const raw = value === null || value === undefined ? "" : String(value);
+  const safe = /^[=+\-@]/.test(raw) ? `'${raw}` : raw;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+}
+
+/** A spreadsheet download: UTF-8 byte order mark, plain headers, one record per row. */
+export function toDownloadCsv(
+  headers: readonly string[],
+  rows: Array<Array<string | number | null | undefined>>,
+): string {
+  const lines = [
+    headers.map((header) => escapeDownloadCsvCell(header)).join(","),
+    ...rows.map((row) => row.map((cell) => escapeDownloadCsvCell(cell)).join(",")),
+  ];
+  return `${CSV_BOM}${lines.join("\r\n")}`;
+}

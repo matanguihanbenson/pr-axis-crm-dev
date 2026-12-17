@@ -13,6 +13,7 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
 import { CompanyRowActions } from "@/components/client/companies/CompanyRowActions";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { isClientRole } from "@/lib/auth/roles";
@@ -147,7 +148,13 @@ export default async function CompaniesPage({
               showLabel
               className="w-full max-w-md"
             />
-            {companies.ok && <p className="pb-1 text-xs tabular-nums text-muted">{companies.data.total} {companies.data.total === 1 ? "company" : "companies"}</p>}
+            <div className="flex flex-wrap items-center gap-2">
+              {companies.ok && <p className="pb-1 text-xs tabular-nums text-muted">{companies.data.total} {companies.data.total === 1 ? "company" : "companies"}</p>}
+              <DownloadCsvButton
+                kind="companies"
+                params={{ q: search, sort: params.sort, dir: params.dir }}
+              />
+            </div>
           </header>
 
           {companies.ok ? (

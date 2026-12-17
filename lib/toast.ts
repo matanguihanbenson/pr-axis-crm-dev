@@ -257,6 +257,24 @@ export const TOAST_COPY = {
     message: `${filename} downloaded.`,
     icon: Download,
   }),
+  csvPreparing: (): ToastInput => ({
+    type: "loading",
+    title: "Preparing the CSV...",
+    icon: Download,
+    duration: null,
+  }),
+  csvDownloaded: (filename: string): ToastInput => ({
+    type: "success",
+    title: "CSV downloaded",
+    message: `${filename} downloaded.`,
+    icon: Download,
+  }),
+  csvNotDownloaded: (): ToastInput => ({
+    type: "error",
+    title: "CSV not downloaded",
+    message: "The file did not download. Try again.",
+    icon: Download,
+  }),
   preferencesSaved: (): ToastInput => ({
     type: "success",
     title: "Preferences saved",

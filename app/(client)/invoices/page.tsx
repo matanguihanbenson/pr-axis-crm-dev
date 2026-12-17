@@ -14,6 +14,7 @@ import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
 import { InvoicePaymentInstructionsSetting } from "@/components/client/invoices/InvoicePaymentInstructionsSetting";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -183,18 +184,24 @@ export default async function InvoicesPage({
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
           <ViewSwitcher label="Invoice state" items={viewItems} />
-          {companyId ? (
-            <p className="text-xs text-muted">Showing invoices for this company.</p>
-          ) : (
-            <p className="text-xs tabular-nums text-muted">
-              {invoiceSummaryWords(
-                summary.data.openCount,
-                summary.data.openCents,
-                summary.data.pastDueCount,
-                tenant.currency_code ?? null,
-              )}
-            </p>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {companyId ? (
+              <p className="text-xs text-muted">Showing invoices for this company.</p>
+            ) : (
+              <p className="text-xs tabular-nums text-muted">
+                {invoiceSummaryWords(
+                  summary.data.openCount,
+                  summary.data.openCents,
+                  summary.data.pastDueCount,
+                  tenant.currency_code ?? null,
+                )}
+              </p>
+            )}
+            <DownloadCsvButton
+              kind="invoices"
+              params={{ state, company: companyId }}
+            />
+          </div>
         </header>
         {invoiceLimitLine ? (
           <div className="border-t border-hairline px-4 py-2">

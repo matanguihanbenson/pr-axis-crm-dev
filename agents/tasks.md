@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-187 Add Download CSV buttons and server-side list exports for Contacts, Companies, Deals and Invoices (owner). See D-463, `tests/csv-export.test.mjs` and `tests/list-export.test.mjs`.
+
 - [x] T-186 Put Reports in the client sidebar and document Reports and top bar record search in client help (owner). See D-461 and `tests/nav-reports.test.mjs`.
 
 - [x] T-185 Rebuild the client Reports page around real payments, balances, completed visits with saved prices, deals and top services, with This month, Last month, This quarter and This year ranges (owner). See D-460 and `tests/reports.test.mjs`. Reports is not in the sidebar because `lib/modules.ts` was off-limits.
