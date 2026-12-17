@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { verifyStandardWebhook } from "@/lib/webhooks/standard-signature";
 import { readModuleProduct } from "@/lib/db/module-store";
 import { getSystemSetting, setSystemSettingInternal } from "@/lib/db/systemSettings";
 import type { PaymentWebhookEvent } from "./types";
@@ -14,9 +14,6 @@ import type {
 const POLAR_SANDBOX_API = "https://sandbox-api.polar.sh/v1";
 const POLAR_LIVE_API = "https://api.polar.sh/v1";
 const ENV_KEYS = ["POLAR_ACCESS_TOKEN", "POLAR_WEBHOOK_SECRET", "POLAR_SANDBOX"] as const;
-
-/** Standard Webhooks time tolerance. Polar signs within five minutes. */
-const WEBHOOK_TOLERANCE_SECONDS = 300;
 
 const PRODUCT_SETTINGS = {
   plan_crm_system: {
@@ -367,19 +364,6 @@ async function ensureCatalog(
   return { ok: true, data: { id: targetId } };
 }
 
-function secretKeys(secret: string): Buffer[] {
-  const keys: Buffer[] = [Buffer.from(secret, "utf8")];
-  if (secret.startsWith("whsec_")) {
-    const decoded = Buffer.from(secret.slice("whsec_".length), "base64");
-    if (decoded.length > 0) keys.unshift(decoded);
-  }
-  return keys;
-}
-
-function signatureMatches(expected: Buffer, provided: Buffer): boolean {
-  return expected.length === provided.length && timingSafeEqual(expected, provided);
-}
-
 function timestampText(value: unknown): string | null {
   const raw = text(value);
   if (!raw) return null;
@@ -602,49 +586,14 @@ export const polarProvider: PaymentProvider = {
 
   verifyWebhook({ rawBody, signature, webhookId, webhookTimestamp }): WebhookVerificationResult {
     const secret = process.env.POLAR_WEBHOOK_SECRET?.trim();
-    if (!secret) return { ok: false, reason: "missing_secret" };
-    if (!signature?.trim()) return { ok: false, reason: "missing_signature" };
-
-    const id = webhookId?.trim() ?? "";
-    const timestamp = webhookTimestamp?.trim() ?? "";
-    if (!id || !/^\d+$/.test(timestamp)) {
-      return { ok: false, reason: "malformed_signature" };
-    }
-
-    const now = Math.floor(Date.now() / 1000);
-    if (Math.abs(now - Number(timestamp)) > WEBHOOK_TOLERANCE_SECONDS) {
-      return { ok: false, reason: "stale_timestamp" };
-    }
-
-    const provided = signature
-      .split(" ")
-      .map((part) => part.trim())
-      .filter((part) => part.startsWith("v1,"))
-      .map((part) => part.slice(3))
-      .filter(Boolean);
-    if (provided.length === 0) return { ok: false, reason: "malformed_signature" };
-
-    const payload = `${id}.${timestamp}.${rawBody}`;
-    const keys = secretKeys(secret);
-    const candidates = keys.flatMap((key) => [
-      createHmac("sha256", key).update(payload).digest("base64"),
-      createHmac("sha256", key).update(payload).digest("hex"),
-    ]);
-    const matched = provided.some((value) => {
-      const bytes = Buffer.from(value);
-      return candidates.some((candidate) =>
-        signatureMatches(Buffer.from(candidate), bytes),
-      );
+    const checked = verifyStandardWebhook({
+      rawBody,
+      id: webhookId,
+      timestamp: webhookTimestamp,
+      signature,
+      secret: secret ?? "",
     });
-    if (!matched) return { ok: false, reason: "signature_mismatch" };
-
-    let json: unknown;
-    try {
-      json = JSON.parse(rawBody);
-    } catch {
-      return { ok: false, reason: "invalid_payload" };
-    }
-
-    return { ok: true, event: parseEvent(json) };
+    if (!checked.ok) return { ok: false, reason: checked.reason };
+    return { ok: true, event: parseEvent(checked.json) };
   },
 };

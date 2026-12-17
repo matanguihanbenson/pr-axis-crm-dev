@@ -7,6 +7,7 @@ import {
   CircleHelp,
   KeyRound,
   LayoutDashboard,
+  Mail,
   Settings2,
   ShieldCheck,
   User,
@@ -22,6 +23,7 @@ const LINKS: ShellNavItem[] = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
   { href: "/admin/clients", label: "Clients", icon: Building2 },
   { href: "/admin/reports", label: "Reports", icon: ChartColumn },
+  { href: "/admin/replies", label: "Replies", icon: Mail },
   { href: "/admin/system", label: "System", icon: Settings2 },
   // Staff help only. A client never loads this shell, and the link never leaves the admin app.
   { href: "/admin/help", label: "Help", icon: CircleHelp },

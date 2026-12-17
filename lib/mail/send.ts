@@ -11,7 +11,7 @@ import {
 import { checkReplyToken, isReplyTokenFormat } from "@/lib/db/mail-tokens";
 import { releaseMailSend, reserveMailSend } from "./limits";
 import { buildOutboundMessage, type OutboundDraft } from "./outbound";
-import { replyAddressFor } from "./reply";
+import { replyAddressFor, replyDomain, tenantReplyAddress } from "./reply";
 import { resolveMailProvider } from "./providers";
 import type { MailProvider, ProviderResult } from "./providers/types";
 
@@ -140,6 +140,16 @@ export async function sendMail(
   } else if (intent.replyToken) {
     await release();
     return failed("config", userMessage("CRM_MAIL_REPLY_REFUSED"));
+  } else if (intent.reason !== "forward" && replyDomain()) {
+    // CRM-sent mail carries the business inbound address once the reply
+    // domain is configured; the address comes from the tenant slug.
+    const tenant = await admin
+      .from("tenants")
+      .select("slug")
+      .eq("id", intent.tenantId)
+      .maybeSingle<{ slug: string }>();
+    const address = tenant.data?.slug ? tenantReplyAddress(tenant.data.slug) : null;
+    if (address) replyTo = address;
   }
 
   const built = buildOutboundMessage({

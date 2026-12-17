@@ -164,7 +164,7 @@ export function TimelinePanel({
                           </time>
                         </div>
                         {entry.detail ? (
-                          <p className="-mt-1 text-xs wrap-anywhere text-muted">{entry.detail}</p>
+                          <p className="-mt-1 whitespace-pre-line text-xs wrap-anywhere text-muted">{entry.detail}</p>
                         ) : null}
                         {entry.secondaryHref ? (
                           <Link

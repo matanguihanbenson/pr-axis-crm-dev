@@ -15,6 +15,7 @@ import { workWords } from "@/lib/visit-words";
 import { getContactVisits, visitStatusWords } from "./contact-visits";
 import { previewOf, untilWords } from "./contact-page";
 import { getContact } from "./contacts";
+import { readRepliesForContact } from "./email-replies";
 import { listContactOpportunities } from "./opportunities";
 import { query, type Result } from "./result";
 import { todayIn } from "./quotes";
@@ -111,7 +112,7 @@ export async function getContactTimelinePage(
   const contactEmail = contact.email?.trim() ?? "";
   const workWord = workWords(options.workWord).one;
 
-  const [visits, deals, stageEvents, emailRows, heldRows, invoiceRows] = await Promise.all([
+  const [visits, deals, stageEvents, emailRows, heldRows, invoiceRows, replyRows] = await Promise.all([
     features.hasCalendar
       ? getContactVisits(supabase, tenantId, contactId, timeZone, null, now)
       : Promise.resolve({ ok: true as const, data: null }),
@@ -130,6 +131,7 @@ export async function getContactTimelinePage(
     features.hasQuotes
       ? readInvoices(supabase, tenantId, { contactId }, today)
       : Promise.resolve({ ok: true as const, data: [] }),
+    readRepliesForContact(supabase, tenantId, contactId, fetchLimit),
   ]);
 
   if (!visits.ok) return visits;
@@ -138,6 +140,7 @@ export async function getContactTimelinePage(
   if (!emailRows.ok) return emailRows;
   if (!heldRows.ok) return heldRows;
   if (!invoiceRows.ok) return invoiceRows;
+  if (!replyRows.ok) return replyRows;
 
   const entries: ContactTimelineEntry[] = [];
 
@@ -193,6 +196,23 @@ export async function getContactTimelinePage(
       contactEmail,
     }),
   );
+
+  for (const reply of replyRows.data) {
+    const who = reply.fromName?.trim() || reply.fromEmail;
+    const text = reply.bodyText.trim() || reply.bodyFullText.trim();
+    entries.push({
+      key: `reply-${reply.id}`,
+      kind: "email",
+      at: reply.receivedAt,
+      title: `Reply from ${who}: ${reply.subject}`,
+      detail: text || null,
+      state: "Reply",
+      tone: "neutral",
+      href: `/contacts/${contactId}#timeline`,
+      secondaryHref: null,
+      failed: false,
+    });
+  }
 
   const dealById = new Map(deals.data.map((deal) => [deal.id, deal]));
   const stageIds = new Set<string>();

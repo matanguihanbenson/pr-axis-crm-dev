@@ -206,7 +206,16 @@ export const MODULES: readonly ModuleDefinition[] = [
     category: "automation",
     defaultEnabled: true,
     alwaysOn: false,
-    routes: [{ href: "/messages", label: "Messages", icon: "messages", featureId: "messages" }],
+    routes: [
+      { href: "/messages", label: "Messages", icon: "messages", featureId: "messages" },
+      {
+        href: "/inbox",
+        label: "Replies",
+        icon: "messages",
+        featureId: "messages",
+        ownerOnly: true,
+      },
+    ],
     tables: ["messages", "forms", "form_submissions"],
     workflows: ["pr-axis-instant-reply", "sub-instant-reply"],
     dependsOn: ["core_crm"],

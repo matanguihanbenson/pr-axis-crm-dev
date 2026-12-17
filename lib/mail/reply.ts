@@ -38,6 +38,18 @@ export function replyAddressFor(token: string): string | null {
 }
 
 /**
+ * The inbound reply address for one business: `<slug>@<reply domain>`. It is
+ * null until the inbound address is configured, so nothing hardcoded is ever
+ * put on a CRM email.
+ */
+export function tenantReplyAddress(slug: string): string | null {
+  const domain = replyDomain();
+  const code = slug.trim().toLowerCase();
+  if (!domain || !/^[a-z0-9][a-z0-9-]{0,63}$/.test(code)) return null;
+  return `${code}@${domain}`;
+}
+
+/**
  * The reply plan. It reads only the stored verified sender. The reply address
  * is added by `sendMail` from the token, and `sendMail` builds the bytes.
  */
