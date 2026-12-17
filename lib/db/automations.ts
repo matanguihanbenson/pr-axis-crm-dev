@@ -187,7 +187,15 @@ export async function updateAutomation(
         .maybeSingle<AutomationRow>(),
     "CRM_AUTOMATION_SAVE_FAILED",
   );
-  if (!result.ok) return result as Result<Automation>;
+  if (!result.ok) {
+    if (result.error.detail?.databaseCode === "23505") {
+      return {
+        ok: false,
+        error: failed("CRM_AUTOMATION_SAVE_FAILED", { duplicate: true }),
+      };
+    }
+    return result as Result<Automation>;
+  }
   if (!result.data) return { ok: false, error: failed("CRM_AUTOMATION_NOT_FOUND") };
   return { ok: true, data: toRecord(result.data) };
 }

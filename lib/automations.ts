@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PlanFeatureKey } from "@/lib/limits";
 
 /**
  * Shared automation rules for the Automations page, the server actions and the
@@ -56,6 +57,7 @@ export const AUTOMATION_FORM = {
   noteRequired: "Add the note text before you save.",
   delayRequired: "Enter the number of minutes to wait.",
   notAdmin: "You do not have permission to change automations.",
+  duplicateName: "You already have an automation with that name. Choose a new name.",
 } as const;
 
 export const automationStepSchema = z.discriminatedUnion("action", [
@@ -115,6 +117,131 @@ export function validateAutomationInput(
 export function triggerLabel(trigger: AutomationTrigger): string {
   return (
     AUTOMATION_TRIGGER_OPTIONS.find((option) => option.value === trigger)?.label ?? "Automation"
+  );
+}
+
+export type AutomationTemplateStep =
+  | { action: "send_email" }
+  | { action: "add_note"; text: string };
+
+export type AutomationTemplate = {
+  id: string;
+  name: string;
+  description: string;
+  triggerType: AutomationTrigger;
+  delayMinutes: number;
+  steps: readonly AutomationTemplateStep[];
+  requiredFeature?: PlanFeatureKey;
+};
+
+export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
+  {
+    id: "welcome-new-lead",
+    name: "Welcome a new lead",
+    description: "Send a welcome email, then note that the lead needs a reply within one day.",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [
+      { action: "send_email" },
+      { action: "add_note", text: "This lead needs a reply within one day." },
+    ],
+    requiredFeature: "automations",
+  },
+  {
+    id: "confirm-booking",
+    name: "Confirm a booking",
+    description: "Send a template email with the visit details when a booking is made.",
+    triggerType: "booking_created",
+    delayMinutes: 0,
+    steps: [{ action: "send_email" }],
+    requiredFeature: "automations",
+  },
+  {
+    id: "thank-customer-deal-won",
+    name: "Thank the customer when a deal is won",
+    description: "Send a thank-you email, then add a note to start the work.",
+    triggerType: "deal_won",
+    delayMinutes: 0,
+    steps: [
+      { action: "send_email" },
+      { action: "add_note", text: "Start the work for this customer." },
+    ],
+    requiredFeature: "automations",
+  },
+];
+
+export const AUTOMATION_TRIGGER_PLAN_FEATURE: Record<AutomationTrigger, PlanFeatureKey> = {
+  new_lead: "automations",
+  booking_created: "automations",
+  deal_won: "automations",
+};
+
+export const AUTOMATION_ACTION_PLAN_FEATURE: Record<AutomationStep["action"], PlanFeatureKey> = {
+  send_email: "automations",
+  add_note: "automations",
+};
+
+export type AutomationPlanFeatures = Partial<Record<PlanFeatureKey, boolean>>;
+
+export function templateAllowedByPlan(
+  template: AutomationTemplate,
+  features: AutomationPlanFeatures,
+): boolean {
+  const triggerFeature = template.requiredFeature ?? AUTOMATION_TRIGGER_PLAN_FEATURE[template.triggerType];
+  if (features[triggerFeature] !== true) return false;
+  return template.steps.every(
+    (step) => features[AUTOMATION_ACTION_PLAN_FEATURE[step.action]] === true,
+  );
+}
+
+export function allowedAutomationTemplates(
+  features: AutomationPlanFeatures,
+): readonly AutomationTemplate[] {
+  return AUTOMATION_TEMPLATES.filter((template) => templateAllowedByPlan(template, features));
+}
+
+export function triggerPlanGateNote(
+  trigger: AutomationTrigger,
+  features: AutomationPlanFeatures,
+): string | null {
+  if (features[AUTOMATION_TRIGGER_PLAN_FEATURE[trigger]] === true) return null;
+  return `${triggerLabel(trigger)} is not included in your plan. Upgrade to use this trigger.`;
+}
+
+export type AutomationTemplateFormValues = {
+  name: string;
+  triggerType: AutomationTrigger;
+  delayMinutes: number;
+  timing: "immediate" | "delay";
+  steps: Array<
+    | { action: "send_email"; templateId: "" }
+    | { action: "add_note"; text: string }
+  >;
+};
+
+export function templateFormValues(template: AutomationTemplate): AutomationTemplateFormValues {
+  return {
+    name: template.name,
+    triggerType: template.triggerType,
+    delayMinutes: template.delayMinutes,
+    timing: template.delayMinutes > 0 ? "delay" : "immediate",
+    steps: template.steps.map((step) =>
+      step.action === "send_email"
+        ? { action: "send_email" as const, templateId: "" as const }
+        : { action: "add_note" as const, text: step.text },
+    ),
+  };
+}
+
+export function automationNameTaken(
+  name: string,
+  automations: ReadonlyArray<{ id: string; name: string }>,
+  excludeId?: string,
+): boolean {
+  const wanted = name.trim().toLowerCase();
+  return automations.some(
+    (automation) =>
+      automation.id !== excludeId && automation.name.trim().toLowerCase() === wanted,
   );
 }
 

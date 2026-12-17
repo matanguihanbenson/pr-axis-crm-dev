@@ -23,7 +23,13 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
 mock.module("server-only", () => ({}));
 
 const {
+  AUTOMATION_FORM,
+  AUTOMATION_TEMPLATES,
   TEMPLATE_REQUIRED_MESSAGE,
+  allowedAutomationTemplates,
+  automationNameTaken,
+  templateFormValues,
+  triggerPlanGateNote,
   validateAutomationInput,
 } = await import("@/lib/automations");
 const {
@@ -230,6 +236,144 @@ test("form validation checks name, steps, note text and the template line", () =
     ],
   });
   assert.equal(good.ok, true);
+});
+
+test("template list uses only supported triggers and actions and follows the plan", () => {
+  const supportedTriggers = new Set(["new_lead", "booking_created", "deal_won"]);
+  const supportedActions = new Set(["send_email", "add_note"]);
+
+  assert.equal(AUTOMATION_TEMPLATES.length, 3);
+  assert.deepEqual(
+    AUTOMATION_TEMPLATES.map((template) => template.name),
+    [
+      "Welcome a new lead",
+      "Confirm a booking",
+      "Thank the customer when a deal is won",
+    ],
+  );
+  for (const template of AUTOMATION_TEMPLATES) {
+    assert.ok(supportedTriggers.has(template.triggerType), template.name);
+    assert.ok(template.steps.length > 0, template.name);
+    for (const step of template.steps) {
+      assert.ok(supportedActions.has(step.action), `${template.name} ${step.action}`);
+    }
+  }
+
+  const welcome = AUTOMATION_TEMPLATES.find((template) => template.id === "welcome-new-lead");
+  assert.ok(welcome);
+  assert.equal(welcome.triggerType, "new_lead");
+  assert.equal(welcome.delayMinutes, 0);
+  assert.deepEqual(
+    welcome.steps.map((step) => step.action),
+    ["send_email", "add_note"],
+  );
+  assert.match(welcome.steps[1].text, /one day/);
+
+  const booking = AUTOMATION_TEMPLATES.find((template) => template.id === "confirm-booking");
+  assert.ok(booking);
+  assert.equal(booking.triggerType, "booking_created");
+  assert.deepEqual(
+    booking.steps.map((step) => step.action),
+    ["send_email"],
+  );
+
+  const won = AUTOMATION_TEMPLATES.find((template) => template.id === "thank-customer-deal-won");
+  assert.ok(won);
+  assert.equal(won.triggerType, "deal_won");
+  assert.deepEqual(
+    won.steps.map((step) => step.action),
+    ["send_email", "add_note"],
+  );
+
+  assert.equal(allowedAutomationTemplates({ automations: true }).length, 3);
+  assert.equal(allowedAutomationTemplates({ automations: false }).length, 0);
+  assert.match(triggerPlanGateNote("new_lead", { automations: false }), /not included in your plan/i);
+  assert.equal(triggerPlanGateNote("new_lead", { automations: true }), null);
+});
+
+test("use this template prefills values, saves after a template email is picked, and checks duplicate names per tenant", async () => {
+  const welcome = AUTOMATION_TEMPLATES.find((template) => template.id === "welcome-new-lead");
+  assert.ok(welcome);
+  const values = templateFormValues(welcome);
+  assert.deepEqual(values, {
+    name: "Welcome a new lead",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    timing: "immediate",
+    steps: [
+      { action: "send_email", templateId: "" },
+      { action: "add_note", text: "This lead needs a reply within one day." },
+    ],
+  });
+
+  const missingTemplate = validateAutomationInput({
+    name: values.name,
+    triggerType: values.triggerType,
+    delayMinutes: values.delayMinutes,
+    steps: values.steps,
+  });
+  assert.equal(missingTemplate.ok, false);
+  if (!missingTemplate.ok) {
+    assert.equal(missingTemplate.errors["steps.0.templateId"], TEMPLATE_REQUIRED_MESSAGE);
+  }
+
+  const template = await templateFor(tenants.a, "welcome template");
+  const input = {
+    name: values.name,
+    triggerType: values.triggerType,
+    delayMinutes: values.delayMinutes,
+    steps: values.steps.map((step) =>
+      step.action === "send_email"
+        ? { action: "send_email", templateId: template.id }
+        : step,
+    ),
+  };
+
+  const saved = await createAutomation(clients.a, tenants.a, input);
+  assert.equal(saved.ok, true, String(saved.error));
+  assert.equal(saved.data.triggerType, "new_lead");
+  assert.equal(saved.data.delayMinutes, 0);
+  assert.equal(saved.data.steps.length, 2);
+
+  const duplicate = await createAutomation(clients.a, tenants.a, input);
+  assert.equal(duplicate.ok, false);
+  assert.equal(duplicate.error.detail?.duplicate, true);
+  assert.match(AUTOMATION_FORM.duplicateName, /Choose a new name/);
+
+  const second = await createAutomation(clients.a, tenants.a, {
+    ...input,
+    name: "Template second automation",
+  });
+  assert.equal(second.ok, true, String(second.error));
+  const renameDuplicate = await updateAutomation(clients.a, tenants.a, second.data.id, input);
+  assert.equal(renameDuplicate.ok, false);
+  assert.equal(renameDuplicate.error.detail?.duplicate, true);
+
+  const listedA = await listAutomations(clients.a, tenants.a);
+  const listedB = await listAutomations(clients.b, tenants.b);
+  assert.equal(automationNameTaken(values.name, listedA.data), true);
+  assert.equal(automationNameTaken(values.name, listedB.data), false);
+
+  const templateB = await templateFor(tenants.b, "welcome template b");
+  const savedB = await createAutomation(clients.b, tenants.b, {
+    ...input,
+    steps: [
+      { action: "send_email", templateId: templateB.id },
+      { action: "add_note", text: "This lead needs a reply within one day." },
+    ],
+  });
+  assert.equal(savedB.ok, true, String(savedB.error));
+  assert.equal(savedB.data.tenantId, tenants.b);
+  const crossRead = await clients.b
+    .from("automations")
+    .select("id")
+    .eq("id", saved.data.id);
+  assert.equal(crossRead.error, null, String(crossRead.error));
+  assert.equal(crossRead.data.length, 0, "tenant B cannot read tenant A's template automation");
+
+  await deleteAutomation(clients.a, tenants.a, saved.data.id);
+  await deleteAutomation(clients.a, tenants.a, second.data.id);
+  await deleteAutomation(clients.b, tenants.b, savedB.data.id);
 });
 
 test("table readers and writers keep tenant scope and CRUD works", async () => {

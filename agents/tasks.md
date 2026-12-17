@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-189 Add ready-made automation templates on the existing `/automations` page and store, with a prefilled normal form, plan-aware template list, duplicate-name line and tests. Read D-468. Done 17 Dec 2026; `tests/automations.test.mjs` passes 7 tests.
+
 - [x] T-187 Add Download CSV buttons and server-side list exports for Contacts, Companies, Deals and Invoices (owner). See D-463, `tests/csv-export.test.mjs` and `tests/list-export.test.mjs`.
 
 - [x] T-186 Put Reports in the client sidebar and document Reports and top bar record search in client help (owner). See D-461 and `tests/nav-reports.test.mjs`.

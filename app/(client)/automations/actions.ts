@@ -112,8 +112,8 @@ export async function createAutomationAction(input: unknown): Promise<Automation
     if (!result.ok) {
       if (result.error.detail?.duplicate) {
         return {
-          error: "An automation with that name already exists.",
-          fieldErrors: { name: "An automation with that name already exists." },
+          error: AUTOMATION_FORM.duplicateName,
+          fieldErrors: { name: AUTOMATION_FORM.duplicateName },
         };
       }
       return { error: await caught(result.error, NOT_SAVED, tenantId) };
@@ -168,8 +168,8 @@ export async function updateAutomationAction(
     if (!result.ok) {
       if (result.error.detail?.duplicate) {
         return {
-          error: "An automation with that name already exists.",
-          fieldErrors: { name: "An automation with that name already exists." },
+          error: AUTOMATION_FORM.duplicateName,
+          fieldErrors: { name: AUTOMATION_FORM.duplicateName },
         };
       }
       return { error: await caught(result.error, NOT_SAVED, tenantId) };

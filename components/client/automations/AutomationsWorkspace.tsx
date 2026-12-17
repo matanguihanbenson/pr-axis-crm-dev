@@ -32,10 +32,15 @@ import {
   AUTOMATION_NOTE_MAX,
   AUTOMATION_TRIGGER_OPTIONS,
   TEMPLATE_REQUIRED_MESSAGE,
+  automationNameTaken,
   automationSummary,
+  templateFormValues,
+  timingLabel,
+  triggerLabel,
   validateAutomationInput,
   type AutomationFormErrors,
   type AutomationStep,
+  type AutomationTemplate,
   type AutomationTrigger,
 } from "@/lib/automations";
 import type { Automation } from "@/lib/db/automations";
@@ -64,7 +69,25 @@ function newStepKey() {
   return `step-${stepKey}`;
 }
 
-function draftFrom(automation: Automation | null): FormState {
+function draftFrom(
+  automation: Automation | null,
+  template: AutomationTemplate | null,
+): FormState {
+  if (template) {
+    const values = templateFormValues(template);
+    return {
+      name: values.name,
+      triggerType: values.triggerType,
+      timing: values.timing,
+      delayMinutes: String(values.delayMinutes || 60),
+      steps: values.steps.map((step) => ({
+        key: newStepKey(),
+        action: step.action,
+        templateId: step.action === "send_email" ? step.templateId : "",
+        text: step.action === "add_note" ? step.text : "",
+      })),
+    };
+  }
   if (!automation) {
     return {
       name: "",
@@ -98,17 +121,21 @@ function toSteps(form: FormState): AutomationStep[] {
 
 function AutomationFormModal({
   automation,
+  template,
   templates,
+  existingAutomations,
   onClose,
 }: {
   automation: Automation | null;
+  template: AutomationTemplate | null;
   templates: TemplateChoice[];
+  existingAutomations: Automation[];
   onClose: () => void;
 }) {
   const router = useRouter();
   const toast = useToast();
   const editing = Boolean(automation);
-  const [form, setForm] = useState<FormState>(() => draftFrom(automation));
+  const [form, setForm] = useState<FormState>(() => draftFrom(automation, template));
   const [errors, setErrors] = useState<AutomationFormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -157,18 +184,18 @@ function AutomationFormModal({
 
   function addStep() {
     if (form.steps.length >= AUTOMATION_MAX_STEPS) return;
-    setForm((current) => ({
-      ...current,
-      steps: [
-        ...current.steps,
-        {
-          key: newStepKey(),
-          action: "add_note",
-          templateId: templates[0]?.id ?? "",
-          text: "",
-        },
-      ],
-    }));
+                setForm((current) => ({
+              ...current,
+              steps: [
+                ...current.steps,
+                {
+                  key: newStepKey(),
+                  action: "add_note",
+                  templateId: "",
+                  text: "",
+                },
+              ],
+            }));
     clearError("steps");
   }
 
@@ -197,6 +224,10 @@ function AutomationFormModal({
     const parsed = validateAutomationInput(payload);
     if (!parsed.ok) {
       setErrors({ ...nextErrors, ...parsed.errors });
+      return;
+    }
+    if (automationNameTaken(parsed.data.name, existingAutomations, automation?.id)) {
+      setErrors({ name: AUTOMATION_FORM.duplicateName });
       return;
     }
     setErrors({});
@@ -238,10 +269,13 @@ function AutomationFormModal({
     { value: "immediate", label: "Immediately after the trigger" },
     { value: "delay", label: "After a delay in minutes" },
   ];
-  const templateOptions = templates.map((template) => ({
-    value: template.id,
-    label: template.name,
-  }));
+  const templateOptions = [
+    { value: "", label: "Pick a template email" },
+    ...templates.map((template) => ({
+      value: template.id,
+      label: template.name,
+    })),
+  ];
 
   return (
     <Modal
@@ -250,7 +284,11 @@ function AutomationFormModal({
         if (!pending) onClose();
       }}
       title={editing ? AUTOMATION_FORM.editTitle : AUTOMATION_FORM.title}
-      description="Pick what starts it, when it runs and what it does in order."
+      description={
+        template
+          ? "This form starts from a template. Pick a template email for each email step, then save."
+          : "Pick what starts it, when it runs and what it does in order."
+      }
       width="42rem"
       footer={
         <>
@@ -420,32 +458,24 @@ function AutomationFormModal({
                     const action = value === "add_note" ? "add_note" : "send_email";
                     updateStep(index, {
                       action,
-                      templateId:
-                        action === "send_email" && !step.templateId
-                          ? (templates[0]?.id ?? "")
-                          : step.templateId,
+                      templateId: action === "add_note" ? "" : step.templateId,
                     });
                   }}
                 />
 
                 {step.action === "send_email" ? (
-                  <>
-                    <Select
-                      label="Template email"
-                      options={templateOptions}
-                      value={step.templateId}
-                      onChange={(value) => updateStep(index, { templateId: value })}
-                      error={errors[`steps.${index}.templateId`]}
-                      hint={
-                        templates.length === 0 ? TEMPLATE_REQUIRED_MESSAGE : undefined
-                      }
-                    />
-                    {templates.length === 0 ? (
-                      <p role="alert" className="text-sm text-danger">
-                        {TEMPLATE_REQUIRED_MESSAGE}
-                      </p>
-                    ) : null}
-                  </>
+                  <Select
+                    label="Template email"
+                    options={templateOptions}
+                    value={step.templateId}
+                    onChange={(value) => updateStep(index, { templateId: value })}
+                    error={errors[`steps.${index}.templateId`]}
+                    hint={
+                      !step.templateId && !errors[`steps.${index}.templateId`]
+                        ? TEMPLATE_REQUIRED_MESSAGE
+                        : undefined
+                    }
+                  />
                 ) : (
                   <Textarea
                     label="Note text"
@@ -470,26 +500,37 @@ export function AutomationsWorkspace({
   automations,
   templates,
   templateNames,
+  automationTemplates,
   canWrite,
 }: {
   automations: Automation[];
   templates: TemplateChoice[];
   templateNames: Record<string, string>;
+  automationTemplates: readonly AutomationTemplate[];
   canWrite: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Automation | null>(null);
+  const [templateForForm, setTemplateForForm] = useState<AutomationTemplate | null>(null);
   const [deleting, setDeleting] = useState<Automation | null>(null);
 
   function openCreate() {
     setEditing(null);
+    setTemplateForForm(null);
     setFormOpen(true);
   }
 
   function openEdit(automation: Automation) {
+    setTemplateForForm(null);
     setEditing(automation);
+    setFormOpen(true);
+  }
+
+  function openTemplate(template: AutomationTemplate) {
+    setEditing(null);
+    setTemplateForForm(template);
     setFormOpen(true);
   }
 
@@ -523,6 +564,75 @@ export function AutomationsWorkspace({
           </Button>
         ) : null}
       </div>
+
+      <section className="mb-8 space-y-3" aria-labelledby="automation-templates-heading">
+        <div>
+          <h2 id="automation-templates-heading" className="text-base font-semibold text-ink">
+            Templates
+          </h2>
+          <p className="text-sm text-muted">
+            Start from a ready-made automation. Pick a template email and edit anything before you save.
+          </p>
+        </div>
+
+        {automationTemplates.length === 0 ? (
+          <Card>
+            <CardBody>
+              <p className="text-sm text-muted">
+                No templates are available for the triggers and actions your plan allows.
+              </p>
+            </CardBody>
+          </Card>
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {automationTemplates.map((template) => (
+              <li key={template.id}>
+                <Card className="h-full">
+                  <CardBody className="flex h-full flex-col gap-3">
+                    <div className="space-y-1">
+                      <h3 className="text-base font-semibold text-ink">{template.name}</h3>
+                      <p className="text-sm text-muted">{template.description}</p>
+                    </div>
+
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-muted">
+                        {triggerLabel(template.triggerType)}, {timingLabel(template.delayMinutes).toLowerCase()}
+                      </p>
+                      <ol className="list-decimal space-y-1 pl-5 text-sm text-ink">
+                        {template.steps.map((step, index) => (
+                          <li key={index}>
+                            {step.action === "send_email"
+                              ? "Send template email"
+                              : `Add note to the record: ${step.text}`}
+                          </li>
+                        ))}
+                      </ol>
+                    </div>
+
+                    {canWrite ? (
+                      <div className="mt-auto">
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => openTemplate(template)}
+                          className="min-h-11"
+                        >
+                          Use this template
+                        </Button>
+                      </div>
+                    ) : null}
+                  </CardBody>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {automations.length > 0 ? (
+        <h2 className="mb-3 text-base font-semibold text-ink">Your automations</h2>
+      ) : null}
 
       {automations.length === 0 ? (
         <Card>
@@ -618,12 +728,15 @@ export function AutomationsWorkspace({
 
       {formOpen ? (
         <AutomationFormModal
-          key={editing?.id ?? "new"}
+          key={editing?.id ?? templateForForm?.id ?? "new"}
           automation={editing}
+          template={templateForForm}
           templates={templates}
+          existingAutomations={automations}
           onClose={() => {
             setFormOpen(false);
             setEditing(null);
+            setTemplateForForm(null);
           }}
         />
       ) : null}

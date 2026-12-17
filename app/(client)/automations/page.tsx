@@ -7,8 +7,10 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listAutomations } from "@/lib/db/automations";
+import { allowedAutomationTemplates } from "@/lib/automations";
 import { listEmailTemplates } from "@/lib/db/email-templates";
-import { planFeatureRefusal } from "@/lib/db/limits";
+import { readPlanLimitState } from "@/lib/db/limits";
+import { checkFeature } from "@/lib/limits";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Automations" };
@@ -22,8 +24,14 @@ export default async function AutomationsPage() {
   const supabase = await getServerSupabase();
   if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
-  const planRefusal = await planFeatureRefusal(supabase, tenant.id, "automations");
-  if (planRefusal) {
+  const planState = await readPlanLimitState(supabase, tenant.id);
+  if (!planState.ok) {
+    return (
+      <ClientPageFailure error={planState.error} tenantId={tenant.id} module="automations" />
+    );
+  }
+  const automationsFeature = checkFeature(planState.data, "automations");
+  if (!automationsFeature.allowed) {
     return (
       <>
         <PageHeader
@@ -33,13 +41,16 @@ export default async function AutomationsPage() {
         <Card>
           <CardBody>
             <p role="alert" className="text-sm text-muted">
-              {planRefusal}
+              {automationsFeature.refusal}
             </p>
           </CardBody>
         </Card>
       </>
     );
   }
+  const automationTemplates = allowedAutomationTemplates({
+    automations: automationsFeature.allowed,
+  });
 
   const [automations, templates] = await Promise.all([
     listAutomations(supabase, tenant.id),
@@ -84,6 +95,7 @@ export default async function AutomationsPage() {
         automations={automations.data}
         templates={templateChoices}
         templateNames={templateNames}
+        automationTemplates={automationTemplates}
         canWrite={can(role, "settings.write")}
       />
     </>
