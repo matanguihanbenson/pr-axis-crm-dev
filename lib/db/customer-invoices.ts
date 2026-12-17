@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { addDays } from "@/lib/booking";
 import {
   INVOICE_PAYMENT_METHOD_LABEL,
@@ -484,13 +485,51 @@ export async function createInvoiceFromQuote(
   return { ok: true, data: saved.data };
 }
 
+type InvoiceTriggerRow = {
+  state: CustomerInvoiceState;
+  contact_id: string | null;
+};
+
+async function readInvoiceTriggerRow(
+  supabase: SupabaseClient,
+  tenantId: string,
+  invoiceId: string,
+): Promise<InvoiceTriggerRow | null> {
+  const result = await query<InvoiceTriggerRow | null>(() =>
+    supabase
+      .from("customer_invoices")
+      .select("state, contact_id")
+      .eq("tenant_id", tenantId)
+      .eq("id", invoiceId)
+      .maybeSingle<InvoiceTriggerRow>(),
+  );
+  return result.ok ? result.data : null;
+}
+
+async function fireInvoicePaid(
+  tenantId: string,
+  invoiceId: string,
+  previousState: CustomerInvoiceState | null,
+  currentState: CustomerInvoiceState | null,
+  contactId: string | null,
+): Promise<void> {
+  if (previousState === "paid" || currentState !== "paid" || !contactId) return;
+  await fireAutomationTrigger({
+    tenantId,
+    triggerType: "invoice_paid",
+    sourceRecordId: invoiceId,
+    contactId,
+  });
+}
+
 export async function setCustomerInvoiceState(
   supabase: SupabaseClient,
   tenantId: string,
   invoiceId: string,
   state: "sent" | "paid" | "void",
 ): Promise<Result<boolean>> {
-  return query<boolean>(async () => {
+  const before = state === "paid" ? await readInvoiceTriggerRow(supabase, tenantId, invoiceId) : null;
+  const result = await query<boolean>(async () => {
     const { data, error } = await supabase.rpc("set_customer_invoice_state", {
       p_tenant: tenantId,
       p_invoice: invoiceId,
@@ -498,6 +537,10 @@ export async function setCustomerInvoiceState(
     });
     return { data: Boolean(data), error };
   });
+  if (!result.ok || !result.data || state !== "paid") return result;
+  const after = await readInvoiceTriggerRow(supabase, tenantId, invoiceId);
+  await fireInvoicePaid(tenantId, invoiceId, before?.state ?? null, after?.state ?? null, before?.contact_id ?? after?.contact_id ?? null);
+  return result;
 }
 
 export async function recordCustomerInvoicePayment(
@@ -511,6 +554,7 @@ export async function recordCustomerInvoicePayment(
     note?: string | null;
   },
 ): Promise<Result<{ id: string }>> {
+  const before = await readInvoiceTriggerRow(supabase, tenantId, invoiceId);
   const made = await query<string | null>(async () => {
     const { data, error } = await supabase.rpc("record_customer_invoice_payment", {
       p_tenant: tenantId,
@@ -524,6 +568,8 @@ export async function recordCustomerInvoicePayment(
   });
   if (!made.ok) return made;
   if (!made.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  const after = await readInvoiceTriggerRow(supabase, tenantId, invoiceId);
+  await fireInvoicePaid(tenantId, invoiceId, before?.state ?? null, after?.state ?? null, before?.contact_id ?? after?.contact_id ?? null);
   return { ok: true, data: { id: made.data } };
 }
 

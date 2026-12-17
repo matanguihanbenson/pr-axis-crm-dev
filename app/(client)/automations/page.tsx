@@ -6,7 +6,11 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { listAutomationRunLogRows, listAutomations } from "@/lib/db/automations";
+import {
+  listAutomationRunLogRows,
+  listAutomationStageChoices,
+  listAutomations,
+} from "@/lib/db/automations";
 import { allowedAutomationTemplates } from "@/lib/automations";
 import {
   AUTOMATION_RUN_LOG_MAX_PAGE,
@@ -45,7 +49,7 @@ export default async function AutomationsPage({
       <>
         <PageHeader
           title="Automations"
-          description="Send a saved template email or add a note when a lead, booking or won deal happens."
+          description="Send a saved template email or add a note when a trigger happens."
         />
         <Card>
           <CardBody>
@@ -68,10 +72,11 @@ export default async function AutomationsPage({
     Math.max(1, Number.parseInt(logRaw ?? "1", 10) || 1),
   );
   const runLogLimit = runLogPage * AUTOMATION_RUN_LOG_PAGE_SIZE;
-  const [automations, templates, runRows] = await Promise.all([
+  const [automations, templates, runRows, stages] = await Promise.all([
     listAutomations(supabase, tenant.id),
     listEmailTemplates(supabase, tenant.id),
     listAutomationRunLogRows(supabase, tenant.id, runLogLimit),
+    listAutomationStageChoices(supabase, tenant.id),
   ]);
   if (!automations.ok) {
     return (
@@ -90,6 +95,11 @@ export default async function AutomationsPage({
   if (!runRows.ok) {
     return (
       <ClientPageFailure error={runRows.error} tenantId={tenant.id} module="automations" />
+    );
+  }
+  if (!stages.ok) {
+    return (
+      <ClientPageFailure error={stages.error} tenantId={tenant.id} module="automations" />
     );
   }
 
@@ -116,16 +126,16 @@ export default async function AutomationsPage({
     <>
       <PageHeader
         title="Automations"
-        description="Send a saved template email or add a note when a lead, booking or won deal happens."
+        description="Send a saved template email or add a note when a trigger happens."
         info={
           <span className="sr-only">
-            Automations run in this app when a lead or contact is created, a booking is made or a
-            deal is marked won.
+            Automations run in this app when their chosen trigger happens.
           </span>
         }
       />
       <AutomationsWorkspace
         automations={automations.data}
+        stages={stages.data}
         templates={templateChoices}
         templateNames={templateNames}
         automationTemplates={automationTemplates}

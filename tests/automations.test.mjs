@@ -25,9 +25,11 @@ mock.module("server-only", () => ({}));
 const {
   AUTOMATION_FORM,
   AUTOMATION_TEMPLATES,
+  AUTOMATION_TRIGGER_OPTIONS,
   TEMPLATE_REQUIRED_MESSAGE,
   allowedAutomationTemplates,
   automationNameTaken,
+  automationSummary,
   templateFormValues,
   triggerPlanGateNote,
   validateAutomationInput,
@@ -37,6 +39,7 @@ const {
   deleteAutomation,
   listAutomationRunLogRows,
   listAutomationRuns,
+  listAutomationStageChoices,
   listAutomations,
   setAutomationActive,
   updateAutomation,
@@ -58,6 +61,27 @@ const userIds = [];
 const clients = {};
 let originalEmailLimit = null;
 let emailLimitExisted = false;
+const MAIL_SETTINGS = [
+  "mail_minute_limit",
+  "mail_tenant_day_limit",
+  "mail_plan_day_crm_system",
+  "mail_plan_day_full_automate",
+  "mail_global_day_limit",
+  "mail_cost_micros",
+  "mail_warn_percent",
+  "mail_global_paused",
+];
+const MAIL_DEFAULTS = {
+  mail_minute_limit: "10",
+  mail_tenant_day_limit: "100",
+  mail_plan_day_crm_system: "50",
+  mail_plan_day_full_automate: "500",
+  mail_global_day_limit: "30",
+  mail_cost_micros: "250",
+  mail_warn_percent: "80",
+  mail_global_paused: "false",
+};
+const savedMailSettings = new Map();
 
 async function createTenant(label, plan = "crm_system", timeZone = null) {
   const { data, error } = await service
@@ -103,6 +127,42 @@ async function createOwner(tenantId, label) {
   assert.equal(signIn.error, null, String(signIn.error));
   clients[label] = signed;
   return signed;
+}
+
+async function ensureStages(tenantId, count) {
+  const read = async () => {
+    const result = await service
+      .from("pipeline_stages")
+      .select("id, pipeline_id, name")
+      .eq("tenant_id", tenantId)
+      .order("position", { ascending: true })
+      .order("id", { ascending: true });
+    assert.equal(result.error, null, String(result.error));
+    return result.data ?? [];
+  };
+  let stages = await read();
+  if (stages.length < count) {
+    const pipeline = await service
+      .from("pipelines")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .order("position", { ascending: true })
+      .limit(1)
+      .single();
+    assert.equal(pipeline.error, null, String(pipeline.error));
+    for (let index = stages.length; index < count; index += 1) {
+      const added = await service.from("pipeline_stages").insert({
+        tenant_id: tenantId,
+        pipeline_id: pipeline.data.id,
+        name: `Automation stage ${stamp} ${index}`,
+        position: 100 + index,
+      });
+      assert.equal(added.error, null, String(added.error));
+    }
+    stages = await read();
+  }
+  assert.ok(stages.length >= count);
+  return stages;
 }
 
 async function createContact(tenantId, label) {
@@ -156,6 +216,7 @@ async function templateFor(tenantId, label) {
 beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261217080000_automations.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261218030000_automation_run_log.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261218050000_automation_triggers.sql", "utf8"));
   await db.unsafe("notify pgrst, 'reload schema'");
   await new Promise((resolve) => setTimeout(resolve, 1500));
 
@@ -167,19 +228,31 @@ beforeAll(async () => {
   emailLimitExisted = Boolean(limit.data);
   originalEmailLimit = limit.data?.value ?? null;
 
+  const mailSettings = await service
+    .from("system_settings")
+    .select("key, value")
+    .in("key", MAIL_SETTINGS);
+  for (const row of mailSettings.data ?? []) savedMailSettings.set(row.key, row.value);
+  for (const [key, value] of Object.entries(MAIL_DEFAULTS)) {
+    await service.from("system_settings").upsert({ key, value }, { onConflict: "key" });
+  }
+
   await createTenant("a");
   await createTenant("b");
   await createTenant("starter", "starter");
   await createTenant("quiet", "crm_system", "Asia/Manila");
   await createOwner(tenants.a, "a");
   await createOwner(tenants.b, "b");
-});
+}, 90_000);
 
 afterAll(async () => {
   for (const key of Object.keys(clients)) {
     if (clients[key]) await clients[key].auth.signOut();
   }
   await restoreEmailLimit();
+  for (const [key, value] of savedMailSettings) {
+    await service.from("system_settings").upsert({ key, value }, { onConflict: "key" });
+  }
   for (const tenantId of Object.values(tenants)) {
     await service.from("mail_outbox").delete().eq("tenant_id", tenantId);
     await service.from("mail_send_ledger").delete().eq("tenant_id", tenantId);
@@ -192,7 +265,7 @@ afterAll(async () => {
     await service.from("tenants").delete().eq("id", tenantId);
   }
   await db.close();
-});
+}, 90_000);
 
 test("form validation checks name, steps, note text and the template line", () => {
   const missingName = validateAutomationInput({
@@ -245,8 +318,62 @@ test("form validation checks name, steps, note text and the template line", () =
   assert.equal(good.ok, true);
 });
 
+test("new triggers have plain names and deal stage changed requires a stage", () => {
+  const options = Object.fromEntries(
+    AUTOMATION_TRIGGER_OPTIONS.map((option) => [option.value, option]),
+  );
+  assert.equal(options.quote_accepted.label, "Quote accepted");
+  assert.equal(options.invoice_paid.label, "Invoice paid");
+  assert.equal(options.booking_created.label, "Booking confirmed");
+  assert.equal(options.deal_stage_changed.label, "Deal stage changed");
+  assert.equal(options.deal_stage_changed.needsStage, true);
+  assert.equal(options.quote_accepted.needsStage, false);
+
+  const moveWithoutStage = validateAutomationInput({
+    name: "Stage move",
+    triggerType: "deal_stage_changed",
+    triggerStageId: null,
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Stage changed." }],
+  });
+  assert.equal(moveWithoutStage.ok, false);
+  if (!moveWithoutStage.ok) {
+    assert.equal(moveWithoutStage.errors.triggerStageId, "Pick a stage for this trigger.");
+  }
+
+  const stageId = "22222222-2222-4222-8222-222222222222";
+  const moveWithStage = validateAutomationInput({
+    name: "Stage move",
+    triggerType: "deal_stage_changed",
+    triggerStageId: stageId,
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Stage changed." }],
+  });
+  assert.equal(moveWithStage.ok, true);
+  assert.equal(
+    automationSummary(
+      {
+        triggerType: "deal_stage_changed",
+        triggerStageId: stageId,
+        delayMinutes: 0,
+        steps: [{ action: "add_note", text: "Stage changed." }],
+      },
+      {},
+      { [stageId]: "Booked" },
+    ),
+    "Deal stage changed to Booked: Add note: Stage changed.",
+  );
+});
+
 test("template list uses only supported triggers and actions and follows the plan", () => {
-  const supportedTriggers = new Set(["new_lead", "booking_created", "deal_won"]);
+  const supportedTriggers = new Set([
+    "new_lead",
+    "quote_accepted",
+    "invoice_paid",
+    "booking_created",
+    "deal_won",
+    "deal_stage_changed",
+  ]);
   const supportedActions = new Set(["send_email", "add_note"]);
 
   assert.equal(AUTOMATION_TEMPLATES.length, 3);
@@ -507,6 +634,152 @@ test("the runner fires once, skips inactive and other tenants, and logs runs", a
   const notedAgain = await service.from("contacts").select("notes").eq("id", contact.id).single();
   assert.equal(notedAgain.data.notes, "Existing note\nWelcome note from automation.");
 });
+
+test("new triggers run through the same runner and stay within one business and stage", async () => {
+  const now = new Date("2026-12-17T10:00:00.000Z");
+  const stagesA = await ensureStages(tenants.a, 2);
+  const stagesB = await ensureStages(tenants.b, 1);
+  const contactA = await createContact(tenants.a, "new-triggers");
+  const contactB = await createContact(tenants.b, "new-triggers");
+
+  const choicesA = await listAutomationStageChoices(service, tenants.a);
+  const choicesB = await listAutomationStageChoices(service, tenants.b);
+  assert.equal(choicesA.ok, true, String(choicesA.error));
+  assert.equal(choicesB.ok, true, String(choicesB.error));
+  assert.ok(choicesA.data.some((stage) => stage.id === stagesA[0].id));
+  assert.equal(
+    choicesA.data.some((stage) => stagesB.some((other) => other.id === stage.id)),
+    false,
+    "business A stage choices never include business B stages",
+  );
+
+  const quoteAutoA = await createAutomation(service, tenants.a, {
+    name: "Quote accepted A",
+    triggerType: "quote_accepted",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Quote accepted note A" }],
+  });
+  const quoteAutoB = await createAutomation(service, tenants.b, {
+    name: "Quote accepted B",
+    triggerType: "quote_accepted",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Quote accepted note B" }],
+  });
+  const invoiceAutoA = await createAutomation(service, tenants.a, {
+    name: "Invoice paid A",
+    triggerType: "invoice_paid",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Invoice paid note A" }],
+  });
+  const invoiceAutoB = await createAutomation(service, tenants.b, {
+    name: "Invoice paid B",
+    triggerType: "invoice_paid",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Invoice paid note B" }],
+  });
+  const stageAutoA = await createAutomation(service, tenants.a, {
+    name: "Stage moved A",
+    triggerType: "deal_stage_changed",
+    triggerStageId: stagesA[1].id,
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Stage moved note A" }],
+  });
+  assert.equal(stageAutoA.ok, true, String(stageAutoA.error));
+  assert.equal(stageAutoA.data.triggerStageId, stagesA[1].id);
+  const stageAutoB = await createAutomation(service, tenants.b, {
+    name: "Stage moved B",
+    triggerType: "deal_stage_changed",
+    triggerStageId: stagesB[0].id,
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Stage moved note B" }],
+  });
+  for (const saved of [quoteAutoA, quoteAutoB, invoiceAutoA, invoiceAutoB, stageAutoA, stageAutoB]) {
+    assert.equal(saved.ok, true, String(saved.error));
+  }
+
+  const differentStage = await runAutomationsForTrigger(
+    service,
+    {
+      tenantId: tenants.a,
+      triggerType: "deal_stage_changed",
+      sourceRecordId: crypto.randomUUID(),
+      contactId: contactA.id,
+      stageId: stagesA[0].id,
+    },
+    { now },
+  );
+  assert.equal(differentStage.created, 0, "a different stage does not fire the automation");
+
+  for (const triggerType of ["quote_accepted", "invoice_paid"]) {
+    const ran = await runAutomationsForTrigger(
+      service,
+      {
+        tenantId: tenants.a,
+        triggerType,
+        sourceRecordId: crypto.randomUUID(),
+        contactId: contactA.id,
+      },
+      { now },
+    );
+    assert.equal(ran.created, 1, triggerType);
+    assert.equal(ran.ok, 1, triggerType);
+  }
+  const stageRan = await runAutomationsForTrigger(
+    service,
+    {
+      tenantId: tenants.a,
+      triggerType: "deal_stage_changed",
+      sourceRecordId: crypto.randomUUID(),
+      contactId: contactA.id,
+      stageId: stagesA[1].id,
+    },
+    { now },
+  );
+  assert.equal(stageRan.created, 1);
+  assert.equal(stageRan.ok, 1);
+
+  assert.equal((await listAutomationRuns(service, tenants.a, quoteAutoA.data.id)).data.length, 1);
+  assert.equal((await listAutomationRuns(service, tenants.a, invoiceAutoA.data.id)).data.length, 1);
+  assert.equal((await listAutomationRuns(service, tenants.a, stageAutoA.data.id)).data.length, 1);
+  assert.equal((await listAutomationRuns(service, tenants.b, quoteAutoB.data.id)).data.length, 0);
+  assert.equal((await listAutomationRuns(service, tenants.b, invoiceAutoB.data.id)).data.length, 0);
+  assert.equal((await listAutomationRuns(service, tenants.b, stageAutoB.data.id)).data.length, 0);
+
+  const crossTenantStage = await runAutomationsForTrigger(
+    service,
+    {
+      tenantId: tenants.a,
+      triggerType: "deal_stage_changed",
+      sourceRecordId: crypto.randomUUID(),
+      contactId: contactA.id,
+      stageId: stagesB[0].id,
+    },
+    { now },
+  );
+  assert.equal(crossTenantStage.created, 0, "business A never fires a stage for business B");
+  const bStageRan = await runAutomationsForTrigger(
+    service,
+    {
+      tenantId: tenants.b,
+      triggerType: "deal_stage_changed",
+      sourceRecordId: crypto.randomUUID(),
+      contactId: contactB.id,
+      stageId: stagesB[0].id,
+    },
+    { now },
+  );
+  assert.equal(bStageRan.created, 1);
+  assert.equal((await listAutomationRuns(service, tenants.b, stageAutoB.data.id)).data.length, 1);
+  assert.equal((await listAutomationRuns(service, tenants.a, stageAutoA.data.id)).data.length, 1);
+
+  const notedA = await service.from("contacts").select("notes").eq("id", contactA.id).single();
+  assert.match(notedA.data.notes, /Quote accepted note A/);
+  assert.match(notedA.data.notes, /Invoice paid note A/);
+  assert.match(notedA.data.notes, /Stage moved note A/);
+  const notedB = await service.from("contacts").select("notes").eq("id", contactB.id).single();
+  assert.match(notedB.data.notes, /Stage moved note B/);
+  assert.doesNotMatch(notedB.data.notes, /note A/);
+}, 90_000);
 
 test("the runner respects the plan feature and plan email limit", async () => {
   const quiet = await service

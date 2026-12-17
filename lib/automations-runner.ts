@@ -35,6 +35,8 @@ export type AutomationTriggerEvent = {
   sourceRecordId: string;
   /** The contact the steps act on (recipient and notes record). */
   contactId: string;
+  /** The stage a deal moved to, for the deal_stage_changed trigger. */
+  stageId?: string;
 };
 
 export type AutomationRunOptions = {
@@ -299,6 +301,7 @@ export async function runAutomationsForTrigger(
       admin,
       event.tenantId,
       event.triggerType,
+      event.stageId ?? null,
     );
     if (!automations.ok) return summary;
 

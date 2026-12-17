@@ -37,6 +37,7 @@ import {
   templateFormValues,
   timingLabel,
   triggerLabel,
+  triggerNeedsStage,
   validateAutomationInput,
   type AutomationFormErrors,
   type AutomationStep,
@@ -44,7 +45,7 @@ import {
   type AutomationTrigger,
 } from "@/lib/automations";
 import type { AutomationRunLogEntry } from "@/lib/automation-run-log";
-import type { Automation } from "@/lib/db/automations";
+import type { Automation, AutomationStageChoice } from "@/lib/db/automations";
 import type { ToastInput } from "@/lib/toast";
 import { AutomationRunLog } from "./AutomationRunLog";
 
@@ -60,6 +61,7 @@ type StepDraft = {
 type FormState = {
   name: string;
   triggerType: AutomationTrigger;
+  triggerStageId: string;
   timing: "immediate" | "delay";
   delayMinutes: string;
   steps: StepDraft[];
@@ -80,6 +82,7 @@ function draftFrom(
     return {
       name: values.name,
       triggerType: values.triggerType,
+      triggerStageId: "",
       timing: values.timing,
       delayMinutes: String(values.delayMinutes || 60),
       steps: values.steps.map((step) => ({
@@ -94,6 +97,7 @@ function draftFrom(
     return {
       name: "",
       triggerType: "new_lead",
+      triggerStageId: "",
       timing: "immediate",
       delayMinutes: "60",
       steps: [{ key: newStepKey(), action: "send_email", templateId: "", text: "" }],
@@ -102,6 +106,7 @@ function draftFrom(
   return {
     name: automation.name,
     triggerType: automation.triggerType,
+    triggerStageId: automation.triggerStageId ?? "",
     timing: automation.delayMinutes > 0 ? "delay" : "immediate",
     delayMinutes: automation.delayMinutes > 0 ? String(automation.delayMinutes) : "60",
     steps: automation.steps.map((step) => ({
@@ -125,12 +130,14 @@ function AutomationFormModal({
   automation,
   template,
   templates,
+  stages,
   existingAutomations,
   onClose,
 }: {
   automation: Automation | null;
   template: AutomationTemplate | null;
   templates: TemplateChoice[];
+  stages: AutomationStageChoice[];
   existingAutomations: Automation[];
   onClose: () => void;
 }) {
@@ -220,6 +227,8 @@ function AutomationFormModal({
     const payload = {
       name: form.name,
       triggerType: form.triggerType,
+      triggerStageId:
+        form.triggerType === "deal_stage_changed" ? form.triggerStageId || null : null,
       delayMinutes,
       steps: toSteps(form),
     };
@@ -276,6 +285,13 @@ function AutomationFormModal({
     ...templates.map((template) => ({
       value: template.id,
       label: template.name,
+    })),
+  ];
+  const stageOptions = [
+    { value: "", label: "Pick a stage" },
+    ...stages.map((stage) => ({
+      value: stage.id,
+      label: `${stage.name} (${stage.pipelineName})`,
     })),
   ];
 
@@ -343,6 +359,7 @@ function AutomationFormModal({
                 triggerType: value as AutomationTrigger,
               }));
               clearError("triggerType");
+              clearError("triggerStageId");
             }}
             error={errors.triggerType}
           />
@@ -360,6 +377,26 @@ function AutomationFormModal({
             error={errors.delayMinutes}
           />
         </div>
+
+        {triggerNeedsStage(form.triggerType) ? (
+          <Select
+            label="Stage"
+            options={stageOptions}
+            value={form.triggerStageId}
+            onChange={(value) => {
+              setForm((current) => ({ ...current, triggerStageId: value }));
+              clearError("triggerStageId");
+            }}
+            error={errors.triggerStageId}
+            hint={
+              stages.length === 0 && !errors.triggerStageId
+                ? "No stages exist for this business yet. Add a stage on the Pipeline page before using this trigger."
+                : errors.triggerStageId
+                  ? undefined
+                  : "Only stages that exist for this business are shown."
+            }
+          />
+        ) : null}
 
         {form.timing === "delay" ? (
           <Input
@@ -500,6 +537,7 @@ function AutomationFormModal({
 
 export function AutomationsWorkspace({
   automations,
+  stages,
   templates,
   templateNames,
   automationTemplates,
@@ -511,6 +549,7 @@ export function AutomationsWorkspace({
   timeZone,
 }: {
   automations: Automation[];
+  stages: AutomationStageChoice[];
   templates: TemplateChoice[];
   templateNames: Record<string, string>;
   automationTemplates: readonly AutomationTemplate[];
@@ -527,6 +566,7 @@ export function AutomationsWorkspace({
   const [editing, setEditing] = useState<Automation | null>(null);
   const [templateForForm, setTemplateForForm] = useState<AutomationTemplate | null>(null);
   const [deleting, setDeleting] = useState<Automation | null>(null);
+  const stageNames = Object.fromEntries(stages.map((stage) => [stage.id, stage.name]));
 
   useEffect(() => {
     if (initialCreateOpen) setFormOpen(true);
@@ -663,7 +703,7 @@ export function AutomationsWorkspace({
             <EmptyState
               icon={Workflow}
               title="No automations yet"
-              description="Create one to send a saved template email or add a note after a lead, booking or won deal."
+              description="Create one to send a saved template email or add a note when a trigger happens."
               action={
                 canWrite ? (
                   <Button
@@ -694,7 +734,7 @@ export function AutomationsWorkspace({
                       </Badge>
                     </div>
                     <p className="text-sm text-muted">
-                      {automationSummary(automation, templateNames)}
+                      {automationSummary(automation, templateNames, stageNames)}
                     </p>
                   </div>
 
@@ -762,6 +802,7 @@ export function AutomationsWorkspace({
           automation={editing}
           template={templateForForm}
           templates={templates}
+          stages={stages}
           existingAutomations={automations}
           onClose={closeForm}
         />

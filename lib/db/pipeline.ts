@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { AppError } from "@/lib/errors";
 import type { Pipeline, PipelineStage, Tenant } from "./types";
 import { query, type Result } from "./result";
@@ -290,17 +291,18 @@ export async function moveContactToStage(
   if (!stageRow.ok) return stageRow;
 
   const defaultPipeline = pipeline.data.id;
+  const movedDeals: Array<{ opportunityId: string; previousStageId: string }> = [];
 
-  return query<null>(async () => {
+  const result = await query<null>(async () => {
     const latest = await supabase
       .from("opportunities")
-      .select("id")
+      .select("id, stage_id")
       .eq("tenant_id", tenantId)
       .eq("pipeline_id", defaultPipeline)
       .eq("contact_id", contactId)
       .order("updated_at", { ascending: false })
       .limit(1)
-      .maybeSingle<{ id: string }>();
+      .maybeSingle<{ id: string; stage_id: string }>();
     if (latest.error) return { data: null, error: latest.error };
 
     const now = new Date().toISOString();
@@ -311,6 +313,7 @@ export async function moveContactToStage(
         .eq("tenant_id", tenantId)
         .eq("id", latest.data.id);
       if (error) return { data: null, error };
+      movedDeals.push({ opportunityId: latest.data.id, previousStageId: latest.data.stage_id });
     } else {
       const contact = await supabase
         .from("contacts")
@@ -343,6 +346,17 @@ export async function moveContactToStage(
       .eq("id", contactId);
     return { data: null, error };
   });
+  const movedDeal = movedDeals[0];
+  if (result.ok && movedDeal && movedDeal.previousStageId !== stageRow.data.id) {
+    await fireAutomationTrigger({
+      tenantId,
+      triggerType: "deal_stage_changed",
+      sourceRecordId: movedDeal.opportunityId,
+      contactId,
+      stageId: stageRow.data.id,
+    });
+  }
+  return result;
 }
 
 export async function nextPosition(

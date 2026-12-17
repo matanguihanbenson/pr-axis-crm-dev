@@ -13,6 +13,7 @@ export async function fireAutomationTrigger(input: {
   triggerType: AutomationTrigger;
   sourceRecordId: string;
   contactId: string;
+  stageId?: string;
 }): Promise<void> {
   const admin = getAdminSupabase();
   if (!admin) return;

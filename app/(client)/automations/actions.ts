@@ -74,6 +74,24 @@ async function templateErrors(
   return errors;
 }
 
+async function stageErrors(
+  supabase: NonNullable<Awaited<ReturnType<typeof getServerSupabase>>>,
+  tenantId: string,
+  input: { triggerType: string; triggerStageId?: string | null },
+): Promise<AutomationFormErrors> {
+  if (input.triggerType !== "deal_stage_changed" || !input.triggerStageId) return {};
+  const found = await supabase
+    .from("pipeline_stages")
+    .select("id")
+    .eq("tenant_id", tenantId)
+    .eq("id", input.triggerStageId)
+    .maybeSingle<{ id: string }>();
+  if (found.error || !found.data) {
+    return { triggerStageId: AUTOMATION_FORM.stageNotFound };
+  }
+  return {};
+}
+
 export async function createAutomationAction(input: unknown): Promise<AutomationActionResult> {
   let tenantId: string | undefined;
   try {
@@ -91,6 +109,10 @@ export async function createAutomationAction(input: unknown): Promise<Automation
     const badTemplates = await templateErrors(supabase, tenant, parsed.data.steps);
     if (Object.keys(badTemplates).length > 0) {
       return { error: TEMPLATE_REQUIRED_MESSAGE, fieldErrors: badTemplates };
+    }
+    const badStage = await stageErrors(supabase, tenant, parsed.data);
+    if (Object.keys(badStage).length > 0) {
+      return { error: AUTOMATION_FORM.stageNotFound, fieldErrors: badStage };
     }
 
     const guarded = await guardAction(
@@ -147,6 +169,10 @@ export async function updateAutomationAction(
     const badTemplates = await templateErrors(supabase, tenant, parsed.data.steps);
     if (Object.keys(badTemplates).length > 0) {
       return { error: TEMPLATE_REQUIRED_MESSAGE, fieldErrors: badTemplates };
+    }
+    const badStage = await stageErrors(supabase, tenant, parsed.data);
+    if (Object.keys(badStage).length > 0) {
+      return { error: AUTOMATION_FORM.stageNotFound, fieldErrors: badStage };
     }
 
     const guarded = await guardAction(

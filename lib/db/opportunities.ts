@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { AppError } from "@/lib/errors";
 import { mapSqlAuditFailure } from "./audit";
 import type { Opportunity, OpportunityCard, OpportunityContact } from "./types";
@@ -375,7 +376,21 @@ export async function updateOpportunity(
     Object.assign(write, valueFields(patch.value, tenantCurrency));
   }
 
-  return query<Opportunity>(() =>
+  let previousStageId: string | null = null;
+  if (patch.stageId !== undefined) {
+    const previous = await query<{ stage_id: string } | null>(() =>
+      supabase
+        .from("opportunities")
+        .select("stage_id")
+        .eq("tenant_id", tenantId)
+        .eq("id", opportunityId)
+        .maybeSingle<{ stage_id: string }>(),
+    );
+    if (!previous.ok) return previous;
+    previousStageId = previous.data?.stage_id ?? null;
+  }
+
+  const result = await query<Opportunity>(() =>
     supabase
       .from("opportunities")
       .update(write)
@@ -384,6 +399,21 @@ export async function updateOpportunity(
       .select("*")
       .single<Opportunity>(),
   );
+  if (
+    result.ok &&
+    patch.stageId !== undefined &&
+    previousStageId !== null &&
+    previousStageId !== patch.stageId
+  ) {
+    await fireAutomationTrigger({
+      tenantId,
+      triggerType: "deal_stage_changed",
+      sourceRecordId: result.data.id,
+      contactId: result.data.contact_id,
+      stageId: patch.stageId,
+    });
+  }
+  return result;
 }
 
 export async function setOpportunityArchived(
@@ -442,13 +472,23 @@ export async function moveOpportunity(
   stageId: string,
   position?: number,
 ): Promise<Result<Opportunity>> {
+  const previous = await query<{ stage_id: string } | null>(() =>
+    supabase
+      .from("opportunities")
+      .select("stage_id")
+      .eq("tenant_id", tenantId)
+      .eq("id", opportunityId)
+      .maybeSingle<{ stage_id: string }>(),
+  );
+  if (!previous.ok) return previous;
+
   const write: Record<string, unknown> = {
     stage_id: stageId,
     updated_at: new Date().toISOString(),
   };
   if (position !== undefined) write.position = position;
 
-  return query<Opportunity>(async () => {
+  const result = await query<Opportunity>(async () => {
     const { data, error } = await supabase
       .from("opportunities")
       .update(write)
@@ -467,4 +507,19 @@ export async function moveOpportunity(
 
     return { data, error };
   });
+  if (
+    result.ok &&
+    previous.data &&
+    previous.data.stage_id !== stageId &&
+    result.data.contact_id
+  ) {
+    await fireAutomationTrigger({
+      tenantId,
+      triggerType: "deal_stage_changed",
+      sourceRecordId: result.data.id,
+      contactId: result.data.contact_id,
+      stageId,
+    });
+  }
+  return result;
 }

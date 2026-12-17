@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { addDays, zonedTimeToUtc } from "@/lib/booking";
 import {
   lineTotalCents,
@@ -423,18 +424,24 @@ export async function markQuote(
 ): Promise<Result<boolean>> {
   // A page that knows the day it is closes the presses on an ended quote and on
   // a quote the customer already answered.
-  if (today) {
-    const held = await client
-      .from("quotes")
-      .select("status, valid_until, answer_source")
-      .eq("tenant_id", tenantId)
-      .eq("id", id)
-      .maybeSingle<{ status: QuoteStatus; valid_until: string | null; answer_source: QuoteAnswerSource | null }>();
-    const row = held.data;
-    if (!row) return { ok: true, data: false };
-    if (quoteView(row.status, row.valid_until, today, row.answer_source).expired) {
-      return { ok: true, data: false };
-    }
+  const held = await client
+    .from("quotes")
+    .select("status, valid_until, answer_source, contact_id")
+    .eq("tenant_id", tenantId)
+    .eq("id", id)
+    .maybeSingle<{
+      status: QuoteStatus;
+      valid_until: string | null;
+      answer_source: QuoteAnswerSource | null;
+      contact_id: string | null;
+    }>();
+  const previous = held.data;
+  if (!previous) return { ok: true, data: false };
+  if (
+    today &&
+    quoteView(previous.status, previous.valid_until, today, previous.answer_source).expired
+  ) {
+    return { ok: true, data: false };
   }
 
   const at = now.toISOString();
@@ -444,7 +451,7 @@ export async function markQuote(
       : { status, decided_at: at, answer_source: answerSource };
   const fromOwner = status !== "sent" && answerSource === "owner";
 
-  return query<boolean>(async () => {
+  const result = await query<boolean>(async () => {
     const base = client
       .from("quotes")
       .update(patch)
@@ -456,6 +463,21 @@ export async function markQuote(
     if (error) return { data: null, error };
     return { data: (data ?? []).length === 1, error: null };
   });
+  if (
+    result.ok &&
+    result.data &&
+    status === "accepted" &&
+    previous.status !== "accepted" &&
+    previous.contact_id
+  ) {
+    await fireAutomationTrigger({
+      tenantId,
+      triggerType: "quote_accepted",
+      sourceRecordId: id,
+      contactId: previous.contact_id,
+    });
+  }
+  return result;
 }
 
 export type ServiceChoice = { id: string; name: string; priceCents: number };

@@ -7,35 +7,68 @@ import type { PlanFeatureKey } from "@/lib/limits";
  * the record that triggered the automation.
  */
 
-export const AUTOMATION_TRIGGER_TYPES = [
-  "new_lead",
-  "booking_created",
-  "deal_won",
-] as const;
-
-export type AutomationTrigger = (typeof AUTOMATION_TRIGGER_TYPES)[number];
-
-export const AUTOMATION_TRIGGER_OPTIONS: Array<{
-  value: AutomationTrigger;
-  label: string;
-  description: string;
-}> = [
+export const AUTOMATION_TRIGGER_DEFINITIONS = [
   {
     value: "new_lead",
     label: "New lead or contact",
     description: "Runs when a new inquiry or contact is created.",
+    planFeature: "automations",
+    needsStage: false,
+  },
+  {
+    value: "quote_accepted",
+    label: "Quote accepted",
+    description: "Runs when a client accepts a quote on its link or an owner marks it accepted.",
+    planFeature: "automations",
+    needsStage: false,
+  },
+  {
+    value: "invoice_paid",
+    label: "Invoice paid",
+    description: "Runs when an invoice becomes fully paid.",
+    planFeature: "automations",
+    needsStage: false,
   },
   {
     value: "booking_created",
-    label: "Booking created",
-    description: "Runs when a new booking is created.",
+    label: "Booking confirmed",
+    description: "Runs when a client books a visit through the booking link.",
+    planFeature: "automations",
+    needsStage: false,
   },
   {
     value: "deal_won",
     label: "Deal marked won",
     description: "Runs when a deal is marked won.",
+    planFeature: "automations",
+    needsStage: false,
   },
-];
+  {
+    value: "deal_stage_changed",
+    label: "Deal stage changed",
+    description: "Runs when a deal moves to the stage you choose.",
+    planFeature: "automations",
+    needsStage: true,
+  },
+] as const;
+
+export type AutomationTrigger = (typeof AUTOMATION_TRIGGER_DEFINITIONS)[number]["value"];
+
+export const AUTOMATION_TRIGGER_TYPES = AUTOMATION_TRIGGER_DEFINITIONS.map(
+  (definition) => definition.value,
+);
+
+export const AUTOMATION_TRIGGER_OPTIONS: Array<{
+  value: AutomationTrigger;
+  label: string;
+  description: string;
+  needsStage: boolean;
+}> = AUTOMATION_TRIGGER_DEFINITIONS.map((definition) => ({
+  value: definition.value,
+  label: definition.label,
+  description: definition.description,
+  needsStage: definition.needsStage,
+}));
 
 export const AUTOMATION_MAX_DELAY_MINUTES = 43200;
 export const AUTOMATION_MAX_STEPS = 20;
@@ -58,6 +91,8 @@ export const AUTOMATION_FORM = {
   delayRequired: "Enter the number of minutes to wait.",
   notAdmin: "You do not have permission to change automations.",
   duplicateName: "You already have an automation with that name. Choose a new name.",
+  stageRequired: "Pick a stage for this trigger.",
+  stageNotFound: "Choose a stage that exists for this business.",
 } as const;
 
 export const automationStepSchema = z.discriminatedUnion("action", [
@@ -83,7 +118,15 @@ export const automationSchema = z.object({
     .trim()
     .min(1, AUTOMATION_FORM.nameRequired)
     .max(80, "Keep the automation name to 80 characters or fewer."),
-  triggerType: z.enum(AUTOMATION_TRIGGER_TYPES),
+  triggerType: z.enum(
+    AUTOMATION_TRIGGER_TYPES as [AutomationTrigger, ...AutomationTrigger[]],
+  ),
+  triggerStageId: z
+    .string()
+    .trim()
+    .uuid(AUTOMATION_FORM.stageRequired)
+    .nullable()
+    .optional(),
   delayMinutes: z
     .number()
     .int()
@@ -93,6 +136,14 @@ export const automationSchema = z.object({
     .array(automationStepSchema)
     .min(1, AUTOMATION_FORM.stepsRequired)
     .max(AUTOMATION_MAX_STEPS, `Keep the automation to ${AUTOMATION_MAX_STEPS} steps or fewer.`),
+}).superRefine((value, ctx) => {
+  if (triggerNeedsStage(value.triggerType) && !value.triggerStageId) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["triggerStageId"],
+      message: AUTOMATION_FORM.stageRequired,
+    });
+  }
 });
 
 export type AutomationInput = z.infer<typeof automationSchema>;
@@ -114,10 +165,28 @@ export function validateAutomationInput(
   return { ok: false, errors };
 }
 
+export function triggerDefinition(trigger: AutomationTrigger) {
+  return AUTOMATION_TRIGGER_DEFINITIONS.find((definition) => definition.value === trigger) ?? null;
+}
+
 export function triggerLabel(trigger: AutomationTrigger): string {
-  return (
-    AUTOMATION_TRIGGER_OPTIONS.find((option) => option.value === trigger)?.label ?? "Automation"
-  );
+  return triggerDefinition(trigger)?.label ?? "Automation";
+}
+
+export function triggerNeedsStage(trigger: AutomationTrigger): boolean {
+  return Boolean(triggerDefinition(trigger)?.needsStage);
+}
+
+export function triggerConditionLabel(
+  trigger: AutomationTrigger,
+  triggerStageId: string | null | undefined,
+  stageNames: Record<string, string> = {},
+): string {
+  if (trigger === "deal_stage_changed") {
+    const stageName = triggerStageId ? stageNames[triggerStageId] : undefined;
+    return stageName ? `${triggerLabel(trigger)} to ${stageName}` : triggerLabel(trigger);
+  }
+  return triggerLabel(trigger);
 }
 
 export type AutomationTemplateStep =
@@ -170,11 +239,9 @@ export const AUTOMATION_TEMPLATES: readonly AutomationTemplate[] = [
   },
 ];
 
-export const AUTOMATION_TRIGGER_PLAN_FEATURE: Record<AutomationTrigger, PlanFeatureKey> = {
-  new_lead: "automations",
-  booking_created: "automations",
-  deal_won: "automations",
-};
+export const AUTOMATION_TRIGGER_PLAN_FEATURE = Object.fromEntries(
+  AUTOMATION_TRIGGER_DEFINITIONS.map((definition) => [definition.value, definition.planFeature]),
+) as Record<AutomationTrigger, PlanFeatureKey>;
 
 export const AUTOMATION_ACTION_PLAN_FEATURE: Record<AutomationStep["action"], PlanFeatureKey> = {
   send_email: "automations",
@@ -276,9 +343,15 @@ export function stepSummary(
 }
 
 export function automationSummary(
-  automation: { triggerType: AutomationTrigger; delayMinutes: number; steps: AutomationStep[] },
+  automation: {
+    triggerType: AutomationTrigger;
+    triggerStageId?: string | null;
+    delayMinutes: number;
+    steps: AutomationStep[];
+  },
   templateNames: Record<string, string>,
+  stageNames: Record<string, string> = {},
 ): string {
   const timing = automation.delayMinutes > 0 ? `, ${timingLabel(automation.delayMinutes).toLowerCase()}` : "";
-  return `${triggerLabel(automation.triggerType)}${timing}: ${stepSummary(automation.steps, templateNames)}`;
+  return `${triggerConditionLabel(automation.triggerType, automation.triggerStageId, stageNames)}${timing}: ${stepSummary(automation.steps, templateNames)}`;
 }

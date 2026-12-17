@@ -10,7 +10,7 @@ import {
 import { query, type Result } from "./result";
 
 const COLUMNS =
-  "id, tenant_id, name, active, trigger_type, delay_minutes, steps, created_at, updated_at";
+  "id, tenant_id, name, active, trigger_type, trigger_stage_id, delay_minutes, steps, created_at, updated_at";
 const RUN_COLUMNS =
   "id, tenant_id, automation_id, trigger_type, source_record_id, contact_id, step_index, action, status, due_at, original_due_at, held_until, finished_at, error, created_at, updated_at";
 
@@ -20,6 +20,7 @@ export type Automation = {
   name: string;
   active: boolean;
   triggerType: AutomationTrigger;
+  triggerStageId: string | null;
   delayMinutes: number;
   steps: AutomationStep[];
   createdAt: string;
@@ -53,6 +54,7 @@ type AutomationRow = {
   name: string;
   active: boolean;
   trigger_type: AutomationTrigger;
+  trigger_stage_id: string | null;
   delay_minutes: number;
   steps: unknown;
   created_at: string;
@@ -95,6 +97,7 @@ function toRecord(row: AutomationRow): Automation {
     name: row.name,
     active: row.active,
     triggerType: row.trigger_type,
+    triggerStageId: row.trigger_stage_id ?? null,
     delayMinutes: row.delay_minutes,
     steps: parseSteps(row.steps),
     createdAt: row.created_at,
@@ -156,6 +159,7 @@ export async function createAutomation(
     tenant_id: tenantId,
     name: input.name,
     trigger_type: input.triggerType,
+    trigger_stage_id: input.triggerType === "deal_stage_changed" ? (input.triggerStageId ?? null) : null,
     delay_minutes: input.delayMinutes,
     steps: input.steps,
     updated_at: new Date().toISOString(),
@@ -195,6 +199,7 @@ export async function updateAutomation(
         .update({
           name: input.name,
           trigger_type: input.triggerType,
+          trigger_stage_id: input.triggerType === "deal_stage_changed" ? (input.triggerStageId ?? null) : null,
           delay_minutes: input.delayMinutes,
           steps: input.steps,
           updated_at: new Date().toISOString(),
@@ -261,23 +266,77 @@ export async function deleteAutomation(
   return { ok: true, data: result.data };
 }
 
+export type AutomationStageChoice = {
+  id: string;
+  name: string;
+  pipelineName: string;
+};
+
+/** Every pipeline stage that belongs to this business, for the trigger stage picker. */
+export async function listAutomationStageChoices(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<AutomationStageChoice[]>> {
+  const pipelines = await query<Array<{ id: string; name: string }>>(
+    () =>
+      supabase
+        .from("pipelines")
+        .select("id, name")
+        .eq("tenant_id", tenantId)
+        .order("position", { ascending: true })
+        .order("created_at", { ascending: true }),
+    "CRM_AUTOMATION_SAVE_FAILED",
+  );
+  if (!pipelines.ok) return pipelines;
+  if (pipelines.data.length === 0) return { ok: true, data: [] };
+
+  const stages = await query<Array<{ id: string; name: string; pipeline_id: string }>>(
+    () =>
+      supabase
+        .from("pipeline_stages")
+        .select("id, name, pipeline_id")
+        .eq("tenant_id", tenantId)
+        .in(
+          "pipeline_id",
+          pipelines.data.map((pipeline) => pipeline.id),
+        )
+        .order("position", { ascending: true }),
+    "CRM_AUTOMATION_SAVE_FAILED",
+  );
+  if (!stages.ok) return stages;
+
+  const pipelineNames = new Map(pipelines.data.map((pipeline) => [pipeline.id, pipeline.name]));
+  return {
+    ok: true,
+    data: stages.data.map((stage) => ({
+      id: stage.id,
+      name: stage.name,
+      pipelineName: pipelineNames.get(stage.pipeline_id) ?? "Pipeline",
+    })),
+  };
+}
+
 export async function listActiveAutomationsForTrigger(
   supabase: SupabaseClient,
   tenantId: string,
   triggerType: AutomationTrigger,
+  stageId?: string | null,
 ): Promise<Result<Automation[]>> {
-  const result = await query<AutomationRow[]>(
-    () =>
-      supabase
-        .from("automations")
-        .select(COLUMNS)
-        .eq("tenant_id", tenantId)
-        .eq("trigger_type", triggerType)
-        .eq("active", true)
-        .order("created_at", { ascending: true })
-        .returns<AutomationRow[]>(),
-    "CRM_AUTOMATION_SAVE_FAILED",
-  );
+  if (triggerType === "deal_stage_changed" && !stageId) return { ok: true, data: [] };
+  const result = await query<AutomationRow[]>(() => {
+    let request = supabase
+      .from("automations")
+      .select(COLUMNS)
+      .eq("tenant_id", tenantId)
+      .eq("trigger_type", triggerType)
+      .eq("active", true);
+    if (triggerType === "deal_stage_changed") {
+      request = request.eq("trigger_stage_id", stageId ?? "");
+    }
+    return request
+      .order("created_at", { ascending: true })
+      .returns<AutomationRow[]>();
+  }, "CRM_AUTOMATION_SAVE_FAILED");
   if (!result.ok) return result;
   return { ok: true, data: result.data.map(toRecord) };
 }

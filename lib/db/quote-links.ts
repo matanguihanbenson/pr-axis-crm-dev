@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import {
   lineTotalCents,
   quoteClosed,
@@ -374,7 +375,8 @@ export async function answerQuoteByToken(
 
   // The customer's press has no session, so this write runs with the service role
   // client, and the token plus its sent, unused state is the whole permission.
-  return query<"saved" | "used" | "unknown">(async () => {
+  const acceptedQuotes: Array<{ id: string; tenant_id: string; contact_id: string | null }> = [];
+  const result = await query<"saved" | "used" | "unknown">(async () => {
     const { data, error } = await admin
       .from("quotes")
       .update({
@@ -386,8 +388,25 @@ export async function answerQuoteByToken(
       .eq("token", token)
       .eq("status", "sent")
       .is("token_used_at", null)
-      .select("id");
+      .select("id, tenant_id, contact_id");
     if (error) return { data: null, error };
-    return { data: (data ?? []).length === 1 ? "saved" : "used", error: null };
+    const row = (data ?? [])[0] as
+      | { id: string; tenant_id: string; contact_id: string | null }
+      | undefined;
+    if (data?.length === 1 && row) {
+      acceptedQuotes.push(row);
+      return { data: "saved", error: null };
+    }
+    return { data: "used", error: null };
   });
+  const acceptedQuote = acceptedQuotes[0];
+  if (result.ok && result.data === "saved" && answer === "accepted" && acceptedQuote?.contact_id) {
+    await fireAutomationTrigger({
+      tenantId: acceptedQuote.tenant_id,
+      triggerType: "quote_accepted",
+      sourceRecordId: acceptedQuote.id,
+      contactId: acceptedQuote.contact_id,
+    });
+  }
+  return result;
 }
