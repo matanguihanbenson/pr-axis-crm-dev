@@ -65,6 +65,11 @@ export function paymentMoneyWords(cents: number, currency: PaymentCurrency | str
   return dollarsFromCents(safe);
 }
 
+export function paymentMoneyWithCurrency(cents: number, currency: string): string {
+  const code = String(currency).trim().toUpperCase() || "USD";
+  return `${paymentMoneyWords(cents, code)} ${code}`;
+}
+
 function datePartsInZone(
   iso: string | Date,
   timeZone: string,

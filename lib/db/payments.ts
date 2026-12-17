@@ -254,6 +254,29 @@ export async function readPaymentOrder(
  * database locks the order and returns duplicate on a replay, so a second
  * webhook changes nothing.
  */
+/** The owner reads this business's payment history through the tenant-scoped RLS client. */
+export async function listTenantPaymentOrders(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<PaymentOrder[]>> {
+  try {
+    const { data, error } = await supabase
+      .from("payment_orders")
+      .select("*")
+      .eq("tenant_id", tenantId)
+      .order("created_at", { ascending: false });
+    if (error) {
+      return {
+        ok: false,
+        error: new AppError("CRM_DATA_FAILED", { detail: databaseErrorDetail(error) }),
+      };
+    }
+    return { ok: true, data: (data ?? []).map(parseOrder) };
+  } catch (cause) {
+    return { ok: false, error: toAppError(cause, "CRM_DATA_FAILED") };
+  }
+}
+
 export async function fulfillPaymentOrder(
   admin: SupabaseClient,
   input: {

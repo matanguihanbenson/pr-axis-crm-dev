@@ -125,8 +125,7 @@ export const TOPICS: readonly HelpTopic[] = [
   {
     id: "automations",
     title: "Automations",
-    summary: "The eight recipes, the run log, and a failed run.",
-    comingSoon: true,
+    summary: "Add, edit, turn on or off, and delete an automation.",
   },
   {
     id: "booking",
@@ -2540,6 +2539,98 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
 
   {
+    topic: "automations",
+    slug: "automations-page",
+    section: "The Automations page",
+    title: "The Automations page",
+    answer:
+      "**Automations** lets the business owner add, edit, turn on or off, and delete an automation. An automation runs inside this app when its trigger happens. The run log is not in the app yet.",
+    steps: [
+      {
+        text: "Open **Automations**.",
+        see: "The **Automations** page with **New automation** and **Your automations**. When none exists, it says **No automations yet**.",
+      },
+      {
+        text: "Press **New automation**.",
+        see: "The form with **Name**, **Trigger**, **Timing** and **Steps**.",
+      },
+      {
+        text: "Type a **Name**, choose a **Trigger** and a **Timing**.",
+        see: "The triggers **New lead or contact**, **Booking created** and **Deal marked won**. The timing choices are **Immediately after the trigger** and **After a delay in minutes**.",
+      },
+      {
+        text: "Under **Steps**, press **Add step** and choose an **Action**: **Send template email** or **Add note to the record**.",
+        see: "Pick a **Template email** for an email step, or type **Note text** for a note step.",
+      },
+      {
+        text: "Press **Create automation**.",
+        see: "The toast **Automation saved** and the automation under **Your automations** with **On** or **Off**.",
+      },
+      {
+        text: "To turn an automation on or off, use its switch.",
+        see: "The toast **Automation turned on** or **Automation turned off**.",
+      },
+      {
+        text: "To change an automation, press **Edit**, change the fields, and press **Save changes**.",
+        see: "The toast **Automation saved**.",
+      },
+      {
+        text: "To remove an automation, press **Delete**, then confirm **Delete automation**.",
+        see: "The toast **Automation deleted**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If you do not see **New automation**, **Edit**, or **Delete**, ask the business owner. Only the owner can change automations. The line reads **You do not have permission to change automations.**",
+      "If the toast reads **Automation not saved**, read the line in the form, fix the field, and press **Create automation** again.",
+      "If the name is taken, read **You already have an automation with that name. Choose a new name.** and choose another name.",
+      "If a step has no template email, read **Pick a template email before you save. If you have no template email, create one in Settings, Email.** and pick one.",
+    ],
+    whatHappensNext:
+      "Read [[account/email-templates]] to write the template email an automation sends, or [[account/settings]] to change your business details.",
+    related: ["account/email-templates", "account/settings", "start-here/the-words-we-use"],
+    notBuilt: "The run log is not in the app yet.",
+    source:
+      "app/(client)/automations/page.tsx; components/client/automations/AutomationsWorkspace.tsx; lib/automations.ts; app/(client)/automations/actions.ts; owner request 17 Dec 2026",
+    labels: [
+      "Automations",
+      "New automation",
+      "Your automations",
+      "No automations yet",
+      "Name",
+      "Trigger",
+      "Timing",
+      "Steps",
+      "New lead or contact",
+      "Booking created",
+      "Deal marked won",
+      "Immediately after the trigger",
+      "After a delay in minutes",
+      "Add step",
+      "Action",
+      "Send template email",
+      "Add note to the record",
+      "Template email",
+      "Note text",
+      "Create automation",
+      "On",
+      "Off",
+      "Automation saved",
+      "Automation turned on",
+      "Automation turned off",
+      "Edit",
+      "Save changes",
+      "Delete",
+      "Delete automation",
+      "Automation deleted",
+      "Automation not saved",
+      "You do not have permission to change automations.",
+      "You already have an automation with that name. Choose a new name.",
+      "Pick a template email before you save. If you have no template email, create one in Settings, Email.",
+    ],
+    routes: ["/automations", "/settings", "/settings/emails"],
+  },
+
+  {
     topic: "account",
     slug: "settings",
     section: "Your business",
@@ -2925,6 +3016,57 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Only the owner can pay for this business.",
     ],
     routes: ["/settings", "/settings/plan"],
+  },
+  {
+    topic: "account",
+    slug: "billing-history",
+    section: "Plan and bill",
+    title: "Billing history",
+    answer:
+      "**Billing history** lists the payments this business made to pr-axis: plan charges, extra business slots and module purchases. It is separate from **Invoices**, which lists the bills you send to your customers. Only the business owner can see **Billing history**.",
+    steps: [
+      {
+        text: "Open **Settings**, choose the **Money** tab, and press **Plan and payment**.",
+        see: "The **Plan and payment** page with **Current plan**, **Plans**, **Extra business slot** and **Billing history**.",
+      },
+      {
+        text: "Read **Billing history**. The newest payment is first.",
+        see: "Each row shows the date, what it was for, the amount with currency, and the status **Paid**, **Pending** or **Failed**. A plan charge shows the plan name, an extra slot shows **Extra business slot**, and a module shows the module name.",
+      },
+      {
+        text: "Press **Open receipt** on a paid row.",
+        see: "The receipt page with the date, what it was for, the amount with currency and the status **Paid**. A pending or failed payment has no **Open receipt** link.",
+      },
+      {
+        text: "When no payment exists, read **No payments yet.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If you do not see **Billing history**, ask the business owner. Only the owner can see the payments for this business.",
+      "If a payment is missing, check that you are in the right business. Each business has its own **Billing history**.",
+      "If a payment shows **Pending**, wait for the payment provider to confirm it. The row changes to **Paid** or **Failed** after the server confirms the result.",
+    ],
+    whatHappensNext:
+      "Read [[account/plan-and-payment]] to change your plan, or [[calendar-reviews/invoices-page]] to see the bills you send to your customers.",
+    related: ["account/plan-and-payment", "account/plans-and-limits", "calendar-reviews/invoices-page"],
+    source:
+      "app/(client)/settings/plan/page.tsx; app/(client)/settings/plan/receipt/[id]/page.tsx; components/client/BillingHistory.tsx; lib/db/payments.ts; lib/payments/billing-history.ts; owner request 17 Dec 2026",
+    labels: [
+      "Settings",
+      "Money",
+      "Plan and payment",
+      "Current plan",
+      "Plans",
+      "Extra business slot",
+      "Billing history",
+      "Paid",
+      "Pending",
+      "Failed",
+      "Open receipt",
+      "No payments yet.",
+      "Invoices",
+    ],
+    routes: ["/settings", "/settings/plan", "/invoices"],
   },
   {
     topic: "account",
@@ -4309,6 +4451,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "Read **Top services**.",
         see: "The three services with the most completed visits in the range. When no service has one, it says **No service has a completed visit in this range.**",
       },
+      {
+        text: "Press a link under a block to open the related list for the same range. For example, **View won deals** opens **Pipeline** with the won deals for the range, and **View payments** opens **Invoices** with the payments for the range.",
+        see: "The list with the report range and filter active. Press **Download CSV** on the list to download the rows as a CSV file.",
+      },
     ],
     ifThisDoesNotWork: [
       "If a block shows its empty line, there are no matching records in that range. Pick another range to check a different period.",
@@ -4347,8 +4493,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No deal was won or lost in this range.",
       "Top services",
       "No service has a completed visit in this range.",
+      "View won deals",
+      "View payments",
+      "Pipeline",
+      "Invoices",
+      "Download CSV",
     ],
-    routes: ["/reports"],
+    routes: ["/reports", "/pipeline", "/invoices"],
   },
 ] as const;
 
