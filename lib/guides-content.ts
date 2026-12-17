@@ -2551,6 +2551,22 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The **Automations** page with **New automation** and **Your automations**. When none exists, it says **No automations yet**.",
       },
       {
+        text: "**Templates**",
+        see: "The **Automations** page shows ready-made templates: **Welcome a new lead**, **Confirm a booking**, and **Thank the customer when a deal is won**. Each card shows the trigger, timing, and steps in order. Only templates your plan allows are shown.",
+      },
+      {
+        text: "Select **Use this template**.",
+        see: "The normal form opens with the name, trigger, immediate timing, and steps filled in. Pick a template email for each email step. You can change any part before you save. Nothing is created until you select **Save**.",
+      },
+      {
+        text: "An email step cannot be saved without a template email.",
+        see: "Pick a template email before you save. If you have no template email, create one in Settings, Email.",
+      },
+      {
+        text: "If you already have an automation with the same name in this business, choose a new name.",
+        see: "The app shows: \"You already have an automation with that name. Choose a new name.\"",
+      },
+      {
         text: "Press **New automation**.",
         see: "The form with **Name**, **Trigger**, **Timing** and **Steps**.",
       },
@@ -2582,7 +2598,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If you do not see **New automation**, **Edit**, or **Delete**, ask the business owner. Only the owner can change automations. The line reads **You do not have permission to change automations.**",
       "If the toast reads **Automation not saved**, read the line in the form, fix the field, and press **Create automation** again.",
-      "If the name is taken, read **You already have an automation with that name. Choose a new name.** and choose another name.",
+      "If the name is already used in this business, the app shows **You already have an automation with that name. Choose a new name.** Choose a new name.",
       "If a step has no template email, read **Pick a template email before you save. If you have no template email, create one in Settings, Email.** and pick one.",
     ],
     whatHappensNext:
@@ -2610,6 +2626,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Send template email",
       "Add note to the record",
       "Template email",
+      "Templates",
+      "Welcome a new lead",
+      "Confirm a booking",
+      "Thank the customer when a deal is won",
+      "Use this template",
+      "Save",
       "Note text",
       "Create automation",
       "On",
@@ -2935,7 +2957,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the **Plans** cards to see what each plan sets: how many businesses, team seats, contacts, custom fields, files, emails and daily searches you get.",
-        see: "Each plan card shows its price and what it includes. The plan you are on reads **You are on this plan.**",
+        see: "Each plan card shows its price in USD and PHP, who it fits, and what it includes. The plan you are on reads **Current plan**.",
       },
       {
         text: "When you pass a ceiling, adding stops and you read one line saying what is full and which plan raises it.",
@@ -2961,7 +2983,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Plan and payment",
       "Current plan",
       "Plans",
-      "You are on this plan.",
       "Upgrade",
     ],
     routes: ["/settings", "/settings/plan"],
@@ -2980,15 +3001,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Under **Plans**, choose the plan you want.",
-        see: "Each plan shows its price and what it includes. The plan you are on reads **You are on this plan.** A higher plan shows a press with its name and the payment provider.",
+        see: "Each plan shows its price in USD and PHP, who it fits, and what it includes. The plan you are on reads **Current plan**. A higher plan shows **Upgrade**. A lower plan shows **Move to Starter** or **Switch to Growth**.",
       },
       {
-        text: "Press the plan press to pay by card.",
-        see: "**Opening checkout** shows while the page opens the payment provider. You pay by card. Your card details go to the payment provider, never to this app.",
+        text: "Press **Upgrade** to pay by card, or press **Move to Starter** or **Switch to Growth** to schedule a lower plan.",
+        see: "**Opening checkout** shows while the page opens the payment provider. You pay by card. Your card details go to the payment provider, never to this app. A lower plan opens a confirmation first and changes at the end of the paid month.",
       },
       {
         text: "Finish the payment on the provider page, then return to the app.",
-        see: "A paid plan starts as soon as the payment is confirmed. If the page reads **We are still confirming your payment…**, wait for the payment to be confirmed. The new plan then shows under **Current plan**.",
+        see: "A paid plan starts as soon as the payment is confirmed. If the page reads **We are still confirming your payment…**, wait for the payment to be confirmed. The new plan then shows as **Current plan**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -3008,7 +3029,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Current plan",
       "Plans",
       "Extra business slot",
-      "You are on this plan.",
+      "Upgrade",
+      "Move to Starter",
+      "Switch to Growth",
       "Opening checkout",
       "We are still confirming your payment…",
       "Payments are not set up yet.",

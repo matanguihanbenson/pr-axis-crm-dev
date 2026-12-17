@@ -1,6 +1,14 @@
 import { dollarsFromCents } from "@/lib/business-words";
 import type { TenantPlan } from "@/lib/db/types";
 import {
+  formatCount,
+  PLAN_FEATURE_KEYS,
+  type LimitValue,
+  type PlanDefinition,
+  type PlanFeatureKey,
+  type PlanLimitState,
+} from "@/lib/limits";
+import {
   PAYMENT_PLAN_LABEL,
   PAYMENT_PLAN_ORDER,
   PLAN_AUDIENCE,
@@ -37,9 +45,18 @@ export type PaymentPlanView = {
   audience: string;
   isFree: boolean;
   isCurrent: boolean;
+  isFeatured: boolean;
   limitLine: string;
   priceUsd: string;
   pricePhp: string;
+  priceUsdWithCurrency: string;
+  pricePhpWithCurrency: string;
+  includes: string[];
+  buttonLabel: string;
+  buttonKind: "current" | "upgrade" | "downgrade";
+  loadingLabel: string;
+  canChange: boolean;
+  changeProvider: PaymentProviderId | null;
   canUpgrade: boolean;
   upgradeLabel: string | null;
   purchaseOptions: PaymentOption[];
@@ -94,6 +111,22 @@ export const PAYMENT_COPY = {
     "The slot price is not set yet. Add business_slot_price and business_slot_price_php in system_settings, then try again.",
   upgradeRule:
     "An up-plan move charges the full new price today, starts today and does not refund unused days. A down-plan move is scheduled for the end of the paid period; the current plan stays until that date, then the account drops and the next charge is the new price. Nothing changes before you confirm.",
+  planSectionTitle: "Plans",
+  planIncludesTitle: "What's included",
+  currentPlan: "Current plan",
+  upgrade: "Upgrade",
+  switchToGrowth: "Switch to Growth",
+  moveToStarter: "Move to Starter",
+  movingTo: (planLabel: string) => `Moving you to ${planLabel}...`,
+  scheduledChange: (planLabel: string, dateLabel: string) =>
+    `Scheduled: ${planLabel} starts on ${dateLabel}.`,
+  planChangeScheduledTitle: "Plan change scheduled",
+  planChangeScheduled: (planLabel: string, dateLabel: string) =>
+    `Move to ${planLabel} scheduled for ${dateLabel}.`,
+  planChangeNotSaved: "Plan change not saved",
+  checkoutOpened: "Checkout opened",
+  checkoutOpenedBody: (planLabel: string) =>
+    `Finish the payment in the new tab to move to ${planLabel}.`,
   slotKept: "This slot is yours to keep. An empty slot costs nothing.",
   back: "Back to plan and payment",
   checkAgain: "Check again",
@@ -140,6 +173,72 @@ function countLine(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+const PLAN_FEATURE_LABELS: Record<PlanFeatureKey, string> = {
+  email_branding: "Email branding",
+  invoice_pdf_attachment: "Invoice PDF attachment",
+  automations: "Automations",
+  store: "Store buying",
+};
+
+function limitWords(value: LimitValue, one: string, many: string): string | null {
+  if (value === null) return null;
+  if (value === "unlimited") return `Unlimited ${many}`;
+  return `${formatCount(value)} ${value === 1 ? one : many}`;
+}
+
+function fileLimitWords(value: LimitValue): string | null {
+  if (value === null) return null;
+  if (value === "unlimited") return "Unlimited files";
+  if (value >= 1024 && value % 1024 === 0) {
+    return `${formatCount(value / 1024)} GB of files`;
+  }
+  return `${formatCount(value)} MB of files`;
+}
+
+function planIncludes(
+  definition: PlanDefinition | null | undefined,
+  details: PaymentCatalog["plans"][PaymentPlanCode],
+): string[] {
+  if (!definition) {
+    const lines: string[] = [];
+    if (details.limit !== null) lines.push(countLine(details.limit, "business", "businesses"));
+    if (details.staffLimit !== null) {
+      lines.push(countLine(details.staffLimit, "staff seat", "staff seats"));
+    }
+    return lines;
+  }
+
+  const lines: string[] = [];
+  const add = (line: string | null) => {
+    if (line) lines.push(line);
+  };
+  add(limitWords(definition.limits.businesses, "business", "businesses"));
+  add(limitWords(definition.limits.staff_seats, "staff seat", "staff seats"));
+  add(limitWords(definition.limits.contacts, "contact", "contacts"));
+  add(limitWords(definition.limits.invoices_month, "invoice a month", "invoices a month"));
+  add(
+    limitWords(
+      definition.limits.find_searches_day,
+      "Find clients search a day",
+      "Find clients searches a day",
+    ),
+  );
+  add(limitWords(definition.limits.find_search_rows, "row per search", "rows per search"));
+  add(
+    limitWords(
+      definition.limits.custom_fields,
+      "custom field per record type",
+      "custom fields per record type",
+    ),
+  );
+  add(fileLimitWords(definition.limits.files_mb));
+  add(limitWords(definition.limits.emails_month, "email a month", "emails a month"));
+  for (const feature of PLAN_FEATURE_KEYS) {
+    if (definition.features[feature] === true) lines.push(PLAN_FEATURE_LABELS[feature]);
+  }
+  return lines;
+}
+
 function purchaseLabel(input: {
   phrase: string;
   provider: PaymentProviderId;
@@ -170,6 +269,7 @@ export function paymentScreenModel(input: {
   scheduledPlan?: string | null;
   scheduledPlanAt?: string | null;
   timezone?: string | null;
+  planState?: PlanLimitState | null;
 }): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
@@ -201,6 +301,7 @@ export function paymentScreenModel(input: {
     const isFree = value === "starter";
     const isHigher = currentIndex >= 0 && index > currentIndex;
     const isLower = currentIndex >= 0 && index < currentIndex;
+    const definition = input.planState?.plans[value] ?? null;
 
     const businessLine =
       details.limit === null
@@ -226,6 +327,16 @@ export function paymentScreenModel(input: {
       : phpCentavos === null
         ? PAYMENT_COPY.noPesoPrice
         : phpLine(phpCentavos, "a month per account");
+    const priceUsdWithCurrency = isFree
+      ? "Free"
+      : details.priceCents === null
+        ? "Plan price is not set."
+        : `${dollarsFromCents(details.priceCents)} USD a month per account`;
+    const pricePhpWithCurrency = isFree
+      ? "Free"
+      : phpCentavos === null
+        ? PAYMENT_COPY.noPesoPrice
+        : `${pesoFromCentavos(phpCentavos)} PHP a month per account`;
 
     const purchaseOptions: PaymentOption[] = [];
     if (!isFree && isHigher) {
@@ -243,10 +354,34 @@ export function paymentScreenModel(input: {
 
     const upgradeLabel = purchaseOptions[0]?.label ?? null;
     const canUpgrade = purchaseOptions.length > 0;
+    const firstAvailable = available[0] ?? null;
+    const changeProvider: PaymentProviderId | null = isCurrent
+      ? null
+      : isHigher
+        ? (purchaseOptions[0]?.provider ?? null)
+        : isFree
+          ? (firstAvailable?.id ?? null)
+          : (available.find((method) =>
+              method.id === "polar"
+                ? details.priceCents !== null && details.priceCents > 0
+                : details.pricePhpCentavos !== null && details.pricePhpCentavos > 0,
+            )?.id ?? null);
     const missingLine =
-      !isFree && isHigher && available.length > 0 && purchaseOptions.length === 0
+      !isCurrent && !isFree && available.length > 0 && changeProvider === null
         ? PAYMENT_COPY.planPriceNotSet(value)
         : null;
+    const buttonLabel = isCurrent
+      ? PAYMENT_COPY.currentPlan
+      : isHigher
+        ? PAYMENT_COPY.upgrade
+        : value === "crm_system"
+          ? PAYMENT_COPY.switchToGrowth
+          : PAYMENT_COPY.moveToStarter;
+    const buttonKind: PaymentPlanView["buttonKind"] = isCurrent
+      ? "current"
+      : isHigher
+        ? "upgrade"
+        : "downgrade";
 
     return {
       value,
@@ -254,9 +389,18 @@ export function paymentScreenModel(input: {
       audience,
       isFree,
       isCurrent,
+      isFeatured: value === "crm_system",
       limitLine,
       priceUsd,
       pricePhp,
+      priceUsdWithCurrency,
+      pricePhpWithCurrency,
+      includes: planIncludes(definition, details),
+      buttonLabel,
+      buttonKind,
+      loadingLabel: PAYMENT_COPY.movingTo(label),
+      canChange: changeProvider !== null,
+      changeProvider,
       canUpgrade,
       upgradeLabel,
       purchaseOptions,

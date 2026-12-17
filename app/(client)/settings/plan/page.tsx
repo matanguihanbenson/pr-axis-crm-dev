@@ -6,6 +6,7 @@ import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { PageHeader } from "@/components/shared/PageHeader";
 import type { TenantPlan } from "@/lib/db/types";
 import { getClientSession } from "@/lib/auth/session";
+import { readPlanLimitState } from "@/lib/db/limits";
 import { readModuleProducts } from "@/lib/db/module-store";
 import { listTenantPaymentOrders, readPaymentGraceState } from "@/lib/db/payments";
 import { buildBillingHistoryRows } from "@/lib/payments/billing-history";
@@ -27,12 +28,13 @@ export default async function PlanPaymentPage() {
   if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const admin = getAdminSupabase();
-  const [catalog, methods, graceRead, ordersRead, productsRead] = await Promise.all([
+  const [catalog, methods, graceRead, ordersRead, productsRead, planStateRead] = await Promise.all([
     readPaymentCatalog(),
     readPaymentMethodViews(),
     admin ? readPaymentGraceState(admin, session.data.tenant.id) : Promise.resolve(null),
     listTenantPaymentOrders(supabase, session.data.tenant.id),
     readModuleProducts(),
+    readPlanLimitState(supabase, session.data.tenant.id),
   ]);
   if (!ordersRead.ok) {
     return (
@@ -70,6 +72,7 @@ export default async function PlanPaymentPage() {
     scheduledPlan: session.data.tenant.scheduled_plan ?? null,
     scheduledPlanAt: session.data.tenant.scheduled_plan_at ?? null,
     timezone: session.data.tenant.timezone ?? null,
+    planState: planStateRead.ok ? planStateRead.data : null,
   });
 
   return (

@@ -1,35 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
 import {
   previewPlanChangeAction,
   schedulePlanChangeAction,
   startPaymentAction,
 } from "@/app/(client)/settings/plan/actions";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { PaymentGraceBanner } from "@/components/client/PaymentGraceBanner";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import type { PaymentPlanChangePreview } from "@/lib/payments/plan-change";
 import type { PaymentOption, PaymentPlanView, PaymentScreenModel } from "@/lib/payments/words";
 import { PAYMENT_COPY } from "@/lib/payments/words";
-
-type PaymentRequest = { kind: "plan_upgrade"; plan: string } | { kind: "slot" };
+import { cn } from "@/lib/utils/cn";
 
 type ConfirmState = {
-  key: string;
   plan: PaymentPlanView;
-  provider: PaymentOption["provider"];
   preview: PaymentPlanChangePreview;
 };
 
 export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
   const router = useRouter();
+  const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const loadingToastId = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      if (loadingToastId.current) toast.dismiss(loadingToastId.current);
+    };
+  }, [toast]);
 
   async function startSlot(key: string, provider: PaymentOption["provider"]) {
     if (pending) return;
@@ -59,22 +66,21 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
     }
   }
 
-  async function openPlanConfirm(
-    key: string,
-    plan: PaymentPlanView,
-    provider: PaymentOption["provider"],
-  ) {
-    if (pending) return;
+  async function openPlanConfirm(plan: PaymentPlanView) {
+    if (pending || !plan.changeProvider) return;
     setError(null);
     setNotice(null);
-    setPending(key);
+    setPending(plan.value);
     try {
-      const result = await previewPlanChangeAction({ plan: plan.value, provider });
+      const result = await previewPlanChangeAction({
+        plan: plan.value,
+        provider: plan.changeProvider,
+      });
       if (result.error || !result.preview) {
         setError(result.error ?? PAYMENT_COPY.notChange);
         return;
       }
-      setConfirm({ key, plan, provider, preview: result.preview });
+      setConfirm({ plan, preview: result.preview });
     } catch {
       setError(PAYMENT_COPY.notChange);
     } finally {
@@ -84,52 +90,86 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
 
   async function confirmPlanChange() {
     if (!confirm) return;
+    const { plan, preview } = confirm;
+    const provider = plan.changeProvider;
+    if (!provider) return;
     setError(null);
-    if (confirm.preview.direction === "up") {
+    setNotice(null);
+
+    if (preview.direction === "up") {
       const payTab = window.open("", "_blank");
       if (!payTab) {
         setError(PAYMENT_COPY.popupBlocked);
+        toast.error(PAYMENT_COPY.planChangeNotSaved, PAYMENT_COPY.popupBlocked);
         return;
       }
-      setPending(confirm.key);
+      setPending(plan.value);
+      const loadingId = toast.show({
+        type: "loading",
+        title: PAYMENT_COPY.movingTo(preview.targetLabel),
+        duration: null,
+      });
+      loadingToastId.current = loadingId;
       try {
         const result = await startPaymentAction({
           kind: "plan_upgrade",
-          plan: confirm.plan.value,
-          provider: confirm.provider,
+          plan: plan.value,
+          provider,
         });
         if (result.error || !result.checkoutUrl) {
           payTab.close();
-          setError(result.error ?? PAYMENT_COPY.startFailed);
+          const message = result.error ?? PAYMENT_COPY.startFailed;
+          setError(message);
+          toast.error(PAYMENT_COPY.planChangeNotSaved, message);
           return;
         }
         payTab.location.href = result.checkoutUrl;
+        toast.success(
+          PAYMENT_COPY.checkoutOpened,
+          PAYMENT_COPY.checkoutOpenedBody(preview.targetLabel),
+        );
       } catch {
         payTab.close();
         setError(PAYMENT_COPY.startFailed);
+        toast.error(PAYMENT_COPY.planChangeNotSaved, PAYMENT_COPY.startFailed);
       } finally {
+        if (loadingId) toast.dismiss(loadingId);
+        if (loadingToastId.current === loadingId) loadingToastId.current = undefined;
         setPending(null);
       }
       return;
     }
 
-    setPending(confirm.key);
+    setPending(plan.value);
+    const loadingId = toast.show({
+      type: "loading",
+      title: PAYMENT_COPY.movingTo(preview.targetLabel),
+      duration: null,
+    });
+    loadingToastId.current = loadingId;
     try {
       const result = await schedulePlanChangeAction({
-        plan: confirm.plan.value,
-        provider: confirm.provider,
+        plan: plan.value,
+        provider,
       });
       if (result.error) {
         setError(result.error);
+        toast.error(PAYMENT_COPY.planChangeNotSaved, result.error);
         return;
       }
-      setNotice(
-        `Move to ${confirm.preview.targetLabel} scheduled for ${confirm.preview.periodEndWords}.`,
+      const scheduled = PAYMENT_COPY.planChangeScheduled(
+        preview.targetLabel,
+        preview.periodEndWords,
       );
+      setNotice(scheduled);
+      toast.success(PAYMENT_COPY.planChangeScheduledTitle, scheduled);
       router.refresh();
     } catch {
       setError(PAYMENT_COPY.planChangeFailed);
+      toast.error(PAYMENT_COPY.planChangeNotSaved, PAYMENT_COPY.planChangeFailed);
     } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      if (loadingToastId.current === loadingId) loadingToastId.current = undefined;
       setPending(null);
     }
   }
@@ -137,18 +177,6 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
   return (
     <div className="space-y-4">
       <PaymentGraceBanner banner={model.graceBanner} />
-
-      <Card>
-        <CardHeader title="Current plan" description={model.currentPlanLabel} />
-        {model.scheduledChange ? (
-          <CardBody className="border-t border-hairline pt-4">
-            <p className="text-xs text-muted">
-              Scheduled: {model.scheduledChange.planLabel} starts on{" "}
-              {model.scheduledChange.dateLabel}.
-            </p>
-          </CardBody>
-        ) : null}
-      </Card>
 
       {model.setupLine ? (
         <p
@@ -174,68 +202,76 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
         </p>
       ) : null}
 
-      <section aria-label="Plans" className="space-y-2">
-        <h2 className="text-sm font-semibold text-ink">Plans</h2>
-        <div className="grid gap-4 md:grid-cols-2">
+      <section aria-label={PAYMENT_COPY.planSectionTitle} className="space-y-2">
+        <h2 className="text-sm font-semibold text-ink">{PAYMENT_COPY.planSectionTitle}</h2>
+        <div className="grid gap-4 pt-2 md:grid-cols-3 md:items-stretch">
           {model.plans.map((plan) => (
-            <Card key={plan.value}>
-              <CardHeader title={plan.label} description={plan.audience} />
-              <CardBody className="space-y-3 border-t border-hairline pt-4">
-                {plan.isFree ? (
-                  <p className="text-sm text-ink">{plan.priceUsd}</p>
-                ) : (
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    {model.showUsd ? <p className="text-sm text-ink">{plan.priceUsd}</p> : null}
-                    {model.showPhp ? <p className="text-sm text-muted">{plan.pricePhp}</p> : null}
-                  </div>
+            <div
+              key={plan.value}
+              className={cn("h-full min-w-0", plan.isFeatured && "md:-translate-y-2")}
+            >
+              <Card
+                className={cn(
+                  "flex h-full flex-col",
+                  plan.isFeatured && "plan-card-lifted",
                 )}
-                <p className="text-xs text-muted">{plan.limitLine}</p>
-                {plan.isCurrent ? (
-                  <p className="text-xs text-muted">You are on this plan.</p>
-                ) : null}
-                {!plan.isCurrent && plan.missingLine ? (
-                  <p className="text-xs text-muted">{plan.missingLine}</p>
-                ) : null}
-                {!plan.isCurrent && plan.purchaseOptions.length > 0 ? (
-                  <div className="flex flex-wrap gap-2">
-                    {plan.purchaseOptions.map((option) => {
-                      const key = `${plan.value}:${option.provider}`;
-                      return (
-                        <Button
-                          key={key}
-                          variant="primary"
-                          onClick={() => openPlanConfirm(key, plan, option.provider)}
-                          disabled={pending !== null}
-                          isLoading={pending === key}
-                        >
-                          {pending === key ? "Opening checkout" : option.label}
-                        </Button>
-                      );
-                    })}
+              >
+                <CardHeader
+                  title={plan.label}
+                  action={
+                    plan.isCurrent ? (
+                      <span className="rounded-full border border-accent px-2 py-0.5 text-xs font-medium text-accent">
+                        {PAYMENT_COPY.currentPlan}
+                      </span>
+                    ) : undefined
+                  }
+                />
+                <CardBody className="flex flex-1 flex-col gap-4 border-t border-hairline pt-4">
+                  <div className="space-y-1">
+                    <p className="text-lg leading-6 font-semibold text-ink">
+                      {plan.priceUsdWithCurrency}
+                    </p>
+                    {!plan.isFree ? (
+                      <p className="text-sm text-muted">{plan.pricePhpWithCurrency}</p>
+                    ) : null}
                   </div>
-                ) : null}
-                {!plan.isCurrent && plan.canSchedule ? (
-                  <div className="flex flex-wrap gap-2">
-                    {model.methods
-                      .filter((method) => method.available)
-                      .map((method) => {
-                        const key = `schedule:${plan.value}:${method.id}`;
-                        return (
-                          <Button
-                            key={key}
-                            variant="secondary"
-                            onClick={() => openPlanConfirm(key, plan, method.id)}
-                            disabled={pending !== null}
-                            isLoading={pending === key}
-                          >
-                            {plan.scheduleLabel ?? `Move to ${plan.label}`}
-                          </Button>
-                        );
-                      })}
+                  <p className="text-sm text-muted">{plan.audience}</p>
+                  <Button
+                    variant={plan.isFeatured && !plan.isCurrent ? "primary" : "secondary"}
+                    className="min-h-11 w-full"
+                    disabled={plan.isCurrent || !plan.canChange || pending !== null}
+                    isLoading={pending === plan.value}
+                    onClick={() => openPlanConfirm(plan)}
+                  >
+                    {plan.buttonLabel}
+                  </Button>
+                  {plan.missingLine ? (
+                    <p className="text-xs text-muted">{plan.missingLine}</p>
+                  ) : null}
+                  {plan.isCurrent && model.scheduledChange ? (
+                    <p className="rounded-control border border-accent/40 bg-raised p-3 text-xs text-ink">
+                      {PAYMENT_COPY.scheduledChange(
+                        model.scheduledChange.planLabel,
+                        model.scheduledChange.dateLabel,
+                      )}
+                    </p>
+                  ) : null}
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted">
+                      {PAYMENT_COPY.planIncludesTitle}
+                    </p>
+                    <ul className="space-y-1.5">
+                      {plan.includes.map((line) => (
+                        <li key={line} className="flex gap-2 text-sm text-ink">
+                          <Check className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+                          <span className="min-w-0 wrap-anywhere">{line}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                ) : null}
-              </CardBody>
-            </Card>
+                </CardBody>
+              </Card>
+            </div>
           ))}
         </div>
         <p className="text-xs text-muted">{model.upgradeRule}</p>
