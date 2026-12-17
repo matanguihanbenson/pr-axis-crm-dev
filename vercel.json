@@ -6,8 +6,8 @@
       "schedule": "20 8 * * *"
     },
     {
-      "path": "/api/cron/automations",
-      "schedule": "*/5 * * * *"
+      "path": "/api/cron/security-cleanup",
+      "schedule": "45 3 * * *"
     }
   ]
 }
