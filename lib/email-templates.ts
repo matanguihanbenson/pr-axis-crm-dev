@@ -1,11 +1,12 @@
 import { z } from "zod";
 
-export const EMAIL_TEMPLATE_KINDS = ["general", "new_leads"] as const;
+export const EMAIL_TEMPLATE_KINDS = ["general", "new_leads", "receipt"] as const;
 export type EmailTemplateKind = (typeof EMAIL_TEMPLATE_KINDS)[number];
 
 export const EMAIL_TEMPLATE_KIND_LABELS: Record<EmailTemplateKind, string> = {
   general: "General message",
   new_leads: "New leads notice",
+  receipt: "Payment receipt",
 };
 
 export const EMAIL_FONTS = [
@@ -126,6 +127,24 @@ export const MERGE_TAGS = [
     label: "Booking link",
     description: "Your booking page link.",
   },
+  {
+    tag: "{{payment.amount}}",
+    key: "payment.amount",
+    label: "Payment amount",
+    description: "The amount paid, with currency.",
+  },
+  {
+    tag: "{{payment.plan}}",
+    key: "payment.plan",
+    label: "Payment plan",
+    description: "The plan or slot that was bought.",
+  },
+  {
+    tag: "{{payment.date}}",
+    key: "payment.date",
+    label: "Payment date",
+    description: "The day the payment was confirmed.",
+  },
 ] as const;
 
 export type MergeTag = (typeof MERGE_TAGS)[number];
@@ -185,6 +204,21 @@ export const SAMPLE_TEMPLATES: readonly SampleEmailTemplate[] = [
       },
       { type: "button", label: "Reply to the lead", url: "mailto:{{customer.email}}" },
       { type: "footer", text: "This notice goes to your business." },
+    ],
+  },
+  {
+    id: "receipt",
+    name: "A payment receipt",
+    kind: "receipt",
+    subject: "Your receipt from {{business.name}}",
+    blocks: [
+      { type: "logo" },
+      { type: "heading", text: "Payment received" },
+      {
+        type: "text",
+        text: "Thank you for your payment.\n\nAmount: {{payment.amount}}\nPlan: {{payment.plan}}\nDate: {{payment.date}}",
+      },
+      { type: "footer", text: "You received this receipt from {{business.name}}." },
     ],
   },
 ] as const;
@@ -269,9 +303,16 @@ export function escapeHtml(value: string): string {
 
 const TAG_PATTERN = /\{\{\s*([a-z][a-z0-9_.]*)\s*\}\}/g;
 
+export const SAMPLE_RECEIPT_VALUES: Record<string, string> = {
+  "payment.amount": "$19",
+  "payment.plan": "Growth",
+  "payment.date": "16 December 2026",
+};
+
 export function mergeValues(
   business: EmailBusinessFacts,
   customer: EmailCustomerSample = SAMPLE_CUSTOMER,
+  extraValues: Record<string, string> = {},
 ): Record<string, string> {
   return {
     "customer.name": customer.name,
@@ -280,6 +321,8 @@ export function mergeValues(
     "business.phone": business.phone,
     "business.email": business.email,
     "business.booking_link": business.bookingLink,
+    ...SAMPLE_RECEIPT_VALUES,
+    ...extraValues,
   };
 }
 
@@ -357,8 +400,9 @@ export function buildEmailTemplate(
   template: EmailTemplateDraft,
   business: EmailBusinessFacts,
   customer: EmailCustomerSample = SAMPLE_CUSTOMER,
+  extraValues: Record<string, string> = {},
 ): { subject: string; text: string; mjml: string } {
-  const values = mergeValues(business, customer);
+  const values = mergeValues(business, customer, extraValues);
   const subject = fillMergeTags(template.subject, values, "subject");
   const stack = fontStack(template.font);
   const blocks = template.blocks

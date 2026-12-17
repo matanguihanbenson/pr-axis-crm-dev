@@ -386,6 +386,32 @@ function timestampText(value: unknown): string | null {
   return Number.isNaN(Date.parse(raw)) ? null : raw;
 }
 
+export type PolarProductMapping =
+  | { kind: "plan_upgrade"; plan: "crm_system" | "full_automate" }
+  | { kind: "slot" };
+
+/**
+ * Match a Polar product id from a signed order back to the plan or slot this
+ * app sells. The id is stored in system_settings when the checkout is made.
+ */
+export async function resolvePolarProduct(
+  productId: string | null,
+): Promise<PolarProductMapping | null> {
+  const id = productId?.trim();
+  if (!id) return null;
+  const mappings: Array<{ setting: string; mapping: PolarProductMapping }> = [
+    { setting: PRODUCT_SETTINGS.plan_crm_system.setting, mapping: { kind: "plan_upgrade", plan: "crm_system" } },
+    { setting: PRODUCT_SETTINGS.plan_full_automate.setting, mapping: { kind: "plan_upgrade", plan: "full_automate" } },
+    { setting: PRODUCT_SETTINGS.slot_once.setting, mapping: { kind: "slot" } },
+    { setting: PRODUCT_SETTINGS.slot_monthly.setting, mapping: { kind: "slot" } },
+  ];
+  for (const entry of mappings) {
+    const stored = parseStoredProduct(await getSystemSetting(entry.setting));
+    if (stored?.id === id) return entry.mapping;
+  }
+  return null;
+}
+
 function parseEvent(json: unknown): PaymentWebhookEvent {
   const root = record(json);
   const eventType = text(root.type) ?? "";
@@ -395,24 +421,40 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
 
   if (eventType === "order.paid") {
     const metadata = record(data.metadata);
-    const orderId = text(metadata.order_id);
-    const amountCents =
-      positiveInteger(data.net_amount) ??
-      positiveInteger(data.subtotal_amount) ??
-      positiveInteger(data.total_amount);
+    const customer = record(data.customer);
+    // Polar puts the product price in subtotal_amount/total_amount and the net
+    // after tax in net_amount. The order row stores the price the buyer paid,
+    // so prefer subtotal then total; net is only a last resort.
+    const amountCandidates = [
+      positiveInteger(data.subtotal_amount),
+      positiveInteger(data.total_amount),
+      positiveInteger(data.net_amount),
+      positiveInteger(data.amount),
+    ].filter((value, index, all): value is number => value !== null && all.indexOf(value) === index);
+    const amountCents = amountCandidates[0] ?? null;
     const currency = text(data.currency)?.toUpperCase() ?? null;
-    if (!orderId || amountCents === null || !currency) {
+    if (amountCents === null || !currency) {
       return { type: "ignored", eventType };
     }
+    const orderId = text(metadata.order_id) ?? "";
+    const productId = text(data.product_id) ?? text(record(data.product).id);
     return {
       type: "paid",
       eventType,
       orderId,
-      tenantId: text(metadata.tenant_id),
+      tenantId:
+        text(metadata.tenant_id) ??
+        text(data.external_customer_id) ??
+        text(customer.external_id),
       checkoutId: text(data.checkout_id),
       paymentId: text(data.id),
       amountCents,
+      amountCandidates,
       currency,
+      productId,
+      customerEmail: text(customer.email) ?? text(data.customer_email),
+      metadataKind: text(metadata.kind),
+      plan: text(metadata.plan),
       subscriptionId: text(data.subscription_id),
       billing: text(metadata.billing),
       moduleCode: text(metadata.module_code),

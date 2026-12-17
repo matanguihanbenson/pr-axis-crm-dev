@@ -29,6 +29,7 @@ export type PaymentOrder = {
   paymentId: string | null;
   paidAt: string | null;
   failedAt: string | null;
+  customerEmail: string | null;
   createdAt: string;
 };
 
@@ -41,7 +42,12 @@ export type PaymentWebhookEvent =
       checkoutId: string | null;
       paymentId: string | null;
       amountCents: number;
+      amountCandidates?: number[];
       currency: string;
+      productId?: string | null;
+      customerEmail?: string | null;
+      metadataKind?: string | null;
+      plan?: string | null;
       subscriptionId?: string | null;
       billing?: string | null;
       moduleCode?: string | null;

@@ -14,6 +14,7 @@ import {
   readPlatformSettings,
 } from "@/lib/db/platform-modules";
 import { hasModule } from "@/lib/db/module-store";
+import { settleScheduledPlan } from "@/lib/db/plan-change";
 import { MODULE_PRODUCT_CODES } from "@/lib/payments/module-store";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -138,13 +139,24 @@ async function loadClientSession(): Promise<Result<SessionContext>> {
     };
   }
 
+  let activeTenant = tenant;
+  const settled = await settleScheduledPlan(tenantId);
+  if (settled.ok && settled.data.changed) {
+    const { data: reloaded } = await supabase
+      .from("tenants")
+      .select("*")
+      .eq("id", tenantId)
+      .maybeSingle<Tenant>();
+    if (reloaded) activeTenant = reloaded;
+  }
+
   return {
     ok: true,
     data: {
       userId: user.id,
       email: user.email ?? profile.email,
       profile,
-      tenant,
+      tenant: activeTenant,
       role: active.role,
       businesses: memberships.data,
     },

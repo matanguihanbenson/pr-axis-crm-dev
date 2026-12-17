@@ -1,12 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { PaymentReturnModal } from "@/components/client/PaymentReturnModal";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
-import { PageHeader } from "@/components/shared/PageHeader";
-import { Button } from "@/components/ui/Button";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { getClientSession } from "@/lib/auth/session";
 import { readPaymentOrder } from "@/lib/db/payments";
-import { MODULE_STORE_COPY } from "@/lib/payments/module-store";
 import type { PaymentOrder } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -17,7 +14,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 
 /**
  * The return page only reads the order from the database. It never marks an
- * order paid; the signed webhook is the only path that does that.
+ * order paid; the signed webhook is the only path that does that. The modal is
+ * built from the server-confirmed order, so success never appears early.
  */
 export default async function PaymentReturnPage({
   searchParams,
@@ -50,40 +48,5 @@ export default async function PaymentReturnPage({
     order = result.data;
   }
 
-  let title: string = PAYMENT_COPY.returnMissing;
-  let body = "";
-  if (order?.status === "paid") {
-    title = PAYMENT_COPY.returnPaidTitle;
-    body =
-      order.kind === "slot"
-        ? PAYMENT_COPY.returnPaidSlotBody
-        : order.kind === "module_purchase"
-          ? MODULE_STORE_COPY.returnPaidBody
-          : PAYMENT_COPY.returnPaidPlanBody;
-  } else if (order?.status === "failed") {
-    title = PAYMENT_COPY.returnFailedTitle;
-    body = PAYMENT_COPY.returnFailedBody;
-  } else if (order) {
-    title = PAYMENT_COPY.returnPendingTitle;
-    body = PAYMENT_COPY.returnPendingBody;
-  }
-
-  return (
-    <>
-      <PageHeader
-        title={PAYMENT_COPY.title}
-        description="Payment status"
-        backHref="/settings/plan"
-      />
-      <Card>
-        <CardHeader title={title} />
-        <CardBody className="space-y-3 border-t border-hairline pt-4">
-          {body ? <p className="text-sm text-muted">{body}</p> : null}
-          <Button href="/settings/plan" variant="secondary">
-            {PAYMENT_COPY.back}
-          </Button>
-        </CardBody>
-      </Card>
-    </>
-  );
+  return <PaymentReturnModal order={order} />;
 }

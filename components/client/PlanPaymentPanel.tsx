@@ -1,32 +1,134 @@
 "use client";
 
 import { useState } from "react";
-import { startPaymentAction } from "@/app/(client)/settings/plan/actions";
+import { useRouter } from "next/navigation";
+import {
+  previewPlanChangeAction,
+  schedulePlanChangeAction,
+  startPaymentAction,
+} from "@/app/(client)/settings/plan/actions";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import { PaymentGraceBanner } from "@/components/client/PaymentGraceBanner";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import type { PaymentOption, PaymentScreenModel } from "@/lib/payments/words";
+import type { PaymentPlanChangePreview } from "@/lib/payments/plan-change";
+import type { PaymentOption, PaymentPlanView, PaymentScreenModel } from "@/lib/payments/words";
 import { PAYMENT_COPY } from "@/lib/payments/words";
 
 type PaymentRequest = { kind: "plan_upgrade"; plan: string } | { kind: "slot" };
 
+type ConfirmState = {
+  key: string;
+  plan: PaymentPlanView;
+  provider: PaymentOption["provider"];
+  preview: PaymentPlanChangePreview;
+};
+
 export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
+  const router = useRouter();
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [confirm, setConfirm] = useState<ConfirmState | null>(null);
 
-  async function start(key: string, request: PaymentRequest, provider: PaymentOption["provider"]) {
+  async function startSlot(key: string, provider: PaymentOption["provider"]) {
     if (pending) return;
     setError(null);
+    setNotice(null);
+    // Open the new tab while the click is still a user gesture, so the
+    // Settings Plan screen keeps its state while the customer pays.
+    const payTab = window.open("", "_blank");
+    if (!payTab) {
+      setError(PAYMENT_COPY.popupBlocked);
+      return;
+    }
     setPending(key);
     try {
-      const result = await startPaymentAction({ ...request, provider });
+      const result = await startPaymentAction({ kind: "slot", provider });
       if (result.error || !result.checkoutUrl) {
+        payTab.close();
         setError(result.error ?? PAYMENT_COPY.startFailed);
         return;
       }
-      window.location.assign(result.checkoutUrl);
+      payTab.location.href = result.checkoutUrl;
     } catch {
+      payTab.close();
       setError(PAYMENT_COPY.startFailed);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function openPlanConfirm(
+    key: string,
+    plan: PaymentPlanView,
+    provider: PaymentOption["provider"],
+  ) {
+    if (pending) return;
+    setError(null);
+    setNotice(null);
+    setPending(key);
+    try {
+      const result = await previewPlanChangeAction({ plan: plan.value, provider });
+      if (result.error || !result.preview) {
+        setError(result.error ?? PAYMENT_COPY.notChange);
+        return;
+      }
+      setConfirm({ key, plan, provider, preview: result.preview });
+    } catch {
+      setError(PAYMENT_COPY.notChange);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function confirmPlanChange() {
+    if (!confirm) return;
+    setError(null);
+    if (confirm.preview.direction === "up") {
+      const payTab = window.open("", "_blank");
+      if (!payTab) {
+        setError(PAYMENT_COPY.popupBlocked);
+        return;
+      }
+      setPending(confirm.key);
+      try {
+        const result = await startPaymentAction({
+          kind: "plan_upgrade",
+          plan: confirm.plan.value,
+          provider: confirm.provider,
+        });
+        if (result.error || !result.checkoutUrl) {
+          payTab.close();
+          setError(result.error ?? PAYMENT_COPY.startFailed);
+          return;
+        }
+        payTab.location.href = result.checkoutUrl;
+      } catch {
+        payTab.close();
+        setError(PAYMENT_COPY.startFailed);
+      } finally {
+        setPending(null);
+      }
+      return;
+    }
+
+    setPending(confirm.key);
+    try {
+      const result = await schedulePlanChangeAction({
+        plan: confirm.plan.value,
+        provider: confirm.provider,
+      });
+      if (result.error) {
+        setError(result.error);
+        return;
+      }
+      setNotice(
+        `Move to ${confirm.preview.targetLabel} scheduled for ${confirm.preview.periodEndWords}.`,
+      );
+      router.refresh();
+    } catch {
+      setError(PAYMENT_COPY.planChangeFailed);
     } finally {
       setPending(null);
     }
@@ -38,6 +140,14 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
 
       <Card>
         <CardHeader title="Current plan" description={model.currentPlanLabel} />
+        {model.scheduledChange ? (
+          <CardBody className="border-t border-hairline pt-4">
+            <p className="text-xs text-muted">
+              Scheduled: {model.scheduledChange.planLabel} starts on{" "}
+              {model.scheduledChange.dateLabel}.
+            </p>
+          </CardBody>
+        ) : null}
       </Card>
 
       {model.setupLine ? (
@@ -52,6 +162,15 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
       {error ? (
         <p role="alert" className="text-xs text-danger">
           {error}
+        </p>
+      ) : null}
+
+      {notice ? (
+        <p
+          role="status"
+          className="rounded-control border border-hairline bg-raised p-3 text-sm text-ink"
+        >
+          {notice}
         </p>
       ) : null}
 
@@ -85,13 +204,7 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
                         <Button
                           key={key}
                           variant="primary"
-                          onClick={() =>
-                            start(
-                              key,
-                              { kind: "plan_upgrade", plan: plan.value },
-                              option.provider,
-                            )
-                          }
+                          onClick={() => openPlanConfirm(key, plan, option.provider)}
                           disabled={pending !== null}
                           isLoading={pending === key}
                         >
@@ -99,6 +212,26 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
                         </Button>
                       );
                     })}
+                  </div>
+                ) : null}
+                {!plan.isCurrent && plan.canSchedule ? (
+                  <div className="flex flex-wrap gap-2">
+                    {model.methods
+                      .filter((method) => method.available)
+                      .map((method) => {
+                        const key = `schedule:${plan.value}:${method.id}`;
+                        return (
+                          <Button
+                            key={key}
+                            variant="secondary"
+                            onClick={() => openPlanConfirm(key, plan, method.id)}
+                            disabled={pending !== null}
+                            isLoading={pending === key}
+                          >
+                            {plan.scheduleLabel ?? `Move to ${plan.label}`}
+                          </Button>
+                        );
+                      })}
                   </div>
                 ) : null}
               </CardBody>
@@ -132,7 +265,7 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
                     <Button
                       key={key}
                       variant="primary"
-                      onClick={() => start(key, { kind: "slot" }, option.provider)}
+                      onClick={() => startSlot(key, option.provider)}
                       disabled={pending !== null}
                       isLoading={pending === key}
                     >
@@ -145,6 +278,24 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
           </CardBody>
         </Card>
       </section>
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title={
+          confirm
+            ? confirm.preview.direction === "up"
+              ? `Move to ${confirm.preview.targetLabel} today`
+              : `Move to ${confirm.preview.targetLabel} at period end`
+            : ""
+        }
+        description={confirm?.preview.confirmation ?? ""}
+        confirmLabel={
+          confirm?.preview.direction === "up" ? "Continue to payment" : "Confirm plan change"
+        }
+        destructive={false}
+        onConfirm={confirmPlanChange}
+        onClose={() => setConfirm(null)}
+      />
     </div>
   );
 }

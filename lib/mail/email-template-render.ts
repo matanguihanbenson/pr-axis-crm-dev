@@ -18,8 +18,9 @@ export async function renderEmailTemplate(
   template: EmailTemplateDraft,
   business: EmailBusinessFacts,
   customer?: EmailCustomerSample,
+  extraValues: Record<string, string> = {},
 ): Promise<RenderedEmailTemplate> {
-  const built = buildEmailTemplate(template, business, customer);
+  const built = buildEmailTemplate(template, business, customer, extraValues);
   const rendered = await mjml2html(built.mjml, { validationLevel: "soft", minify: false });
   if (rendered.errors.length > 0) {
     throw new Error(rendered.errors.map((error) => error.message).join(" "));

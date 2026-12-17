@@ -35,7 +35,7 @@ export default async function EmailTemplatesPage() {
           <InfoPopover
             title="Email templates"
             label="Email templates"
-            body="A template belongs to this business. Tags fill in saved facts when the email is sent. A test email goes only to you."
+            body="A template belongs to this business. Tags fill in saved facts when the email is sent. A test email goes only to you. A Payment receipt template is used for the receipt after a confirmed payment; without one, a plain receipt with the amount, plan and date is sent."
           />
         }
       />

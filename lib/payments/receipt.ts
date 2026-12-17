@@ -4,11 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { listEmailTemplates } from "@/lib/db/email-templates";
 import { readModuleProduct } from "@/lib/db/module-store";
 import type { Tenant } from "@/lib/db/types";
-import {
-  SAMPLE_CUSTOMER,
-  type EmailBusinessFacts,
-  type EmailTemplateDraft,
-} from "@/lib/email-templates";
+import type { EmailTemplateDraft } from "@/lib/email-templates";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { emailBusinessFacts } from "@/lib/mail/email-template-facts";
@@ -16,7 +12,7 @@ import { renderEmailTemplate } from "@/lib/mail/email-template-render";
 import { sendMail, type MailSendReason } from "@/lib/mail/send";
 import { platformFromAddress } from "@/lib/mail/test-message";
 import type { MailProvider } from "@/lib/mail/providers/types";
-import { dayMonthWords, paymentMoneyWords, type PaymentCurrency } from "@/lib/payments/plan-change";
+import { paymentMoneyWords, type PaymentCurrency } from "@/lib/payments/plan-change";
 import type { PaymentKind } from "@/lib/payments/types";
 import { PLAN_LABEL } from "@/lib/plans";
 
@@ -54,40 +50,6 @@ export async function receiptPlanName(input: {
   return "Plan";
 }
 
-export function receiptDateWords(paidAt: string, timeZone: string): string {
-  const date = new Date(paidAt);
-  const safe = Number.isNaN(date.getTime()) ? new Date() : date;
-  const { day, month } = ((): { day: number; month: number; year: number } => {
-    try {
-      const parts = new Intl.DateTimeFormat("en-US", {
-        timeZone,
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      }).formatToParts(safe);
-      const get = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? "0");
-      return { day: get("day"), month: get("month"), year: get("year") };
-    } catch {
-      return { day: safe.getUTCDate(), month: safe.getUTCMonth() + 1, year: safe.getUTCFullYear() };
-    }
-  })();
-  const months = [
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December",
-  ];
-  return `${day} ${months[Math.max(0, Math.min(11, month - 1))]} ${new Date(safe).getUTCFullYear()}`;
-}
-
 function fullDateWords(paidAt: string, timeZone: string): string {
   const date = new Date(paidAt);
   const safe = Number.isNaN(date.getTime()) ? new Date() : date;
@@ -99,7 +61,7 @@ function fullDateWords(paidAt: string, timeZone: string): string {
       year: "numeric",
     }).format(safe);
   } catch {
-    return dayMonthWords(safe.toISOString(), "UTC") + ` ${safe.getUTCFullYear()}`;
+    return `${safe.getUTCDate()} ${safe.toLocaleString("en-US", { month: "long", timeZone: "UTC" })} ${safe.getUTCFullYear()}`;
   }
 }
 
@@ -271,4 +233,3 @@ export async function sendPaymentReceipt(
   };
 }
 
-export { SAMPLE_CUSTOMER };

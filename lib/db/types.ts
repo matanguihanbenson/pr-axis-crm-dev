@@ -57,6 +57,9 @@ export type Tenant = {
   timezone: string | null;
   status: TenantStatus;
   plan: TenantPlan;
+  plan_period_end?: string | null;
+  scheduled_plan?: TenantPlan | null;
+  scheduled_plan_at?: string | null;
   provider: TelephonyProvider;
   provider_account_id: string | null;
   phone_number: string | null;

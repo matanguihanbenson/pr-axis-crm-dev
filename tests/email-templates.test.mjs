@@ -45,8 +45,8 @@ const draft = {
   font: "sans",
 };
 
-test("the editor offers only general message and new leads notice kinds", () => {
-  assert.deepEqual([...EMAIL_TEMPLATE_KINDS], ["general", "new_leads"]);
+test("the editor offers general message, new leads notice and payment receipt kinds", () => {
+  assert.deepEqual([...EMAIL_TEMPLATE_KINDS], ["general", "new_leads", "receipt"]);
   assert.equal(JSON.stringify(EMAIL_TEMPLATE_KINDS).toLowerCase().includes("invoice"), false);
   assert.ok(EMAIL_FONTS.length >= 3);
   assert.ok(EMAIL_FONTS.every((font) => !font.stack.includes("<") && !font.stack.includes(">")));
@@ -62,6 +62,9 @@ test("the tag list gives one plain line per tag and has no unsubscribe or invoic
       "{{business.phone}}",
       "{{business.email}}",
       "{{business.booking_link}}",
+      "{{payment.amount}}",
+      "{{payment.plan}}",
+      "{{payment.date}}",
     ],
   );
   for (const tag of MERGE_TAGS) {
@@ -192,6 +195,33 @@ test("an unknown tag stays as typed and is escaped as literal text", () => {
   );
   assert.ok(built.mjml.includes("Unsubscribe: {{unsubscribe}}"));
   assert.ok(built.text.includes("{{unsubscribe}}"));
+});
+
+test("payment receipt merge tags fill the amount, plan name and date without escaping twice", () => {
+  const built = buildEmailTemplate(
+    {
+      ...draft,
+      kind: "receipt",
+      subject: "Receipt from {{business.name}}",
+      blocks: [
+        { type: "logo" },
+        { type: "heading", text: "Payment received" },
+        { type: "text", text: "Amount: {{payment.amount}}\nPlan: {{payment.plan}}\nDate: {{payment.date}}" },
+      ],
+    },
+    business,
+    customer,
+    {
+      "payment.amount": "$19",
+      "payment.plan": "Growth",
+      "payment.date": "16 December 2026",
+    },
+  );
+  assert.equal(built.subject, 'Receipt from Ana <b>Shop</b> & "Co"');
+  assert.ok(built.text.includes("Amount: $19"));
+  assert.ok(built.text.includes("Plan: Growth"));
+  assert.ok(built.text.includes("Date: 16 December 2026"));
+  assert.equal(built.mjml.includes("{{payment."), false);
 });
 
 test("MJML renders the HTML version with no raw customer markup", async () => {

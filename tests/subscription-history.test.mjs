@@ -222,6 +222,7 @@ beforeAll(async () => {
     "20261215017000_payment_grace_downgrade.sql",
     "20261215021000_module_store.sql",
     "20261215023000_subscription_history_fees.sql",
+    "20261216010000_polar_plan_change_receipts.sql",
   ]) {
     await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }

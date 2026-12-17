@@ -180,7 +180,13 @@ export async function changeTenantPlan(
   const updated = await query<null>(async () => {
     const { error } = await admin
       .from("tenants")
-      .update({ plan, updated_at: new Date().toISOString() })
+      .update({
+        plan,
+        updated_at: new Date().toISOString(),
+        scheduled_plan: null,
+        scheduled_plan_at: null,
+        ...(plan === "starter" ? { plan_period_end: null } : {}),
+      })
       .in("id", planTenantIds);
     return { data: null, error };
   });

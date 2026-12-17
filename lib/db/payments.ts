@@ -85,6 +85,7 @@ function parseOrder(raw: unknown): PaymentOrder {
     paymentId: textOrNull(row.provider_payment_id),
     paidAt: textOrNull(row.paid_at),
     failedAt: textOrNull(row.failed_at),
+    customerEmail: textOrNull(row.customer_email),
     createdAt: String(row.created_at ?? ""),
   };
 }
@@ -261,6 +262,7 @@ export async function fulfillPaymentOrder(
     currency: string;
     checkoutId: string | null;
     paymentId: string | null;
+    customerEmail?: string | null;
   },
 ): Promise<Result<FulfilledPaymentOrder>> {
   try {
@@ -270,6 +272,7 @@ export async function fulfillPaymentOrder(
       p_paid_currency: input.currency,
       p_checkout_id: input.checkoutId,
       p_payment_id: input.paymentId,
+      p_customer_email: input.customerEmail ?? null,
     });
     if (error) {
       return {

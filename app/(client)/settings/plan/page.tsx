@@ -45,6 +45,9 @@ export default async function PlanPaymentPage() {
     configured: methods.some((method) => method.available),
     methods,
     grace: graceInfo,
+    scheduledPlan: session.data.tenant.scheduled_plan ?? null,
+    scheduledPlanAt: session.data.tenant.scheduled_plan_at ?? null,
+    timezone: session.data.tenant.timezone ?? null,
   });
 
   return (

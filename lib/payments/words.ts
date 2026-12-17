@@ -44,6 +44,8 @@ export type PaymentPlanView = {
   upgradeLabel: string | null;
   purchaseOptions: PaymentOption[];
   missingLine: string | null;
+  canSchedule: boolean;
+  scheduleLabel: string | null;
 };
 
 export type PaymentScreenModel = {
@@ -51,6 +53,7 @@ export type PaymentScreenModel = {
   graceBanner: PaymentGraceBannerModel | null;
   setupLine: string | null;
   upgradeRule: string;
+  scheduledChange: { planLabel: string; dateLabel: string } | null;
   methods: PaymentMethodView[];
   showUsd: boolean;
   showPhp: boolean;
@@ -79,23 +82,38 @@ export const PAYMENT_COPY = {
   choose: "Choose what to pay for.",
   notUpgrade: "This business cannot move to that plan.",
   startFailed: "The payment could not be started. Nothing was charged. Try again.",
+  popupBlocked: "The checkout tab was blocked. Allow pop-ups for this site and try again.",
+  samePlan: "This business is already on that plan.",
+  notChange: "This business cannot move to that plan.",
+  notDowngrade: "Use the scheduled move for a lower plan.",
+  planChangeFailed: "The plan change could not be saved. Nothing changed. Try again.",
   noPesoPrice: "No peso price is set.",
   planPriceNotSet: (plan: PaymentPlanCode) =>
     `Plan price is not set yet. Add plan_price_${plan} and plan_price_${plan}_php in system_settings, then try again.`,
   slotPriceNotSet:
     "The slot price is not set yet. Add business_slot_price and business_slot_price_php in system_settings, then try again.",
   upgradeRule:
-    "A plan upgrade charges the full new-plan price today. The new plan starts at once. No credit is given for unused days on the old plan.",
+    "An up-plan move charges the full new price today, starts today and does not refund unused days. A down-plan move is scheduled for the end of the paid period; the current plan stays until that date, then the account drops and the next charge is the new price. Nothing changes before you confirm.",
   slotKept: "This slot is yours to keep. An empty slot costs nothing.",
   back: "Back to plan and payment",
-  returnPendingTitle: "Thank you. Waiting for confirmation.",
+  checkAgain: "Check again",
+  checking: "Checking your payment…",
+  returnPendingTitle: "We are still confirming your payment…",
   returnPendingBody:
-    "The payment has not been confirmed yet. This page reads the order status from the database. Reload the page to check again.",
-  returnPaidTitle: "Thank you. Payment confirmed.",
-  returnPaidSlotBody: "Your payment is confirmed and your slot is ready.",
-  returnPaidPlanBody: "Your payment is confirmed and your new plan is active.",
-  returnFailedTitle: "That payment did not complete.",
-  returnFailedBody: "Nothing changed. Try again from plan and payment.",
+    "We have not received the paid confirmation from the payment provider yet. This page reads the saved order from our server. Check again in a moment.",
+  returnPaidTitle: "Payment received",
+  returnPaidPlan: (planLabel: string, email: string | null) =>
+    `Payment received. Your plan is now ${planLabel}.${email ? ` A receipt is on its way to ${email}.` : ""}`,
+  returnPaidSlot: (email: string | null) =>
+    `Payment received. Your extra business slot is ready.${email ? ` A receipt is on its way to ${email}.` : ""}`,
+  returnPaidModule: (email: string | null) =>
+    `Payment received. Your add-on module is now on this account.${email ? ` A receipt is on its way to ${email}.` : ""}`,
+  returnFailedTitle: "Payment failed",
+  returnFailedBody:
+    "The payment did not complete, so nothing changed on your account. Try again from Plan and payment, or use another card.",
+  returnMissingTitle: "Payment order not found",
+  returnMissingBody:
+    "We could not find this payment order for this business. Open Plan and payment to check your plan or start again.",
   returnMissing: "This order was not found for this business.",
 } as const;
 
@@ -149,6 +167,9 @@ export function paymentScreenModel(input: {
   configured: boolean;
   methods?: PaymentMethodView[];
   grace?: PaymentGraceInfo | null;
+  scheduledPlan?: string | null;
+  scheduledPlanAt?: string | null;
+  timezone?: string | null;
 }): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
@@ -179,6 +200,7 @@ export function paymentScreenModel(input: {
     const isCurrent = value === input.currentPlan;
     const isFree = value === "starter";
     const isHigher = currentIndex >= 0 && index > currentIndex;
+    const isLower = currentIndex >= 0 && index < currentIndex;
 
     const businessLine =
       details.limit === null
@@ -239,8 +261,34 @@ export function paymentScreenModel(input: {
       upgradeLabel,
       purchaseOptions,
       missingLine,
+      canSchedule: isLower,
+      scheduleLabel: isLower ? `Move to ${label}` : null,
     };
   });
+
+  const scheduledPlan =
+    input.scheduledPlan === "starter" ||
+    input.scheduledPlan === "crm_system" ||
+    input.scheduledPlan === "full_automate"
+      ? input.scheduledPlan
+      : null;
+  let scheduledChange: { planLabel: string; dateLabel: string } | null = null;
+  if (scheduledPlan && input.scheduledPlanAt) {
+    const when = new Date(input.scheduledPlanAt);
+    if (!Number.isNaN(when.getTime())) {
+      let dateLabel: string;
+      try {
+        dateLabel = new Intl.DateTimeFormat("en-GB", {
+          timeZone: input.timezone ?? "Asia/Manila",
+          day: "numeric",
+          month: "long",
+        }).format(when);
+      } catch {
+        dateLabel = when.toISOString().slice(0, 10);
+      }
+      scheduledChange = { planLabel: PLAN_LABEL[scheduledPlan], dateLabel };
+    }
+  }
 
   const slotOncePhp = catalog.slotOncePhpCentavos;
   const slotMonthlyPhp = catalog.slotMonthlyPhpCentavos;
@@ -267,6 +315,7 @@ export function paymentScreenModel(input: {
     graceBanner: paymentGraceBanner(input.grace),
     setupLine,
     upgradeRule: PAYMENT_COPY.upgradeRule,
+    scheduledChange,
     methods,
     showUsd,
     showPhp,

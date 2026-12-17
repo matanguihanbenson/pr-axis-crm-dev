@@ -27,11 +27,18 @@ mock.module("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () =
 
 let currentSession = null;
 let currentServerClient = null;
+const receiptCalls = [];
 mock.module("@/lib/auth/session", () => ({
   getClientSession: async () => currentSession,
 }));
 mock.module("@/lib/supabase/server", () => ({
   getServerSupabase: async () => currentServerClient,
+}));
+mock.module("@/lib/payments/receipt", () => ({
+  sendPaymentReceipt: async (_admin, input) => {
+    receiptCalls.push(input);
+    return { ok: true, sent: true, duplicate: false, outboxId: "receipt-test", usedTemplate: false };
+  },
 }));
 
 const { startPaymentAction } = await import("@/app/(client)/settings/plan/actions");
@@ -43,6 +50,9 @@ const { polarBaseUrl, polarProvider } = await import("@/lib/payments/polar");
 const { PAYMENT_COPY, paymentScreenModel } = await import("@/lib/payments/words");
 const { readPaymentCatalog } = await import("@/lib/payments/prices");
 const { readPaymentOrder } = await import("@/lib/db/payments");
+const { previewPlanChangeAction, schedulePlanChangeAction } = await import(
+  "@/app/(client)/settings/plan/actions"
+);
 const { getSystemSetting, setSystemSetting } = await import("@/lib/db/systemSettings");
 
 const service = createClient(url, serviceKey, {
@@ -242,11 +252,19 @@ function orderPaidEvent(orderId, options = {}) {
       id: options.paymentId ?? `ord_polar_${stamp}`,
       status: "paid",
       paid: true,
-      net_amount: options.amount ?? 2500,
+      subtotal_amount: options.subtotalAmount ?? options.amount ?? 2500,
       total_amount: options.totalAmount ?? options.amount ?? 2500,
+      net_amount: options.netAmount ?? options.amount ?? 2500,
       currency: options.currency ?? "usd",
       checkout_id: options.checkoutId ?? "chk_polar_x",
-      metadata: { order_id: orderId, tenant_id: tenantA.id, kind: options.kind ?? "slot" },
+      product_id: options.productId ?? null,
+      customer: options.customerEmail ? { email: options.customerEmail } : undefined,
+      metadata: {
+        ...(orderId ? { order_id: orderId } : {}),
+        tenant_id: options.tenantId ?? tenantA.id,
+        kind: options.kind ?? "slot",
+        ...(options.plan ? { plan: options.plan } : {}),
+      },
       subscription_id: options.subscriptionId ?? null,
     },
   });
@@ -298,6 +316,7 @@ beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261215017000_payment_grace_downgrade.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261215021000_module_store.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261215023000_subscription_history_fees.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261216010000_polar_plan_change_receipts.sql", "utf8"));
   await db.unsafe("notify pgrst, 'reload schema'");
 
   for (const name of ENV_NAMES) savedEnv.set(name, process.env[name]);
@@ -670,6 +689,209 @@ test("a paid Polar plan order changes the plan once and writes one audit event",
   assert.equal(readBack.ok, true);
   assert.equal(readBack.data?.provider, "polar");
   assert.equal(readBack.data?.status, "paid");
+});
+
+test("Polar subtotal wins over net tax, checkout id finds the order, and one upgrade is applied once", async () => {
+  await resetSettings();
+  const tenantB = await makeTenant("b");
+  const ownerB = await makeUser(tenantB, "owner-b", "client_admin");
+  currentSession = sessionFor(ownerB, tenantB);
+  currentServerClient = ownerB.client;
+
+  const started = await startPaymentAction({
+    kind: "plan_upgrade",
+    plan: "full_automate",
+    provider: "polar",
+  });
+  assert.equal(started.error, null, JSON.stringify(started));
+  const planOrder = (await ordersFor(tenantB.id)).find(
+    (row) => row.kind === "plan_upgrade" && row.plan === "full_automate",
+  );
+  assert.ok(planOrder);
+  assert.equal(planOrder.amount_cents, 4900);
+
+  const buyerEmail = `buyer-${stamp}@example.com`;
+  const raw = orderPaidEvent(planOrder.id, {
+    subtotalAmount: 4900,
+    totalAmount: 4900,
+    netAmount: 4375,
+    amount: 4375,
+    checkoutId: planOrder.provider_checkout_id,
+    paymentId: `ord_polar_real_${stamp}`,
+    kind: "plan_upgrade",
+    plan: "full_automate",
+    tenantId: tenantB.id,
+    customerEmail: buyerEmail,
+  });
+  const paid = await POST(signedRequest(raw));
+  assert.equal(paid.status, 200, "the subtotal matches the order even when net is lower");
+  const paidBody = await paid.json();
+  assert.equal(paidBody.ok, true);
+  assert.equal(paidBody.duplicate, false);
+
+  const { data: upgraded } = await service
+    .from("tenants")
+    .select("plan, plan_period_end, scheduled_plan")
+    .eq("id", tenantB.id)
+    .single();
+  assert.equal(upgraded.plan, "full_automate", "the tenant plan changes to the bought plan");
+  assert.ok(upgraded.plan_period_end, "the paid period end is saved");
+  assert.equal(upgraded.scheduled_plan, null);
+  const { data: paidOrder } = await service
+    .from("payment_orders")
+    .select("status, customer_email, provider_payment_id")
+    .eq("id", planOrder.id)
+    .single();
+  assert.equal(paidOrder.status, "paid");
+  assert.equal(paidOrder.customer_email, buyerEmail, "the checkout email is saved for the receipt");
+  assert.equal(paidOrder.provider_payment_id, `ord_polar_real_${stamp}`);
+  assert.equal((await paymentAuditFor(tenantB.id)).length, 1, "one paid audit row is written");
+  assert.equal(receiptCalls.length, 1, "the receipt is sent once after confirmation");
+  assert.equal(receiptCalls[0].email, buyerEmail);
+  assert.equal(receiptCalls[0].plan, "full_automate");
+  assert.equal(receiptCalls[0].amountCents, 4900);
+
+  const replay = await POST(signedRequest(raw));
+  assert.equal(replay.status, 200);
+  assert.equal((await replay.json()).duplicate, true, "a replay applies no second plan change");
+  assert.equal((await paymentAuditFor(tenantB.id)).length, 1);
+  assert.equal(receiptCalls.length, 1, "a replay sends no second receipt");
+
+  const slotStarted = await startPaymentAction({ kind: "slot", provider: "polar" });
+  assert.equal(slotStarted.error, null, JSON.stringify(slotStarted));
+  const secondSlotOrder = (await ordersFor(tenantB.id)).find(
+    (row) => row.kind === "slot" && row.status === "pending",
+  );
+  assert.ok(secondSlotOrder);
+  const byCheckout = orderPaidEvent("", {
+    amount: 2500,
+    checkoutId: secondSlotOrder.provider_checkout_id,
+    paymentId: `ord_polar_checkout_${stamp}`,
+    kind: "slot",
+    tenantId: tenantB.id,
+  });
+  const checkoutPaid = await POST(signedRequest(byCheckout));
+  assert.equal(checkoutPaid.status, 200);
+  const checkoutBody = await checkoutPaid.json();
+  assert.equal(checkoutBody.matchedBy, "checkout_id");
+  assert.equal(checkoutBody.kind, "slot");
+  const { data: paidByCheckout } = await service
+    .from("payment_orders")
+    .select("status")
+    .eq("id", secondSlotOrder.id)
+    .single();
+  assert.equal(paidByCheckout.status, "paid", "the Polar checkout id finds the saved order");
+});
+
+test("a paid Polar order missing its local row is recovered by product id mapping", async () => {
+  await resetSettings();
+  currentSession = sessionFor(ownerA, tenantA);
+  currentServerClient = ownerA.client;
+  const seeded = await startPaymentAction({ kind: "slot", provider: "polar" });
+  assert.equal(seeded.error, null, JSON.stringify(seeded));
+  const productRaw = await getSystemSetting("polar_product_plan_full_automate");
+  assert.ok(productRaw);
+  const productId = JSON.parse(productRaw).id;
+
+  const tenantC = await makeTenant("c");
+  const ownerC = await makeUser(tenantC, "owner-c", "client_admin");
+  const raw = orderPaidEvent("", {
+    amount: 4900,
+    checkoutId: `chk_missing_row_${stamp}`,
+    paymentId: `ord_missing_row_${stamp}`,
+    productId,
+    kind: "plan_upgrade",
+    plan: null,
+    tenantId: tenantC.id,
+    customerEmail: `recovered-${stamp}@example.com`,
+  });
+  const response = await POST(signedRequest(raw));
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.matchedBy, "product_mapping");
+  assert.equal(body.plan, "full_automate");
+  const { data: upgraded } = await service
+    .from("tenants")
+    .select("plan")
+    .eq("id", tenantC.id)
+    .single();
+  assert.equal(upgraded.plan, "full_automate", "the product id maps to Agency");
+  const recoveredOrders = await ordersFor(tenantC.id);
+  assert.equal(recoveredOrders.length, 1, "a recovered order row is saved");
+  assert.equal(recoveredOrders[0].status, "paid");
+  assert.equal(recoveredOrders[0].tenant_id, tenantC.id);
+  assert.equal(recoveredOrders[0].user_id, ownerC.id);
+  const replay = await POST(signedRequest(raw));
+  assert.equal((await replay.json()).duplicate, true);
+  assert.equal((await ordersFor(tenantC.id)).length, 1);
+});
+
+test("plan-change previews use real dates and prices, schedule down-plan moves, and allow Starter to Growth", async () => {
+  await resetSettings();
+  const starterTenant = await makeTenant("starter");
+  const starterOwner = await makeUser(starterTenant, "owner-starter", "client_admin");
+  await service.from("tenants").update({ plan: "starter", plan_period_end: null }).eq("id", starterTenant.id);
+  currentSession = sessionFor(starterOwner, { ...starterTenant, plan: "starter" });
+  currentServerClient = starterOwner.client;
+  const starterUpgrade = await startPaymentAction({
+    kind: "plan_upgrade",
+    plan: "crm_system",
+    provider: "polar",
+  });
+  assert.equal(starterUpgrade.error, null, JSON.stringify(starterUpgrade));
+  const starterOrder = (await ordersFor(starterTenant.id)).find(
+    (row) => row.kind === "plan_upgrade" && row.plan === "crm_system",
+  );
+  assert.ok(starterOrder, "Starter can now buy Growth");
+  assert.equal(starterOrder.amount_cents, 1900);
+
+  currentSession = sessionFor(ownerA, tenantA);
+  currentServerClient = ownerA.client;
+  const tenantRow = await service
+    .from("tenants")
+    .update({ plan: "full_automate", plan_period_end: "2027-01-16T12:00:00.000Z", scheduled_plan: null, scheduled_plan_at: null })
+    .eq("id", tenantA.id)
+    .select("id")
+    .single();
+  assert.equal(tenantRow.error, null, String(tenantRow.error));
+
+  const down = await previewPlanChangeAction({ plan: "starter", provider: "polar" });
+  assert.equal(down.error, null, JSON.stringify(down));
+  assert.equal(down.preview?.direction, "down");
+  assert.match(
+    down.preview?.confirmation ?? "",
+    /^Move to Starter at the end of your paid month\? You keep Agency until 16 January\. On 16 January the account becomes Starter and the next charge is \$0\. Nothing changes today\.$/,
+  );
+
+  const ordersBefore = (await ordersFor(tenantA.id)).length;
+  const scheduled = await schedulePlanChangeAction({ plan: "starter", provider: "polar" });
+  assert.equal(scheduled.error, null, JSON.stringify(scheduled));
+  assert.equal((await ordersFor(tenantA.id)).length, ordersBefore, "scheduling starts no checkout or charge");
+  const { data: afterSchedule } = await service
+    .from("tenants")
+    .select("plan, scheduled_plan, scheduled_plan_at")
+    .eq("id", tenantA.id)
+    .single();
+  assert.equal(afterSchedule.plan, "full_automate", "the current plan stays until the period end");
+  assert.equal(afterSchedule.scheduled_plan, "starter");
+  assert.ok(afterSchedule.scheduled_plan_at);
+
+  // Moving up from Starter to Growth charges today and uses today's real start date.
+  currentSession = sessionFor(starterOwner, { ...starterTenant, plan: "starter" });
+  currentServerClient = starterOwner.client;
+  const up = await previewPlanChangeAction({ plan: "crm_system", provider: "polar" });
+  assert.equal(up.error, null, JSON.stringify(up));
+  assert.equal(up.preview?.direction, "up");
+  assert.match(
+    up.preview?.confirmation ?? "",
+    /^Move to Growth today\? You pay \$19 now\. Growth starts today and runs until \d{1,2} [A-Z][a-z]+\. Starter ends today\. The days left on Starter are not refunded\.$/,
+  );
+
+  currentSession = sessionFor(ownerA, tenantA);
+  currentServerClient = ownerA.client;
+  const direct = await startPaymentAction({ kind: "plan_upgrade", plan: "crm_system", provider: "polar" });
+  assert.equal(direct.error, PAYMENT_COPY.notUpgrade, "a lower plan cannot be bought as an immediate upgrade");
+  assert.equal((await ordersFor(tenantA.id)).length, ordersBefore);
 });
 
 test("a client cannot change a payment switch through the settings writer", async () => {
