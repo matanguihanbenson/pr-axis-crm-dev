@@ -3008,6 +3008,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Opening checkout** shows while the page opens the payment provider. You pay by card. Your card details go to the payment provider, never to this app. A lower plan opens a confirmation first and changes at the end of the paid month.",
       },
       {
+        text: "After you schedule a lower plan, read the current plan card.",
+        see: "A scheduled move shows on the current plan card as **Scheduled: Starter starts on 16 January.** Nothing changes today. The account becomes the lower plan on that date.",
+      },
+      {
         text: "Finish the payment on the provider page, then return to the app.",
         see: "A paid plan starts as soon as the payment is confirmed. If the page reads **We are still confirming your payment…**, wait for the payment to be confirmed. The new plan then shows as **Current plan**.",
       },
@@ -3032,6 +3036,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Upgrade",
       "Move to Starter",
       "Switch to Growth",
+      "Scheduled",
       "Opening checkout",
       "We are still confirming your payment…",
       "Payments are not set up yet.",
