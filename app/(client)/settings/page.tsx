@@ -4,6 +4,7 @@ import { CalendarDays, CreditCard, ListChecks, Mail, ShieldCheck, Store, UserPlu
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { EmailSendingDomainCard } from "@/components/client/EmailSendingDomainCard";
+import { HowToPayCard } from "@/components/client/HowToPayCard";
 import { PlanUsageCard } from "@/components/client/PlanUsageCard";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
 import { SettingsTabs } from "@/components/client/SettingsTabs";
@@ -17,6 +18,7 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { readBookingLink } from "@/lib/db/booking-link";
 import { loadConnections } from "@/lib/db/connections";
+import { getCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
 import { readPlanLimitState } from "@/lib/db/limits";
 import { getMetaApp } from "@/lib/oauth/apps";
 import { readPaymentCatalog } from "@/lib/payments/prices";
@@ -60,11 +62,12 @@ export default async function SettingsPage({
 
   const supabase = await getServerSupabase();
   const admin = getAdminSupabase();
-  const [reviewSettings, planState, paymentCatalog, sendingDomainView] = await Promise.all([
+  const [reviewSettings, planState, paymentCatalog, sendingDomainView, howToPay] = await Promise.all([
     supabase ? getReviewSettings(supabase, tenant.id) : Promise.resolve(null),
     supabase ? readPlanLimitState(supabase, tenant.id) : Promise.resolve(null),
     readPaymentCatalog().catch(() => null),
     admin ? readSendingDomainView(admin, tenant.id) : Promise.resolve(null),
+    supabase ? getCustomerInvoicePaymentInstructions(supabase, tenant.id) : Promise.resolve(null),
   ]);
   const sendingDomain = sendingDomainView ? toSendingDomainView(sendingDomainView) : null;
   const suggestedDomainResult = normalizeDomain(tenant.contact_email ?? tenant.notify_email ?? "");
@@ -206,6 +209,10 @@ export default async function SettingsPage({
               )}
             </CardBody>
           </Card>
+          <HowToPayCard
+            instructions={howToPay?.ok ? howToPay.data : null}
+            canEdit={role === "client_admin"}
+          />
           <Card>
             <CardHeader
               title={MODULE_STORE_PAGE.title}

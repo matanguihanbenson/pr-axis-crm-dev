@@ -1,15 +1,64 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
+import { setCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
+import { INVOICE_PAY_INSTRUCTIONS } from "@/lib/invoice-words";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { defaultBrandColor } from "@/lib/themes";
 import { firstIssue, tenantSettingsSchema } from "@/lib/utils/validation";
 import type { SettingsState } from "@/lib/forms/states";
+
+export async function saveHowToPayAction(instructions: string): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") {
+      throw new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "Only the business owner can change how to pay" },
+      });
+    }
+
+    const parsed = z
+      .string()
+      .trim()
+      .max(INVOICE_PAY_INSTRUCTIONS.maxLength)
+      .safeParse(instructions);
+    if (!parsed.success) return { error: INVOICE_PAY_INSTRUCTIONS.tooLong };
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const saved = await setCustomerInvoicePaymentInstructions(
+      supabase,
+      tenantId,
+      parsed.data,
+    );
+    if (!saved.ok) throw saved.error;
+
+    revalidatePath("/settings");
+    revalidatePath("/invoices");
+    revalidatePath("/invoices/[id]", "page");
+    return { error: null };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    const message = await failAction(
+      error,
+      { tenantId, module: "settings" },
+      INVOICE_PAY_INSTRUCTIONS.failed,
+    );
+    return {
+      error: error.code === "CRM_UNAUTHORIZED" ? INVOICE_PAY_INSTRUCTIONS.ownerOnly : message,
+    };
+  }
+}
 
 export async function updateSettingsAction(
   _previous: SettingsState,

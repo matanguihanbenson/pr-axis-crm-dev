@@ -20,6 +20,7 @@ import { getCustomerInvoice } from "@/lib/db/customer-invoices";
 import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
 import { listCustomerInvoiceReminders } from "@/lib/db/customer-invoice-reminders";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
+import { getCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
 import { hasPlanFeature, readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
@@ -28,6 +29,7 @@ import { isFileStorageConfigured } from "@/lib/file-storage";
 import {
   INVOICE_EMPTY,
   INVOICE_PAYMENT_NOTE,
+  INVOICE_PUBLIC,
   INVOICE_SEND,
   INVOICE_STATE_TONE,
   invoiceOverdueWords,
@@ -85,13 +87,15 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
-  const [files, repeats, reminders, fileLimitLine, pdfAttachmentIncluded] = await Promise.all([
-    listCustomerInvoiceFiles(supabase, tenant.id, data.id),
-    listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
-    listCustomerInvoiceReminders(supabase, tenant.id, data.id),
-    readPlanLimitLine(supabase, tenant.id, "files_mb"),
-    hasPlanFeature(supabase, tenant.id, "invoice_pdf_attachment"),
-  ]);
+  const [files, repeats, reminders, fileLimitLine, pdfAttachmentIncluded, howToPay] =
+    await Promise.all([
+      listCustomerInvoiceFiles(supabase, tenant.id, data.id),
+      listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
+      listCustomerInvoiceReminders(supabase, tenant.id, data.id),
+      readPlanLimitLine(supabase, tenant.id, "files_mb"),
+      hasPlanFeature(supabase, tenant.id, "invoice_pdf_attachment"),
+      getCustomerInvoicePaymentInstructions(supabase, tenant.id),
+    ]);
   if (!files.ok) {
     return (
       <PanelError
@@ -116,6 +120,16 @@ export default async function InvoiceDetailPage({
     return (
       <PanelError
         failure={await logPageFailure(reminders.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
+  if (!howToPay.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(howToPay.error, {
           tenantId: tenant.id,
           module: "quotes",
         })}
@@ -216,11 +230,26 @@ export default async function InvoiceDetailPage({
               />
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline pt-3">
-              <p className="text-sm font-medium text-ink">Total</p>
-              <p className="text-sm font-semibold tabular-nums text-ink">
-                {invoiceTotalWords(data.totalCents, currency)}
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3 border-t border-hairline pt-3">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <p className="text-sm font-medium text-ink">Total</p>
+                <p className="text-sm font-semibold tabular-nums text-ink">
+                  {invoiceTotalWords(data.totalCents, currency)}
+                </p>
+              </div>
+              {howToPay.data ? (
+                <aside
+                  aria-label={INVOICE_PUBLIC.howToPay}
+                  className="w-full min-w-0 rounded-card border border-hairline bg-surface px-3 py-2 sm:w-auto sm:max-w-xs"
+                >
+                  <p className="text-xs font-semibold text-ink">
+                    {INVOICE_PUBLIC.howToPay}
+                  </p>
+                  <p className="mt-1 whitespace-pre-line text-xs text-muted wrap-anywhere">
+                    {howToPay.data}
+                  </p>
+                </aside>
+              ) : null}
             </div>
 
             {data.note ? <p className="text-sm text-muted">{data.note}</p> : null}

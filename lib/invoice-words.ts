@@ -88,7 +88,6 @@ export const INVOICE_PUBLIC = {
   paid: "This invoice is paid. Thank you.",
   print: "Print or save this invoice",
   howToPay: "How to pay",
-  noInstructions: "Contact the business to pay.",
   reference: (number: string) => `Use ${number} as the payment reference.`,
   copyDetails: "Copy details",
   copying: "Copying details...",
@@ -106,13 +105,20 @@ export const INVOICE_PUBLIC = {
 
 export const INVOICE_PAY_INSTRUCTIONS = {
   label: "How to pay",
-  helper: "This shows on every invoice you send.",
-  save: "Save payment instructions",
+  helper: "Shown on the invoice link and on the invoice page. Leave it empty to hide it.",
+  hint: "Up to 600 characters. New lines are kept.",
+  placeholder:
+    "Bank: BDO 1234 5678, Ana Cruz. GCash: 0917 000 0000. Send the receipt after you pay.",
+  maxLength: 600,
+  save: "Save how to pay",
   saving: "Saving",
-  saved: "Payment instructions saved",
-  savedDetail: "The customer sees these on the invoice link.",
-  failed: "The payment instructions were not saved. Try again.",
-  notSet: "No payment instructions are set yet.",
+  savingToast: "Saving how to pay...",
+  saved: "How to pay saved",
+  savedDetail: "The customer sees this on the invoice link when it is set.",
+  failed: "The how to pay text was not saved. Try again.",
+  tooLong: "How to pay can be up to 600 characters.",
+  notSet: "No how to pay text is set yet.",
+  ownerOnly: "Only the business owner can change how to pay.",
 } as const;
 
 export const INVOICE_CLOSED = {

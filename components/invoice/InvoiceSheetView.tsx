@@ -9,8 +9,10 @@ import type { InvoiceSheet } from "@/lib/invoice-sheet";
  * shows.
  */
 export function InvoiceSheetView({ sheet }: { sheet: InvoiceSheet }) {
-  const instructions = sheet.paymentInstructions ?? INVOICE_PUBLIC.noInstructions;
-  const copyValue = `${instructions}\n${INVOICE_PUBLIC.reference(sheet.number)}`;
+  const instructions = sheet.paymentInstructions?.trim() ? sheet.paymentInstructions : null;
+  const copyValue = instructions
+    ? `${instructions}\n${INVOICE_PUBLIC.reference(sheet.number)}`
+    : "";
 
   return (
     <div className="invoice-sheet space-y-5">
@@ -42,16 +44,18 @@ export function InvoiceSheetView({ sheet }: { sheet: InvoiceSheet }) {
         </p>
       </section>
 
-      <section className="invoice-pay space-y-2 border-t border-hairline pt-4">
-        <h2 className="text-base font-semibold text-ink">{INVOICE_PUBLIC.howToPay}</h2>
-        <p className="whitespace-pre-line text-sm text-ink wrap-anywhere">{instructions}</p>
-        <p className="text-sm text-muted wrap-anywhere">
-          {INVOICE_PUBLIC.reference(sheet.number)}
-        </p>
-        <div data-print-hide>
-          <InvoiceCopyDetailsButton value={copyValue} />
-        </div>
-      </section>
+      {instructions ? (
+        <section className="invoice-pay space-y-2 border-t border-hairline pt-4">
+          <h2 className="text-base font-semibold text-ink">{INVOICE_PUBLIC.howToPay}</h2>
+          <p className="whitespace-pre-line text-sm text-ink wrap-anywhere">{instructions}</p>
+          <p className="text-sm text-muted wrap-anywhere">
+            {INVOICE_PUBLIC.reference(sheet.number)}
+          </p>
+          <div data-print-hide>
+            <InvoiceCopyDetailsButton value={copyValue} />
+          </div>
+        </section>
+      ) : null}
 
       <section className="invoice-payments border-t border-hairline pt-4">
         <h2 className="text-base font-semibold text-ink">{INVOICE_PUBLIC.paymentHistory}</h2>

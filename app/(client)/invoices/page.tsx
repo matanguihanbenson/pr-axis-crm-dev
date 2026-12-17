@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
-import { InvoicePaymentInstructionsSetting } from "@/components/client/invoices/InvoicePaymentInstructionsSetting";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
@@ -27,7 +26,6 @@ import {
   listCustomerInvoices,
 } from "@/lib/db/customer-invoices";
 import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
-import { getCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
 import { readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
 import { reportRange } from "@/lib/db/reports";
@@ -133,17 +131,6 @@ export default async function InvoicesPage({
       />
     );
   }
-  const paymentInstructions = await getCustomerInvoicePaymentInstructions(supabase, tenant.id);
-  if (!paymentInstructions.ok) {
-    return (
-      <PanelError
-        failure={await logPageFailure(paymentInstructions.error, {
-          tenantId: tenant.id,
-          module: "quotes",
-        })}
-      />
-    );
-  }
   const invoiceLimitLine = await readPlanLimitLine(supabase, tenant.id, "invoices_month");
   const canWrite = can(role, "settings.write");
 
@@ -209,10 +196,6 @@ export default async function InvoicesPage({
         </div>
       ) : null}
       <div className="space-y-4">
-      <InvoicePaymentInstructionsSetting
-        instructions={paymentInstructions.data}
-        canWrite={canWrite}
-      />
       <InvoiceReminderSetting
         mode={reminderMode.data}
         canWrite={canWrite}

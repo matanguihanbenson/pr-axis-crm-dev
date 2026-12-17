@@ -192,7 +192,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open **Settings** to change your business details, the word for the work, your alert addresses, your links, your fields, and your connected accounts.",
-        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **Plan and payment**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -300,8 +300,6 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     whatHappensNext: "Read [[start-here/your-first-day]] to see what to do first.",
     related: ["start-here/what-this-app-does", "start-here/your-first-day"],
-    notBuilt:
-      "The run log is not in the app yet. The **Automations** page lets you add, edit, turn on or off, and delete an automation.",
     source: "agents/specs/businesses.md section 0, the words; agents/specs/leads-companies.md",
     labels: ["Leads", "Contacts", "Pipeline", "Calendar", "Messages", "[+] Available Slot", "Add a business"],
     routes: ["/leads", "/contacts", "/pipeline", "/calendar", "/messages"],
@@ -345,8 +343,6 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Open **Leads** every morning. The person at the top of the list has the nearest due date.",
     related: ["setup/set-your-time-zone", "setup/what-happens-to-a-new-lead"],
-    notBuilt:
-      "The run log is not in the app yet. The **Automations** page lets you add, edit, turn on or off, and delete an automation.",
     source:
       "agents/specs/phase-4-automations.md MU1 to MU4; app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx",
     labels: [
@@ -2548,7 +2544,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The Automations page",
     title: "The Automations page",
     answer:
-      "**Automations** lets the business owner add, edit, turn on or off, and delete an automation. An automation runs inside this app when its trigger happens. The run log is not in the app yet.",
+      "**Automations** lets the business owner add, edit, turn on or off, and delete an automation. An automation runs inside this app when its trigger happens. On Automations, the Run log shows recent runs for this business, newest first. Each run names the automation, the trigger, the time it ran and what each step did. Successful means every step finished. Failed shows the reason, such as a missing email address. Held means quiet hours are on: automations do not run from 21:00 to 08:00 local time. A held run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press Show more to load older runs.",
     steps: [
       {
         text: "Open **Automations**.",
@@ -2576,7 +2572,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Type a **Name**, choose a **Trigger** and a **Timing**.",
-        see: "The triggers **New lead or contact**, **Booking created** and **Deal marked won**. The timing choices are **Immediately after the trigger** and **After a delay in minutes**.",
+        see: "The triggers **New lead or contact**, **Booking confirmed** and **Deal marked won**. The timing choices are **Immediately after the trigger** and **After a delay in minutes**.",
       },
       {
         text: "Under **Steps**, press **Add step** and choose an **Action**: **Send template email** or **Add note to the record**.",
@@ -2598,6 +2594,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "To remove an automation, press **Delete**, then confirm **Delete automation**.",
         see: "The toast **Automation deleted**.",
       },
+      {
+        text: "Read **Run log** at the bottom of **Automations** for recent runs, newest first.",
+        see: "Each run shows the automation, the trigger, the time and what each step did, with **Successful**, **Failed** or **Held**. **Failed** shows the reason. **Held** means quiet hours are on from 21:00 to 08:00 local time: the run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press **Show more** to load older runs. When no automation has run yet, it says **No automation has run yet.**",
+      },
     ],
     ifThisDoesNotWork: [
       "If you do not see **New automation**, **Edit**, or **Delete**, ask the business owner. Only the owner can change automations. The line reads **You do not have permission to change automations.**",
@@ -2608,9 +2608,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext:
       "Read [[account/email-templates]] to write the template email an automation sends, or [[account/settings]] to change your business details.",
     related: ["account/email-templates", "account/settings", "start-here/the-words-we-use"],
-    notBuilt: "The run log is not in the app yet.",
     source:
-      "app/(client)/automations/page.tsx; components/client/automations/AutomationsWorkspace.tsx; lib/automations.ts; app/(client)/automations/actions.ts; owner request 17 Dec 2026",
+      "app/(client)/automations/page.tsx; components/client/automations/AutomationsWorkspace.tsx; components/client/automations/AutomationRunLog.tsx; lib/automations.ts; lib/automation-run-log.ts; app/(client)/automations/actions.ts; supabase/migrations/20261218030000_automation_run_log.sql; owner request 17 Dec 2026",
     labels: [
       "Automations",
       "New automation",
@@ -2621,7 +2620,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Timing",
       "Steps",
       "New lead or contact",
-      "Booking created",
+      "Booking confirmed",
       "Deal marked won",
       "Immediately after the trigger",
       "After a delay in minutes",
@@ -2652,6 +2651,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "You do not have permission to change automations.",
       "You already have an automation with that name. Choose a new name.",
       "Pick a template email before you save. If you have no template email, create one in Settings, Email.",
+      "Run log",
+      "Show more",
+      "Successful",
+      "Failed",
+      "Held",
+      "No automation has run yet.",
     ],
     routes: ["/automations", "/settings", "/settings/emails"],
   },
@@ -2666,7 +2671,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Settings**.",
-        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **Plan and payment**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
       {
         text: "To switch to another business, open the business menu at the top of the left menu and choose the business. Each open place reads **[+] Available Slot**.",
@@ -2708,6 +2713,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "To see your plan and pay, choose the **Money** tab and press **Plan and payment**. Read [[account/plan-and-payment]].",
         see: "The **Plan and payment** page with **Current plan**, **Plans**, and **Extra business slot**.",
       },
+      {
+        text: "To show customers how to pay, choose the **Money** tab, type the words in **How to pay**, and press **Save how to pay**.",
+        see: "The box holds up to 600 characters and keeps new lines. The line reads **Shown on the invoice link and on the invoice page. Leave it empty to hide it.** and **Up to 600 characters. New lines are kept.** While it saves, the toast reads **Saving how to pay...**. After the server confirms, the toast reads **How to pay saved**. The words show under **How to pay** on the invoice link and on the invoice page. Leave the box empty to hide the section. Only the business owner can change how to pay.",
+      },
     ],
     ifThisDoesNotWork: [
       "If **Connections** shows that a connection did not complete, read **That connection did not complete. Try again.** and press the provider again.",
@@ -2718,7 +2727,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, [[account/plan-and-payment]] to see your plan and pay, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
     related: ["account/email-templates", "account/fields", "account/plan-and-payment", "account/plans-and-limits", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/page.tsx; app/(client)/settings/emails/; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts",
+      "app/(client)/settings/page.tsx; app/(client)/settings/actions.ts; app/(client)/settings/emails/; components/client/HowToPayCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/db/customer-invoice-payment-instructions.ts; lib/invoice-words.ts; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts",
     labels: [
       "Settings",
       "Business",
@@ -2761,6 +2770,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Settings saved",
       "Your settings were saved.",
       "Only the business owner can change these settings.",
+      "What your plan includes",
+      "How to pay",
+      "Module store",
+      "Save how to pay",
+      "Shown on the invoice link and on the invoice page. Leave it empty to hide it.",
+      "Up to 600 characters. New lines are kept.",
+      "Saving how to pay...",
+      "How to pay saved",
+      "Only the business owner can change how to pay.",
       "Connections",
       "Test message",
       "Send a test message",
@@ -3800,7 +3818,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "The customer opens the link without signing in.",
-        see: "The page shows the business logo when one is saved and the business name as text. The amount still owed sits in large type with the due day in words, such as **Due in 6 days** or **Overdue by 6 days**, and a part-paid invoice shows **Paid $500.00 of $2,000.00**. **How to pay** shows the business payment instructions and **Use INV-0007 as the payment reference.**, with a **Copy details** control. **Payment history** lists each payment with its date, amount and **Balance after: $1,500.00**, or says **No payment is recorded on this invoice yet.** The items, note and footer line **This invoice was sent by PR-AXIS CRM.** follow. A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** for one tidy page with the logo, amount owed, items and how to pay.",
+        see: "The page shows the business logo when one is saved and the business name as text. The amount still owed sits in large type with the due day in words, such as **Due in 6 days** or **Overdue by 6 days**, and a part-paid invoice shows **Paid $500.00 of $2,000.00**. When the business owner has set **How to pay** in **Settings**, **Money**, the page shows a **How to pay** section under the amount due with those words, **Use INV-0007 as the payment reference.** and a **Copy details** control. The words keep their line breaks. When no How to pay text is set, the section is hidden. **Payment history** lists each payment with its date, amount and **Balance after: $1,500.00**, or says **No payment is recorded on this invoice yet.** The items, note and footer line **This invoice was sent by PR-AXIS CRM.** follow. A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** for one tidy page with the logo, amount owed, items and how to pay.",
       },
       {
         text: "Press **Mark as sent** if you sent the invoice yourself.",
@@ -3883,9 +3901,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Print or save this invoice",
       "The app does not take money. Mark as paid only records what you tell it.",
       "How to pay",
-      "This shows on every invoice you send.",
-      "Save payment instructions",
-      "Payment instructions saved",
       "Copy details",
       "Details copied",
       "Copy failed",
@@ -3907,10 +3922,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Open **Invoices**.",
         see: "**Quotes** at the top, then the invoice state filters **All**, **Draft**, **Sent**, **Paid** and **Void**, and a summary line such as **4 open, $5,200 unpaid. 2 sent past the due day.**",
-      },
-      {
-        text: "Under **How to pay**, type the payment instructions for your customers, then press **Save payment instructions**.",
-        see: "The helper line reads **This shows on every invoice you send.** The toast reads **Payment instructions saved** and **The customer sees these on the invoice link.** The invoice link shows the same words under **How to pay** with the invoice reference.",
       },
       {
         text: "Under **Automatic reminders**, choose **Off** (default), **Remind me to send a nudge**, or **Send one reminder 3 days after the due day**, then press **Save reminder setting**.",
@@ -3942,7 +3953,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder**, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoicePaymentInstructionsSetting.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261216000000_invoice_payment_instructions.sql",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
@@ -3977,10 +3988,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Accepted quotes",
       "All invoices",
       "No customer",
-      "How to pay",
-      "This shows on every invoice you send.",
-      "Save payment instructions",
-      "Payment instructions saved",
     ],
     routes: ["/invoices"],
   },
@@ -3999,6 +4006,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Read the customer copy: the customer, **Issue day**, **Due day**, the lines with **Work**, **Quantity**, **Unit price** and **Line total**, and **Total**.",
         see: "The customer's name, or **No customer**, and **No lines are on this invoice.** when it has no lines. A sent invoice with money still owed shows **Overdue by 6 days** on its page and in the list.",
+      },
+      {
+        text: "When the business owner has set **How to pay**, read the small **How to pay** block beside **Total**.",
+        see: "The block shows the same words the customer reads on the invoice link, with line breaks kept. It is hidden when no How to pay text is set.",
       },
       {
         text: "Read the **Payments** section under the total.",
@@ -4030,7 +4041,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "The customer opens the invoice link without signing in.",
-        see: "The page shows the business name, invoice number, customer name, lines, total, paid and still owed, with the line **This is what you were billed. Contact the business to pay.** A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** to keep a copy.",
+        see: "The page shows the business name, invoice number, customer name, lines, total, paid and still owed, with the line **This is what you were billed. Contact the business to pay.** When **How to pay** is set in **Settings**, **Money**, a **How to pay** section under the amount due shows those words with line breaks kept, the invoice reference and **Copy details**. When it is empty, the section is hidden. A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** to keep a copy.",
       },
     ],
     ifThisDoesNotWork: [
@@ -4041,10 +4052,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Send a reminder** is missing, the invoice is not sent or is not past its due day, or nothing is still owed. If the customer has no email, add one on the person's card first. A reminder can be sent at most once per invoice per day.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, or [[calendar-reviews/invoices]] to make one from an accepted quote.",
+      "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceStateButtons.tsx; app/(client)/invoices/actions.ts; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql",
+      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceStateButtons.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql",
     labels: [
       "Draft",
       "Sent",
@@ -4094,6 +4105,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "This invoice is void. A void invoice takes no payments.",
       "The amount is zero. Enter an amount above zero, up to what is still owed.",
       "That amount is above what is still owed. Enter the amount still owed or less.",
+      "How to pay",
       "Still owed",
       "This is what you were billed. Contact the business to pay.",
       "This invoice is paid. Thank you.",

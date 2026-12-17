@@ -6,6 +6,10 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-194 Update Automations client help for the Run log. Add How to pay to Settings, Money, hide the public section when empty, show the text on the in-app invoice page, update Settings and invoice help, apply the 600-character owner-only migration. Read D-478. Done 18 Dec 2026; `check:help`, `check:decisions`, `check:prohibited`, `check:tenant-scope` and `typecheck` pass.
+
+- [x] T-193 Add Quote accepted, Invoice paid, Booking confirmed and Deal stage changed triggers to `/automations`, with the stage choice for the chosen business stage, one trigger definition table, event hooks, migration and tests. Read D-477. Done 18 Dec 2026; `tests/automation-triggers.test.mjs` passes 3 tests and `tests/automations.test.mjs` passes 10 tests.
+
 - [x] T-192 Apply the invoice-kind migration to hosted dev, add the search command box client help article, update admin money and churn report help, and add module store status dots. Read D-476. Done 18 Dec 2026; `tests/module-store-screen.test.mjs` passes 4 tests and `tests/email-templates.test.mjs` passes 11 tests.
 
 - [x] T-191 Add a read-only Run log to `/automations` with last 50 runs, Show more, step outcomes, plain failure reasons, quiet-hours Held and late delay, migration and tests. Read D-474. Done 18 Dec 2026; `tests/automation-run-log.test.mjs` passes 5 tests and `tests/automations.test.mjs` passes 8 tests.
