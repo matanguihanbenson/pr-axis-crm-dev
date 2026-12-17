@@ -29,6 +29,8 @@ export type CustomerInvoiceListRow = {
   stateWords: string;
   pastDue: boolean;
   overdueDays: number | null;
+  /** Payments received inside the report range, when that filter is active. */
+  paidInRangeCents?: number;
 };
 
 export type CustomerInvoiceLine = {
@@ -106,6 +108,7 @@ type ListRow = {
   contact: Joined<{ name: string | null }>;
   company: Joined<{ name: string | null }>;
   payments: Array<{ amount_cents: number | string }> | null;
+  paidRange?: Array<{ amount_cents: number | string }> | null;
 };
 
 function sumPayments(payments: Array<{ amount_cents: number | string }> | null): number {
@@ -117,7 +120,11 @@ function owedCentsFor(state: CustomerInvoiceState, totalCents: number, paidCents
   return Math.max(totalCents - paidCents, 0);
 }
 
-function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
+function mapListRow(
+  row: ListRow,
+  today: string,
+  withPaidRange = false,
+): CustomerInvoiceListRow {
   const contact = one(row.contact);
   const company = one(row.company);
   const totalCents = Number(row.total_cents);
@@ -139,6 +146,7 @@ function mapListRow(row: ListRow, today: string): CustomerInvoiceListRow {
     stateWords: INVOICE_STATE[row.state],
     pastDue: overdueDays !== null,
     overdueDays,
+    ...(withPaidRange ? { paidInRangeCents: sumPayments(row.paidRange ?? null) } : {}),
   };
 }
 
@@ -146,22 +154,61 @@ export async function listCustomerInvoices(
   supabase: SupabaseClient,
   tenantId: string,
   today: string,
-  options: { state?: CustomerInvoiceState; companyId?: string; page?: number } = {},
+  options: {
+    state?: CustomerInvoiceState;
+    companyId?: string;
+    page?: number;
+    paymentRange?: { from: string; to: string };
+    sentWithBalance?: boolean;
+  } = {},
 ): Promise<Result<{ rows: CustomerInvoiceListRow[]; total: number; page: number }>> {
   const page = Math.max(1, options.page ?? 1);
   const from = (page - 1) * INVOICE_PAGE_SIZE;
   const to = from + INVOICE_PAGE_SIZE - 1;
 
+  if (options.sentWithBalance) {
+    const result = await query<{ rows?: ListRow[]; total?: number | string }>(() =>
+      supabase.rpc("customer_invoices_sent_owed_page", {
+        p_tenant_id: tenantId,
+        p_limit: INVOICE_PAGE_SIZE,
+        p_offset: from,
+      }),
+    );
+    if (!result.ok) return result;
+    const rows = Array.isArray(result.data?.rows) ? result.data.rows : [];
+    return {
+      ok: true,
+      data: {
+        rows: rows.map((row) => mapListRow(row, today)),
+        total: Number(result.data?.total ?? 0),
+        page,
+      },
+    };
+  }
+
   const result = await queryPage<ListRow>(() => {
-    let request = supabase
-      .from("customer_invoices")
-      .select(
-        "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents)",
-        { count: "exact" },
-      )
-      .eq("tenant_id", tenantId);
+    let request = options.paymentRange
+      ? supabase
+          .from("customer_invoices")
+          .select(
+            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+            { count: "exact" },
+          )
+          .eq("tenant_id", tenantId)
+      : supabase
+          .from("customer_invoices")
+          .select(
+            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+            { count: "exact" },
+          )
+          .eq("tenant_id", tenantId);
     if (options.state) request = request.eq("state", options.state);
     if (options.companyId) request = request.eq("company_id", options.companyId);
+    if (options.paymentRange) {
+      request = request
+        .gte("paidRange.paid_on", options.paymentRange.from)
+        .lte("paidRange.paid_on", options.paymentRange.to);
+    }
     return request
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -172,7 +219,7 @@ export async function listCustomerInvoices(
   return {
     ok: true,
     data: {
-      rows: result.data.rows.map((row) => mapListRow(row, today)),
+      rows: result.data.rows.map((row) => mapListRow(row, today, Boolean(options.paymentRange))),
       total: result.data.total,
       page,
     },

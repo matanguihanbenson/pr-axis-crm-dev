@@ -12,6 +12,9 @@ if (!url || !anonKey || !serviceKey) {
   console.log("SKIP reports test: Supabase environment is not set.");
 } else {
   const { getReports, rangeDates, reportRange, REPORT_EMPTY } = await import("@/lib/db/reports");
+  const { listCustomerInvoices } = await import("@/lib/db/customer-invoices");
+  const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
+  const { getVisitsPage } = await import("@/lib/db/visits");
 
   const service = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -684,5 +687,153 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(dec.visits.bookingValueCents, 37999);
     assert.equal(dec.deals.wonValueCents + dec.deals.lostValueCents, 20400);
     assert.equal(dec.deals.openValueCents, 9100);
+  });
+
+  test("each filtered list count matches the report number on the same records", async () => {
+    const dec = await reportOf(tenantA);
+    const now = new Date("2026-12-14T08:00:00Z");
+
+    const payments = await listCustomerInvoices(clientA, tenantA, TODAY, {
+      paymentRange: { from: dec.range.from, to: dec.range.to },
+    });
+    assert.equal(payments.ok, true, JSON.stringify(payments));
+    assert.equal(payments.data.total, 3);
+    assert.equal(
+      payments.data.rows.reduce((sum, row) => sum + (row.paidInRangeCents ?? 0), 0),
+      dec.moneyIn.totalCents,
+      "the invoices with a payment in the range add to Money in",
+    );
+    assert.equal(
+      payments.data.rows.every((row) => (row.paidInRangeCents ?? 0) > 0),
+      true,
+    );
+
+    const owed = await listCustomerInvoices(clientA, tenantA, TODAY, {
+      sentWithBalance: true,
+    });
+    assert.equal(owed.ok, true, JSON.stringify(owed));
+    assert.equal(
+      owed.data.total,
+      dec.stillOwed.notYetDueCount + dec.stillOwed.overdueCount,
+    );
+    assert.equal(
+      owed.data.rows.reduce((sum, row) => sum + row.owedCents, 0),
+      dec.stillOwed.totalCents,
+    );
+    assert.equal(owed.data.rows.every((row) => row.state === "sent" && row.owedCents > 0), true);
+
+    const visits = await getVisitsPage(
+      clientA,
+      tenantA,
+      TIME_ZONE,
+      "USD",
+      { view: "past", staffUserId: null, serviceId: null, q: "", reportRange: dec.range },
+      1,
+      now,
+    );
+    assert.equal(visits.ok, true, JSON.stringify(visits));
+    assert.equal(visits.data.count, dec.visits.completedCount);
+    assert.equal(visits.data.totalCents, dec.visits.bookingValueCents);
+    assert.equal(visits.data.rows.length, dec.visits.completedCount);
+    assert.equal(visits.data.rows.every((row) => row.status === "completed"), true);
+
+    for (const service of dec.topServices) {
+      const filtered = await getVisitsPage(
+        clientA,
+        tenantA,
+        TIME_ZONE,
+        "USD",
+        {
+          view: "past",
+          staffUserId: null,
+          serviceId: service.serviceId,
+          q: "",
+          reportRange: dec.range,
+        },
+        1,
+        now,
+      );
+      assert.equal(filtered.ok, true, JSON.stringify(filtered));
+      assert.equal(filtered.data.count, service.completedCount, `${service.name} count`);
+      assert.equal(filtered.data.rows.every((row) => row.serviceName === service.name), true);
+    }
+
+    for (const outcome of ["won", "lost"]) {
+      const closed = await listArchivedDeals(clientA, tenantA, {
+        limit: 50,
+        offset: 0,
+        lifecycle: outcome,
+        archivedFrom: dec.range.startIso,
+        archivedBefore: dec.range.endIso,
+      });
+      assert.equal(closed.ok, true, JSON.stringify(closed));
+      const expectedCount = outcome === "won" ? dec.deals.wonCount : dec.deals.lostCount;
+      const expectedValue = outcome === "won" ? dec.deals.wonValueCents : dec.deals.lostValueCents;
+      assert.equal(closed.data.total, expectedCount, `${outcome} count`);
+      assert.equal(
+        closed.data.rows.reduce((sum, row) => sum + Number(row.value_amount ?? 0), 0),
+        expectedValue,
+        `${outcome} value`,
+      );
+      assert.equal(closed.data.rows.every((row) => row.contact_lifecycle === outcome), true);
+    }
+
+    const nov = await reportOf(tenantA, "last_month");
+    const novPayments = await listCustomerInvoices(clientA, tenantA, TODAY, {
+      paymentRange: { from: nov.range.from, to: nov.range.to },
+    });
+    assert.equal(novPayments.ok, true, JSON.stringify(novPayments));
+    assert.equal(novPayments.data.total, 1);
+    assert.equal(
+      novPayments.data.rows.reduce((sum, row) => sum + (row.paidInRangeCents ?? 0), 0),
+      nov.moneyIn.totalCents,
+    );
+    const novVisits = await getVisitsPage(
+      clientA,
+      tenantA,
+      TIME_ZONE,
+      "USD",
+      { view: "past", staffUserId: null, serviceId: null, q: "", reportRange: nov.range },
+      1,
+      now,
+    );
+    assert.equal(novVisits.ok, true, JSON.stringify(novVisits));
+    assert.equal(novVisits.data.count, nov.visits.completedCount);
+    assert.equal(novVisits.data.totalCents, nov.visits.bookingValueCents);
+  });
+
+  test("without a valid report range the plain lists keep all records", async () => {
+    const dec = await reportOf(tenantA);
+    const now = new Date("2026-12-14T08:00:00Z");
+
+    const allInvoices = await listCustomerInvoices(clientA, tenantA, TODAY);
+    assert.equal(allInvoices.ok, true, JSON.stringify(allInvoices));
+    assert.equal(allInvoices.data.total, 8);
+    assert.equal(
+      allInvoices.data.rows.some((row) => row.state === "draft"),
+      true,
+      "the plain list keeps draft invoices",
+    );
+
+    const allVisits = await getVisitsPage(
+      clientA,
+      tenantA,
+      TIME_ZONE,
+      "USD",
+      { view: "past", staffUserId: null, serviceId: null, q: "" },
+      1,
+      now,
+    );
+    assert.equal(allVisits.ok, true, JSON.stringify(allVisits));
+    assert.ok(allVisits.data.count > dec.visits.completedCount);
+    assert.equal(
+      allVisits.data.rows.some((row) => row.status !== "completed"),
+      true,
+      "the plain list is not completed-only",
+    );
+
+    const allDeals = await listArchivedDeals(clientA, tenantA, { limit: 50, offset: 0 });
+    assert.equal(allDeals.ok, true, JSON.stringify(allDeals));
+    assert.ok(allDeals.data.total > dec.deals.wonCount + dec.deals.lostCount);
   });
 }

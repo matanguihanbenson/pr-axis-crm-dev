@@ -13,6 +13,12 @@ export type VisitsFilter = {
   staffUserId: string | null;
   serviceId: string | null;
   q: string;
+  reportRange?: {
+    from: string;
+    to: string;
+    startIso: string;
+    endIso: string;
+  } | null;
 };
 
 export type VisitListRow = {
@@ -89,6 +95,11 @@ export async function getVisitsPage(
       p_query: filter.q,
       p_limit: VISITS_PAGE_SIZE,
       p_offset: offset,
+      p_range_start: filter.reportRange?.startIso ?? null,
+      p_range_end: filter.reportRange?.endIso ?? null,
+      p_range_from: filter.reportRange?.from ?? null,
+      p_range_to: filter.reportRange?.to ?? null,
+      p_status: filter.reportRange ? "completed" : null,
     }),
   );
   if (!result.ok) return result;

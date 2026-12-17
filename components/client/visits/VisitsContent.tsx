@@ -27,6 +27,7 @@ export function VisitsContent({
   viewHref,
   pageHref,
   clearHref,
+  reportMode = false,
   workWord = DEFAULT_WORK_WORD,
 }: {
   data: VisitsPageData;
@@ -36,11 +37,12 @@ export function VisitsContent({
   viewHref: (view: "upcoming" | "past") => string;
   pageHref: (page: number) => string;
   clearHref: string;
+  reportMode?: boolean;
   workWord?: unknown;
 }) {
   const words = workWords(workWord);
   const copy = visitsCopy(workWord);
-  const filtering = Boolean(initial.q || initial.staff || initial.service);
+  const filtering = Boolean(initial.q || initial.staff || initial.service || reportMode);
   const shownFrom = data.totalRows === 0 ? 0 : (data.page - 1) * VISITS_PAGE_SIZE + 1;
   const shownTo = Math.min(data.page * VISITS_PAGE_SIZE, data.totalRows);
 
@@ -98,25 +100,27 @@ export function VisitsContent({
 
   return (
     <Card className="@container">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-2">
-        <ViewSwitcher
-          label={`${words.many} views`}
-          items={[
-            {
-              value: "upcoming",
-              label: "Upcoming",
-              href: viewHref("upcoming"),
-              isActive: data.view === "upcoming",
-            },
-            {
-              value: "past",
-              label: "Past",
-              href: viewHref("past"),
-              isActive: data.view === "past",
-            },
-          ]}
-        />
-      </header>
+      {!reportMode ? (
+        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-2">
+          <ViewSwitcher
+            label={`${words.many} views`}
+            items={[
+              {
+                value: "upcoming",
+                label: "Upcoming",
+                href: viewHref("upcoming"),
+                isActive: data.view === "upcoming",
+              },
+              {
+                value: "past",
+                label: "Past",
+                href: viewHref("past"),
+                isActive: data.view === "past",
+              },
+            ]}
+          />
+        </header>
+      ) : null}
       <CardBody flush className="divide-y divide-hairline">
         <header className="px-4 py-3">
           <VisitsFilters people={people} services={services} initial={initial} workWord={workWord} />

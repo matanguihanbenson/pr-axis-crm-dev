@@ -11,6 +11,7 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
+import { ReportRangeLine } from "@/components/shared/ReportRangeLine";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -29,6 +30,7 @@ import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-remind
 import { getCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
 import { readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
+import { reportRange } from "@/lib/db/reports";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
@@ -41,6 +43,7 @@ import {
   invoiceTotalWords,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
+import { parseInvoiceReportQuery } from "@/lib/report-links";
 import { formatDate } from "@/lib/utils/format";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -51,7 +54,13 @@ const views = ["all", ...INVOICE_STATES] as const;
 export default async function InvoicesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string; company?: string; page?: string }>;
+  searchParams: Promise<{
+    state?: string;
+    company?: string;
+    page?: string;
+    range?: string;
+    filter?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -81,7 +90,12 @@ export default async function InvoicesPage({
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = todayIn(timeZone);
   const params = await searchParams;
-  const state = z.enum(views).catch("all").parse(params.state);
+  const parsedState = z.enum(views).catch("all").parse(params.state);
+  const reportQuery = parseInvoiceReportQuery({ range: params.range, filter: params.filter });
+  const report = reportQuery
+    ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
+    : null;
+  const state = report?.filter === "unpaid" ? ("sent" as const) : parsedState;
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
@@ -90,6 +104,11 @@ export default async function InvoicesPage({
     state: stateFilter,
     companyId,
     page,
+    paymentRange:
+      report?.filter === "payments"
+        ? { from: report.range.from, to: report.range.to }
+        : undefined,
+    sentWithBalance: report?.filter === "unpaid" ? true : undefined,
   });
   if (!invoices.ok) {
     return (
@@ -134,10 +153,16 @@ export default async function InvoicesPage({
     nextState: typeof state | "all";
     nextCompanyId?: string;
     page?: number;
+    report?: typeof report;
   }) => {
     const query = new URLSearchParams();
     if (options.nextState !== "all") query.set("state", options.nextState);
     if (options.nextCompanyId) query.set("company", options.nextCompanyId);
+    const nextReport = options.report === undefined ? report : options.report;
+    if (nextReport) {
+      query.set("range", nextReport.slug);
+      query.set("filter", nextReport.filter);
+    }
     if (options.page && options.page > 1) query.set("page", String(options.page));
     const text = query.toString();
     return text ? `/invoices?${text}` : "/invoices";
@@ -148,10 +173,10 @@ export default async function InvoicesPage({
   const viewItems = views.map((value) => ({
     value,
     label: value === "all" ? "All" : INVOICE_STATE[value],
-    href: hrefFor({ nextState: value, nextCompanyId: companyId }),
+    href: hrefFor({ nextState: value, nextCompanyId: companyId, report: null }),
     isActive: value === state,
   }));
-  const hasFilter = state !== "all" || Boolean(companyId);
+  const hasFilter = state !== "all" || Boolean(companyId) || Boolean(report);
 
   return (
     <>
@@ -161,7 +186,7 @@ export default async function InvoicesPage({
         actions={
           <div className="flex items-center gap-2">
             {companyId ? (
-              <Button href={hrefFor({ nextState: state })} variant="ghost" size="sm">
+              <Button href={hrefFor({ nextState: state, report })} variant="ghost" size="sm">
                 Clear company
               </Button>
             ) : null}
@@ -171,6 +196,18 @@ export default async function InvoicesPage({
           </div>
         }
       />
+      {report ? (
+        <div className="mb-4">
+          <ReportRangeLine
+            title={report.range.title}
+            clearHref="/invoices"
+            filter={{
+              label: report.filter === "payments" ? "Payments in range" : "Sent with a balance",
+              href: "/invoices",
+            }}
+          />
+        </div>
+      ) : null}
       <div className="space-y-4">
       <InvoicePaymentInstructionsSetting
         instructions={paymentInstructions.data}
@@ -197,10 +234,12 @@ export default async function InvoicesPage({
                 )}
               </p>
             )}
-            <DownloadCsvButton
-              kind="invoices"
-              params={{ state, company: companyId }}
-            />
+            {!report ? (
+              <DownloadCsvButton
+                kind="invoices"
+                params={{ state, company: companyId }}
+              />
+            ) : null}
           </div>
         </header>
         {invoiceLimitLine ? (

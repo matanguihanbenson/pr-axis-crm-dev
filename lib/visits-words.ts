@@ -26,18 +26,26 @@ export function visitsPageHref({
   staffUserId = null,
   serviceId = null,
   page = 1,
+  rangeSlug = null,
+  status = null,
 }: {
   view: VisitsView;
   q?: string;
   staffUserId?: string | null;
   serviceId?: string | null;
   page?: number;
+  rangeSlug?: string | null;
+  status?: string | null;
 }): string {
   const search = new URLSearchParams();
   if (view === "past") search.set("view", "past");
   if (q) search.set("q", q);
   if (staffUserId) search.set("staff", staffUserId);
   if (serviceId) search.set("service", serviceId);
+  if (rangeSlug && status === "completed") {
+    search.set("range", rangeSlug);
+    search.set("status", "completed");
+  }
   if (page > 1) search.set("page", String(page));
   const text = search.toString();
   return text ? `/visits?${text}` : "/visits";

@@ -23,7 +23,14 @@ export type ArchivedDeal = {
 export async function listArchivedDeals(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { limit: number; offset: number; search?: string },
+  options: {
+    limit: number;
+    offset: number;
+    search?: string;
+    lifecycle?: "won" | "lost";
+    archivedFrom?: string;
+    archivedBefore?: string;
+  },
 ): Promise<Result<{ rows: ArchivedDeal[]; total: number }>> {
   return query<{ rows: ArchivedDeal[]; total: number }>(async () => {
     let request = supabase
@@ -32,7 +39,11 @@ export async function listArchivedDeals(
         "id, opportunity_id, contact_id, contact_name, contact_lifecycle, pipeline_id, stage_id, stage_name, title, value_amount, value_currency_code, expected_close_date, archived_at, archived_by, archived_by_role",
         { count: "exact" },
       )
-      .eq("tenant_id", tenantId)
+      .eq("tenant_id", tenantId);
+    if (options.lifecycle) request = request.eq("contact_lifecycle", options.lifecycle);
+    if (options.archivedFrom) request = request.gte("archived_at", options.archivedFrom);
+    if (options.archivedBefore) request = request.lt("archived_at", options.archivedBefore);
+    request = request
       .order("archived_at", { ascending: false })
       .range(options.offset, options.offset + options.limit - 1);
 

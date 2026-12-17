@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { PipelineView } from "@/components/client/PipelineView";
+import { PipelineClosedDeals } from "@/components/client/pipeline/PipelineClosedDeals";
 import { parseSort } from "@/components/shared/DataTable";
 import { can } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { pickUpLaterLeads } from "@/lib/db/leads";
 import { listOpportunityCards } from "@/lib/db/opportunities";
+import { listArchivedDeals } from "@/lib/db/opportunity-archive";
+import { reportRange } from "@/lib/db/reports";
 import { listFieldDefs, readFieldValuesForRecords } from "@/lib/db/custom-fields";
 import { openPipelineCards, pipelineTags } from "@/lib/db/opportunities-board";
 import {
@@ -20,6 +24,7 @@ import {
   listStagesForPipelines,
 } from "@/lib/db/pipeline";
 import { dateInZone } from "@/lib/booking";
+import { parsePipelineReportQuery } from "@/lib/report-links";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Pipeline" };
@@ -46,6 +51,40 @@ export default async function PipelinePage({
     const value = query[key];
     return Array.isArray(value) ? (value[0] ?? "") : (value ?? "");
   };
+  const reportQuery = parsePipelineReportQuery({
+    range: single("range"),
+    outcome: single("outcome"),
+  });
+  if (reportQuery) {
+    if (!can(role, "settings.write")) notFound();
+    const timeZone = tenant.timezone ?? "UTC";
+    const today = dateInZone(new Date(), timeZone);
+    const range = reportRange(reportQuery.key, today, timeZone);
+    const page = Math.max(1, Number.parseInt(single("page"), 10) || 1);
+    const archived = await listArchivedDeals(supabase, tenant.id, {
+      limit: 50,
+      offset: (page - 1) * 50,
+      lifecycle: reportQuery.outcome,
+      archivedFrom: range.startIso,
+      archivedBefore: range.endIso,
+    });
+    if (!archived.ok) {
+      return <ErrorBox error={archived.error} showCode={role === "praxis_admin"} />;
+    }
+    return (
+      <PipelineClosedDeals
+        rows={archived.data.rows}
+        total={archived.data.total}
+        page={page}
+        pageCount={Math.max(1, Math.ceil(archived.data.total / 50))}
+        outcome={reportQuery.outcome}
+        rangeSlug={reportQuery.slug}
+        rangeTitle={range.title}
+        timeZone={timeZone}
+        currency={tenant.currency_code ?? null}
+      />
+    );
+  }
   const tab: Tab = single("tab") === "list" ? "list" : "board";
   const filters = {
     q: single("q"),

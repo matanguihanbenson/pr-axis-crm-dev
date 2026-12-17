@@ -7,6 +7,7 @@ import {
   Wallet,
   Wrench,
 } from "lucide-react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ComparisonBars } from "@/components/shared/ComparisonBars";
@@ -30,6 +31,15 @@ import {
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
+import {
+  parseReportRangeSlug,
+  reportInvoicesHref,
+  reportKeyForSlug,
+  reportPipelineHref,
+  reportSlugForKey,
+  reportVisitsHref,
+  type ReportRangeSlug,
+} from "@/lib/report-links";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Reports" };
@@ -52,7 +62,18 @@ function openCountWords(count: number): string {
   return count === 1 ? "1 open deal" : `${count} open deals`;
 }
 
-function MoneyInCard({ data }: { data: ReportData }) {
+function ReportActionLink({ href, children }: { href: string; children: string }) {
+  return (
+    <Link
+      href={href}
+      className="touch-target inline-flex items-center text-sm font-medium text-accent underline-offset-2 hover:underline"
+    >
+      {children}
+    </Link>
+  );
+}
+
+function MoneyInCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   const { moneyIn, currency } = data;
   return (
     <Card>
@@ -80,12 +101,17 @@ function MoneyInCard({ data }: { data: ReportData }) {
             formatValue={(cents) => money(cents, currency)}
           />
         )}
+        <div className="mt-4 border-t border-hairline pt-2">
+          <ReportActionLink href={reportInvoicesHref(rangeSlug, "payments")}>
+            View payments
+          </ReportActionLink>
+        </div>
       </CardBody>
     </Card>
   );
 }
 
-function StillOwedCard({ data }: { data: ReportData }) {
+function StillOwedCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   const { stillOwed, currency } = data;
   return (
     <Card>
@@ -137,12 +163,17 @@ function StillOwedCard({ data }: { data: ReportData }) {
             <EmptyState compact icon={ReceiptText} title={REPORT_EMPTY.stillOwed} />
           </div>
         ) : null}
+        <div className="mt-4 border-t border-hairline pt-2">
+          <ReportActionLink href={reportInvoicesHref(rangeSlug, "unpaid")}>
+            View unpaid invoices
+          </ReportActionLink>
+        </div>
       </CardBody>
     </Card>
   );
 }
 
-function VisitsCard({ data }: { data: ReportData }) {
+function VisitsCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   const { visits, currency } = data;
   return (
     <Card>
@@ -164,12 +195,15 @@ function VisitsCard({ data }: { data: ReportData }) {
             <EmptyState compact icon={CalendarDays} title={REPORT_EMPTY.visits} />
           </div>
         ) : null}
+        <div className="mt-4 border-t border-hairline pt-2">
+          <ReportActionLink href={reportVisitsHref(rangeSlug)}>View visits</ReportActionLink>
+        </div>
       </CardBody>
     </Card>
   );
 }
 
-function DealsCard({ data }: { data: ReportData }) {
+function DealsCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   const { deals, currency } = data;
   return (
     <Card>
@@ -219,12 +253,20 @@ function DealsCard({ data }: { data: ReportData }) {
             <EmptyState compact icon={BriefcaseBusiness} title={REPORT_EMPTY.deals} />
           </div>
         ) : null}
+        <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-hairline pt-2">
+          <ReportActionLink href={reportPipelineHref(rangeSlug, "won")}>
+            View won deals
+          </ReportActionLink>
+          <ReportActionLink href={reportPipelineHref(rangeSlug, "lost")}>
+            View lost deals
+          </ReportActionLink>
+        </div>
       </CardBody>
     </Card>
   );
 }
 
-function TopServicesCard({ data }: { data: ReportData }) {
+function TopServicesCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   return (
     <Card>
       <CardHeader
@@ -242,9 +284,12 @@ function TopServicesCard({ data }: { data: ReportData }) {
                 key={service.serviceId}
                 className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
               >
-                <span className="min-w-0 font-medium wrap-anywhere text-ink">
+                <Link
+                  href={reportVisitsHref(rangeSlug, service.serviceId)}
+                  className="touch-target inline-flex min-w-0 items-center font-medium wrap-anywhere text-ink underline-offset-2 hover:text-accent hover:underline"
+                >
                   {service.name}
-                </span>
+                </Link>
                 <span className="shrink-0 tabular-nums text-muted">
                   {service.completedCount.toLocaleString("en-US")}{" "}
                   {service.completedCount === 1 ? "visit" : "visits"}
@@ -289,7 +334,8 @@ export default async function ReportsPage({
   }
 
   const params = await searchParams;
-  const key = rangeKey.parse(params.range);
+  const parsedSlug = parseReportRangeSlug(params.range);
+  const key = parsedSlug ? reportKeyForSlug(parsedSlug) : rangeKey.parse(params.range);
   const timeZone = tenant.timezone ?? "UTC";
   const today = dateInZone(new Date(), timeZone);
   const result = await getReports(supabase, tenant.id, {
@@ -308,6 +354,7 @@ export default async function ReportsPage({
   }
 
   const data = result.data;
+  const slug = reportSlugForKey(key);
   return (
     <>
       <PageHeader
@@ -328,7 +375,7 @@ export default async function ReportsPage({
             items={REPORT_RANGES.map((range) => ({
               value: range.key,
               label: range.label,
-              href: `/reports?range=${range.key}`,
+              href: `/reports?range=${reportSlugForKey(range.key)}`,
               isActive: range.key === key,
             }))}
           />
@@ -336,14 +383,14 @@ export default async function ReportsPage({
         </header>
 
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <MoneyInCard data={data} />
-          <StillOwedCard data={data} />
+          <MoneyInCard data={data} rangeSlug={slug} />
+          <StillOwedCard data={data} rangeSlug={slug} />
         </div>
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <VisitsCard data={data} />
-          <DealsCard data={data} />
+          <VisitsCard data={data} rangeSlug={slug} />
+          <DealsCard data={data} rangeSlug={slug} />
         </div>
-        <TopServicesCard data={data} />
+        <TopServicesCard data={data} rangeSlug={slug} />
       </section>
     </>
   );

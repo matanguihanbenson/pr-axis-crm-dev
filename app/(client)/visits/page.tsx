@@ -6,13 +6,17 @@ import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { ReportRangeLine } from "@/components/shared/ReportRangeLine";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { dateInZone } from "@/lib/booking";
 import { readBookingLink } from "@/lib/db/booking-link";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { listActiveServices } from "@/lib/db/services";
+import { reportRange } from "@/lib/db/reports";
 import { getVisitsPage } from "@/lib/db/visits";
+import { parseVisitsReportQuery } from "@/lib/report-links";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { workWords } from "@/lib/visit-words";
 import {
@@ -36,6 +40,8 @@ export default async function VisitsPage({
     service?: string;
     q?: string;
     page?: string;
+    range?: string;
+    status?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -49,7 +55,14 @@ export default async function VisitsPage({
   await requireFeatureEnabled(tenant.id, "appointment", "calendar");
 
   const params = await searchParams;
-  const view: VisitsView = params.view === "past" ? "past" : "upcoming";
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const currency = tenant.currency_code ?? null;
+  const today = dateInZone(new Date(), timeZone);
+  const reportQuery = parseVisitsReportQuery({ range: params.range, status: params.status });
+  const report = reportQuery
+    ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
+    : null;
+  const view: VisitsView = report ? "past" : params.view === "past" ? "past" : "upcoming";
   const rawStaff = typeof params.staff === "string" ? params.staff : null;
   const rawService = typeof params.service === "string" ? params.service : null;
   const rawQ = typeof params.q === "string" ? params.q : null;
@@ -57,8 +70,6 @@ export default async function VisitsPage({
   const shapeService = z.uuid().safeParse(rawService).success ? rawService : null;
   const q = visitsSearchText(rawQ ?? undefined);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
-  const timeZone = tenant.timezone ?? "Asia/Manila";
-  const currency = tenant.currency_code ?? null;
 
   const [visits, people, services] = await Promise.all([
     getVisitsPage(
@@ -66,7 +77,7 @@ export default async function VisitsPage({
       tenant.id,
       timeZone,
       currency,
-      { view, staffUserId: shapeStaff, serviceId: shapeService, q },
+      { view, staffUserId: shapeStaff, serviceId: shapeService, q, reportRange: report?.range ?? null },
       page,
     ),
     followUpAssignees(supabase),
@@ -91,7 +102,15 @@ export default async function VisitsPage({
     services.data.map((service) => service.id),
   );
   function href(nextView: VisitsView, nextPage = 1) {
-    return visitsPageHref({ view: nextView, q, staffUserId, serviceId, page: nextPage });
+    return visitsPageHref({
+      view: nextView,
+      q,
+      staffUserId,
+      serviceId,
+      page: nextPage,
+      rangeSlug: report?.slug ?? null,
+      status: report ? "completed" : null,
+    });
   }
 
   const rawChanged = (rawStaff ?? null) !== staffUserId || (rawService ?? null) !== serviceId;
@@ -116,6 +135,15 @@ export default async function VisitsPage({
           />
         }
       />
+      {report ? (
+        <div className="mb-6">
+          <ReportRangeLine
+            title={report.range.title}
+            clearHref="/visits"
+            filter={{ label: "Completed visits", href: "/visits" }}
+          />
+        </div>
+      ) : null}
       {bookingLink?.ok ? (
         <div className="mb-6">
           <BookingLinkCard
@@ -132,7 +160,8 @@ export default async function VisitsPage({
         initial={{ staff: staffUserId ?? "", service: serviceId ?? "", q }}
         viewHref={(nextView) => href(nextView)}
         pageHref={(nextPage) => href(view, nextPage)}
-        clearHref={href(view)}
+        clearHref={report ? "/visits" : href(view)}
+        reportMode={Boolean(report)}
         workWord={tenant.work_word}
       />
     </>
