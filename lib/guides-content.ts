@@ -302,7 +302,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext: "Read [[start-here/your-first-day]] to see what to do first.",
     related: ["start-here/what-this-app-does", "start-here/your-first-day"],
     notBuilt:
-      "The Automations page is not in the app yet. There is no screen to turn a recipe on or off, and no run log.",
+      "The run log is not in the app yet. The **Automations** page lets you add, edit, turn on or off, and delete an automation.",
     source: "agents/specs/businesses.md section 0, the words; agents/specs/leads-companies.md",
     labels: ["Leads", "Contacts", "Pipeline", "Calendar", "Messages", "[+] Available Slot", "Add a business"],
     routes: ["/leads", "/contacts", "/pipeline", "/calendar", "/messages"],
@@ -347,7 +347,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open **Leads** every morning. The person at the top of the list has the nearest due date.",
     related: ["setup/set-your-time-zone", "setup/what-happens-to-a-new-lead"],
     notBuilt:
-      "The Automations page is not in the app yet. There is no screen to turn a recipe on or off, and no run log.",
+      "The run log is not in the app yet. The **Automations** page lets you add, edit, turn on or off, and delete an automation.",
     source:
       "agents/specs/phase-4-automations.md MU1 to MU4; app/(client)/dashboard/page.tsx; components/client/SetupChecklist.tsx",
     labels: [
@@ -1815,7 +1815,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "Download a list as a CSV file",
     answer:
-      "On **Contacts**, **Companies**, **Pipeline** and **Invoices**, the **Download CSV** button next to the list controls saves the records you can see as a spreadsheet file.",
+      "On **Contacts**, **Companies**, **Pipeline**, **Invoices**, **Visits**, **Quotes** and **Services**, the **Download CSV** button next to the list controls saves the records you can see as a spreadsheet file.",
     steps: [
       {
         text: "Open the list and set its search, filters and sort. On **Pipeline**, pick the pipeline first.",
@@ -1827,15 +1827,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the file in a spreadsheet. It has a header row with plain column names and one row per record.",
-        see: "The columns by list: **Contacts**: Name, Email, Phone, Company, Tags, Created date. **Companies**: Name, Main contact name, Phone, Email, Created date. **Deals**: Title, Stage, Amount, Currency, Contact name, Company name, Expected close date, Created date. **Invoices**: Number, Customer name, Status, Issue date, Due date, Total, Amount paid, Balance.",
+        see: "The columns by list: **Contacts**: Name, Email, Phone, Company, Tags, Created date. **Companies**: Name, Main contact name, Phone, Email, Created date. **Deals**: Title, Stage, Amount, Currency, Contact name, Company name, Expected close date, Created date. **Invoices**: Number, Customer name, Status, Issue date, Due date, Total, Amount paid, Balance. **Visits**: Day and time, Person, Service, Price, State, Handled by. **Quotes**: Number, Customer name, Status, Issue date, Expiry date, Total, Currency. **Services**: Name, Active, Price, Duration, Created date.",
       },
       {
         text: "Check how the rows match the screen.",
-        see: "The file uses the same search, filters, sort and timezone dates as the screen. It includes every matching record, not only the rows on the current page. Your plan does not cap the rows in these lists.",
+        see: "The file uses the same search, filters, sort and timezone dates as the screen. It includes every matching record, not only the rows on the current page. Your plan does not cap the rows in these lists. When a report filter is active, the file has the report rows.",
       },
       {
         text: "Read the list rules.",
-        see: "A field with no value is blank. Deals include open deals in the selected pipeline only. Contacts include deleted or archived people only when **Show deleted** or **Show archived** is on.",
+        see: "A field with no value is blank. Deals include open deals in the selected pipeline only. Contacts include deleted or archived people only when **Show deleted** or **Show archived** is on. Quotes use the business currency because a quote has no currency of its own. Active is **Yes** or **No**. Duration is in minutes.",
       },
       {
         text: "Open the file in a spreadsheet.",
@@ -1844,7 +1844,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If the toast says **CSV not downloaded** and **The file did not download. Try again.**, press **Download CSV** again.",
-      "If the file has fewer rows than the list, check the search and filters. The file matches the screen.",
+      "If the file has fewer rows than the list, check the search and filters. The file matches the screen. When a report filter is active, the file has the report rows.",
       "If a phone cell begins with an apostrophe, that is the formula guard for a phone number that starts with +.",
     ],
     whatHappensNext:
