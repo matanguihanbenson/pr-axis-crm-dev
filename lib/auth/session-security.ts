@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { getServerSupabase } from "@/lib/supabase/server";
+import { sessionIdFromAccessToken } from "./session-claims";
 
 export {
   SESSION_MAX_AGE_SECONDS,
@@ -20,6 +22,15 @@ export {
  * out during a database fault. The check is a revocation check, not the login
  * lock, and an outage must not become a lockout.
  */
+export async function currentSessionId(): Promise<string | null> {
+  const supabase = await getServerSupabase();
+  if (!supabase) return null;
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  return sessionIdFromAccessToken(session?.access_token);
+}
+
 export async function isSessionActive(
   userId: string,
   sessionId: string,

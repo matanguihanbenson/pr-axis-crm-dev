@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CalendarDays, CreditCard, ListChecks, Mail, Store, UserPlus, Users } from "lucide-react";
+import { CalendarDays, CreditCard, ListChecks, Mail, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { EmailSendingDomainCard } from "@/components/client/EmailSendingDomainCard";
@@ -119,36 +119,56 @@ export default async function SettingsPage({
     {
       id: "team",
       content: (
-        <Card>
-          <CardHeader
-            title="Team"
-            description="The people who sign in for this business, and what each one may do."
-            icon={<Users className="size-4" aria-hidden />}
-          />
-          <CardBody className="border-t border-hairline pt-4">
-            {canWrite && role === "client_admin" ? (
-              <div className="flex flex-wrap gap-2">
+        <>
+          <Card>
+            <CardHeader
+              title="Team"
+              description="The people who sign in for this business, and what each one may do."
+              icon={<Users className="size-4" aria-hidden />}
+            />
+            <CardBody className="border-t border-hairline pt-4">
+              {canWrite && role === "client_admin" ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    href="/settings/users"
+                    size="sm"
+                    icon={<Users className="size-4" aria-hidden />}
+                  >
+                    Open Users
+                  </Button>
+                  <Button
+                    href="/settings/users?invite=1"
+                    size="sm"
+                    variant="secondary"
+                    icon={<UserPlus className="size-4" aria-hidden />}
+                  >
+                    Invite member
+                  </Button>
+                </div>
+              ) : (
+                <p className="text-xs text-muted">Only the business owner can manage the team.</p>
+              )}
+            </CardBody>
+          </Card>
+          {role === "client_admin" ? (
+            <Card>
+              <CardHeader
+                title="Sign-in and security"
+                description="See where this account is signed in, and recent sign-in activity."
+                icon={<ShieldCheck className="size-4" aria-hidden />}
+              />
+              <CardBody className="border-t border-hairline pt-4">
                 <Button
-                  href="/settings/users"
+                  href="/settings/security"
                   size="sm"
-                  icon={<Users className="size-4" aria-hidden />}
+                  icon={<ShieldCheck className="size-4" aria-hidden />}
                 >
-                  Open Users
+                  Open Sign-in and security
                 </Button>
-                <Button
-                  href="/settings/users?invite=1"
-                  size="sm"
-                  variant="secondary"
-                  icon={<UserPlus className="size-4" aria-hidden />}
-                >
-                  Invite member
-                </Button>
-              </div>
-            ) : (
-              <p className="text-xs text-muted">Only the business owner can manage the team.</p>
-            )}
-          </CardBody>
-        </Card>
+              </CardBody>
+            </Card>
+          ) : null}
+        </>
       ),
     },
     {

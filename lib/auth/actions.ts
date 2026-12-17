@@ -15,6 +15,12 @@ import { PASSWORD_RESET_EXPIRED_MESSAGE } from "./password-reset-copy";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
+  recordSignInEvent,
+  resolveSignInAccountByEmail,
+  resolveSignInAccountById,
+} from "@/lib/db/sign-in-security";
+import type { SignInEventResult } from "@/lib/db/sign-in-security";
+import {
   CAPTCHA_AFTER_FAILURES,
   clearFailedLoginAttempts,
   readSignInAttemptState,
@@ -95,8 +101,38 @@ async function performSignIn(
     };
   }
 
-  const ip = resolveClientIp(await headers());
+  const requestHeaders = await headers();
+  const ip = resolveClientIp(requestHeaders);
+  const userAgent = requestHeaders.get("user-agent");
   const admin = getAdminSupabase();
+
+  const logSignInEvent = async (
+    result: SignInEventResult,
+    lookup: () => Promise<{ userId: string; tenantId: string } | null>,
+  ) => {
+    if (!admin) return;
+    try {
+      const account = await lookup();
+      if (!account) return;
+      const recorded = await recordSignInEvent(admin, {
+        tenantId: account.tenantId,
+        userId: account.userId,
+        result,
+        userAgent,
+        ip,
+      });
+      if (!recorded.ok) await logHealthEvent(admin, recorded.error, { module: "auth" });
+    } catch (cause) {
+      await logHealthEvent(
+        admin,
+        new AppError("CRM_DATA_FAILED", {
+          detail: { stage: "sign-in-event", reason: cause instanceof Error ? cause.message : "unknown" },
+        }),
+        { module: "auth" },
+      );
+    }
+  };
+
   const attempts = await readSignInAttemptState({ email, ip });
   if (!attempts.ok) {
     await logHealthEvent(admin, attempts.error, { module: "auth" });
@@ -120,8 +156,11 @@ async function performSignIn(
     }
   }
 
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { data: signedIn, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) {
+    await logSignInEvent("failed", () =>
+      admin ? resolveSignInAccountByEmail(admin, email) : Promise.resolve(null),
+    );
     const recorded = await recordLoginAttempt({ email, ip });
     if (!recorded.ok) {
       await logHealthEvent(admin, recorded.error, { module: "auth" });
@@ -133,6 +172,13 @@ async function performSignIn(
 
   const cleared = await clearFailedLoginAttempts(email);
   if (!cleared.ok) await logHealthEvent(admin, cleared.error, { module: "auth" });
+
+  const userId = signedIn.user?.id;
+  if (userId) {
+    await logSignInEvent("signed_in", () =>
+      admin ? resolveSignInAccountById(admin, userId) : Promise.resolve(null),
+    );
+  }
 
   redirect("/dashboard");
 }
