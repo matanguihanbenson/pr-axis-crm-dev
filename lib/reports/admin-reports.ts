@@ -39,8 +39,14 @@ export type AdminReportUpgrade = {
   paidAt: string;
 };
 
+export type AdminReportPaidOrder = {
+  currency: string;
+  amountCents: number;
+};
+
 export type AdminReportPeriodTotals = {
   paid: Record<string, number>;
+  paidOrders: AdminReportPaidOrder[];
   slotsBought: number;
   slotsPaid: Record<string, number>;
   upgrades: AdminReportUpgrade[];
@@ -53,7 +59,12 @@ export type AdminReportTotals = {
   activeSlots: number;
   period: AdminReportPeriodTotals;
   previous: AdminReportPeriodTotals;
-  months: Array<{ key: string; paid: Record<string, number> }>;
+  months: Array<{
+    key: string;
+    paid: Record<string, number>;
+    churnLost: number;
+    churnBase: number | null;
+  }>;
 };
 
 export type AdminReportPlanPrices = Record<
@@ -61,10 +72,34 @@ export type AdminReportPlanPrices = Record<
   { priceCents: number | null; pricePhpCentavos: number | null }
 >;
 
+export type AdminReportChurnReason = "not_started" | "no_base" | "no_base_accounts";
+
+export type AdminReportMonthChurn = {
+  key: string;
+  fullLabel: string;
+  shortLabel: string;
+  lostAccounts: number;
+  baseAccounts: number | null;
+  ratePercent: number | null;
+  reason: AdminReportChurnReason | null;
+};
+
+export type AdminReportCurrencyFee = {
+  currency: string;
+  paidCents: number;
+  feeCents: number | null;
+  keptCents: number | null;
+};
+
 export type AdminReportData = {
   range: AdminReportRange;
   totals: AdminReportTotals;
   prices: AdminReportPlanPrices;
+  fees: {
+    period: Record<string, AdminReportCurrencyFee>;
+    previous: Record<string, AdminReportCurrencyFee>;
+  };
+  churn: AdminReportMonthChurn[];
 };
 
 type MonthRef = { year: number; month: number };
@@ -279,5 +314,98 @@ export function recurringRevenue(
     paidAccounts: plans.crm_system + plans.full_automate,
     totalCents,
     totalPhpCentavos,
+  };
+}
+
+/**
+ * Churn for one month is lost paying accounts divided by the paying accounts
+ * saved at the start of that month. A month that has not started yet or has
+ * no saved base row returns null with a plain reason, never a percentage from
+ * today's count.
+ */
+export function computeChurnMonths(
+  range: AdminReportRange,
+  monthRows: AdminReportTotals["months"],
+  now: Date = new Date(),
+): AdminReportMonthChurn[] {
+  const byKey = new Map(monthRows.map((row) => [row.key, row]));
+  return range.months.map((month) => {
+    const row = byKey.get(month.key);
+    const lostAccounts = row?.churnLost ?? 0;
+    const baseAccounts = row?.churnBase ?? null;
+    const started = new Date(month.startIso).getTime() <= now.getTime();
+    let reason: AdminReportChurnReason | null = null;
+    if (!started) reason = "not_started";
+    else if (baseAccounts === null) reason = "no_base";
+    else if (baseAccounts <= 0) reason = "no_base_accounts";
+    const ratePercent =
+      reason === null && baseAccounts !== null && baseAccounts > 0
+        ? Math.round((lostAccounts / baseAccounts) * 1000) / 10
+        : null;
+    return {
+      key: month.key,
+      fullLabel: month.fullLabel,
+      shortLabel: month.shortLabel,
+      lostAccounts,
+      baseAccounts,
+      ratePercent,
+      reason,
+    };
+  });
+}
+
+export function formatChurnRate(percent: number): string {
+  const value = Number.isFinite(percent) ? percent : 0;
+  const rounded = Math.round(value * 10) / 10;
+  return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
+}
+
+export function churnMonthLine(month: AdminReportMonthChurn): string {
+  if (month.reason === "not_started") return "This month has not started yet.";
+  if (month.reason === "no_base") {
+    return "No paying-account base was saved at the start of this month.";
+  }
+  if (month.reason === "no_base_accounts") {
+    return "No accounts were paying at the start of this month.";
+  }
+  return `${formatChurnRate(month.ratePercent ?? 0)} (${month.lostAccounts} of ${month.baseAccounts} paying accounts at the start of the month)`;
+}
+
+/**
+ * Six-month churn uses the same monthly bases added together: total lost
+ * accounts divided by total paying accounts at the start of the counted
+ * months. If any started month has no base row, no total is shown.
+ */
+export function sixMonthChurn(months: AdminReportMonthChurn[]): {
+  ratePercent: number | null;
+  line: string;
+  missingBase: boolean;
+} {
+  const started = months.filter((month) => month.reason !== "not_started");
+  if (started.length === 0) {
+    return { ratePercent: null, line: "No month has started yet.", missingBase: false };
+  }
+  const missingBase = started.some((month) => month.reason === "no_base");
+  if (missingBase) {
+    return {
+      ratePercent: null,
+      line: "Some months have no starting base yet, so no total is shown.",
+      missingBase: true,
+    };
+  }
+  const totalBase = started.reduce((sum, month) => sum + (month.baseAccounts ?? 0), 0);
+  if (totalBase <= 0) {
+    return {
+      ratePercent: null,
+      line: "No accounts were paying at the start of these months.",
+      missingBase: false,
+    };
+  }
+  const totalLost = started.reduce((sum, month) => sum + month.lostAccounts, 0);
+  const ratePercent = Math.round((totalLost / totalBase) * 1000) / 10;
+  return {
+    ratePercent,
+    line: `${formatChurnRate(ratePercent)} (${totalLost} of ${totalBase} paying accounts over the last 6 months)`,
+    missingBase: false,
   };
 }

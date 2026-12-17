@@ -23,7 +23,9 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
 mock.module("server-only", () => ({}));
 
 const { coarseIp } = await import("@/lib/auth/coarse-ip");
-const { recordSignInEvent, listOwnSignInEvents } = await import("@/lib/db/sign-in-security");
+const { recordSignInEvent, recordSignInEventSafely, listOwnSignInEvents } = await import(
+  "@/lib/db/sign-in-security"
+);
 
 const db = connectDatabase(databaseUrl);
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
@@ -208,6 +210,37 @@ test("other sessions are signed out while the current session and other users st
   assert.ok(remaining.includes(otherUserSession), "another user's session stays");
   assert.ok(!remaining.includes(otherOne), "other session one is signed out");
   assert.ok(!remaining.includes(otherTwo), "other session two is signed out");
+});
+
+test("the safe recorder stores a coarse-prefix event and never throws on a failed write", async () => {
+  await recordSignInEventSafely(service, {
+    tenantId: tenantA,
+    userId: userA.userId,
+    result: "signed_in",
+    userAgent: "Mozilla/5.0 (X11; Linux x86_64) Firefox/132.0",
+    ip: "198.51.100.200",
+  });
+  const stored = await service
+    .from("sign_in_events")
+    .select("result, user_agent, ip_prefix")
+    .eq("tenant_id", tenantA)
+    .eq("user_id", userA.userId)
+    .eq("result", "signed_in")
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .single();
+  assert.equal(stored.error, null, String(stored.error));
+  assert.equal(stored.data.ip_prefix, "198.51.100.0/24");
+  assert.match(stored.data.user_agent, /Firefox/);
+  assert.ok(!JSON.stringify(stored.data).includes("198.51.100.200"));
+
+  await recordSignInEventSafely(service, {
+    tenantId: tenantA,
+    userId: "00000000-0000-0000-0000-000000000000",
+    result: "failed",
+    userAgent: null,
+    ip: "unknown",
+  });
 });
 
 test("the prune keeps 90 days and deletes older events", async () => {

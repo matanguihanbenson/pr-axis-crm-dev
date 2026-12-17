@@ -12,6 +12,10 @@ import {
 } from "@/lib/auth/signup-rate-limit";
 import { sendSignupVerificationCode } from "@/lib/db/onboarding";
 import { createSelfServeTenant } from "@/lib/db/signup";
+import {
+  recordSignInEventSafely,
+  resolveSignInAccountByEmail,
+} from "@/lib/db/sign-in-security";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import type { AccountState } from "@/lib/forms/states";
@@ -64,7 +68,9 @@ export async function signUpAction(
     };
   }
 
-  const ip = resolveClientIp(await headers());
+  const requestHeaders = await headers();
+  const ip = resolveClientIp(requestHeaders);
+  const userAgent = requestHeaders.get("user-agent");
   const attempts = await readSignupAttemptState({ email: parsed.data.email, ip });
   if (!attempts.ok) {
     await logHealthEvent(
@@ -140,11 +146,23 @@ export async function signUpAction(
     };
   }
 
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data: signedIn, error } = await supabase.auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
   });
   if (error) {
+    const account = await resolveSignInAccountByEmail(admin, parsed.data.email).catch(
+      () => null,
+    );
+    if (account) {
+      await recordSignInEventSafely(admin, {
+        tenantId: account.tenantId,
+        userId: account.userId,
+        result: "failed",
+        userAgent,
+        ip,
+      });
+    }
     await logHealthEvent(
       admin,
       new AppError("CRM_LOGIN_INVITE_FAILED", {
@@ -161,6 +179,15 @@ export async function signUpAction(
       fields: {},
     };
   }
+
+  const signedInUserId = signedIn.user?.id ?? created.data.userId;
+  await recordSignInEventSafely(admin, {
+    tenantId: created.data.tenant.id,
+    userId: signedInUserId,
+    result: "signed_in",
+    userAgent,
+    ip,
+  });
 
   // A send failure must not lose the account: the verify page says so and
   // offers a resend.

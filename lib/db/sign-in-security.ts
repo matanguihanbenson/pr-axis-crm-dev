@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError, databaseErrorDetail } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
 import { coarseIp } from "@/lib/auth/coarse-ip";
 import { ok, query, type Result } from "./result";
 
@@ -136,6 +137,37 @@ export async function recordSignInEvent(
   });
   if (error) return { ok: false, error: storeError(error) };
   return ok(true);
+}
+
+/**
+ * Record one sign-in event without ever failing the sign-in itself. A write
+ * error becomes one health event.
+ */
+export async function recordSignInEventSafely(
+  admin: SupabaseClient,
+  input: {
+    tenantId: string;
+    userId: string;
+    result: SignInEventResult;
+    userAgent: string | null;
+    ip: string;
+  },
+): Promise<void> {
+  try {
+    const recorded = await recordSignInEvent(admin, input);
+    if (!recorded.ok) await logHealthEvent(admin, recorded.error, { module: "auth" });
+  } catch (cause) {
+    await logHealthEvent(
+      admin,
+      new AppError("CRM_DATA_FAILED", {
+        detail: {
+          stage: "sign-in-event",
+          reason: cause instanceof Error ? cause.message : "unknown",
+        },
+      }),
+      { module: "auth" },
+    );
+  }
 }
 
 export async function pruneSignInEvents(

@@ -2,13 +2,16 @@ import { NextResponse } from "next/server";
 import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { pruneSignInEvents } from "@/lib/db/sign-in-security";
+import { captureReportChurnBase } from "@/lib/db/admin-reports";
 import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 /**
- * Daily cron: keeps 90 days of sign-in events. Vercel Cron sends GET with
- * Authorization: Bearer $CRON_SECRET; a manual scheduler sends POST with
- * x-health-key.
+ * Daily cron: keeps 90 days of sign-in events and, on the first day of the
+ * month in Manila, saves the paying-account base for churn. Both jobs share
+ * this daily slot because the hosting plan allows two cron jobs. Vercel Cron
+ * sends GET with Authorization: Bearer $CRON_SECRET; a manual scheduler sends
+ * POST with x-health-key.
  */
 const refusalLog = refusalHealthLogger({ route: "/api/cron/security-cleanup" });
 
@@ -51,7 +54,20 @@ async function handleRequest(request: Request) {
     return NextResponse.json({ ok: false }, { status: 503 });
   }
 
-  return NextResponse.json({ ok: true, deleted: pruned.data });
+  const churnBase = await captureReportChurnBase(admin);
+  if (!churnBase.ok) {
+    await logHealthEvent(admin, churnBase.error, { module: "admin-reports" });
+    return NextResponse.json(
+      { ok: false, deleted: pruned.data, churn_base: "failed" },
+      { status: 503 },
+    );
+  }
+
+  return NextResponse.json({
+    ok: true,
+    deleted: pruned.data,
+    churn_base: churnBase.data,
+  });
 }
 
 export async function GET(request: Request) {

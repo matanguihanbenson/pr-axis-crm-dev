@@ -15,7 +15,7 @@ import { PASSWORD_RESET_EXPIRED_MESSAGE } from "./password-reset-copy";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
-  recordSignInEvent,
+  recordSignInEventSafely,
   resolveSignInAccountByEmail,
   resolveSignInAccountById,
 } from "@/lib/db/sign-in-security";
@@ -114,14 +114,13 @@ async function performSignIn(
     try {
       const account = await lookup();
       if (!account) return;
-      const recorded = await recordSignInEvent(admin, {
+      await recordSignInEventSafely(admin, {
         tenantId: account.tenantId,
         userId: account.userId,
         result,
         userAgent,
         ip,
       });
-      if (!recorded.ok) await logHealthEvent(admin, recorded.error, { module: "auth" });
     } catch (cause) {
       await logHealthEvent(
         admin,

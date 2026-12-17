@@ -24,11 +24,14 @@ import {
   ADMIN_REPORT_RANGES,
   NOT_TRACKED,
   adminReportRange,
+  churnMonthLine,
   currencyCodes,
   formatAmount,
   formatCents,
+  formatChurnRate,
   parseAdminReportRange,
   recurringRevenue,
+  sixMonthChurn,
   type AdminReportRangeKey,
 } from "@/lib/reports/admin-reports";
 import { formatDate } from "@/lib/utils/format";
@@ -85,24 +88,35 @@ export default async function AdminReportsPage({
     );
   }
 
-  const { range, totals, prices } = result.data;
+  const { range, totals, prices, fees, churn } = result.data;
   const currencies = currencyCodes(totals.period.paid, totals.previous.paid);
+  const feeCell = (
+    side: "period" | "previous",
+    currency: string,
+    field: "feeCents" | "keptCents",
+  ): string => {
+    const summary = fees[side][currency];
+    if (!summary) return formatCents(0, currency);
+    return formatCents(summary[field], currency);
+  };
   const moneyRows: MoneyRow[] = [
     ...currencies.map((currency) => ({
       metric: `Money in (${currency})`,
       selected: formatCents(totals.period.paid[currency] ?? 0, currency),
       previous: formatCents(totals.previous.paid[currency] ?? 0, currency),
     })),
-    {
-      metric: "Payment fees we paid",
-      selected: NOT_TRACKED,
-      previous: NOT_TRACKED,
-    },
-    {
-      metric: "Money kept",
-      selected: NOT_TRACKED,
-      previous: NOT_TRACKED,
-    },
+    ...currencies.flatMap((currency) => [
+      {
+        metric: `Payment fees we paid (${currency})`,
+        selected: feeCell("period", currency, "feeCents"),
+        previous: feeCell("previous", currency, "feeCents"),
+      },
+      {
+        metric: `Money kept (${currency})`,
+        selected: feeCell("period", currency, "keptCents"),
+        previous: feeCell("previous", currency, "keptCents"),
+      },
+    ]),
   ];
   const moneyColumns: Column<MoneyRow>[] = [
     { key: "metric", header: "Money", render: (row) => row.metric },
@@ -193,12 +207,19 @@ export default async function AdminReportsPage({
     };
   });
   const revenueTotal = revenuePoints.reduce((sum, point) => sum + point.value, 0);
-  const churnPoints = range.months.map((month) => ({
-    key: month.key,
-    label: month.fullLabel,
-    shortLabel: month.shortLabel,
-    value: 0,
-  }));
+  const selectedChurn = churn[churn.length - 1] ?? null;
+  const sixChurn = sixMonthChurn(churn);
+  const churnPoints = churn
+    .filter((month) => month.ratePercent !== null)
+    .map((month) => ({
+      key: month.key,
+      label: month.fullLabel,
+      shortLabel: month.shortLabel,
+      value: month.ratePercent ?? 0,
+    }));
+  const churnMissingNote = churn.some(
+    (month) => month.reason === "no_base" || month.reason === "not_started",
+  );
 
   return (
     <>
@@ -244,8 +265,8 @@ export default async function AdminReportsPage({
             />
           </CardBody>
           <CardBody className="border-t border-hairline text-xs leading-5 text-muted">
-            Payment fees and money kept are not tracked yet because no payment fee rate is stored in
-            system_settings. The page does not guess a rate.
+            Fees use the saved rate for each currency: a percent of each paid order plus a fixed fee
+            per order. A missing rate shows Not tracked yet. No currency is converted.
           </CardBody>
         </Card>
 
@@ -300,22 +321,24 @@ export default async function AdminReportsPage({
           <CardHeader
             title="Churn"
             icon={<TrendingDown className="size-4" />}
-            description="Churn rate is accounts lost divided by accounts that were paid at the start of the month."
+            description="Churn rate is accounts lost in a month divided by the paying accounts saved at the start of that month."
           />
           <CardBody className="space-y-4 border-t border-hairline">
             <dl className="grid gap-4 sm:grid-cols-2">
               <Stat
                 label={range.key === "last_month" ? "Churn last month" : "Churn this month"}
-                value={NOT_TRACKED}
+                value={selectedChurn ? churnMonthLine(selectedChurn) : NOT_TRACKED}
               />
-              <Stat label="Churn over the last 6 months" value={NOT_TRACKED} />
+              <Stat label="Churn over the last 6 months" value={sixChurn.line} />
             </dl>
-            <EmptyState
-              compact
-              icon={ChartColumn}
-              title="Churn is not tracked yet"
-              description="No renewal or cancellation history is stored yet, so accounts lost and accounts paid at the start of each month cannot be counted."
-            />
+            {churnPoints.length === 0 ? (
+              <EmptyState
+                compact
+                icon={ChartColumn}
+                title="No churn rate to show yet"
+                description="Churn needs the percent of paying accounts lost in a month and the number of paying accounts saved at the start of that month. The daily cleanup saves the count on the first day of each month."
+              />
+            ) : null}
           </CardBody>
         </Card>
 
@@ -412,14 +435,23 @@ export default async function AdminReportsPage({
             />
             <CardBody className="border-t border-hairline">
               <ReportsLineChart
-                label="Churn rate"
+                label="Churn rate (%)"
                 points={churnPoints}
-                totalLabel={NOT_TRACKED}
+                totalLabel={
+                  sixChurn.ratePercent === null
+                    ? "No total"
+                    : `${formatChurnRate(sixChurn.ratePercent)} over the last 6 months`
+                }
                 ariaLabel="Churn rate over the last six months."
                 format="number"
-                emptyTitle="No churn history is tracked yet"
-                emptyDescription="The line stays empty until renewal and cancellation history is stored."
+                emptyTitle="No churn rate to show yet"
+                emptyDescription="A month appears on the line only when it has started and a starting base was saved."
               />
+              {churnMissingNote ? (
+                <p className="mt-3 text-xs leading-5 text-muted">
+                  Months with no saved starting base are left off the line.
+                </p>
+              ) : null}
             </CardBody>
           </Card>
         </div>

@@ -1,11 +1,16 @@
 import "server-only";
 
 import { getServerSupabase } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { readPaymentCatalog } from "@/lib/payments/prices";
+import { readPaymentFeeRates, summarizePaymentFees, type CurrencyFeeSummary } from "@/lib/payments/fees";
 import { AppError } from "@/lib/errors";
 import {
   adminReportRange,
+  computeChurnMonths,
   type AdminReportData,
+  type AdminReportMonthChurn,
+  type AdminReportPaidOrder,
   type AdminReportPeriodTotals,
   type AdminReportPlanPrices,
   type AdminReportRangeKey,
@@ -16,6 +21,7 @@ import { query, type Result } from "./result";
 
 type RawPeriod = {
   paid?: unknown;
+  paid_orders?: unknown;
   slots_bought?: unknown;
   slots_paid?: unknown;
   upgrades?: unknown;
@@ -57,9 +63,22 @@ function upgrades(value: unknown): AdminReportUpgrade[] {
   });
 }
 
+function paidOrders(value: unknown): AdminReportPaidOrder[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const row = entry as Record<string, unknown>;
+    const currency = typeof row.currency === "string" ? row.currency.toUpperCase() : "";
+    const amountCents = Number(row.amount_cents);
+    if (!currency || !Number.isFinite(amountCents) || amountCents < 0) return [];
+    return [{ currency, amountCents: Math.round(amountCents) }];
+  });
+}
+
 function normalizePeriod(raw: RawPeriod | undefined): AdminReportPeriodTotals {
   return {
     paid: amountMap(raw?.paid),
+    paidOrders: paidOrders(raw?.paid_orders),
     slotsBought: count(raw?.slots_bought),
     slotsPaid: amountMap(raw?.slots_paid),
     upgrades: upgrades(raw?.upgrades),
@@ -83,15 +102,65 @@ function normalizePlans(value: unknown): AdminReportTotals["plans"] {
 function normalizeMonths(
   value: unknown,
   keys: string[],
-): Array<{ key: string; paid: Record<string, number> }> {
+): AdminReportTotals["months"] {
   const rows = Array.isArray(value) ? value : [];
-  const byKey = new Map<string, Record<string, number>>();
+  const byKey = new Map<
+    string,
+    { paid: Record<string, number>; churnLost: number; churnBase: number | null }
+  >();
   for (const entry of rows) {
     if (!entry || typeof entry !== "object") continue;
     const row = entry as Record<string, unknown>;
-    if (typeof row.key === "string") byKey.set(row.key, amountMap(row.paid));
+    if (typeof row.key !== "string") continue;
+    const baseRaw = row.churn_base;
+    const churnBase =
+      baseRaw === null || baseRaw === undefined || !Number.isFinite(Number(baseRaw))
+        ? null
+        : Math.max(0, Math.floor(Number(baseRaw)));
+    byKey.set(row.key, {
+      paid: amountMap(row.paid),
+      churnLost: count(row.churn_lost),
+      churnBase,
+    });
   }
-  return keys.map((key) => ({ key, paid: byKey.get(key) ?? {} }));
+  return keys.map((key) => {
+    const row = byKey.get(key);
+    return {
+      key,
+      paid: row?.paid ?? {},
+      churnLost: row?.churnLost ?? 0,
+      churnBase: row?.churnBase ?? null,
+    };
+  });
+}
+
+export type AdminReportFees = {
+  period: Record<string, CurrencyFeeSummary>;
+  previous: Record<string, CurrencyFeeSummary>;
+};
+
+export async function captureReportChurnBase(
+  admin: SupabaseClient,
+): Promise<Result<{ inserted: boolean; monthKey: string | null; payingAccounts: number | null }>> {
+  const { data, error } = await admin.rpc("capture_report_churn_base", { p_month_start: null });
+  if (error) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: { stage: "churn-base", reason: error.message, code: error.code ?? null },
+      }),
+    };
+  }
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    ok: true,
+    data: {
+      inserted: row.inserted === true,
+      monthKey: typeof row.month_key === "string" ? row.month_key : null,
+      payingAccounts:
+        typeof row.paying_accounts === "number" ? row.paying_accounts : null,
+    },
+  };
 }
 
 export async function getAdminReportData(
@@ -123,7 +192,7 @@ export async function getAdminReportData(
   if (!totals.ok) return totals;
 
   const raw = totals.data ?? {};
-  const catalog = await readPaymentCatalog();
+  const [catalog, feeRates] = await Promise.all([readPaymentCatalog(), readPaymentFeeRates()]);
   const prices: AdminReportPlanPrices = {
     starter: {
       priceCents: catalog.plans.starter.priceCents,
@@ -139,20 +208,30 @@ export async function getAdminReportData(
     },
   };
 
+  const period = normalizePeriod(raw.period);
+  const previous = normalizePeriod(raw.previous);
+  const fees: AdminReportFees = {
+    period: summarizePaymentFees(period.paidOrders, feeRates),
+    previous: summarizePaymentFees(previous.paidOrders, feeRates),
+  };
+  const months = normalizeMonths(
+    raw.months,
+    range.months.map((month) => month.key),
+  );
+
   return {
     ok: true,
     data: {
       range,
       prices,
+      fees,
+      churn: computeChurnMonths(range, months, now),
       totals: {
         plans: normalizePlans(raw.plans),
         activeSlots: count(raw.active_slots),
-        period: normalizePeriod(raw.period),
-        previous: normalizePeriod(raw.previous),
-        months: normalizeMonths(
-          raw.months,
-          range.months.map((month) => month.key),
-        ),
+        period,
+        previous,
+        months,
       },
     },
   };

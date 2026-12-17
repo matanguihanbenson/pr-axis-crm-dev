@@ -32,6 +32,7 @@ const {
   moneyKeptCents,
   paymentFeeCents,
   readPaymentFeeRates,
+  summarizePaymentFees,
 } = await import("@/lib/payments/fees");
 const { readAdminSubscriptionHistory } = await import("@/lib/db/subscription-history");
 
@@ -223,6 +224,7 @@ beforeAll(async () => {
     "20261215021000_module_store.sql",
     "20261215023000_subscription_history_fees.sql",
     "20261216010000_polar_plan_change_receipts.sql",
+    "20261218020000_fee_rates_churn_base.sql",
   ]) {
     await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }
@@ -264,7 +266,7 @@ afterAll(async () => {
   await db.close();
 });
 
-test("fee rates come from system_settings, seed Polar USD 5 percent and 50 cents, and miss PHP honestly", async () => {
+test("fee rates come from system_settings, seed USD and PHP rates, and never use the dollar fee for pesos", async () => {
   const rows = await service
     .from("system_settings")
     .select("key, value")
@@ -278,8 +280,8 @@ test("fee rates come from system_settings, seed Polar USD 5 percent and 50 cents
   const byKey = new Map((rows.data ?? []).map((row) => [row.key, row.value]));
   assert.equal(byKey.get("payment_fee_percent_usd"), "5");
   assert.equal(byKey.get("payment_fee_fixed_usd"), "50");
-  assert.equal(byKey.get("payment_fee_percent_php"), undefined, "no PHP rate is guessed");
-  assert.equal(byKey.get("payment_fee_fixed_php"), undefined, "no PHP rate is guessed");
+  assert.equal(byKey.get("payment_fee_percent_php"), "5");
+  assert.equal(byKey.get("payment_fee_fixed_php"), "1500");
 
   const rates = await readPaymentFeeRates();
   assert.equal(rates.USD.available, true);
@@ -288,11 +290,41 @@ test("fee rates come from system_settings, seed Polar USD 5 percent and 50 cents
   assert.equal(paymentFeeCents(10000, rates.USD), 550);
   assert.equal(moneyKeptCents(10000, rates.USD), 9450);
 
-  assert.equal(rates.PHP.available, false);
-  assert.equal(rates.PHP.percent, null);
-  assert.equal(rates.PHP.fixedCents, null);
-  assert.equal(paymentFeeCents(10000, rates.PHP), null);
-  assert.equal(moneyKeptCents(10000, rates.PHP), null);
+  assert.equal(rates.PHP.available, true);
+  assert.equal(rates.PHP.percent, 5);
+  assert.equal(rates.PHP.fixedCents, 1500);
+  assert.equal(paymentFeeCents(10000, rates.PHP), 2000);
+  assert.equal(moneyKeptCents(10000, rates.PHP), 8000);
+  assert.equal(paymentFeeCents(279900, rates.PHP), 13995 + 1500);
+
+  const summary = summarizePaymentFees(
+    [
+      { currency: "PHP", amountCents: 279900 },
+      { currency: "PHP", amountCents: 145000 },
+      { currency: "USD", amountCents: 10000 },
+    ],
+    rates,
+  );
+  assert.equal(summary.PHP.paidCents, 424900);
+  assert.equal(summary.PHP.feeCents, (13995 + 1500) + (7250 + 1500), "each peso order pays the peso fixed fee");
+  assert.equal(summary.PHP.feeCents, summary.PHP.paidCents - summary.PHP.keptCents);
+  assert.equal(summary.USD.feeCents, 550, "the dollar order uses the dollar rate");
+
+  await setSetting("payment_fee_percent_php", null);
+  try {
+    const missingPhp = await readPaymentFeeRates();
+    assert.equal(missingPhp.PHP.available, false);
+    assert.equal(paymentFeeCents(10000, missingPhp.PHP), null, "a peso amount never falls back to the dollar fee");
+    const missingSummary = summarizePaymentFees([{ currency: "PHP", amountCents: 10000 }], missingPhp);
+    assert.equal(missingSummary.PHP.feeCents, null);
+    assert.equal(missingSummary.PHP.keptCents, null);
+    assert.equal(missingPhp.USD.available, true);
+  } finally {
+    await setSetting(
+      "payment_fee_percent_php",
+      feeSettingBackup.get("payment_fee_percent_php") ?? "5",
+    );
+  }
 
   await setSetting("payment_fee_percent_usd", null);
   try {

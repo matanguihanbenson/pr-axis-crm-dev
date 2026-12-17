@@ -11,13 +11,22 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const databaseUrl = databaseUrlFromEnv();
 const hasDatabase = Boolean(url && anonKey && serviceKey && databaseUrl);
 
+mock.module("server-only", () => ({}));
+
 const {
   adminReportRange,
+  churnMonthLine,
+  computeChurnMonths,
   currencyCodes,
   formatCents,
+  formatChurnRate,
   parseAdminReportRange,
   recurringRevenue,
+  sixMonthChurn,
 } = await import("@/lib/reports/admin-reports");
+const { readPaymentFeeRates, summarizePaymentFees, paymentFeeCents } = await import(
+  "@/lib/payments/fees"
+);
 
 const NOW = new Date("2026-12-15T03:00:00.000Z");
 const PACKAGE_PRICES = {
@@ -81,13 +90,57 @@ test("recurring revenue uses the saved plan prices and misses a missing price ho
   assert.equal(missing.rows.find((row) => row.plan === "crm_system")?.mrrCents, null);
 });
 
+test("churn uses the saved start-of-month base and says plainly when it is missing", () => {
+  const range = adminReportRange("this_month", NOW);
+  const months = range.months.map((month) => ({
+    key: month.key,
+    paid: {},
+    churnLost: month.key === "2026-11" ? 2 : 0,
+    churnBase: month.key === "2026-11" ? 40 : month.key === "2026-12" ? null : 50,
+  }));
+  const churn = computeChurnMonths(range, months, NOW);
+  const november = churn.find((month) => month.key === "2026-11");
+  const december = churn.find((month) => month.key === "2026-12");
+  assert.equal(november?.ratePercent, 5);
+  assert.match(churnMonthLine(november), /5% \(2 of 40 paying accounts at the start of the month\)/);
+  assert.equal(december?.ratePercent, null);
+  assert.equal(december?.reason, "no_base");
+  assert.match(churnMonthLine(december), /No paying-account base was saved/);
+
+  const zeroBase = computeChurnMonths(
+    adminReportRange("last_month", NOW),
+    [
+      {
+        key: "2026-11",
+        paid: {},
+        churnLost: 1,
+        churnBase: 0,
+      },
+    ],
+    NOW,
+  ).at(-1);
+  assert.equal(zeroBase?.ratePercent, null);
+  assert.equal(zeroBase?.reason, "no_base_accounts");
+
+  const future = computeChurnMonths(range, months, new Date("2026-01-15T00:00:00.000Z"));
+  assert.equal(future.at(-1)?.reason, "not_started");
+  assert.match(churnMonthLine(future.at(-1)), /has not started yet/);
+
+  const partial = sixMonthChurn(churn);
+  assert.equal(partial.ratePercent, null);
+  assert.equal(partial.missingBase, true);
+
+  const complete = sixMonthChurn(churn.map((month) => ({ ...month, reason: month.reason === "no_base" ? null : month.reason, baseAccounts: month.baseAccounts ?? 50, ratePercent: month.reason === "no_base" ? 0 : month.ratePercent })));
+  assert.equal(complete.ratePercent, 0.7);
+  assert.equal(formatChurnRate(2), "2%");
+  assert.equal(formatChurnRate(2.5), "2.5%");
+});
+
 if (!hasDatabase) {
   test("admin report RPC refuses clients and returns totals to an admin", () => {
     console.log("SKIP admin report RPC test: Supabase environment is not set.");
   });
 } else {
-  mock.module("server-only", () => ({}));
-
   const service = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -96,6 +149,8 @@ if (!hasDatabase) {
   const tenants = [];
   const users = [];
   const orderIds = [];
+  const churnHistoryIds = [];
+  const churnBaseKeys = [];
   let adminUser;
   let clientAdmin;
   let clientUser;
@@ -199,6 +254,7 @@ if (!hasDatabase) {
 
   beforeAll(async () => {
     await db.unsafe(readFileSync("supabase/migrations/20261215020000_admin_reports.sql", "utf8"));
+    await db.unsafe(readFileSync("supabase/migrations/20261218020000_fee_rates_churn_base.sql", "utf8"));
     await db.unsafe("notify pgrst, 'reload schema'");
 
     adminUser = await makeUser("admin", "praxis_admin");
@@ -222,6 +278,12 @@ if (!hasDatabase) {
   afterAll(async () => {
     if (orderIds.length > 0) {
       await service.from("payment_orders").delete().in("id", orderIds);
+    }
+    if (churnHistoryIds.length > 0) {
+      await service.from("subscription_history").delete().in("id", churnHistoryIds);
+    }
+    if (churnBaseKeys.length > 0) {
+      await service.from("report_churn_bases").delete().in("month_key", churnBaseKeys);
     }
     if (users.length > 0) {
       await service.from("business_slots").delete().in("user_id", users);
@@ -376,5 +438,112 @@ if (!hasDatabase) {
       amount(february?.paid.PHP) - amount(baseline.months.find((month) => month.key === "2031-02")?.paid.PHP),
       109900,
     );
+
+    assert.ok(Array.isArray(current.period.paid_orders), "paid orders are returned for per-order fees");
+    assert.ok(
+      current.period.paid_orders.some(
+        (order) => order.currency === "PHP" && amount(order.amount_cents) === 145000,
+      ),
+    );
+    assert.ok(
+      current.period.paid_orders.some(
+        (order) => order.currency === "USD" && amount(order.amount_cents) === 2500,
+      ),
+    );
+
+    const rates = await readPaymentFeeRates();
+    const baselineFeeSummary = summarizePaymentFees(
+      (baseline.period.paid_orders ?? []).map((order) => ({
+        currency: order.currency,
+        amountCents: amount(order.amount_cents),
+      })),
+      rates,
+    );
+    const feeSummary = summarizePaymentFees(
+      current.period.paid_orders.map((order) => ({
+        currency: order.currency,
+        amountCents: amount(order.amount_cents),
+      })),
+      rates,
+    );
+    assert.equal(
+      feeSummary.PHP.feeCents - (baselineFeeSummary.PHP?.feeCents ?? 0),
+      paymentFeeCents(279900, rates.PHP) + paymentFeeCents(145000, rates.PHP),
+      "March peso fees use the peso rate per order",
+    );
+    assert.equal(
+      feeSummary.USD.feeCents - (baselineFeeSummary.USD?.feeCents ?? 0),
+      paymentFeeCents(2500, rates.USD),
+      "March dollar fees use the dollar rate",
+    );
+  });
+
+  test("churn data counts lost accounts against the saved start-of-month base only", async () => {
+    const baseMonths = [
+      { key: "2040-01", start: "2040-01-01T00:00:00.000Z", end: "2040-02-01T00:00:00.000Z" },
+      { key: "2040-02", start: "2040-02-01T00:00:00.000Z", end: "2040-03-01T00:00:00.000Z" },
+    ];
+    churnBaseKeys.push("2040-01", "2040-07");
+    await service.from("report_churn_bases").delete().in("month_key", churnBaseKeys);
+    const insertedBase = await service.from("report_churn_bases").insert({
+      month_key: "2040-01",
+      month_start: baseMonths[0].start,
+      paying_accounts: 40,
+    });
+    assert.equal(insertedBase.error, null, String(insertedBase.error));
+
+    const lostRows = await service.from("subscription_history").insert([
+      {
+        tenant_id: ownerTenant,
+        kind: "cancellation",
+        plan: "crm_system",
+        occurred_at: "2040-01-10T10:00:00.000Z",
+        provider: "polar",
+        event_key: `admin-reports-churn-${stamp}-1`,
+      },
+      {
+        tenant_id: ownerTenant,
+        kind: "revocation",
+        plan: "crm_system",
+        occurred_at: "2040-01-11T10:00:00.000Z",
+        provider: "polar",
+        event_key: `admin-reports-churn-${stamp}-2`,
+      },
+    ]).select("id");
+    assert.equal(lostRows.error, null, String(lostRows.error));
+    churnHistoryIds.push(...(lostRows.data ?? []).map((row) => row.id));
+
+    const rpc = await adminClient.rpc("admin_report_totals", {
+      p_period_start: baseMonths[0].start,
+      p_period_end: baseMonths[1].end,
+      p_previous_start: "2039-11-01T00:00:00.000Z",
+      p_previous_end: "2040-01-01T00:00:00.000Z",
+      p_month_keys: baseMonths.map((month) => month.key),
+      p_month_starts: baseMonths.map((month) => month.start),
+      p_month_ends: baseMonths.map((month) => month.end),
+    });
+    assert.equal(rpc.error, null, String(rpc.error));
+    const january = rpc.data.months.find((month) => month.key === "2040-01");
+    const february = rpc.data.months.find((month) => month.key === "2040-02");
+    assert.equal(amount(january.churn_base), 40);
+    assert.equal(amount(january.churn_lost), 1, "one account lost even with two events for the same account");
+    assert.equal(february.churn_base, null, "a month with no base row returns no base");
+    assert.equal(amount(february.churn_lost), 0);
+
+    const captured = await service.rpc("capture_report_churn_base", {
+      p_month_start: "2040-06-30T16:00:00.000Z",
+    });
+    assert.equal(captured.error, null, String(captured.error));
+    assert.equal(captured.data.month_key, "2040-07");
+    assert.equal(captured.data.inserted, true);
+    assert.ok(captured.data.paying_accounts >= 1);
+    const again = await service.rpc("capture_report_churn_base", {
+      p_month_start: "2040-06-30T16:00:00.000Z",
+    });
+    assert.equal(again.data.inserted, false);
+    const denied = await clientAdminClient.rpc("capture_report_churn_base", {
+      p_month_start: "2040-06-30T16:00:00.000Z",
+    });
+    assert.ok(denied.error, "a client cannot capture a churn base");
   });
 }

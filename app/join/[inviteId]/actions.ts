@@ -1,8 +1,15 @@
 "use server";
 
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { resolveClientIp } from "@/lib/auth/client-ip";
 import { acceptJoin, checkJoinCode } from "@/lib/db/team-join";
+import {
+  recordSignInEventSafely,
+  resolveSignInAccountByEmail,
+  resolveSignInAccountById,
+} from "@/lib/db/sign-in-security";
 import { TEAM_WORDS } from "@/lib/db/team";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
@@ -103,12 +110,41 @@ export async function completeJoinAction(input: unknown): Promise<JoinDoneState>
 
   const supabase = await getServerSupabase();
   if (!supabase) return { error: "The app is not connected to its database yet." };
+  const requestHeaders = await headers();
+  const ip = resolveClientIp(requestHeaders);
+  const userAgent = requestHeaders.get("user-agent");
   const signed = await supabase.auth.signInWithPassword({
     email: accepted.data.email,
     password: parsed.data.password,
   });
   if (signed.error) {
+    const account = await resolveSignInAccountByEmail(admin, accepted.data.email).catch(
+      () => null,
+    );
+    if (account) {
+      await recordSignInEventSafely(admin, {
+        tenantId: account.tenantId,
+        userId: account.userId,
+        result: "failed",
+        userAgent,
+        ip,
+      });
+    }
     return { error: "Your account is ready. Sign in with the password you just set." };
+  }
+
+  const account = await resolveSignInAccountById(
+    admin,
+    signed.data.user?.id ?? accepted.data.userId,
+  ).catch(() => null);
+  if (account) {
+    await recordSignInEventSafely(admin, {
+      tenantId: account.tenantId,
+      userId: account.userId,
+      result: "signed_in",
+      userAgent,
+      ip,
+    });
   }
 
   redirect("/dashboard");

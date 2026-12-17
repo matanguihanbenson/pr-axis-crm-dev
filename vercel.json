@@ -7,7 +7,7 @@
     },
     {
       "path": "/api/cron/security-cleanup",
-      "schedule": "45 3 * * *"
+      "schedule": "15 16 * * *"
     }
   ]
 }
