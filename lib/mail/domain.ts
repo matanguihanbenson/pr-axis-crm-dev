@@ -103,6 +103,7 @@ export type DomainRecordKey = "spf" | "dkim" | "dmarc";
 
 export type DomainRecord = {
   key: DomainRecordKey;
+  type: "TXT";
   /** The full host name the client adds the record at. */
   name: string;
   value: string;
@@ -110,7 +111,11 @@ export type DomainRecord = {
   purpose: string;
 };
 
+// Confirm these provider values in the Resend dashboard for the sending account
+// before go-live. The DKIM public key and selector are per Resend account and
+// come from mail_dkim_selector and mail_dkim_public_key in system_settings.
 export const SPF_INCLUDE = "_spf.resend.com";
+export const DMARC_VALUE = "v=DMARC1; p=none;";
 
 export function sendingDomainRecords(
   domain: string,
@@ -119,20 +124,23 @@ export function sendingDomainRecords(
   return [
     {
       key: "spf",
+      type: "TXT",
       name: domain,
       value: `v=spf1 include:${SPF_INCLUDE} ~all`,
       purpose: "It allows our mail service to send mail for your domain.",
     },
     {
       key: "dkim",
+      type: "TXT",
       name: `${input.dkimSelector}._domainkey.${domain}`,
       value: `v=DKIM1; k=rsa; p=${input.dkimPublicKey}`,
       purpose: "It proves that a message really came from your domain.",
     },
     {
       key: "dmarc",
+      type: "TXT",
       name: `_dmarc.${domain}`,
-      value: "v=DMARC1; p=none;",
+      value: DMARC_VALUE,
       purpose: "It tells other mail servers what to do when a message fails the check.",
     },
   ];

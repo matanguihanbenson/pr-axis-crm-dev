@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { CalendarDays, CreditCard, ListChecks, Mail, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
+import { EmailSendingDomainCard } from "@/components/client/EmailSendingDomainCard";
 import { PlanUsageCard } from "@/components/client/PlanUsageCard";
 import { ReviewSettingsCard } from "@/components/client/ReviewSettingsCard";
 import { SettingsTabs } from "@/components/client/SettingsTabs";
@@ -20,6 +21,10 @@ import { readPlanLimitState } from "@/lib/db/limits";
 import { getMetaApp } from "@/lib/oauth/apps";
 import { readPaymentCatalog } from "@/lib/payments/prices";
 import { getReviewSettings } from "@/lib/db/reviews";
+import { normalizeDomain } from "@/lib/mail/domain";
+import { readSendingDomainView } from "@/lib/mail/domain-check";
+import { toSendingDomainView } from "@/lib/mail/domain-view";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { MODULE_STORE_PAGE } from "@/lib/module-store";
 import { PLAN_LABEL } from "@/lib/plans";
 import { connectionItems } from "@/lib/providers/connection-view";
@@ -54,11 +59,16 @@ export default async function SettingsPage({
   const bookingLink = bookingEnabled ? await readBookingLink(tenant.id) : null;
 
   const supabase = await getServerSupabase();
-  const [reviewSettings, planState, paymentCatalog] = await Promise.all([
+  const admin = getAdminSupabase();
+  const [reviewSettings, planState, paymentCatalog, sendingDomainView] = await Promise.all([
     supabase ? getReviewSettings(supabase, tenant.id) : Promise.resolve(null),
     supabase ? readPlanLimitState(supabase, tenant.id) : Promise.resolve(null),
     readPaymentCatalog().catch(() => null),
+    admin ? readSendingDomainView(admin, tenant.id) : Promise.resolve(null),
   ]);
+  const sendingDomain = sendingDomainView ? toSendingDomainView(sendingDomainView) : null;
+  const suggestedDomainResult = normalizeDomain(tenant.contact_email ?? tenant.notify_email ?? "");
+  const suggestedDomain = suggestedDomainResult.ok ? suggestedDomainResult.domain : null;
 
   const items = connectionItems(connections.views);
 
@@ -226,6 +236,11 @@ export default async function SettingsPage({
               </CardBody>
             </Card>
           ) : null}
+          <EmailSendingDomainCard
+            initialView={sendingDomain}
+            canWrite={role === "client_admin"}
+            suggestedDomain={suggestedDomain}
+          />
           {can(role, "contacts.write") ? (
             <Card>
               <CardHeader

@@ -5,6 +5,7 @@ import {
   normalizeDomain,
   sendingDomainRecords,
 } from "@/lib/mail/domain";
+import { toSendingDomainView } from "@/lib/mail/domain-view";
 
 process.env.MAIL_REPLY_DOMAIN = "mail.example.test";
 
@@ -65,7 +66,40 @@ test("the three records carry the names and values the client copies", () => {
   assert.equal(records[1].value, "v=DKIM1; k=rsa; p=MIIBfakekey");
   assert.equal(records[2].name, "_dmarc.anas-shop.example");
   assert.equal(records[2].value, "v=DMARC1; p=none;");
-  for (const record of records) assert.ok(record.purpose.length > 10);
+  for (const record of records) {
+    assert.equal(record.type, "TXT");
+    assert.ok(record.purpose.length > 10);
+  }
+});
+
+test("the screen view carries the state, the per-record flags and the records", () => {
+  const records = sendingDomainRecords("anas-shop.example", KEYS);
+  const row = {
+    id: "row-1",
+    tenant_id: "tenant-1",
+    domain: "anas-shop.example",
+    state: "failed",
+    dkim_selector: KEYS.dkimSelector,
+    dkim_public_key: KEYS.dkimPublicKey,
+    spf_ok: true,
+    dkim_ok: false,
+    dmarc_ok: true,
+    last_error: "missing:dkim",
+    last_checked_at: "2026-12-17T12:00:00.000Z",
+    verified_at: null,
+    created_at: "2026-12-17T11:00:00.000Z",
+    updated_at: "2026-12-17T12:00:00.000Z",
+  };
+  const view = toSendingDomainView({ row, records, canSend: false });
+  assert.equal(view.state, "failed");
+  assert.equal(view.spf, true);
+  assert.equal(view.dkim, false);
+  assert.equal(view.dmarc, true);
+  assert.equal(view.lastError, "missing:dkim");
+  assert.equal(view.canSend, false);
+  assert.equal(view.records.length, 3);
+  assert.equal(view.records[0].type, "TXT");
+  assert.equal(view.records[0].name, "anas-shop.example");
 });
 
 test("all three records verify", () => {

@@ -13,7 +13,9 @@ import {
   type EmailTemplateRecord,
 } from "@/lib/email-templates";
 import { AppError, toAppError } from "@/lib/errors";
-import { failAction } from "@/lib/errors/log";
+import { failAction, logHealthEvent } from "@/lib/errors/log";
+import { addSendingDomain, checkSendingDomain, readSendingDomainView } from "@/lib/mail/domain-check";
+import { toSendingDomainView, type SendingDomainView } from "@/lib/mail/domain-view";
 import { emailBusinessFacts } from "@/lib/mail/email-template-facts";
 import { renderEmailTemplate } from "@/lib/mail/email-template-render";
 import { sendEmailTemplateTest } from "@/lib/mail/email-template-test";
@@ -32,6 +34,17 @@ export type EmailTemplatePreviewResult =
 export type EmailTemplateTestResult =
   | { ok: true; to: string }
   | { ok: false; error: string };
+
+export type SendingDomainActionResult =
+  | { ok: true; view: SendingDomainView | null }
+  | { ok: false; error: string; view: SendingDomainView | null };
+
+async function loadSendingDomainView(tenantId: string): Promise<SendingDomainView | null> {
+  const admin = getAdminSupabase();
+  if (!admin) return null;
+  const view = await readSendingDomainView(admin, tenantId);
+  return view ? toSendingDomainView(view) : null;
+}
 
 function firstMessage(fields: Record<string, string>): string {
   return Object.values(fields)[0] ?? "Check the template and try again.";
@@ -206,6 +219,104 @@ export async function sendEmailTemplateTestAction(
         { tenantId, module: "mail" },
         "The test email did not send. Check the sender address, then try again.",
       ),
+    };
+  }
+}
+
+export async function saveSendingDomainAction(input: unknown): Promise<SendingDomainActionResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) {
+      return { ok: false, error: "Your session ended. Sign in and try again.", view: null };
+    }
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") {
+      throw new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "Role cannot change the sending domain" },
+      });
+    }
+
+    const payload =
+      typeof input === "string" ? { domain: input } : input && typeof input === "object" ? input : {};
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const saved = await addSendingDomain(admin, tenantId, payload);
+    if (!saved.ok) {
+      if (saved.reason === "config" || saved.reason === "store") {
+        await logHealthEvent(
+          admin,
+          new AppError(
+            saved.reason === "config" ? "CRM_MAIL_DOMAIN_NOT_CONFIGURED" : "CRM_MAIL_DOMAIN_SAVE_FAILED",
+            { detail: { stage: "settings-email-domain-save", reason: saved.reason } },
+          ),
+          { tenantId, module: "mail" },
+        );
+      }
+      return { ok: false, error: saved.message, view: await loadSendingDomainView(tenantId) };
+    }
+
+    revalidatePath("/settings");
+    return { ok: true, view: await loadSendingDomainView(tenantId) };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_MAIL_DOMAIN_SAVE_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "mail" },
+        "Only the business owner can change the sending domain.",
+      ),
+      view: tenantId ? await loadSendingDomainView(tenantId) : null,
+    };
+  }
+}
+
+export async function checkSendingDomainAction(): Promise<SendingDomainActionResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) {
+      return { ok: false, error: "Your session ended. Sign in and try again.", view: null };
+    }
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") {
+      throw new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "Role cannot check the sending domain" },
+      });
+    }
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const result = await checkSendingDomain(admin, tenantId);
+    const view = await loadSendingDomainView(tenantId);
+    if (!result.ok) {
+      if (result.reason === "store") {
+        await logHealthEvent(
+          admin,
+          new AppError("CRM_MAIL_DOMAIN_SAVE_FAILED", {
+            detail: { stage: "settings-email-domain-check", reason: result.reason },
+          }),
+          { tenantId, module: "mail" },
+        );
+      }
+      return { ok: false, error: result.message, view };
+    }
+
+    revalidatePath("/settings");
+    return { ok: true, view };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_MAIL_DOMAIN_CHECK_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "mail" },
+        "Only the business owner can check the sending domain.",
+      ),
+      view: tenantId ? await loadSendingDomainView(tenantId) : null,
     };
   }
 }

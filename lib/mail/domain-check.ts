@@ -75,7 +75,7 @@ function refusal(failure: DomainFailure): { reason: DomainFailure; message: stri
 async function dkimSettings(): Promise<
   { ok: true; selector: string; publicKey: string } | { ok: false }
 > {
-  const selector = (await getSystemSetting("mail_dkim_selector"))?.trim() || "pr-axis";
+  const selector = (await getSystemSetting("mail_dkim_selector"))?.trim() || "resend";
   const publicKey = (await getSystemSetting("mail_dkim_public_key"))?.trim() || "";
   if (!publicKey) return { ok: false };
   return { ok: true, selector, publicKey };
