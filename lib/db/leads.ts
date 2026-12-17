@@ -388,6 +388,36 @@ export async function saveLeadNote(
   return { ok: true, data: saved.data.notes };
 }
 
+/**
+ * Adds one more line to the contact's note field. The add-note automation step
+ * uses the same notes path as the lead screen, so it keeps the 2000 character
+ * limit and the tenant filter.
+ */
+export async function appendLeadNote(
+  supabase: SupabaseClient,
+  tenantId: string,
+  leadId: string,
+  note: string,
+): Promise<Result<string | null>> {
+  const existing = await query<{ notes: string | null } | null>(() =>
+    supabase
+      .from("contacts")
+      .select("notes")
+      .eq("tenant_id", tenantId)
+      .eq("id", leadId)
+      .is("deleted_at", null)
+      .maybeSingle<{ notes: string | null }>(),
+  );
+  if (!existing.ok) return existing;
+  if (!existing.data) {
+    return { ok: false, error: new AppError("CRM_CONTACT_SAVE_FAILED") };
+  }
+  const added = note.trim();
+  const current = existing.data.notes?.trim() ?? "";
+  const combined = current ? `${current}\n${added}` : added;
+  return saveLeadNote(supabase, tenantId, leadId, combined);
+}
+
 /** Marks one open lead won and returns the company that received it. */
 export async function winLead(
   supabase: SupabaseClient,

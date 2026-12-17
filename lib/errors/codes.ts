@@ -30,6 +30,9 @@ export const ERROR_CODES = [
   "CRM_EMAIL_TEMPLATE_NOT_FOUND",
   "CRM_EMAIL_TEMPLATE_RENDER_FAILED",
   "CRM_EMAIL_TEMPLATE_TEST_FAILED",
+  "CRM_AUTOMATION_SAVE_FAILED",
+  "CRM_AUTOMATION_NOT_FOUND",
+  "CRM_AUTOMATION_RUN_FAILED",
   "CRM_TICKET_ATTACHMENT_UPLOAD_FAILED",
   "CRM_N8N_NOT_CONFIGURED",
   "CRM_RESEND_NOT_CONFIGURED",
@@ -355,6 +358,25 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
       "The test email did not send. Check the sender address, then try again. If it keeps failing, contact pr-axis.",
     messageAdmin:
       "A test email for an email template did not send. Check the platform Resend key, PLATFORM_EMAIL_FROM, the mail pause switches and the provider detail.",
+  },
+  CRM_AUTOMATION_SAVE_FAILED: {
+    severity: "error",
+    messageUser:
+      "The automation was not saved. Check the fields, then try again. If it keeps happening, contact pr-axis.",
+    messageAdmin:
+      "The automations insert, update or delete failed. Check the tenant id, the unique name index and the row values.",
+  },
+  CRM_AUTOMATION_NOT_FOUND: {
+    severity: "info",
+    messageUser: "That automation is not available. Reload the page and try again.",
+    messageAdmin:
+      "An automation id did not match a row for this tenant. Check automations.id and its tenant_id.",
+  },
+  CRM_AUTOMATION_RUN_FAILED: {
+    severity: "error",
+    messageUser: "An automation step did not run. Check the run log and try again.",
+    messageAdmin:
+      "An automation run step failed. Check the automation_runs row, the template, the contact email and the mail provider detail.",
   },
   CRM_TICKET_ATTACHMENT_UPLOAD_FAILED: {
     severity: "error",

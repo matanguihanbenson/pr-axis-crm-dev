@@ -5,6 +5,7 @@ import type { Contact } from "./types";
 import { mapSqlAuditFailure } from "./audit";
 import { escapeOrValue } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 
 export type ContactFilters = {
   search?: string;
@@ -425,6 +426,12 @@ export async function createPerson(
     .single<{ id: string; name: string }>();
 
   if (!error && data) {
+    await fireAutomationTrigger({
+      tenantId,
+      triggerType: "new_lead",
+      sourceRecordId: data.id,
+      contactId: data.id,
+    });
     return { ok: true, data: { created: true, id: data.id, name: data.name } };
   }
   return {
@@ -513,6 +520,12 @@ export async function createLead(
   if (!contact.data) {
     return { ok: false, error: new AppError("CRM_CONTACT_SAVE_FAILED") };
   }
+  await fireAutomationTrigger({
+    tenantId,
+    triggerType: "new_lead",
+    sourceRecordId: contact.data.id,
+    contactId: contact.data.id,
+  });
   return {
     ok: true,
     data: { created: true, contact: contact.data, cardId: row.card_id ?? "" },

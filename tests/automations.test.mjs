@@ -1,0 +1,476 @@
+import { afterAll, beforeAll, mock, test } from "bun:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createClient } from "@supabase/supabase-js";
+import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
+
+/**
+ * Slice 1 of in-app automations: validation, tenant-scoped table readers and
+ * writers, the idempotent runner, tenant scope, inactive skips, plan limits and
+ * the held-mail path when the provider refuses a message.
+ */
+
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const databaseUrl = databaseUrlFromEnv();
+
+if (!url || !anonKey || !serviceKey || !databaseUrl) {
+  console.log("SKIP automations test: Supabase environment is not set.");
+  process.exit(0);
+}
+
+mock.module("server-only", () => ({}));
+
+const {
+  TEMPLATE_REQUIRED_MESSAGE,
+  validateAutomationInput,
+} = await import("@/lib/automations");
+const {
+  createAutomation,
+  deleteAutomation,
+  listAutomationRuns,
+  listAutomations,
+  setAutomationActive,
+  updateAutomation,
+} = await import("@/lib/db/automations");
+const { saveEmailTemplate } = await import("@/lib/db/email-templates");
+const { runAutomationsForTrigger } = await import("@/lib/automations-runner");
+const { createTestProvider } = await import("@/lib/mail/providers/test");
+
+const db = connectDatabase(databaseUrl);
+const service = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+const stamp = Date.now();
+const password = `Automations-${stamp}`;
+const tenants = {};
+const userIds = [];
+const clients = {};
+let originalEmailLimit = null;
+let emailLimitExisted = false;
+
+async function createTenant(label, plan = "crm_system") {
+  const { data, error } = await service
+    .from("tenants")
+    .insert({
+      business_name: `Automation QA ${label}`,
+      slug: `automation-qa-${stamp}-${label}`,
+      status: "active",
+      plan,
+      provider: "plivo",
+      phone_number: `+1555${String(stamp).slice(-6)}${Object.keys(tenants).length + 1}`,
+      a2p_status: "not_required",
+    })
+    .select("id")
+    .single();
+  assert.equal(error, null, String(error));
+  tenants[label] = data.id;
+  return data.id;
+}
+
+async function createOwner(tenantId, label) {
+  const email = `automation-${stamp}-${label}@example.com`;
+  const created = await service.auth.admin.createUser({ email, password, email_confirm: true });
+  assert.equal(created.error, null, String(created.error));
+  userIds.push(created.data.user.id);
+
+  const member = await service
+    .from("tenant_members")
+    .insert({ tenant_id: tenantId, user_id: created.data.user.id, role: "client_admin" });
+  assert.equal(member.error, null, String(member.error));
+
+  const profile = await service
+    .from("profiles")
+    .update({ tenant_id: tenantId, active_tenant_id: tenantId })
+    .eq("id", created.data.user.id);
+  assert.equal(profile.error, null, String(profile.error));
+
+  const signed = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const signIn = await signed.auth.signInWithPassword({ email, password });
+  assert.equal(signIn.error, null, String(signIn.error));
+  clients[label] = signed;
+  return signed;
+}
+
+async function createContact(tenantId, label) {
+  const { data, error } = await service
+    .from("contacts")
+    .insert({
+      tenant_id: tenantId,
+      name: `Automation Person ${label}`,
+      phone: `+1555${String(stamp).slice(-6)}${Object.keys(tenants).length}${label}`,
+      email: `automation-person-${stamp}-${label}@example.com`,
+      source: "manual",
+      notes: "Existing note",
+    })
+    .select("id, email")
+    .single();
+  assert.equal(error, null, String(error));
+  return data;
+}
+
+async function restoreEmailLimit() {
+  if (emailLimitExisted) {
+    const result = await service
+      .from("system_settings")
+      .upsert(
+        { key: "email_month_limit_crm_system", value: originalEmailLimit },
+        { onConflict: "key" },
+      );
+    assert.equal(result.error, null, String(result.error));
+  } else {
+    const result = await service
+      .from("system_settings")
+      .delete()
+      .eq("key", "email_month_limit_crm_system");
+    assert.equal(result.error, null, String(result.error));
+  }
+}
+
+async function templateFor(tenantId, label) {
+  const saved = await saveEmailTemplate(service, tenantId, {
+    name: `Automation template ${label}`,
+    kind: "general",
+    subject: "Hello {{customer.name}}",
+    blocks: [{ type: "text", text: "Welcome from {{business.name}}." }],
+    accentColor: "#60a5fa",
+    font: "sans",
+  });
+  assert.equal(saved.ok, true, String(saved.error));
+  return saved.data;
+}
+
+beforeAll(async () => {
+  await db.unsafe(readFileSync("supabase/migrations/20261217080000_automations.sql", "utf8"));
+  await db.unsafe("notify pgrst, 'reload schema'");
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+
+  const limit = await service
+    .from("system_settings")
+    .select("key, value")
+    .eq("key", "email_month_limit_crm_system")
+    .maybeSingle();
+  emailLimitExisted = Boolean(limit.data);
+  originalEmailLimit = limit.data?.value ?? null;
+
+  await createTenant("a");
+  await createTenant("b");
+  await createTenant("starter", "starter");
+  await createOwner(tenants.a, "a");
+  await createOwner(tenants.b, "b");
+});
+
+afterAll(async () => {
+  for (const key of Object.keys(clients)) {
+    if (clients[key]) await clients[key].auth.signOut();
+  }
+  await restoreEmailLimit();
+  for (const tenantId of Object.values(tenants)) {
+    await service.from("mail_outbox").delete().eq("tenant_id", tenantId);
+    await service.from("mail_send_ledger").delete().eq("tenant_id", tenantId);
+    await service.from("mail_messages").delete().eq("tenant_id", tenantId);
+    await service.from("health_events").delete().eq("tenant_id", tenantId);
+    await service.from("audit_log").delete().eq("tenant_id", tenantId);
+  }
+  for (const userId of userIds) await service.auth.admin.deleteUser(userId);
+  for (const tenantId of Object.values(tenants)) {
+    await service.from("tenants").delete().eq("id", tenantId);
+  }
+  await db.close();
+});
+
+test("form validation checks name, steps, note text and the template line", () => {
+  const missingName = validateAutomationInput({
+    name: "  ",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Call back" }],
+  });
+  assert.equal(missingName.ok, false);
+  if (!missingName.ok) assert.equal(missingName.errors.name, "Add a name for this automation.");
+
+  const noSteps = validateAutomationInput({
+    name: "Welcome",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [],
+  });
+  assert.equal(noSteps.ok, false);
+  if (!noSteps.ok) assert.equal(noSteps.errors.steps, "Add at least one step before you save.");
+
+  const noTemplate = validateAutomationInput({
+    name: "Welcome",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [{ action: "send_email", templateId: "" }],
+  });
+  assert.equal(noTemplate.ok, false);
+  if (!noTemplate.ok) {
+    assert.equal(noTemplate.errors["steps.0.templateId"], TEMPLATE_REQUIRED_MESSAGE);
+  }
+
+  const noNote = validateAutomationInput({
+    name: "Welcome",
+    triggerType: "booking_created",
+    delayMinutes: 15,
+    steps: [{ action: "add_note", text: "   " }],
+  });
+  assert.equal(noNote.ok, false);
+  if (!noNote.ok) assert.equal(noNote.errors["steps.0.text"], "Add the note text before you save.");
+
+  const good = validateAutomationInput({
+    name: "Welcome",
+    triggerType: "deal_won",
+    delayMinutes: 15,
+    steps: [
+      { action: "send_email", templateId: "11111111-1111-4111-8111-111111111111" },
+      { action: "add_note", text: "Send the welcome pack." },
+    ],
+  });
+  assert.equal(good.ok, true);
+});
+
+test("table readers and writers keep tenant scope and CRUD works", async () => {
+  const input = {
+    name: "Table CRUD automation",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "A table test note" }],
+  };
+  const created = await createAutomation(clients.a, tenants.a, input);
+  assert.equal(created.ok, true, String(created.error));
+
+  const listed = await listAutomations(clients.a, tenants.a);
+  assert.equal(listed.ok, true, String(listed.error));
+  assert.ok(listed.data.some((row) => row.id === created.data.id));
+
+  const updated = await updateAutomation(clients.a, tenants.a, created.data.id, {
+    ...input,
+    name: "Table CRUD automation updated",
+  });
+  assert.equal(updated.ok, true, String(updated.error));
+  assert.equal(updated.data.name, "Table CRUD automation updated");
+
+  const toggled = await setAutomationActive(clients.a, tenants.a, created.data.id, false);
+  assert.equal(toggled.ok, true, String(toggled.error));
+  assert.equal(toggled.data.active, false);
+
+  const crossRead = await clients.b.from("automations").select("id").eq("id", created.data.id);
+  assert.equal(crossRead.error, null, String(crossRead.error));
+  assert.equal(crossRead.data.length, 0, "tenant B cannot read tenant A's automation");
+
+  const crossWrite = await clients.b
+    .from("automations")
+    .update({ name: "Stolen" })
+    .eq("id", created.data.id)
+    .select("id");
+  assert.equal(crossWrite.error, null, String(crossWrite.error));
+  assert.equal(crossWrite.data.length, 0, "tenant B cannot change tenant A's automation");
+
+  const crossOtherTenant = await setAutomationActive(clients.b, tenants.b, created.data.id, true);
+  assert.equal(crossOtherTenant.ok, false);
+
+  const removed = await deleteAutomation(clients.a, tenants.a, created.data.id);
+  assert.equal(removed.ok, true, String(removed.error));
+});
+
+test("the runner fires once, skips inactive and other tenants, and logs runs", async () => {
+  const template = await templateFor(tenants.a, "main");
+  const active = await createAutomation(service, tenants.a, {
+    name: "Main runner automation",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [
+      { action: "send_email", templateId: template.id },
+      { action: "add_note", text: "Welcome note from automation." },
+    ],
+  });
+  assert.equal(active.ok, true, String(active.error));
+
+  const inactive = await createAutomation(service, tenants.a, {
+    name: "Inactive runner automation",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Should not appear." }],
+  });
+  assert.equal(inactive.ok, true, String(inactive.error));
+  await service.from("automations").update({ active: false }).eq("id", inactive.data.id);
+
+  const otherTemplate = await templateFor(tenants.b, "other");
+  const other = await createAutomation(service, tenants.b, {
+    name: "Other tenant automation",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [{ action: "send_email", templateId: otherTemplate.id }],
+  });
+  assert.equal(other.ok, true, String(other.error));
+
+  const contact = await createContact(tenants.a, "a");
+  const provider = createTestProvider({ ok: true, providerMessageId: "auto-1" });
+  const event = {
+    tenantId: tenants.a,
+    triggerType: "new_lead",
+    sourceRecordId: contact.id,
+    contactId: contact.id,
+  };
+
+  const first = await runAutomationsForTrigger(service, event, {
+    provider,
+    from: "noreply@example.com",
+  });
+  assert.equal(first.ok, 2, "two steps ran");
+  assert.equal(first.failed, 0);
+  assert.equal(provider.calls.length, 1, "one email sent");
+  assert.equal(provider.calls[0].envelope.to[0], contact.email);
+
+  const runs = await listAutomationRuns(service, tenants.a, active.data.id);
+  assert.equal(runs.ok, true, String(runs.error));
+  assert.equal(runs.data.length, 2, "one run row per step");
+  assert.deepEqual(
+    runs.data.map((run) => run.stepIndex).sort((left, right) => left - right),
+    [0, 1],
+  );
+  assert.ok(runs.data.every((run) => run.status === "ok"));
+  assert.ok(runs.data.every((run) => run.sourceRecordId === contact.id));
+  assert.equal((await listAutomationRuns(service, tenants.a, inactive.data.id)).data.length, 0);
+  assert.equal((await listAutomationRuns(service, tenants.b, other.data.id)).data.length, 0);
+
+  const noted = await service.from("contacts").select("notes").eq("id", contact.id).single();
+  assert.equal(noted.error, null, String(noted.error));
+  assert.equal(noted.data.notes, "Existing note\nWelcome note from automation.");
+
+  const retry = await runAutomationsForTrigger(service, event, {
+    provider,
+    from: "noreply@example.com",
+  });
+  assert.equal(retry.created, 0);
+  assert.equal(retry.ok, 0);
+  assert.equal(provider.calls.length, 1, "a retry does not send the email twice");
+  const afterRetry = await listAutomationRuns(service, tenants.a, active.data.id);
+  assert.equal(afterRetry.data.length, 2, "a retry does not add run rows");
+  const notedAgain = await service.from("contacts").select("notes").eq("id", contact.id).single();
+  assert.equal(notedAgain.data.notes, "Existing note\nWelcome note from automation.");
+});
+
+test("the runner respects the plan feature and plan email limit", async () => {
+  const quiet = await service
+    .from("automations")
+    .update({ active: false })
+    .eq("tenant_id", tenants.a)
+    .eq("active", true);
+  assert.equal(quiet.error, null, String(quiet.error));
+
+  const contact = await createContact(tenants.starter, "starter");
+  const template = await templateFor(tenants.a, "limit");
+  const starterAutomation = await createAutomation(service, tenants.starter, {
+    name: "Starter should not run",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [
+      { action: "send_email", templateId: template.id },
+      { action: "add_note", text: "Starter note" },
+    ],
+  });
+  assert.equal(starterAutomation.ok, true, String(starterAutomation.error));
+
+  const provider = createTestProvider({ ok: true, providerMessageId: "limit-1" });
+  const starterSummary = await runAutomationsForTrigger(
+    service,
+    {
+      tenantId: tenants.starter,
+      triggerType: "new_lead",
+      sourceRecordId: contact.id,
+      contactId: contact.id,
+    },
+    { provider, from: "noreply@example.com" },
+  );
+  assert.equal(starterSummary.created, 0);
+  assert.equal(provider.calls.length, 0);
+  assert.equal((await listAutomationRuns(service, tenants.starter, starterAutomation.data.id)).data.length, 0);
+
+  const updatedLimit = await service
+    .from("system_settings")
+    .upsert({ key: "email_month_limit_crm_system", value: "0" }, { onConflict: "key" });
+  assert.equal(updatedLimit.error, null, String(updatedLimit.error));
+
+  try {
+    const growthTemplate = await templateFor(tenants.a, "email limit");
+    const growthAutomation = await createAutomation(service, tenants.a, {
+      name: "Email limit automation",
+      triggerType: "new_lead",
+      delayMinutes: 0,
+      steps: [{ action: "send_email", templateId: growthTemplate.id }],
+    });
+    assert.equal(growthAutomation.ok, true, String(growthAutomation.error));
+
+    const growthContact = await createContact(tenants.a, "limit");
+    const summary = await runAutomationsForTrigger(
+      service,
+      {
+        tenantId: tenants.a,
+        triggerType: "new_lead",
+        sourceRecordId: growthContact.id,
+        contactId: growthContact.id,
+      },
+      { provider, from: "noreply@example.com" },
+    );
+    assert.equal(summary.ok, 0);
+    assert.equal(summary.skipped, 1);
+    assert.equal(provider.calls.length, 0);
+    const runs = await listAutomationRuns(service, tenants.a, growthAutomation.data.id);
+    assert.equal(runs.data[0].status, "skipped");
+    assert.ok(runs.data[0].error && runs.data[0].error.length > 0);
+  } finally {
+    await restoreEmailLimit();
+  }
+});
+
+test("a refused provider send holds the mail for review and logs the failed run", async () => {
+  const quiet = await service
+    .from("automations")
+    .update({ active: false })
+    .eq("tenant_id", tenants.a)
+    .eq("active", true);
+  assert.equal(quiet.error, null, String(quiet.error));
+
+  const template = await templateFor(tenants.a, "held");
+  const automation = await createAutomation(service, tenants.a, {
+    name: "Held mail automation",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [{ action: "send_email", templateId: template.id }],
+  });
+  assert.equal(automation.ok, true, String(automation.error));
+
+  const contact = await createContact(tenants.a, "held");
+  const provider = createTestProvider({ ok: false, reason: "rejected", status: 422 });
+  const summary = await runAutomationsForTrigger(
+    service,
+    {
+      tenantId: tenants.a,
+      triggerType: "new_lead",
+      sourceRecordId: contact.id,
+      contactId: contact.id,
+    },
+    { provider, from: "noreply@example.com" },
+  );
+  assert.equal(summary.failed, 1);
+  assert.equal(provider.calls.length, 1);
+
+  const runs = await listAutomationRuns(service, tenants.a, automation.data.id);
+  assert.equal(runs.data[0].status, "failed");
+  assert.ok(runs.data[0].error && runs.data[0].error.length > 0);
+
+  const held = await service
+    .from("mail_messages")
+    .select("state, held_reason, address, subject")
+    .eq("tenant_id", tenants.a)
+    .eq("address", contact.email)
+    .single();
+  assert.equal(held.error, null, String(held.error));
+  assert.equal(held.data.state, "held");
+  assert.equal(held.data.held_reason, "provider_refused");
+  assert.ok(held.data.subject.includes("Hello"));
+});

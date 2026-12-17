@@ -16,6 +16,14 @@ export type GuardedRoute = {
 
 export const GUARDED_ROUTES: readonly GuardedRoute[] = [
   {
+    scope: "cron-automations",
+    match: /^\/api\/cron\/automations\/?$/,
+    methods: ["GET", "POST"],
+    maxBytes: 2 * 1024,
+    limit: 30,
+    windowSeconds: 60,
+  },
+  {
     scope: "n8n-trigger",
     match: /^\/api\/n8n\/trigger\/?$/,
     methods: ["POST"],

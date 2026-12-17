@@ -15,7 +15,7 @@ import { replyAddressFor } from "./reply";
 import { resolveMailProvider } from "./providers";
 import type { MailProvider, ProviderResult } from "./providers/types";
 
-export type MailSendReason = "forward" | "reply" | "test";
+export type MailSendReason = "forward" | "reply" | "test" | "automation";
 
 export type MailIntent = {
   tenantId: string;

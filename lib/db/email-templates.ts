@@ -57,6 +57,25 @@ export async function listEmailTemplates(
   return { ok: true, data: result.data.map(toRecord) };
 }
 
+export async function getEmailTemplate(
+  supabase: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<EmailTemplateRecord | null>> {
+  const result = await query<EmailTemplateRow | null>(
+    () =>
+      supabase
+        .from("email_templates")
+        .select(COLUMNS)
+        .eq("id", id)
+        .eq("tenant_id", tenantId)
+        .maybeSingle<EmailTemplateRow>(),
+    "CRM_EMAIL_TEMPLATE_SAVE_FAILED",
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data ? toRecord(result.data) : null };
+}
+
 export async function saveEmailTemplate(
   supabase: SupabaseClient,
   tenantId: string,

@@ -42,6 +42,7 @@ import type { Result } from "@/lib/db/result";
 import { toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { triggerBookingCreated } from "@/lib/n8n/triggers";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { guardAction } from "@/lib/http/action-guard";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { isMonthKey } from "@/lib/utils/calendar-week";
@@ -395,6 +396,12 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
         booking.data.contactId,
         booking.data.appointmentId,
       );
+      await fireAutomationTrigger({
+        tenantId,
+        triggerType: "booking_created",
+        sourceRecordId: booking.data.appointmentId,
+        contactId: booking.data.contactId,
+      });
     }
 
     return {

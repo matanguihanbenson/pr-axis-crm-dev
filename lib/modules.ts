@@ -14,7 +14,8 @@ export type ModuleId =
   | "payment_link"
   | "extra_workflow_pack"
   | "extra_channel"
-  | "extra_pipeline";
+  | "extra_pipeline"
+  | "automations";
 
 export type ModuleCategory = "core" | "automation" | "communication" | "reporting";
 
@@ -35,6 +36,7 @@ export type NavIcon =
   | "visits"
   | "booking"
   | "reviews"
+  | "workflow"
   | "store"
   | "settings";
 
@@ -357,6 +359,28 @@ export const MODULES: readonly ModuleDefinition[] = [
     ],
   },
   {
+    id: "automations",
+    name: "Automations",
+    description: "Your own automations: send a saved template email or add a note when a lead, booking or won deal happens.",
+    category: "automation",
+    defaultEnabled: true,
+    alwaysOn: false,
+    routes: [{ href: "/automations", label: "Automations", icon: "workflow", featureId: "automations" }],
+    tables: ["automations", "automation_runs", "email_templates"],
+    workflows: [],
+    dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "automations",
+        name: "Automations",
+        description: "The Automations page and the in-app automation runner.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/automations",
+      },
+    ],
+  },
+  {
     id: "reporting",
     name: "Reporting",
     description: "Dashboard numbers, the Reports page and the weekly email summary.",
@@ -499,6 +523,7 @@ const NAV_ORDER: NavIcon[] = [
   "visits",
   "booking",
   "reviews",
+  "workflow",
   "store",
   "settings",
 ];

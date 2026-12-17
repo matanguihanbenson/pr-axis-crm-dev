@@ -92,7 +92,8 @@ export async function getSetupChecklist(
     // reply address (D-364, D-369). There is no separate reply address store.
     address: Boolean(tenant.contact_email),
     test: sent.data > 0,
-    // No recipe store exists yet (T-067 to T-083).
+    // The lead step waits for a saved automation on new leads. Automations
+    // live in the automations table from slice 1 (T-188), not a recipe store.
     lead: false,
   };
 

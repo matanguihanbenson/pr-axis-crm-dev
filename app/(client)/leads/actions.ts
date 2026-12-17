@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { createLead, updateContact } from "@/lib/db/contacts";
 import { closeLead, pickUpLaterLeads, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
@@ -188,6 +189,12 @@ export async function winLeadsAction(leads: LeadWonInput[]): Promise<{ error: st
       await failAction(result.error, { tenantId, module: "leads" });
       return { error: "The lead was not won. Nothing changed for it. Try again." };
     }
+    await fireAutomationTrigger({
+      tenantId,
+      triggerType: "deal_won",
+      sourceRecordId: lead.id,
+      contactId: lead.id,
+    });
   }
 
   for (const lead of leads) revalidatePath(`/leads/${lead.id}`);

@@ -18,6 +18,7 @@ import {
   Store,
   UserPlus,
   Users,
+  Workflow,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -47,6 +48,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   visits: MapPin,
   booking: Clock,
   reviews: Star,
+  workflow: Workflow,
   store: Store,
   settings: Settings,
 };
