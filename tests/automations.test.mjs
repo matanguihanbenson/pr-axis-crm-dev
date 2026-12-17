@@ -35,13 +35,17 @@ const {
 const {
   createAutomation,
   deleteAutomation,
+  listAutomationRunLogRows,
   listAutomationRuns,
   listAutomations,
   setAutomationActive,
   updateAutomation,
 } = await import("@/lib/db/automations");
 const { saveEmailTemplate } = await import("@/lib/db/email-templates");
-const { runAutomationsForTrigger } = await import("@/lib/automations-runner");
+const { processDueAutomationRuns, runAutomationsForTrigger } = await import(
+  "@/lib/automations-runner"
+);
+const { buildAutomationRunLog } = await import("@/lib/automation-run-log");
 const { createTestProvider } = await import("@/lib/mail/providers/test");
 
 const db = connectDatabase(databaseUrl);
@@ -55,7 +59,7 @@ const clients = {};
 let originalEmailLimit = null;
 let emailLimitExisted = false;
 
-async function createTenant(label, plan = "crm_system") {
+async function createTenant(label, plan = "crm_system", timeZone = null) {
   const { data, error } = await service
     .from("tenants")
     .insert({
@@ -66,6 +70,7 @@ async function createTenant(label, plan = "crm_system") {
       provider: "plivo",
       phone_number: `+1555${String(stamp).slice(-6)}${Object.keys(tenants).length + 1}`,
       a2p_status: "not_required",
+      ...(timeZone ? { timezone: timeZone } : {}),
     })
     .select("id")
     .single();
@@ -150,6 +155,7 @@ async function templateFor(tenantId, label) {
 
 beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261217080000_automations.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261218030000_automation_run_log.sql", "utf8"));
   await db.unsafe("notify pgrst, 'reload schema'");
   await new Promise((resolve) => setTimeout(resolve, 1500));
 
@@ -164,6 +170,7 @@ beforeAll(async () => {
   await createTenant("a");
   await createTenant("b");
   await createTenant("starter", "starter");
+  await createTenant("quiet", "crm_system", "Asia/Manila");
   await createOwner(tenants.a, "a");
   await createOwner(tenants.b, "b");
 });
@@ -460,9 +467,11 @@ test("the runner fires once, skips inactive and other tenants, and logs runs", a
     contactId: contact.id,
   };
 
+  const day = new Date("2026-12-17T10:00:00.000Z");
   const first = await runAutomationsForTrigger(service, event, {
     provider,
     from: "noreply@example.com",
+    now: day,
   });
   assert.equal(first.ok, 2, "two steps ran");
   assert.equal(first.failed, 0);
@@ -488,6 +497,7 @@ test("the runner fires once, skips inactive and other tenants, and logs runs", a
   const retry = await runAutomationsForTrigger(service, event, {
     provider,
     from: "noreply@example.com",
+    now: day,
   });
   assert.equal(retry.created, 0);
   assert.equal(retry.ok, 0);
@@ -528,7 +538,7 @@ test("the runner respects the plan feature and plan email limit", async () => {
       sourceRecordId: contact.id,
       contactId: contact.id,
     },
-    { provider, from: "noreply@example.com" },
+    { provider, from: "noreply@example.com", now: new Date("2026-12-17T10:00:00.000Z") },
   );
   assert.equal(starterSummary.created, 0);
   assert.equal(provider.calls.length, 0);
@@ -558,7 +568,7 @@ test("the runner respects the plan feature and plan email limit", async () => {
         sourceRecordId: growthContact.id,
         contactId: growthContact.id,
       },
-      { provider, from: "noreply@example.com" },
+      { provider, from: "noreply@example.com", now: new Date("2026-12-17T10:00:00.000Z") },
     );
     assert.equal(summary.ok, 0);
     assert.equal(summary.skipped, 1);
@@ -598,7 +608,7 @@ test("a refused provider send holds the mail for review and logs the failed run"
       sourceRecordId: contact.id,
       contactId: contact.id,
     },
-    { provider, from: "noreply@example.com" },
+    { provider, from: "noreply@example.com", now: new Date("2026-12-17T10:00:00.000Z") },
   );
   assert.equal(summary.failed, 1);
   assert.equal(provider.calls.length, 1);
@@ -617,4 +627,103 @@ test("a refused provider send holds the mail for review and logs the failed run"
   assert.equal(held.data.state, "held");
   assert.equal(held.data.held_reason, "provider_refused");
   assert.ok(held.data.subject.includes("Hello"));
+});
+
+test("quiet hours hold a run, show Held with 08:00, then show it late when it sends", async () => {
+  const contact = await createContact(tenants.quiet, "quiet");
+  const automation = await createAutomation(service, tenants.quiet, {
+    name: "Quiet hours automation",
+    triggerType: "new_lead",
+    delayMinutes: 0,
+    steps: [{ action: "add_note", text: "Quiet hours note" }],
+  });
+  assert.equal(automation.ok, true, String(automation.error));
+
+  const triggerAt = new Date("2026-12-17T14:00:00.000Z");
+  const summary = await runAutomationsForTrigger(
+    service,
+    {
+      tenantId: tenants.quiet,
+      triggerType: "new_lead",
+      sourceRecordId: contact.id,
+      contactId: contact.id,
+    },
+    { now: triggerAt },
+  );
+  assert.equal(summary.created, 1);
+  assert.equal(summary.ok, 0);
+
+  let runs = await listAutomationRuns(service, tenants.quiet, automation.data.id);
+  assert.equal(runs.ok, true, String(runs.error));
+  assert.equal(runs.data.length, 1);
+  assert.equal(runs.data[0].status, "pending");
+  assert.equal(new Date(runs.data[0].heldUntil).toISOString(), "2026-12-18T00:00:00.000Z");
+  assert.equal(new Date(runs.data[0].originalDueAt).toISOString(), "2026-12-17T14:00:00.000Z");
+
+  const before = await service
+    .from("contacts")
+    .select("notes")
+    .eq("id", contact.id)
+    .single();
+  assert.equal(before.data.notes, "Existing note", "a held step adds no note yet");
+
+  const crossRead = await clients.b
+    .from("automation_runs")
+    .select("id")
+    .eq("id", runs.data[0].id);
+  assert.equal(crossRead.error, null, String(crossRead.error));
+  assert.equal(crossRead.data.length, 0, "tenant B cannot read tenant A's run log row");
+
+  const heldRows = await listAutomationRunLogRows(service, tenants.quiet, 50);
+  assert.equal(heldRows.ok, true, String(heldRows.error));
+  const heldLog = buildAutomationRunLog({
+    rows: heldRows.data,
+    automationNames: { [automation.data.id]: "Quiet hours automation" },
+    templateNames: {},
+    timeZone: "Asia/Manila",
+    limit: 50,
+  });
+  assert.equal(heldLog.entries.length, 1);
+  assert.equal(heldLog.entries[0].result, "Held");
+  assert.match(heldLog.entries[0].heldNote ?? "", /Held until 08:00/);
+  assert.match(heldLog.entries[0].heldNote ?? "", /quiet hours/i);
+
+  const processed = await processDueAutomationRuns(service, {
+    now: new Date("2026-12-18T00:00:00.000Z"),
+  });
+  assert.equal(processed.ran, true);
+  assert.ok(processed.ok >= 1);
+
+  runs = await listAutomationRuns(service, tenants.quiet, automation.data.id);
+  assert.equal(runs.ok, true, String(runs.error));
+  assert.equal(runs.data[0].status, "ok");
+  assert.equal(new Date(runs.data[0].finishedAt).toISOString(), "2026-12-18T00:00:00.000Z");
+  assert.equal(new Date(runs.data[0].heldUntil).toISOString(), "2026-12-18T00:00:00.000Z");
+
+  const after = await service
+    .from("contacts")
+    .select("notes")
+    .eq("id", contact.id)
+    .single();
+  assert.equal(after.data.notes, "Existing note\nQuiet hours note");
+
+  const afterRows = await listAutomationRunLogRows(service, tenants.quiet, 50);
+  assert.equal(afterRows.ok, true, String(afterRows.error));
+  const lateLog = buildAutomationRunLog({
+    rows: afterRows.data,
+    automationNames: { [automation.data.id]: "Quiet hours automation" },
+    templateNames: {},
+    timeZone: "Asia/Manila",
+    limit: 50,
+  });
+  assert.equal(lateLog.entries[0].result, "Successful");
+  assert.equal(
+    lateLog.entries[0].heldNote,
+    "Went out late by 10 hours because quiet hours run from 21:00 to 08:00.",
+  );
+  assert.equal(lateLog.entries[0].steps[0].text, "Added the note");
+
+  const otherRows = await listAutomationRunLogRows(service, tenants.b, 50);
+  assert.equal(otherRows.ok, true, String(otherRows.error));
+  assert.equal(otherRows.data.some((row) => row.tenantId === tenants.quiet), false);
 });

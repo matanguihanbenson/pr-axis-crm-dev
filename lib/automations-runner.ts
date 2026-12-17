@@ -10,10 +10,12 @@ import {
   claimAutomationRun,
   createAutomationRun,
   finishAutomationRun,
+  holdAutomationRun,
   listActiveAutomationsForTrigger,
   listDueAutomationRuns,
   type AutomationRun,
 } from "@/lib/db/automations";
+import { isQuietHours, scheduleAutomationRun } from "@/lib/automation-run-log";
 import { getEmailTemplate } from "@/lib/db/email-templates";
 import { appendLeadNote } from "@/lib/db/leads";
 import { planFeatureRefusal, planLimitRefusal } from "@/lib/db/limits";
@@ -260,7 +262,15 @@ async function processRun(
   } catch {
     outcome = failed("The automation step did not run.");
   }
-  await finishAutomationRun(admin, claimedRun.tenantId, claimedRun.id, outcome.status, outcome.error);
+  const finishedAt = (options.now ?? new Date()).toISOString();
+  await finishAutomationRun(
+    admin,
+    claimedRun.tenantId,
+    claimedRun.id,
+    outcome.status,
+    outcome.error,
+    finishedAt,
+  );
   return outcome.status;
 }
 
@@ -293,8 +303,12 @@ export async function runAutomationsForTrigger(
     if (!automations.ok) return summary;
 
     const now = options.now ?? new Date();
+    const timeZone = eligible.tenant.timezone ?? "UTC";
     for (const automation of automations.data) {
-      const dueAt = new Date(now.getTime() + Math.max(0, automation.delayMinutes) * 60_000).toISOString();
+      const scheduledDue = new Date(
+        now.getTime() + Math.max(0, automation.delayMinutes) * 60_000,
+      );
+      const schedule = scheduleAutomationRun(scheduledDue, timeZone);
       for (let stepIndex = 0; stepIndex < automation.steps.length; stepIndex += 1) {
         const step = automation.steps[stepIndex];
         if (!step) continue;
@@ -306,12 +320,17 @@ export async function runAutomationsForTrigger(
           contactId: event.contactId,
           stepIndex,
           action: step,
-          dueAt,
+          dueAt: schedule.dueAt.toISOString(),
+          originalDueAt: schedule.originalDueAt.toISOString(),
+          heldUntil: schedule.heldUntil ? schedule.heldUntil.toISOString() : null,
         });
         if (!created.ok || !created.data) continue;
         summary.created += 1;
-        if (automation.delayMinutes === 0) {
-          const outcome = await processRun(admin, created.data, eligible.tenant, options);
+        if (automation.delayMinutes === 0 && !schedule.heldUntil) {
+          const outcome = await processRun(admin, created.data, eligible.tenant, {
+            ...options,
+            now,
+          });
           countOutcome(summary, outcome);
         }
       }
@@ -340,10 +359,31 @@ export async function processDueAutomationRuns(
     if (!eligible.ok) {
       const claimed = await claimAutomationRun(admin, run.tenantId, run.id);
       if (claimed.ok && claimed.data) {
-        await finishAutomationRun(admin, run.tenantId, run.id, "skipped", eligible.reason);
+        await finishAutomationRun(
+          admin,
+          run.tenantId,
+          run.id,
+          "skipped",
+          eligible.reason,
+          now.toISOString(),
+        );
         summary.skipped += 1;
       }
       continue;
+    }
+    const timeZone = eligible.tenant.timezone ?? "UTC";
+    if (isQuietHours(now, timeZone)) {
+      const hold = scheduleAutomationRun(now, timeZone);
+      if (hold.heldUntil) {
+        await holdAutomationRun(
+          admin,
+          run.tenantId,
+          run.id,
+          hold.dueAt.toISOString(),
+          hold.heldUntil.toISOString(),
+        );
+        continue;
+      }
     }
     const outcome = await processRun(admin, run, eligible.tenant, { ...options, now });
     countOutcome(summary, outcome);

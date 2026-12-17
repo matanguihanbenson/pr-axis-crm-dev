@@ -6,8 +6,13 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { listAutomations } from "@/lib/db/automations";
+import { listAutomationRunLogRows, listAutomations } from "@/lib/db/automations";
 import { allowedAutomationTemplates } from "@/lib/automations";
+import {
+  AUTOMATION_RUN_LOG_MAX_PAGE,
+  AUTOMATION_RUN_LOG_PAGE_SIZE,
+  buildAutomationRunLog,
+} from "@/lib/automation-run-log";
 import { listEmailTemplates } from "@/lib/db/email-templates";
 import { readPlanLimitState } from "@/lib/db/limits";
 import { checkFeature } from "@/lib/limits";
@@ -18,7 +23,7 @@ export const metadata: Metadata = { title: "Automations" };
 export default async function AutomationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ new?: string }>;
+  searchParams: Promise<{ new?: string; log?: string | string[] }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) return <ClientPageFailure error={session.error} />;
@@ -56,9 +61,17 @@ export default async function AutomationsPage({
     automations: automationsFeature.allowed,
   });
 
-  const [automations, templates] = await Promise.all([
+  const params = await searchParams;
+  const logRaw = Array.isArray(params.log) ? params.log[0] : params.log;
+  const runLogPage = Math.min(
+    AUTOMATION_RUN_LOG_MAX_PAGE,
+    Math.max(1, Number.parseInt(logRaw ?? "1", 10) || 1),
+  );
+  const runLogLimit = runLogPage * AUTOMATION_RUN_LOG_PAGE_SIZE;
+  const [automations, templates, runRows] = await Promise.all([
     listAutomations(supabase, tenant.id),
     listEmailTemplates(supabase, tenant.id),
+    listAutomationRunLogRows(supabase, tenant.id, runLogLimit),
   ]);
   if (!automations.ok) {
     return (
@@ -74,6 +87,11 @@ export default async function AutomationsPage({
       <ClientPageFailure error={templates.error} tenantId={tenant.id} module="automations" />
     );
   }
+  if (!runRows.ok) {
+    return (
+      <ClientPageFailure error={runRows.error} tenantId={tenant.id} module="automations" />
+    );
+  }
 
   const templateNames = Object.fromEntries(
     templates.data.map((template) => [template.id, template.name]),
@@ -82,8 +100,17 @@ export default async function AutomationsPage({
     id: template.id,
     name: template.name,
   }));
-  const params = await searchParams;
   const canWrite = can(role, "settings.write");
+  const timeZone = tenant.timezone ?? "UTC";
+  const runLog = buildAutomationRunLog({
+    rows: runRows.data,
+    automationNames: Object.fromEntries(
+      automations.data.map((automation) => [automation.id, automation.name]),
+    ),
+    templateNames,
+    timeZone,
+    limit: runLogLimit,
+  });
 
   return (
     <>
@@ -104,6 +131,10 @@ export default async function AutomationsPage({
         automationTemplates={automationTemplates}
         canWrite={canWrite}
         initialCreateOpen={params.new === "1" && canWrite}
+        runLog={runLog.entries}
+        runLogHasMore={runLog.hasMore}
+        runLogPage={runLogPage}
+        timeZone={timeZone}
       />
     </>
   );

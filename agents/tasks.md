@@ -6,6 +6,10 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-192 Apply the invoice-kind migration to hosted dev, add the search command box client help article, update admin money and churn report help, and add module store status dots. Read D-476. Done 18 Dec 2026; `tests/module-store-screen.test.mjs` passes 4 tests and `tests/email-templates.test.mjs` passes 11 tests.
+
+- [x] T-191 Add a read-only Run log to `/automations` with last 50 runs, Show more, step outcomes, plain failure reasons, quiet-hours Held and late delay, migration and tests. Read D-474. Done 18 Dec 2026; `tests/automation-run-log.test.mjs` passes 5 tests and `tests/automations.test.mjs` passes 8 tests.
+
 - [x] T-190 Rebuild the shared header search button and Ctrl/Cmd+K modal as a universal command palette with quick actions, pages, record search, keyboard navigation and tests. Read D-471. Done 17 Dec 2026; `tests/global-search.test.mjs` passes 5 tests.
 
 - [x] T-189 Add ready-made automation templates on the existing `/automations` page and store, with a prefilled normal form, plan-aware template list, duplicate-name line and tests. Read D-468. Done 17 Dec 2026; `tests/automations.test.mjs` passes 7 tests.

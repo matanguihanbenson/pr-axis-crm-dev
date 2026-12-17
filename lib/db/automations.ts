@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
 import {
+  AUTOMATION_MAX_STEPS,
   automationStepSchema,
   type AutomationInput,
   type AutomationStep,
@@ -10,6 +11,8 @@ import { query, type Result } from "./result";
 
 const COLUMNS =
   "id, tenant_id, name, active, trigger_type, delay_minutes, steps, created_at, updated_at";
+const RUN_COLUMNS =
+  "id, tenant_id, automation_id, trigger_type, source_record_id, contact_id, step_index, action, status, due_at, original_due_at, held_until, finished_at, error, created_at, updated_at";
 
 export type Automation = {
   id: string;
@@ -36,7 +39,12 @@ export type AutomationRun = {
   action: AutomationStep | Record<string, never>;
   status: AutomationRunStatus;
   dueAt: string;
+  originalDueAt: string;
+  heldUntil: string | null;
+  finishedAt: string | null;
   error: string | null;
+  createdAt: string;
+  updatedAt: string;
 };
 
 type AutomationRow = {
@@ -62,7 +70,12 @@ type AutomationRunRow = {
   action: unknown;
   status: AutomationRunStatus;
   due_at: string;
+  original_due_at: string | null;
+  held_until: string | null;
+  finished_at: string | null;
   error: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 function parseSteps(raw: unknown): AutomationStep[] {
@@ -102,7 +115,12 @@ function toRun(row: AutomationRunRow): AutomationRun {
     action: parsed.success ? parsed.data : {},
     status: row.status,
     dueAt: row.due_at,
+    originalDueAt: row.original_due_at ?? row.due_at,
+    heldUntil: row.held_until,
+    finishedAt: row.finished_at,
     error: row.error,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
   };
 }
 
@@ -276,6 +294,8 @@ export async function createAutomationRun(
     stepIndex: number;
     action: AutomationStep;
     dueAt: string;
+    originalDueAt?: string;
+    heldUntil?: string | null;
   },
 ): Promise<Result<AutomationRun | null>> {
   const result = await query<AutomationRunRow | null>(
@@ -292,10 +312,10 @@ export async function createAutomationRun(
           action: input.action,
           status: "pending",
           due_at: input.dueAt,
+          original_due_at: input.originalDueAt ?? input.dueAt,
+          held_until: input.heldUntil ?? null,
         })
-        .select(
-          "id, tenant_id, automation_id, trigger_type, source_record_id, contact_id, step_index, action, status, due_at, error",
-        )
+        .select(RUN_COLUMNS)
         .single<AutomationRunRow>(),
     "CRM_AUTOMATION_SAVE_FAILED",
   );
@@ -319,9 +339,7 @@ export async function claimAutomationRun(
         .eq("tenant_id", tenantId)
         .eq("id", runId)
         .eq("status", "pending")
-        .select(
-          "id, tenant_id, automation_id, trigger_type, source_record_id, contact_id, step_index, action, status, due_at, error",
-        )
+        .select(RUN_COLUMNS)
         .maybeSingle<AutomationRunRow>(),
     "CRM_AUTOMATION_SAVE_FAILED",
   );
@@ -335,17 +353,42 @@ export async function finishAutomationRun(
   runId: string,
   status: "ok" | "skipped" | "failed",
   error: string | null = null,
+  finishedAt = new Date().toISOString(),
 ): Promise<Result<null>> {
   const result = await query<null>(async () => {
     const { error: updateError } = await supabase
       .from("automation_runs")
-      .update({ status, error, updated_at: new Date().toISOString() })
+      .update({ status, error, finished_at: finishedAt, updated_at: new Date().toISOString() })
       .eq("tenant_id", tenantId)
       .eq("id", runId);
     return { data: null, error: updateError };
   }, "CRM_AUTOMATION_SAVE_FAILED");
   if (!result.ok) return result;
   return { ok: true, data: null };
+}
+
+/** Moves a pending run to the end of quiet hours without changing its original due time. */
+export async function holdAutomationRun(
+  supabase: SupabaseClient,
+  tenantId: string,
+  runId: string,
+  dueAt: string,
+  heldUntil: string,
+): Promise<Result<boolean>> {
+  const result = await query<{ id: string } | null>(
+    () =>
+      supabase
+        .from("automation_runs")
+        .update({ due_at: dueAt, held_until: heldUntil })
+        .eq("tenant_id", tenantId)
+        .eq("id", runId)
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle<{ id: string }>(),
+    "CRM_AUTOMATION_SAVE_FAILED",
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: Boolean(result.data) };
 }
 
 export async function listDueAutomationRuns(
@@ -357,9 +400,7 @@ export async function listDueAutomationRuns(
     () =>
       supabase
         .from("automation_runs")
-        .select(
-          "id, tenant_id, automation_id, trigger_type, source_record_id, contact_id, step_index, action, status, due_at, error",
-        )
+        .select(RUN_COLUMNS)
         .eq("status", "pending")
         .lte("due_at", now)
         .order("due_at", { ascending: true })
@@ -378,9 +419,7 @@ export async function listAutomationRuns(
 ): Promise<Result<AutomationRun[]>> {
   let request = supabase
     .from("automation_runs")
-    .select(
-      "id, tenant_id, automation_id, trigger_type, source_record_id, contact_id, step_index, action, status, due_at, error",
-    )
+    .select(RUN_COLUMNS)
     .eq("tenant_id", tenantId);
   if (automationId) request = request.eq("automation_id", automationId);
   const result = await query<AutomationRunRow[]>(
@@ -393,4 +432,43 @@ export async function listAutomationRuns(
   );
   if (!result.ok) return result;
   return { ok: true, data: result.data.map(toRun) };
+}
+
+/** Reads recent finished and quiet-hours-held rows for the run log, newest first. */
+export async function listAutomationRunLogRows(
+  supabase: SupabaseClient,
+  tenantId: string,
+  limit: number,
+): Promise<Result<AutomationRun[]>> {
+  const wanted = Math.max(1, Math.trunc(limit));
+  const maxRows = (wanted + 1) * AUTOMATION_MAX_STEPS;
+  const rows: AutomationRun[] = [];
+  const groups = new Set<string>();
+  const chunk = 500;
+  let from = 0;
+  while (rows.length < maxRows) {
+    const to = Math.min(from + chunk, maxRows) - 1;
+    const result = await query<AutomationRunRow[]>(
+      () =>
+        supabase
+          .from("automation_runs")
+          .select(RUN_COLUMNS)
+          .eq("tenant_id", tenantId)
+          .or("status.in.(ok,skipped,failed),held_until.not.is.null")
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
+          .range(from, to)
+          .returns<AutomationRunRow[]>(),
+      "CRM_AUTOMATION_SAVE_FAILED",
+    );
+    if (!result.ok) return result;
+    const pageRows = result.data.map(toRun);
+    rows.push(...pageRows);
+    for (const row of pageRows) {
+      groups.add(`${row.automationId}:${row.sourceRecordId}:${row.triggerType}`);
+    }
+    if (groups.size > wanted || pageRows.length < to - from + 1) break;
+    from += pageRows.length;
+  }
+  return { ok: true, data: rows };
 }

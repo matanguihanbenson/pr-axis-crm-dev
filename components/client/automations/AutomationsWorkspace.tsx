@@ -43,8 +43,10 @@ import {
   type AutomationTemplate,
   type AutomationTrigger,
 } from "@/lib/automations";
+import type { AutomationRunLogEntry } from "@/lib/automation-run-log";
 import type { Automation } from "@/lib/db/automations";
 import type { ToastInput } from "@/lib/toast";
+import { AutomationRunLog } from "./AutomationRunLog";
 
 type TemplateChoice = { id: string; name: string };
 
@@ -503,6 +505,10 @@ export function AutomationsWorkspace({
   automationTemplates,
   canWrite,
   initialCreateOpen = false,
+  runLog,
+  runLogHasMore,
+  runLogPage,
+  timeZone,
 }: {
   automations: Automation[];
   templates: TemplateChoice[];
@@ -510,6 +516,10 @@ export function AutomationsWorkspace({
   automationTemplates: readonly AutomationTemplate[];
   canWrite: boolean;
   initialCreateOpen?: boolean;
+  runLog: AutomationRunLogEntry[];
+  runLogHasMore: boolean;
+  runLogPage: number;
+  timeZone: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -738,6 +748,13 @@ export function AutomationsWorkspace({
           ))}
         </ul>
       )}
+
+      <AutomationRunLog
+        entries={runLog}
+        hasMore={runLogHasMore}
+        page={runLogPage}
+        timeZone={timeZone}
+      />
 
       {formOpen ? (
         <AutomationFormModal
