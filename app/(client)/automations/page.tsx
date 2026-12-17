@@ -15,7 +15,11 @@ import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Automations" };
 
-export default async function AutomationsPage() {
+export default async function AutomationsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ new?: string }>;
+}) {
   const session = await getClientSession();
   if (!session.ok) return <ClientPageFailure error={session.error} />;
   const { tenant, role } = session.data;
@@ -78,6 +82,8 @@ export default async function AutomationsPage() {
     id: template.id,
     name: template.name,
   }));
+  const params = await searchParams;
+  const canWrite = can(role, "settings.write");
 
   return (
     <>
@@ -96,7 +102,8 @@ export default async function AutomationsPage() {
         templates={templateChoices}
         templateNames={templateNames}
         automationTemplates={automationTemplates}
-        canWrite={can(role, "settings.write")}
+        canWrite={canWrite}
+        initialCreateOpen={params.new === "1" && canWrite}
       />
     </>
   );

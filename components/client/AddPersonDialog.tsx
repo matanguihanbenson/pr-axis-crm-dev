@@ -1,7 +1,7 @@
 "use client";
 
 import { PhoneInput } from "@/components/ui/PhoneInput";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { createPersonAction } from "@/app/(client)/contacts/actions";
@@ -28,15 +28,19 @@ export function AddPersonDialog({
   triggerLabel = "Add person",
   triggerVariant = "primary",
   triggerClassName,
+  defaultOpen = false,
+  closeHref,
 }: {
   defaultCompany?: string;
   triggerLabel?: string;
   triggerVariant?: "primary" | "secondary" | "ghost";
   triggerClassName?: string;
+  defaultOpen?: boolean;
+  closeHref?: string;
 } = {}) {
   const router = useRouter();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -45,6 +49,10 @@ export function AddPersonDialog({
   const [fields, setFields] = useState<{ name?: string; phone?: string; email?: string }>({});
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
 
   function reset() {
     setName("");
@@ -59,6 +67,7 @@ export function AddPersonDialog({
   function close() {
     reset();
     setOpen(false);
+    if (closeHref) router.replace(closeHref);
   }
 
   async function submit(allowDuplicate = false) {
@@ -88,6 +97,7 @@ export function AddPersonDialog({
       toast.success("Person added", `${name.trim()} is on your Contacts page.`);
       reset();
       setOpen(false);
+      if (closeHref) router.replace(closeHref);
       router.refresh();
     } finally {
       setPending(false);

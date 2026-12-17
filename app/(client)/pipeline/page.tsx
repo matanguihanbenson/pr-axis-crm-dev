@@ -195,6 +195,7 @@ export default async function PipelinePage({
         stagesByPipeline={Object.fromEntries(
           live.map((row) => [row.id, allStages.data.filter((stage) => stage.pipeline_id === row.id)]),
         )}
+        initialCreateOpen={single("new") === "1"}
       />
     </>
   );

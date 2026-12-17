@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-190 Rebuild the shared header search button and Ctrl/Cmd+K modal as a universal command palette with quick actions, pages, record search, keyboard navigation and tests. Read D-471. Done 17 Dec 2026; `tests/global-search.test.mjs` passes 5 tests.
+
 - [x] T-189 Add ready-made automation templates on the existing `/automations` page and store, with a prefilled normal form, plan-aware template list, duplicate-name line and tests. Read D-468. Done 17 Dec 2026; `tests/automations.test.mjs` passes 7 tests.
 
 - [x] T-187 Add Download CSV buttons and server-side list exports for Contacts, Companies, Deals and Invoices (owner). See D-463, `tests/csv-export.test.mjs` and `tests/list-export.test.mjs`.

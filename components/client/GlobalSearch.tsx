@@ -2,14 +2,17 @@
 
 import { Search, X } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   createContext,
   useCallback,
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
 } from "react";
 import { Dialog } from "@astryxdesign/core/Dialog";
@@ -21,10 +24,16 @@ import {
   RECORD_SEARCH_LOADING,
   RECORD_SEARCH_MAX_QUERY,
   RECORD_SEARCH_MIN,
-  RECORD_SEARCH_PROMPT,
-  RECORD_SEARCH_SHORT,
   type RecordSearchResponse,
 } from "@/lib/record-search";
+import {
+  filterSearchCommands,
+  searchActionCommands,
+  searchPageCommands,
+  searchPaletteKey,
+  type SearchPaletteItem,
+  type SearchRouteChoice,
+} from "@/lib/search-commands";
 
 type GlobalSearchValue = { open: () => void };
 
@@ -40,12 +49,26 @@ type ResultState = {
   response: RecordSearchResponse;
 };
 
-/**
- * Owns the one search overlay for the client app, the Ctrl/Cmd+K shortcut,
- * and the top-bar trigger's open function. The shell wraps every client page,
- * so the shortcut works from anywhere in the app.
- */
-export function GlobalSearchProvider({ children }: { children: ReactNode }) {
+type PaletteSection = {
+  key: string;
+  label: string;
+  total: number;
+  shown: number;
+  items: SearchPaletteItem[];
+};
+
+/** Owns the one search overlay for the client app and the Ctrl/Cmd+K shortcut. */
+export function GlobalSearchProvider({
+  routes,
+  canWrite = false,
+  canWriteContacts = false,
+  children,
+}: {
+  routes: readonly SearchRouteChoice[];
+  canWrite?: boolean;
+  canWriteContacts?: boolean;
+  children: ReactNode;
+}) {
   const [isOpen, setIsOpen] = useState(false);
   const open = useCallback(() => setIsOpen(true), []);
   const close = useCallback(() => setIsOpen(false), []);
@@ -62,19 +85,16 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    function onEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") setIsOpen(false);
-    }
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
-  }, [isOpen]);
-
   return (
     <GlobalSearchContext value={{ open }}>
       {children}
-      <GlobalSearchDialog open={isOpen} onClose={close} />
+      <GlobalSearchDialog
+        open={isOpen}
+        onClose={close}
+        routes={routes}
+        canWrite={canWrite}
+        canWriteContacts={canWriteContacts}
+      />
     </GlobalSearchContext>
   );
 }
@@ -82,20 +102,46 @@ export function GlobalSearchProvider({ children }: { children: ReactNode }) {
 function GlobalSearchDialog({
   open,
   onClose,
+  routes,
+  canWrite,
+  canWriteContacts,
 }: {
   open: boolean;
   onClose: () => void;
+  routes: readonly SearchRouteChoice[];
+  canWrite: boolean;
+  canWriteContacts: boolean;
 }) {
+  const router = useRouter();
   const titleId = useId();
+  const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   const [result, setResult] = useState<ResultState | undefined>();
+  const [highlighted, setHighlighted] = useState(0);
   const search = query.trim().slice(0, RECORD_SEARCH_MAX_QUERY);
+
+  const allPages = useMemo(() => searchPageCommands(routes), [routes]);
+  const allActions = useMemo(
+    () =>
+      searchActionCommands({
+        routes,
+        canWrite,
+        canWriteContacts,
+      }),
+    [routes, canWrite, canWriteContacts],
+  );
+  const actions = useMemo(
+    () => filterSearchCommands(allActions, search),
+    [allActions, search],
+  );
+  const pages = useMemo(() => filterSearchCommands(allPages, search), [allPages, search]);
 
   useEffect(() => {
     if (!open) return;
     setQuery("");
     setResult(undefined);
+    setHighlighted(0);
     const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
   }, [open]);
@@ -124,7 +170,101 @@ function GlobalSearchDialog({
   }, [open, search]);
 
   const visible = result?.query === search ? result : undefined;
-  const data = visible?.response.ok ? visible.response.data : null;
+  const recordData = visible?.response.ok ? visible.response.data : null;
+  const recordError = visible && !visible.response.ok ? visible.response.error : null;
+  const recordsLoading = search.length >= RECORD_SEARCH_MIN && !visible;
+
+  const sections: PaletteSection[] = [];
+  if (actions.length > 0) {
+    sections.push({
+      key: "actions",
+      label: "Quick actions",
+      total: actions.length,
+      shown: actions.length,
+      items: actions,
+    });
+  }
+  if (pages.length > 0) {
+    sections.push({
+      key: "pages",
+      label: "Pages",
+      total: pages.length,
+      shown: pages.length,
+      items: pages,
+    });
+  }
+  if (recordData) {
+    for (const group of recordData.groups) {
+      sections.push({
+        key: `records:${group.key}`,
+        label: group.label,
+        total: group.total,
+        shown: group.items.length,
+        items: group.items.map((item) => ({
+          id: `record:${group.key}:${item.id}`,
+          label: item.title,
+          detail: item.detail ?? undefined,
+          href: item.href,
+          keywords: [],
+        })),
+      });
+    }
+  }
+
+  const ordered: Array<SearchPaletteItem & { optionIndex: number }> = [];
+  const indexedSections = sections.map((section) => ({
+    ...section,
+    items: section.items.map((item) => {
+      const optionIndex = ordered.length;
+      ordered.push({ ...item, optionIndex });
+      return { ...item, optionIndex };
+    }),
+  }));
+
+  const activeIndex =
+    ordered.length === 0 ? -1 : Math.min(Math.max(highlighted, 0), ordered.length - 1);
+  const activeItem = activeIndex >= 0 ? ordered[activeIndex] : undefined;
+  const activeOptionId = activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined;
+  const emptyResult =
+    actions.length === 0 &&
+    pages.length === 0 &&
+    !recordData?.groups.length &&
+    !recordsLoading &&
+    !recordError;
+
+  useEffect(() => {
+    if (!open || activeIndex < 0) return;
+    document.getElementById(`${listboxId}-option-${activeIndex}`)?.scrollIntoView({
+      block: "nearest",
+    });
+  }, [open, activeIndex, listboxId, search, ordered.length]);
+
+  function runItem(item: SearchPaletteItem | undefined) {
+    if (!item) return;
+    onClose();
+    router.push(item.href);
+  }
+
+  function onDialogKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      onClose();
+      return;
+    }
+    if (event.target !== inputRef.current) return;
+    if (event.nativeEvent.isComposing) return;
+    const outcome = searchPaletteKey(event.key, activeIndex, ordered.length);
+    if (outcome.type === "move") {
+      event.preventDefault();
+      setHighlighted(outcome.index);
+    } else if (outcome.type === "run") {
+      event.preventDefault();
+      runItem(ordered[outcome.index]);
+    } else if (outcome.type === "close") {
+      event.preventDefault();
+      onClose();
+    }
+  }
 
   return (
     <Dialog
@@ -139,22 +279,30 @@ function GlobalSearchDialog({
       style={{ position: "fixed", inset: 0, height: "fit-content", margin: "auto" }}
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="flex max-h-[75dvh] min-h-0 flex-col">
+      <div className="flex max-h-[75dvh] min-h-0 flex-col" onKeyDown={onDialogKeyDown}>
         <div className="flex items-center gap-2 border-b border-hairline px-4 py-2.5">
           <Search className="size-4 shrink-0 text-muted" aria-hidden />
           <h2 id={titleId} className="sr-only">
-            Search records
+            Search
           </h2>
           <input
             ref={inputRef}
             type="search"
-            aria-label="Search records"
-            placeholder="Search records"
+            role="combobox"
+            aria-label="Search records, pages, and actions"
+            aria-expanded="true"
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-activedescendant={activeOptionId}
+            placeholder="Search records, pages, and actions"
             autoComplete="off"
             spellCheck={false}
             maxLength={RECORD_SEARCH_MAX_QUERY}
             value={query}
-            onChange={(event) => setQuery(event.target.value.slice(0, RECORD_SEARCH_MAX_QUERY))}
+            onChange={(event) => {
+              setQuery(event.target.value.slice(0, RECORD_SEARCH_MAX_QUERY));
+              setHighlighted(0);
+            }}
             className="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-muted [&::-webkit-search-cancel-button]:hidden"
           />
           <button
@@ -168,44 +316,52 @@ function GlobalSearchDialog({
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto">
-          {search.length < RECORD_SEARCH_MIN ? (
-            <p className="px-4 py-4 text-sm text-muted">
-              {query.trim().length === 0 ? RECORD_SEARCH_PROMPT : RECORD_SEARCH_SHORT}
-            </p>
-          ) : !visible ? (
-            <p role="status" className="px-4 py-4 text-sm text-muted">
-              {RECORD_SEARCH_LOADING}
-            </p>
-          ) : !visible.response.ok ? (
-            <p role="alert" className="px-4 py-4 text-sm text-danger">
-              {visible.response.error}
-            </p>
-          ) : !data || data.total === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted">{RECORD_SEARCH_EMPTY}</p>
-          ) : (
-            <div className="py-2">
-              <p className="px-4 pb-1 text-xs tabular-nums text-muted">
-                {data.total} {data.total === 1 ? "match" : "matches"}
-              </p>
-              {data.groups.map((group) => (
-                <section key={group.key} aria-label={group.label} className="py-1">
+          {recordsLoading || recordError || emptyResult ? (
+            <div className="px-4 py-3">
+              {recordsLoading ? (
+                <p role="status" className="text-sm text-muted">
+                  {RECORD_SEARCH_LOADING}
+                </p>
+              ) : null}
+              {recordError ? (
+                <p role="alert" className="text-sm text-danger">
+                  {recordError}
+                </p>
+              ) : null}
+              {emptyResult ? (
+                <p className="text-sm text-muted">{RECORD_SEARCH_EMPTY}</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {ordered.length > 0 ? (
+            <div id={listboxId} role="listbox" aria-label="Search results" className="py-2">
+              {indexedSections.map((section) => (
+                <section key={section.key} aria-label={section.label} className="py-1">
                   <div className="flex items-baseline justify-between gap-3 px-4 py-1">
-                    <h3 className="text-xs font-semibold text-muted">{group.label}</h3>
+                    <h3 className="text-xs font-semibold text-muted">{section.label}</h3>
                     <span className="text-xs tabular-nums text-muted">
-                      {group.total > group.items.length
-                        ? `${group.items.length} of ${group.total}`
-                        : group.total}
+                      {section.shown < section.total
+                        ? `${section.shown} of ${section.total}`
+                        : section.total}
                     </span>
                   </div>
                   <ul>
-                    {group.items.map((item) => (
+                    {section.items.map((item) => (
                       <li key={item.id}>
                         <Link
                           href={item.href}
+                          id={`${listboxId}-option-${item.optionIndex}`}
+                          role="option"
+                          aria-selected={item.optionIndex === activeIndex}
+                          tabIndex={-1}
                           onClick={onClose}
-                          className="flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-4 py-1.5 text-sm text-ink hover:bg-surface focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
+                          onMouseEnter={() => setHighlighted(item.optionIndex)}
+                          className={`flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-4 py-1.5 text-sm text-ink ${
+                            item.optionIndex === activeIndex ? "bg-surface" : ""
+                          } focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`}
                         >
-                          <span className="truncate font-medium">{item.title}</span>
+                          <span className="truncate font-medium">{item.label}</span>
                           {item.detail ? (
                             <span className="truncate text-xs text-muted">{item.detail}</span>
                           ) : null}
@@ -216,7 +372,7 @@ function GlobalSearchDialog({
                 </section>
               ))}
             </div>
-          )}
+          ) : null}
         </div>
       </div>
     </Dialog>

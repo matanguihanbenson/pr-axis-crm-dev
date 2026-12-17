@@ -65,6 +65,7 @@ export function AppShell({
   canAddBusiness = false,
   availableSlots = 0,
   canWrite = false,
+  canWriteContacts = false,
   children,
 }: {
   nav: ModuleRoute[];
@@ -77,6 +78,7 @@ export function AppShell({
   canAddBusiness?: boolean;
   availableSlots?: number;
   canWrite?: boolean;
+  canWriteContacts?: boolean;
   children: ReactNode;
 }) {
   const counts: Record<string, number> = {
@@ -102,7 +104,11 @@ export function AppShell({
     }));
 
   return (
-    <GlobalSearchProvider>
+    <GlobalSearchProvider
+      routes={nav}
+      canWrite={canWrite}
+      canWriteContacts={canWriteContacts}
+    >
       <WorkspaceShell
         home="/dashboard"
         context={businessName}

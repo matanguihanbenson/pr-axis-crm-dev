@@ -19,6 +19,7 @@ export function ClientAppFrame({
   badges,
   notifications,
   canWrite,
+  canWriteContacts = false,
   canAddBusiness = false,
   availableSlots = 0,
   children,
@@ -32,6 +33,7 @@ export function ClientAppFrame({
   badges: ClientNavBadges;
   notifications: AppNotification[];
   canWrite: boolean;
+  canWriteContacts?: boolean;
   canAddBusiness?: boolean;
   availableSlots?: number;
   children: ReactNode;
@@ -69,6 +71,7 @@ export function ClientAppFrame({
           canAddBusiness={canAddBusiness}
           availableSlots={availableSlots}
           canWrite={canWrite}
+          canWriteContacts={canWriteContacts}
         >
           {children}
         </AppShell>

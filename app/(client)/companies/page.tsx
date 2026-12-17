@@ -12,11 +12,12 @@ import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
+import { AddCompanyDialog } from "@/components/client/AddCompanyDialog";
 import { CompanyRowActions } from "@/components/client/companies/CompanyRowActions";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
-import { isClientRole } from "@/lib/auth/roles";
+import { can, isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { listCompaniesWithCounts, type CompanyListRow } from "@/lib/db/companies";
@@ -34,7 +35,7 @@ const PAGE_SIZE = 50;
 export default async function CompaniesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; new?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -134,6 +135,14 @@ export default async function CompaniesPage({
             label="Companies"
             body="A company holds the people who work at one business. A lead or a person with a company name appears here."
           />
+        }
+        actions={
+          can(role, "contacts.write") ? (
+            <AddCompanyDialog
+              defaultOpen={params.new === "1"}
+              closeHref={params.new === "1" ? "/companies" : undefined}
+            />
+          ) : undefined
         }
       />
 

@@ -172,6 +172,7 @@ export function PipelineView({
   dealFieldValues: initialDealFieldValues,
   sort: initialSort,
   today,
+  initialCreateOpen = false,
 }: {
   pipelines: Pipeline[];
   members: Array<{id:string;label:string}>;
@@ -192,11 +193,12 @@ export function PipelineView({
   dealFieldValues: Record<string, Record<string, string>>;
   sort: SortState;
   today: string;
+  initialCreateOpen?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [createStage, setCreateStage] = useState<string | null>(null);
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(initialCreateOpen);
   const [manageOpen, setManageOpen] = useState(false);
   const [editing, setEditing] = useState<OpportunityCard | null>(null);
   const [moving, setMoving] = useState<{ id: string; stageId: string } | null>(null);
@@ -272,6 +274,10 @@ export function PipelineView({
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, [applyState, pipelines]);
+
+  useEffect(() => {
+    if (initialCreateOpen) setCreateOpen(true);
+  }, [initialCreateOpen]);
 
   useEffect(() => {
     if (pipelines.length < 2) return;
@@ -391,6 +397,14 @@ export function PipelineView({
       optimisticCards.map((row) => (row.id === id ? { ...row, stage_id: stageId } : row)),
       { id, stageId, title: card.title, stage: stage.name },
     );
+  }
+
+  function closeCreate() {
+    setCreateOpen(false);
+    setCreateStage(null);
+    if (initialCreateOpen) {
+      window.history.replaceState(window.history.state, "", pipelineHref(stateRef.current));
+    }
   }
 
   function setFilter(key: keyof PipelineFilters, value: string) {
@@ -973,10 +987,7 @@ export function PipelineView({
 
       <OpportunityDialog
         open={createOpen}
-        onClose={() => {
-          setCreateOpen(false);
-          setCreateStage(null);
-        }}
+        onClose={closeCreate}
         pipelineId={selectedPipeline.id}
         stages={openStages}
         currency={currency}

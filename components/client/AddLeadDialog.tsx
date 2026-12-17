@@ -1,7 +1,7 @@
 "use client";
 
 import { PhoneInput } from "@/components/ui/PhoneInput";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { createLeadAction } from "@/app/(client)/leads/actions";
@@ -18,10 +18,14 @@ export function AddLeadDialog({
   sources: choices,
   triggerVariant = "primary",
   triggerClassName,
+  defaultOpen = false,
+  closeHref,
 }: {
   sources: Array<{ key: string; label: string } | { value: string; label: string }>;
   triggerVariant?: "primary" | "secondary" | "ghost";
   triggerClassName?: string;
+  defaultOpen?: boolean;
+  closeHref?: string;
 }) {
   const sources = choices.map((row) => "key" in row ? { value: row.key, label: row.label } : row);
   const router = useRouter();
@@ -41,6 +45,10 @@ export function AddLeadDialog({
   const [fields, setFields] = useState<{ name?: string; phone?: string; email?: string }>({});
   const [duplicate, setDuplicate] = useState<Duplicate | null>(null);
   const [pending, setPending] = useState(false);
+
+  useEffect(() => {
+    if (defaultOpen) setOpen(true);
+  }, [defaultOpen]);
 
   function reset() {
     setName("");
@@ -64,6 +72,7 @@ export function AddLeadDialog({
   function close() {
     reset();
     setOpen(false);
+    if (closeHref) router.replace(closeHref);
   }
 
   async function submit() {
@@ -88,6 +97,7 @@ export function AddLeadDialog({
       toast.success("Lead added", outcome.message);
       reset();
       setOpen(false);
+      if (closeHref) router.replace(closeHref);
       router.refresh();
     } catch {
       setError(LEAD_NOT_ADDED);

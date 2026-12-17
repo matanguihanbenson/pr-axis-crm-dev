@@ -31,6 +31,7 @@ type SearchParams = {
   sort?: string;
   dir?: string;
   page?: string;
+  new?: string;
 };
 
 export default async function ContactsPage({
@@ -112,7 +113,10 @@ export default async function ContactsPage({
             <Button variant="secondary" href="/contacts/import" icon={<Upload className="size-4" aria-hidden />}>
               Import people
             </Button>
-            <AddPersonDialog />
+            <AddPersonDialog
+              defaultOpen={params.new === "1"}
+              closeHref={params.new === "1" ? "/contacts" : undefined}
+            />
           </>
         }
       />

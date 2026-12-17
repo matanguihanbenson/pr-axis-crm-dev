@@ -25,7 +25,7 @@ export const metadata: Metadata = { title: "Leads" };
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; page?: string }>;
+  searchParams: Promise<{ tab?: string; page?: string; new?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -85,7 +85,11 @@ export default async function LeadsPage({
         }
         actions={
           sources.ok ? (
-            <AddLeadDialog sources={sources.data} />
+            <AddLeadDialog
+              sources={sources.data}
+              defaultOpen={params.new === "1"}
+              closeHref={params.new === "1" ? "/leads" : undefined}
+            />
           ) : null
         }
       />

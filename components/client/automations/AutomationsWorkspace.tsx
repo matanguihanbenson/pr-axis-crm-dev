@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowDown,
@@ -502,19 +502,32 @@ export function AutomationsWorkspace({
   templateNames,
   automationTemplates,
   canWrite,
+  initialCreateOpen = false,
 }: {
   automations: Automation[];
   templates: TemplateChoice[];
   templateNames: Record<string, string>;
   automationTemplates: readonly AutomationTemplate[];
   canWrite: boolean;
+  initialCreateOpen?: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [formOpen, setFormOpen] = useState(false);
+  const [formOpen, setFormOpen] = useState(initialCreateOpen);
   const [editing, setEditing] = useState<Automation | null>(null);
   const [templateForForm, setTemplateForForm] = useState<AutomationTemplate | null>(null);
   const [deleting, setDeleting] = useState<Automation | null>(null);
+
+  useEffect(() => {
+    if (initialCreateOpen) setFormOpen(true);
+  }, [initialCreateOpen]);
+
+  function closeForm() {
+    setFormOpen(false);
+    setEditing(null);
+    setTemplateForForm(null);
+    if (initialCreateOpen) router.replace("/automations");
+  }
 
   function openCreate() {
     setEditing(null);
@@ -733,11 +746,7 @@ export function AutomationsWorkspace({
           template={templateForForm}
           templates={templates}
           existingAutomations={automations}
-          onClose={() => {
-            setFormOpen(false);
-            setEditing(null);
-            setTemplateForForm(null);
-          }}
+          onClose={closeForm}
         />
       ) : null}
 
