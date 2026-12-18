@@ -64,3 +64,11 @@ export function planPanelLabel(
   }
   return { label: `${PLAN_LABEL[plan]} plan`, scheduled };
 }
+
+/** One-line plan subtext: the pending change when set, otherwise the current plan. */
+export function planCompactLabel(
+  plan: { label: string; scheduled?: string | null } | null | undefined,
+): string | null {
+  if (!plan) return null;
+  return plan.scheduled ?? plan.label;
+}

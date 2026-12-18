@@ -21,6 +21,7 @@ import {
   Palette,
   PanelLeft,
   Settings,
+  Store,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -76,6 +77,12 @@ export type ShellPlan = {
   href?: string;
 };
 
+export type ShellBrand = {
+  name: string;
+  detail?: string | null;
+  logoUrl?: string | null;
+};
+
 /** The inline rail is collapsed and the mobile drawer never is. */
 function useCompactRail(isCollapsed: boolean): boolean {
   const { isMobile } = useAppShellMobile();
@@ -98,32 +105,47 @@ function CollapsedBadgeIcon({ icon: NavIconComponent }: { icon: LucideIcon }) {
 function NavHeader({
   home,
   context,
+  brand,
   isCollapsed,
 }: {
   home: string;
   context: string;
+  brand?: ShellBrand | null;
   isCollapsed: boolean;
 }) {
   // The mobile drawer shows the same header, so the collapsed layout and the
   // toggle only apply where the rail is actually inline.
   const collapsed = useCompactRail(isCollapsed);
+  const name = brand?.name ?? "pr-axis";
+  const detail = brand ? brand.detail ?? null : context;
+  const icon = brand ? Store : Aperture;
+  const logoUrl = brand?.logoUrl ?? null;
 
   return (
     <div className={collapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-1"}>
       <Link
         href={home}
-        aria-label={collapsed ? "pr-axis" : undefined}
+        aria-label={collapsed ? name : undefined}
         className={
           collapsed
-            ? "flex items-center justify-center rounded-control p-1"
+            ? "flex touch-target items-center justify-center rounded-control p-1"
             : "flex min-w-0 flex-1 touch-target items-center gap-2 rounded-control p-1"
         }
       >
-        <NavIcon icon={<Icon icon={Aperture} size="sm" />} />
+        {logoUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={logoUrl}
+            alt=""
+            className="size-7 shrink-0 rounded-control object-contain"
+          />
+        ) : (
+          <NavIcon icon={<Icon icon={icon} size="sm" />} />
+        )}
         {collapsed ? null : (
           <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold text-ink">pr-axis</span>
-            <span className="block truncate text-xs text-muted">{context}</span>
+            <span className="block truncate text-sm font-semibold text-ink">{name}</span>
+            {detail ? <span className="block truncate text-xs text-muted">{detail}</span> : null}
           </span>
         )}
       </Link>
@@ -437,6 +459,7 @@ export function WorkspaceShell({
   sections,
   email,
   name,
+  brand,
   plan,
   accountMenu,
   notifications = [],
@@ -458,6 +481,8 @@ export function WorkspaceShell({
   email: string;
   /** Full name shown above the email in the account block. */
   name?: string;
+  /** Sidebar header brand. Missing keeps the pr-axis logo and context line. */
+  brand?: ShellBrand | null;
   /** Active business plan label; the link is left out for roles that cannot open the plan page. */
   plan?: ShellPlan | null;
   /** Account screens listed above Sign out in the rail footer. */
@@ -516,7 +541,14 @@ export function WorkspaceShell({
             // lets the footer's own top margin push it to the bottom edge.
             className="[&_nav]:flex [&_nav]:flex-col"
             collapsible={{ isCollapsed, onCollapsedChange: setCollapsed, hasButton: false }}
-            header={<NavHeader home={home} context={context} isCollapsed={isCollapsed} />}
+            header={
+              <NavHeader
+                home={home}
+                context={context}
+                brand={brand}
+                isCollapsed={isCollapsed}
+              />
+            }
             topContent={
               <>
                 {contextSlot ? (

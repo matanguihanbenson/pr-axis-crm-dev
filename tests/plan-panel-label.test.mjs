@@ -1,6 +1,6 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { planPanelLabel } from "@/lib/plans";
+import { planCompactLabel, planPanelLabel } from "@/lib/plans";
 
 test("the account plan label names the current plan and a pending change", () => {
   assert.deepEqual(planPanelLabel("starter"), { label: "Starter plan", scheduled: null });
@@ -19,4 +19,13 @@ test("the account plan label names the current plan and a pending change", () =>
     planPanelLabel("starter", "starter", "2027-01-16T00:00:00.000Z", "UTC"),
     { label: "Starter plan", scheduled: null },
   );
+});
+
+test("the sidebar subtext prefers a pending change and falls back to the current plan", () => {
+  assert.equal(planCompactLabel({ label: "Growth plan", scheduled: null }), "Growth plan");
+  assert.equal(
+    planCompactLabel({ label: "Growth plan", scheduled: "Starter from 16 January" }),
+    "Starter from 16 January",
+  );
+  assert.equal(planCompactLabel(null), null);
 });

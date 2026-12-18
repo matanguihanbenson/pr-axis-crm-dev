@@ -77,6 +77,7 @@ export function ClientAppFrame({
           email={email}
           name={name}
           plan={plan}
+          brandLogoUrl={tenant.logo_url ?? null}
           badges={badges}
           notifications={notifications}
           canAddBusiness={canAddBusiness}

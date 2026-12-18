@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-203 Show the active business name, logo (or store icon) and plan subtext in the client sidebar header, keeping the pr-axis brand on public pages and the admin shell. Read D-487. Done 18 Dec 2026; `tests/plan-panel-label.test.mjs` passes 2 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
+
 - [x] T-202 Add the Visit coming up automation trigger with hours before the visit, one reminder per booking, skip for short-notice, cancelled, past or no-mail visits, reschedule handling, run log entries, migration applied to hosted dev and browser-free tests. Read D-486. Done 18 Dec 2026; `tests/visit-reminder-rules.test.mjs` passes 4 tests and `tests/visit-reminder.test.mjs` passes 7 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
 
 - [x] T-201 Show the active business plan label in the account profile panel and sidebar account area for the signed-in user, with a pending scheduled change when set and a link to Settings, Plan and billing for owners only. Read D-485. Done 18 Dec 2026; `tests/plan-panel-label.test.mjs` passes 1 test; typecheck, build, tenant-scope, prohibited and decisions checks pass.

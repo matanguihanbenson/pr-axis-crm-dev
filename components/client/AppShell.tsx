@@ -23,11 +23,12 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { WorkspaceShell, type ShellPlan } from "@/components/shared/WorkspaceShell";
+import { WorkspaceShell, type ShellBrand, type ShellPlan } from "@/components/shared/WorkspaceShell";
 import type { ClientNavBadges } from "@/lib/db/nav-badges";
 import type { Business } from "@/lib/db/membership";
 import type { NavIcon, ModuleRoute } from "@/lib/modules";
 import { CLIENT_NOTIFICATIONS_HREF, type AppNotification } from "@/lib/notifications";
+import { planCompactLabel } from "@/lib/plans";
 import { BusinessSwitcher } from "./BusinessSwitcher";
 import { GlobalSearchProvider } from "./GlobalSearch";
 
@@ -61,6 +62,7 @@ export function AppShell({
   email,
   name,
   plan,
+  brandLogoUrl,
   badges,
   notifications,
   canAddBusiness = false,
@@ -75,6 +77,7 @@ export function AppShell({
   email: string;
   name?: string;
   plan?: ShellPlan | null;
+  brandLogoUrl?: string | null;
   badges: ClientNavBadges;
   notifications: AppNotification[];
   canAddBusiness?: boolean;
@@ -83,6 +86,11 @@ export function AppShell({
   canWriteContacts?: boolean;
   children: ReactNode;
 }) {
+  const brand: ShellBrand = {
+    name: businessName,
+    detail: planCompactLabel(plan),
+    logoUrl: brandLogoUrl ?? null,
+  };
   const counts: Record<string, number> = {
     "/contacts": badges.contacts,
     "/messages": badges.messages,
@@ -126,6 +134,7 @@ export function AppShell({
         sections={[{ title: "Main", items }]}
         email={email}
         name={name}
+        brand={brand}
         plan={plan}
         settingsHref="/settings"
         helpHref="/support/guides"

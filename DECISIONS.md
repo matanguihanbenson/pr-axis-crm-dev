@@ -5804,6 +5804,17 @@ Status: agent's call - pending riv
 Outcome: `tests/visit-reminder-rules.test.mjs` passes 4 tests and `tests/visit-reminder.test.mjs` passes 7 tests; existing automation, trigger, run log, booking link, manage booking, visit repeat and visit guard tests pass; typecheck and production build pass; `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `lib/automations.ts`; `lib/db/automations.ts`; `lib/automations-runner.ts`; `lib/automations-hooks.ts`; `components/client/automations/AutomationsWorkspace.tsx`; `app/booking/[slug]/actions.ts`; `app/(client)/calendar/actions.ts`; `lib/db/appointment-manage.ts`; `supabase/migrations/20261218100000_visit_reminder_trigger.sql`; `tests/visit-reminder-rules.test.mjs`; `tests/visit-reminder.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-487
+Date: 2026-12-18
+Owner: sidebar business header chat
+Area: Client sidebar header brand and plan subtext
+Problem: The client sidebar header showed the pr-axis logo and name instead of the active business, while the business name sat in the switcher and the plan was only in the account panel.
+Decision: The client sidebar header now shows the active business name with its saved logo, or the default store icon when no logo is set, and the plan sits below the name as small muted subtext. The subtext uses `planCompactLabel` from `lib/plans.ts` added in D-485: `Growth plan` normally, or `Starter from 16 January` when a change is scheduled. The profile panel keeps its name, email, plan subtext and owner link to Plan and billing. The brand passes from `ClientAppFrame` through `AppShell` to `WorkspaceShell` as an optional `brand` prop; the admin shell omits it and keeps the pr-axis brand and context line. Switching business remounts the client frame on the new tenant id, so the header shows the new business name, logo and plan. Kept light and dark tokens, 320 px wrapping and 44 px targets. Did not edit onboarding pages, Automations files, Settings, Email or the guide files.
+Why: A signed-in user always sees which business and plan they are working in at the top of the sidebar, and the brand stays on public and admin pages.
+Status: agent's call - pending riv
+Outcome: `tests/plan-panel-label.test.mjs` passes 2 tests; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `lib/plans.ts`; `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `components/client/ClientAppFrame.tsx`; `tests/plan-panel-label.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
