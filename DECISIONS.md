@@ -5903,6 +5903,17 @@ Status: agent's call - pending riv
 Outcome: `tests/list-pages.test.mjs` passes 5 tests, `tests/companies.test.mjs` passes 7 tests, and the company-name contact search and website company search assertions pass in the live list tests. Typecheck, production build, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. The existing `contacts.stage` scan in `tests/contacts-customers.test.mjs` fails on unrelated `lib/db/dashboard-activity.ts`. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `app/(client)/contacts/page.tsx`; `app/(client)/contacts/actions.ts`; `components/client/ContactsBrowser.tsx`; `components/client/ContactFilters.tsx`; `app/(client)/companies/page.tsx`; `components/client/companies/CompanyListMark.tsx`; `lib/contacts-list.ts`; `lib/db/contacts.ts`; `lib/db/companies.ts`; `lib/list-count.ts`; `lib/guides-content.ts`; `tests/list-pages.test.mjs`; `tests/companies.test.mjs`; `tests/contacts-customers.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-502
+Date: 2026-12-18
+Owner: dashboard home chat
+Area: Client Dashboard home hierarchy, 70:30 pairings and help wording
+Problem: The Dashboard home was one flat stack of cards. Needs you today, Recent activity, Quick actions, Money, the four counts, follow-ups and side lists had no clear priority, no 70:30 pairings except the bottom queue, and no area headings or links to explain how the groups relate.
+Decision: Rearranged `app/(client)/dashboard/page.tsx` into clear areas without restyling the cards. The setup checklist stays at the top when active. Today leads with Needs you today first, then Quick actions. Overview pairs Money at seven tenths beside the four counts at three tenths, with a compact two-column count grid. Follow-ups and leads pairs Follow-ups at seven tenths beside Leads by source and Needs attention at three tenths. Recent activity closes the page. Each area has a quiet heading and subtext, the overview and work headings link to Reports, Invoices, Pipeline or Contacts as fits, the Needs attention title links to Contacts, and Money and Leads by source gained quiet description lines. Every pair stacks to one column on narrow screens, keeps 44 px targets, existing links, filters, Suspense boundaries, module gates, empty states, light and dark tokens and 320 px layout. Updated dashboard help wording and order and added `tests/dashboard-layout.test.mjs`.
+Why: The eye lands on today's decisions first, related sections sit side by side only where the pairing helps, and the rest reads in a calmer order with clear labels and routes.
+Status: agent's call - pending riv
+Outcome: `tests/dashboard-layout.test.mjs` passes 4 tests, `tests/dashboard-sections.test.mjs` passes 5 tests, `tests/dashboard-money.test.mjs` passes 4 tests and `tests/dashboard-today.test.mjs` passes 12 tests; typecheck, production build, check:help, check:tenant-scope, check:prohibited and check:decisions pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `app/(client)/dashboard/page.tsx`; `components/client/MoneyCard.tsx`; `lib/guides-content.ts`; `tests/dashboard-layout.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

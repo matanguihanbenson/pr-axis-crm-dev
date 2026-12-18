@@ -31,6 +31,7 @@ export function MoneyCard({
       <CardHeader
         title={MONEY.title}
         icon={<Wallet className="size-4" aria-hidden />}
+        description="What customers still owe on sent invoices."
         info={
           <InfoPopover
             title={MONEY.infoTitle}

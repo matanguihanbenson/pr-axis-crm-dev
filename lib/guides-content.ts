@@ -2347,43 +2347,43 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. Below it, **Recent activity** shows the newest few changes across contacts and deals. Next come **Quick actions**, **Money** when Quotes is on, four counts, the follow-ups that are due, and the leads that need a touch.",
+      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with **Needs you today**, which lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
     steps: [
       {
-        text: "If this is a new business, start with **Set up your workspace** above **Needs you today**.",
+        text: "If this is a new business, start with **Set up your workspace** above **Today**.",
         see: "Six steps with a tick or an open circle, a link to the page for each step, progress such as **2 of 6 done**, and **Dismiss**. A locked step shows **Ask the owner to do this step.** or **This step is not included in your plan.**",
       },
       {
-        text: "Under the checklist, start with **Needs you today**. It shows what needs a decision first.",
+        text: "Under the checklist, start with **Today**. **Needs you today** shows what needs a decision first.",
         see: "**Overdue invoices** gives the count, the total still owed, and the oldest one or two overdue invoices with customer and amount. **Today and next visits** lists today's visits and the next few upcoming visits with time, contact and service. **Deals that need a nudge** lists open deals whose next action is past due or that have no activity for 7 days. **Waiting for replies** lists people who wrote in and have not had a reply. Each row opens the record or conversation it names. When a group is empty it says so in one sentence, as in **No visits booked for today.**",
       },
       {
-        text: "Read **Recent activity** under it. It shows the newest five changes across contacts and deals, newest first.",
-        see: "Notes, new contacts, deals opened, stage moves, visits and invoices, each opening its record. Use **All contacts** or **All deals** to open the full lists.",
-      },
-      {
-        text: "Use **Quick actions** to add a contact, add a lead, start an invoice, add a booking, or invite a member.",
+        text: "Use **Quick actions** next to add a contact, add a lead, start an invoice, add a booking, or invite a member.",
         see: "The presses are **Add contact**, **Add lead**, **New invoice**, **Add booking**, and **Invite member**. You see only the actions your role and your plan allow.",
       },
       {
-        text: "If the business has Quotes on, read **Money**. It adds up what customers still owe on sent invoices.",
+        text: "If the business has Quotes on, read **Money** in the **Overview** area. It adds up what customers still owe on sent invoices.",
         see: "**Still owed**, **Unpaid invoices**, **Past the due day** and **Paid last 30 days**, then the unpaid invoices oldest due day first, each with its due day, a late badge when it is late and what is still owed. Press an invoice to open it, or press **Invoices**. When nothing is owed, read **Nothing is unpaid right now.** or **No invoices have been made yet.** and press **Send an invoice** to open accepted quotes. The question mark reads **Money counts sent invoices that still have a balance. Draft, paid and void invoices are not counted as owed. Paid last 30 days adds the payments you recorded in the last 30 days.**",
       },
       {
-        text: "Then read the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
+        text: "Beside **Money**, or across **Overview** when Quotes is off, read the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
         see: "A number on each card. The small question mark on a card explains what it counts.",
       },
       {
-        text: "Work the **Follow-ups** card, from top to bottom. It is grouped as **Overdue**, **Due today**, **Upcoming** and **No next action**.",
+        text: "In **Follow-ups and leads**, work the **Follow-ups** card from top to bottom. It is grouped as **Overdue**, **Due today**, **Upcoming** and **No next action**.",
         see: "Each row opens the deal, ready for the next step. **Previous** and **Next** walk a long list. **No open opportunities** means nothing is due.",
       },
       {
-        text: "Read **Needs attention**. It lists the people who have not replied or have gone quiet.",
-        see: "**Nothing is waiting** when everyone has a reply or a recent touch, and a link to **Open contacts**.",
+        text: "Read **Needs attention** beside it. It lists the people who have not replied or have gone quiet.",
+        see: "The title opens the contacts list. **Nothing is waiting** when everyone has a reply or a recent touch, and a link to **Open contacts**.",
       },
       {
-        text: "When reporting is on, read **Leads by source, this week**.",
+        text: "When reporting is on, read **Leads by source, this week** in the same area.",
         see: "One bar for each source, and **No leads this week** when nothing came in.",
+      },
+      {
+        text: "Finish with **Recent activity** at the bottom. It shows the newest five changes across contacts and deals, newest first.",
+        see: "Notes, new contacts, deals opened, stage moves, visits and invoices, each opening its record. Use **All contacts** or **All deals** to open the full lists.",
       },
     ],
     ifThisDoesNotWork: [
@@ -2397,6 +2397,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts",
     labels: [
       "Dashboard",
+      "Today",
+      "Overview",
+      "Follow-ups and leads",
       "Needs you today",
       "Overdue invoices",
       "Today and next visits",

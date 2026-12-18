@@ -88,6 +88,33 @@ function PanelSkeleton({ label, compact = false }: { label: string; compact?: bo
   );
 }
 
+function DashboardAreaHeading({
+  id,
+  title,
+  description,
+  href,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  href?: string;
+}) {
+  return (
+    <div className="min-w-0">
+      <h2 id={id} className="flex min-h-11 items-center text-sm leading-5 font-semibold text-ink">
+        {href ? (
+          <Link href={href} className="inline-flex min-h-11 items-center hover:underline focus-visible:underline">
+            {title}
+          </Link>
+        ) : (
+          title
+        )}
+      </h2>
+      <p className="max-w-prose text-xs leading-4 text-muted">{description}</p>
+    </div>
+  );
+}
+
 async function SectionFailure({ error, tenantId }: { error: AppError; tenantId: string }) {
   const failure = await logPageFailure(error, { tenantId, module: "core_crm" });
   return <PanelError failure={failure} />;
@@ -358,11 +385,12 @@ async function MoneySection({
 }
 
 async function DashboardSummary({
-  stats, tenantId, enabled,
+  stats, tenantId, enabled, compact = false,
 }: {
   stats: DashboardSnapshot["stats"];
   tenantId: string;
   enabled: string[];
+  compact?: boolean;
 }) {
   const result = await stats;
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
@@ -372,14 +400,18 @@ async function DashboardSummary({
     <Card>
       <dl className={cn(
         "grid gap-px bg-hairline",
-        cards.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2",
-        cards.length === 4 && "lg:grid-cols-4",
+        compact
+          ? "grid-cols-2"
+          : cards.length === 3
+            ? "grid-cols-1 sm:grid-cols-3"
+            : "grid-cols-2",
+        !compact && cards.length === 4 && "lg:grid-cols-4",
       )}>
         {cards.map(({ key, label, info, icon: Icon }) => (
           <Stat
             key={key}
             icon={<Icon className="size-4 shrink-0" aria-hidden />}
-            className="bg-surface px-4 py-3"
+            className={cn("bg-surface px-4 py-3", compact && cards.length === 3 && "last:col-span-2")}
             label={label}
             info={<InfoPopover title={info.title} label={label} body={info.body} align="end" />}
             value={result.data[key].toLocaleString("en-US")}
@@ -394,7 +426,14 @@ function AttentionList({ contacts }: { contacts: AttentionContact[] }) {
   return (
     <Card>
       <CardHeader
-        title="Needs attention"
+        title={
+          <Link
+            href="/contacts"
+            className="-my-3 inline-flex min-h-11 items-center hover:underline focus-visible:underline"
+          >
+            Needs attention
+          </Link>
+        }
         icon={<Inbox className="size-4" />}
         description="Leads that have not replied or have gone quiet."
         info={
@@ -458,6 +497,7 @@ function SourceList({ rows }: { rows: Array<{ source: string; count: number }> }
       <CardHeader
         title="Leads by source, this week"
         icon={<ChartColumn className="size-4" />}
+        description="Where this week's leads came from."
         action={<Button size="sm" href="/reports" variant="secondary">Reports</Button>}
         info={
           <InfoPopover
@@ -652,20 +692,118 @@ export default async function DashboardPage({
         }
       />
 
-      <section aria-label="Dashboard" className="grid grid-cols-1 gap-4">
+      <section aria-label="Dashboard" className="grid grid-cols-1 gap-y-6">
         <Suspense fallback={<PanelSkeleton label="Loading workspace setup" />}>
           <WorkspaceSetup tenantId={tenant.id} setup={setup} />
         </Suspense>
-        <Suspense fallback={<PanelSkeleton label="Loading what needs you today" />}>
-          <NeedsYou
+
+        <section aria-labelledby="dashboard-today-heading" className="grid grid-cols-1 gap-3">
+          <DashboardAreaHeading
+            id="dashboard-today-heading"
+            title="Today"
+            description="Start with what needs a decision first."
+          />
+          <Suspense fallback={<PanelSkeleton label="Loading what needs you today" />}>
+            <NeedsYou
+              tenantId={tenant.id}
+              enabled={enabled}
+              features={features}
+              timeZone={timeZone}
+              asOf={asOf}
+              currency={tenant.currency_code ?? null}
+            />
+          </Suspense>
+        </section>
+
+        <Suspense fallback={<PanelSkeleton label="Loading quick actions" compact />}>
+          <QuickActions
             tenantId={tenant.id}
-            enabled={enabled}
-            features={features}
-            timeZone={timeZone}
-            asOf={asOf}
-            currency={tenant.currency_code ?? null}
+            canAddContact={canAddContact}
+            canAddLead={canAddLead}
+            canInvoice={canInvoice}
+            canBook={canBook}
+            canInvite={canInvite}
           />
         </Suspense>
+
+        <section aria-labelledby="dashboard-overview-heading" className="grid grid-cols-1 gap-3">
+          <DashboardAreaHeading
+            id="dashboard-overview-heading"
+            title="Overview"
+            description={invoicesOn ? "Money and the latest key counts." : "The latest key counts."}
+            href={reporting ? "/reports" : invoicesOn ? "/invoices" : undefined}
+          />
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-10">
+            {invoicesOn && (
+              <div className="min-w-0 lg:col-span-7">
+                <Suspense fallback={<PanelSkeleton label="Loading money" compact />}>
+                  <MoneySection
+                    tenantId={tenant.id}
+                    today={today}
+                    currency={tenant.currency_code ?? null}
+                  />
+                </Suspense>
+              </div>
+            )}
+            <div className={cn("min-w-0", invoicesOn && "lg:col-span-3")}>
+              <Suspense fallback={<PanelSkeleton label="Loading summary" compact />}>
+                <DashboardSummary
+                  stats={snapshot.stats}
+                  tenantId={tenant.id}
+                  enabled={enabled}
+                  compact={invoicesOn}
+                />
+              </Suspense>
+            </div>
+          </div>
+        </section>
+
+        {(pipeline || reporting || showAttention) && (
+          <section aria-labelledby="dashboard-work-heading" className="grid grid-cols-1 gap-3">
+            <DashboardAreaHeading
+              id="dashboard-work-heading"
+              title="Follow-ups and leads"
+              description="The open work and leads that need a touch."
+              href={pipeline ? "/pipeline" : showAttention ? "/contacts" : "/reports"}
+            />
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-10">
+              {pipeline && (
+                <section
+                  id="follow-ups"
+                  className={cn("min-w-0 scroll-mt-32", (reporting || showAttention) && "lg:col-span-7")}
+                >
+                  <Suspense fallback={<PanelSkeleton label="Loading follow-ups" />}>
+                    <FollowUpQueue
+                      tenantId={tenant.id}
+                      timezone={timeZone}
+                      page={pageNumber.parse(params.followUpPage)}
+                    />
+                  </Suspense>
+                </section>
+              )}
+              {(reporting || showAttention) && (
+                <aside
+                  className={cn(
+                    "grid min-w-0 grid-cols-1 gap-4",
+                    pipeline ? "lg:col-span-3" : reporting && showAttention && "lg:grid-cols-2",
+                  )}
+                >
+                  {reporting && (
+                    <Suspense fallback={<PanelSkeleton label="Loading leads by source" />}>
+                      <LeadsBySource snapshot={snapshot} tenantId={tenant.id} />
+                    </Suspense>
+                  )}
+                  {showAttention && (
+                    <Suspense fallback={<PanelSkeleton label="Loading needs attention" />}>
+                      <NeedsAttention snapshot={snapshot} tenantId={tenant.id} />
+                    </Suspense>
+                  )}
+                </aside>
+              )}
+            </div>
+          </section>
+        )}
+
         <Suspense fallback={<PanelSkeleton label="Loading recent activity" />}>
           <RecentActivitySection
             tenantId={tenant.id}
@@ -677,62 +815,6 @@ export default async function DashboardPage({
             showPipeline={pipeline}
           />
         </Suspense>
-        <Suspense fallback={<PanelSkeleton label="Loading quick actions" compact />}>
-          <QuickActions
-            tenantId={tenant.id}
-            canAddContact={canAddContact}
-            canAddLead={canAddLead}
-            canInvoice={canInvoice}
-            canBook={canBook}
-            canInvite={canInvite}
-          />
-        </Suspense>
-        {invoicesOn && (
-          <Suspense fallback={<PanelSkeleton label="Loading money" compact />}>
-            <MoneySection
-              tenantId={tenant.id}
-              today={today}
-              currency={tenant.currency_code ?? null}
-            />
-          </Suspense>
-        )}
-        <Suspense fallback={<PanelSkeleton label="Loading summary" compact />}>
-          <DashboardSummary stats={snapshot.stats} tenantId={tenant.id} enabled={enabled} />
-        </Suspense>
-
-        {(pipeline || reporting || showAttention) && (
-          <section aria-label="Follow-ups and insights" className={cn(
-            "grid grid-cols-1 items-start gap-4",
-            pipeline && (reporting || showAttention) && "lg:grid-cols-5",
-            !pipeline && reporting && showAttention && "lg:grid-cols-2",
-          )}>
-            {pipeline && (
-              <section id="follow-ups" className={cn("min-w-0 scroll-mt-32", (reporting || showAttention) && "lg:col-span-3")}>
-                <Suspense fallback={<PanelSkeleton label="Loading follow-ups" />}>
-                  <FollowUpQueue
-                    tenantId={tenant.id}
-                    timezone={timeZone}
-                    page={pageNumber.parse(params.followUpPage)}
-                  />
-                </Suspense>
-              </section>
-            )}
-            {(reporting || showAttention) && (
-              <aside className={cn("grid min-w-0 grid-cols-1 gap-4", pipeline ? "lg:col-span-2" : "contents")}>
-                {reporting && (
-                  <Suspense fallback={<PanelSkeleton label="Loading leads by source" />}>
-                    <LeadsBySource snapshot={snapshot} tenantId={tenant.id} />
-                  </Suspense>
-                )}
-                {showAttention && (
-                  <Suspense fallback={<PanelSkeleton label="Loading needs attention" />}>
-                    <NeedsAttention snapshot={snapshot} tenantId={tenant.id} />
-                  </Suspense>
-                )}
-              </aside>
-            )}
-          </section>
-        )}
       </section>
     </>
   );
