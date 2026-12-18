@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
-  Mail,
   Monitor,
   Plus,
   Save,
@@ -19,8 +18,8 @@ import {
   saveEmailTemplateAction,
   sendEmailTemplateTestAction,
 } from "@/app/(client)/settings/emails/actions";
+import { TemplateList } from "@/components/client/email-templates/TemplateList";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { EmptyState } from "@/components/shared/EmptyState";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -54,7 +53,6 @@ import {
   type EmailTemplateRecord,
   type SampleEmailTemplate,
 } from "@/lib/email-templates";
-import { formatRelative } from "@/lib/utils/format";
 
 const BLOCK_LABELS: Record<EmailBlockType, string> = {
   heading: "Heading",
@@ -443,49 +441,12 @@ export function EmailTemplatesWorkspace({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="min-w-0 space-y-4">
-          <Card>
-            <CardHeader
-              title="Your templates"
-              description="One place for the emails this business sends."
-              action={
-                <Button size="sm" icon={<Plus className="size-4" aria-hidden />} onClick={startNew}>
-                  New template
-                </Button>
-              }
-            />
-            <CardBody className="border-t border-hairline p-0">
-              {templates.length === 0 ? (
-                <div className="p-4">
-                  <EmptyState
-                    icon={Mail}
-                    title="No email templates yet"
-                    description="Start from a sample, then change the words and colors."
-                    compact
-                  />
-                </div>
-              ) : (
-                <ul className="divide-y divide-hairline">
-                  {templates.map((template) => (
-                    <li key={template.id}>
-                      <button
-                        type="button"
-                        onClick={() => selectTemplate(template)}
-                        aria-current={selectedId === template.id ? "true" : undefined}
-                        className={`flex min-h-11 w-full flex-col items-start gap-0.5 px-4 py-3 text-left hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent ${
-                          selectedId === template.id ? "bg-raised" : ""
-                        }`}
-                      >
-                        <span className="text-sm font-semibold text-ink">{template.name}</span>
-                        <span className="text-xs text-muted">
-                          {EMAIL_TEMPLATE_KIND_LABELS[template.kind]} · {formatRelative(template.updatedAt)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardBody>
-          </Card>
+          <TemplateList
+            templates={templates}
+            selectedId={selectedId}
+            onSelect={selectTemplate}
+            onCreate={startNew}
+          />
 
           <Card>
             <CardHeader
