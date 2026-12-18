@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-197 Add Automations trigger and Replies client help, unmatched replies admin help, help centre top search, start-here search line, Activity log and booking hours client articles, plus document every environment variable in `.env.example` and fix the README inbound mail line. Read D-481. Done 18 Dec 2026; `check:help`, `check:decisions` and `typecheck` pass.
+
 - [x] T-196 Add owner-set booking availability rules on the shared booking link card: weekday hours, visit length, buffer, minimum notice, days off, public slot filtering in the business timezone, migration applied to hosted dev, and browser-free tests. Read D-480. Done 18 Dec 2026; `tests/booking-availability.test.mjs` passes 6 tests and `tests/booking-availability-action.test.mjs` passes 3 tests.
 
 - [x] T-195 Add the `Set up your workspace` checklist card on Dashboard home above Needs you today with six real-data steps, role and plan locks, per-user persistent dismiss, migration and client help. Read D-479. Done 18 Dec 2026; `check:help`, `check:decisions`, `check:prohibited`, `check:tenant-scope` and `typecheck` pass.

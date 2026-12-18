@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Card, CardBody } from "@/components/ui/Card";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { HelpCentreSearch } from "@/features/help/components/HelpCentreSearch";
 import { HelpFrame } from "@/features/help/components/HelpFrame";
 import { TOPICS, firstArticleHref } from "@/lib/guides-content";
 
@@ -25,7 +26,7 @@ export default function HelpCentrePage() {
         />
       }
     >
-      <div className="max-w-[68ch]">
+      <HelpCentreSearch>
         <ul className="grid gap-3 sm:grid-cols-2">
           {TOPICS.filter((topic) => firstArticleHref(topic.id)).map((topic) => (
             <li
@@ -44,7 +45,7 @@ export default function HelpCentrePage() {
             </li>
           ))}
         </ul>
-      </div>
+      </HelpCentreSearch>
     </HelpFrame>
   );
 }

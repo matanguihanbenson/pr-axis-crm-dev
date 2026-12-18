@@ -49,7 +49,7 @@ export const ADMIN_TOPICS: readonly HelpTopic[] = [
   {
     id: "account",
     title: "Your account",
-    summary: "The admin inbox, your profile and password, and the second step.",
+    summary: "The admin inbox, unmatched replies, your profile and password, and the second step.",
   },
 ] as const;
 
@@ -805,6 +805,45 @@ export const ADMIN_ARTICLES: readonly AdminHelpArticle[] = [
       "Unread only",
     ],
     routes: ["/admin/notifications"],
+  },
+  {
+    topic: "account",
+    slug: "unmatched-replies",
+    section: "Replies",
+    title: "Unmatched replies",
+    answer:
+      "These are inbound email replies that could not be matched to a business, so no client can see them. The recipient address did not name a business, or the sender email was not a contact in that business. The reply body is plain text only and links in it are never run.",
+    steps: [
+      {
+        text: "Open **Replies** in the admin menu.",
+        see: "The **Replies** page with **Inbound email replies that could not be matched to a business.** under the title. When none is waiting, the page reads **No unmatched replies.**",
+      },
+      {
+        text: "Read each card. It shows **This reply could not be matched to a business.**, the sender, the recipient, the subject, the reply text, and the time.",
+        see: "The sender line names who sent the reply and the address it went to.",
+      },
+      {
+        text: "Read the reply text as plain text. Links in the reply never run. No client can see this reply.",
+        see: "Press **About unmatched replies** beside the title for the same explanation.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page reads **No unmatched replies.**, no inbound reply is waiting to be matched.",
+      "A reply that matches a business and a contact is not shown here. The business sees it on its replies page and contact timeline.",
+    ],
+    whatHappensNext:
+      "Read [[account/the-admin-inbox]] to see platform notices, or [[clients/the-client-list]] to open a client.",
+    related: ["account/the-admin-inbox", "clients/the-client-list"],
+    source:
+      "app/(admin)/admin/replies/page.tsx; lib/db/email-replies.ts; commit e3eba1e; owner request 18 Dec 2026",
+    labels: [
+      "Replies",
+      "Inbound email replies that could not be matched to a business.",
+      "This reply could not be matched to a business.",
+      "No unmatched replies.",
+      "About unmatched replies",
+    ],
+    routes: ["/admin/replies"],
   },
   {
     topic: "account",

@@ -130,8 +130,7 @@ export const TOPICS: readonly HelpTopic[] = [
   {
     id: "booking",
     title: "Booking",
-    summary: "The link, the page a customer sees, and paused businesses.",
-    comingSoon: true,
+    summary: "Booking hours, the link, the page a customer sees, and paused businesses.",
   },
   {
     id: "account",
@@ -154,7 +153,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The basics",
     title: "What this app does",
     answer:
-      "pr-axis CRM keeps the people who contact your business, the next step for each one, the messages you send to them, the work you do, and the bills you send in one place. The menu on the left holds every part of the app.",
+      "pr-axis CRM keeps the people who contact your business, the next step for each one, the messages you send to them, the work you do, and the bills you send in one place. The menu on the left holds every part of the app. At the top of the help page, type in the search box to filter articles by words in the title and the article text.",
     steps: [
       {
         text: "Open **Dashboard**. For a new business, **Set up your workspace** sits above **Needs you today** until each step is done or you dismiss it. The page also shows four numbers for today: **New leads today**, **Replies waiting**, **Bookings today**, and **Jobs done this week**.",
@@ -2644,12 +2643,59 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
 
   {
+    topic: "inbox-messages",
+    slug: "replies",
+    section: "Replies",
+    title: "Replies",
+    answer:
+      "Replies appear here when a customer writes back to an email your business sent. Replies only arrive after the inbound address is set up for your sending domain. The reply text is shown as plain text, and links in it are never run.",
+    steps: [
+      {
+        text: "Open **Replies** in the sidebar to open the **Inbox** page.",
+        see: "The **Replies** page with one card for each reply, newest first. When no reply has arrived, the page reads **No replies yet.**",
+      },
+      {
+        text: "Read a reply and press **Mark as read** to mark it **Read**.",
+        see: "The badge changes from **New** to **Read**, and the toast reads **Reply marked as read** and **It no longer shows as new.**",
+      },
+      {
+        text: "Open the person from **Contacts** and read the **Timeline** to see the reply on the contact timeline.",
+        see: "The reply shows as **Reply from [name]: [subject]** with the reply text in plain text.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If no reply has arrived, the page reads **No replies yet.** Replies appear here when a customer writes back to an email your business sent.",
+      "If a reply does not show in the **Replies** list, check that the inbound address is set up for your sending domain.",
+      "If the reply text has a link, read it as plain words. Links in a reply never run.",
+    ],
+    whatHappensNext:
+      "Read [[inbox-messages/messages]] to see texts and email, or [[contacts-companies/the-contact-page]] to open a person's timeline.",
+    related: ["inbox-messages/messages", "contacts-companies/the-contact-page", "setup/the-address-customers-answer"],
+    source:
+      "app/(client)/inbox/page.tsx; components/client/InboxReplies.tsx; app/(client)/inbox/actions.ts; lib/db/email-replies.ts; lib/db/contact-timeline.ts; commit e3eba1e; owner request 18 Dec 2026",
+    labels: [
+      "Replies",
+      "Inbox",
+      "Mark as read",
+      "Read",
+      "New",
+      "Reply marked as read",
+      "It no longer shows as new.",
+      "No replies yet.",
+      "Contacts",
+      "Timeline",
+      "Reply from",
+    ],
+    routes: ["/inbox", "/contacts", "/contacts/[id]", "/messages"],
+  },
+
+  {
     topic: "automations",
     slug: "automations-page",
     section: "The Automations page",
     title: "The Automations page",
     answer:
-      "**Automations** lets the business owner add, edit, turn on or off, and delete an automation. An automation runs inside this app when its trigger happens. On Automations, the Run log shows recent runs for this business, newest first. Each run names the automation, the trigger, the time it ran and what each step did. Successful means every step finished. Failed shows the reason, such as a missing email address. Held means quiet hours are on: automations do not run from 21:00 to 08:00 local time. A held run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press Show more to load older runs.",
+      "**Automations** lets the business owner add, edit, turn on or off, and delete an automation. An automation runs inside this app when its trigger happens. On Automations, the Run log shows recent runs for this business, newest first. Each run names the automation, the trigger, the time it ran and what each step did. Successful means every step finished. Failed shows the reason, such as a missing email address. Held means quiet hours are on: automations do not run from 21:00 to 08:00 local time. A held run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press Show more to load older runs. Automations can now start from more events. Quote accepted runs when a client accepts a quote on its link, or when you mark a quote accepted. Invoice paid runs when an invoice becomes fully paid; part payments do not start it. Booking confirmed runs when a client books a visit through the booking link. Deal stage changed runs when a deal moves to the stage you pick. In the automation form, choose the trigger. Deal stage changed also asks you to pick a stage. Only stages that exist for this business are shown. Quote accepted and Invoice paid need a linked contact.",
     steps: [
       {
         text: "Open **Automations**.",
@@ -2677,7 +2723,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Type a **Name**, choose a **Trigger** and a **Timing**.",
-        see: "The triggers **New lead or contact**, **Booking confirmed** and **Deal marked won**. The timing choices are **Immediately after the trigger** and **After a delay in minutes**.",
+        see: "The triggers **New lead or contact**, **Quote accepted**, **Invoice paid**, **Booking confirmed**, **Deal marked won** and **Deal stage changed**. The timing choices are **Immediately after the trigger** and **After a delay in minutes**.",
+      },
+      {
+        text: "If you choose **Deal stage changed**, pick a **Stage** for the trigger.",
+        see: "Only stages that exist for this business are shown. When no stage is picked, the form reads **Pick a stage for this trigger.**",
       },
       {
         text: "Under **Steps**, press **Add step** and choose an **Action**: **Send template email** or **Add note to the record**.",
@@ -2709,12 +2759,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the toast reads **Automation not saved**, read the line in the form, fix the field, and press **Create automation** again.",
       "If the name is already used in this business, the app shows **You already have an automation with that name. Choose a new name.** Choose a new name.",
       "If a step has no template email, read **Pick a template email before you save. If you have no template email, create one in Settings, Email.** and pick one.",
+      "If you choose **Deal stage changed**, pick a **Stage**. When no stage is picked, the form reads **Pick a stage for this trigger.** and does not save.",
     ],
     whatHappensNext:
       "Read [[account/email-templates]] to write the template email an automation sends, or [[account/settings]] to change your business details.",
     related: ["account/email-templates", "account/settings", "start-here/the-words-we-use"],
     source:
-      "app/(client)/automations/page.tsx; components/client/automations/AutomationsWorkspace.tsx; components/client/automations/AutomationRunLog.tsx; lib/automations.ts; lib/automation-run-log.ts; app/(client)/automations/actions.ts; supabase/migrations/20261218030000_automation_run_log.sql; owner request 17 Dec 2026",
+      "app/(client)/automations/page.tsx; components/client/automations/AutomationsWorkspace.tsx; components/client/automations/AutomationRunLog.tsx; lib/automations.ts; lib/automation-run-log.ts; app/(client)/automations/actions.ts; supabase/migrations/20261218030000_automation_run_log.sql; owner request 17 Dec 2026; commit fa7312a",
     labels: [
       "Automations",
       "New automation",
@@ -2725,8 +2776,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Timing",
       "Steps",
       "New lead or contact",
+      "Quote accepted",
+      "Invoice paid",
       "Booking confirmed",
       "Deal marked won",
+      "Deal stage changed",
+      "Stage",
+      "Pick a stage for this trigger.",
       "Immediately after the trigger",
       "After a delay in minutes",
       "Add step",
@@ -2890,6 +2946,49 @@ export const ARTICLES: readonly HelpArticle[] = [
       "That connection did not complete. Try again.",
     ],
     routes: ["/settings", "/settings/emails", "/settings/test-message", "/settings/fields", "/settings/plan", "/held-mail"],
+  },
+
+  {
+    topic: "account",
+    slug: "activity-log",
+    section: "Your business",
+    title: "Activity log",
+    answer:
+      "Activity shows who changed this business and when. It records contacts, companies, deals, quotes, invoices, payments, the team, and plan or module changes. Entries are kept for 180 days. A background job is shown as Automatic, and an action through a public link is shown as Client link. No card details, passwords, or full record contents are stored.",
+    steps: [
+      {
+        text: "Open **Settings**, then press **Open Activity**. Only the business owner can open Activity.",
+        see: "The **Activity** page with the **Recent activity** card.",
+      },
+      {
+        text: "Read the entries. They are grouped by day, newest first. Each entry says who changed the business and when.",
+        see: "Contacts, companies, deals, quotes, invoices, payments, the team, and plan or module changes. A background job shows as **Automatic**, and an action through a public link shows as **Client link**.",
+      },
+      {
+        text: "Press **Show more** to load older entries.",
+        see: "Entries are kept for 180 days. No card details, passwords, or full record contents are stored.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page reads **No activity yet.**, no recorded change has happened in this business yet.",
+      "If **Open Activity** is missing, ask the business owner. Only the owner can open Activity.",
+    ],
+    whatHappensNext:
+      "Read [[account/settings]] to change your business details, or [[start-here/the-dashboard]] to see today's work.",
+    related: ["account/settings", "start-here/the-dashboard"],
+    source:
+      "app/(client)/settings/activity/page.tsx; lib/db/activity.ts; lib/activity.ts; supabase/migrations/20261218080000_activity_log.sql; owner request 18 Dec 2026",
+    labels: [
+      "Activity",
+      "Open Activity",
+      "Recent activity",
+      "No activity yet.",
+      "Show more",
+      "Automatic",
+      "Client link",
+      "Settings",
+    ],
+    routes: ["/settings", "/settings/activity"],
   },
 
   {
@@ -4670,6 +4769,67 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Download CSV",
     ],
     routes: ["/reports", "/pipeline", "/invoices"],
+  },
+
+  {
+    topic: "booking",
+    slug: "booking-hours",
+    section: "Booking hours",
+    title: "Booking hours",
+    answer:
+      "Set the days and times you accept bookings, the visit length, a buffer after each booking, minimum notice, and any days off. The public booking link only shows times that fit these rules.",
+    steps: [
+      {
+        text: "Open **Settings**, choose the **Bookings** tab, and find the **Booking link** card.",
+        see: "The **Availability** section under the booking link, with **Visit length**, **Buffer after each booking**, **Minimum notice**, **Days and hours you accept bookings**, and **Days off**.",
+      },
+      {
+        text: "Tick each day you accept bookings and set its start and end time.",
+        see: "Only ticked days count. Leave a day unticked to close it.",
+      },
+      {
+        text: "Choose **Visit length**, **Buffer after each booking**, and **Minimum notice**.",
+        see: "Visit length is 30 or 60 minutes. A buffer adds time after each booking. Minimum notice stops a booking too soon from now.",
+      },
+      {
+        text: "To block a day, choose a date under **Days off**, add an optional note, then press **Add day off**.",
+        see: "The day joins the list. Press the remove button beside a day to take it off. When the list is empty, it reads **No days off added.**",
+      },
+      {
+        text: "Press **Save hours**.",
+        see: "While it saves, the button reads **Saving** and the toast reads **Saving your hours...**. When it works, the toast reads **Your hours are saved**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If nothing is set yet, the line reads **Nothing is set yet, so the booking link still uses your opening hours.**",
+      "If you cannot change availability, the page reads **Only the business owner can change availability.**",
+      "If a time does not show on the public booking link, check the day and hours, **Days off**, **Visit length**, **Buffer after each booking**, and **Minimum notice**.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/your-calendar]] to see the bookings you take, or [[account/settings]] to change your business details.",
+    related: ["account/settings", "calendar-reviews/your-calendar", "setup/set-your-time-zone"],
+    source:
+      "components/client/BookingAvailabilitySection.tsx; components/client/BookingLinkCard.tsx; app/(client)/booking/actions.ts; lib/booking.ts; lib/booking-settings.ts; owner request 18 Dec 2026",
+    labels: [
+      "Settings",
+      "Bookings",
+      "Booking link",
+      "Availability",
+      "Visit length",
+      "Buffer after each booking",
+      "Minimum notice",
+      "Days and hours you accept bookings",
+      "Days off",
+      "Add day off",
+      "No days off added.",
+      "Save hours",
+      "Saving",
+      "Saving your hours...",
+      "Your hours are saved",
+      "Nothing is set yet, so the booking link still uses your opening hours.",
+      "Only the business owner can change availability.",
+    ],
+    routes: ["/settings", "/booking", "/booking/[slug]"],
   },
 ] as const;
 

@@ -201,7 +201,7 @@ No open source license file has been added yet. All rights are reserved until th
 - **Sending domain verification:** The server has DNS record and SPF, DKIM, and DMARC check code, but there is no screen for it and outbound mail still uses the platform sender address.
 - **Calendar sync:** Google Calendar can be connected in Connected accounts, but CRM bookings are not synced to it.
 - **Automations:** Module definitions, n8n trigger calls, and result write-back exist. The n8n workflow templates, client recipe screens, and full end-to-end runs are not finished.
-- **Inbound mail:** The inbound route, mail authentication checks, quarantine, held mail screen, and forwarding path exist. Provider routing, safe body reading, and the full inbox experience are still unfinished, and the inbound mail environment values are not yet listed in `.env.example`.
+- **Inbound mail:** The inbound route, mail authentication checks, quarantine, held mail screen, and forwarding path exist. Provider routing, safe body reading, and the full inbox experience are still unfinished.
 - **Store:** No store screen, catalog, or purchase flow exists.
 - **Payment links module:** The registry reserves a tenant payment-link module, but no link creation flow is built. Plan and slot payments use Polar or PayMongo hosted checkout.
 - **Messages inbox:** Third-party inboxes such as Messenger, Instagram, Telegram, WhatsApp, and website forms are listed as planned in the Add platform dialog, not built.

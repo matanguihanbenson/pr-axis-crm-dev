@@ -5738,6 +5738,17 @@ Status: agent's call - pending riv
 Outcome: Migration `20261218090000_booking_availability.sql` was applied to hosted dev. `tests/booking-availability.test.mjs` passes 6 tests and `tests/booking-availability-action.test.mjs` passes 3 tests; the existing booking-month, booking-slot-full and booking-settings tests pass 13 tests. Typecheck and checks pass; no browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `lib/booking.ts`; `lib/booking-settings.ts`; `lib/booking-link.ts`; `lib/db/booking.ts`; `lib/db/booking-settings.ts`; `components/client/BookingAvailabilitySection.tsx`; `components/client/BookingLinkCard.tsx`; `components/booking/BookingMonthCalendar.tsx`; `app/(client)/booking/actions.ts`; `app/booking/[slug]/page.tsx`; `app/booking/[slug]/actions.ts`; `app/manage/[token]/page.tsx`; `app/manage/[token]/actions.ts`; `supabase/migrations/20261218090000_booking_availability.sql`; `tests/booking-availability.test.mjs`; `tests/booking-availability-action.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-481
+Date: 2026-12-18
+Owner: help and env docs chat
+Area: Help content, help centre search and environment variable template
+Problem: Client help lacked the new automation triggers and inbound replies, admin help lacked the unmatched replies screen, the help centre had no top article search, Activity and booking hours help were missing, and `.env.example` omitted environment values the app reads.
+Decision: Added the exact trigger wording and the linked contact line to `automations/automations-page`, added `inbox-messages/replies` client help and `account/unmatched-replies` admin help with no tenant data, added `HelpCentreSearch` at the top of `/support/guides` to filter the local search index without a server call (exact empty line `No articles match that search.`, 44 px result links, token colors for light and dark, 320 px), added the start-here search line, and added `account/activity-log` and `booking/booking-hours` with the owner wording. Updated `.env.example` with comments for every missing environment variable without changing existing values, and fixed the README inbound mail line.
+Why: Help matches the shipped screens, readers can filter every article in the browser, and the environment template names every configuration key with where or how to get it.
+Status: agent's call - pending riv
+Outcome: `check:help` passes 69 articles and 14 topics (admin 14 articles, 5 topics), `check:decisions` passes, and `typecheck` passes. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `lib/guides-content.ts`; `lib/admin-guides-content.ts`; `features/help/components/HelpCentreSearch.tsx`; `app/(client)/support/guides/page.tsx`; `.env.example`; `README.md`; `agents/tasks.md`; `agents/status.md`; `DECISIONS.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
