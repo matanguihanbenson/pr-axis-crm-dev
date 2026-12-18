@@ -16,6 +16,7 @@ import {
   AUTOMATION_RUN_LOG_MAX_PAGE,
   AUTOMATION_RUN_LOG_PAGE_SIZE,
   buildAutomationRunLog,
+  type AutomationRunLogEntry,
 } from "@/lib/automation-run-log";
 import { listEmailTemplates } from "@/lib/db/email-templates";
 import { readPlanLimitState } from "@/lib/db/limits";
@@ -122,6 +123,36 @@ export default async function AutomationsPage({
     limit: runLogLimit,
   });
 
+  const latestRunResults = await Promise.all(
+    automations.data.map(async (automation) => ({
+      automation,
+      rows: await listAutomationRunLogRows(supabase, tenant.id, 1, automation.id),
+    })),
+  );
+  const failedLatestRun = latestRunResults.find((item) => !item.rows.ok);
+  if (failedLatestRun && !failedLatestRun.rows.ok) {
+    return (
+      <ClientPageFailure
+        error={failedLatestRun.rows.error}
+        tenantId={tenant.id}
+        module="automations"
+      />
+    );
+  }
+  const lastRuns: Record<string, AutomationRunLogEntry | null> = Object.fromEntries(
+    latestRunResults.map(({ automation, rows }) => {
+      if (!rows.ok) return [automation.id, null];
+      const latest = buildAutomationRunLog({
+        rows: rows.data,
+        automationNames: { [automation.id]: automation.name },
+        templateNames,
+        timeZone,
+        limit: 1,
+      });
+      return [automation.id, latest.entries[0] ?? null];
+    }),
+  );
+
   return (
     <>
       <PageHeader
@@ -144,6 +175,7 @@ export default async function AutomationsPage({
         runLog={runLog.entries}
         runLogHasMore={runLog.hasMore}
         runLogPage={runLogPage}
+        lastRuns={lastRuns}
         timeZone={timeZone}
       />
     </>

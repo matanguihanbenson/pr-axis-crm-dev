@@ -583,6 +583,7 @@ export async function listAutomationRunLogRows(
   supabase: SupabaseClient,
   tenantId: string,
   limit: number,
+  automationId?: string,
 ): Promise<Result<AutomationRun[]>> {
   const wanted = Math.max(1, Math.trunc(limit));
   const maxRows = (wanted + 1) * AUTOMATION_MAX_STEPS;
@@ -593,16 +594,19 @@ export async function listAutomationRunLogRows(
   while (rows.length < maxRows) {
     const to = Math.min(from + chunk, maxRows) - 1;
     const result = await query<AutomationRunRow[]>(
-      () =>
-        supabase
+      () => {
+        let request = supabase
           .from("automation_runs")
           .select(RUN_COLUMNS)
-          .eq("tenant_id", tenantId)
+          .eq("tenant_id", tenantId);
+        if (automationId) request = request.eq("automation_id", automationId);
+        return request
           .or("status.in.(ok,skipped,failed),held_until.not.is.null")
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
           .range(from, to)
-          .returns<AutomationRunRow[]>(),
+          .returns<AutomationRunRow[]>();
+      },
       "CRM_AUTOMATION_SAVE_FAILED",
     );
     if (!result.ok) return result;

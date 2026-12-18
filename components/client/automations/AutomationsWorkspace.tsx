@@ -5,24 +5,18 @@ import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
-  Pencil,
   Plus,
   Trash2,
-  Workflow,
 } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
-import { EmptyState } from "@/components/shared/EmptyState";
 import { Modal } from "@/components/shared/Modal";
-import { OptimisticSwitch } from "@/components/shared/OptimisticSwitch";
 import { useToast } from "@/components/shared/useToast";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
   createAutomationAction,
   deleteAutomationAction,
-  toggleAutomationAction,
   updateAutomationAction,
 } from "@/app/(client)/automations/actions";
 import {
@@ -35,7 +29,6 @@ import {
   AUTOMATION_TRIGGER_OPTIONS,
   TEMPLATE_REQUIRED_MESSAGE,
   automationNameTaken,
-  automationSummary,
   templateFormValues,
   timingLabel,
   triggerLabel,
@@ -48,7 +41,7 @@ import {
 } from "@/lib/automations";
 import type { AutomationRunLogEntry } from "@/lib/automation-run-log";
 import type { Automation, AutomationStageChoice } from "@/lib/db/automations";
-import type { ToastInput } from "@/lib/toast";
+import { AutomationList } from "./AutomationList";
 import { AutomationRunLog } from "./AutomationRunLog";
 
 type TemplateChoice = { id: string; name: string };
@@ -582,6 +575,7 @@ export function AutomationsWorkspace({
   runLog,
   runLogHasMore,
   runLogPage,
+  lastRuns,
   timeZone,
 }: {
   automations: Automation[];
@@ -594,6 +588,7 @@ export function AutomationsWorkspace({
   runLog: AutomationRunLogEntry[];
   runLogHasMore: boolean;
   runLogPage: number;
+  lastRuns: Record<string, AutomationRunLogEntry | null>;
   timeZone: string;
 }) {
   const router = useRouter();
@@ -729,101 +724,17 @@ export function AutomationsWorkspace({
         )}
       </section>
 
-      {automations.length > 0 ? (
-        <h2 className="mb-3 text-base font-semibold text-ink">Your automations</h2>
-      ) : null}
-
-      {automations.length === 0 ? (
-        <Card>
-          <CardBody>
-            <EmptyState
-              icon={Workflow}
-              title="No automations yet"
-              description="Create one to send a saved template email or add a note when a trigger happens."
-              action={
-                canWrite ? (
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    icon={<Plus aria-hidden className="size-4" />}
-                    onClick={openCreate}
-                    className="min-h-11"
-                  >
-                    New automation
-                  </Button>
-                ) : undefined
-              }
-            />
-          </CardBody>
-        </Card>
-      ) : (
-        <ul className="space-y-3">
-          {automations.map((automation) => (
-            <li key={automation.id}>
-              <Card>
-                <CardBody className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-semibold text-ink">{automation.name}</h2>
-                      <Badge tone={automation.active ? "ok" : "neutral"}>
-                        {automation.active ? "On" : "Off"}
-                      </Badge>
-                    </div>
-                    <p className="text-sm text-muted">
-                      {automationSummary(automation, templateNames, stageNames)}
-                    </p>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">
-                    <OptimisticSwitch
-                      label={`Turn ${automation.name} ${automation.active ? "off" : "on"}`}
-                      value={automation.active}
-                      disabled={!canWrite}
-                      disabledReason={AUTOMATION_FORM.notAdmin}
-                      save={async (next) => toggleAutomationAction(automation.id, next)}
-                      successToast={(next): ToastInput =>
-                        next
-                          ? {
-                              type: "success",
-                              title: "Automation turned on",
-                              message: `${automation.name} will run when its trigger happens.`,
-                            }
-                          : {
-                              type: "success",
-                              title: "Automation turned off",
-                              message: `${automation.name} will not run.`,
-                            }
-                      }
-                    />
-                    {canWrite ? (
-                      <>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          icon={<Pencil aria-hidden className="size-4" />}
-                          onClick={() => openEdit(automation)}
-                          className="min-h-11"
-                        >
-                          Edit
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          icon={<Trash2 aria-hidden className="size-4" />}
-                          onClick={() => setDeleting(automation)}
-                          className="min-h-11"
-                        >
-                          Delete
-                        </Button>
-                      </>
-                    ) : null}
-                  </div>
-                </CardBody>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+      <AutomationList
+        automations={automations}
+        templateNames={templateNames}
+        stageNames={stageNames}
+        lastRuns={lastRuns}
+        canWrite={canWrite}
+        timeZone={timeZone}
+        onCreate={openCreate}
+        onEdit={openEdit}
+        onDelete={setDeleting}
+      />
 
       <AutomationRunLog
         entries={runLog}
