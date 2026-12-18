@@ -288,6 +288,66 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(SERVICES_EMPTY.page, "No service is set up yet. Add the first one and your booking page can offer it.");
   });
 
+  test("search and availability narrow the list while allTotal keeps the full count", async () => {
+    const search = await getServicesPage(clientA, tenantA, NOW, { search: "tune" });
+    assert.equal(search.ok, true, JSON.stringify(search));
+    if (!search.ok) return;
+    assert.equal(search.data.total, 2);
+    assert.equal(search.data.allTotal, 3);
+    assert.deepEqual(
+      search.data.rows.map((row) => row.name).sort(),
+      [`Bike tune-up ${stamp}`, `Old tune ${stamp}`],
+    );
+
+    const offered = await getServicesPage(clientA, tenantA, NOW, { availability: "offered" });
+    assert.equal(offered.ok, true, JSON.stringify(offered));
+    if (!offered.ok) return;
+    assert.equal(offered.data.total, 2);
+    assert.equal(offered.data.allTotal, 3);
+    assert.ok(offered.data.rows.every((row) => row.active));
+
+    const inactive = await getServicesPage(clientA, tenantA, NOW, {
+      availability: "inactive",
+    });
+    assert.equal(inactive.ok, true, JSON.stringify(inactive));
+    if (!inactive.ok) return;
+    assert.equal(inactive.data.total, 1);
+    assert.equal(inactive.data.rows[0].name, `Old tune ${stamp}`);
+    assert.equal(inactive.data.allTotal, 3);
+
+    const none = await getServicesPage(clientA, tenantA, NOW, { search: "no such service" });
+    assert.equal(none.ok, true, JSON.stringify(none));
+    if (!none.ok) return;
+    assert.equal(none.data.total, 0);
+    assert.equal(none.data.allTotal, 3);
+    assert.deepEqual(none.data.rows, []);
+  });
+
+  test("the current month counts only completed real bookings", async () => {
+    const made = await createService(clientA, tenantA, {
+      name: `Month count ${stamp}`,
+      priceCents: 3000,
+      lengthMinutes: 45,
+      description: null,
+      offered: true,
+    });
+    assert.equal(made.ok, true, JSON.stringify(made));
+    if (!made.ok) return;
+    const id = made.data.id;
+
+    await addBooking(tenantA, contactA, id, "2026-12-05T02:00:00Z");
+    await addBooking(tenantA, contactA, id, "2026-12-06T02:00:00Z", { status: "cancelled" });
+    await addBooking(tenantA, contactA, id, "2026-11-10T02:00:00Z");
+
+    const page = await getServicesPage(clientA, tenantA, NOW);
+    assert.equal(page.ok, true, JSON.stringify(page));
+    if (!page.ok) return;
+    const row = page.data.rows.find((service) => service.id === id);
+    assert.ok(row);
+    assert.equal(row.monthCompleted, 1);
+    assert.equal(row.bookings, 3);
+  });
+
   test("service detail shows its own year and hides foreign and disabled booking data", async () => {
     const detail = await getServicesPage(clientA, tenantA, NOW, { serviceId: tuneUpA });
     assert.equal(detail.ok, true, JSON.stringify(detail));

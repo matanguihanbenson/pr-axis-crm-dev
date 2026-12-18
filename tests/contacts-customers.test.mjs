@@ -124,6 +124,50 @@ test("the contact list reads and filters by the won state, company and tag", asy
   assert.deepEqual(byTag.data.map((row) => row.id), [won]);
 });
 
+function closingParen(text, open) {
+  let depth = 0;
+  let quote = null;
+  for (let index = open; index < text.length; index += 1) {
+    const char = text[index];
+    if (quote) {
+      if (char === "\\") index += 1;
+      else if (char === quote) quote = null;
+      continue;
+    }
+    if (char === "\"" || char === "'" || char === "`") {
+      quote = char;
+      continue;
+    }
+    if (char === "(") depth += 1;
+    if (char === ")") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return -1;
+}
+
+function contactsChain(text, start) {
+  const open = text.indexOf("(", start);
+  const close = closingParen(text, open);
+  if (open < 0 || close < 0) return text.slice(start, start + 600);
+  let end = close + 1;
+  while (true) {
+    let cursor = end;
+    while (/\s/.test(text[cursor] ?? "")) cursor += 1;
+    if (text[cursor] !== ".") break;
+    const name = /^[A-Za-z_$][\w$]*/.exec(text.slice(cursor + 1));
+    if (!name) break;
+    cursor += 1 + name[0].length;
+    while (/\s/.test(text[cursor] ?? "")) cursor += 1;
+    if (text[cursor] !== "(") break;
+    const chainClose = closingParen(text, cursor);
+    if (chainClose < 0) break;
+    end = chainClose + 1;
+  }
+  return text.slice(start, end);
+}
+
 test("no code path reads contacts.stage", async () => {
   const roots = ["app", "components", "lib"];
   const files = [];
@@ -141,7 +185,7 @@ test("no code path reads contacts.stage", async () => {
     const fromContacts = /\.from\(\s*["']contacts["']\s*\)/g;
     let match;
     while ((match = fromContacts.exec(text)) !== null) {
-      const chain = text.slice(match.index, match.index + 600);
+      const chain = contactsChain(text, match.index);
       const literals = [...chain.matchAll(/["'`]([^"'`]*)["'`]/g)].map((item) => item[1]);
       assert.equal(
         literals.some((literal) => /\bstage\b/.test(literal)),

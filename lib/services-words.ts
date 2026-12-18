@@ -17,6 +17,8 @@ export type ServiceRow = {
   updatedAt: string;
   /** Bookings this year, real ones only: a test booking does not count. */
   bookings: number;
+  /** Completed real bookings in the current business month. */
+  monthCompleted: number;
   /** What those bookings came to at the price saved on each visit. */
   moneyCents: number;
   bookingsWords: string;
@@ -28,6 +30,7 @@ export type ServicesPageData = {
   band: string;
   mostBooked: ServiceRow | null;
   currency: string | null;
+  allTotal: number;
 };
 
 export type ServiceInput = {
@@ -44,7 +47,33 @@ export type ServiceSave =
 
 export const SERVICES_EMPTY = {
   page: "No service is set up yet. Add the first one and your booking page can offer it.",
+  search: "No services match that search.",
+  offered: "No services are offered yet.",
+  inactive: "No services are marked no longer offered.",
 } as const;
+
+/** The availability filter on the services list. Empty means all services. */
+export type ServicesAvailability = "" | "offered" | "inactive";
+
+export function parseServicesAvailability(value: string | null | undefined): ServicesAvailability {
+  return value === "offered" || value === "inactive" ? value : "";
+}
+
+export function servicesEmptyLine({
+  total,
+  query,
+  availability,
+}: {
+  total: number;
+  query?: string;
+  availability?: string;
+}): string {
+  if (total === 0) return SERVICES_EMPTY.page;
+  if (query?.trim()) return SERVICES_EMPTY.search;
+  if (availability === "offered") return SERVICES_EMPTY.offered;
+  if (availability === "inactive") return SERVICES_EMPTY.inactive;
+  return SERVICES_EMPTY.page;
+}
 
 export const SERVICE_NAME_TAKEN =
   "A service with this name is already in your business. Choose another name.";

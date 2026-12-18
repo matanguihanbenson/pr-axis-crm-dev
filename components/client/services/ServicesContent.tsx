@@ -6,11 +6,13 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Badge } from "@/components/ui/Badge";
 import { ServiceDialog } from "./ServiceDialog";
+import { ServicesToolbar } from "./ServicesToolbar";
 import {
   SERVICES_EMPTY,
   lengthWords,
   mostBookedWords,
   priceWords,
+  servicesEmptyLine,
   type ServiceRow,
 } from "@/lib/services-words";
 
@@ -22,6 +24,10 @@ export function ServicesContent({
   canWrite,
   page,
   bookingsEnabled,
+  total,
+  allTotal,
+  query,
+  availability,
 }: {
   rows: ServiceRow[];
   band: string;
@@ -30,22 +36,38 @@ export function ServicesContent({
   canWrite: boolean;
   page: number;
   bookingsEnabled: boolean;
+  total: number;
+  allTotal: number;
+  query: string;
+  availability: string;
 }) {
   const popular = mostBookedWords(mostBooked);
-  const detailHref = (row: ServiceRow) => `/services?service=${row.id}${page > 1 ? `&page=${page}` : ""}`;
+  const detailHref = (row: ServiceRow) => {
+    const params = new URLSearchParams({ service: row.id });
+    if (query) params.set("q", query);
+    if (availability) params.set("availability", availability);
+    if (page > 1) params.set("page", String(page));
+    return `/services?${params.toString()}`;
+  };
+  const emptyLine = servicesEmptyLine({ total: allTotal, query, availability });
   const columns: Column<ServiceRow>[] = [
     {
       key: "service",
       header: "Service",
       className: "wrap-anywhere",
       render: (row) => (
-        <Link href={detailHref(row)} className="flex min-w-0 items-center gap-3 hover:text-accent">
+        <Link
+          href={detailHref(row)}
+          className="flex min-h-11 min-w-0 items-center gap-3 hover:text-accent"
+        >
           <Package aria-hidden className="size-4 shrink-0 text-muted" />
           <section className="min-w-0">
-            <p className="font-medium text-ink hover:text-accent">{row.name}</p>
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
-              <Clock className="size-3" aria-hidden />{lengthWords(row.lengthMinutes)}
-            </p>
+            <p className="font-medium wrap-anywhere text-ink hover:text-accent">{row.name}</p>
+            {row.lengthMinutes > 0 ? (
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted">
+                <Clock className="size-3" aria-hidden />{lengthWords(row.lengthMinutes)}
+              </p>
+            ) : null}
           </section>
         </Link>
       ),
@@ -69,6 +91,7 @@ export function ServicesContent({
   ];
   if (bookingsEnabled) {
     columns.push(
+      { key: "monthCompleted", header: "Completed this month", numeric: true, render: (row) => row.monthCompleted },
       { key: "bookings", header: "Bookings this year", numeric: true, render: (row) => row.bookings },
       { key: "money", header: "Booking value", numeric: true, render: (row) => row.moneyCents ? row.moneyWords : "0" },
     );
@@ -78,12 +101,18 @@ export function ServicesContent({
       <CardHeader
         title="Service catalog"
         icon={<Package className="size-4" aria-hidden />}
-        description={rows.length ? band : undefined}
+        description={band || undefined}
         action={popular && <p className="flex items-center gap-2 text-xs wrap-anywhere text-muted">
           <Trophy aria-hidden className="size-4 shrink-0 text-accent" />{popular}
         </p>}
       />
       <CardBody flush className="border-t border-hairline">
+        <ServicesToolbar
+          query={query}
+          availability={availability}
+          total={total}
+          allTotal={allTotal}
+        />
         <DataTable
           embedded
           rows={rows}
@@ -104,11 +133,15 @@ export function ServicesContent({
           )}
           columns={columns}
           empty={
-            <EmptyState
-              icon={Package}
-              title={canWrite && bookingsEnabled ? SERVICES_EMPTY.page : "No service is set up yet."}
-              action={canWrite ? <ServiceDialog currency={currency} /> : undefined}
-            />
+            allTotal === 0 ? (
+              <EmptyState
+                icon={Package}
+                title={canWrite && bookingsEnabled ? SERVICES_EMPTY.page : "No service is set up yet."}
+                action={canWrite ? <ServiceDialog currency={currency} /> : undefined}
+              />
+            ) : (
+              <EmptyState icon={Package} title={emptyLine} />
+            )
           }
         />
       </CardBody>

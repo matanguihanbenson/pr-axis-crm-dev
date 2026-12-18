@@ -11,6 +11,7 @@ import {
   bookingsWords,
   moneyWords,
   mostBookedWords,
+  parseServicesAvailability,
   priceWords,
   servicesBand,
   parsePriceToCents,
@@ -19,6 +20,7 @@ import {
   type ServiceSave,
   type ServicesPageData,
 } from "@/lib/services-words";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { query, queryPage, type Result } from "./result";
 
 /**
@@ -119,7 +121,8 @@ export type ServiceDetail = {
 };
 
 type ServiceRowDb = Partial<Record<AppointmentStatus, Count>> & {
-  appointments?: Count;
+  year_bookings?: Count;
+  month_completed?: Count;
   recent?: ServiceBooking[];
   created_at: string;
   updated_at: string;
@@ -239,13 +242,17 @@ export async function getServicesPage(
   client: SupabaseClient,
   tenantId: string,
   now: Date = new Date(),
-  { page = 1, serviceId, bookingsEnabled = true, business }: {
+  { page = 1, serviceId, bookingsEnabled = true, business, search, availability }: {
     page?: number;
     serviceId?: string;
     bookingsEnabled?: boolean;
+    search?: string;
+    availability?: string;
     business?: { timezone: string | null; currency_code: string | null };
   } = {},
 ): Promise<Result<ServicesPageData & { total: number; detail: ServiceDetail | null }>> {
+  const queryText = (search ?? "").trim().slice(0, 80);
+  const statusFilter = parseServicesAvailability(availability);
   if (!business) {
     const tenant = await query<{ timezone: string | null; currency_code: string | null } | null>(() =>
       client.from("tenants").select("timezone, currency_code").eq("id", tenantId).maybeSingle(),
@@ -255,13 +262,20 @@ export async function getServicesPage(
   }
   const zone = business?.timezone ?? "UTC";
   const currency = business?.currency_code ?? null;
-  const year = Number(dateInZone(now, zone).slice(0, 4));
+  const today = dateInZone(now, zone);
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
   const start = `${year}-01-01`;
   const end = `${year + 1}-01-01`;
   const after = zonedTimeToUtc(start, "00:00", zone).toISOString();
   const before = zonedTimeToUtc(end, "00:00", zone).toISOString();
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const monthEnd = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const monthAfter = zonedTimeToUtc(monthStart, "00:00", zone).toISOString();
+  const monthBefore = zonedTimeToUtc(monthEnd, "00:00", zone).toISOString();
   // A date-only booking belongs to the business calendar without any UTC conversion.
   const period = `and(starts_at.gte.${after},starts_at.lt.${before}),and(starts_at.is.null,booking_date.gte.${start},booking_date.lt.${end})`;
+  const monthPeriod = `and(starts_at.gte.${monthAfter},starts_at.lt.${monthBefore}),and(starts_at.is.null,booking_date.gte.${monthStart},booking_date.lt.${monthEnd})`;
 
   const fields = [SERVICE_SELECT];
   const relations: string[] = [];
@@ -271,13 +285,14 @@ export async function getServicesPage(
       fields.push(...STATUS_ORDER.map((status) => `${status}:appointments(count)`));
       relations.push("recent", ...STATUS_ORDER);
     } else {
-      fields.push("appointments(count)");
-      relations.push("appointments");
+      fields.push("year_bookings:appointments(count)");
+      relations.push("year_bookings");
     }
+    fields.push("month_completed:appointments(count)");
   }
 
   type MoneyRow = { service_id: string; money_cents: number | string };
-  const [result, moneyResult] = await Promise.all([
+  const [result, moneyResult, allCount] = await Promise.all([
     queryPage(() => {
       let request = client.from("services").select(fields.join(","), { count: "exact" }).eq("tenant_id", tenantId);
       for (const relation of relations) {
@@ -289,11 +304,25 @@ export async function getServicesPage(
         if (relation === "recent") {
           request = request.order("created_at", { referencedTable: relation, ascending: false })
             .order("id", { referencedTable: relation }).limit(5, { referencedTable: relation });
-        } else if (relation !== "appointments") {
+        } else if (relation !== "year_bookings") {
           request = request.eq(`${relation}.status`, relation);
         }
       }
-      if (serviceId) request = request.eq("id", serviceId);
+      if (bookingsEnabled) {
+        request = request
+          .eq("month_completed.tenant_id", tenantId)
+          .eq("month_completed.is_test", false)
+          .is("month_completed.deleted_at", null)
+          .eq("month_completed.status", "completed")
+          .or(monthPeriod, { referencedTable: "month_completed" });
+      }
+      if (serviceId) {
+        request = request.eq("id", serviceId);
+      } else {
+        if (statusFilter === "offered") request = request.eq("is_active", true);
+        if (statusFilter === "inactive") request = request.eq("is_active", false);
+        if (queryText) request = request.ilike("name", `%${escapeLikePattern(queryText)}%`);
+      }
       const from = serviceId ? 0 : (page - 1) * SERVICES_PER_PAGE;
       return request
         .order("is_active", { ascending: false })
@@ -312,9 +341,17 @@ export async function getServicesPage(
           }),
         )
       : Promise.resolve({ ok: true as const, data: [] as MoneyRow[] }),
+    query<number>(async () => {
+      const { count, error } = await client
+        .from("services")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId);
+      return { data: count ?? 0, error };
+    }),
   ]);
   if (!result.ok) return result;
   if (!moneyResult.ok) return moneyResult;
+  if (!allCount.ok) return allCount;
   const moneyByService = new Map(
     moneyResult.data.map((row) => [row.service_id, Number(row.money_cents)]),
   );
@@ -328,8 +365,9 @@ export async function getServicesPage(
   const rows: ServiceRow[] = result.data.rows.map((row) => {
     const bookings = detail
       ? Object.values(detail.statuses).reduce((sum, count) => sum + count, 0)
-      : row.appointments?.[0]?.count ?? 0;
+      : row.year_bookings?.[0]?.count ?? 0;
     const moneyCents = bookingsEnabled ? (moneyByService.get(row.id) ?? 0) : 0;
+    const monthCompleted = bookingsEnabled ? (row.month_completed?.[0]?.count ?? 0) : 0;
     return {
       id: row.id,
       name: row.name,
@@ -340,13 +378,15 @@ export async function getServicesPage(
       createdAt: row.created_at,
       updatedAt: row.updated_at,
       bookings,
+      monthCompleted,
       moneyCents,
       bookingsWords: bookingsWords(bookings),
       moneyWords: moneyWords(moneyCents, currency),
     };
   });
 
-  const complete = !serviceId && result.data.total === rows.length;
+  const unfiltered = !queryText && !statusFilter;
+  const complete = !serviceId && unfiltered && result.data.total === rows.length;
   const mostBooked = complete
     ? rows.filter((row) => row.bookings > 0)
         .sort((a, b) => b.bookings - a.bookings || a.name.localeCompare(b.name))[0] ?? null
@@ -355,8 +395,12 @@ export async function getServicesPage(
   return {
     ok: true,
     data: {
-      rows, detail, total: result.data.total, currency, mostBooked,
-      band: complete ? servicesBand(rows, currency) : `${result.data.total} services`,
+      rows, detail, total: result.data.total, allTotal: allCount.data, currency, mostBooked,
+      band: complete
+        ? servicesBand(rows, currency)
+        : unfiltered
+          ? `${result.data.total} services`
+          : "",
     },
   };
 }

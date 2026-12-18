@@ -13,6 +13,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { getServicesPage, SERVICES_PER_PAGE } from "@/lib/db/services";
+import { parseServicesAvailability } from "@/lib/services-words";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -20,7 +21,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Services" };
 
 export default async function ServicesPage({ searchParams }: {
-  searchParams: Promise<{ service?: string; page?: string }>;
+  searchParams: Promise<{ service?: string; page?: string; q?: string; availability?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -51,11 +52,13 @@ export default async function ServicesPage({ searchParams }: {
   const selected = z.uuid().optional().safeParse(params.service);
   if (!selected.success) notFound();
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const availability = parseServicesAvailability(params.availability);
   const modules = await getEnabledModuleIds(tenant.id);
   const bookingLinks = modules.includes("booking_page");
   const bookingsEnabled = bookingLinks || modules.includes("appointment");
   const content = await getServicesPage(supabase, tenant.id, new Date(), {
-    page, serviceId: selected.data, bookingsEnabled, business: tenant,
+    page, serviceId: selected.data, bookingsEnabled, business: tenant, search: query, availability,
   });
   if (!content.ok) {
     return (
@@ -67,7 +70,14 @@ export default async function ServicesPage({ searchParams }: {
 
   const data = content.data;
   const canWrite = can(role, "settings.write");
-  const href = (index: number) => index > 1 ? `/services?page=${index}` : "/services";
+  const href = (index: number) => {
+    const next = new URLSearchParams();
+    if (query) next.set("q", query);
+    if (availability) next.set("availability", availability);
+    if (index > 1) next.set("page", String(index));
+    const text = next.toString();
+    return text ? `/services?${text}` : "/services";
+  };
   if (selected.data) {
     const service = data.rows[0];
     if (!service) notFound();
@@ -104,7 +114,14 @@ export default async function ServicesPage({ searchParams }: {
           </div>
         }
       />
-      <ServicesContent {...data} page={page} bookingsEnabled={bookingsEnabled} canWrite={canWrite} />
+      <ServicesContent
+        {...data}
+        page={page}
+        bookingsEnabled={bookingsEnabled}
+        canWrite={canWrite}
+        query={query}
+        availability={availability}
+      />
       {pages > 1 && (
         <footer className="mt-3 flex justify-center text-xs">
           <Pagination page={page} pages={pages} href={href} />
