@@ -1,8 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, dateInZone, zonedTimeToUtc } from "@/lib/booking";
+import { formatDate } from "@/lib/utils/format";
+import { escapeOrValue } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 
 export type LeadTabKey = "all" | "waiting" | "revisit" | "not_contacted" | "found";
+
+export type LeadPageFilters = { search?: string; source?: string };
 
 export type LeadItem = {
   id: string;
@@ -10,6 +14,10 @@ export type LeadItem = {
   href: string;
   company: string | null;
   cameWords: string;
+  sourceKey: string;
+  sourceLabel: string;
+  addedWords: string;
+  contactHref: string | null;
   note: string | null;
   revisitWords: string | null;
   waiting: boolean;
@@ -27,12 +35,14 @@ export type LeadsBand = {
   buckets: Array<{ key: string; count: number }>;
   waiting: number;
   oldestWaitDays: number | null;
+  converted: number;
 };
 
 export type LeadsPage = {
   band: LeadsBand;
   tabs: Record<LeadTabKey, number>;
   groups: LeadGroup[];
+  total: number;
 };
 
 export const LEADS_EMPTY = {
@@ -42,7 +52,8 @@ export const LEADS_EMPTY = {
   waiting: "No lead is waiting for a first reply.",
   revisit: "No lead has a revisit date.",
   notContacted: "Every lead has been contacted.",
-  search: "No lead matches that search.",
+  search: "No leads match that search.",
+  source: "No leads came from that source.",
   found: "Search the free public map for a kind of business in a place.",
 } as const;
 
@@ -73,10 +84,26 @@ const SOURCES = [
 ];
 const HAND = { key: "hand", label: "Added by hand", phrase: "by hand" };
 export const SOURCE_ORDER = [...SOURCES.map(({ key }) => key), HAND.key];
+const SOURCE_VALUES = SOURCES.flatMap(({ values }) => values);
 
 export function sourceBucket(source: string) {
   const { key, label, phrase } = SOURCES.find((bucket) => bucket.key === source || bucket.values.includes(source)) ?? HAND;
   return { key, label, phrase };
+}
+
+export function isLeadSourceKey(value: string): boolean {
+  return SOURCE_ORDER.includes(value);
+}
+
+/** The main sources by count, with ties in the fixed source order. */
+export function topLeadSources(
+  buckets: Array<{ key: string; count: number }>,
+  limit = 3,
+): Array<{ key: string; count: number }> {
+  return buckets
+    .filter((bucket) => bucket.count > 0)
+    .sort((a, b) => b.count - a.count || SOURCE_ORDER.indexOf(a.key) - SOURCE_ORDER.indexOf(b.key))
+    .slice(0, limit);
 }
 
 export function oneLine(value: string | null, limit = 90): string | null {
@@ -150,8 +177,11 @@ export async function getLeadsPage(
   timeZone: string,
   now = new Date(),
   page = 1,
+  filters: LeadPageFilters = {},
 ): Promise<Result<LeadsPage>> {
   const start = zonedTimeToUtc(addDays(dateInZone(now, timeZone), -6), "00:00", timeZone).toISOString();
+  const search = filters.search?.trim() ?? "";
+  const source = filters.source && isLeadSourceKey(filters.source) ? filters.source : "";
   const aliases = [...new Set([...LEAD_TABS, ...SOURCE_ORDER])];
   // The database counts the entire directory independently of the current 50 rows.
   const summary = query<LeadCounts>(() => {
@@ -185,9 +215,28 @@ export async function getLeadsPage(
       .limit(1, { referencedTable: "oldest" })
       .single<LeadCounts>();
   });
-  const people = query<Row[]>(() => {
+  let companyIds: string[] = [];
+  if (search) {
+    const companies = await query<{ id: string }[]>(() =>
+      supabase
+        .from("companies")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .ilike("name", `%${search}%`),
+    );
+    if (!companies.ok) return companies;
+    companyIds = companies.data.map((row) => row.id);
+  }
+  const term = search ? escapeOrValue(search) : "";
+  const companyFilter =
+    companyIds.length > 0 ? `,company_id.in.(${companyIds.join(",")})` : "";
+  const searchPattern = search
+    ? `name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%${companyFilter}`
+    : "";
+
+  const people = query<{ rows: Row[]; total: number }>(() => {
     let request = supabase.from("contacts")
-      .select("id, name, source, lifecycle, last_activity_at, created_at, notes, later_until, replied, company:companies(name), messages()")
+      .select("id, name, source, lifecycle, last_activity_at, created_at, notes, later_until, replied, company:companies(name), messages()", { count: "exact" })
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
       .is("archived_at", null);
@@ -197,30 +246,109 @@ export async function getLeadsPage(
     if (tab === "revisit") request = request.not("later_until", "is", null);
     if (tab === "not_contacted") request = request.is("messages", null);
     if (tab === "found") request = request.eq("source", "found");
+    if (search) request = request.or(searchPattern);
+    if (source) {
+      const bucket = SOURCES.find((entry) => entry.key === source);
+      request = bucket
+        ? request.in("source", bucket.values)
+        : request.not("source", "in", `(${SOURCE_VALUES.join(",")})`);
+    }
     return request.order("created_at", { ascending: false }).order("id", { ascending: false })
-      .range((page - 1) * LEAD_PAGE_SIZE, page * LEAD_PAGE_SIZE - 1);
+      .range((page - 1) * LEAD_PAGE_SIZE, page * LEAD_PAGE_SIZE - 1)
+      .then((response) => ({
+        data: { rows: (response.data ?? []) as unknown as Row[], total: response.count ?? 0 },
+        error: response.error,
+      }));
   });
 
-  const [counts, rows] = await Promise.all([summary, people]);
+  async function countContacts(options: {
+    bucket?: string;
+    waiting?: boolean;
+    rangeStart?: string;
+    wonStart?: string;
+    lifecycle?: "won";
+  }): Promise<Result<number>> {
+    return query<number>(async () => {
+      let request = supabase
+        .from("contacts")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
+        .is("archived_at", null);
+      request = options.lifecycle
+        ? request.eq("lifecycle", options.lifecycle)
+        : request.in("lifecycle", ["lead", "later"]);
+      if (options.waiting) {
+        request = request.eq("lifecycle", "lead").eq("replied", false).not("last_activity_at", "is", null);
+      }
+      if (options.rangeStart) request = request.gte("created_at", options.rangeStart);
+      if (options.wonStart) request = request.gte("won_at", options.wonStart);
+      if (search) request = request.or(searchPattern);
+      if (source) {
+        const selected = SOURCES.find((entry) => entry.key === source);
+        request = selected
+          ? request.in("source", selected.values)
+          : request.not("source", "in", `(${SOURCE_VALUES.join(",")})`);
+      }
+      if (options.bucket) {
+        const bucket = SOURCES.find((entry) => entry.key === options.bucket);
+        request = bucket
+          ? request.in("source", bucket.values)
+          : request.not("source", "in", `(${SOURCE_VALUES.join(",")})`);
+      }
+      const { count, error } = await request;
+      return { data: count, error };
+    });
+  }
+
+  const [counts, peopleResult] = await Promise.all([summary, people]);
   if (!counts.ok) return counts;
-  if (!rows.ok) return rows;
+  if (!peopleResult.ok) return peopleResult;
   const total = (key: string) => counts.data[key]?.[0]?.count ?? 0;
-  const buckets = SOURCE_ORDER.map((key) => ({ key, count: total(key) })).filter((entry) => entry.count > 0);
+
+  let buckets: Array<{ key: string; count: number }>;
+  let waiting = total("waiting");
+  if (!search && !source) {
+    buckets = SOURCE_ORDER.map((key) => ({ key, count: total(key) })).filter((entry) => entry.count > 0);
+  } else {
+    const keys = source ? [source] : SOURCE_ORDER;
+    const [bucketCounts, waitingCount] = await Promise.all([
+      Promise.all(keys.map((key) => countContacts({ bucket: key, rangeStart: start }))),
+      countContacts({ waiting: true }),
+    ]);
+    if (!waitingCount.ok) return waitingCount;
+    buckets = [];
+    for (const [index, key] of keys.entries()) {
+      const result = bucketCounts[index];
+      if (!result) continue;
+      if (!result.ok) return result;
+      if (result.data > 0) buckets.push({ key, count: result.data });
+    }
+    waiting = waitingCount.data;
+  }
+  const convertedResult = await countContacts({ lifecycle: "won", wonStart: start });
+  if (!convertedResult.ok) return convertedResult;
+
+  const rows = peopleResult.data.rows;
   const grouped = new Map<string, LeadItem[]>();
-  for (const row of rows.data) {
-    const key = sourceBucket(row.source).key;
-    const list = grouped.get(key) ?? [];
+  for (const row of rows) {
+    const bucket = sourceBucket(row.source);
+    const list = grouped.get(bucket.key) ?? [];
     list.push({
       id: row.id,
       name: row.name,
       href: `/contacts/${row.id}`,
       company: companyName(row.company),
       cameWords: cameWords(row.created_at, timeZone, now),
+      sourceKey: bucket.key,
+      sourceLabel: bucket.label,
+      addedWords: formatDate(row.created_at, timeZone),
+      contactHref: row.lifecycle === "won" ? `/contacts/${row.id}` : null,
       note: oneLine(row.notes),
       revisitWords: revisitWords(row.later_until),
       waiting: row.lifecycle === "lead" && !row.replied && row.last_activity_at !== null,
     });
-    grouped.set(key, list);
+    grouped.set(bucket.key, list);
   }
   const groups = SOURCE_ORDER.flatMap((key) => {
     const items = grouped.get(key);
@@ -232,8 +360,9 @@ export async function getLeadsPage(
       band: {
         weekTotal: buckets.reduce((sum, bucket) => sum + bucket.count, 0),
         buckets,
-        waiting: total("waiting"),
+        waiting,
         oldestWaitDays: waitDays(counts.data.oldest[0]?.last_activity_at ?? null, now),
+        converted: convertedResult.data,
       },
       tabs: {
         all: total("all"),
@@ -243,6 +372,7 @@ export async function getLeadsPage(
         found: total("found"),
       },
       groups,
+      total: peopleResult.data.total,
     },
   };
 }

@@ -245,3 +245,47 @@ test("lead source totals cover the whole directory and tied rows page without ga
   assert.ok(ids.includes(otherLead));
   assert.deepEqual(ids.filter((id) => id !== otherLead), expected);
 });
+
+test("search finds a lead by name and narrows the summary and total", async () => {
+  const found = await getLeadsPage(service, tenantA, "all", "UTC", NOW, 1, {
+    search: "Message Lead",
+  });
+  assert.equal(found.ok, true, JSON.stringify(found));
+  const names = found.data.groups.flatMap((group) => group.rows.map((row) => row.name));
+  assert.deepEqual(names, ["Message Lead"]);
+  assert.equal(found.data.total, 1);
+  assert.equal(found.data.band.weekTotal, 1);
+  const row = found.data.groups[0].rows[0];
+  assert.equal(row.sourceLabel, "From a message");
+  assert.ok(row.addedWords.length > 0, "the row carries the date added in the business timezone");
+
+  const none = await getLeadsPage(service, tenantA, "all", "UTC", NOW, 1, {
+    search: "No-Lead-Matches-This",
+  });
+  assert.equal(none.ok, true, JSON.stringify(none));
+  assert.equal(none.data.groups.length, 0);
+  assert.equal(none.data.total, 0);
+});
+
+test("the source filter keeps one group and one summary source", async () => {
+  const page = await getLeadsPage(service, tenantA, "all", "UTC", NOW, 1, {
+    source: "message",
+  });
+  assert.equal(page.ok, true, JSON.stringify(page));
+  const names = page.data.groups.flatMap((group) => group.rows.map((row) => row.name));
+  assert.ok(names.includes("Message Lead"));
+  assert.equal(names.includes("Booking Lead"), false);
+  assert.equal(page.data.groups.every((group) => group.key === "message"), true);
+  assert.deepEqual(page.data.band.buckets, [{ key: "message", count: 1 }]);
+  assert.equal(page.data.band.weekTotal, 1);
+});
+
+test("the summary counts converted leads in the last 7 days", async () => {
+  await lead(tenantA, "Won Lead", "booking", iso(60 * 60_000), iso(60 * 60_000), {
+    lifecycle: "won",
+    won_at: iso(60 * 60_000),
+  });
+  const page = await getLeadsPage(service, tenantA, "all", "UTC", NOW);
+  assert.equal(page.ok, true, JSON.stringify(page));
+  assert.equal(page.data.band.converted, 1);
+});

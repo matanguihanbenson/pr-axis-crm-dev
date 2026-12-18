@@ -11,7 +11,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
-import { getLeadsPage, LEAD_TABS, LEAD_PAGE_SIZE, type LeadTabKey } from "@/lib/db/leads-content";
+import { getLeadsPage, isLeadSourceKey, LEAD_TABS, LEAD_PAGE_SIZE, type LeadTabKey } from "@/lib/db/leads-content";
 import { listLeadSources, pickUpLaterLeads } from "@/lib/db/leads";
 import { readPlanLimitState } from "@/lib/db/limits";
 import { AppError } from "@/lib/errors";
@@ -25,7 +25,7 @@ export const metadata: Metadata = { title: "Leads" };
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; page?: string; new?: string }>;
+  searchParams: Promise<{ tab?: string; page?: string; new?: string; q?: string; source?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -49,11 +49,14 @@ export default async function LeadsPage({
   const tab: LeadTabKey = LEAD_TABS.find((value) => value === params.tab) ?? "all";
   const index = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const timeZone = tenant.timezone ?? "Asia/Manila";
+  const search = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const source =
+    typeof params.source === "string" && isLeadSourceKey(params.source) ? params.source : "";
   await pickUpLaterLeads(supabase, tenant.id);
 
   const day = dateInZone(new Date(), timeZone);
   const [page, sources, plan] = await Promise.all([
-    getLeadsPage(supabase, tenant.id, tab, timeZone, new Date(), index),
+    getLeadsPage(supabase, tenant.id, tab, timeZone, new Date(), index, { search, source }),
     listLeadSources(supabase, tenant.id),
     readPlanLimitState(supabase, tenant.id, { day }),
   ]);
@@ -65,8 +68,16 @@ export default async function LeadsPage({
     );
   }
 
-  const pages = tab === "found" ? 0 : Math.ceil(page.data.tabs[tab] / LEAD_PAGE_SIZE);
-  const href = (target: number) => `/leads?tab=${tab}&page=${target}`;
+  const pages = tab === "found" ? 0 : Math.ceil(page.data.total / LEAD_PAGE_SIZE);
+  const href = (target: number) => {
+    const query = new URLSearchParams();
+    if (tab !== "all") query.set("tab", tab);
+    if (search) query.set("q", search);
+    if (source) query.set("source", source);
+    if (target > 1) query.set("page", String(target));
+    const text = query.toString();
+    return text ? `/leads?${text}` : "/leads";
+  };
   if (index > 1 && index > pages) redirect(href(Math.max(1, pages)));
   const limitLine = plan.ok ? planLimitLine(plan.data, "contacts") : null;
   const searchLine = plan.ok ? planLimitLine(plan.data, "find_searches_day", { day }) : null;
@@ -97,6 +108,8 @@ export default async function LeadsPage({
       <LeadsList
         initialTab={tab}
         initialPage={index}
+        initialSearch={search}
+        initialSource={source}
         initialData={page.data}
         limitLine={limitLine}
         searchLine={searchLine}

@@ -396,12 +396,16 @@ export async function updateLeadAction(
 const leadsTabInput = z.object({
   tab: z.enum(["all", "waiting", "revisit", "not_contacted"]),
   page: z.number().int().positive().max(1_000_000),
+  search: z.string().trim().max(80).optional().default(""),
+  source: z.string().trim().max(40).optional().default(""),
 });
 
 /** One Leads tab page, read with the same tenant scope and 50-row cap. */
 export async function loadLeadsTabAction(input: {
   tab: string;
   page: number;
+  search?: string;
+  source?: string;
 }): Promise<{ ok: true; data: LeadsPage } | { ok: false; error: string }> {
   const parsed = leadsTabInput.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Choose a lead view." };
@@ -426,6 +430,7 @@ export async function loadLeadsTabAction(input: {
       timeZone,
       new Date(),
       parsed.data.page,
+      { search: parsed.data.search, source: parsed.data.source },
     );
     if (!page.ok) throw page.error;
     return { ok: true, data: page.data };
