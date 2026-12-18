@@ -249,6 +249,30 @@ beforeAll(async () => {
   ]);
   assert.equal(otherOpen.error, null, String(otherOpen.error));
 
+  const wonDeal = await service
+    .from("opportunities")
+    .insert({
+      tenant_id: tenantA,
+      pipeline_id: pipelineId,
+      stage_id: stageOne,
+      contact_id: contactMaria,
+      title: "Won job",
+      next_action: "None",
+      value_amount: 750,
+      value_currency_code: "USD",
+      created_at: "2026-12-02T09:00:00.000Z",
+      updated_at: "2026-12-09T09:00:00.000Z",
+    })
+    .select("id")
+    .single();
+  assert.equal(wonDeal.error, null, String(wonDeal.error));
+  const archivedWon = await service
+    .from("opportunities")
+    .delete()
+    .eq("id", wonDeal.data.id)
+    .eq("tenant_id", tenantA);
+  assert.equal(archivedWon.error, null, String(archivedWon.error));
+
   const visit = async (contactId, title, startsAt, status) => {
     const start = new Date(startsAt);
     const row = await service
@@ -575,6 +599,8 @@ test("the strip shows the main contact, open deals, logo and open and overdue in
   assert.equal(actions.mainContact?.href, `/contacts/${contactMaria}`);
   assert.equal(actions.openDealCount, 2);
   assert.deepEqual(actions.openDealTotals, [{ currency: "USD", cents: 125000 }]);
+  assert.equal(actions.wonDealCount, 1);
+  assert.deepEqual(actions.wonDealTotals, [{ currency: "USD", cents: 75000 }]);
   assert.equal(actions.openInvoiceCount, 2);
   assert.deepEqual(actions.openOwed, [{ currency: "USD", cents: 20000 }]);
   assert.equal(actions.overdueCount, 1);
@@ -589,6 +615,14 @@ test("the strip shows the main contact, open deals, logo and open and overdue in
   );
   assert.equal(deals.find((deal) => deal.id === dealFull)?.href, `/pipeline/${dealFull}`);
   assert.equal(deals.find((deal) => deal.title === "Closed job")?.open, false);
+  assert.equal(deals.some((deal) => deal.title === "Won job"), false);
+  assert.equal(result.data.showQuotes, true);
+  const quoteRow = result.data.quotes.find((quote) => quote.id === quoteId);
+  assert.ok(quoteRow, "the company quote is listed");
+  assert.equal(quoteRow.href, `/quotes/${quoteId}`);
+  assert.equal(quoteRow.statusWords, "Accepted");
+  assert.equal(quoteRow.totalCents, 250000);
+  assert.equal(quoteRow.currency, "USD");
   assert.equal(invoices.length, 2);
   assert.equal(
     invoices.find((invoice) => invoice.id === overdueInvoiceId)?.stateWord,
@@ -618,10 +652,15 @@ test("an empty company returns the exact empty sentence and empty lists", async 
   assert.equal(COMPANY_TIMELINE_EMPTY, "Nothing has happened with this company yet.");
   assert.equal(COMPANY_LINKED_EMPTY.contacts, "No contacts linked yet.");
   assert.equal(COMPANY_LINKED_EMPTY.deals, "No deals linked yet.");
+  assert.equal(COMPANY_LINKED_EMPTY.quotes, "No quotes linked yet.");
   assert.equal(COMPANY_LINKED_EMPTY.invoices, "No invoices linked yet.");
   assert.equal(result.data.hasMore, false);
   assert.equal(result.data.actions.mainContact, null);
   assert.equal(result.data.actions.openDealCount, 0);
+  assert.equal(result.data.actions.wonDealCount, 0);
+  assert.deepEqual(result.data.actions.wonDealTotals, []);
+  assert.deepEqual(result.data.quotes, []);
+  assert.equal(result.data.showQuotes, true);
   assert.equal(result.data.actions.openInvoiceCount, 0);
   assert.equal(result.data.actions.overdueCount, 0);
   assert.deepEqual(result.data.contacts, []);
@@ -688,6 +727,7 @@ test("every read stays inside the business and a disabled feature hides its entr
   assert.equal(disabled.ok, true, JSON.stringify(disabled));
   if (!disabled.ok || !disabled.data) return;
   assert.equal(disabled.data.showDeals, false);
+  assert.equal(disabled.data.showQuotes, false);
   assert.equal(disabled.data.showInvoices, false);
   assert.equal(disabled.data.entries.some((entry) => entry.kind === "pipeline"), false);
   assert.equal(disabled.data.entries.some((entry) => entry.kind === "quote"), false);
@@ -701,17 +741,25 @@ test("every read stays inside the business and a disabled feature hides its entr
 
 test("the company page uses the shared timeline panel and removes the old duplicate blocks", () => {
   const timelineSource = readFileSync("components/client/CompanyTimeline.tsx", "utf8");
+  const headerSource = readFileSync("components/client/company/CompanyHeaderCard.tsx", "utf8");
   const logoSource = readFileSync("components/client/CompanyLogoControl.tsx", "utf8");
   const blocksSource = readFileSync("components/client/company/CompanyContentBlocks.tsx", "utf8");
   const pageSource = readFileSync("app/(client)/companies/[id]/page.tsx", "utf8");
   assert.match(timelineSource, /from "@\/components\/shared\/TimelinePanel"/);
-  assert.match(timelineSource, /CompanyLogoControl/);
+  assert.match(headerSource, /CompanyLogoControl/);
+  assert.match(headerSource, /customerSinceWords/);
+  assert.match(headerSource, /<h1/);
+  assert.match(headerSource, /tel:/);
   assert.match(logoSource, /from "@\/components\/shared\/useOptimisticSave"/);
   assert.match(logoSource, /loading: "Saving the logo\.\.\."/);
   assert.match(logoSource, /createObjectURL/);
   assert.match(logoSource, /toastFailed\("save the logo"/);
+  assert.match(pageSource, /CompanyHeaderCard/);
   assert.match(pageSource, /CompanyTimelinePanel/);
   assert.match(pageSource, /CompanyTimelinePage/);
+  assert.match(blocksSource, /title="Quotes"/);
+  assert.match(blocksSource, /COMPANY_LINKED_EMPTY\.quotes/);
+  assert.match(blocksSource, /wonDealTotals|wonValue/);
   assert.doesNotMatch(blocksSource, /Who is here\?/);
   assert.doesNotMatch(blocksSource, /What is in play\?/);
   assert.doesNotMatch(blocksSource, /What happened lately\?/);

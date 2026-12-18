@@ -5815,6 +5815,17 @@ Status: agent's call - pending riv
 Outcome: `tests/plan-panel-label.test.mjs` passes 2 tests; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `lib/plans.ts`; `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `components/client/ClientAppFrame.tsx`; `tests/plan-panel-label.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-488
+Date: 2026-12-18
+Owner: company detail page chat
+Area: Company detail page header, quotes and deal totals
+Problem: The Company detail page showed the timeline and content blocks, but the logo sat in the action strip, the header did not show the business website and phone with the logo, there was no quotes list, and deals showed no won total.
+Decision: Added `CompanyHeaderCard` as the company page header with the editable company logo, name as the one main heading, phone and website links when set, and the plain line `A customer since ...` in the business timezone. The companies table has no address column, so no address is shown. Moved the logo control out of the timeline action strip into that header. Added a Quotes card on the company page showing the five most recent quotes for the company with number, status, title and amount, each linking to its quote, the empty line `No quotes linked yet.`, and `See all quotes` linking to `/quotes?company=...`. Limited the invoices card to the five most recent invoices with its existing empty state and `See all invoices` link. The Deals card lists only open deals with stage and value, shows small `Open value ... · Won value ...` totals, and reads won deals from `opportunity_archive` rows for the company's contacts with `contact_lifecycle = won`, because won leads delete their live card. Linked contacts and the newest-first timeline stay as shared blocks. All reads stay tenant scoped, and no existing actions were changed. Did not edit onboarding, booking, Automations files, sidebar header files or the guide files.
+Why: An owner sees the company identity, linked people, open deals and won total, recent quotes and invoices, and the timeline on one page without jumping between screens.
+Status: agent's call - pending riv
+Outcome: `tests/company-timeline.test.mjs` passes 6 tests and `tests/company-content.test.mjs` passes 13 tests; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `app/(client)/companies/[id]/page.tsx`; `components/client/company/CompanyHeaderCard.tsx`; `components/client/company/CompanyContentBlocks.tsx`; `components/client/CompanyTimeline.tsx`; `lib/db/company-timeline.ts`; `tests/company-timeline.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

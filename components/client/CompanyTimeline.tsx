@@ -1,5 +1,4 @@
 import { ActionStrip, TimelinePanel } from "@/components/shared/TimelinePanel";
-import { CompanyLogoControl } from "@/components/client/CompanyLogoControl";
 import {
   COMPANY_LINKED_EMPTY,
   COMPANY_TIMELINE_EMPTY,
@@ -20,12 +19,10 @@ export function CompanyTimelinePanel({
   data,
   timeZone,
   baseHref,
-  canEditLogo,
 }: {
   data: CompanyTimelineData;
   timeZone: string;
   baseHref: string;
-  canEditLogo: boolean;
 }) {
   const { actions } = data;
   const openDealValue = moneyTotals(actions.openDealTotals);
@@ -41,20 +38,6 @@ export function CompanyTimelinePanel({
     : "Nothing open";
 
   const cells: ActionStripCell[] = [
-    {
-      label: "Company",
-      value: data.company.name,
-      detail: null,
-      href: null,
-      media: (
-        <CompanyLogoControl
-          companyId={data.company.id}
-          companyName={data.company.name}
-          logoUrl={data.company.logoUrl}
-          canEdit={canEditLogo}
-        />
-      ),
-    },
     {
       label: "Main contact",
       value: actions.mainContact ? actions.mainContact.name : COMPANY_LINKED_EMPTY.mainContact,

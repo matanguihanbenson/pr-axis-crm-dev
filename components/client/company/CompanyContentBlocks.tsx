@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BriefcaseBusiness,
   CalendarDays,
+  FileText,
   MessagesSquare,
   ReceiptText,
   Tags,
@@ -24,6 +25,7 @@ import {
   COMPANY_LINKED_EMPTY,
   type CompanyTimelineData,
 } from "@/lib/db/company-timeline";
+import type { TimelineMoney } from "@/lib/timeline";
 import { dateInZone } from "@/lib/booking";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { formatDate, formatRelative } from "@/lib/utils/format";
@@ -38,6 +40,13 @@ function Row({ href, children }: { href: string; children: React.ReactNode }) {
       <ArrowRight aria-hidden className="size-3.5 shrink-0" />
     </Link>
   );
+}
+
+function moneyTotals(rows: TimelineMoney[]): string {
+  return rows
+    .filter((row) => row.cents > 0)
+    .map((row) => invoiceMoneyWords(row.cents, row.currency))
+    .join(" + ");
 }
 
 function timeOf(value: string, timeZone: string): string {
@@ -67,6 +76,12 @@ export function CompanyContentBlocks({
   const companyId = company.id;
   const contactsHref = timeline.actions.contactsHref;
   const dealsHref = "/pipeline";
+  const openDeals = timeline.deals.filter((deal) => deal.open);
+  const hasDealHistory = timeline.deals.length > 0 || timeline.actions.wonDealCount > 0;
+  const openValue = moneyTotals(timeline.actions.openDealTotals);
+  const wonValue = moneyTotals(timeline.actions.wonDealTotals);
+  const recentQuotes = timeline.quotes.slice(0, 5);
+  const recentInvoices = timeline.invoices.slice(0, 5);
   const bookingOn = enabled.includes("appointment");
   const messageOn = enabled.includes("instant_reply");
 
@@ -141,7 +156,7 @@ export function CompanyContentBlocks({
             icon={<BriefcaseBusiness className="size-4" aria-hidden />}
             description={content.openLine ?? undefined}
             action={
-              timeline.deals.length ? (
+              hasDealHistory ? (
                 <Link href={dealsHref} className="inline-flex min-h-11 items-center text-xs text-accent hover:underline">
                   Open the pipeline
                 </Link>
@@ -149,7 +164,7 @@ export function CompanyContentBlocks({
             }
           />
           <CardBody className="border-t border-hairline">
-            {timeline.deals.length === 0 ? (
+            {!hasDealHistory ? (
               <EmptyState
                 compact
                 icon={BriefcaseBusiness}
@@ -161,31 +176,94 @@ export function CompanyContentBlocks({
                 }
               />
             ) : (
-              <ul className="divide-y divide-hairline">
-                {timeline.deals.map((deal) => (
-                  <li key={deal.id}>
-                    <Row href={deal.href}>
-                      <span className="min-w-0">
-                        <span className="block truncate font-medium text-ink">
-                          {deal.title}
-                          {deal.open ? null : (
-                            <span className="ml-2 align-middle">
-                              <Badge tone="neutral">Closed</Badge>
+              <>
+                <p className="border-b border-hairline px-4 py-2 text-xs text-muted">
+                  Open value {openValue || "None"} · Won value {wonValue || "None"}
+                </p>
+                {openDeals.length === 0 ? (
+                  <div className="p-4">
+                    <EmptyState compact icon={BriefcaseBusiness} title="No open deals yet." />
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-hairline">
+                    {openDeals.map((deal) => (
+                      <li key={deal.id}>
+                        <Row href={deal.href}>
+                          <span className="min-w-0">
+                            <span className="block truncate font-medium text-ink">
+                              {deal.title}
                             </span>
-                          )}
+                            <span className="block text-xs text-muted">
+                              {deal.stage} ·{" "}
+                              {deal.amount == null
+                                ? "No value"
+                                : companyMoney(deal.amount, deal.currency)}
+                              {deal.expectedClose
+                                ? ` · Closes ${formatDate(deal.expectedClose, timeZone)}`
+                                : " · No close date"}
+                              {" · "}
+                              {deal.quietDays === 0
+                                ? "Active today"
+                                : `${deal.quietDays} ${deal.quietDays === 1 ? "day" : "days"} since activity`}
+                            </span>
+                          </span>
+                        </Row>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {timeline.showQuotes ? (
+        <Card>
+          <CardHeader
+            title="Quotes"
+            icon={<FileText className="size-4" aria-hidden />}
+            action={
+              timeline.quotes.length ? (
+                <Link
+                  href={`/quotes?company=${companyId}`}
+                  className="inline-flex min-h-11 items-center text-xs text-accent hover:underline"
+                >
+                  See all quotes
+                </Link>
+              ) : null
+            }
+          />
+          <CardBody className="border-t border-hairline">
+            {recentQuotes.length === 0 ? (
+              <EmptyState
+                compact
+                icon={FileText}
+                title={COMPANY_LINKED_EMPTY.quotes}
+              />
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {recentQuotes.map((quote) => (
+                  <li key={quote.id}>
+                    <Row href={quote.href}>
+                      <span className="min-w-0">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-ink">{quote.number}</span>
+                          <Badge
+                            tone={
+                              quote.statusWords === "Accepted"
+                                ? "ok"
+                                : quote.statusWords === "Declined" ||
+                                    quote.statusWords === "Expired"
+                                  ? "danger"
+                                  : "neutral"
+                            }
+                          >
+                            {quote.statusWords}
+                          </Badge>
                         </span>
-                        <span className="block text-xs text-muted">
-                          {deal.stage} ·{" "}
-                          {deal.amount == null
-                            ? "No value"
-                            : companyMoney(deal.amount, deal.currency)}
-                          {deal.expectedClose
-                            ? ` · Closes ${formatDate(deal.expectedClose, timeZone)}`
-                            : " · No close date"}
-                          {" · "}
-                          {deal.quietDays === 0
-                            ? "Active today"
-                            : `${deal.quietDays} ${deal.quietDays === 1 ? "day" : "days"} since activity`}
+                        <span className="mt-0.5 block text-xs text-muted">
+                          {quote.title} · {invoiceMoneyWords(quote.totalCents, quote.currency)}
                         </span>
                       </span>
                     </Row>
@@ -214,7 +292,7 @@ export function CompanyContentBlocks({
             }
           />
           <CardBody className="border-t border-hairline">
-            {timeline.invoices.length === 0 ? (
+            {recentInvoices.length === 0 ? (
               <EmptyState
                 compact
                 icon={ReceiptText}
@@ -227,7 +305,7 @@ export function CompanyContentBlocks({
               />
             ) : (
               <ul className="divide-y divide-hairline">
-                {timeline.invoices.map((invoice) => (
+                {recentInvoices.map((invoice) => (
                   <li key={invoice.id}>
                     <Row href={invoice.href}>
                       <span className="min-w-0">

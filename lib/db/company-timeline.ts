@@ -39,6 +39,7 @@ export const COMPANY_LINKED_EMPTY = {
   mainContact: "No contact linked yet.",
   contacts: "No contacts linked yet.",
   deals: "No deals linked yet.",
+  quotes: "No quotes linked yet.",
   invoices: "No invoices linked yet.",
 } as const;
 
@@ -71,6 +72,17 @@ export type CompanyTimelineDeal = {
   open: boolean;
 };
 
+export type CompanyTimelineQuote = {
+  id: string;
+  number: string;
+  title: string;
+  href: string;
+  statusWords: string;
+  totalCents: number;
+  currency: string;
+  at: string | null;
+};
+
 export type CompanyTimelineInvoice = {
   id: string;
   number: string;
@@ -90,6 +102,8 @@ export type CompanyTimelineActions = {
   dealsHref: string | null;
   openDealCount: number;
   openDealTotals: TimelineMoney[];
+  wonDealCount: number;
+  wonDealTotals: TimelineMoney[];
   openInvoiceCount: number;
   openOwed: TimelineMoney[];
   overdueCount: number;
@@ -111,12 +125,14 @@ export type CompanyTimelineData = {
   };
   contacts: CompanyTimelineContact[];
   deals: CompanyTimelineDeal[];
+  quotes: CompanyTimelineQuote[];
   invoices: CompanyTimelineInvoice[];
   entries: TimelineEntry[];
   hasMore: boolean;
   page: number;
   actions: CompanyTimelineActions;
   showDeals: boolean;
+  showQuotes: boolean;
   showInvoices: boolean;
 };
 
@@ -182,6 +198,11 @@ type DealRow = {
   updated_at: string;
   stage: Joined<{ name: string }>;
   pipeline: Joined<{ name: string }>;
+};
+
+type WonDealRow = {
+  value_amount: number | string | null;
+  value_currency_code: string | null;
 };
 
 function contactHref(person: Pick<ContactRow, "id" | "lifecycle">): string {
@@ -327,7 +348,7 @@ export async function getCompanyTimelinePage(
     ),
   ];
 
-  const [dealsResult, visitsResult, invoiceRows, contactQuoteIds, emailRows, heldRows] =
+  const [dealsResult, wonDealsResult, visitsResult, invoiceRows, contactQuoteIds, emailRows, heldRows] =
     await Promise.all([
       features.hasPipeline
         ? query<DealRow[]>(() =>
@@ -343,6 +364,16 @@ export async function getCompanyTimelinePage(
               .order("updated_at", { ascending: false }),
           )
         : Promise.resolve({ ok: true as const, data: [] as DealRow[] }),
+      features.hasPipeline && contactIds.length > 0
+        ? query<WonDealRow[]>(() =>
+            supabase
+              .from("opportunity_archive")
+              .select("value_amount, value_currency_code")
+              .eq("tenant_id", tenantId)
+              .in("contact_id", contactIds)
+              .eq("contact_lifecycle", "won"),
+          )
+        : Promise.resolve({ ok: true as const, data: [] as WonDealRow[] }),
       features.hasCalendar && contactIds.length > 0
         ? readCompanyVisits(supabase, tenantId, contactIds, timeZone, currency, now)
         : Promise.resolve({
@@ -376,6 +407,7 @@ export async function getCompanyTimelinePage(
         : Promise.resolve({ ok: true as const, data: [] as HeldRow[] }),
     ]);
   if (!dealsResult.ok) return dealsResult;
+  if (!wonDealsResult.ok) return wonDealsResult;
   if (!visitsResult.ok) return visitsResult;
   if (!invoiceRows.ok) return invoiceRows;
   if (!contactQuoteIds.ok) return contactQuoteIds;
@@ -637,6 +669,32 @@ export async function getCompanyTimelinePage(
     const code = (deal.currency ?? "USD").toUpperCase() || "USD";
     openDealMap.set(code, (openDealMap.get(code) ?? 0) + Math.round(deal.amount * 100));
   }
+  const wonDealMap = new Map<string, number>();
+  for (const deal of wonDealsResult.data) {
+    if (deal.value_amount == null) continue;
+    const amount = Number(deal.value_amount);
+    if (!Number.isFinite(amount)) continue;
+    const code = (deal.value_currency_code ?? "USD").toUpperCase() || "USD";
+    wonDealMap.set(code, (wonDealMap.get(code) ?? 0) + Math.round(amount * 100));
+  }
+  const quoteList: CompanyTimelineQuote[] = quotes
+    .map((quote) => ({
+      id: quote.id,
+      number: quote.number,
+      title: quote.title,
+      href: `/quotes/${quote.id}`,
+      statusWords: quote.statusWords,
+      totalCents: quote.totalCents,
+      currency,
+      at: quote.decidedAt ?? quote.answeredAt ?? quote.sentAt ?? null,
+    }))
+    .sort(
+      (left, right) =>
+        (right.at ?? "").localeCompare(left.at ?? "") ||
+        right.number.localeCompare(left.number) ||
+        left.id.localeCompare(right.id),
+    )
+    .slice(0, 5);
 
   return {
     ok: true,
@@ -654,11 +712,13 @@ export async function getCompanyTimelinePage(
       },
       contacts,
       deals,
+      quotes: quoteList,
       invoices,
       entries: visible,
       hasMore,
       page,
       showDeals: features.hasPipeline,
+      showQuotes: features.hasQuotes,
       showInvoices: features.hasQuotes,
       actions: {
         mainContact: main ? { id: main.id, name: main.name, href: main.href } : null,
@@ -666,6 +726,8 @@ export async function getCompanyTimelinePage(
         dealsHref: features.hasPipeline ? "/pipeline" : null,
         openDealCount: openDeals.length,
         openDealTotals: moneyMapToRows(openDealMap),
+        wonDealCount: wonDealsResult.data.length,
+        wonDealTotals: moneyMapToRows(wonDealMap),
         openInvoiceCount,
         openOwed: moneyMapToRows(openOwed),
         overdueCount,

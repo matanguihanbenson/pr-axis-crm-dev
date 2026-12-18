@@ -5,6 +5,7 @@ import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
 import { ContactFields } from "@/components/client/ContactFields";
 import { CompanyTimelinePanel } from "@/components/client/CompanyTimeline";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
+import { CompanyHeaderCard } from "@/components/client/company/CompanyHeaderCard";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { ProjectsBlock } from "@/components/client/projects/ProjectsBlock";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -169,8 +170,6 @@ export default async function CompanyPage({ params, searchParams }: {
   return (
     <>
       <PageHeader
-        title={record.name}
-        description={customerSinceWords(record.created_at, timeZone)}
         backHref="/companies"
         breadcrumbs={[{ label: "Companies", href: "/companies" }, { label: record.name }]}
         actions={
@@ -189,11 +188,22 @@ export default async function CompanyPage({ params, searchParams }: {
       />
 
       <div className="space-y-4">
+        <CompanyHeaderCard
+          company={{
+            id: record.id,
+            name: record.name,
+            logoUrl: timeline.data.company.logoUrl,
+            phone: record.phone,
+            website: record.website,
+            createdAt: record.created_at,
+          }}
+          timeZone={timeZone}
+          canEditLogo={can(role, "contacts.write")}
+        />
         <CompanyTimelinePanel
           data={timeline.data}
           timeZone={timeZone}
           baseHref={`/companies/${id}`}
-          canEditLogo={can(role, "contacts.write")}
         />
         <CompanyContentBlocks
           content={content.data}
