@@ -23,6 +23,11 @@ if (!url || !serviceKey || !databaseUrl) {
 }
 
 mock.module("server-only", () => ({}));
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ push() {}, replace() {}, refresh() {} }),
+  usePathname: () => "/visits",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
 const db = connectDatabase(databaseUrl);
@@ -45,11 +50,22 @@ let detail;
 let staffCut;
 let staffOther;
 let otherVisitId;
+let companyA;
 
 const { getVisitsPage } = await import("@/lib/db/visits");
-const { VISITS_COPY, cancelledVisitsWords, visitCalendarHref, visitsSummaryWords } =
-  await import("@/lib/visits-words");
+const {
+  VISITS_COPY,
+  cancelledVisitsWords,
+  parseVisitStatusFilter,
+  visitCalendarHref,
+  visitsEmptyFilterLine,
+  visitsPageHref,
+  visitsSummaryWords,
+} = await import("@/lib/visits-words");
 const { VisitsEmpty } = await import("@/components/client/visits/VisitsEmpty");
+const { VisitsContent } = await import("@/components/client/visits/VisitsContent");
+const { VisitsSummaryCards } = await import("@/components/client/visits/VisitsSummaryCards");
+const { ToastProvider } = await import("@/components/shared/ToastProvider");
 const { buildNav, MODULES } = await import("@/lib/modules");
 
 async function makeTenant(label) {
@@ -159,6 +175,11 @@ async function page(tenantId, view, extra = {}, pageNumber = 1) {
 }
 
 beforeAll(async () => {
+  await db.unsafe(
+    readFileSync("supabase/migrations/20261218130000_visits_page_company_summary.sql", "utf8"),
+  );
+  await db.unsafe("notify pgrst, 'reload schema'");
+
   tenantA = await makeTenant("a");
   tenantB = await makeTenant("b");
   tenantC = await makeTenant("c");
@@ -169,6 +190,15 @@ beforeAll(async () => {
   await makeUser(tenantA, "looker", "Owner View");
 
   ana = await makeContact(tenantA, "Ana Customer");
+  companyA = await service
+    .from("companies")
+    .insert({ tenant_id: tenantA, name: `Acme Visits ${stamp}` })
+    .select("id")
+    .single();
+  assert.equal(companyA.error, null, String(companyA.error));
+  companyA = companyA.data.id;
+  const linked = await service.from("contacts").update({ company_id: companyA }).eq("id", ana);
+  assert.equal(linked.error, null, String(linked.error));
   ben = await makeContact(tenantA, "Ben Customer");
   zed = await makeContact(tenantA, "Zed Person");
   otherPerson = await makeContact(tenantB, "Other Business Person");
@@ -213,6 +243,7 @@ afterAll(async () => {
     await service.from("appointments").delete().eq("tenant_id", tenantId);
     await service.from("services").delete().eq("tenant_id", tenantId);
     await service.from("contacts").delete().eq("tenant_id", tenantId);
+    await service.from("companies").delete().eq("tenant_id", tenantId);
     await db`delete from public.audit_log where tenant_id = ${tenantId}`;
     await service.from("tenant_members").delete().eq("tenant_id", tenantId);
     await service.from("tenants").delete().eq("id", tenantId);
@@ -343,6 +374,162 @@ test("a search matches a name and not a service word wrongly", async () => {
 
   const literal = await page(tenantA, "upcoming", { q: "%" });
   assert.equal(literal.rows.length, 0, "a percent sign is searched literally");
+});
+
+test("the summary cards count completed, coming up, cancelled and value apart from status", async () => {
+  const upcoming = await page(tenantA, "upcoming");
+  assert.deepEqual(upcoming.summary, {
+    completed: 1,
+    upcoming: 4,
+    cancelled: 1,
+    valueCents: 16000,
+  });
+  const past = await page(tenantA, "past");
+  assert.deepEqual(past.summary, {
+    completed: 2,
+    upcoming: 2,
+    cancelled: 2,
+    valueCents: 14000,
+  });
+
+  const detailPage = await page(tenantA, "upcoming", { serviceId: detail });
+  assert.deepEqual(detailPage.summary, {
+    completed: 0,
+    upcoming: 3,
+    cancelled: 0,
+    valueCents: 9000,
+  });
+});
+
+test("the status filter narrows rows while the summary stays on the range and filters", async () => {
+  const completed = await page(tenantA, "upcoming", { statusFilter: "completed" });
+  assert.deepEqual(completed.rows.map((row) => row.status), ["completed"]);
+  assert.equal(completed.totalRows, 1);
+  assert.equal(completed.count, 1);
+  assert.equal(completed.totalCents, 5000);
+  assert.equal(completed.cancelled, 0);
+  assert.deepEqual(completed.summary, { completed: 1, upcoming: 4, cancelled: 1, valueCents: 16000 });
+
+  const coming = await page(tenantA, "upcoming", { statusFilter: "upcoming" });
+  assert.equal(coming.rows.length, 4);
+  assert.equal(coming.rows.every((row) => row.status === "booked" || row.status === "confirmed"), true);
+  assert.equal(coming.totalRows, 4);
+  assert.equal(coming.count, 4);
+  assert.equal(coming.totalCents, 11000);
+
+  const cancelled = await page(tenantA, "upcoming", { statusFilter: "cancelled" });
+  assert.equal(cancelled.rows.length, 1);
+  assert.equal(cancelled.rows[0].status, "cancelled");
+  assert.equal(cancelled.totalRows, 1);
+  assert.equal(cancelled.count, 0);
+  assert.equal(cancelled.cancelled, 1);
+  assert.equal(cancelled.totalCents, 0);
+
+  const range = {
+    from: "2026-12-01",
+    to: "2026-12-31",
+    startIso: "2026-12-01T00:00:00.000Z",
+    endIso: "2027-01-01T00:00:00.000Z",
+  };
+  const allInRange = await page(tenantA, "past", { reportRange: range, statusFilter: null });
+  assert.equal(allInRange.totalRows, 12);
+  assert.deepEqual(allInRange.summary, { completed: 3, upcoming: 6, cancelled: 3, valueCents: 30000 });
+
+  const detailCompleted = await page(tenantA, "past", {
+    reportRange: range,
+    serviceId: detail,
+    statusFilter: "completed",
+  });
+  assert.equal(detailCompleted.rows.length, 1);
+  assert.equal(detailCompleted.rows[0].serviceName, "Detail");
+  assert.equal(detailCompleted.rows[0].status, "completed");
+  assert.equal(detailCompleted.totalCents, 3000);
+  assert.deepEqual(detailCompleted.summary, {
+    completed: 1,
+    upcoming: 5,
+    cancelled: 0,
+    valueCents: 18000,
+  });
+});
+
+test("plain empty lines follow the chosen filter", async () => {
+  assert.equal(parseVisitStatusFilter("completed"), "completed");
+  assert.equal(parseVisitStatusFilter("coming-up"), "upcoming");
+  assert.equal(parseVisitStatusFilter("cancelled"), "cancelled");
+  assert.equal(parseVisitStatusFilter("unknown"), null);
+  assert.equal(
+    visitsEmptyFilterLine({ statusFilter: "upcoming", rangeActive: true }),
+    "No visits coming up in this range.",
+  );
+  assert.equal(
+    visitsEmptyFilterLine({ statusFilter: "completed", rangeActive: true }),
+    "No visits completed in this range.",
+  );
+  assert.equal(
+    visitsEmptyFilterLine({ statusFilter: "cancelled", rangeActive: false }),
+    "No cancelled visits.",
+  );
+  assert.equal(
+    visitsEmptyFilterLine({ serviceSelected: true, rangeActive: true }),
+    "No visits for this service in this range.",
+  );
+  assert.equal(visitsEmptyFilterLine({}), null);
+
+  const html = renderToStaticMarkup(
+    createElement(VisitsEmpty, {
+      filtering: true,
+      hasAny: true,
+      view: "upcoming",
+      clearHref: "/visits",
+      statusFilter: "upcoming",
+      rangeActive: true,
+    }),
+  );
+  assert.match(html, /No visits coming up in this range\./);
+  assert.match(html, /Clear filters/);
+});
+
+test("every visit row links its contact and company and shows the saved price", async () => {
+  const upcoming = await page(tenantA, "upcoming");
+  const anaRows = upcoming.rows.filter((row) => row.contactId === ana);
+  assert.ok(anaRows.length > 0);
+  assert.equal(anaRows.every((row) => row.companyId === companyA), true);
+  assert.equal(anaRows.every((row) => row.companyName === `Acme Visits ${stamp}`), true);
+  const noCompany = upcoming.rows.find((row) => row.contactName === "Ben Customer");
+  assert.equal(noCompany.companyId, null);
+  assert.equal(noCompany.companyName, null);
+
+  const html = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(VisitsSummaryCards, {
+        summary: upcoming.summary,
+        currency: upcoming.currency,
+      }),
+      createElement(VisitsContent, {
+        data: upcoming,
+        people: [{ id: staff1, label: "Ana Serve" }],
+        services: [
+          { id: wash, name: "Wash" },
+          { id: detail, name: "Detail" },
+        ],
+        initial: { staff: "", service: "", q: "", status: "", range: "" },
+        viewHref: () => "/visits",
+        pageHref: () => "/visits",
+        clearHref: "/visits",
+      }),
+    ),
+  );
+  assert.match(html, /Visits completed/);
+  assert.match(html, /Visits coming up/);
+  assert.match(html, /Cancelled/);
+  assert.match(html, /Visit value/);
+  assert.match(html, /\$160/);
+  assert.match(html, new RegExp(`href="/contacts/${ana}"`));
+  assert.match(html, new RegExp(`href="/companies/${companyA}"`));
+  assert.match(html, new RegExp(`Acme Visits ${stamp}`));
+  assert.match(html, /\$50/);
 });
 
 test("the empty-filter sentence appears", async () => {

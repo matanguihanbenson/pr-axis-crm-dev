@@ -23,10 +23,11 @@ import { visitStatusWords } from "./contact-visits";
 import {
   parseInvoiceReportQuery,
   parsePipelineReportQuery,
-  parseVisitsReportQuery,
+  parseReportRangeSlug,
+  reportKeyForSlug,
 } from "@/lib/report-links";
 import { visitMomentWords } from "@/lib/visit-repeat";
-import { visitsSearchText } from "@/lib/visits-words";
+import { parseVisitStatusFilter, visitsSearchText } from "@/lib/visits-words";
 
 export const LIST_EXPORT_KINDS = [
   "contacts",
@@ -496,11 +497,12 @@ async function readVisitsExport(
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const currency = tenant.currency_code ?? null;
   const today = todayIn(timeZone, now);
-  const reportQuery = parseVisitsReportQuery({ range: params.range, status: params.status });
-  const report = reportQuery
-    ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
+  const rangeSlug = parseReportRangeSlug(params.range);
+  const range = rangeSlug
+    ? reportRange(reportKeyForSlug(rangeSlug), today, timeZone)
     : null;
-  const view = report ? "past" : params.view === "past" ? "past" : "upcoming";
+  const statusFilter = parseVisitStatusFilter(params.status);
+  const view = range ? "past" : params.view === "past" ? "past" : "upcoming";
   const staffUserId = z.uuid().safeParse(params.staff).success ? params.staff! : null;
   const serviceId = z.uuid().safeParse(params.service).success ? params.service! : null;
   const q = visitsSearchText(params.q);
@@ -509,7 +511,8 @@ async function readVisitsExport(
     staffUserId,
     serviceId,
     q,
-    reportRange: report?.range ?? null,
+    reportRange: range,
+    statusFilter,
     pageSize: 100,
   };
   const first = await getVisitsPage(supabase, tenant.id, timeZone, currency, filter, 1, now);

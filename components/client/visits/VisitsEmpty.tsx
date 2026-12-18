@@ -1,8 +1,8 @@
 import { CalendarDays } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
-import type { VisitsView } from "@/lib/visits-words";
-import { visitsCopy } from "@/lib/visits-words";
+import type { VisitStatusFilter, VisitsView } from "@/lib/visits-words";
+import { visitsCopy, visitsEmptyFilterLine } from "@/lib/visits-words";
 import { DEFAULT_WORK_WORD, workWords } from "@/lib/visit-words";
 
 export function VisitsEmpty({
@@ -10,23 +10,35 @@ export function VisitsEmpty({
   hasAny,
   view,
   clearHref,
+  statusFilter = null,
+  serviceSelected = false,
+  rangeActive = false,
   workWord = DEFAULT_WORK_WORD,
 }: {
   filtering: boolean;
   hasAny: boolean;
   view: VisitsView;
   clearHref: string;
+  statusFilter?: VisitStatusFilter | null;
+  serviceSelected?: boolean;
+  rangeActive?: boolean;
   workWord?: unknown;
 }) {
   const copy = visitsCopy(workWord);
   const words = workWords(workWord);
   if (filtering) {
+    const line = visitsEmptyFilterLine({
+      statusFilter,
+      serviceSelected,
+      rangeActive,
+      workWord,
+    });
     return (
       <EmptyState
         headingLevel={2}
         icon={CalendarDays}
         title={`No matching ${words.lowerMany}`}
-        description={copy.emptyFilter}
+        description={line ?? copy.emptyFilter}
         action={<Button href={clearHref}>{copy.clearFilters}</Button>}
       />
     );

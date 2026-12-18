@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { RowActions } from "@/components/shared/RowActions";
@@ -15,6 +16,7 @@ import {
   visitCalendarHref,
   visitsCopy,
   visitsSummaryWords,
+  type VisitStatusFilter,
 } from "@/lib/visits-words";
 import { VisitsEmpty } from "./VisitsEmpty";
 import { VisitsFilters } from "./VisitsFilters";
@@ -35,7 +37,7 @@ export function VisitsContent({
   data: VisitsPageData;
   people: { id: string; label: string }[];
   services: { id: string; name: string }[];
-  initial: { staff: string; service: string; q: string };
+  initial: { staff: string; service: string; q: string; status?: string; range?: string };
   viewHref: (view: "upcoming" | "past") => string;
   pageHref: (page: number) => string;
   clearHref: string;
@@ -45,7 +47,10 @@ export function VisitsContent({
 }) {
   const words = workWords(workWord);
   const copy = visitsCopy(workWord);
-  const filtering = Boolean(initial.q || initial.staff || initial.service || reportMode);
+  const statusFilter = (initial.status || null) as VisitStatusFilter | null;
+  const filtering = Boolean(
+    initial.q || initial.staff || initial.service || initial.status || initial.range || reportMode,
+  );
   const shownFrom = data.totalRows === 0 ? 0 : (data.page - 1) * VISITS_PAGE_SIZE + 1;
   const shownTo = Math.min(data.page * VISITS_PAGE_SIZE, data.totalRows);
 
@@ -60,7 +65,24 @@ export function VisitsContent({
     {
       key: "person",
       header: "Person",
-      render: (row) => <span className="font-medium wrap-anywhere text-ink">{row.contactName}</span>,
+      render: (row) => (
+        <span className="flex min-w-0 flex-col items-start gap-0.5 max-xl:items-end">
+          <Link
+            href={`/contacts/${row.contactId}`}
+            className="touch-target inline-flex items-center font-medium wrap-anywhere text-accent hover:underline"
+          >
+            {row.contactName}
+          </Link>
+          {row.companyId && row.companyName ? (
+            <Link
+              href={`/companies/${row.companyId}`}
+              className="touch-target inline-flex items-center text-xs wrap-anywhere text-muted hover:text-accent hover:underline"
+            >
+              {row.companyName}
+            </Link>
+          ) : null}
+        </span>
+      ),
     },
     {
       key: "service",
@@ -97,6 +119,9 @@ export function VisitsContent({
       hasAny={data.hasAny}
       view={data.view}
       clearHref={clearHref}
+      statusFilter={statusFilter}
+      serviceSelected={Boolean(initial.service)}
+      rangeActive={Boolean(initial.range)}
       workWord={workWord}
     />
   );

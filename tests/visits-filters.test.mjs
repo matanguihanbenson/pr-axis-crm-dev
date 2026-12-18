@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   VISITS_SEARCH_MAX_LENGTH,
   knownVisitFilterId,
+  parseVisitStatusFilter,
+  visitStatusFilterLabel,
   visitsPageHref,
   visitsSearchText,
 } from "@/lib/visits-words";
@@ -35,5 +37,29 @@ test("an unknown staff or service id is left out of the filters and URL", () => 
   assert.equal(
     visitsPageHref({ view: "past", q: "wash", staffUserId: knownStaff, serviceId: knownService }),
     `/visits?view=past&q=wash&staff=${knownStaff}&service=${knownService}`,
+  );
+});
+
+test("status and range filters stay in the Visits URL", () => {
+  assert.equal(parseVisitStatusFilter("upcoming"), "upcoming");
+  assert.equal(parseVisitStatusFilter("coming-up"), "upcoming");
+  assert.equal(parseVisitStatusFilter("completed"), "completed");
+  assert.equal(parseVisitStatusFilter("cancelled"), "cancelled");
+  assert.equal(parseVisitStatusFilter("nope"), null);
+  assert.equal(visitStatusFilterLabel("completed"), "Completed visits");
+  assert.equal(visitStatusFilterLabel("upcoming"), "Visits coming up");
+  assert.equal(visitStatusFilterLabel("cancelled"), "Cancelled visits");
+
+  assert.equal(
+    visitsPageHref({ view: "past", rangeSlug: "this-month", statusFilter: "completed" }),
+    "/visits?view=past&range=this-month&status=completed",
+  );
+  assert.equal(
+    visitsPageHref({ view: "upcoming", statusFilter: "cancelled", page: 2 }),
+    "/visits?status=cancelled&page=2",
+  );
+  assert.equal(
+    visitsPageHref({ view: "past", rangeSlug: "this-quarter", statusFilter: null }),
+    "/visits?view=past&range=this-quarter",
   );
 });

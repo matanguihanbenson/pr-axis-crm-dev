@@ -4,9 +4,58 @@ import { visitMomentWords } from "@/lib/visit-repeat";
 import { DEFAULT_WORK_WORD, WORK_WORD_EMPTY, workCountWords, workWords } from "@/lib/visit-words";
 
 export type VisitsView = "upcoming" | "past";
+export type VisitStatusFilter = "completed" | "upcoming" | "cancelled";
 
 export const VISITS_PAGE_SIZE = 25;
 export const VISITS_SEARCH_MAX_LENGTH = 120;
+export const VISIT_STATUS_FILTERS: readonly VisitStatusFilter[] = [
+  "completed",
+  "upcoming",
+  "cancelled",
+];
+export const VISIT_RANGE_OPTIONS = [
+  { value: "", label: "All dates" },
+  { value: "this-month", label: "This month" },
+  { value: "last-month", label: "Last month" },
+  { value: "this-quarter", label: "This quarter" },
+  { value: "this-year", label: "This year" },
+] as const;
+
+export function parseVisitStatusFilter(
+  value: string | string[] | null | undefined,
+): VisitStatusFilter | null {
+  if (Array.isArray(value) || typeof value !== "string") return null;
+  if (value === "coming-up") return "upcoming";
+  return (VISIT_STATUS_FILTERS as readonly string[]).includes(value)
+    ? (value as VisitStatusFilter)
+    : null;
+}
+
+export function visitStatusFilterLabel(filter: VisitStatusFilter): string {
+  if (filter === "completed") return "Completed visits";
+  if (filter === "upcoming") return "Visits coming up";
+  return "Cancelled visits";
+}
+
+export function visitsEmptyFilterLine({
+  statusFilter,
+  serviceSelected,
+  rangeActive,
+  workWord = DEFAULT_WORK_WORD,
+}: {
+  statusFilter?: VisitStatusFilter | null;
+  serviceSelected?: boolean;
+  rangeActive?: boolean;
+  workWord?: unknown;
+}): string | null {
+  const word = workWords(workWord);
+  const tail = rangeActive ? " in this range." : ".";
+  if (statusFilter === "upcoming") return `No ${word.lowerMany} coming up${tail}`;
+  if (statusFilter === "completed") return `No ${word.lowerMany} completed${tail}`;
+  if (statusFilter === "cancelled") return `No cancelled ${word.lowerMany}${tail}`;
+  if (serviceSelected) return `No ${word.lowerMany} for this service${tail}`;
+  return null;
+}
 
 export function visitsSearchText(raw: string | undefined): string {
   return (raw ?? "").trim().slice(0, VISITS_SEARCH_MAX_LENGTH);
@@ -28,6 +77,7 @@ export function visitsPageHref({
   page = 1,
   rangeSlug = null,
   status = null,
+  statusFilter = null,
 }: {
   view: VisitsView;
   q?: string;
@@ -36,16 +86,16 @@ export function visitsPageHref({
   page?: number;
   rangeSlug?: string | null;
   status?: string | null;
+  statusFilter?: VisitStatusFilter | null;
 }): string {
   const search = new URLSearchParams();
   if (view === "past") search.set("view", "past");
   if (q) search.set("q", q);
   if (staffUserId) search.set("staff", staffUserId);
   if (serviceId) search.set("service", serviceId);
-  if (rangeSlug && status === "completed") {
-    search.set("range", rangeSlug);
-    search.set("status", "completed");
-  }
+  if (rangeSlug) search.set("range", rangeSlug);
+  const chosenStatus = statusFilter ?? status;
+  if (chosenStatus) search.set("status", chosenStatus);
   if (page > 1) search.set("page", String(page));
   const text = search.toString();
   return text ? `/visits?${text}` : "/visits";
@@ -64,6 +114,10 @@ export function visitsCopy(workWord: unknown = DEFAULT_WORK_WORD) {
     openCalendar: "Open calendar",
     everyone: "Everyone",
     allServices: "All services",
+    allStatuses: "All statuses",
+    allDates: "All dates",
+    statusLabel: "Status",
+    dateRangeLabel: "Date range",
     noPrice: "No price",
     nobody: "Nobody yet",
     searchLabel: `Search ${word.lowerMany}`,
@@ -82,6 +136,8 @@ export const VISITS_COPY = {
   openCalendar: "Open calendar",
   everyone: "Everyone",
   allServices: "All services",
+  allStatuses: "All statuses",
+  allDates: "All dates",
   noPrice: "No price",
   nobody: "Nobody yet",
   searchLabel: "Search visits",

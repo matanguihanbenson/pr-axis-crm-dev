@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { VisitsContent } from "@/components/client/visits/VisitsContent";
+import { VisitsSummaryCards } from "@/components/client/visits/VisitsSummaryCards";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -16,11 +17,13 @@ import { followUpAssignees } from "@/lib/db/follow-up";
 import { listActiveServices } from "@/lib/db/services";
 import { reportRange } from "@/lib/db/reports";
 import { getVisitsPage } from "@/lib/db/visits";
-import { parseVisitsReportQuery } from "@/lib/report-links";
+import { parseReportRangeSlug, reportKeyForSlug } from "@/lib/report-links";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { workWords } from "@/lib/visit-words";
 import {
   knownVisitFilterId,
+  parseVisitStatusFilter,
+  visitStatusFilterLabel,
   visitsPageHref,
   visitsSearchText,
   type VisitsView,
@@ -58,11 +61,12 @@ export default async function VisitsPage({
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const currency = tenant.currency_code ?? null;
   const today = dateInZone(new Date(), timeZone);
-  const reportQuery = parseVisitsReportQuery({ range: params.range, status: params.status });
-  const report = reportQuery
-    ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
+  const rangeSlug = parseReportRangeSlug(params.range);
+  const range = rangeSlug
+    ? reportRange(reportKeyForSlug(rangeSlug), today, timeZone)
     : null;
-  const view: VisitsView = report ? "past" : params.view === "past" ? "past" : "upcoming";
+  const statusFilter = parseVisitStatusFilter(params.status);
+  const view: VisitsView = range ? "past" : params.view === "past" ? "past" : "upcoming";
   const rawStaff = typeof params.staff === "string" ? params.staff : null;
   const rawService = typeof params.service === "string" ? params.service : null;
   const rawQ = typeof params.q === "string" ? params.q : null;
@@ -77,7 +81,14 @@ export default async function VisitsPage({
       tenant.id,
       timeZone,
       currency,
-      { view, staffUserId: shapeStaff, serviceId: shapeService, q, reportRange: report?.range ?? null },
+      {
+        view,
+        staffUserId: shapeStaff,
+        serviceId: shapeService,
+        q,
+        reportRange: range,
+        statusFilter,
+      },
       page,
     ),
     followUpAssignees(supabase),
@@ -108,8 +119,8 @@ export default async function VisitsPage({
       staffUserId,
       serviceId,
       page: nextPage,
-      rangeSlug: report?.slug ?? null,
-      status: report ? "completed" : null,
+      rangeSlug,
+      statusFilter,
     });
   }
 
@@ -131,19 +142,30 @@ export default async function VisitsPage({
         info={
           <InfoPopover
             title={words.many}
-            body={`Upcoming lists today and later, nearest first. Past lists ${words.lowerMany} before today, latest first. Filter by the person who handles the ${words.lowerOne} or by service.`}
+            body={`Upcoming lists today and later, nearest first. Past lists ${words.lowerMany} before today, latest first. Filter by status, the person who handles the ${words.lowerOne}, service or date range to see the summary and the rows you need.`}
           />
         }
       />
-      {report ? (
+      {range ? (
         <div className="mb-6">
           <ReportRangeLine
-            title={report.range.title}
+            title={range.title}
             clearHref="/visits"
-            filter={{ label: "Completed visits", href: "/visits" }}
+            filter={
+              statusFilter
+                ? { label: visitStatusFilterLabel(statusFilter), href: "/visits" }
+                : undefined
+            }
           />
         </div>
       ) : null}
+      <div className="mb-6">
+        <VisitsSummaryCards
+          summary={visits.data.summary}
+          currency={visits.data.currency}
+          workWord={tenant.work_word}
+        />
+      </div>
       {bookingLink?.ok ? (
         <div className="mb-6">
           <BookingLinkCard
@@ -159,19 +181,25 @@ export default async function VisitsPage({
         data={visits.data}
         people={people.data.map((person) => ({ id: person.id, label: person.label }))}
         services={services.data.map((service) => ({ id: service.id, name: service.name }))}
-        initial={{ staff: staffUserId ?? "", service: serviceId ?? "", q }}
+        initial={{
+          staff: staffUserId ?? "",
+          service: serviceId ?? "",
+          q,
+          status: statusFilter ?? "",
+          range: rangeSlug ?? "",
+        }}
         viewHref={(nextView) => href(nextView)}
         pageHref={(nextPage) => href(view, nextPage)}
-        clearHref={report ? "/visits" : href(view)}
-        reportMode={Boolean(report)}
+        clearHref={range ? "/visits" : href(view)}
+        reportMode={Boolean(range)}
         workWord={tenant.work_word}
         exportParams={{
           view,
           staff: staffUserId ?? undefined,
           service: serviceId ?? undefined,
           q: q || undefined,
-          range: report?.slug,
-          status: report ? "completed" : undefined,
+          range: rangeSlug ?? undefined,
+          status: statusFilter ?? undefined,
         }}
       />
     </>

@@ -6,7 +6,11 @@ import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { AppError } from "@/lib/errors";
 import type { AppointmentStatus } from "./types";
 import { query, type Result } from "./result";
-import { VISITS_PAGE_SIZE, type VisitsView } from "@/lib/visits-words";
+import {
+  VISITS_PAGE_SIZE,
+  type VisitStatusFilter,
+  type VisitsView,
+} from "@/lib/visits-words";
 
 export type VisitsFilter = {
   view: VisitsView;
@@ -19,6 +23,8 @@ export type VisitsFilter = {
     startIso: string;
     endIso: string;
   } | null;
+  /** Explicit status narrowing; omitted keeps the report range completed-only. */
+  statusFilter?: VisitStatusFilter | null;
   pageSize?: number;
 };
 
@@ -27,11 +33,20 @@ export type VisitListRow = {
   startsAt: string;
   contactId: string;
   contactName: string;
+  companyId: string | null;
+  companyName: string | null;
   title: string;
   serviceName: string | null;
   priceCents: number | null;
   status: AppointmentStatus;
   staffName: string | null;
+};
+
+export type VisitsSummary = {
+  completed: number;
+  upcoming: number;
+  cancelled: number;
+  valueCents: number;
 };
 
 export type VisitsPageData = {
@@ -41,6 +56,8 @@ export type VisitsPageData = {
   totalCents: number;
   /** Cancelled visits in the filtered view, counted apart. */
   cancelled: number;
+  /** Counts for the summary cards across the range and filters, apart from status. */
+  summary: VisitsSummary;
   totalRows: number;
   /** The next or last visit moment in the filtered view, or null. */
   marker: string | null;
@@ -56,6 +73,12 @@ const RPC_RESULT = z.object({
   count: z.coerce.number().int().nonnegative(),
   totalCents: z.coerce.number().int().nonnegative(),
   cancelled: z.coerce.number().int().nonnegative(),
+  summary: z.object({
+    completed: z.coerce.number().int().nonnegative(),
+    upcoming: z.coerce.number().int().nonnegative(),
+    cancelled: z.coerce.number().int().nonnegative(),
+    valueCents: z.coerce.number().int().nonnegative(),
+  }),
   marker: z.string().nullable(),
   hasAny: z.boolean(),
   rows: z.array(
@@ -64,6 +87,8 @@ const RPC_RESULT = z.object({
       startsAt: z.string(),
       contactId: z.uuid(),
       contactName: z.string(),
+      companyId: z.uuid().nullable(),
+      companyName: z.string().nullable(),
       title: z.string(),
       serviceName: z.string().nullable(),
       priceCents: z.coerce.number().int().nullable(),
@@ -101,7 +126,9 @@ export async function getVisitsPage(
       p_range_end: filter.reportRange?.endIso ?? null,
       p_range_from: filter.reportRange?.from ?? null,
       p_range_to: filter.reportRange?.to ?? null,
-      p_status: filter.reportRange ? "completed" : null,
+      p_status:
+        filter.reportRange && filter.statusFilter === undefined ? "completed" : null,
+      p_status_filter: filter.statusFilter ?? null,
     }),
   );
   if (!result.ok) return result;
@@ -125,6 +152,7 @@ export async function getVisitsPage(
       count: data.count,
       totalCents: data.totalCents,
       cancelled: data.cancelled,
+      summary: data.summary,
       totalRows,
       marker: data.marker,
       hasAny: data.hasAny,
