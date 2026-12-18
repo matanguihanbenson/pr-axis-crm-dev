@@ -3,15 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { bookingSettingsFrom } from "@/lib/booking";
+import { bookingSettingsFrom, bookingSlotSettingsFrom } from "@/lib/booking";
 import {
   bookingSettingsInputFrom,
   meetingMethodsInputFrom,
+  parseBookingAvailability,
   parseBookingIntro,
   parseBookingSettings,
   parseMeetingMethods,
+  type BookingAvailabilityFormInput,
 } from "@/lib/booking-settings";
-import { saveBookingCapacity } from "@/lib/db/booking-settings";
+import { BOOKING_HOURS_SAVED } from "@/lib/booking-link";
+import { saveBookingAvailability, saveBookingCapacity } from "@/lib/db/booking-settings";
 import { saveBookingLinkActive } from "@/lib/db/booking-link";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
@@ -73,6 +76,62 @@ export async function saveBookingSettingsAction(
         error,
         { tenantId, module: "booking_page" },
         "Your booking settings could not be saved. Check the fields, then try again.",
+      ),
+      notice: null,
+      fields: {},
+    };
+  }
+}
+
+export async function saveBookingAvailabilityAction(
+  input: BookingAvailabilityFormInput,
+): Promise<SettingsState> {
+  let tenantId: string | null = null;
+
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      throw new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "Role cannot change booking availability" },
+      });
+    }
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const parsed = parseBookingAvailability(input);
+    if (!parsed.ok) return { error: parsed.error, notice: null, fields: parsed.fields };
+
+    const current = bookingSlotSettingsFrom(session.data.tenant);
+    const saved = await saveBookingAvailability(
+      admin,
+      tenantId,
+      {
+        slotMinutes: current.slotMinutes,
+        availability: current.availability,
+        bufferMinutes: current.bufferMinutes,
+        minNoticeMinutes: current.minNoticeMinutes,
+        daysOff: current.daysOff,
+      },
+      parsed.values,
+      { actorId: session.data.userId, actorRole: session.data.role },
+    );
+    if (!saved.ok) throw saved.error;
+
+    revalidatePath("/booking");
+    revalidatePath("/booking/[slug]", "page");
+    revalidatePath("/visits");
+    revalidatePath("/settings");
+    return { error: null, notice: BOOKING_HOURS_SAVED, fields: {} };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    return {
+      error: await failAction(
+        error,
+        { tenantId, module: "booking_page" },
+        "Your hours could not be saved. Check the fields, then try again.",
       ),
       notice: null,
       fields: {},

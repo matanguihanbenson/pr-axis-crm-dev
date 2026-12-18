@@ -5,15 +5,19 @@ import { OptimisticSwitch } from "@/components/shared/OptimisticSwitch";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { setBookingLinkActiveAction } from "@/app/(client)/booking/actions";
+import { BookingAvailabilitySection } from "@/components/client/BookingAvailabilitySection";
+import type { BookingSlotSettings } from "@/lib/booking";
 
 export function BookingLinkCard({
   url,
   active,
   canWrite,
+  settings,
 }: {
   url: string;
   active: boolean;
   canWrite: boolean;
+  settings: BookingSlotSettings;
 }) {
   return (
     <Card>
@@ -61,6 +65,7 @@ export function BookingLinkCard({
             ? "Anyone with this link can pick an active service and a free time."
             : "Customers who open this link see that the booking link is not active."}
         </p>
+        <BookingAvailabilitySection settings={settings} canWrite={canWrite} />
       </CardBody>
     </Card>
   );

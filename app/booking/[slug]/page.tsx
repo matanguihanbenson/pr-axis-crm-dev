@@ -5,8 +5,12 @@ import { BookingForm } from "@/components/booking/BookingForm";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { isSignedInAdmin } from "@/lib/auth/session";
-import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
-import { BOOKING_LINK_INACTIVE, BOOKING_SERVICES_EMPTY } from "@/lib/booking-link";
+import { bookingSlotSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
+import {
+  BOOKING_LINK_INACTIVE,
+  BOOKING_NO_HOURS,
+  BOOKING_SERVICES_EMPTY,
+} from "@/lib/booking-link";
 import { listBookingCounts, listPublicBookingServices, resolvePublicBookingLink } from "@/lib/db/booking";
 import { priceWords } from "@/lib/services-words";
 
@@ -67,7 +71,7 @@ export default async function PublicBookingPage({
   // session the flag is ignored and the booking is a real one.
   const testMode = test === "1" && (await isSignedInAdmin());
   const timeZone = tenant.timezone || "UTC";
-  const settings = bookingSettingsFrom(tenant);
+  const settings = bookingSlotSettingsFrom(tenant);
   const now = new Date();
   const today = dateInZone(now, timeZone);
   const month = today.slice(0, 7);
@@ -131,9 +135,9 @@ export default async function PublicBookingPage({
     );
   }
 
-  // No opening hours means no day can ever be offered, so the page says what is
-  // missing instead of painting a month grid with nothing in it.
-  if (tenant.business_hours === null) {
+  // No availability rule and no opening hours means no day can ever be offered,
+  // so the page says what is missing instead of painting an empty month grid.
+  if (settings.availability === null && tenant.business_hours === null) {
     return (
       <main className="mx-auto flex min-h-dvh w-full max-w-5xl items-center px-3 py-8 sm:px-4 sm:py-10">
         <div className="mx-auto w-full max-w-md rounded-card border border-hairline bg-raised px-4 py-6 sm:px-5">
@@ -145,7 +149,7 @@ export default async function PublicBookingPage({
               headingLevel={2}
               icon={CalendarOff}
               title="Opening hours are not set"
-              description="This business has not set its opening hours yet, so there is no time to book. The owner can set them in Settings."
+              description={BOOKING_NO_HOURS}
               action={
                 <Button href="/settings" variant="secondary" size="sm">
                   Set your opening hours so people can book

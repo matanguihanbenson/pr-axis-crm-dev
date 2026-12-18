@@ -1,11 +1,18 @@
 import {
+  BOOKING_BUFFER_OPTIONS,
+  BOOKING_DAY_OFF_NOTE_MAX,
+  BOOKING_DAYS_OFF_MAX,
   BOOKING_INTRO_MAX,
+  BOOKING_MIN_NOTICE_OPTIONS,
   MEETING_DETAILS_MAX,
   MEETING_LABEL_MAX,
   MEETING_METHODS,
   meetingEnabledName,
   meetingFieldName,
+  type BookingAvailability,
+  type BookingAvailabilitySettings,
   type BookingCapacitySettings,
+  type BookingDayOff,
   type MeetingMethod,
   type MeetingMethodId,
 } from "@/lib/booking";
@@ -241,4 +248,117 @@ export function meetingMethodsInputFrom(formData: FormData): MeetingMethodsInput
     details,
     customLabel: String(formData.get("meeting_custom_label") ?? ""),
   };
+}
+
+export type BookingAvailabilityFormWeekday = {
+  enabled: boolean;
+  start: string;
+  end: string;
+};
+
+export type BookingAvailabilityFormInput = {
+  slotMinutes: string;
+  bufferMinutes: string;
+  minNoticeMinutes: string;
+  weekdays: Record<string, BookingAvailabilityFormWeekday>;
+  daysOff: Array<{ date: string; note: string }>;
+};
+
+export type BookingAvailabilityParse =
+  | {
+      ok: true;
+      values: BookingAvailabilitySettings & { slotMinutes: number };
+    }
+  | { ok: false; error: string; fields: Record<string, string> };
+
+export function parseBookingAvailability(
+  input: BookingAvailabilityFormInput,
+): BookingAvailabilityParse {
+  const fields: Record<string, string> = {};
+
+  if (input.slotMinutes !== "30" && input.slotMinutes !== "60") {
+    fields.slotMinutes = "Choose 30 or 60 minutes.";
+  }
+
+  const buffer = Number(input.bufferMinutes);
+  if (!(BOOKING_BUFFER_OPTIONS as readonly number[]).includes(buffer)) {
+    fields.bufferMinutes = "Choose 0, 15, 30 or 60 minutes.";
+  }
+
+  const notice = Number(input.minNoticeMinutes);
+  if (!(BOOKING_MIN_NOTICE_OPTIONS as readonly number[]).includes(notice)) {
+    fields.minNoticeMinutes = "Choose a minimum notice option.";
+  }
+
+  const availability: BookingAvailability = {};
+  for (const { key } of DAYS) {
+    const day = input.weekdays[key];
+    if (!day?.enabled) continue;
+    const start = day.start;
+    const end = day.end;
+    if (!TIME_OF_DAY.test(start)) {
+      fields[`${key}Start`] = "Enter a start time as HH:MM.";
+    }
+    if (!TIME_OF_DAY.test(end)) {
+      fields[`${key}End`] = "Enter an end time as HH:MM.";
+    }
+    if (
+      TIME_OF_DAY.test(start) &&
+      TIME_OF_DAY.test(end) &&
+      clockMinutes(end) <= clockMinutes(start)
+    ) {
+      fields[`${key}End`] = "The end must be after the start.";
+    }
+    if (!fields[`${key}Start`] && !fields[`${key}End`]) {
+      availability[key] = { open: start, close: end };
+    }
+  }
+
+  const daysOff: BookingDayOff[] = [];
+  if (!Array.isArray(input.daysOff)) {
+    fields.daysOff = "The days off could not be read.";
+  } else if (input.daysOff.length > BOOKING_DAYS_OFF_MAX) {
+    fields.daysOff = `Keep the days off list under ${BOOKING_DAYS_OFF_MAX} entries.`;
+  } else {
+    const seen = new Set<string>();
+    for (const entry of input.daysOff) {
+      const date = String(entry?.date ?? "").trim();
+      const note = String(entry?.note ?? "").trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isRealDate(date)) {
+        fields.daysOff = "Choose a valid date for each day off.";
+        break;
+      }
+      if (seen.has(date)) {
+        fields.daysOff = "Each day off needs its own date.";
+        break;
+      }
+      if (note.length > BOOKING_DAY_OFF_NOTE_MAX) {
+        fields.daysOff = `Keep the note under ${BOOKING_DAY_OFF_NOTE_MAX} characters.`;
+        break;
+      }
+      seen.add(date);
+      daysOff.push({ date, note });
+    }
+  }
+
+  if (Object.keys(fields).length > 0) {
+    return { ok: false, error: "Check the highlighted fields and try again.", fields };
+  }
+
+  daysOff.sort((a, b) => a.date.localeCompare(b.date));
+  return {
+    ok: true,
+    values: {
+      slotMinutes: Number(input.slotMinutes),
+      bufferMinutes: buffer,
+      minNoticeMinutes: notice,
+      availability,
+      daysOff,
+    },
+  };
+}
+
+function isRealDate(value: string): boolean {
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }

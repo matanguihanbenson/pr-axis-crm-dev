@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { BookingSettings } from "@/lib/booking";
+import type { BookingAvailabilitySettings, BookingSettings } from "@/lib/booking";
 import { recordAuditOrThrow } from "./audit";
 import { query, type Result } from "./result";
 
@@ -46,6 +46,42 @@ export async function saveBookingCapacity(
     targetType: "tenant",
     targetId: tenantId,
     detail: { before, after, source },
+  });
+
+  return { ok: true, data: null };
+}
+
+export async function saveBookingAvailability(
+  supabase: SupabaseClient,
+  tenantId: string,
+  before: BookingAvailabilitySettings & { slotMinutes: number },
+  after: BookingAvailabilitySettings & { slotMinutes: number },
+  actor: Actor,
+): Promise<Result<null>> {
+  const saved = await query<null>(async () => {
+    const { error } = await supabase
+      .from("tenants")
+      .update({
+        booking_slot_minutes: after.slotMinutes,
+        booking_availability: after.availability,
+        booking_buffer_minutes: after.bufferMinutes,
+        booking_min_notice_minutes: after.minNoticeMinutes,
+        booking_days_off: after.daysOff,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", tenantId);
+    return { data: null, error };
+  }, "CRM_SETTINGS_SAVE_FAILED");
+  if (!saved.ok) return saved;
+
+  await recordAuditOrThrow({
+    tenantId,
+    actorId: actor.actorId,
+    actorRole: actor.actorRole,
+    action: "tenant.booking_availability_updated",
+    targetType: "tenant",
+    targetId: tenantId,
+    detail: { before, after, source: "client" },
   });
 
   return { ok: true, data: null };

@@ -23,6 +23,33 @@ export type BookingCapacitySettings = {
   windowEnd: string | null;
 };
 
+export const BOOKING_BUFFER_OPTIONS = [0, 15, 30, 60] as const;
+export const BOOKING_MIN_NOTICE_OPTIONS = [30, 60, 120, 240, 480, 1440] as const;
+export const BOOKING_DAY_OFF_NOTE_MAX = 120;
+export const BOOKING_DAYS_OFF_MAX = 100;
+
+export type BookingWeekday = keyof BusinessHours;
+export type BookingAvailabilityDay = { open: string; close: string };
+/** Only enabled weekdays are keys. An empty object is set with every day off. */
+export type BookingAvailability = Partial<Record<BookingWeekday, BookingAvailabilityDay>>;
+export type BookingDayOff = { date: string; note: string };
+
+export type BookingAvailabilitySettings = {
+  availability: BookingAvailability | null;
+  bufferMinutes: number;
+  minNoticeMinutes: number;
+  daysOff: BookingDayOff[];
+};
+
+export type BookingSlotSettings = BookingSettings & BookingAvailabilitySettings;
+
+export type BookingAvailabilityRow = {
+  booking_availability?: unknown;
+  booking_buffer_minutes?: number | null;
+  booking_min_notice_minutes?: number | null;
+  booking_days_off?: unknown;
+};
+
 /** The ways a business can meet a customer, in the order the page offers them. */
 export const MEETING_METHODS = [
   { id: "in_person", label: "In person" },
@@ -120,6 +147,61 @@ export function bookingSettingsFrom(row: BookingSettingsRow): BookingSettings {
     meetingMethods: meetingMethodsFrom(row.booking_meeting_methods),
     intro: row.booking_intro,
   };
+}
+
+function isDateKey(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T12:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function availabilityFrom(value: unknown): BookingAvailability | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const source = value as Record<string, unknown>;
+  const availability: BookingAvailability = {};
+  for (const { key } of DAYS) {
+    const raw = source[key];
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const day = raw as Record<string, unknown>;
+    if (typeof day.open !== "string" || typeof day.close !== "string") continue;
+    const open = minutesFromClock(day.open);
+    const close = minutesFromClock(day.close);
+    if (open === null || close === null || close <= open) continue;
+    availability[key] = { open: day.open, close: day.close };
+  }
+  return availability;
+}
+
+function daysOffFrom(value: unknown): BookingDayOff[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const days: BookingDayOff[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const { date, note } = entry as Record<string, unknown>;
+    if (typeof date !== "string" || !isDateKey(date) || seen.has(date)) continue;
+    seen.add(date);
+    days.push({ date, note: typeof note === "string" ? note.trim() : "" });
+  }
+  return days.sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function bookingAvailabilityFrom(row: BookingAvailabilityRow): BookingAvailabilitySettings {
+  const buffer = Number(row.booking_buffer_minutes);
+  const notice = Number(row.booking_min_notice_minutes);
+  return {
+    availability: availabilityFrom(row.booking_availability),
+    bufferMinutes: (BOOKING_BUFFER_OPTIONS as readonly number[]).includes(buffer) ? buffer : 0,
+    minNoticeMinutes:
+      Number.isFinite(notice) && notice >= 0 ? Math.floor(notice) : MINUTES_AHEAD,
+    daysOff: daysOffFrom(row.booking_days_off),
+  };
+}
+
+export function bookingSlotSettingsFrom(
+  row: BookingSettingsRow & BookingAvailabilityRow,
+): BookingSlotSettings {
+  return { ...bookingSettingsFrom(row), ...bookingAvailabilityFrom(row) };
 }
 
 export type BookingSlot = {
@@ -243,6 +325,8 @@ export function fullDayMessage(label: string): string {
 export type BookingCounts = {
   /** Live real booking starts inside the read window, as ISO instants. */
   starts: string[];
+  /** Live real booking ends in the same order as starts; a missing end uses the slot length. */
+  ends?: Array<string | null>;
   /** Live real date-only bookings, as YYYY-MM-DD. */
   dates: string[];
 };
@@ -273,12 +357,27 @@ export function buildBookingDays(
   storedHours: unknown,
   timeZone: string,
   counts: BookingCounts,
-  settings: BookingCapacitySettings,
+  settings: BookingCapacitySettings & Partial<BookingAvailabilitySettings>,
   now = new Date(),
   month?: string,
 ): BookingDay[] {
   const hours: BusinessHours = businessHoursFrom(storedHours);
-  const takenStarts = new Set(counts.starts.map((value) => new Date(value).toISOString()));
+  const availability = settings.availability ?? null;
+  const bufferMinutes = settings.bufferMinutes ?? 0;
+  const minNoticeMinutes = settings.minNoticeMinutes ?? MINUTES_AHEAD;
+  const daysOff = new Set((settings.daysOff ?? []).map((entry) => entry.date));
+  const slotMs = settings.slotMinutes * 60_000;
+  const bufferMs = bufferMinutes * 60_000;
+  const booked = counts.starts.map((value, index) => {
+    const start = new Date(value);
+    const rawEnd = counts.ends?.[index];
+    const parsedEnd = rawEnd ? new Date(rawEnd) : null;
+    return {
+      startMs: start.getTime(),
+      endMs: parsedEnd && !Number.isNaN(parsedEnd.getTime()) ? parsedEnd.getTime() : start.getTime() + slotMs,
+    };
+  });
+  const takenStarts = new Set(booked.map((entry) => new Date(entry.startMs).toISOString()));
   const startsByDate = new Map<string, number>();
   const startsByDateHour = new Map<string, number>();
   for (const value of counts.starts) {
@@ -293,7 +392,7 @@ export function buildBookingDays(
     dateOnlyCounts.set(date, (dateOnlyCounts.get(date) ?? 0) + 1);
   }
 
-  const earliest = now.getTime() + MINUTES_AHEAD * 60_000;
+  const earliest = now.getTime() + minNoticeMinutes * 60_000;
   const today = dateInZone(now, timeZone);
   const days: BookingDay[] = [];
   const windowStart = settings.windowStart ? minutesFromClock(settings.windowStart) : null;
@@ -303,14 +402,23 @@ export function buildBookingDays(
     ? monthDates(month, today)
     : Array.from({ length: BOOKING_DAYS }, (_, offset) => addDays(today, offset));
   for (const date of dates) {
+    if (daysOff.has(date)) continue;
     const weekdayIndex = new Date(`${date}T12:00:00Z`).getUTCDay();
     // DAYS runs Monday first, while getUTCDay runs Sunday first.
     const key = DAYS[(weekdayIndex + 6) % 7]?.key ?? "monday";
-    const day = hours[key];
 
-    const open = minutesFromClock(day.open);
-    const close = minutesFromClock(day.close);
-    if (day.closed || open === null || close === null || close <= open) continue;
+    let open: number | null;
+    let close: number | null;
+    if (availability) {
+      const rule = availability[key];
+      open = rule ? minutesFromClock(rule.open) : null;
+      close = rule ? minutesFromClock(rule.close) : null;
+    } else {
+      const day = hours[key];
+      open = day.closed ? null : minutesFromClock(day.open);
+      close = day.closed ? null : minutesFromClock(day.close);
+    }
+    if (open === null || close === null || close <= open) continue;
 
     const startMinute = Math.max(open, windowStart ?? open);
     const endMinute = Math.min(close, windowEnd ?? close);
@@ -323,7 +431,11 @@ export function buildBookingDays(
     const hoursByNumber = new Map<number, BookingHour & { open: number }>();
     const slots: BookingSlot[] = [];
 
-    for (let minute = startMinute; minute + settings.slotMinutes <= endMinute; minute += settings.slotMinutes) {
+    for (
+      let minute = startMinute;
+      minute + settings.slotMinutes + bufferMinutes <= endMinute;
+      minute += settings.slotMinutes
+    ) {
       const clock = `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
       const start = zonedTimeToUtc(date, clock, timeZone);
       if (start.getTime() < earliest) continue;
@@ -337,7 +449,12 @@ export function buildBookingDays(
           ? Math.max(settings.maxPerHour - hourCount, 0)
           : null;
       const slotTaken = settings.maxPerHour === 1 && takenStarts.has(start.toISOString());
-      const full = dayRemaining === 0 || hourRemaining === 0 || slotTaken;
+      const startMs = start.getTime();
+      const endMs = startMs + slotMs;
+      const bufferTaken = booked.some(
+        (entry) => startMs < entry.endMs + bufferMs && endMs + bufferMs > entry.startMs,
+      );
+      const full = dayRemaining === 0 || hourRemaining === 0 || slotTaken || bufferTaken;
 
       let group = hoursByNumber.get(hour);
       if (!group) {

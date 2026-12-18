@@ -24,6 +24,10 @@ export type PublicBookingTenant = {
   booking_window_end: string | null;
   booking_meeting_methods: unknown;
   booking_intro: string;
+  booking_availability: unknown;
+  booking_buffer_minutes: number;
+  booking_min_notice_minutes: number;
+  booking_days_off: unknown;
   business_phone: string | null;
   currency_code: string | null;
   booking_link_active: boolean;
@@ -41,7 +45,7 @@ export type PublicBookingService = {
 };
 
 const PUBLIC_BOOKING_SELECT =
-  "id, slug, status, business_name, logo_url, business_phone, timezone, currency_code, business_hours, booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end, booking_meeting_methods, booking_intro, booking_link_active";
+  "id, slug, status, business_name, logo_url, business_phone, timezone, currency_code, business_hours, booking_slot_minutes, booking_max_per_hour, booking_max_per_day, booking_window_start, booking_window_end, booking_meeting_methods, booking_intro, booking_availability, booking_buffer_minutes, booking_min_notice_minutes, booking_days_off, booking_link_active";
 
 /**
  * The booking page is public, so only the columns it paints are read, and the
@@ -183,11 +187,11 @@ export async function listActiveBookings(
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };
 
-  const timed = await query<Array<{ starts_at: string | null }>>(
+  const timed = await query<Array<{ starts_at: string | null; ends_at: string | null }>>(
     () =>
       admin
         .from("appointments")
-        .select("starts_at")
+        .select("starts_at, ends_at")
         .eq("tenant_id", tenantId)
         .eq("is_test", false)
         .is("deleted_at", null)
@@ -215,12 +219,14 @@ export async function listActiveBookings(
   );
   if (!dated.ok) return dated;
 
+  const timedRows = timed.data.filter(
+    (row): row is { starts_at: string; ends_at: string | null } => typeof row.starts_at === "string",
+  );
   return {
     ok: true,
     data: {
-      starts: timed.data
-        .map((row) => row.starts_at)
-        .filter((value): value is string => typeof value === "string"),
+      starts: timedRows.map((row) => row.starts_at),
+      ends: timedRows.map((row) => row.ends_at),
       dates: dated.data
         .map((row) => row.booking_date)
         .filter((value): value is string => typeof value === "string"),

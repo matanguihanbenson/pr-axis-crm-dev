@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { resolveClientIp } from "@/lib/auth/client-ip";
-import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
+import { bookingSlotSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
 import { cancelManagedBooking, moveManagedBooking, readManagedBooking } from "@/lib/db/appointment-manage";
 import { getPublicBookingTenant, listBookingCounts } from "@/lib/db/booking";
 import { guardAction } from "@/lib/http/action-guard";
@@ -67,7 +67,7 @@ export async function moveBookingAction(formData: FormData): Promise<void> {
       const tenant = await getPublicBookingTenant(booking.data.slug);
       if (!tenant.ok || !tenant.data) return { state: "closed" as const };
 
-      const settings = bookingSettingsFrom(tenant.data);
+      const settings = bookingSlotSettingsFrom(tenant.data);
       const timeZone = tenant.data.timezone || "UTC";
       const month = dateInZone(new Date(start.data), timeZone).slice(0, 7);
       const counts = await listBookingCounts(booking.data.tenantId, timeZone, month);

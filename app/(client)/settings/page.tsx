@@ -15,6 +15,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
+import { bookingSlotSettingsFrom } from "@/lib/booking";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { readBookingLink } from "@/lib/db/booking-link";
 import { loadConnections } from "@/lib/db/connections";
@@ -311,6 +312,7 @@ export default async function SettingsPage({
                     url={bookingLink.data.url}
                     active={bookingLink.data.active}
                     canWrite={canWrite}
+                    settings={bookingSlotSettingsFrom(tenant)}
                   />
                 ) : null}
                 <Button

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { CalendarOff, CheckCircle2 } from "lucide-react";
 import { manageLength, manageMoment, manageWhen } from "@/lib/appointment-manage";
-import { bookingSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
+import { bookingSlotSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
 import { readManagedBooking } from "@/lib/db/appointment-manage";
 import { getPublicBookingTenant, listBookingCounts } from "@/lib/db/booking";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -148,7 +148,7 @@ export default async function ManageBookingPage({
     );
   }
 
-  const settings = bookingSettingsFrom(tenant.data);
+  const settings = bookingSlotSettingsFrom(tenant.data);
   const month = dateInZone(new Date(found.startsAt), found.timeZone).slice(0, 7);
   const counts = await listBookingCounts(found.tenantId, found.timeZone, month);
   const days = counts.ok

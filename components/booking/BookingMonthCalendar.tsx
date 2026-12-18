@@ -4,6 +4,7 @@ import { CalendarDays, ChevronLeft, ChevronRight, Loader2 } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import type { BookingDay } from "@/lib/booking";
+import { BOOKING_NO_FIT } from "@/lib/booking-link";
 import { WEEKDAY_LABELS, monthRange, shiftMonth } from "@/lib/utils/calendar-week";
 import { formatMonth } from "@/lib/utils/format";
 
@@ -114,7 +115,7 @@ export function BookingMonthCalendar({
         <EmptyState
           compact
           icon={CalendarDays}
-          title={`No times available in ${formatMonth(month)}.`}
+          title={BOOKING_NO_FIT}
           description={`Pick another month, or call ${businessName} to book.`}
         />
       ) : null}

@@ -10,7 +10,7 @@ import { ReportRangeLine } from "@/components/shared/ReportRangeLine";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
-import { dateInZone } from "@/lib/booking";
+import { bookingSlotSettingsFrom, dateInZone } from "@/lib/booking";
 import { readBookingLink } from "@/lib/db/booking-link";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { listActiveServices } from "@/lib/db/services";
@@ -150,6 +150,7 @@ export default async function VisitsPage({
             url={bookingLink.data.url}
             active={bookingLink.data.active}
             canWrite={can(role, "settings.write")}
+            settings={bookingSlotSettingsFrom(tenant)}
           />
         </div>
       ) : null}

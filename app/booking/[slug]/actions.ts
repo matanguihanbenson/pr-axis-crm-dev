@@ -8,12 +8,13 @@ import { isSignedInAdmin } from "@/lib/auth/session";
 import {
   buildBookingDays,
   bookingSettingsFrom,
+  bookingSlotSettingsFrom,
   fullDayMessage,
   fullHourMessage,
   hourInZone,
   dateInZone,
   type BookingDay,
-  type BookingSettings,
+  type BookingSlotSettings,
   type MeetingMethod,
 } from "@/lib/booking";
 import { recordBookingAttempt } from "@/lib/db/booking-attempts";
@@ -135,7 +136,7 @@ async function liveDays(
       ok: true;
       tenantId: string;
       timeZone: string;
-      settings: BookingSettings;
+      settings: BookingSlotSettings;
       days: BookingDay[];
       businessName: string;
     }
@@ -155,7 +156,7 @@ async function liveDays(
   const tenant = resolved.data.tenant;
 
   const timeZone = tenant.timezone || "UTC";
-  const settings = bookingSettingsFrom(tenant);
+  const settings = bookingSlotSettingsFrom(tenant);
   const counts = await listBookingCounts(tenant.id, timeZone, month);
   if (!counts.ok) {
     return {
