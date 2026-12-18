@@ -1,6 +1,9 @@
 import "server-only";
 
-import { runAutomationsForTrigger } from "@/lib/automations-runner";
+import {
+  rescheduleVisitRemindersForAppointment,
+  runAutomationsForTrigger,
+} from "@/lib/automations-runner";
 import type { AutomationTrigger } from "@/lib/automations";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
@@ -21,5 +24,19 @@ export async function fireAutomationTrigger(input: {
     await runAutomationsForTrigger(admin, input);
   } catch {
     // The event already committed. The automation log keeps any partial work.
+  }
+}
+
+/** Updates pending visit reminders after a visit moves or stops being booked. */
+export async function fireVisitReminderRescheduled(input: {
+  tenantId: string;
+  appointmentId: string;
+}): Promise<void> {
+  const admin = getAdminSupabase();
+  if (!admin) return;
+  try {
+    await rescheduleVisitRemindersForAppointment(admin, input);
+  } catch {
+    // The appointment already changed. A reminder problem never undoes it.
   }
 }

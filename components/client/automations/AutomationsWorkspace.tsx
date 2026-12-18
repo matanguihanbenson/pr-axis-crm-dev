@@ -26,9 +26,11 @@ import {
   updateAutomationAction,
 } from "@/app/(client)/automations/actions";
 import {
+  AUTOMATION_DEFAULT_VISIT_HOURS,
   AUTOMATION_FORM,
   AUTOMATION_MAX_DELAY_MINUTES,
   AUTOMATION_MAX_STEPS,
+  AUTOMATION_MAX_VISIT_HOURS,
   AUTOMATION_NOTE_MAX,
   AUTOMATION_TRIGGER_OPTIONS,
   TEMPLATE_REQUIRED_MESSAGE,
@@ -64,6 +66,7 @@ type FormState = {
   triggerStageId: string;
   timing: "immediate" | "delay";
   delayMinutes: string;
+  visitHoursBefore: string;
   steps: StepDraft[];
 };
 
@@ -85,6 +88,7 @@ function draftFrom(
       triggerStageId: "",
       timing: values.timing,
       delayMinutes: String(values.delayMinutes || 60),
+      visitHoursBefore: String(AUTOMATION_DEFAULT_VISIT_HOURS),
       steps: values.steps.map((step) => ({
         key: newStepKey(),
         action: step.action,
@@ -100,6 +104,7 @@ function draftFrom(
       triggerStageId: "",
       timing: "immediate",
       delayMinutes: "60",
+      visitHoursBefore: String(AUTOMATION_DEFAULT_VISIT_HOURS),
       steps: [{ key: newStepKey(), action: "send_email", templateId: "", text: "" }],
     };
   }
@@ -109,6 +114,9 @@ function draftFrom(
     triggerStageId: automation.triggerStageId ?? "",
     timing: automation.delayMinutes > 0 ? "delay" : "immediate",
     delayMinutes: automation.delayMinutes > 0 ? String(automation.delayMinutes) : "60",
+    visitHoursBefore: String(
+      automation.visitHoursBefore ?? AUTOMATION_DEFAULT_VISIT_HOURS,
+    ),
     steps: automation.steps.map((step) => ({
       key: newStepKey(),
       action: step.action,
@@ -214,15 +222,23 @@ function AutomationFormModal({
     setSubmitError(null);
 
     const nextErrors: AutomationFormErrors = {};
-    if (form.timing === "delay" && !/^\d+$/.test(form.delayMinutes.trim())) {
+    if (form.triggerType === "visit_coming_up") {
+      if (!/^\d+$/.test(form.visitHoursBefore.trim())) {
+        nextErrors.visitHoursBefore = AUTOMATION_FORM.visitHoursRequired;
+      }
+    } else if (form.timing === "delay" && !/^\d+$/.test(form.delayMinutes.trim())) {
       nextErrors.delayMinutes = AUTOMATION_FORM.delayRequired;
     }
     const delayMinutes =
-      form.timing === "immediate"
+      form.triggerType === "visit_coming_up" || form.timing === "immediate"
         ? 0
         : form.delayMinutes.trim() === ""
           ? Number.NaN
           : Number(form.delayMinutes);
+    const visitHoursBefore =
+      form.visitHoursBefore.trim() === ""
+        ? Number.NaN
+        : Number(form.visitHoursBefore);
 
     const payload = {
       name: form.name,
@@ -230,11 +246,12 @@ function AutomationFormModal({
       triggerStageId:
         form.triggerType === "deal_stage_changed" ? form.triggerStageId || null : null,
       delayMinutes,
+      visitHoursBefore,
       steps: toSteps(form),
     };
     const parsed = validateAutomationInput(payload);
     if (!parsed.ok) {
-      setErrors({ ...nextErrors, ...parsed.errors });
+      setErrors({ ...parsed.errors, ...nextErrors });
       return;
     }
     if (automationNameTaken(parsed.data.name, existingAutomations, automation?.id)) {
@@ -360,22 +377,41 @@ function AutomationFormModal({
               }));
               clearError("triggerType");
               clearError("triggerStageId");
+              clearError("visitHoursBefore");
             }}
             error={errors.triggerType}
           />
-          <Select
-            label="Timing"
-            options={timingOptions}
-            value={form.timing}
-            onChange={(value) => {
-              setForm((current) => ({
-                ...current,
-                timing: value === "delay" ? "delay" : "immediate",
-              }));
-              clearError("delayMinutes");
-            }}
-            error={errors.delayMinutes}
-          />
+          {form.triggerType === "visit_coming_up" ? (
+            <Input
+              label="Hours before the visit"
+              type="text"
+              inputMode="numeric"
+              value={form.visitHoursBefore}
+              onChange={(event) => {
+                setForm((current) => ({
+                  ...current,
+                  visitHoursBefore: event.target.value,
+                }));
+                clearError("visitHoursBefore");
+              }}
+              hint={`From 1 hour up to ${AUTOMATION_MAX_VISIT_HOURS} hours (30 days).`}
+              error={errors.visitHoursBefore}
+            />
+          ) : (
+            <Select
+              label="Timing"
+              options={timingOptions}
+              value={form.timing}
+              onChange={(value) => {
+                setForm((current) => ({
+                  ...current,
+                  timing: value === "delay" ? "delay" : "immediate",
+                }));
+                clearError("delayMinutes");
+              }}
+              error={errors.delayMinutes}
+            />
+          )}
         </div>
 
         {triggerNeedsStage(form.triggerType) ? (
@@ -398,7 +434,7 @@ function AutomationFormModal({
           />
         ) : null}
 
-        {form.timing === "delay" ? (
+        {form.triggerType !== "visit_coming_up" && form.timing === "delay" ? (
           <Input
             label="Minutes to wait"
             type="text"

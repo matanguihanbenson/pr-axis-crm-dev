@@ -403,6 +403,12 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
         sourceRecordId: booking.data.appointmentId,
         contactId: booking.data.contactId,
       });
+      await fireAutomationTrigger({
+        tenantId,
+        triggerType: "visit_coming_up",
+        sourceRecordId: booking.data.appointmentId,
+        contactId: booking.data.contactId,
+      });
     }
 
     return {

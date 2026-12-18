@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fireVisitReminderRescheduled } from "@/lib/automations-hooks";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { manageCutoffHours, manageStateFor, type ManageState } from "@/lib/appointment-manage";
@@ -179,6 +180,10 @@ export async function cancelManagedBooking(
 
   await recordManageAudit(admin, booking, "appointment.cancelled", {});
   await notifyBusiness(admin, booking, "cancelled");
+  await fireVisitReminderRescheduled({
+    tenantId: booking.tenantId,
+    appointmentId: booking.appointmentId,
+  });
 
   const after = await readManagedBooking(admin, token);
   return { ok: true, booking: after.ok ? after.data : null, reason: null };
@@ -226,6 +231,10 @@ export async function moveManagedBooking(
     to: startsAt,
   });
   await notifyBusiness(admin, booking, "moved", startsAt);
+  await fireVisitReminderRescheduled({
+    tenantId: booking.tenantId,
+    appointmentId: booking.appointmentId,
+  });
 
   const after = await readManagedBooking(admin, token);
   return { ok: true, booking: after.ok ? after.data : null, reason: null };

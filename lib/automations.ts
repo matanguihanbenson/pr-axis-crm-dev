@@ -37,6 +37,13 @@ export const AUTOMATION_TRIGGER_DEFINITIONS = [
     needsStage: false,
   },
   {
+    value: "visit_coming_up",
+    label: "Visit coming up",
+    description: "Runs before a booked visit starts, at the number of hours you choose.",
+    planFeature: "automations",
+    needsStage: false,
+  },
+  {
     value: "deal_won",
     label: "Deal marked won",
     description: "Runs when a deal is marked won.",
@@ -71,8 +78,21 @@ export const AUTOMATION_TRIGGER_OPTIONS: Array<{
 }));
 
 export const AUTOMATION_MAX_DELAY_MINUTES = 43200;
+export const AUTOMATION_DEFAULT_VISIT_HOURS = 24;
+export const AUTOMATION_MAX_VISIT_HOURS = 720;
 export const AUTOMATION_MAX_STEPS = 20;
 export const AUTOMATION_NOTE_MAX = 1000;
+
+export const AUTOMATION_SKIP_COPY = {
+  visitGone: "The visit is no longer available.",
+  visitTest: "Test bookings do not send visit reminders.",
+  visitCancelled: "The visit was cancelled.",
+  visitNotBooked: "The visit is no longer booked.",
+  visitNoStart: "The visit has no start time.",
+  visitPast: "The visit has already started.",
+  visitSoon: "The visit starts too soon for this reminder.",
+  mailNotSetUp: "The business has no mail sending set up.",
+} as const;
 
 export const TEMPLATE_REQUIRED_MESSAGE =
   "Pick a template email before you save. If you have no template email, create one in Settings, Email.";
@@ -89,6 +109,8 @@ export const AUTOMATION_FORM = {
   stepsRequired: "Add at least one step before you save.",
   noteRequired: "Add the note text before you save.",
   delayRequired: "Enter the number of minutes to wait.",
+  visitHoursRequired: "Enter the number of hours before the visit.",
+  visitHoursTooMany: "Keep the hours before the visit to 720 hours or fewer.",
   notAdmin: "You do not have permission to change automations.",
   duplicateName: "You already have an automation with that name. Choose a new name.",
   stageRequired: "Pick a stage for this trigger.",
@@ -132,6 +154,12 @@ export const automationSchema = z.object({
     .int()
     .min(0, AUTOMATION_FORM.delayRequired)
     .max(AUTOMATION_MAX_DELAY_MINUTES, "The delay can be at most 30 days."),
+  visitHoursBefore: z
+    .number({ error: AUTOMATION_FORM.visitHoursRequired })
+    .int(AUTOMATION_FORM.visitHoursRequired)
+    .min(1, AUTOMATION_FORM.visitHoursRequired)
+    .max(AUTOMATION_MAX_VISIT_HOURS, AUTOMATION_FORM.visitHoursTooMany)
+    .default(AUTOMATION_DEFAULT_VISIT_HOURS),
   steps: z
     .array(automationStepSchema)
     .min(1, AUTOMATION_FORM.stepsRequired)
@@ -326,6 +354,14 @@ export function timingLabel(delayMinutes: number): string {
   return `After ${delayMinutes} minutes`;
 }
 
+export function visitReminderTimingLabel(hours: number): string {
+  const safe =
+    Number.isFinite(hours) && hours >= 1
+      ? Math.trunc(hours)
+      : AUTOMATION_DEFAULT_VISIT_HOURS;
+  return `${safe} ${safe === 1 ? "hour" : "hours"} before the visit`;
+}
+
 export function stepSummary(
   steps: AutomationStep[],
   templateNames: Record<string, string>,
@@ -347,11 +383,19 @@ export function automationSummary(
     triggerType: AutomationTrigger;
     triggerStageId?: string | null;
     delayMinutes: number;
+    visitHoursBefore?: number;
     steps: AutomationStep[];
   },
   templateNames: Record<string, string>,
   stageNames: Record<string, string> = {},
 ): string {
-  const timing = automation.delayMinutes > 0 ? `, ${timingLabel(automation.delayMinutes).toLowerCase()}` : "";
+  const timing =
+    automation.triggerType === "visit_coming_up"
+      ? `, ${visitReminderTimingLabel(
+          automation.visitHoursBefore ?? AUTOMATION_DEFAULT_VISIT_HOURS,
+        )}`
+      : automation.delayMinutes > 0
+        ? `, ${timingLabel(automation.delayMinutes).toLowerCase()}`
+        : "";
   return `${triggerConditionLabel(automation.triggerType, automation.triggerStageId, stageNames)}${timing}: ${stepSummary(automation.steps, templateNames)}`;
 }

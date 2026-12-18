@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-202 Add the Visit coming up automation trigger with hours before the visit, one reminder per booking, skip for short-notice, cancelled, past or no-mail visits, reschedule handling, run log entries, migration applied to hosted dev and browser-free tests. Read D-486. Done 18 Dec 2026; `tests/visit-reminder-rules.test.mjs` passes 4 tests and `tests/visit-reminder.test.mjs` passes 7 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
+
 - [x] T-201 Show the active business plan label in the account profile panel and sidebar account area for the signed-in user, with a pending scheduled change when set and a link to Settings, Plan and billing for owners only. Read D-485. Done 18 Dec 2026; `tests/plan-panel-label.test.mjs` passes 1 test; typecheck, build, tenant-scope, prohibited and decisions checks pass.
 
 - [x] T-200 Polish the email builder: merge field list with insert at cursor, subject hint and count, phone and desktop preview widths, plain empty and error states, specific loading toasts, and booking help wording. Read D-484. Done 18 Dec 2026; `tests/email-templates.test.mjs` and `tests/email-builder-screen.test.mjs` pass 20 tests; typecheck, build, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass.

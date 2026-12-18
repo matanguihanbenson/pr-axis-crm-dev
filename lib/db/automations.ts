@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
 import {
+  AUTOMATION_DEFAULT_VISIT_HOURS,
   AUTOMATION_MAX_STEPS,
   automationStepSchema,
   type AutomationInput,
@@ -10,7 +11,7 @@ import {
 import { query, type Result } from "./result";
 
 const COLUMNS =
-  "id, tenant_id, name, active, trigger_type, trigger_stage_id, delay_minutes, steps, created_at, updated_at";
+  "id, tenant_id, name, active, trigger_type, trigger_stage_id, delay_minutes, trigger_hours_before, steps, created_at, updated_at";
 const RUN_COLUMNS =
   "id, tenant_id, automation_id, trigger_type, source_record_id, contact_id, step_index, action, status, due_at, original_due_at, held_until, finished_at, error, created_at, updated_at";
 
@@ -22,6 +23,7 @@ export type Automation = {
   triggerType: AutomationTrigger;
   triggerStageId: string | null;
   delayMinutes: number;
+  visitHoursBefore: number;
   steps: AutomationStep[];
   createdAt: string;
   updatedAt: string;
@@ -56,6 +58,7 @@ type AutomationRow = {
   trigger_type: AutomationTrigger;
   trigger_stage_id: string | null;
   delay_minutes: number;
+  trigger_hours_before: number | null;
   steps: unknown;
   created_at: string;
   updated_at: string;
@@ -99,6 +102,7 @@ function toRecord(row: AutomationRow): Automation {
     triggerType: row.trigger_type,
     triggerStageId: row.trigger_stage_id ?? null,
     delayMinutes: row.delay_minutes,
+    visitHoursBefore: row.trigger_hours_before ?? AUTOMATION_DEFAULT_VISIT_HOURS,
     steps: parseSteps(row.steps),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -161,6 +165,7 @@ export async function createAutomation(
     trigger_type: input.triggerType,
     trigger_stage_id: input.triggerType === "deal_stage_changed" ? (input.triggerStageId ?? null) : null,
     delay_minutes: input.delayMinutes,
+    trigger_hours_before: input.visitHoursBefore ?? AUTOMATION_DEFAULT_VISIT_HOURS,
     steps: input.steps,
     updated_at: new Date().toISOString(),
   };
@@ -201,6 +206,7 @@ export async function updateAutomation(
           trigger_type: input.triggerType,
           trigger_stage_id: input.triggerType === "deal_stage_changed" ? (input.triggerStageId ?? null) : null,
           delay_minutes: input.delayMinutes,
+          trigger_hours_before: input.visitHoursBefore ?? AUTOMATION_DEFAULT_VISIT_HOURS,
           steps: input.steps,
           updated_at: new Date().toISOString(),
         })
@@ -469,6 +475,85 @@ export async function listDueAutomationRuns(
   );
   if (!result.ok) return result;
   return { ok: true, data: result.data.map(toRun) };
+}
+
+export async function listPendingAutomationRunsForRecord(
+  supabase: SupabaseClient,
+  tenantId: string,
+  triggerType: AutomationTrigger,
+  sourceRecordId: string,
+): Promise<Result<AutomationRun[]>> {
+  const result = await query<AutomationRunRow[]>(
+    () =>
+      supabase
+        .from("automation_runs")
+        .select(RUN_COLUMNS)
+        .eq("tenant_id", tenantId)
+        .eq("trigger_type", triggerType)
+        .eq("source_record_id", sourceRecordId)
+        .eq("status", "pending")
+        .order("step_index", { ascending: true })
+        .order("id", { ascending: true })
+        .returns<AutomationRunRow[]>(),
+    "CRM_AUTOMATION_SAVE_FAILED",
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data.map(toRun) };
+}
+
+export async function reschedulePendingAutomationRun(
+  supabase: SupabaseClient,
+  tenantId: string,
+  runId: string,
+  input: { dueAt: string; originalDueAt: string; heldUntil: string | null },
+): Promise<Result<boolean>> {
+  const result = await query<{ id: string } | null>(
+    () =>
+      supabase
+        .from("automation_runs")
+        .update({
+          due_at: input.dueAt,
+          original_due_at: input.originalDueAt,
+          held_until: input.heldUntil,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("tenant_id", tenantId)
+        .eq("id", runId)
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle<{ id: string }>(),
+    "CRM_AUTOMATION_SAVE_FAILED",
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: Boolean(result.data) };
+}
+
+export async function skipPendingAutomationRun(
+  supabase: SupabaseClient,
+  tenantId: string,
+  runId: string,
+  error: string,
+  finishedAt: string,
+): Promise<Result<boolean>> {
+  const result = await query<{ id: string } | null>(
+    () =>
+      supabase
+        .from("automation_runs")
+        .update({
+          status: "skipped",
+          error,
+          finished_at: finishedAt,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("tenant_id", tenantId)
+        .eq("id", runId)
+        .eq("status", "pending")
+        .select("id")
+        .maybeSingle<{ id: string }>(),
+    "CRM_AUTOMATION_SAVE_FAILED",
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: Boolean(result.data) };
 }
 
 export async function listAutomationRuns(

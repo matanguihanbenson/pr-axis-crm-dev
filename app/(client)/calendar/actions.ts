@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
 import { zonedTimeToUtc } from "@/lib/booking";
+import { fireAutomationTrigger, fireVisitReminderRescheduled } from "@/lib/automations-hooks";
 import { setAppointmentStatus } from "@/lib/db/appointments";
 import { getCalendarWeek, weekDayKeys, type CalendarWeek } from "@/lib/db/calendar-content";
 import { query } from "@/lib/db/result";
@@ -129,12 +130,17 @@ export async function saveVisitAction(input: {
       service = found.data;
     }
 
-    let existing: { id: string; title: string; contact_id: string } | null = null;
+    let existing: { id: string; title: string; contact_id: string; status: string } | null = null;
     if (values.id) {
-      const found = await query<{ id: string; title: string; contact_id: string } | null>(() =>
+      const found = await query<{
+        id: string;
+        title: string;
+        contact_id: string;
+        status: string;
+      } | null>(() =>
         supabase
           .from("appointments")
-          .select("id, title, contact_id")
+          .select("id, title, contact_id, status")
           .eq("tenant_id", tenantId)
           .eq("id", values.id)
           .is("deleted_at", null)
@@ -157,6 +163,7 @@ export async function saveVisitAction(input: {
       phoneNumber: values.phoneNumber,
     });
     let appointmentId: string | undefined;
+    let createdAppointmentIds: string[] = [];
 
     if (existing) {
       const clash = await query<Array<{ id: string }>>(() =>
@@ -224,8 +231,22 @@ export async function saveVisitAction(input: {
         }),
       );
       if (!saved.ok) throw saved.error;
-      appointmentId = saved.data?.[0];
+      createdAppointmentIds = saved.data ?? [];
+      appointmentId = createdAppointmentIds[0];
       if (!appointmentId) return { error: `The ${words.lowerOne} was not saved. Try again.` };
+    }
+
+    if (existing) {
+      await fireVisitReminderRescheduled({ tenantId, appointmentId: existing.id });
+    } else {
+      for (const createdId of createdAppointmentIds) {
+        await fireAutomationTrigger({
+          tenantId,
+          triggerType: "visit_coming_up",
+          sourceRecordId: createdId,
+          contactId: values.contactId,
+        });
+      }
     }
 
     revalidatePath("/calendar");
@@ -334,6 +355,12 @@ export async function setAppointmentStatusAction(input: {
 
     // The status is already saved, so the trigger never decides the result.
     const appointment = result.data;
+    if (status === "cancelled" || status === "completed" || status === "no_show") {
+      await fireVisitReminderRescheduled({
+        tenantId,
+        appointmentId: appointment.id,
+      });
+    }
     if (!appointment.is_test) {
       const admin = getAdminSupabase();
       if (admin) {

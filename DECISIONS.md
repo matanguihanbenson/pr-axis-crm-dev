@@ -5793,6 +5793,17 @@ Status: agent's call - pending riv
 Outcome: `tests/email-templates.test.mjs` and `tests/email-builder-screen.test.mjs` pass 20 tests; typecheck, production build, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `components/client/EmailTemplatesWorkspace.tsx`; `app/(client)/settings/emails/page.tsx`; `lib/email-templates.ts`; `lib/guides-content.ts`; `tests/email-templates.test.mjs`; `tests/email-builder-screen.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-486
+Date: 2026-12-18
+Owner: visit reminder trigger chat
+Area: Automations Visit coming up trigger
+Problem: An owner could not send a reminder email a set number of hours before a booked visit.
+Decision: Added the `visit_coming_up` trigger with the plain label `Visit coming up` in the existing trigger list. Each automation has `triggerHoursBefore` (column `trigger_hours_before`, default 24, whole hours 1 to 720) and the form shows an `Hours before the visit` field for this trigger in place of Timing. A booking or new calendar visit creates one pending automation run per booking and send step due at visit start minus the chosen hours, with quiet-hours scheduling in the business timezone. A visit that starts inside the notice window gets a skipped run at once and no late send. The cron skips a reminder whose visit is gone, test, cancelled, no longer booked, has no start time, already started, or whose business has no mail sending set up, and logs each skip in the existing run log. Pending reminders move with a rescheduled visit and skip when the visit is cancelled or completed; unique constraints keep one send per booking and step. Migration `20261218100000_visit_reminder_trigger.sql` adds the column, check and trigger values and was applied to hosted dev. No new environment variable was added.
+Why: An owner can remind a customer before a booked visit once, without late sends for short-notice visits, and every send or skip shows in the run log.
+Status: agent's call - pending riv
+Outcome: `tests/visit-reminder-rules.test.mjs` passes 4 tests and `tests/visit-reminder.test.mjs` passes 7 tests; existing automation, trigger, run log, booking link, manage booking, visit repeat and visit guard tests pass; typecheck and production build pass; `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `lib/automations.ts`; `lib/db/automations.ts`; `lib/automations-runner.ts`; `lib/automations-hooks.ts`; `components/client/automations/AutomationsWorkspace.tsx`; `app/booking/[slug]/actions.ts`; `app/(client)/calendar/actions.ts`; `lib/db/appointment-manage.ts`; `supabase/migrations/20261218100000_visit_reminder_trigger.sql`; `tests/visit-reminder-rules.test.mjs`; `tests/visit-reminder.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  AUTOMATION_DEFAULT_VISIT_HOURS,
+  AUTOMATION_SKIP_COPY,
   automationStepSchema,
   type AutomationStep,
   type AutomationTrigger,
@@ -12,7 +14,11 @@ import {
   finishAutomationRun,
   holdAutomationRun,
   listActiveAutomationsForTrigger,
+  listAutomations,
   listDueAutomationRuns,
+  listPendingAutomationRunsForRecord,
+  reschedulePendingAutomationRun,
+  skipPendingAutomationRun,
   type AutomationRun,
 } from "@/lib/db/automations";
 import { isQuietHours, scheduleAutomationRun } from "@/lib/automation-run-log";
@@ -24,6 +30,7 @@ import { getTenantById } from "@/lib/db/tenants";
 import type { Tenant } from "@/lib/db/types";
 import { emailBusinessFacts } from "@/lib/mail/email-template-facts";
 import { renderEmailTemplate } from "@/lib/mail/email-template-render";
+import { resolveMailProvider } from "@/lib/mail/providers";
 import { sendMail } from "@/lib/mail/send";
 import type { MailProvider } from "@/lib/mail/providers/types";
 import { platformFromAddress } from "@/lib/mail/test-message";
@@ -57,6 +64,15 @@ type ContactRow = {
   name: string;
   email: string | null;
   phone: string | null;
+};
+
+type VisitRow = {
+  id: string;
+  contact_id: string;
+  starts_at: string | null;
+  status: string;
+  is_test: boolean;
+  deleted_at: string | null;
 };
 
 type StepOutcome = {
@@ -108,6 +124,63 @@ async function readContact(
   return data;
 }
 
+async function readVisit(
+  admin: SupabaseClient,
+  tenantId: string,
+  appointmentId: string,
+): Promise<VisitRow | null> {
+  const { data, error } = await admin
+    .from("appointments")
+    .select("id, contact_id, starts_at, status, is_test, deleted_at")
+    .eq("tenant_id", tenantId)
+    .eq("id", appointmentId)
+    .maybeSingle<VisitRow>();
+  if (error || !data) return null;
+  return data;
+}
+
+function visitReminderHours(hours: number | undefined): number {
+  return Number.isFinite(hours) && (hours ?? 0) >= 1
+    ? Math.trunc(hours as number)
+    : AUTOMATION_DEFAULT_VISIT_HOURS;
+}
+
+function visitStateSkipReason(visit: VisitRow | null, now: Date): string | null {
+  if (!visit || visit.deleted_at) return AUTOMATION_SKIP_COPY.visitGone;
+  if (visit.is_test) return AUTOMATION_SKIP_COPY.visitTest;
+  if (visit.status === "cancelled") return AUTOMATION_SKIP_COPY.visitCancelled;
+  if (visit.status !== "booked" && visit.status !== "confirmed") {
+    return AUTOMATION_SKIP_COPY.visitNotBooked;
+  }
+  if (!visit.starts_at || !Number.isFinite(Date.parse(visit.starts_at))) {
+    return AUTOMATION_SKIP_COPY.visitNoStart;
+  }
+  if (Date.parse(visit.starts_at) <= now.getTime()) return AUTOMATION_SKIP_COPY.visitPast;
+  return null;
+}
+
+function visitScheduleSkipReason(
+  visit: VisitRow | null,
+  now: Date,
+  hours: number,
+): string | null {
+  const state = visitStateSkipReason(visit, now);
+  if (state) return state;
+  const startsMs = Date.parse(visit?.starts_at ?? "");
+  const reminderAt = startsMs - hours * 60 * 60_000;
+  if (reminderAt <= now.getTime()) return AUTOMATION_SKIP_COPY.visitSoon;
+  return null;
+}
+
+async function visitRunSkipReason(
+  admin: SupabaseClient,
+  run: AutomationRun,
+  now: Date,
+): Promise<string | null> {
+  const visit = await readVisit(admin, run.tenantId, run.sourceRecordId);
+  return visitStateSkipReason(visit, now);
+}
+
 async function holdRefusedAutomationMail(
   admin: SupabaseClient,
   run: AutomationRun,
@@ -140,12 +213,22 @@ async function runSendEmail(
   const to = contact.email?.trim() ?? "";
   if (!to) return skipped("The contact has no email address.");
 
+  const from = (options.from ?? platformFromAddress())?.trim() ?? "";
+  let provider = options.provider;
+  if (!from) {
+    return run.triggerType === "visit_coming_up"
+      ? skipped(AUTOMATION_SKIP_COPY.mailNotSetUp)
+      : failed("The sender address is not configured.");
+  }
+  if (run.triggerType === "visit_coming_up" && !provider) {
+    const resolved = await resolveMailProvider();
+    if (!resolved.ok) return skipped(AUTOMATION_SKIP_COPY.mailNotSetUp);
+    provider = resolved.provider;
+  }
+
   const template = await getEmailTemplate(admin, run.tenantId, step.templateId);
   if (!template.ok) return failed("The template email could not be read.");
   if (!template.data) return skipped("The template email was removed.");
-
-  const from = (options.from ?? platformFromAddress())?.trim() ?? "";
-  if (!from) return failed("The sender address is not configured.");
 
   const limitRefusal = await planLimitRefusal(admin, run.tenantId, "emails_month", { add: 1 });
   if (limitRefusal) return skipped(limitRefusal);
@@ -182,7 +265,7 @@ async function runSendEmail(
         html: rendered.html,
       },
     },
-    options.provider ? { provider: options.provider } : {},
+    provider ? { provider } : {},
   );
 
   if (!sent.ok) {
@@ -260,7 +343,13 @@ async function processRun(
   const claimedRun = claimed.data;
   let outcome: StepOutcome;
   try {
-    outcome = await executeStep(admin, tenant, claimedRun, options);
+    const visitSkip =
+      claimedRun.triggerType === "visit_coming_up"
+        ? await visitRunSkipReason(admin, claimedRun, options.now ?? new Date())
+        : null;
+    outcome = visitSkip
+      ? skipped(visitSkip)
+      : await executeStep(admin, tenant, claimedRun, options);
   } catch {
     outcome = failed("The automation step did not run.");
   }
@@ -282,6 +371,67 @@ function countOutcome(summary: AutomationRunSummary, outcome: "ok" | "skipped" |
   else if (outcome === "failed") summary.failed += 1;
 }
 
+async function scheduleVisitReminders(
+  admin: SupabaseClient,
+  event: AutomationTriggerEvent,
+  tenant: Tenant,
+  options: AutomationRunOptions,
+  summary: AutomationRunSummary,
+): Promise<void> {
+  const now = options.now ?? new Date();
+  const visit = await readVisit(admin, event.tenantId, event.sourceRecordId);
+  if (!visit) return;
+
+  const automations = await listActiveAutomationsForTrigger(
+    admin,
+    event.tenantId,
+    "visit_coming_up",
+  );
+  if (!automations.ok) return;
+
+  const timeZone = tenant.timezone ?? "UTC";
+  for (const automation of automations.data) {
+    const hours = visitReminderHours(automation.visitHoursBefore);
+    const reason = visitScheduleSkipReason(visit, now, hours);
+    let schedule: ReturnType<typeof scheduleAutomationRun> | null = null;
+    if (!reason && visit.starts_at) {
+      const reminderAt = new Date(
+        Date.parse(visit.starts_at) - hours * 60 * 60_000,
+      );
+      schedule = scheduleAutomationRun(reminderAt, timeZone);
+    }
+    for (let stepIndex = 0; stepIndex < automation.steps.length; stepIndex += 1) {
+      const step = automation.steps[stepIndex];
+      if (!step) continue;
+      const created = await createAutomationRun(admin, {
+        tenantId: event.tenantId,
+        automationId: automation.id,
+        triggerType: "visit_coming_up",
+        sourceRecordId: visit.id,
+        contactId: visit.contact_id,
+        stepIndex,
+        action: step,
+        dueAt: schedule ? schedule.dueAt.toISOString() : now.toISOString(),
+        originalDueAt: schedule ? schedule.originalDueAt.toISOString() : now.toISOString(),
+        heldUntil: schedule?.heldUntil ? schedule.heldUntil.toISOString() : null,
+      });
+      if (!created.ok || !created.data) continue;
+      summary.created += 1;
+      if (reason) {
+        const finished = await finishAutomationRun(
+          admin,
+          event.tenantId,
+          created.data.id,
+          "skipped",
+          reason,
+          now.toISOString(),
+        );
+        if (finished.ok) summary.skipped += 1;
+      }
+    }
+  }
+}
+
 /**
  * Fires every active automation for one trigger event. Immediate steps run now.
  * Delayed steps stay pending until the cron route processes them when due.
@@ -296,6 +446,11 @@ export async function runAutomationsForTrigger(
   try {
     const eligible = await eligibleTenant(admin, event.tenantId);
     if (!eligible.ok) return summary;
+
+    if (event.triggerType === "visit_coming_up") {
+      await scheduleVisitReminders(admin, event, eligible.tenant, options, summary);
+      return summary;
+    }
 
     const automations = await listActiveAutomationsForTrigger(
       admin,
@@ -342,6 +497,64 @@ export async function runAutomationsForTrigger(
     // The triggering action must not fail because an automation did.
   }
   return summary;
+}
+
+/**
+ * Updates pending visit reminders after the appointment moves. A reminder that
+ * already ran is left alone, and a visit that is now cancelled, past or sooner
+ * than the chosen notice has its pending reminder marked skipped.
+ */
+export async function rescheduleVisitRemindersForAppointment(
+  admin: SupabaseClient,
+  input: { tenantId: string; appointmentId: string; now?: Date },
+): Promise<void> {
+  try {
+    const now = input.now ?? new Date();
+    const pending = await listPendingAutomationRunsForRecord(
+      admin,
+      input.tenantId,
+      "visit_coming_up",
+      input.appointmentId,
+    );
+    if (!pending.ok || pending.data.length === 0) return;
+
+    const automations = await listAutomations(admin, input.tenantId);
+    if (!automations.ok) return;
+    const byId = new Map(automations.data.map((automation) => [automation.id, automation]));
+    const tenant = await getTenantById(admin, input.tenantId);
+    const timeZone =
+      tenant.ok && tenant.data?.timezone ? tenant.data.timezone : "UTC";
+    const visit = await readVisit(admin, input.tenantId, input.appointmentId);
+
+    for (const run of pending.data) {
+      const automation = byId.get(run.automationId);
+      const hours = visitReminderHours(automation?.visitHoursBefore);
+      const reason = visitScheduleSkipReason(visit, now, hours);
+      if (reason) {
+        await skipPendingAutomationRun(
+          admin,
+          run.tenantId,
+          run.id,
+          reason,
+          now.toISOString(),
+        );
+        continue;
+      }
+      const startsMs = Date.parse(visit?.starts_at ?? "");
+      if (!Number.isFinite(startsMs)) continue;
+      const schedule = scheduleAutomationRun(
+        new Date(startsMs - hours * 60 * 60_000),
+        timeZone,
+      );
+      await reschedulePendingAutomationRun(admin, run.tenantId, run.id, {
+        dueAt: schedule.dueAt.toISOString(),
+        originalDueAt: schedule.originalDueAt.toISOString(),
+        heldUntil: schedule.heldUntil ? schedule.heldUntil.toISOString() : null,
+      });
+    }
+  } catch {
+    // A reminder reschedule must never fail the appointment change.
+  }
 }
 
 /**
