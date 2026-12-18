@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@supabase/supabase-js";
 
 mock.module("server-only", () => ({}));
@@ -23,6 +25,8 @@ if (!url || !anonKey || !serviceKey) {
   const { listOpportunityCards } = await import("@/lib/db/opportunities");
   const { DEFAULT_NEXT_ACTION } = await import("@/components/client/pipeline/deal-labels");
   const { listPipelines, listStagesForPipeline } = await import("@/lib/db/pipeline");
+  const { getPipelineWonSummary } = await import("@/lib/db/opportunity-archive");
+  const { PipelineStageSummary } = await import("@/components/client/pipeline/PipelineStageSummary");
   const {
     BOARD_EMPTY,
     boardSummary,
@@ -43,6 +47,8 @@ if (!url || !anonKey || !serviceKey) {
   let pipelineA;
   let stagesA;
   let emptyStageName;
+  let pipelineB;
+  let stageB;
   const ids = {};
 
   async function makeTenant(label) {
@@ -211,15 +217,80 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(closedAt.error, null, String(closedAt.error));
 
     const pipelinesB = await listPipelines(service, tenantB);
-    const pipelineB = pipelinesB.data[0].id;
+    pipelineB = pipelinesB.data[0].id;
     const stagesB = await listStagesForPipeline(service, pipelineB);
     const openB = stagesB.data.find((stage) => !stage.is_won && !stage.is_lost);
+    stageB = openB.id;
     const personB = await makeContact(tenantB, "Other Business Person", null);
     ids.otherBusiness = await makeDeal(tenantB, pipelineB, openB.id, personB, {
       value: 88888,
       currency: "USD",
       close: "2026-12-19",
     });
+
+    const archived = await service.from("opportunity_archive").insert([
+      {
+        tenant_id: tenantA,
+        opportunity_id: crypto.randomUUID(),
+        contact_id: shared,
+        contact_name: "Won USD",
+        contact_lifecycle: "won",
+        pipeline_id: pipelineA,
+        stage_id: stagesA[2].id,
+        stage_name: stagesA[2].name,
+        title: "Won USD deal",
+        value_amount: 2500,
+        value_currency_code: "USD",
+        archived_at: "2026-12-10T10:00:00.000Z",
+        row: {},
+      },
+      {
+        tenant_id: tenantA,
+        opportunity_id: crypto.randomUUID(),
+        contact_id: shared,
+        contact_name: "Won EUR",
+        contact_lifecycle: "won",
+        pipeline_id: pipelineA,
+        stage_id: stagesA[2].id,
+        stage_name: stagesA[2].name,
+        title: "Won EUR deal",
+        value_amount: 900,
+        value_currency_code: "EUR",
+        archived_at: "2026-12-11T10:00:00.000Z",
+        row: {},
+      },
+      {
+        tenant_id: tenantA,
+        opportunity_id: crypto.randomUUID(),
+        contact_id: shared,
+        contact_name: "Won last month",
+        contact_lifecycle: "won",
+        pipeline_id: pipelineA,
+        stage_id: stagesA[2].id,
+        stage_name: stagesA[2].name,
+        title: "Won November deal",
+        value_amount: 5000,
+        value_currency_code: "USD",
+        archived_at: "2026-11-20T10:00:00.000Z",
+        row: {},
+      },
+      {
+        tenant_id: tenantB,
+        opportunity_id: crypto.randomUUID(),
+        contact_id: personB,
+        contact_name: "Other business won",
+        contact_lifecycle: "won",
+        pipeline_id: pipelineB,
+        stage_id: stageB,
+        stage_name: openB.name,
+        title: "Other business won deal",
+        value_amount: 8888,
+        value_currency_code: "USD",
+        archived_at: "2026-12-11T10:00:00.000Z",
+        row: {},
+      },
+    ]);
+    assert.equal(archived.error, null, String(archived.error));
   });
 
   afterAll(async () => {
@@ -297,8 +368,50 @@ if (!url || !anonKey || !serviceKey) {
     const empty = summary.columns.find((row) => row.name === emptyStageName);
     assert.equal(empty.count, 0);
     assert.equal(empty.header, `${emptyStageName} · 0 deals`);
-    assert.equal(empty.emptySentence, stageEmptySentence(emptyStageName));
-    assert.equal(empty.emptySentence, `No deal has reached ${emptyStageName} yet.`);
+    assert.equal(empty.emptySentence, stageEmptySentence());
+    assert.equal(empty.emptySentence, "No deals in this stage yet.");
+  });
+
+  test("won this month counts this pipeline in the business currency", async () => {
+    const result = await getPipelineWonSummary(
+      service,
+      tenantA,
+      pipelineA,
+      { startIso: "2026-12-01T00:00:00.000Z", endIso: "2027-01-01T00:00:00.000Z" },
+      "USD",
+    );
+    assert.equal(result.ok, true, result.ok ? "" : String(result.error));
+    assert.deepEqual(result.data, { count: 2, amount: 2500 });
+
+    const noCurrency = await getPipelineWonSummary(
+      service,
+      tenantA,
+      pipelineA,
+      { startIso: "2026-12-01T00:00:00.000Z", endIso: "2027-01-01T00:00:00.000Z" },
+      null,
+    );
+    assert.equal(noCurrency.ok, true);
+    assert.deepEqual(noCurrency.data, { count: 2, amount: 0 });
+  });
+
+  test("the stage summary renders open totals, won this month and per-stage lines", async () => {
+    const { summary } = await board();
+    const html = renderToStaticMarkup(
+      createElement(PipelineStageSummary, {
+        summary,
+        wonThisMonth: { count: 2, amount: 2500 },
+        currency: "USD",
+      }),
+    );
+    assert.match(html, /Open deals/);
+    assert.match(html, /7 open deals/);
+    assert.match(html, /\$21,000/);
+    assert.match(html, /Won this month/);
+    assert.match(html, /2 deals/);
+    assert.match(html, /\$2,500/);
+    assert.match(html, /Open deals by stage/);
+    assert.match(html, new RegExp(emptyStageName));
+    assert.match(html, /No deals in this stage yet\./);
   });
 
   test("a lost deal is not counted in the open money", async () => {

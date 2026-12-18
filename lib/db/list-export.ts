@@ -61,6 +61,7 @@ export type ListExportQuery = {
   view?: string;
   staff?: string;
   service?: string;
+  owner?: string;
 };
 
 type ExportTenant = Pick<Tenant, "id" | "timezone"> & { currency_code?: string | null };
@@ -393,6 +394,7 @@ async function readDealsExport(
     tag: params.tag ?? "",
     stage: params.stage ?? "",
     activity: params.activity ?? "",
+    owner: params.owner ?? "",
   };
   const matching = openPipelineCards(cards.data, stages.data).filter((card) =>
     matchesOpportunity(card, filters, now.getTime()),

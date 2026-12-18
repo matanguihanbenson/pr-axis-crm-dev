@@ -38,8 +38,11 @@ export async function saveFollowUp(id: string, version: string, input: unknown) 
     return {error:await caught(cause,"core_crm","Follow-up could not be saved. Refresh the opportunity and check the assignee.")};
   }
 }
+import { dateInZone } from "@/lib/booking";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { reportRange } from "@/lib/db/reports";
+import { getPipelineWonSummary } from "@/lib/db/opportunity-archive";
 import { recordActivity, userActor } from "@/lib/db/activity";
 import { createCompany, listCompanyChoices, setContactCompany, updateCompany } from "@/lib/db/companies";
 import { createLead, listContactChoices } from "@/lib/db/contacts";
@@ -880,14 +883,25 @@ export async function loadPipelineViewAction(input: {
     );
     if (!pipeline) return { ok: false, error: "That pipeline is not in this business." };
 
-    const [stages, cards, dealFields] = await Promise.all([
+    const timeZone = session.data.tenant.timezone ?? "UTC";
+    const today = dateInZone(new Date(), timeZone);
+    const monthRange = reportRange("this_month", today, timeZone);
+    const [stages, cards, dealFields, wonThisMonth] = await Promise.all([
       listStagesForPipeline(supabase, pipeline.id),
       listOpportunityCards(supabase, pipeline.id, { openLeadsOnly: true }),
       listFieldDefs(supabase, tenantId, "deal"),
+      getPipelineWonSummary(
+        supabase,
+        tenantId,
+        pipeline.id,
+        monthRange,
+        session.data.tenant.currency_code ?? null,
+      ),
     ]);
     if (!stages.ok) throw stages.error;
     if (!cards.ok) throw cards.error;
     if (!dealFields.ok) throw dealFields.error;
+    if (!wonThisMonth.ok) throw wonThisMonth.error;
 
     const openCards = openPipelineCards(cards.data, stages.data);
     const allTags = pipelineTags(cards.data);
@@ -906,6 +920,7 @@ export async function loadPipelineViewAction(input: {
         cards: openCards,
         allTags,
         dealFieldValues: values.data,
+        wonThisMonth: wonThisMonth.data,
       },
     };
   } catch (cause) {

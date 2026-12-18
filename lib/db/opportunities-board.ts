@@ -21,6 +21,12 @@ export type OpportunityFilters = {
   tag: string;
   stage: string;
   activity: string;
+  owner: string;
+};
+
+export type WonSummary = {
+  count: number;
+  amount: number;
 };
 
 export type PipelineBoardData = {
@@ -28,6 +34,7 @@ export type PipelineBoardData = {
   cards: OpportunityCard[];
   allTags: string[];
   dealFieldValues: Record<string, Record<string, string>>;
+  wonThisMonth: WonSummary;
 };
 
 const NEEDS_ATTENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -56,6 +63,11 @@ export function matchesOpportunity(
     return false;
   }
   if (filters.stage && card.stage_id !== filters.stage) return false;
+  if (filters.owner === "none") {
+    if (card.action_owner) return false;
+  } else if (filters.owner && card.action_owner !== filters.owner) {
+    return false;
+  }
 
   if (filters.activity) {
     const activity = card.contact.last_activity_at
@@ -124,8 +136,22 @@ export function dealCountWords(count: number): string {
   return count === 1 ? "1 deal" : `${count} deals`;
 }
 
-export function stageEmptySentence(name: string): string {
-  return `No deal has reached ${name} yet.`;
+export function openDealCountWords(count: number): string {
+  return count === 1 ? "1 open deal" : `${count} open deals`;
+}
+
+export function stageEmptySentence(): string {
+  return "No deals in this stage yet.";
+}
+
+export function wonSummary(
+  rows: Array<{ value_amount: number | string | null; value_currency_code: string | null }>,
+  currency: string | null,
+): WonSummary {
+  return {
+    count: rows.length,
+    amount: rows.reduce((total, row) => total + dealMoney(row, currency), 0),
+  };
 }
 
 /** Whole money where it is whole, so a header reads "$6,200" and not "$6,200.00". */
@@ -134,9 +160,14 @@ export function boardMoney(amount: number, currency: string | null): string {
 }
 
 /** A deal's money counts only in the business's own currency. */
-function dealMoney(card: OpportunityCard, currency: string | null): number {
-  if (card.value_amount == null || currency == null) return 0;
-  return card.value_currency_code === currency ? card.value_amount : 0;
+function dealMoney(
+  row: { value_amount: number | string | null; value_currency_code: string | null },
+  currency: string | null,
+): number {
+  if (row.value_amount == null || currency == null) return 0;
+  if (row.value_currency_code !== currency) return 0;
+  const amount = Number(row.value_amount);
+  return Number.isFinite(amount) ? amount : 0;
 }
 
 export function stageHeader(
@@ -213,7 +244,7 @@ export function boardSummary(
       count: column.length,
       amount,
       header: stageHeader(stage, column.length, amount, options.currency),
-      emptySentence: stageEmptySentence(stage.name),
+      emptySentence: stageEmptySentence(),
     };
   });
 

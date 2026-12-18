@@ -27,6 +27,7 @@ import { useCachedViews } from "@/components/client/useCachedViews";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { OpportunityDialog } from "./OpportunityDialog";
 import { closeDateLine, dueLine, hasNextStep, quietDaysLast, quietLine } from "./pipeline/deal-labels";
+import { PipelineStageSummary } from "./pipeline/PipelineStageSummary";
 import {
   boardSummary,
   matchesOpportunity,
@@ -35,6 +36,7 @@ import {
   type BoardSummary,
   type OpportunityFilters,
   type PipelineBoardData,
+  type WonSummary,
 } from "@/lib/db/opportunities-board";
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
@@ -90,7 +92,7 @@ type PipelineState = {
   sort: NonNullable<SortState>;
 };
 
-const EMPTY_FILTERS: PipelineFilters = { q: "", source: "", tag: "", stage: "", activity: "" };
+const EMPTY_FILTERS: PipelineFilters = { q: "", source: "", tag: "", stage: "", activity: "", owner: "" };
 const DEFAULT_SORT: NonNullable<SortState> = { key: "created", direction: "desc" };
 
 function pipelineHref(state: PipelineState) {
@@ -102,6 +104,7 @@ function pipelineHref(state: PipelineState) {
   if (state.filters.tag) params.set("tag", state.filters.tag);
   if (state.filters.stage) params.set("stage", state.filters.stage);
   if (state.filters.activity) params.set("activity", state.filters.activity);
+  if (state.filters.owner) params.set("owner", state.filters.owner);
   if (state.sort.key !== DEFAULT_SORT.key || state.sort.direction !== DEFAULT_SORT.direction) {
     params.set("sort", state.sort.key);
     params.set("dir", state.sort.direction);
@@ -133,6 +136,7 @@ function pipelineStateFromSearch(
       tag: params.get("tag") ?? "",
       stage: params.get("stage") ?? "",
       activity: params.get("activity") ?? "",
+      owner: params.get("owner") ?? "",
     },
     sort,
   };
@@ -147,6 +151,7 @@ function pipelineTableParams(state: PipelineState): TableParams {
     ...(state.filters.tag ? { tag: state.filters.tag } : {}),
     ...(state.filters.stage ? { stage: state.filters.stage } : {}),
     ...(state.filters.activity ? { activity: state.filters.activity } : {}),
+    ...(state.filters.owner ? { owner: state.filters.owner } : {}),
     ...(state.sort.key !== DEFAULT_SORT.key || state.sort.direction !== DEFAULT_SORT.direction
       ? { sort: state.sort.key, dir: state.sort.direction }
       : {}),
@@ -160,6 +165,7 @@ export function PipelineView({
   pipeline,
   stages: initialStages,
   cards: initialCards,
+  wonThisMonth,
   currency,
   canManage,
   canClose,
@@ -181,6 +187,7 @@ export function PipelineView({
   pipeline: Pipeline;
   stages: PipelineStage[];
   cards: OpportunityCard[];
+  wonThisMonth: WonSummary;
   currency: string | null;
   canManage: boolean;
   canClose: boolean;
@@ -223,8 +230,9 @@ export function PipelineView({
       cards: initialCards,
       allTags: initialAllTags,
       dealFieldValues: initialDealFieldValues,
+      wonThisMonth,
     }),
-    [initialStages, initialCards, initialAllTags, initialDealFieldValues],
+    [initialStages, initialCards, initialAllTags, initialDealFieldValues, wonThisMonth],
   );
   const { data, loading, error, select, prefetch, retry, update } = useCachedViews<PipelineBoardData>({
     initialKey: pipeline.id,
@@ -236,6 +244,7 @@ export function PipelineView({
   const stages = data.stages;
   const allTags = data.allTags;
   const dealFieldValues = data.dealFieldValues;
+  const wonForBoard = data.wonThisMonth;
   const tab = state.tab;
   const filters = state.filters;
   const sort = state.sort;
@@ -456,6 +465,15 @@ export function PipelineView({
           label: filters.activity === "needs" ? "Needs attention" : "Recently active",
         }
       : null,
+    filters.owner
+      ? {
+          key: "owner",
+          label:
+            filters.owner === "none"
+              ? "Owner: No owner"
+              : `Owner: ${members.find((member) => member.id === filters.owner)?.label ?? ""}`,
+        }
+      : null,
   ].filter((value): value is { key: string; label: string } => value !== null);
 
   const stageName = (card: OpportunityCard) =>
@@ -576,6 +594,7 @@ export function PipelineView({
               tag: filters.tag,
               stage: filters.stage,
               activity: filters.activity,
+              owner: filters.owner,
               sort: sort.key,
               dir: sort.direction,
             }}
@@ -613,10 +632,11 @@ export function PipelineView({
       <SurfaceCard>
         <CardBody className="flex flex-wrap items-end gap-2 p-3">
           <SearchField
-            label="Search opportunities"
+            label="Search deals"
             value={filters.q}
             onChange={(value) => setFilter("q", value)}
-            placeholder="Search title, name, company, phone or email"
+            placeholder="Deal title or contact name"
+            showLabel
             className="min-w-56 flex-1"
           />
           <Button
@@ -629,6 +649,19 @@ export function PipelineView({
             {showFilters ? "Hide filters" : "Filters"}
           </Button>
           <div className={cn("contents", showFilters ? undefined : "hidden md:contents")}>
+            {members.length > 1 ? (
+              <Select
+                label="Owner"
+                value={filters.owner}
+                options={[
+                  { value: "", label: "Any owner" },
+                  { value: "none", label: "No owner" },
+                  ...members.map((member) => ({ value: member.id, label: member.label })),
+                ]}
+                onChange={(value) => setFilter("owner", value)}
+                className="w-40"
+              />
+            ) : null}
             <Select
               label="Source"
               value={filters.source}
@@ -692,6 +725,12 @@ export function PipelineView({
           ) : null}
         </CardBody>
       </SurfaceCard>
+
+      <PipelineStageSummary
+        summary={summary}
+        wonThisMonth={wonForBoard}
+        currency={currency}
+      />
 
       {tab === "board" ? (
         <SurfaceCard>

@@ -1,11 +1,12 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 
-const {
-  matchesOpportunity,
-  openPipelineCards,
-  pipelineTags,
-} = await import("@/lib/db/opportunities-board");
+  const {
+    matchesOpportunity,
+    openPipelineCards,
+    pipelineTags,
+    wonSummary,
+  } = await import("@/lib/db/opportunities-board");
 
 const NOW = new Date("2026-12-15T12:00:00Z").getTime();
 
@@ -45,7 +46,7 @@ function card(overrides = {}) {
   };
 }
 
-const emptyFilters = { q: "", source: "", tag: "", stage: "", activity: "" };
+const emptyFilters = { q: "", source: "", tag: "", stage: "", activity: "", owner: "" };
 
 test("pipeline filters use the loaded tenant rows and keep each filter rule", () => {
   const row = card();
@@ -64,6 +65,13 @@ test("pipeline filters use the loaded tenant rows and keep each filter rule", ()
   const quiet = card({ contact: { last_activity_at: "2026-12-01T12:00:00Z" } });
   assert.equal(matchesOpportunity(quiet, { ...emptyFilters, activity: "needs" }, NOW), true);
   assert.equal(matchesOpportunity(quiet, { ...emptyFilters, activity: "recent" }, NOW), false);
+
+  const owned = card({ action_owner: "member-1" });
+  assert.equal(matchesOpportunity(owned, { ...emptyFilters, owner: "member-1" }, NOW), true);
+  assert.equal(matchesOpportunity(owned, { ...emptyFilters, owner: "member-2" }, NOW), false);
+  assert.equal(matchesOpportunity(owned, { ...emptyFilters, owner: "none" }, NOW), false);
+  assert.equal(matchesOpportunity(row, { ...emptyFilters, owner: "none" }, NOW), true);
+  assert.equal(matchesOpportunity(row, { ...emptyFilters, owner: "member-1" }, NOW), false);
 });
 
 test("open pipeline cards exclude won and lost stages and tags stay unique and sorted", () => {
@@ -83,4 +91,15 @@ test("open pipeline cards exclude won and lost stages and tags stay unique and s
     ["a", "d"],
   );
   assert.deepEqual(pipelineTags(cards), ["alpha", "lost", "vip", "web", "won"]);
+});
+
+test("won totals count every deal and add only the business currency", () => {
+  const rows = [
+    { value_amount: 5000, value_currency_code: "USD" },
+    { value_amount: 900, value_currency_code: "EUR" },
+    { value_amount: null, value_currency_code: "USD" },
+    { value_amount: "250.5", value_currency_code: "USD" },
+  ];
+  assert.deepEqual(wonSummary(rows, "USD"), { count: 4, amount: 5250.5 });
+  assert.deepEqual(wonSummary(rows, null), { count: 4, amount: 0 });
 });
