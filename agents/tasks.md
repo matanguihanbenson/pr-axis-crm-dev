@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-207 Enrich the Contact detail page with a header showing name, phone and email links, linked company and tags, open deals with stage and value, recent quotes and invoices shown only when the plan allows, and keep the timeline and notes, with plain empty lines and tenant-scoped reads. Read D-490. Done 18 Dec 2026; `tests/contact-timeline.test.mjs` passes 8 tests and `tests/contact-page.test.mjs` passes 5 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
+
 - [x] T-205 Enrich the Deal detail page with a header showing title, stage, value, linked contact and company, a short newest-first stage history, linked quotes and invoices with status and amount, and recent activity, with plain empty lines and tenant-scoped reads. Read D-489. Done 18 Dec 2026; `tests/deal-timeline.test.mjs` passes 7 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
 
 - [x] T-204 Enrich the Company detail page with a logo header, phone and website, added line, open deals with open and won totals, recent quotes and invoices, linked contacts and timeline, with plain empty lines and tenant-scoped reads. Read D-488. Done 18 Dec 2026; `tests/company-timeline.test.mjs` passes 6 tests and `tests/company-content.test.mjs` passes 13 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.

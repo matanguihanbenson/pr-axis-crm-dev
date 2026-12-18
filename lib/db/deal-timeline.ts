@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getContactVisits, visitStatusWords } from "./contact-visits";
 import { previewOf, untilWords } from "./contact-page";
 import { DEAL_EMPTY } from "./opportunities";
-import { getQuote, todayIn } from "./quotes";
+import { todayIn } from "./quotes";
 import { query, type Result } from "./result";
 import {
   buildEmailEntries,
@@ -16,6 +16,8 @@ import {
   readEmailRows,
   readHeldRows,
   readInvoices,
+  readQuoteDetails,
+  readQuoteIdsByContacts,
   readStageEvents,
   type EmailRow,
   type HeldRow,
@@ -160,26 +162,6 @@ export function stageAgeWords(since: string, now: Date): string {
   return `In this stage for ${days} day${days === 1 ? "" : "s"}`;
 }
 
-async function readQuoteIds(
-  supabase: SupabaseClient,
-  tenantId: string,
-  contactId: string | null,
-): Promise<Result<string[]>> {
-  if (!contactId) return { ok: true, data: [] };
-  const result = await query<Array<{ id: string }>>(() =>
-    supabase
-      .from("quotes")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .eq("contact_id", contactId)
-      .order("updated_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(500),
-  );
-  if (!result.ok) return result;
-  return { ok: true, data: result.data.map((row) => row.id) };
-}
-
 export async function getDealTimelinePage(
   supabase: SupabaseClient,
   tenantId: string,
@@ -237,7 +219,7 @@ export async function getDealTimelinePage(
         ? readInvoices(supabase, tenantId, { contactId: contact?.id, companyId: company?.id }, today)
         : Promise.resolve({ ok: true as const, data: [] as InvoiceRow[] }),
       features.hasQuotes
-        ? readQuoteIds(supabase, tenantId, contact?.id ?? null)
+        ? readQuoteIdsByContacts(supabase, tenantId, contact ? [contact.id] : [])
         : Promise.resolve({ ok: true as const, data: [] as string[] }),
       features.hasMessages && contact
         ? readEmailRows(supabase, tenantId, contact.id, 500)
@@ -276,14 +258,9 @@ export async function getDealTimelinePage(
   for (const invoice of invoiceRows.data) {
     if (invoice.detail.quoteId) quoteIds.add(invoice.detail.quoteId);
   }
-  const quoteRows = await Promise.all(
-    [...quoteIds].map((quoteId) => getQuote(supabase, tenantId, quoteId, today)),
-  );
-  const quotes: QuoteDetail[] = [];
-  for (const result of quoteRows) {
-    if (!result.ok) return result;
-    if (result.data) quotes.push(result.data);
-  }
+  const quoteResult = await readQuoteDetails(supabase, tenantId, quoteIds, today);
+  if (!quoteResult.ok) return quoteResult;
+  const quotes: QuoteDetail[] = quoteResult.data;
 
   const entries: TimelineEntry[] = [];
 

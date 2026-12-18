@@ -1,14 +1,16 @@
 import Link from "next/link";
-import { ArrowRight, BriefcaseBusiness, CalendarDays, History, MessagesSquare, StickyNote, UserRound } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, CalendarDays, FileText, History, MessagesSquare, ReceiptText, StickyNote, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
+import { LinkedInvoiceList, LinkedQuoteList } from "@/components/shared/LinkedRecordLists";
 import { ContactOverview } from "./ContactOverview";
 import { InvoiceRepeats } from "./invoices/InvoiceRepeats";
 import { ContactNoteForm } from "./ContactNoteForm";
 import { ProjectsBlock } from "./projects/ProjectsBlock";
 import { CONTACT_EMPTY, type ContactPage } from "@/lib/db/contact-page";
+import { CONTACT_LINKED_EMPTY, type ContactTimelineData } from "@/lib/db/contact-timeline";
 import type { CustomerInvoiceRepeat } from "@/lib/db/customer-invoice-repeats";
 import type { Project } from "@/lib/db/projects";
 import { PROJECTS_EMPTY } from "@/lib/projects";
@@ -41,6 +43,7 @@ export function ContactPageBlocks({
   projects = [],
   currency = null,
   peers = [],
+  timeline = null,
   children,
 }: {
   data: ContactPage;
@@ -56,6 +59,7 @@ export function ContactPageBlocks({
   projects?: Project[];
   currency?: string | null;
   peers?: Array<{ id: string; name: string; matchedOn: "phone" | "email" }>;
+  timeline?: ContactTimelineData | null;
   children?: React.ReactNode;
 }) {
   const { contact } = data;
@@ -158,10 +162,34 @@ export function ContactPageBlocks({
         </CardBody>
       </Card>
 
+      {timeline?.showQuotes ? (
+        <Card>
+          <CardHeader title="Quotes" icon={<FileText className="size-4" aria-hidden />} />
+          <CardBody className="border-t border-hairline">
+            <LinkedQuoteList
+              quotes={timeline.quotes.slice(0, 5)}
+              emptyLine={CONTACT_LINKED_EMPTY.quotes}
+            />
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {timeline?.showInvoices ? (
+        <Card>
+          <CardHeader title="Invoices" icon={<ReceiptText className="size-4" aria-hidden />} />
+          <CardBody className="border-t border-hairline">
+            <LinkedInvoiceList
+              invoices={timeline.invoices.slice(0, 5)}
+              emptyLine={CONTACT_LINKED_EMPTY.invoices}
+            />
+          </CardBody>
+        </Card>
+      ) : null}
+
       {hasPipeline && <Card>
         <CardHeader
           icon={<BriefcaseBusiness className="size-4" aria-hidden />}
-          title="Deals"
+          title="Open deals"
           description={totalLabel ? `Open value: ${totalLabel}` : undefined}
         />
         <CardBody className="border-t border-hairline">

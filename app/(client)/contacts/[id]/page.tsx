@@ -116,6 +116,7 @@ export default async function ContactDetailPage({
             hasCalendar: hasCalendar || enabled.includes("booking_page"),
             hasQuotes,
           },
+          currency: tenant.currency_code ?? null,
         })
       : null,
   ]);
@@ -130,7 +131,12 @@ export default async function ContactDetailPage({
         breadcrumbs={[{ label: "Contacts", href: "/contacts" }, { label: record.name }]}
         actions={<ContactDetailActions contact={record} />}
       />
-      <ContactIdentityCard contact={record} className="mb-3" />
+      <ContactIdentityCard
+        contact={record}
+        company={page?.data?.company ?? null}
+        showHeaderDetails
+        className="mb-3"
+      />
       <ContactTabs tabs={tabs} active={active} basePath={`/contacts/${record.id}`} />
       {timeline?.ok && timeline.data ? (
         <ContactTimelinePanel
@@ -158,6 +164,7 @@ export default async function ContactDetailPage({
           projects={projects?.ok ? projects.data : []}
           currency={tenant.currency_code ?? null}
           peers={peers?.ok ? peers.data : []}
+          timeline={timeline?.ok ? timeline.data : null}
         >
           {fields?.ok && <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />}
         </ContactPageBlocks>

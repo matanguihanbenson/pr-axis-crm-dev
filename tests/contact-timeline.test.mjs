@@ -23,6 +23,7 @@ if (!url || !serviceKey || !databaseUrl) {
 mock.module("server-only", () => ({}));
 
 const {
+  CONTACT_LINKED_EMPTY,
   CONTACT_TIMELINE_EMPTY,
   getContactTimelinePage,
 } = await import("@/lib/db/contact-timeline");
@@ -47,6 +48,8 @@ let stageTwoName;
 let nextVisitId;
 let sentInvoiceToken;
 let overdueInvoiceToken;
+let quoteId;
+let quoteNumber;
 
 function token() {
   return randomUUID().replace(/-/g, "").repeat(2);
@@ -272,6 +275,34 @@ beforeAll(async () => {
   assert.equal(payments.error, null, String(payments.error));
   assert.ok(paidInvoiceId);
 
+  quoteNumber = `Q-${String(stamp).slice(-6)}`;
+  const quote = await service
+    .from("quotes")
+    .insert({
+      tenant_id: tenantA,
+      contact_id: fullContact,
+      service_id: serviceId,
+      number: quoteNumber,
+      title: "Haircut package",
+      status: "accepted",
+      valid_until: "2026-12-20",
+      sent_at: "2026-12-05T10:00:00Z",
+      decided_at: "2026-12-06T10:00:00Z",
+      created_at: "2026-12-04T09:00:00Z",
+    })
+    .select("id")
+    .single();
+  assert.equal(quote.error, null, String(quote.error));
+  quoteId = quote.data.id;
+  const quoteLine = await service.from("quote_lines").insert({
+    quote_id: quoteId,
+    description: "Haircut package",
+    quantity: 1,
+    unit_price_cents: 7500,
+    position: 0,
+  });
+  assert.equal(quoteLine.error, null, String(quoteLine.error));
+
   const messages = await service.from("messages").insert([
     {
       tenant_id: tenantA,
@@ -394,7 +425,7 @@ beforeAll(async () => {
     received_at: "2026-12-14T10:00:00Z",
   });
   assert.equal(reply.error, null, String(reply.error));
-});
+}, 30000);
 
 afterAll(async () => {
   for (const tenantId of [tenantA, tenantB].filter(Boolean)) {
@@ -486,6 +517,20 @@ test("the timeline joins notes, visits, invoices, emails, deals and stage moves"
     [...data.entries.map((entry) => entry.at)].sort((left, right) => right.localeCompare(left)),
     "entries are newest first",
   );
+
+  assert.equal(data.quotes.length, 1);
+  assert.equal(data.quotes[0].id, quoteId);
+  assert.equal(data.quotes[0].number, quoteNumber);
+  assert.equal(data.quotes[0].href, `/quotes/${quoteId}`);
+  assert.equal(data.quotes[0].statusWords, "Accepted");
+  assert.equal(data.quotes[0].totalCents, 7500);
+  assert.equal(data.quotes[0].currency, "USD");
+  const overdueInvoice = data.invoices.find((invoice) => invoice.stateWord === "Overdue");
+  assert.ok(overdueInvoice, "the overdue invoice is in the invoices list");
+  assert.equal(overdueInvoice.href.startsWith("/invoices/"), true);
+  assert.equal(overdueInvoice.totalCents, 20000);
+  assert.equal(overdueInvoice.owedCents, 15000);
+  assert.ok(data.invoices.some((invoice) => invoice.stateWord === "Paid"));
 });
 
 test("the action strip summarizes the next visit, open invoices and overdue amount", async () => {
@@ -525,6 +570,11 @@ test("a contact with nothing returns the exact empty sentence and zero action ce
   assert.equal(result.data.actions.openInvoiceCount, 0);
   assert.equal(result.data.actions.overdueCount, 0);
   assert.equal(result.data.hasMore, false);
+  assert.deepEqual(result.data.quotes, []);
+  assert.deepEqual(result.data.invoices, []);
+  assert.equal(result.data.showQuotes, true);
+  assert.equal(CONTACT_LINKED_EMPTY.quotes, "No quotes linked yet.");
+  assert.equal(CONTACT_LINKED_EMPTY.invoices, "No invoices linked yet.");
 });
 
 test("paging shows the first 20 newest entries then older ones", async () => {
@@ -608,7 +658,10 @@ test("a disabled feature hides its entries and the strip cell", async () => {
   assert.equal(result.data.entries.length, 1);
   assert.equal(result.data.entries[0].kind, "note");
   assert.equal(result.data.showVisits, false);
+  assert.equal(result.data.showQuotes, false);
   assert.equal(result.data.showInvoices, false);
+  assert.deepEqual(result.data.quotes, []);
+  assert.deepEqual(result.data.invoices, []);
   assert.equal(result.data.actions.nextVisit, null);
   assert.equal(result.data.actions.openInvoiceCount, 0);
   assert.equal(
@@ -631,4 +684,24 @@ test("replies appear in the timeline only when Messages is on", async () => {
   assert.ok(replyEntry, "a reply entry is present when Messages is on");
   assert.ok(replyEntry.title.includes("Reply from Maria Santos"));
   assert.ok(replyEntry.detail?.includes("REPLYBODY"));
+});
+
+test("the contact page header and linked quote and invoice cards use the shared lists", () => {
+  const pageSource = readFileSync("app/(client)/contacts/[id]/page.tsx", "utf8");
+  const headerSource = readFileSync("components/client/ContactIdentityCard.tsx", "utf8");
+  const blocksSource = readFileSync("components/client/ContactPageBlocks.tsx", "utf8");
+  assert.match(pageSource, /showHeaderDetails/);
+  assert.match(pageSource, /timeline=\{timeline\?\.ok \? timeline\.data : null\}/);
+  assert.match(headerSource, /<Heading className=/);
+  assert.match(headerSource, /\/companies\/\$\{company\.id\}/);
+  assert.match(headerSource, /CONTACT_HEADER_EMPTY\.company/);
+  assert.match(headerSource, /contact\.tags/);
+  assert.match(headerSource, /touchTargets=/);
+  assert.match(blocksSource, /title="Quotes"/);
+  assert.match(blocksSource, /CONTACT_LINKED_EMPTY\.quotes/);
+  assert.match(blocksSource, /title="Invoices"/);
+  assert.match(blocksSource, /CONTACT_LINKED_EMPTY\.invoices/);
+  assert.match(blocksSource, /LinkedQuoteList/);
+  assert.match(blocksSource, /LinkedInvoiceList/);
+  assert.match(blocksSource, /title="Open deals"/);
 });

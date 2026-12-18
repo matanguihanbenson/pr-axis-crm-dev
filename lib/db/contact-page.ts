@@ -204,9 +204,10 @@ export async function getContactPage(
   if (!timeline.ok) return timeline;
 
   const dealRows = deals.data;
+  const openDeals = dealRows.filter((deal) => deal.closed_at === null);
   const totals = new Map<string, number>();
-  for (const deal of dealRows) {
-    if (deal.closed_at || deal.value_amount == null) continue;
+  for (const deal of openDeals) {
+    if (deal.value_amount == null) continue;
     const currency = deal.value_currency_code ?? "USD";
     totals.set(currency, (totals.get(currency) ?? 0) + Number(deal.value_amount));
   }
@@ -278,7 +279,7 @@ export async function getContactPage(
         at: message.sent_at ?? message.created_at,
         preview: previewOf(message.body),
       })),
-      deals: dealRows.map((deal) => ({
+      deals: openDeals.map((deal) => ({
         id: deal.id,
         title: deal.title,
         href: `/pipeline/${deal.id}`,

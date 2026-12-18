@@ -12,6 +12,7 @@ import { workWords } from "@/lib/visit-words";
 import { visitStatusWords, type Visit } from "./contact-visits";
 import { getCustomerInvoice, type CustomerInvoiceDetail } from "./customer-invoices";
 import { getCustomerInvoiceForSend } from "./customer-invoice-links";
+import { getQuote } from "./quotes";
 import { query, type Result } from "./result";
 
 export type InvoiceRow = {
@@ -137,6 +138,43 @@ export async function readInvoices(
     ok: true,
     data: rows.map((detail) => ({ detail, token: tokenById.get(detail.id) ?? null })),
   };
+}
+
+export async function readQuoteIdsByContacts(
+  supabase: SupabaseClient,
+  tenantId: string,
+  contactIds: string[],
+): Promise<Result<string[]>> {
+  if (contactIds.length === 0) return { ok: true, data: [] };
+  const result = await query<Array<{ id: string }>>(() =>
+    supabase
+      .from("quotes")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .in("contact_id", contactIds)
+      .order("updated_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(500),
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data.map((row) => row.id) };
+}
+
+export async function readQuoteDetails(
+  supabase: SupabaseClient,
+  tenantId: string,
+  quoteIds: Iterable<string>,
+  today: string,
+): Promise<Result<QuoteDetail[]>> {
+  const ids = [...new Set(quoteIds)];
+  if (ids.length === 0) return { ok: true, data: [] };
+  const results = await Promise.all(ids.map((id) => getQuote(supabase, tenantId, id, today)));
+  const quotes: QuoteDetail[] = [];
+  for (const result of results) {
+    if (!result.ok) return result;
+    if (result.data) quotes.push(result.data);
+  }
+  return { ok: true, data: quotes };
 }
 
 export async function readStageEvents(

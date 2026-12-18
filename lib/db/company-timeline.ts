@@ -12,7 +12,7 @@ import { workWords } from "@/lib/visit-words";
 import { getContactVisits, type Visit } from "./contact-visits";
 import { jobTitleOf, personMarks } from "./company-content";
 import { previewOf, quietDays } from "./contact-page";
-import { getQuote, todayIn } from "./quotes";
+import { todayIn } from "./quotes";
 import { query, type Result } from "./result";
 import {
   buildEmailEntries,
@@ -24,6 +24,8 @@ import {
   readEmailRowsForContacts,
   readHeldRows,
   readInvoices,
+  readQuoteDetails,
+  readQuoteIdsByContacts,
   readStageEvents,
   type HeldRow,
   type InvoiceRow,
@@ -387,18 +389,9 @@ export async function getCompanyTimelinePage(
       features.hasQuotes
         ? readInvoices(supabase, tenantId, { companyId, contactIds }, today)
         : Promise.resolve({ ok: true as const, data: [] as InvoiceRow[] }),
-      features.hasQuotes && contactIds.length > 0
-        ? query<Array<{ id: string }>>(() =>
-            supabase
-              .from("quotes")
-              .select("id")
-              .eq("tenant_id", tenantId)
-              .in("contact_id", contactIds)
-              .order("updated_at", { ascending: false })
-              .order("id", { ascending: false })
-              .limit(500),
-          )
-        : Promise.resolve({ ok: true as const, data: [] as Array<{ id: string }> }),
+      features.hasQuotes
+        ? readQuoteIdsByContacts(supabase, tenantId, contactIds)
+        : Promise.resolve({ ok: true as const, data: [] as string[] }),
       features.hasMessages && contactIds.length > 0
         ? readEmailRowsForContacts(supabase, tenantId, contactIds, 500)
         : Promise.resolve({ ok: true as const, data: [] }),
@@ -421,19 +414,11 @@ export async function getCompanyTimelinePage(
       ? readStageEvents(supabase, tenantId, { opportunityIds: dealIds }, 1000)
       : Promise.resolve({ ok: true as const, data: [] as StageEventRow[] }),
     (async (): Promise<Result<QuoteDetail[]>> => {
-      const quoteIds = new Set<string>(contactQuoteIds.data.map((quote) => quote.id));
+      const quoteIds = new Set<string>(contactQuoteIds.data);
       for (const invoice of invoiceRows.data) {
         if (invoice.detail.quoteId) quoteIds.add(invoice.detail.quoteId);
       }
-      const results = await Promise.all(
-        [...quoteIds].map((quoteId) => getQuote(supabase, tenantId, quoteId, today)),
-      );
-      const quotes: QuoteDetail[] = [];
-      for (const result of results) {
-        if (!result.ok) return result;
-        if (result.data) quotes.push(result.data);
-      }
-      return { ok: true, data: quotes };
+      return readQuoteDetails(supabase, tenantId, quoteIds, today);
     })(),
   ]);
   if (!stageEventsResult.ok) return stageEventsResult;

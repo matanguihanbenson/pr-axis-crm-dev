@@ -27,6 +27,8 @@ import {
   readEmailRows,
   readHeldRows,
   readInvoices,
+  readQuoteDetails,
+  readQuoteIdsByContacts,
   readStageEvents,
   type StageEventRow,
 } from "./timeline-shared";
@@ -34,6 +36,11 @@ import {
 export const CONTACT_TIMELINE_PAGE_SIZE = TIMELINE_PAGE_SIZE;
 export const CONTACT_TIMELINE_MAX_PAGE = TIMELINE_MAX_PAGE;
 export const CONTACT_TIMELINE_EMPTY = "Nothing has happened with this contact yet.";
+
+export const CONTACT_LINKED_EMPTY = {
+  quotes: "No quotes linked yet.",
+  invoices: "No invoices linked yet.",
+} as const;
 
 export type ContactTimelineKind = TimelineKind;
 export type ContactTimelineTone = TimelineTone;
@@ -63,13 +70,38 @@ export type ContactTimelineActions = {
   invoicesHref: string | null;
 };
 
+export type ContactTimelineQuote = {
+  id: string;
+  number: string;
+  title: string;
+  href: string;
+  statusWords: string;
+  totalCents: number;
+  currency: string;
+  at: string | null;
+};
+
+export type ContactTimelineInvoice = {
+  id: string;
+  number: string;
+  href: string;
+  stateWord: string;
+  totalCents: number;
+  owedCents: number;
+  currency: string;
+  overdue: boolean;
+};
+
 export type ContactTimelineData = {
   contact: { id: string; name: string };
   entries: ContactTimelineEntry[];
   hasMore: boolean;
   page: number;
   actions: ContactTimelineActions;
+  quotes: ContactTimelineQuote[];
+  invoices: ContactTimelineInvoice[];
   showVisits: boolean;
+  showQuotes: boolean;
   showInvoices: boolean;
 };
 
@@ -82,6 +114,7 @@ export type ContactTimelineOptions = {
   features?: ContactTimelineFeatures;
   bookingDetailsAvailable?: boolean;
   workWord?: unknown;
+  currency?: string | null;
 };
 
 export async function getContactTimelinePage(
@@ -111,8 +144,10 @@ export async function getContactTimelinePage(
   const bookingDetailsAvailable = options.bookingDetailsAvailable ?? false;
   const contactEmail = contact.email?.trim() ?? "";
   const workWord = workWords(options.workWord).one;
+  const currency = options.currency ?? "USD";
 
-  const [visits, deals, stageEvents, emailRows, heldRows, invoiceRows, replyRows] = await Promise.all([
+  const [visits, deals, stageEvents, emailRows, heldRows, invoiceRows, quoteIds, replyRows] =
+    await Promise.all([
     features.hasCalendar
       ? getContactVisits(supabase, tenantId, contactId, timeZone, null, now)
       : Promise.resolve({ ok: true as const, data: null }),
@@ -131,6 +166,9 @@ export async function getContactTimelinePage(
     features.hasQuotes
       ? readInvoices(supabase, tenantId, { contactId }, today)
       : Promise.resolve({ ok: true as const, data: [] }),
+    features.hasQuotes
+      ? readQuoteIdsByContacts(supabase, tenantId, [contactId])
+      : Promise.resolve({ ok: true as const, data: [] as string[] }),
     features.hasMessages
       ? readRepliesForContact(supabase, tenantId, contactId, fetchLimit)
       : Promise.resolve({ ok: true as const, data: [] }),
@@ -142,7 +180,10 @@ export async function getContactTimelinePage(
   if (!emailRows.ok) return emailRows;
   if (!heldRows.ok) return heldRows;
   if (!invoiceRows.ok) return invoiceRows;
+  if (!quoteIds.ok) return quoteIds;
   if (!replyRows.ok) return replyRows;
+  const quoteDetails = await readQuoteDetails(supabase, tenantId, quoteIds.data, today);
+  if (!quoteDetails.ok) return quoteDetails;
 
   const entries: ContactTimelineEntry[] = [];
 
@@ -310,6 +351,35 @@ export async function getContactTimelinePage(
       : `/contacts/${contactId}?tab=visits`
     : null;
 
+  const quoteList: ContactTimelineQuote[] = quoteDetails.data
+    .map((quote) => ({
+      id: quote.id,
+      number: quote.number,
+      title: quote.title,
+      href: `/quotes/${quote.id}`,
+      statusWords: quote.statusWords,
+      totalCents: quote.totalCents,
+      currency,
+      at: quote.decidedAt ?? quote.answeredAt ?? quote.sentAt ?? null,
+    }))
+    .sort(
+      (left, right) =>
+        (right.at ?? "").localeCompare(left.at ?? "") || right.id.localeCompare(left.id),
+    );
+  const invoiceList: ContactTimelineInvoice[] = invoiceRows.data.map(({ detail }) => {
+    const state = invoiceStateWord(detail);
+    return {
+      id: detail.id,
+      number: detail.number,
+      href: `/invoices/${detail.id}`,
+      stateWord: state.stateWord,
+      totalCents: detail.totalCents,
+      owedCents: detail.owedCents,
+      currency: detail.currency,
+      overdue: state.overdue,
+    };
+  });
+
   return {
     ok: true,
     data: {
@@ -317,7 +387,10 @@ export async function getContactTimelinePage(
       entries: visible,
       hasMore,
       page,
+      quotes: quoteList,
+      invoices: invoiceList,
       showVisits: features.hasCalendar,
+      showQuotes: features.hasQuotes,
       showInvoices: features.hasQuotes,
       actions: {
         nextVisit:

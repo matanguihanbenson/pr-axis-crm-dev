@@ -16,6 +16,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { FactList } from "@/components/shared/FactList";
+import { LinkedInvoiceList, LinkedQuoteList } from "@/components/shared/LinkedRecordLists";
 import {
   COMPANY_EMPTY,
   companyMoney,
@@ -235,42 +236,7 @@ export function CompanyContentBlocks({
             }
           />
           <CardBody className="border-t border-hairline">
-            {recentQuotes.length === 0 ? (
-              <EmptyState
-                compact
-                icon={FileText}
-                title={COMPANY_LINKED_EMPTY.quotes}
-              />
-            ) : (
-              <ul className="divide-y divide-hairline">
-                {recentQuotes.map((quote) => (
-                  <li key={quote.id}>
-                    <Row href={quote.href}>
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-ink">{quote.number}</span>
-                          <Badge
-                            tone={
-                              quote.statusWords === "Accepted"
-                                ? "ok"
-                                : quote.statusWords === "Declined" ||
-                                    quote.statusWords === "Expired"
-                                  ? "danger"
-                                  : "neutral"
-                            }
-                          >
-                            {quote.statusWords}
-                          </Badge>
-                        </span>
-                        <span className="mt-0.5 block text-xs text-muted">
-                          {quote.title} · {invoiceMoneyWords(quote.totalCents, quote.currency)}
-                        </span>
-                      </span>
-                    </Row>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <LinkedQuoteList quotes={recentQuotes} emptyLine={COMPANY_LINKED_EMPTY.quotes} />
           </CardBody>
         </Card>
       ) : null}
@@ -292,51 +258,15 @@ export function CompanyContentBlocks({
             }
           />
           <CardBody className="border-t border-hairline">
-            {recentInvoices.length === 0 ? (
-              <EmptyState
-                compact
-                icon={ReceiptText}
-                title={COMPANY_LINKED_EMPTY.invoices}
-                action={
-                  <Button size="sm" variant="secondary" href={`/invoices?company=${companyId}`}>
-                    Open invoices
-                  </Button>
-                }
-              />
-            ) : (
-              <ul className="divide-y divide-hairline">
-                {recentInvoices.map((invoice) => (
-                  <li key={invoice.id}>
-                    <Row href={invoice.href}>
-                      <span className="min-w-0">
-                        <span className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-ink">{invoice.number}</span>
-                          <Badge
-                            tone={
-                              invoice.overdue
-                                ? "danger"
-                                : invoice.stateWord === "Paid"
-                                  ? "ok"
-                                  : "neutral"
-                            }
-                          >
-                            {invoice.stateWord}
-                          </Badge>
-                        </span>
-                        <span className="mt-0.5 block text-xs tabular-nums text-muted">
-                          {invoice.owedCents > 0
-                            ? `${invoiceMoneyWords(invoice.owedCents, invoice.currency)} owed`
-                            : "Nothing owed"}
-                          {invoice.stateWord === "Paid" || invoice.stateWord === "Void"
-                            ? ` · ${invoiceMoneyWords(invoice.totalCents, invoice.currency)} total`
-                            : ""}
-                        </span>
-                      </span>
-                    </Row>
-                  </li>
-                ))}
-              </ul>
-            )}
+            <LinkedInvoiceList
+              invoices={recentInvoices}
+              emptyLine={COMPANY_LINKED_EMPTY.invoices}
+              emptyAction={
+                <Button size="sm" variant="secondary" href={`/invoices?company=${companyId}`}>
+                  Open invoices
+                </Button>
+              }
+            />
           </CardBody>
         </Card>
       ) : null}

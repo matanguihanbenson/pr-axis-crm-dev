@@ -178,6 +178,18 @@ beforeAll(async () => {
     value_currency_code: "USD",
   });
   assert.equal(deal.error, null, String(deal.error));
+  const closedDeal = await service.from("opportunities").insert({
+    tenant_id: tenantA,
+    pipeline_id: pipelineId,
+    stage_id: stageId,
+    contact_id: fullContact,
+    title: "Old closed job",
+    next_action: "Done",
+    value_amount: 900,
+    value_currency_code: "USD",
+    closed_at: new Date().toISOString(),
+  });
+  assert.equal(closedDeal.error, null, String(closedDeal.error));
 });
 
 afterAll(async () => {
@@ -212,6 +224,7 @@ test("a person with a booking, a message, a deal, a note and a review shows all 
   assert.match(data.nextBooking.until, /Tomorrow|Today|In \d+ days/);
   assert.equal(data.messages.length, 1);
   assert.equal(data.deals.length, 1);
+  assert.equal(data.deals.some((deal) => deal.title === "Old closed job"), false);
   assert.equal(data.deals[0].stage, stageName);
   assert.equal(data.deals[0].amount, 500);
   assert.equal(data.totals.length, 1);
