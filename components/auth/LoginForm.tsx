@@ -114,7 +114,7 @@ export function LoginForm({
   }, [signInState]);
 
   return (
-    <form action={mode === "signin" ? signIn : reset} className="space-y-5">
+    <form action={mode === "signin" ? signIn : reset} className="space-y-6">
       <AuthHeading title={mode === "signin" ? "Sign in" : "Reset your password"}>
         {mode === "signin"
           ? "Use the email and password pr-axis set up for you."
@@ -160,7 +160,7 @@ export function LoginForm({
         <div className="flex justify-end">
           <button
             type="button"
-            className="text-sm text-ink underline underline-offset-2"
+            className="touch-target inline-flex min-h-11 items-center rounded-sm text-sm text-ink underline underline-offset-2 hover:text-accent"
             onClick={() => setMode(mode === "signin" ? "reset" : "signin")}
           >
             {mode === "signin" ? "Forgot password?" : "Back to sign in"}
@@ -196,7 +196,10 @@ export function LoginForm({
       </Button>
       {mode === "signin" ? (
         <p className="border-t border-hairline pt-4 text-center text-sm">
-          <Link href="/signup" className="font-medium text-ink underline underline-offset-2">
+          <Link
+            href="/signup"
+            className="touch-target inline-flex min-h-11 items-center rounded-sm font-medium text-ink underline underline-offset-2 hover:text-accent"
+          >
             Create your account
           </Link>
         </p>
