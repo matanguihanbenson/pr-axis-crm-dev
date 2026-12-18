@@ -289,7 +289,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "A message is a text or an email that the app sent for you, or one that a customer sent back. The **Messages** page holds messages.",
       },
       {
-        text: "A business is one shop or company in your account. If you have more than one, the menu at the top of the left menu moves you between them. If you own the business, the same menu shows **[+] Available Slot** rows for open places and ends with **Add a business**.",
+        text: "A business is one shop or company in your account. The top of the sidebar shows the business you are working in. If you have more than one, the business menu below the sidebar header moves you between them. If you own the business, the same menu shows **[+] Available Slot** rows for open places and ends with **Add a business**.",
       },
       {
         text: "A recipe is one automatic message with a trigger, such as a text back after a missed call.",
@@ -318,8 +318,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The **Dashboard**, with the numbers for today.",
       },
       {
-        text: "If you have more than one business, open the menu at the top of the left menu and pick the business you want.",
-        see: "The business name on the left.",
+        text: "If you have more than one business, open the business menu below the sidebar header and pick the business you want.",
+        see: "The sidebar header shows the new business name and logo, with its plan below the name.",
       },
       {
         text: "Read the **Set up your workspace** card on the **Dashboard**, above **Needs you today**. It lists the first six jobs for a new business.",
@@ -740,10 +740,10 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Add one",
     title: "Add a second business",
     answer:
-      "Open the business menu at the top of the left menu, choose **[+] Available Slot** or **Add a business**, and type the business name and an address name. You do not sign up again.",
+      "Open the business menu below the sidebar header, choose **[+] Available Slot** or **Add a business**, and type the business name and an address name. You do not sign up again.",
     steps: [
       {
-        text: "Open the business menu at the top of the left menu. Each open place reads **[+] Available Slot**. Choose **[+] Available Slot** or **Add a business**.",
+        text: "Open the business menu below the sidebar header. Each open place reads **[+] Available Slot**. Choose **[+] Available Slot** or **Add a business**.",
         see: "The **Add a business** dialog with two fields: **Business name** and **Address name**.",
       },
       {
@@ -1667,43 +1667,48 @@ export const ARTICLES: readonly HelpArticle[] = [
     slug: "the-contact-page",
     section: "The record",
     title: "The contact page",
-    answer: "Open a contact to see the timeline and what needs attention next.",
+    answer:
+      "The contact page starts with the person's name, phone, email, company and tags. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking and messages. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
-        see: "The name and contact details. **Next follow-up** shows the earliest scheduled action. Press it to open the deal.",
+        see: "The header card with the person's name, phone, email, **Company** and **Tags**. When a value is empty, the card reads **No company linked yet.** or **No tag is set on this person.**",
       },
       {
-        text: "Read the strip at the top of **Overview**.",
-        see: "**Next visit**, **Open invoices** and **Overdue amount**. Press a cell to open its booking or the invoices list.",
-      },
-      {
-        text: "Read **Timeline**.",
-        see: "Notes, visits, invoices, emails and deals, newest first. Each entry has a date, a short line and a link to the record. A sent invoice also has **Customer link**. Press **Show more** to load older entries.",
+        text: "Read the **Timeline** under the header.",
+        see: "**Next visit**, **Open invoices** and **Overdue amount** when those features are on, then notes, visits, quotes, invoices, replies, emails and deals, newest first. Each entry has a date, a short line and a link to the record. A sent invoice also has **Customer link**. Press **Show more** to load older entries.",
       },
       {
         text: "When there is nothing yet, read **Nothing has happened with this contact yet.**",
-        see: "An entry appears after a note is saved or a visit, invoice, email or deal is added.",
+        see: "An entry appears after a note is saved, a visit is booked, or a quote, invoice, reply, email or deal is added.",
       },
       {
         text: "If Projects is on, read **Projects** for the work linked to this person.",
         see: "Each project with its stage and due date, or **No project is set up for this person yet.** Press **Add project** to add one for this person, or **All projects** to open Projects.",
       },
       {
-        text: "If bookings are on, read **Next booking**.",
-        see: "Press the booking to open it. When the person has no booking, **Open bookings** takes you to the booking list.",
+        text: "Read **Next follow-up**.",
+        see: "The open deal with the earliest dated next action. Press it to open the deal. When nothing is scheduled, it reads **No follow-up scheduled.**",
       },
       {
-        text: "Read **Recent messages**. It holds the last five.",
-        see: "**In** or **Out**, the channel, how long ago, and a short preview. **All messages** opens the thread for this person.",
+        text: "Read **Open deals**.",
+        see: "Each open deal with its stage, value and the days since its last activity, and **Open value** with the total or **No value**. When the list is empty, it reads **This person has no deal.** Press **Open pipeline** to open Pipeline.",
       },
       {
-        text: "Read **Deals**.",
-        see: "Each deal with its stage, its value and the days since its last activity, and **Open value** with the total.",
+        text: "Read **Quotes** and **Invoices** when your plan includes them.",
+        see: "Recent quotes and invoices with status and amount, each linking to its record. Empty lists read **No quotes linked yet.** and **No invoices linked yet.**",
+      },
+      {
+        text: "Read **Next booking** when bookings are on.",
+        see: "The next booking with its time, method and status. When the list is empty, the card shows a plain line. Press **Open bookings** to see every booking for this person.",
       },
       {
         text: "Read **Notes and tags**. Press **Add note** or **Edit note** to change the note in place, then **Save note**.",
-        see: "The note with the date it was saved, and the tags as labels. Tags are read only for now.",
+        see: "The note with the date it was saved, and the tags as labels. When empty, the note reads **No note has been saved for this person.** and the tags read **No tag is set on this person.** Tags are read only for now.",
+      },
+      {
+        text: "If Messages is on, read **Recent messages**. It holds the last five.",
+        see: "**In** or **Out**, the channel, how long ago, and a short preview. **All messages** opens the thread for this person. When empty, it reads **No message has gone to or from this person yet.** Customer replies on the contact page show only to the owner and only when Messages is enabled.",
       },
       {
         text: "Press **Open timeline** under **Recent activity**, or choose **Activity**.",
@@ -1711,7 +1716,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Return to **Overview** and read **Status at a glance**.",
-        see: "**Has a booking**, **Job done**, **Left a review**, **Has replied**, and the company link.",
+        see: "**Has a booking**, **Job done**, **Left a review**, **Has replied**, and the company link. When empty, it reads **No status mark has been recorded for this person.**",
       },
       {
         text: "To change the name, the phone, the email or the company, press **Edit details**.",
@@ -1721,55 +1726,76 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "Some sections appear only when your business uses that feature.",
       "If a deal is missing, clear the board filters, or open **Pipeline** and search the deal title.",
+      "If you are not the owner, customer replies do not show on the contact timeline.",
     ],
     whatHappensNext:
-      "Read [[projects/one-project]] to open a project, [[contacts-companies/company-and-person]] to set the company, or [[contacts-companies/the-companies-page]] to read every company of your business.",
+      "Read [[contacts-companies/company-and-person]] to set the company, [[contacts-companies/the-company-page]] to read the company, or [[pipeline/the-deal-page]] to open a deal.",
     related: [
       "contacts-companies/company-and-person",
-      "contacts-companies/the-companies-page",
-      "projects/the-projects-page",
-      "projects/one-project",
-      "pipeline/what-the-board-shows",
+      "contacts-companies/the-company-page",
+      "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactDetailActions.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts",
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; D-490",
     labels: [
       "Contacts",
       "Contact",
-      "Next booking",
-      "Recent messages",
-      "All messages",
-      "Deals",
-      "Notes and tags",
-      "Add note",
-      "Edit note",
-      "Save note",
+      "Company",
+      "Tags",
+      "No company linked yet.",
+      "No tag is set on this person.",
+      "Timeline",
+      "Next visit",
+      "Open invoices",
+      "Overdue amount",
+      "Customer link",
+      "Show more",
+      "Nothing has happened with this contact yet.",
       "Projects",
       "No project is set up for this person yet.",
       "Add project",
       "All projects",
-      "No due date",
-      "Activity",
-      "Status at a glance",
-      "Overview",
-      "Next visit",
-      "Open invoices",
-      "Overdue amount",
-      "Timeline",
-      "Customer link",
-      "Show more",
-      "Nothing has happened with this contact yet.",
       "Next follow-up",
+      "No follow-up scheduled.",
+      "Open deals",
+      "Open value",
+      "No value",
+      "This person has no deal.",
+      "Open pipeline",
+      "Quotes",
+      "Invoices",
+      "No quotes linked yet.",
+      "No invoices linked yet.",
+      "Next booking",
       "Open bookings",
-      "Recent activity",
+      "Notes and tags",
+      "Add note",
+      "Edit note",
+      "Save note",
+      "No note has been saved for this person.",
+      "Recent messages",
+      "In",
+      "Out",
+      "All messages",
+      "No message has gone to or from this person yet.",
       "Open timeline",
-      "Company",
+      "Recent activity",
+      "Activity",
+      "Overview",
+      "Status at a glance",
+      "Has a booking",
+      "Job done",
+      "Left a review",
+      "Has replied",
+      "No status mark has been recorded for this person.",
       "Edit details",
       "Name",
       "Phone",
       "Email",
       "Notes",
       "Save changes",
+      "Pipeline",
+      "Messages",
     ],
     routes: ["/contacts", "/contacts/[id]", "/contacts/[id]/edit", "/pipeline", "/projects"],
   },
@@ -1860,7 +1886,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press the company name to open the company.",
-        see: "The company page with its top strip, **Timeline**, and linked records. Read [[contacts-companies/the-company-page]] for each block.",
+        see: "The company page with its header card, **Timeline**, and linked records. Read [[contacts-companies/the-company-page]] for each block.",
       },
       {
         text: "Use the row menu to press **Open company**, **Call company**, **Email company**, **Open website**, or **Edit company**.",
@@ -1917,44 +1943,71 @@ export const ARTICLES: readonly HelpArticle[] = [
     slug: "the-company-page",
     section: "Company",
     title: "The company page",
-    answer: "Open a company to see its history and everything linked to it.",
+    answer:
+      "The company page starts with its logo, phone, website and the date it was added. Below it you see the company timeline, linked contacts, open deals with open and won value totals, recent quotes and invoices, and the rest of the company details. Each empty section says there is nothing yet.",
     steps: [
       {
-        text: "Read the strip at the top of the company page.",
-        see: "The logo or name, the main contact, the open deals with their total value, and the open invoices with the amount owed and the overdue amount.",
+        text: "Open a company from **Companies**.",
+        see: "The header card with the logo, the business name, the phone, the website and the date the company was added. A phone or website with no value is not shown.",
       },
       {
-        text: "Read **Timeline**.",
-        see: "Notes, deal stage moves, quotes sent and answered, invoices and payments linked to the company or its contacts, visits for its contacts, and emails for its contacts or the company, newest first. Each entry has a date, a short line and a link to its record. Press **Show more** to load older entries.",
+        text: "Read the strip below the header and the **Timeline**.",
+        see: "**Main contact**, **Open deals** with their total value, and **Open invoices** with the amount owed and the overdue amount. The timeline lists notes, deal moves, quotes, invoices, payments, visits and emails, newest first. Each entry has a date, a short line and a link to its record. Press **Show more** to load older entries.",
       },
       {
         text: "When there is nothing yet, read **Nothing has happened with this company yet.**",
       },
       {
-        text: "Read **Contacts**, **Deals** and **Invoices**.",
-        see: "Each row opens its record. Empty lists say **No contacts linked yet.**, **No deals linked yet.** or **No invoices linked yet.**",
+        text: "Read **Contacts**.",
+        see: "Each person with job title, phone or email, next visit and marks. When empty, it reads **No contacts linked yet.** Press **Add the first person** or **Add person**.",
       },
       {
-        text: "To set or remove the logo, use the upload and remove buttons under the logo in the top strip.",
+        text: "Read **Deals**.",
+        see: "The line shows **Open value** and **Won value** totals. Each open deal shows its stage, value, close date and activity. When empty, it reads **No deals linked yet.** When the company has no open deal, it reads **No open deals yet.** Press **Open pipeline** or **Open the pipeline**.",
+      },
+      {
+        text: "Read **Quotes** and **Invoices** when your plan includes them.",
+        see: "Up to five recent quotes and invoices, each with status and amount and a link to the record. Empty lists read **No quotes linked yet.** and **No invoices linked yet.** Press **See all quotes** or **See all invoices** for the full list.",
+      },
+      {
+        text: "Read **Business** and **About** for the rest of the company details.",
+        see: "**Business** shows **Phone**, **Email**, **Website** and **Notes**. **About** shows **Created**, **Last activity**, **Tags** and **Custom fields**. When no tag or custom field is saved, it reads **No tag or custom field is saved for this company yet.**",
+      },
+      {
+        text: "If **Bookings** is on, read **Bookings**.",
+        see: "The next appointment for anyone at this company, or **No appointment is booked for anyone at this company.** Press **Open calendar** or **Open the calendar**.",
+      },
+      {
+        text: "If Messages is on, read **Messages**.",
+        see: "The last five messages with anyone at the company. When empty, it reads **No message has gone to or from anyone at this company.** Press **Open messages** or **All contacts**.",
+      },
+      {
+        text: "To set or remove the logo, use the logo control in the header card.",
         see: "The new logo shows at once. The save is confirmed by the server. If it fails, the old logo returns and an error says the logo did not save.",
       },
     ],
     ifThisDoesNotWork: [
-      "If the top strip reads **No contact linked yet.**, add a person to the company first.",
+      "If the **Main contact** cell reads **No contact linked yet.**, add a person to the company first.",
+      "If the header shows no phone or website, the company has no value saved for that field. Press **Edit company** to add it.",
       "If the logo does not save, read the error under the logo. The old logo stays in place.",
       "If a list is empty, read its empty line and add the missing record from the company or its person.",
     ],
     whatHappensNext:
-      "Read [[contacts-companies/the-companies-page]] to find a company, or [[contacts-companies/the-contact-page]] to open one person at the company.",
+      "Read [[contacts-companies/the-companies-page]] to find a company, [[contacts-companies/the-contact-page]] to open one person at the company, or [[pipeline/the-deal-page]] to open an open deal.",
     related: [
       "contacts-companies/the-companies-page",
       "contacts-companies/the-contact-page",
       "contacts-companies/company-and-person",
     ],
     source:
-      "app/(client)/companies/[id]/page.tsx; components/client/CompanyTimeline.tsx; components/client/company/CompanyContentBlocks.tsx; components/client/CompanyLogoControl.tsx; lib/db/company-timeline.ts; D-458",
+      "app/(client)/companies/[id]/page.tsx; components/client/company/CompanyHeaderCard.tsx; components/client/CompanyTimeline.tsx; components/client/company/CompanyContentBlocks.tsx; components/client/CompanyLogoControl.tsx; components/shared/LinkedRecordLists.tsx; lib/db/company-content.ts; lib/db/company-timeline.ts; D-488",
     labels: [
+      "Companies",
       "Company",
+      "Phone",
+      "Email",
+      "Website",
+      "Notes",
       "Main contact",
       "Open deals",
       "Open invoices",
@@ -1963,15 +2016,42 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Show more",
       "Nothing has happened with this company yet.",
       "Contacts",
-      "Deals",
-      "Invoices",
+      "Add the first person",
+      "Add person",
       "No contacts linked yet.",
+      "Deals",
+      "Open value",
+      "Won value",
       "No deals linked yet.",
+      "No open deals yet.",
+      "Open pipeline",
+      "Open the pipeline",
+      "Quotes",
+      "Invoices",
+      "No quotes linked yet.",
       "No invoices linked yet.",
+      "See all quotes",
+      "See all invoices",
+      "Business",
+      "About",
+      "Created",
+      "Last activity",
+      "Tags",
+      "Custom fields",
+      "No tag or custom field is saved for this company yet.",
+      "Bookings",
+      "No appointment is booked for anyone at this company.",
+      "Open calendar",
+      "Open the calendar",
+      "Messages",
+      "No message has gone to or from anyone at this company.",
+      "Open messages",
+      "All contacts",
+      "Edit company",
       "Upload logo",
       "Remove logo",
     ],
-    routes: ["/companies", "/companies/[id]", "/contacts", "/pipeline", "/invoices"],
+    routes: ["/companies", "/companies/[id]", "/contacts", "/pipeline", "/invoices", "/quotes", "/messages", "/calendar"],
   },
 
   {
@@ -2728,22 +2808,24 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Replies",
     title: "Replies",
     answer:
-      "Replies appear here when a customer writes back to an email your business sent. Replies only arrive after the inbound address is set up for your sending domain. The reply text is shown as plain text, and links in it are never run.",
+      "Replies appear here when a customer writes back to an email your business sent. Replies are private to the owner. Only the owner can read the Replies inbox and see customer replies on a contact page. The Replies inbox and contact replies show only when Messages is enabled. Replies only arrive after the inbound address is set up for your sending domain. The reply text is shown as plain text, and links in it are never run.",
     steps: [
       {
-        text: "Open **Replies** in the sidebar to open the **Inbox** page.",
-        see: "The **Replies** page with one card for each reply, newest first. When no reply has arrived, the page reads **No replies yet.**",
+        text: "Open **Replies** in the sidebar.",
+        see: "The **Replies** page with one card for each reply, newest first. When no reply has arrived, the page reads **No replies yet.** Only the owner sees **Replies** in the sidebar.",
       },
       {
         text: "Read a reply and press **Mark as read** to mark it **Read**.",
         see: "The badge changes from **New** to **Read**, and the toast reads **Reply marked as read** and **It no longer shows as new.**",
       },
       {
-        text: "Open the person from **Contacts** and read the **Timeline** to see the reply on the contact timeline.",
-        see: "The reply shows as **Reply from [name]: [subject]** with the reply text in plain text.",
+        text: "As the owner, open the person from **Contacts** and read the **Timeline** to see the reply on the contact timeline.",
+        see: "The reply shows as **Reply from [name]: [subject]** with the reply text in plain text. Replies show on a contact page only when Messages is enabled.",
       },
     ],
     ifThisDoesNotWork: [
+      "If you are not the owner, **Replies** does not show in the sidebar and customer replies do not show on the contact timeline. Ask the business owner.",
+      "If Messages is not enabled for the business, **Replies** and contact replies do not show.",
       "If no reply has arrived, the page reads **No replies yet.** Replies appear here when a customer writes back to an email your business sent.",
       "If a reply does not show in the **Replies** list, check that the inbound address is set up for your sending domain.",
       "If the reply text has a link, read it as plain words. Links in a reply never run.",
@@ -2752,7 +2834,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[inbox-messages/messages]] to see texts and email, or [[contacts-companies/the-contact-page]] to open a person's timeline.",
     related: ["inbox-messages/messages", "contacts-companies/the-contact-page", "setup/the-address-customers-answer"],
     source:
-      "app/(client)/inbox/page.tsx; components/client/InboxReplies.tsx; app/(client)/inbox/actions.ts; lib/db/email-replies.ts; lib/db/contact-timeline.ts; commit e3eba1e; owner request 18 Dec 2026",
+      "app/(client)/inbox/page.tsx; components/client/InboxReplies.tsx; app/(client)/inbox/actions.ts; lib/db/email-replies.ts; lib/db/contact-timeline.ts; lib/modules.ts; supabase/migrations/20261218100000_email_replies_owner_only.sql; commit e3eba1e; owner request 18 Dec 2026",
     labels: [
       "Replies",
       "Inbox",
@@ -2765,6 +2847,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Contacts",
       "Timeline",
       "Reply from",
+      "Messages",
     ],
     routes: ["/inbox", "/contacts", "/contacts/[id]", "/messages"],
   },
@@ -2775,7 +2858,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The Automations page",
     title: "The Automations page",
     answer:
-      "**Automations** lets the business owner add, edit, turn on or off, and delete an automation. An automation runs inside this app when its trigger happens. On Automations, the Run log shows recent runs for this business, newest first. Each run names the automation, the trigger, the time it ran and what each step did. Successful means every step finished. Failed shows the reason, such as a missing email address. Held means quiet hours are on: automations do not run from 21:00 to 08:00 local time. A held run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press Show more to load older runs. Automations can now start from more events. Quote accepted runs when a client accepts a quote on its link, or when you mark a quote accepted. Invoice paid runs when an invoice becomes fully paid; part payments do not start it. Booking confirmed runs when a client books a visit through the booking link. Deal stage changed runs when a deal moves to the stage you pick. In the automation form, choose the trigger. Deal stage changed also asks you to pick a stage. Only stages that exist for this business are shown. Quote accepted and Invoice paid need a linked contact.",
+      "**Automations** lets the business owner add, edit, turn on or off, and delete an automation. An automation runs inside this app when its trigger happens. On Automations, the Run log shows recent runs for this business, newest first. Each run names the automation, the trigger, the time it ran and what each step did. Successful means every step finished. Failed shows the reason, such as a missing email address. Held means quiet hours are on: automations do not run from 21:00 to 08:00 local time. A held run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press Show more to load older runs. Automations can now start from more events. Quote accepted runs when a client accepts a quote on its link, or when you mark a quote accepted. Invoice paid runs when an invoice becomes fully paid; part payments do not start it. Booking confirmed runs when a client books a visit through the booking link. Visit coming up sends a template email a set number of hours before a booked visit. Pick 24 hours, 2 hours, or your own time from 1 to 720 hours. A cancelled visit, a past visit, or one that starts too soon gets no reminder. If the business has no mail sending set up, the run log says so and nothing sends. Deal stage changed runs when a deal moves to the stage you pick. In the automation form, choose the trigger. Deal stage changed also asks you to pick a stage. Only stages that exist for this business are shown. Quote accepted and Invoice paid need a linked contact.",
     steps: [
       {
         text: "Open **Automations**.",
@@ -2799,11 +2882,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **New automation**.",
-        see: "The form with **Name**, **Trigger**, **Timing** and **Steps**.",
+        see: "The form with **Name**, **Trigger**, **Timing** and **Steps**. If you pick **Visit coming up**, **Hours before the visit** takes the place of **Timing**.",
       },
       {
         text: "Type a **Name**, choose a **Trigger** and a **Timing**.",
-        see: "The triggers **New lead or contact**, **Quote accepted**, **Invoice paid**, **Booking confirmed**, **Deal marked won** and **Deal stage changed**. The timing choices are **Immediately after the trigger** and **After a delay in minutes**.",
+        see: "The triggers **New lead or contact**, **Quote accepted**, **Invoice paid**, **Booking confirmed**, **Visit coming up**, **Deal marked won** and **Deal stage changed**. For most triggers, the timing choices are **Immediately after the trigger** and **After a delay in minutes**.",
+      },
+      {
+        text: "Choose **Visit coming up** to remind a customer before a booked visit.",
+        see: "**Hours before the visit** starts at 24. Type 24 hours, 2 hours, or your own time from 1 to 720 hours. A cancelled visit, a past visit, or one that starts too soon gets no reminder.",
       },
       {
         text: "If you choose **Deal stage changed**, pick a **Stage** for the trigger.",
@@ -2831,7 +2918,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read **Run log** at the bottom of **Automations** for recent runs, newest first.",
-        see: "Each run shows the automation, the trigger, the time and what each step did, with **Successful**, **Failed** or **Held**. **Failed** shows the reason. **Held** means quiet hours are on from 21:00 to 08:00 local time: the run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press **Show more** to load older runs. When no automation has run yet, it says **No automation has run yet.**",
+        see: "Each run shows the automation, the trigger, the time and what each step did, with **Successful**, **Failed** or **Held**. **Failed** shows the reason. **Held** means quiet hours are on from 21:00 to 08:00 local time: the run sends at 08:00 and the log shows how late it went out. The log shows 50 runs at a time; press **Show more** to load older runs. When no automation has run yet, it says **No automation has run yet.** For **Visit coming up**, if the business has no mail sending set up, the run log says **The business has no mail sending set up.** and nothing sends.",
       },
     ],
     ifThisDoesNotWork: [
@@ -2840,12 +2927,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the name is already used in this business, the app shows **You already have an automation with that name. Choose a new name.** Choose a new name.",
       "If a step has no template email, read **Pick a template email before you save. If you have no template email, create one in Settings, Email.** and pick one.",
       "If you choose **Deal stage changed**, pick a **Stage**. When no stage is picked, the form reads **Pick a stage for this trigger.** and does not save.",
+      "For **Visit coming up**, a cancelled visit, a past visit, or one that starts too soon gets no reminder. The run log shows the reason.",
+      "For **Visit coming up**, if the business has no mail sending set up, the run log says **The business has no mail sending set up.** and nothing sends.",
     ],
     whatHappensNext:
       "Read [[account/email-templates]] to write the template email an automation sends, or [[account/settings]] to change your business details.",
     related: ["account/email-templates", "account/settings", "start-here/the-words-we-use"],
     source:
-      "app/(client)/automations/page.tsx; components/client/automations/AutomationsWorkspace.tsx; components/client/automations/AutomationRunLog.tsx; lib/automations.ts; lib/automation-run-log.ts; app/(client)/automations/actions.ts; supabase/migrations/20261218030000_automation_run_log.sql; owner request 17 Dec 2026; commit fa7312a",
+      "app/(client)/automations/page.tsx; components/client/automations/AutomationsWorkspace.tsx; components/client/automations/AutomationRunLog.tsx; lib/automations.ts; lib/automations-runner.ts; lib/automation-run-log.ts; app/(client)/automations/actions.ts; supabase/migrations/20261218030000_automation_run_log.sql; supabase/migrations/20261218100000_visit_reminder_trigger.sql; owner request 17 Dec 2026; commit fa7312a; D-486",
     labels: [
       "Automations",
       "New automation",
@@ -2859,6 +2948,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Quote accepted",
       "Invoice paid",
       "Booking confirmed",
+      "Visit coming up",
+      "Hours before the visit",
+      "The business has no mail sending set up.",
       "Deal marked won",
       "Deal stage changed",
       "Stage",
@@ -2908,15 +3000,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "The Settings page",
     answer:
-      "**Settings** holds the word your business uses for the work, the details your customers see, the addresses your alerts go to, the links you send, and the accounts you connect. Change a field and press **Save settings**. To switch businesses, use the business menu at the top of the left menu.",
+      "**Settings** holds the word your business uses for the work, the details your customers see, the addresses your alerts go to, the links you send, and the accounts you connect. Change a field and press **Save settings**. The top of the sidebar shows the business you are working in, with its logo, and the plan below the name, such as Growth plan. When a plan change is scheduled, it shows the new plan and date instead. Switching business updates the sidebar header. To switch businesses, use the business menu below the sidebar header.",
     steps: [
       {
         text: "Open **Settings**.",
         see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
       {
-        text: "To switch to another business, open the business menu at the top of the left menu and choose the business. Each open place reads **[+] Available Slot**.",
-        see: "The overlay **Switching to [business name]...** then the page shows the new business's data.",
+        text: "To switch to another business, open the business menu below the sidebar header and choose the business. Each open place reads **[+] Available Slot**.",
+        see: "The overlay **Switching to [business name]...** then the page shows the new business's data. The sidebar header shows the new business name and logo, with its plan below the name.",
       },
       {
         text: "Choose **Visit**, **Session**, **Call**, **Project** or **Booking** under **What do you call the work?**",
@@ -2968,7 +3060,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, [[account/plan-and-payment]] to see your plan and pay, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
     related: ["account/email-templates", "account/fields", "account/plan-and-payment", "account/plans-and-limits", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/page.tsx; app/(client)/settings/actions.ts; app/(client)/settings/emails/; components/client/HowToPayCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; lib/db/customer-invoice-payment-instructions.ts; lib/invoice-words.ts; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts",
+      "app/(client)/settings/page.tsx; app/(client)/settings/actions.ts; app/(client)/settings/emails/; components/client/HowToPayCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; components/shared/WorkspaceShell.tsx; components/client/ClientAppFrame.tsx; lib/db/customer-invoice-payment-instructions.ts; lib/invoice-words.ts; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts; D-487; D-485",
     labels: [
       "Settings",
       "Business",
@@ -3340,8 +3432,12 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Plan and bill",
     title: "Pay for a plan",
     answer:
-      "Open **Settings**, choose the **Money** tab, and press **Plan and payment** to see your plan and pay. You pay by card. Your card details go to the payment provider, never to this app. A paid plan starts as soon as the payment is confirmed.",
+      "Open **Settings**, choose the **Money** tab, and press **Plan and payment** to see your plan and pay. Your account panel and sidebar show the plan for the business you are on, such as Growth plan. If a plan change is scheduled, it shows the new plan and date, such as Starter from 16 January. Owners can select the plan to open Plan and billing. You pay by card. Your card details go to the payment provider, never to this app. A paid plan starts as soon as the payment is confirmed.",
     steps: [
+      {
+        text: "Read your plan in the account panel or the sidebar.",
+        see: "Such as Growth plan, or the new plan and date such as Starter from 16 January when a change is scheduled. Owners can select the plan to open the **Plan and payment** page. Staff see the plan without the link.",
+      },
       {
         text: "Open **Settings**, choose the **Money** tab, and press **Plan and payment**.",
         see: "The **Plan and payment** page with **Current plan**, **Plans**, and **Extra business slot**.",
@@ -3372,7 +3468,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[account/plans-and-limits]] to see what your plan sets, or [[account/settings]] to change your business details.",
     related: ["account/plans-and-limits", "account/settings", "businesses/what-a-slot-costs"],
     source:
-      "app/(client)/settings/plan/page.tsx; components/client/PlanPaymentPanel.tsx; lib/payments/words.ts; lib/payments/methods.ts; lib/payments/grace.ts; agents/specs/payments.md; owner request 15 Dec 2026",
+      "app/(client)/settings/plan/page.tsx; components/client/PlanPaymentPanel.tsx; components/shared/WorkspaceShell.tsx; components/client/ClientAppFrame.tsx; lib/plans.ts; lib/payments/words.ts; lib/payments/methods.ts; lib/payments/grace.ts; agents/specs/payments.md; owner request 15 Dec 2026; D-485",
     labels: [
       "Settings",
       "Money",
@@ -4758,8 +4854,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If you are the owner, **Archived deals** opens the deals that left the board.",
     ],
     whatHappensNext:
-      "Read [[pipeline/the-columns-and-stages]] to learn each column, or [[pipeline/won-and-lost]] to close a deal.",
-    related: ["pipeline/the-columns-and-stages", "pipeline/won-and-lost", "pipeline/what-the-board-shows"],
+      "Read [[pipeline/the-deal-page]] to read one deal, [[pipeline/the-columns-and-stages]] to learn each column, or [[pipeline/won-and-lost]] to close a deal.",
+    related: ["pipeline/the-deal-page", "pipeline/the-columns-and-stages", "pipeline/won-and-lost"],
     source:
       "app/(client)/pipeline/page.tsx; components/client/PipelineView.tsx; agents/specs/leads-companies.md step 3",
     labels: [
@@ -4790,6 +4886,103 @@ export const ARTICLES: readonly HelpArticle[] = [
       "(default)",
     ],
     routes: ["/pipeline", "/pipeline/archive", "/leads"],
+  },
+
+  {
+    topic: "pipeline",
+    slug: "the-deal-page",
+    section: "One deal",
+    title: "The deal page",
+    answer:
+      "The deal page starts with its title, stage, value, and links to the contact and company. Below it you see the activity timeline, stage history, quotes, invoices, the next action, deal details, notes and custom fields. Each empty section says there is nothing yet.",
+    steps: [
+      {
+        text: "Open **Pipeline**, then open a deal card or a row in **List**.",
+        see: "The header with the title, the stage, the value or **No value is set on this deal.**, and links to **Contact** and **Company**. When a link is empty, it reads **No contact linked.** or **No company linked.**",
+      },
+      {
+        text: "Read **Timeline**.",
+        see: "**Amount** and **Stage**, plus **Next visit** and **Open invoices** when those features are on. Below the strip, stage moves, notes, quotes, invoices, payments, visits and emails show newest first. Press **Show more** to load older entries. When there is nothing yet, it reads **Nothing has happened with this deal yet.**",
+      },
+      {
+        text: "Read **Stage history**.",
+        see: "Up to five stage changes, newest first, each with the move and the time. When empty, it reads **No stage changes yet.**",
+      },
+      {
+        text: "Read **Quotes** and **Invoices** when your plan includes them.",
+        see: "Up to five recent quotes and invoices with status and amount, each linking to the record. Empty lists read **No quotes linked yet.** and **No invoices linked yet.**",
+      },
+      {
+        text: "Read **Next action**.",
+        see: "The next step, **Due** and **Owner**, and the follow-up editor for an open deal. Empty values read **No next step**, **No due date is set.**, or **No one is assigned this next step.**",
+      },
+      {
+        text: "Read the **Deal** card for the deal details.",
+        see: "**Expected close**, **Last activity** and **Tags**. Empty values read **No expected close date is set.**, **No activity has been recorded for this deal.**, and **No tag is set on this deal.**",
+      },
+      {
+        text: "Read **Notes**.",
+        see: "The saved note and the date it was last saved. When empty, it reads **No note has been saved for this deal.**",
+      },
+      {
+        text: "Read **Your fields** for custom fields.",
+        see: "Each custom field with its value. The card shows only when the deal has a saved custom field value.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the header reads **No value is set on this deal.**, the deal has no value yet.",
+      "If **Quotes** or **Invoices** do not show, your plan does not include quotes.",
+      "If **Next visit** or **Open invoices** do not show, the booking or invoice feature is off for this business.",
+      "If a section is empty, read its plain empty line, such as **No stage changes yet.**",
+    ],
+    whatHappensNext:
+      "Read [[pipeline/what-the-board-shows]] to see deals on the board, [[contacts-companies/the-contact-page]] for the linked person, or [[contacts-companies/the-company-page]] for the linked company.",
+    related: [
+      "pipeline/what-the-board-shows",
+      "contacts-companies/the-contact-page",
+      "contacts-companies/the-company-page",
+    ],
+    source:
+      "app/(client)/pipeline/[id]/page.tsx; components/client/DealTimeline.tsx; components/client/pipeline/DealHeaderCard.tsx; components/client/pipeline/DealDetailSections.tsx; components/client/ContactFields.tsx; components/shared/LinkedRecordLists.tsx; lib/db/opportunities.ts; lib/db/deal-timeline.ts; D-489",
+    labels: [
+      "Pipeline",
+      "List",
+      "Contact",
+      "Company",
+      "No value is set on this deal.",
+      "No contact linked.",
+      "No company linked.",
+      "Timeline",
+      "Amount",
+      "Stage",
+      "Next visit",
+      "Open invoices",
+      "Show more",
+      "Nothing has happened with this deal yet.",
+      "Stage history",
+      "No stage changes yet.",
+      "Quotes",
+      "Invoices",
+      "No quotes linked yet.",
+      "No invoices linked yet.",
+      "Next action",
+      "Due",
+      "Owner",
+      "No next step",
+      "No due date is set.",
+      "No one is assigned this next step.",
+      "Deal",
+      "Expected close",
+      "Last activity",
+      "Tags",
+      "No expected close date is set.",
+      "No activity has been recorded for this deal.",
+      "No tag is set on this deal.",
+      "Notes",
+      "No note has been saved for this deal.",
+      "Your fields",
+    ],
+    routes: ["/pipeline", "/pipeline/[id]", "/contacts/[id]", "/companies/[id]"],
   },
 
   {

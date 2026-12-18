@@ -5881,6 +5881,17 @@ Status: agent's call - pending riv
 Outcome: `tests/reports.test.mjs` passes 12 tests; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `app/(client)/reports/page.tsx`; `lib/db/reports.ts`; `tests/reports.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-495
+Date: 2026-12-18
+Owner: help catch-up chat
+Area: Client help catch-up for recent features
+Problem: Client help still described older company, contact and sidebar wording and did not cover visit reminders, owner-only replies, the account plan label, the sidebar header, the redesigned company and contact pages, or a deal page article.
+Decision: Updated `lib/guides-content.ts` only. Added Visit coming up with Hours before the visit, 24 and 2 hour examples, the 1 to 720 hour range, skip cases and the no-mail run log line to `automations/automations-page`. Added replies privacy and owner-only contact replies with the Messages gate to `inbox-messages/replies`, and noted the same rule on the contact article. Added the plan label and scheduled plan to `account/plan-and-payment`. Added the sidebar header and switching behavior to `account/settings`, and replaced old left-menu wording in the words, first-day and add-a-second-business articles. Rewrote `contacts-companies/the-contact-page` and `contacts-companies/the-company-page` for their new headers, sections and empty lines, and replaced old top-strip wording in the companies page. Added `pipeline/the-deal-page` and linked it from the board, contact and company articles. Kept admin help and the support runbook separate and unchanged. Did not edit Automations pages, booking files, Reports or sidebar components. No new environment variable.
+Why: Every client help article names the current screens and labels, so a client reading help sees the same page the app shows.
+Status: agent's call - pending riv
+Outcome: `check:help` passed with 71 articles, 14 topics, 280 addresses, 1543 labels, 134 cross-links and 38 pictures; admin help 14 articles, 5 topics and 201 labels; `check:prohibited` passed; `check:decisions` passed. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `lib/guides-content.ts`; `agents/tasks.md`; `agents/status.md`; `DECISIONS.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
