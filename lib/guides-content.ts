@@ -2997,7 +2997,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Write an email template",
     answer:
-      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a template or write your own, check the live preview, then press **Save template**. A test email goes only to you.",
+      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a template or write your own, check the live preview at phone or desktop width, then press **Save template**. A test email goes only to you.",
     steps: [
       {
         text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
@@ -3013,19 +3013,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Type **Template name** and **Subject**, then check **Accent color** and **Font**.",
-        see: "**Accent color** takes a hex color such as #60a5fa. The **Logo** block uses the logo saved on your business profile, or the business name when no logo is saved.",
+        see: "**Subject** has a short hint and a character count. Keep it short, about 60 characters or fewer; the count turns into a warning with **Long subject. Shorten it if you can.** when it is too long. **Accent color** takes a hex color such as #60a5fa. The **Logo** block uses the logo saved on your business profile, or the business name when no logo is saved.",
       },
       {
         text: "Change the **Blocks**: **Heading**, **Text**, **Button**, **Logo**, **Divider** and **Footer**.",
-        see: "Press a block button to add one. Use the arrow buttons to move a block and the trash button to remove it. **Button label** and **Button link** set the button words and where it goes; the link can be a full link or a tag such as {{business.booking_link}}.",
+        see: "Press a block button to add one. Use the arrow buttons to move a block and the trash button to remove it. **Button label** and **Button link** set the button words and where it goes; the link can be a full link or a merge field such as {{business.booking_link}}.",
       },
       {
-        text: "Put the cursor in **Subject** or a block and press **Insert** beside a tag under **Tags**.",
-        see: "The tag list says what each tag fills in: {{customer.name}}, {{customer.email}}, {{business.name}}, {{business.phone}}, {{business.email}}, {{business.booking_link}}, {{payment.amount}}, {{payment.plan}} and {{payment.date}}. The preview fills the tags with Ana Cruz and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
+        text: "Put the cursor in **Subject** or a block and press **Insert** beside a merge field under **Merge fields**.",
+        see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan** and **Payment date**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with Ana Cruz and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
       },
       {
-        text: "Check the **Preview** beside the editor, then press **Save template** when the words are right.",
-        see: "The preview updates as you type and shows the subject and the filled-in email. The toast reads **Template saved**.",
+        text: "Check the **Preview** beside the editor at **Phone** or **Desktop** width, then press **Save template** when the words are right.",
+        see: "The preview updates as you type and shows the subject and the filled-in email with Ana Cruz. Use the **Preview width** buttons **Phone** and **Desktop** to check both sizes. The loading toast reads **Saving the email template...** until the server confirms, then **Template saved**.",
       },
       {
         text: "Press **Send test email** to check the email in your own inbox.",
@@ -3036,11 +3036,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Save template** or **Send test email** is disabled, read **Only the business owner can change email templates. You can read and preview them.**",
       "If the name is taken, read **You already have a template with this name.** and choose another name.",
       "If the preview fails, read **The email preview could not be built. Check the template and try again.**",
-      "If a tag is not in the list, it stays as typed and the preview flags it. Check the spelling or press **Insert** beside a tag under **Tags**.",
+      "If a tag is not in the list, it stays as typed and the preview flags it. Check the spelling or press **Insert** beside a merge field under **Merge fields**.",
+      "If the preview reads **No subject yet. Add a subject in the editor.**, type a subject in **Subject**.",
+      "If the preview reads **The email has no body yet. Add words to a Heading, Text, Button or Footer block.**, add words to a block.",
+      "If the preview reads **No sample contact yet. Customer fields stay as tags until a sample contact is added.**, customer fields stay as tags until a sample contact is added.",
       "If the test does not send because sending is paused, read **Sending is paused for this business. Nothing was sent. Turn it back on, then try again.**",
       "If the test says it is not set up, read **Test email is not set up yet. Ask pr-axis to add the sender address.**",
       "If the sending domain is not verified yet, the page shows one plain line: **Email sends from PR-AXIS with the business name until your domain** (the part after the @ of your business address) **is verified.** Sending still works.",
-      "If **Delete template** asks **Delete this template?**, the template is removed from this business only. Emails already sent are not changed.",
+      "If **Delete template** asks **Delete this template?**, the loading toast **Deleting the email template...** shows until the server confirms, then **Template deleted**. The template is removed from this business only. Emails already sent are not changed.",
     ],
     whatHappensNext:
       "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
@@ -3073,6 +3076,26 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Tags",
       "Insert",
       "Preview",
+      "Preview width",
+      "Phone",
+      "Desktop",
+      "Merge fields",
+      "Customer name",
+      "Customer email",
+      "Business name",
+      "Business phone",
+      "Business email",
+      "Booking link",
+      "Payment amount",
+      "Payment plan",
+      "Payment date",
+      "Saving the email template...",
+      "Deleting the email template...",
+      "Template deleted",
+      "Long subject. Shorten it if you can.",
+      "No subject yet. Add a subject in the editor.",
+      "The email has no body yet. Add words to a Heading, Text, Button or Footer block.",
+      "No sample contact yet. Customer fields stay as tags until a sample contact is added.",
       "Save template",
       "Send test email",
       "Delete template",
@@ -3668,7 +3691,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Booking link",
     title: "Your booking link and public booking page",
     answer:
-      "Your booking link is the public page where customers pick a service and a time. Copy it and turn it on or off from **Booking link** on **Settings**, then **Bookings**, or on **Visits**. When the link is off, the public page reads **This booking link is not active.**",
+      "Your booking link is the public page where customers pick a service and a time. The booking link shows your business name, logo, visit length, timezone, and your available hours, and lists upcoming days off. The confirmation shows the booked date and time in your business timezone. Copy it and turn it on or off from **Booking link** on **Settings**, then **Bookings**, or on **Visits**. When the link is off, the public page reads **This booking link is not active.**",
     steps: [
       {
         text: "Open **Settings**, choose the **Bookings** tab, or open **Visits**.",
@@ -3708,7 +3731,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/visits]] to find the new visit, or [[calendar-reviews/your-calendar]] to see it on the calendar.",
     related: ["calendar-reviews/visits", "calendar-reviews/your-calendar", "account/settings"],
     source:
-      "components/client/BookingLinkCard.tsx; app/(client)/settings/page.tsx; app/(client)/visits/page.tsx; components/booking/BookingForm.tsx; app/booking/[slug]/page.tsx; lib/booking-link.ts; lib/db/booking.ts; commit 9226d3e; D-462",
+      "components/client/BookingLinkCard.tsx; app/(client)/settings/page.tsx; app/(client)/visits/page.tsx; components/booking/BookingForm.tsx; app/booking/[slug]/page.tsx; lib/booking-link.ts; lib/db/booking.ts; commit 9226d3e; D-462; commit 7fda92a; D-483",
     labels: [
       "Booking link",
       "Copy booking link",

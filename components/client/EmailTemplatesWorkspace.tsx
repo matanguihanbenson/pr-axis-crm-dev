@@ -6,9 +6,11 @@ import {
   ArrowDown,
   ArrowUp,
   Mail,
+  Monitor,
   Plus,
   Save,
   Send,
+  Smartphone,
   Trash2,
 } from "lucide-react";
 import {
@@ -25,18 +27,29 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
   EMAIL_FONTS,
+  EMAIL_PREVIEW_EMPTY,
+  EMAIL_PREVIEW_WIDTHS,
+  EMAIL_SUBJECT_HINT,
+  EMAIL_SUBJECT_LONG_NOTE,
+  EMAIL_SUBJECT_MAX_LENGTH,
   EMAIL_TEMPLATE_KINDS,
   EMAIL_TEMPLATE_KIND_LABELS,
   MERGE_TAGS,
   SAMPLE_CUSTOMER,
   SAMPLE_TEMPLATES,
   draftFromTemplate,
+  emailSubjectCountLabel,
+  emailSubjectIsLong,
+  emailTemplateBodyIsEmpty,
   emailTemplatePreviewSchema,
+  insertMergeTag,
   newEmailTemplateDraft,
   sendingDomainFallbackLine,
   type EmailBlock,
   type EmailBlockType,
   type EmailBusinessFacts,
+  type EmailCustomerSample,
+  type EmailPreviewWidth,
   type EmailTemplateDraft,
   type EmailTemplateRecord,
   type SampleEmailTemplate,
@@ -75,6 +88,7 @@ export function EmailTemplatesWorkspace({
   defaultAccentColor,
   sendingDomainVerified,
   businessDomain,
+  sampleContact,
 }: {
   templates: EmailTemplateRecord[];
   canWrite: boolean;
@@ -83,6 +97,7 @@ export function EmailTemplatesWorkspace({
   defaultAccentColor: string;
   sendingDomainVerified: boolean;
   businessDomain: string | null;
+  sampleContact?: EmailCustomerSample | null;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -104,8 +119,16 @@ export function EmailTemplatesWorkspace({
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingSample, setPendingSample] = useState<SampleEmailTemplate | null>(null);
-  const [lastField, setLastField] = useState<string | null>(null);
+  const [previewWidth, setPreviewWidth] = useState<EmailPreviewWidth>("desktop");
+  const [pendingCaret, setPendingCaret] = useState<{ field: string; position: number } | null>(null);
   const previewRequest = useRef(0);
+  const fieldElements = useRef(new Map<string, HTMLInputElement | HTMLTextAreaElement>());
+  const lastCaret = useRef<{ field: string; start: number; end: number } | null>(null);
+  const sample = sampleContact === undefined ? SAMPLE_CUSTOMER : sampleContact;
+  const sampleName = sample?.name.trim() || null;
+  const sampleMissing = !sample || (!sample.name.trim() && !sample.email.trim());
+  const previewFrame =
+    EMAIL_PREVIEW_WIDTHS.find((option) => option.id === previewWidth) ?? EMAIL_PREVIEW_WIDTHS[1];
 
   useEffect(() => {
     const parsed = emailTemplatePreviewSchema.safeParse(draft);
@@ -146,6 +169,16 @@ export function EmailTemplatesWorkspace({
       previewRequest.current += 1;
     };
   }, [draft]);
+
+  useEffect(() => {
+    if (!pendingCaret) return;
+    const element = fieldElements.current.get(pendingCaret.field);
+    if (element && document.contains(element)) {
+      element.focus();
+      element.setSelectionRange(pendingCaret.position, pendingCaret.position);
+    }
+    setPendingCaret(null);
+  }, [pendingCaret]);
 
   function change(patch: Partial<EmailTemplateDraft>) {
     setDraft((current) => ({ ...current, ...patch }));
@@ -249,37 +282,59 @@ export function EmailTemplatesWorkspace({
     setDraft((current) => ({ ...current, blocks: [...current.blocks, newBlock(type)] }));
   }
 
-  function insertTag(tag: string) {
-    if (lastField === "subject") {
-      change({ subject: `${draft.subject}${tag}` });
-      return;
+  function trackCaret(field: string, element: HTMLElement) {
+    if (!(element instanceof HTMLInputElement) && !(element instanceof HTMLTextAreaElement)) return;
+    fieldElements.current.set(field, element);
+    const length = element.value.length;
+    const start = Math.max(0, Math.min(element.selectionStart ?? length, length));
+    const end = Math.max(start, Math.min(element.selectionEnd ?? start, length));
+    lastCaret.current = { field, start, end };
+  }
+
+  function fieldValue(field: string): string | null {
+    if (field === "subject") return draft.subject;
+    if (!field.startsWith("blocks.")) return null;
+    const [, index, key] = field.split(".");
+    const at = Number(index);
+    const block = draft.blocks[at];
+    if (!Number.isInteger(at) || !key || !block) return null;
+    if (block.type === "heading" || block.type === "text" || block.type === "footer") {
+      return key === "text" ? block.text : null;
     }
-    if (lastField?.startsWith("blocks.")) {
-      const [, index, field] = lastField.split(".");
-      const at = Number(index);
-      if (Number.isInteger(at) && field) {
-        const block = draft.blocks[at];
-        if (block) {
-          const current =
-            block.type === "button" && field === "url"
-              ? block.url
-              : block.type === "button" && field === "label"
-                ? block.label
-                : block.type === "heading" || block.type === "text" || block.type === "footer"
-                  ? block.text
-                  : "";
-          updateBlockField(at, field, `${current}${tag}`);
-          return;
-        }
-      }
+    if (block.type === "button") {
+      if (key === "label") return block.label;
+      if (key === "url") return block.url;
     }
+    return null;
+  }
+
+  function defaultInsertField(): string {
     const firstText = draft.blocks.findIndex((block) => block.type === "text");
-    if (firstText >= 0) {
-      const block = draft.blocks[firstText];
-      if (block?.type === "text") updateBlockField(firstText, "text", `${block.text}${tag}`);
-      return;
+    return firstText >= 0 ? `blocks.${firstText}.text` : "subject";
+  }
+
+  function insertTag(tag: string) {
+    const remembered = lastCaret.current;
+    const rememberedValue = remembered ? fieldValue(remembered.field) : null;
+    const field = remembered && rememberedValue !== null ? remembered.field : defaultInsertField();
+    const current = fieldValue(field);
+    if (current === null) return;
+    const start =
+      remembered?.field === field ? Math.min(remembered.start, current.length) : current.length;
+    const end =
+      remembered?.field === field
+        ? Math.max(start, Math.min(remembered.end, current.length))
+        : current.length;
+    const inserted = insertMergeTag(current, start, end, tag);
+    if (field === "subject") {
+      change({ subject: inserted.value });
+    } else {
+      const [, index, key] = field.split(".");
+      const at = Number(index);
+      if (key) updateBlockField(at, key, inserted.value);
     }
-    change({ subject: `${draft.subject}${tag}` });
+    lastCaret.current = { field, start: inserted.caret, end: inserted.caret };
+    setPendingCaret({ field, position: inserted.caret });
   }
 
   async function save() {
@@ -287,11 +342,17 @@ export function EmailTemplatesWorkspace({
     setSavePending(true);
     setError(null);
     setFields({});
+    const loadingId = toast.show({
+      type: "loading",
+      title: "Saving the email template...",
+      duration: null,
+    });
     try {
       const result = await saveEmailTemplateAction({
         ...draft,
         ...(selectedId ? { id: selectedId } : {}),
       });
+      if (loadingId) toast.dismiss(loadingId);
       if (!result.ok) {
         setError(result.error);
         setFields(result.fields ?? {});
@@ -303,7 +364,12 @@ export function EmailTemplatesWorkspace({
       setNotice("Template saved.");
       toast.success("Template saved", "Your email template is saved.");
       router.refresh();
+    } catch {
+      const message = "The email template was not saved. Check the fields, then try again.";
+      setError(message);
+      toast.error("Not saved", message);
     } finally {
+      if (loadingId) toast.dismiss(loadingId);
       setSavePending(false);
     }
   }
@@ -335,19 +401,33 @@ export function EmailTemplatesWorkspace({
 
   async function removeTemplate() {
     if (!selectedId) return;
-    const result = await deleteEmailTemplateAction(selectedId);
-    if (!result.ok) {
-      setError(result.error ?? "The email template was not deleted. Try again.");
-      toast.error("Not deleted", result.error ?? "The email template was not deleted.");
-      return;
+    const loadingId = toast.show({
+      type: "loading",
+      title: "Deleting the email template...",
+      duration: null,
+    });
+    try {
+      const result = await deleteEmailTemplateAction(selectedId);
+      if (loadingId) toast.dismiss(loadingId);
+      if (!result.ok) {
+        setError(result.error ?? "The email template was not deleted. Try again.");
+        toast.error("Not deleted", result.error ?? "The email template was not deleted.");
+        return;
+      }
+      toast.success("Template deleted", "The email template was deleted.");
+      setSelectedId(null);
+      setDraft(newEmailTemplateDraft(defaultAccentColor));
+      setPreview(null);
+      setPreviewError(null);
+      setNotice("Template deleted.");
+      router.refresh();
+    } catch {
+      const message = "The email template was not deleted. Try again.";
+      setError(message);
+      toast.error("Not deleted", message);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
     }
-    toast.success("Template deleted", "The email template was deleted.");
-    setSelectedId(null);
-    setDraft(newEmailTemplateDraft(defaultAccentColor));
-    setPreview(null);
-    setPreviewError(null);
-    setNotice("Template deleted.");
-    router.refresh();
   }
 
   return (
@@ -435,7 +515,7 @@ export function EmailTemplatesWorkspace({
           <Card>
             <CardHeader
               title={selectedId ? "Edit template" : "New template"}
-              description="The subject and the body can hold tags. The tag list below says what each one fills in."
+              description="The subject and the body can hold merge fields. The list below says what each one fills in."
             />
             <CardBody className="space-y-4 border-t border-hairline">
               <div className="grid gap-3 sm:grid-cols-2">
@@ -454,15 +534,26 @@ export function EmailTemplatesWorkspace({
                 />
               </div>
 
-              <Input
-                label="Subject"
-                value={draft.subject}
-                maxLength={200}
-                error={fields.subject}
-                hint="One line. Tags work here too."
-                onFocus={() => setLastField("subject")}
-                onChange={(event) => change({ subject: event.target.value })}
-              />
+              <div className="space-y-1">
+                <Input
+                  label="Subject"
+                  value={draft.subject}
+                  maxLength={EMAIL_SUBJECT_MAX_LENGTH}
+                  error={fields.subject}
+                  hint={EMAIL_SUBJECT_HINT}
+                  onFocus={(event) => trackCaret("subject", event.currentTarget)}
+                  onSelect={(event) => trackCaret("subject", event.currentTarget)}
+                  onChange={(event) => change({ subject: event.target.value })}
+                />
+                <p
+                  className={`text-xs ${
+                    emailSubjectIsLong(draft.subject) ? "text-warn" : "text-muted"
+                  }`}
+                >
+                  {emailSubjectCountLabel(draft.subject)}
+                  {emailSubjectIsLong(draft.subject) ? ` ${EMAIL_SUBJECT_LONG_NOTE}` : null}
+                </p>
+              </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input
@@ -550,7 +641,8 @@ export function EmailTemplatesWorkspace({
                         label="Heading"
                         value={block.text}
                         maxLength={160}
-                        onFocus={() => setLastField(`blocks.${index}.text`)}
+                        onFocus={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
+                        onSelect={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
                         onChange={(event) => updateBlockField(index, "text", event.target.value)}
                       />
                     ) : null}
@@ -560,7 +652,8 @@ export function EmailTemplatesWorkspace({
                         value={block.text}
                         maxLength={4000}
                         rows={4}
-                        onFocus={() => setLastField(`blocks.${index}.text`)}
+                        onFocus={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
+                        onSelect={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
                         onChange={(event) => updateBlockField(index, "text", event.target.value)}
                       />
                     ) : null}
@@ -570,15 +663,17 @@ export function EmailTemplatesWorkspace({
                           label="Button label"
                           value={block.label}
                           maxLength={80}
-                          onFocus={() => setLastField(`blocks.${index}.label`)}
+                          onFocus={(event) => trackCaret(`blocks.${index}.label`, event.currentTarget)}
+                          onSelect={(event) => trackCaret(`blocks.${index}.label`, event.currentTarget)}
                           onChange={(event) => updateBlockField(index, "label", event.target.value)}
                         />
                         <Input
                           label="Button link"
                           value={block.url}
                           maxLength={500}
-                          hint="Use a full link, or a tag such as {{business.booking_link}}."
-                          onFocus={() => setLastField(`blocks.${index}.url`)}
+                          hint="Use a full link, or a merge field such as {{business.booking_link}}."
+                          onFocus={(event) => trackCaret(`blocks.${index}.url`, event.currentTarget)}
+                          onSelect={(event) => trackCaret(`blocks.${index}.url`, event.currentTarget)}
                           onChange={(event) => updateBlockField(index, "url", event.target.value)}
                         />
                       </div>
@@ -589,7 +684,8 @@ export function EmailTemplatesWorkspace({
                         value={block.text}
                         maxLength={500}
                         rows={2}
-                        onFocus={() => setLastField(`blocks.${index}.text`)}
+                        onFocus={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
+                        onSelect={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
                         onChange={(event) => updateBlockField(index, "text", event.target.value)}
                       />
                     ) : null}
@@ -604,19 +700,25 @@ export function EmailTemplatesWorkspace({
               </div>
 
               <div className="space-y-2 rounded-control border border-hairline p-3">
-                <h3 className="text-sm font-semibold text-ink">Tags</h3>
+                <h3 className="text-sm font-semibold text-ink">Merge fields</h3>
                 <p className="text-xs text-muted">
                   Put the cursor in the subject or a block, then press Insert. The preview uses{" "}
-                  {SAMPLE_CUSTOMER.name} and your saved business facts.
+                  {sampleName ?? "your sample contact"} and your saved business facts.
                 </p>
                 <ul className="divide-y divide-hairline">
                   {MERGE_TAGS.map((tag) => (
                     <li key={tag.tag} className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <div className="min-w-0">
-                        <code className="text-xs text-ink">{tag.tag}</code>
-                        <p className="text-xs text-muted">{tag.description}</p>
+                        <p className="text-sm font-medium text-ink">{tag.label}</p>
+                        <code className="text-xs text-muted wrap-anywhere">{tag.tag}</code>
+                        <p className="text-xs text-muted wrap-anywhere">{tag.description}</p>
                       </div>
-                      <Button size="sm" variant="ghost" onClick={() => insertTag(tag.tag)}>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Insert ${tag.label}`}
+                        onClick={() => insertTag(tag.tag)}
+                      >
                         Insert
                       </Button>
                     </li>
@@ -625,11 +727,11 @@ export function EmailTemplatesWorkspace({
               </div>
 
               {error ? (
-                <p role="alert" className="text-xs text-danger">
+                <p role="alert" className="text-sm text-danger wrap-anywhere">
                   {error}
                 </p>
               ) : null}
-              {notice ? <p className="text-xs text-ok">{notice}</p> : null}
+              {notice ? <p className="text-sm text-ok">{notice}</p> : null}
 
               <div className="flex flex-wrap justify-end gap-2">
                 {selectedId && canWrite ? (
@@ -668,14 +770,44 @@ export function EmailTemplatesWorkspace({
           <Card className="xl:sticky xl:top-4 xl:self-start">
             <CardHeader
               title="Preview"
-              description={`Filled with ${SAMPLE_CUSTOMER.name} and your saved business facts. Updates as you type.`}
+              description={
+                sampleName
+                  ? `Filled with ${sampleName} and your saved business facts. Updates as you type.`
+                  : "Filled with your saved business facts. Updates as you type."
+              }
               action={
                 previewPending ? <span className="text-xs text-muted">Updating...</span> : undefined
               }
             />
             <CardBody className="space-y-2 border-t border-hairline">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted">Preview width</span>
+                {EMAIL_PREVIEW_WIDTHS.map((option) => (
+                  <Button
+                    key={option.id}
+                    size="sm"
+                    variant={previewWidth === option.id ? "primary" : "secondary"}
+                    aria-pressed={previewWidth === option.id}
+                    icon={
+                      option.id === "phone" ? (
+                        <Smartphone className="size-4" aria-hidden />
+                      ) : (
+                        <Monitor className="size-4" aria-hidden />
+                      )
+                    }
+                    onClick={() => setPreviewWidth(option.id)}
+                  >
+                    {option.label}
+                  </Button>
+                ))}
+              </div>
+              {sampleMissing ? (
+                <p className="rounded-control border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
+                  {EMAIL_PREVIEW_EMPTY.noSampleContact}
+                </p>
+              ) : null}
               {previewError ? (
-                <p role="alert" className="text-xs text-danger">
+                <p role="alert" className="text-sm text-danger wrap-anywhere">
                   {previewError}
                 </p>
               ) : null}
@@ -689,22 +821,36 @@ export function EmailTemplatesWorkspace({
                       Unknown tags stay as typed: {preview.unknownTags.join(", ")}.
                     </p>
                   ) : null}
-                  <p className="text-xs text-muted">
-                    Subject: {preview.subject || "No subject yet"}
+                  <p
+                    className={`text-xs wrap-anywhere ${
+                      preview.subject.trim() ? "text-muted" : "text-warn"
+                    }`}
+                  >
+                    {preview.subject.trim()
+                      ? `Subject: ${preview.subject}`
+                      : EMAIL_PREVIEW_EMPTY.noSubject}
                   </p>
-                  <div className="overflow-x-auto rounded-control border border-hairline bg-white">
-                    <iframe
-                      title="Email preview"
-                      sandbox=""
-                      srcDoc={preview.html}
-                      className="block h-[32rem] w-[600px] max-w-none"
-                    />
-                  </div>
+                  {emailTemplateBodyIsEmpty(draft) ? (
+                    <p className="rounded-control border border-hairline bg-raised p-3 text-sm text-muted">
+                      {EMAIL_PREVIEW_EMPTY.noBody}
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto rounded-control border border-hairline bg-white">
+                      <iframe
+                        title="Email preview"
+                        sandbox=""
+                        srcDoc={preview.html}
+                        className={`mx-auto block h-[32rem] max-w-none ${previewFrame.className}`}
+                      />
+                    </div>
+                  )}
                 </>
               ) : (
                 <p className="text-sm text-muted">
                   {previewPending
-                    ? `Building the preview with ${SAMPLE_CUSTOMER.name} and your saved business facts.`
+                    ? `Building the preview with ${
+                        sampleName ?? "your sample contact"
+                      } and your saved business facts.`
                     : "Start typing to see the preview."}
                 </p>
               )}

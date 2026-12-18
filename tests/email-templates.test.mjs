@@ -2,15 +2,26 @@ import { mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import {
   EMAIL_FONTS,
+  EMAIL_PREVIEW_EMPTY,
+  EMAIL_PREVIEW_WIDTHS,
+  EMAIL_SUBJECT_HINT,
+  EMAIL_SUBJECT_LONG_NOTE,
+  EMAIL_SUBJECT_MAX_LENGTH,
+  EMAIL_SUBJECT_RECOMMENDED_LENGTH,
   EMAIL_TEMPLATE_KINDS,
   EMAIL_TEMPLATE_KIND_LABELS,
   MERGE_TAGS,
   SAMPLE_TEMPLATES,
   buildEmailTemplate,
   draftFromTemplate,
+  emailSubjectCountLabel,
+  emailSubjectIsLong,
+  emailTemplateBodyIsEmpty,
   emailTemplateDraftSchema,
   emailTemplateFieldErrors,
   emailTemplateSaveSchema,
+  insertMergeTag,
+  mergeValues,
   newEmailTemplateDraft,
   unknownMergeTags,
 } from "@/lib/email-templates";
@@ -74,6 +85,64 @@ test("the tag list gives one plain line per tag and has no unsubscribe or invoic
     assert.equal(tag.description.includes("{{"), false);
     assert.equal(/\b(unsubscribe|invoice)\b/i.test(tag.tag), false);
   }
+});
+
+test("every listed merge field fills in a send and no unsupported field is offered", () => {
+  const values = mergeValues(business, customer);
+  for (const tag of MERGE_TAGS) {
+    assert.ok(tag.key in values, `${tag.tag} has a value in sends`);
+    assert.ok(tag.label.trim().length > 0, `${tag.tag} has a plain field name`);
+  }
+});
+
+test("a merge field inserts at the cursor and replaces selected words", () => {
+  const tag = "{{customer.name}}";
+  const middle = insertMergeTag("Hello there", 6, 11, tag);
+  assert.equal(middle.value, `Hello ${tag}`);
+  assert.equal(middle.caret, 6 + tag.length);
+
+  const selected = insertMergeTag("Hello there", 0, 5, "{{business.name}}");
+  assert.equal(selected.value, "{{business.name}} there");
+  assert.equal(selected.caret, "{{business.name}}".length);
+
+  const end = insertMergeTag("Hi", 99, 100, "{{customer.email}}");
+  assert.equal(end.value, "Hi{{customer.email}}");
+  assert.equal(end.caret, "Hi{{customer.email}}".length);
+});
+
+test("the subject helper counts characters and flags a long subject", () => {
+  assert.equal(EMAIL_SUBJECT_MAX_LENGTH, 200);
+  assert.equal(EMAIL_SUBJECT_RECOMMENDED_LENGTH, 60);
+  assert.equal(emailSubjectCountLabel("Hello"), "5 of 200 characters");
+  assert.equal(emailSubjectIsLong("x".repeat(60)), false);
+  assert.equal(emailSubjectIsLong("x".repeat(61)), true);
+  assert.match(EMAIL_SUBJECT_HINT, /short/i);
+  assert.match(EMAIL_SUBJECT_LONG_NOTE, /Long subject/);
+});
+
+test("the preview offers a narrow phone width and a wider desktop width", () => {
+  const phone = EMAIL_PREVIEW_WIDTHS.find((option) => option.id === "phone");
+  const desktop = EMAIL_PREVIEW_WIDTHS.find((option) => option.id === "desktop");
+  assert.equal(phone?.label, "Phone");
+  assert.equal(desktop?.label, "Desktop");
+  assert.ok((phone?.width ?? 0) < (desktop?.width ?? 0));
+  assert.match(phone?.className ?? "", /375/);
+});
+
+test("empty subject, empty body and missing sample contact have plain guidance", () => {
+  assert.match(EMAIL_PREVIEW_EMPTY.noSubject, /Add a subject/);
+  assert.match(EMAIL_PREVIEW_EMPTY.noBody, /Add words/);
+  assert.match(EMAIL_PREVIEW_EMPTY.noSampleContact, /sample contact/);
+  assert.equal(emailTemplateBodyIsEmpty({ blocks: [] }), true);
+  assert.equal(emailTemplateBodyIsEmpty({ blocks: [{ type: "logo" }, { type: "divider" }] }), true);
+  assert.equal(emailTemplateBodyIsEmpty({ blocks: [{ type: "text", text: "   " }] }), true);
+  assert.equal(
+    emailTemplateBodyIsEmpty({
+      blocks: [{ type: "button", label: "Book", url: "https://example.com" }],
+    }),
+    false,
+  );
+  assert.equal(emailTemplateBodyIsEmpty({ blocks: [{ type: "heading", text: "Hi" }] }), false);
 });
 
 test("every sample template validates and uses only allowed blocks", () => {

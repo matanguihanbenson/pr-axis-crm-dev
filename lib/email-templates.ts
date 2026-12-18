@@ -91,6 +91,35 @@ export const SAMPLE_CUSTOMER: EmailCustomerSample = {
   email: "ana.cruz@example.com",
 };
 
+export const EMAIL_SUBJECT_MAX_LENGTH = 200;
+export const EMAIL_SUBJECT_RECOMMENDED_LENGTH = 60;
+export const EMAIL_SUBJECT_HINT =
+  "One line. Keep it short, about 60 characters or fewer. Tags work here too.";
+export const EMAIL_SUBJECT_LONG_NOTE = "Long subject. Shorten it if you can.";
+
+export function emailSubjectCountLabel(subject: string): string {
+  return `${subject.length} of ${EMAIL_SUBJECT_MAX_LENGTH} characters`;
+}
+
+export function emailSubjectIsLong(subject: string): boolean {
+  return subject.length > EMAIL_SUBJECT_RECOMMENDED_LENGTH;
+}
+
+export const EMAIL_PREVIEW_WIDTHS = [
+  { id: "phone", label: "Phone", width: 375, className: "w-[375px]" },
+  { id: "desktop", label: "Desktop", width: 600, className: "w-[600px]" },
+] as const;
+
+export type EmailPreviewWidth = (typeof EMAIL_PREVIEW_WIDTHS)[number]["id"];
+
+export const EMAIL_PREVIEW_EMPTY = {
+  noSubject: "No subject yet. Add a subject in the editor.",
+  noBody:
+    "The email has no body yet. Add words to a Heading, Text, Button or Footer block.",
+  noSampleContact:
+    "No sample contact yet. Customer fields stay as tags until a sample contact is added.",
+} as const;
+
 export const MERGE_TAGS = [
   {
     tag: "{{customer.name}}",
@@ -285,7 +314,7 @@ export const emailTemplateDraftSchema = z.object({
     .string()
     .trim()
     .min(1, "Write a subject.")
-    .max(200, "The subject is too long.")
+    .max(EMAIL_SUBJECT_MAX_LENGTH, "The subject is too long.")
     .refine((value) => !/[\r\n]/.test(value), "The subject must be one line."),
   blocks: z
     .array(blockSchema)
@@ -303,7 +332,7 @@ export const emailTemplatePreviewSchema = z.object({
   kind: z.enum(EMAIL_TEMPLATE_KINDS),
   subject: z
     .string()
-    .max(200, "The subject is too long.")
+    .max(EMAIL_SUBJECT_MAX_LENGTH, "The subject is too long.")
     .refine((value) => !/[\r\n]/.test(value), "The subject must be one line."),
   blocks: z.array(previewBlockSchema).max(20, "An email can have at most 20 blocks."),
   accentColor: z
@@ -375,6 +404,38 @@ export function fillMergeTags(
     if (mode === "html") return escapeHtml(value);
     if (mode === "subject") return value.replace(/[\r\n]+/g, " ");
     return value;
+  });
+}
+
+export function insertMergeTag(
+  value: string,
+  start: number,
+  end: number,
+  tag: string,
+): { value: string; caret: number } {
+  const from = Number.isFinite(start)
+    ? Math.max(0, Math.min(Math.trunc(start), value.length))
+    : value.length;
+  const to = Number.isFinite(end)
+    ? Math.max(from, Math.min(Math.trunc(end), value.length))
+    : from;
+  return {
+    value: `${value.slice(0, from)}${tag}${value.slice(to)}`,
+    caret: from + tag.length,
+  };
+}
+
+export function emailTemplateBodyIsEmpty(
+  template: Pick<EmailTemplateDraft, "blocks">,
+): boolean {
+  return !template.blocks.some((block) => {
+    if (block.type === "heading" || block.type === "text" || block.type === "footer") {
+      return block.text.trim().length > 0;
+    }
+    if (block.type === "button") {
+      return block.label.trim().length > 0 || block.url.trim().length > 0;
+    }
+    return false;
   });
 }
 

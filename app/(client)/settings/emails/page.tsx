@@ -47,7 +47,7 @@ export default async function EmailTemplatesPage() {
           <InfoPopover
             title="Email templates"
             label="Email templates"
-            body="A template belongs to this business. Tags fill in saved facts when the email is sent. The preview updates as you type with Ana Cruz and your saved business facts. A test email goes only to you. A Payment receipt template is used for the receipt after a confirmed payment; without one, a plain receipt with the amount, plan and date is sent."
+            body="A template belongs to this business. Merge fields fill in saved facts when the email is sent. Put the cursor in the subject or a block, then press Insert beside a merge field. The preview updates as you type with Ana Cruz and your saved business facts, at phone or desktop width. A test email goes only to you. A Payment receipt template is used for the receipt after a confirmed payment; without one, a plain receipt with the amount, plan and date is sent."
           />
         }
       />
