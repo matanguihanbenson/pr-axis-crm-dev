@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { planActivityLabel } from "@/lib/activity";
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
 import type {
   ModuleBilling,
@@ -9,6 +10,8 @@ import type {
   PaymentOrderStatus,
   PaymentProviderId,
 } from "@/lib/payments/types";
+import { AUTOMATIC_ACTOR, recordActivity } from "./activity";
+import { readModuleProduct } from "./module-store";
 import type { Result } from "./result";
 
 export type StartedPaymentOrder = {
@@ -314,17 +317,44 @@ export async function fulfillPaymentOrder(
         }),
       };
     }
-    return {
-      ok: true,
-      data: {
-        duplicate: row.duplicate === true,
-        kind: String(row.kind ?? ""),
-        plan: textOrNull(row.plan),
-        slotId: textOrNull(row.slot_id),
-        moduleCode: textOrNull(row.module_code),
-        granted: row.granted === true,
-      },
+    const fulfilled: FulfilledPaymentOrder = {
+      duplicate: row.duplicate === true,
+      kind: String(row.kind ?? ""),
+      plan: textOrNull(row.plan),
+      slotId: textOrNull(row.slot_id),
+      moduleCode: textOrNull(row.module_code),
+      granted: row.granted === true,
     };
+    if (!fulfilled.duplicate) {
+      // Service-role read: the paid order id names the business for the activity log entry.
+      const order = await admin
+        .from("payment_orders")
+        .select("tenant_id")
+        .eq("id", input.orderId)
+        .maybeSingle<{ tenant_id: string }>();
+      const tenantId = order.data?.tenant_id;
+      if (tenantId) {
+        if (fulfilled.kind === "plan_upgrade" && fulfilled.plan) {
+          await recordActivity({
+            tenantId,
+            actor: AUTOMATIC_ACTOR,
+            action: "plan.changed",
+            targetType: "plan",
+            targetLabel: planActivityLabel(fulfilled.plan),
+          });
+        } else if (fulfilled.kind === "module_purchase" && fulfilled.moduleCode) {
+          const product = await readModuleProduct(fulfilled.moduleCode);
+          await recordActivity({
+            tenantId,
+            actor: AUTOMATIC_ACTOR,
+            action: "module.bought",
+            targetType: "module",
+            targetLabel: product.ok && product.data?.name ? product.data.name : fulfilled.moduleCode,
+          });
+        }
+      }
+    }
+    return { ok: true, data: fulfilled };
   } catch (cause) {
     return { ok: false, error: toAppError(cause, "CRM_PAYMENT_FULFILL_FAILED") };
   }
@@ -358,13 +388,23 @@ export async function startPaymentGrace(
       };
     }
     const state = row.state === "grace" || row.state === "dropped" ? row.state : "current";
+    const plan = String(row.plan ?? "");
+    if (row.changed === true && state === "dropped" && plan) {
+      await recordActivity({
+        tenantId: input.tenantId,
+        actor: AUTOMATIC_ACTOR,
+        action: "plan.changed",
+        targetType: "plan",
+        targetLabel: planActivityLabel(plan),
+      });
+    }
     return {
       ok: true,
       data: {
         changed: row.changed === true,
         duplicate: row.duplicate === true,
         state,
-        plan: String(row.plan ?? ""),
+        plan,
         failedAt: textOrNull(row.failed_at),
         graceEndsAt: textOrNull(row.grace_ends_at),
         restorePlan: textOrNull(row.restore_plan),
@@ -401,15 +441,22 @@ export async function restorePaymentGrace(
         }),
       };
     }
-    return {
-      ok: true,
-      data: {
-        changed: row.changed === true,
-        state: String(row.state ?? "current"),
-        plan: String(row.plan ?? ""),
-        previousState: textOrNull(row.previous_state),
-      },
+    const restored = {
+      changed: row.changed === true,
+      state: String(row.state ?? "current"),
+      plan: String(row.plan ?? ""),
+      previousState: textOrNull(row.previous_state),
     };
+    if (restored.changed && restored.previousState === "dropped" && restored.plan) {
+      await recordActivity({
+        tenantId: input.tenantId,
+        actor: AUTOMATIC_ACTOR,
+        action: "plan.changed",
+        targetType: "plan",
+        targetLabel: planActivityLabel(restored.plan),
+      });
+    }
+    return { ok: true, data: restored };
   } catch (cause) {
     return { ok: false, error: toAppError(cause, "CRM_PAYMENT_FULFILL_FAILED") };
   }

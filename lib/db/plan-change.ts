@@ -1,5 +1,6 @@
 import "server-only";
 
+import { planActivityLabel } from "@/lib/activity";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { TenantPlan } from "@/lib/db/types";
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
@@ -16,6 +17,7 @@ import { readPaymentCatalog } from "@/lib/payments/prices";
 import type { PaymentProviderId } from "@/lib/payments/types";
 import { PLAN_LABEL } from "@/lib/plans";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { AUTOMATIC_ACTOR, recordActivity } from "./activity";
 import { query, type Result } from "./result";
 import { changeTenantPlan } from "./tenant-plan";
 
@@ -257,6 +259,13 @@ export async function settleScheduledPlan(
 
     const changed = await changeTenantPlan(tenantId, data.scheduled_plan as TenantPlan);
     if (!changed.ok) return changed;
+    await recordActivity({
+      tenantId,
+      actor: AUTOMATIC_ACTOR,
+      action: "plan.changed",
+      targetType: "plan",
+      targetLabel: planActivityLabel(data.scheduled_plan),
+    });
     return { ok: true, data: { changed: true, plan: data.scheduled_plan } };
   } catch (cause) {
     return { ok: false, error: toAppError(cause, "CRM_DATA_FAILED") };

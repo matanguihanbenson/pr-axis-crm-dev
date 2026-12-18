@@ -40,6 +40,7 @@ export async function saveFollowUp(id: string, version: string, input: unknown) 
 }
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { createCompany, listCompanyChoices, setContactCompany, updateCompany } from "@/lib/db/companies";
 import { createLead, listContactChoices } from "@/lib/db/contacts";
 import {
@@ -280,6 +281,14 @@ export async function createOpportunityAction(
     const savedFields = await saveDealFields(supabase, tenantId, writes.data, result.data.id);
     if (savedFields.error) return { error: savedFields.error };
 
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "deal.created",
+      targetType: "deal",
+      targetLabel: result.data.title || parsed.data.title,
+    });
+
     refresh();
     revalidatePath(`/pipeline/${result.data.id}`);
     return { error: null, id: result.data.id };
@@ -341,6 +350,14 @@ export async function updateOpportunityAction(
     const savedFields = await saveDealFields(supabase, tenantId, writes.data, result.data.id);
     if (savedFields.error) return { error: savedFields.error };
 
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "deal.updated",
+      targetType: "deal",
+      targetLabel: result.data.title || parsed.data.title || "Unknown deal",
+    });
+
     refresh();
     revalidatePath(`/pipeline/${result.data.id}`);
     return { error: null, id: result.data.id };
@@ -371,6 +388,14 @@ export async function moveOpportunityAction(
       const logged = await failAction(result.error, { tenantId, module: "pipeline" }, STAGE_NOT_CHANGED);
       return { error: result.error.code === "CRM_WORKFLOW_FAILED" ? STAGE_UPDATE_FAILED : logged };
     }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "deal.updated",
+      targetType: "deal",
+      targetLabel: result.data.title || "Unknown deal",
+    });
 
     refresh();
     return { error: null };
@@ -694,6 +719,15 @@ export async function createCompanyAction(
       await failAction(result.error, { tenantId, module: "pipeline" });
       return { error: NOT_SAVED };
     }
+    if (!result.data.existing) {
+      await recordActivity({
+        tenantId,
+        actor: userActor(session),
+        action: "company.created",
+        targetType: "company",
+        targetLabel: result.data.company.name,
+      });
+    }
     refresh();
     return { error: null, company: result.data.company, existing: result.data.existing };
   } catch (cause) {
@@ -724,6 +758,13 @@ export async function updateCompanyAction(
       await failAction(result.error, { tenantId, module: "pipeline" });
       return { error: NOT_SAVED };
     }
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "company.updated",
+      targetType: "company",
+      targetLabel: parsed.data,
+    });
     refresh();
     return { error: null };
   } catch (cause) {
@@ -796,6 +837,13 @@ export async function createContactInlineAction(
           "This person is already on your list. Open the record and add a note, so the history stays in one place.",
       };
     }
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "contact.created",
+      targetType: "contact",
+      targetLabel: result.data.contact.name,
+    });
     refresh();
     return {
       error: null,

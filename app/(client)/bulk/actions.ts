@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { contactCeilingRefusal } from "@/lib/db/contact-limits";
@@ -111,6 +112,18 @@ export async function setContactsDeletedAction(input: {
       return { error: context.error ?? "Your session ended. Sign in and try again.", changed: 0, refused: ids.length };
     }
     tenantId = context.session.tenant.id;
+    const actor = userActor(context.session);
+    const names = new Map<string, string>();
+    if (deleted) {
+      const labels = await context.supabase
+        .from("contacts")
+        .select("id, name")
+        .eq("tenant_id", tenantId)
+        .in("id", ids);
+      for (const row of (labels.data ?? []) as Array<{ id: string; name: string }>) {
+        names.set(row.id, row.name);
+      }
+    }
 
     let changed = 0;
     let refusedCount = 0;
@@ -118,6 +131,15 @@ export async function setContactsDeletedAction(input: {
       const result = await setContactDeleted(context.supabase, tenantId, id, deleted);
       if (result.ok) {
         changed += 1;
+        if (deleted) {
+          await recordActivity({
+            tenantId,
+            actor,
+            action: "contact.deleted",
+            targetType: "contact",
+            targetLabel: names.get(id) ?? "Unknown contact",
+          });
+        }
       } else if (refused(result.error)) {
         refusedCount += 1;
       } else {
@@ -207,6 +229,18 @@ export async function setOpportunitiesDeletedAction(input: {
       return { error: context.error ?? "Your session ended. Sign in and try again.", changed: 0, refused: ids.length };
     }
     tenantId = context.session.tenant.id;
+    const actor = userActor(context.session);
+    const titles = new Map<string, string>();
+    if (deleted) {
+      const labels = await context.supabase
+        .from("opportunities")
+        .select("id, title")
+        .eq("tenant_id", tenantId)
+        .in("id", ids);
+      for (const row of (labels.data ?? []) as Array<{ id: string; title: string }>) {
+        titles.set(row.id, row.title);
+      }
+    }
 
     let changed = 0;
     let refusedCount = 0;
@@ -214,6 +248,15 @@ export async function setOpportunitiesDeletedAction(input: {
       const result = await setOpportunityDeleted(context.supabase, tenantId, id, deleted);
       if (result.ok) {
         changed += 1;
+        if (deleted) {
+          await recordActivity({
+            tenantId,
+            actor,
+            action: "deal.deleted",
+            targetType: "deal",
+            targetLabel: titles.get(id) ?? "Unknown deal",
+          });
+        }
       } else if (refused(result.error)) {
         refusedCount += 1;
       } else {

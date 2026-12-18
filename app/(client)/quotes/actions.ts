@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { listContactChoices } from "@/lib/db/contacts";
 import {
   QUOTE_ANSWERED,
@@ -96,6 +97,19 @@ export async function createQuoteAction(input: unknown): Promise<QuoteActionResu
       };
     }
 
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const savedQuote = await getQuote(supabase, tenantId, result.data.id, today);
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "quote.created",
+      targetType: "quote",
+      targetLabel:
+        savedQuote.ok && savedQuote.data
+          ? savedQuote.data.number || savedQuote.data.title
+          : parsed.data.title,
+    });
+
     revalidatePath("/quotes");
     return { error: null, id: result.data.id };
   } catch (cause) {
@@ -115,6 +129,16 @@ export async function copyQuoteAction(quoteId: string): Promise<QuoteActionResul
     if (!result.data.copied) {
       return { error: result.data.reason === "not-found" ? QUOTE_REFUSED.notFound : NOT_SAVED };
     }
+
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const copied = await getQuote(supabase, tenantId, result.data.id, today);
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "quote.created",
+      targetType: "quote",
+      targetLabel: copied.ok && copied.data ? copied.data.number || copied.data.title : "Unknown quote",
+    });
 
     revalidatePath("/quotes");
     return { error: null, id: result.data.id };
@@ -159,6 +183,16 @@ export async function markQuoteAction(
     );
     if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
     if (!result.data) return { error: QUOTE_REFUSED.notFound };
+
+    if (next.data === "accepted") {
+      await recordActivity({
+        tenantId,
+        actor: userActor(session),
+        action: "quote.accepted",
+        targetType: "quote",
+        targetLabel: quote.data.number || quote.data.title,
+      });
+    }
 
     revalidatePath("/quotes");
     revalidatePath(`/quotes/${quoteId}`);

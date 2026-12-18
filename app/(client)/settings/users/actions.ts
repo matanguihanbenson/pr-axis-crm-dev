@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { invitePerson } from "@/lib/db/team-invite";
-import { makeOwner, removePerson, TEAM_WORDS } from "@/lib/db/team";
+import { listTeamPeople, makeOwner, personName, removePerson, TEAM_WORDS } from "@/lib/db/team";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
@@ -132,6 +133,14 @@ export async function invitePersonAction(input: unknown): Promise<TeamActionResu
       return { error: await caught(result.error, TEAM_WORDS.inviteFailed, tenantId) };
     }
 
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "team.invited",
+      targetType: "team",
+      targetLabel: parsed.data.email,
+    });
+
     revalidatePath("/settings/users");
     return { error: null };
   } catch (cause) {
@@ -153,6 +162,12 @@ export async function removePersonAction(input: unknown): Promise<TeamActionResu
         ),
       };
     }
+
+    const people = await listTeamPeople(supabase);
+    const target = people.ok
+      ? people.data.find((person) => person.userId === parsed.data.userId)
+      : undefined;
+    const removedLabel = target ? personName(target) : "Unknown team member";
 
     const guarded = await guardAction(
       {
@@ -176,6 +191,14 @@ export async function removePersonAction(input: unknown): Promise<TeamActionResu
       }
       return { error: await caught(result.error, TEAM_WORDS.removeFailed, tenantId) };
     }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "team.removed",
+      targetType: "team",
+      targetLabel: removedLabel,
+    });
 
     // The login goes only when this was the person's last business, so a person
     // who belongs to two keeps the other one. The membership is already gone at

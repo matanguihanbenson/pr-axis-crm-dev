@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { dateInZone } from "@/lib/booking";
 import {
   readFoundCache,
@@ -240,6 +241,14 @@ export async function saveFoundLeadAction(
   if (row.status !== "created" || !row.contact_id) {
     return { status: "error", message: "The place was not saved. Try again." };
   }
+
+  await recordActivity({
+    tenantId,
+    actor: userActor(session.data),
+    action: "contact.created",
+    targetType: "contact",
+    targetLabel: parsed.data.name,
+  });
 
   revalidatePath("/leads");
   revalidatePath("/pipeline");

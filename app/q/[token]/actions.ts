@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { CLIENT_LINK_ACTOR, recordActivity } from "@/lib/db/activity";
 import { answerQuoteByToken } from "@/lib/db/quote-links";
 import { QUOTE_CUSTOMER } from "@/lib/quotes-words";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -24,7 +25,26 @@ export async function answerQuoteAction(
 
   const saved = await answerQuoteByToken(admin, token, parsed.data);
   if (!saved.ok) return { error: QUOTE_CUSTOMER.invalid, saved: null };
-  if (saved.data === "saved") return { error: null, saved: parsed.data };
+  if (saved.data === "saved") {
+    if (parsed.data === "accepted") {
+      // Service-role read: the public token names the quote, so this finds its business for the activity log entry.
+      const quote = await admin
+        .from("quotes")
+        .select("tenant_id, number, title")
+        .eq("token", token)
+        .maybeSingle<{ tenant_id: string; number: string; title: string }>();
+      if (quote.data) {
+        await recordActivity({
+          tenantId: quote.data.tenant_id,
+          actor: CLIENT_LINK_ACTOR,
+          action: "quote.accepted",
+          targetType: "quote",
+          targetLabel: quote.data.number || quote.data.title,
+        });
+      }
+    }
+    return { error: null, saved: parsed.data };
+  }
   if (saved.data === "used") return { error: QUOTE_CUSTOMER.used, saved: null };
   if (saved.data === "ended") {
     return { error: "This quote has ended. Ask the business for a new one.", saved: null };

@@ -2,16 +2,18 @@ import { NextResponse } from "next/server";
 import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { pruneSignInEvents } from "@/lib/db/sign-in-security";
+import { pruneActivityLog } from "@/lib/db/activity";
 import { captureReportChurnBase } from "@/lib/db/admin-reports";
 import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 /**
- * Daily cron: keeps 90 days of sign-in events and, on the first day of the
- * month in Manila, saves the paying-account base for churn. Both jobs share
- * this daily slot because the hosting plan allows two cron jobs. Vercel Cron
- * sends GET with Authorization: Bearer $CRON_SECRET; a manual scheduler sends
- * POST with x-health-key.
+ * Daily cron: keeps 90 days of sign-in events and 180 days of business
+ * activity, and on the first day of the month in Manila saves the
+ * paying-account base for churn. All jobs share this daily slot because the
+ * hosting plan allows two cron jobs. Vercel Cron sends GET with
+ * Authorization: Bearer $CRON_SECRET; a manual scheduler sends POST with
+ * x-health-key.
  */
 const refusalLog = refusalHealthLogger({ route: "/api/cron/security-cleanup" });
 
@@ -54,11 +56,27 @@ async function handleRequest(request: Request) {
     return NextResponse.json({ ok: false }, { status: 503 });
   }
 
+  const activity = await pruneActivityLog(admin, 180);
+  let activityDeleted: number | "failed";
+  if (!activity.ok) {
+    await logHealthEvent(admin, activity.error, { module: "activity" });
+    activityDeleted = "failed";
+  } else {
+    activityDeleted = activity.data;
+  }
+
   const churnBase = await captureReportChurnBase(admin);
   if (!churnBase.ok) {
     await logHealthEvent(admin, churnBase.error, { module: "admin-reports" });
     return NextResponse.json(
-      { ok: false, deleted: pruned.data, churn_base: "failed" },
+      { ok: false, deleted: pruned.data, activity_deleted: activityDeleted, churn_base: "failed" },
+      { status: 503 },
+    );
+  }
+
+  if (activityDeleted === "failed") {
+    return NextResponse.json(
+      { ok: false, deleted: pruned.data, activity_deleted: activityDeleted, churn_base: churnBase.data },
       { status: 503 },
     );
   }
@@ -66,6 +84,7 @@ async function handleRequest(request: Request) {
   return NextResponse.json({
     ok: true,
     deleted: pruned.data,
+    activity_deleted: activityDeleted,
     churn_base: churnBase.data,
   });
 }

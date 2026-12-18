@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { updateCompany } from "@/lib/db/companies";
 import { checkWrites, listFieldDefs, saveRecordFields } from "@/lib/db/custom-fields";
 import { failAction } from "@/lib/errors/log";
@@ -71,6 +72,14 @@ export async function updateCompanyAction(
       return { error: "The company was saved, but a field value was not. Try again." };
     }
   }
+
+  await recordActivity({
+    tenantId,
+    actor: userActor(session.data),
+    action: "company.updated",
+    targetType: "company",
+    targetLabel: parsed.data.name,
+  });
 
   revalidatePath("/companies");
   revalidatePath(`/companies/${id}`);

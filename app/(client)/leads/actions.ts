@@ -6,6 +6,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { fireAutomationTrigger } from "@/lib/automations-hooks";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { createLead, updateContact } from "@/lib/db/contacts";
 import { closeLead, pickUpLaterLeads, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
@@ -93,8 +94,10 @@ export async function createLeadAction(input: z.infer<typeof newLead>): Promise<
     }
 
     let companyWarning = "";
+    let createdCompany: string | null = null;
     if (parsed.data.company) {
       const company = await createCompany(supabase, tenantId, { name: parsed.data.company });
+      if (company.ok && !company.data.existing) createdCompany = company.data.company.name;
       const linked = company.ok
         ? await setContactCompany(supabase, tenantId, result.data.contact.id, company.data.company.id)
         : company;
@@ -102,6 +105,23 @@ export async function createLeadAction(input: z.infer<typeof newLead>): Promise<
         await failAction(linked.error, { tenantId, module: "leads" });
         companyWarning = " The company was not linked.";
       }
+    }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session.data),
+      action: "contact.created",
+      targetType: "contact",
+      targetLabel: result.data.contact.name,
+    });
+    if (createdCompany) {
+      await recordActivity({
+        tenantId,
+        actor: userActor(session.data),
+        action: "company.created",
+        targetType: "company",
+        targetLabel: createdCompany,
+      });
     }
 
     revalidatePath(`/leads/${result.data.contact.id}`);
@@ -359,6 +379,14 @@ export async function updateLeadAction(
     if (field === "email") return { error: null, fields: { email: "This email belongs to another lead." } };
     return { error: "The lead was not saved. Nothing changed. Try again." };
   }
+
+  await recordActivity({
+    tenantId,
+    actor: userActor(session.data),
+    action: "contact.updated",
+    targetType: "contact",
+    targetLabel: parsed.data.name,
+  });
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);

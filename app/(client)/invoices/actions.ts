@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { readInvoiceNumber, recordActivity, userActor } from "@/lib/db/activity";
 import { todayIn } from "@/lib/db/quotes";
 import {
   addCustomerInvoiceFiles,
@@ -124,6 +125,14 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
     const result = await createInvoiceFromQuote(supabase, tenantId, quoteId, today);
     if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
 
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "invoice.created",
+      targetType: "invoice",
+      targetLabel: result.data.number || "Unknown invoice",
+    });
+
     revalidatePath("/invoices");
     revalidatePath(`/quotes/${quoteId}`);
     return { error: null, id: result.data.id, number: result.data.number };
@@ -136,9 +145,10 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
 export async function sendInvoiceAction(invoiceId: string): Promise<{ error: string | null }> {
   let tenantId: string | undefined;
   try {
-    const { session } = await context();
+    const { session, supabase } = await context();
     tenantId = session.tenant.id;
     if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
+    const invoiceNumber = await readInvoiceNumber(supabase, tenantId, invoiceId);
 
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
@@ -151,6 +161,14 @@ export async function sendInvoiceAction(invoiceId: string): Promise<{ error: str
       from,
     });
     if (result.status === "failed") return { error: result.message };
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "invoice.sent",
+      targetType: "invoice",
+      targetLabel: invoiceNumber ?? "Unknown invoice",
+    });
 
     revalidatePath("/invoices");
     revalidatePath(`/invoices/${invoiceId}`);
@@ -223,9 +241,24 @@ export async function markInvoiceStateAction(
     if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
     const parsed = stateSchema.safeParse(state);
     if (!parsed.success) return { error: INVOICE_REFUSED.notFound };
+    const invoiceNumber = await readInvoiceNumber(supabase, tenantId, invoiceId);
 
     const result = await setCustomerInvoiceState(supabase, tenantId, invoiceId, parsed.data);
     if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
+
+    const action =
+      parsed.data === "sent"
+        ? "invoice.sent"
+        : parsed.data === "paid"
+          ? "invoice.paid"
+          : "invoice.voided";
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action,
+      targetType: "invoice",
+      targetLabel: invoiceNumber ?? "Unknown invoice",
+    });
 
     revalidatePath("/invoices");
     revalidatePath(`/invoices/${invoiceId}`);
@@ -262,6 +295,7 @@ export async function recordInvoicePaymentAction(
     if (!method) return { error: INVOICE_PAYMENT.badMethod };
     const note = parsed.data.note?.trim() ? parsed.data.note.trim() : null;
 
+    const invoiceNumber = await readInvoiceNumber(supabase, tenantId, invoiceId);
     const result = await recordCustomerInvoicePayment(supabase, tenantId, invoiceId, {
       amountCents: amount.cents,
       paidOn: parsed.data.paidOn,
@@ -271,6 +305,14 @@ export async function recordInvoicePaymentAction(
     if (!result.ok) {
       return { error: await caught(result.error, INVOICE_PAYMENT.failed, tenantId) };
     }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "payment.recorded",
+      targetType: "invoice",
+      targetLabel: invoiceNumber ?? "Unknown invoice",
+    });
 
     revalidatePath("/invoices");
     revalidatePath(`/invoices/${invoiceId}`);

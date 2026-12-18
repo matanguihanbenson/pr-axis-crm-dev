@@ -1,0 +1,125 @@
+import { PLAN_LABEL } from "@/lib/plans";
+
+/**
+ * The actions the owner-visible Activity page records, in plain words. The
+ * database stores the code; the page writes the sentence. No entry carries a
+ * password, card value or full record contents, only the short target label.
+ */
+export const ACTIVITY_ACTIONS = [
+  "contact.created",
+  "contact.updated",
+  "contact.deleted",
+  "company.created",
+  "company.updated",
+  "company.deleted",
+  "deal.created",
+  "deal.updated",
+  "deal.deleted",
+  "quote.created",
+  "quote.accepted",
+  "invoice.created",
+  "invoice.sent",
+  "invoice.paid",
+  "invoice.voided",
+  "payment.recorded",
+  "team.invited",
+  "team.joined",
+  "team.removed",
+  "plan.changed",
+  "module.bought",
+] as const;
+
+export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
+
+export const ACTIVITY_TARGET_TYPES = [
+  "contact",
+  "company",
+  "deal",
+  "quote",
+  "invoice",
+  "team",
+  "plan",
+  "module",
+] as const;
+
+export type ActivityTargetType = (typeof ACTIVITY_TARGET_TYPES)[number];
+
+export type ActivityWords = {
+  action: ActivityAction;
+  actor: string;
+  targetType: ActivityTargetType;
+  targetLabel: string;
+};
+
+function cleanActor(value: string): string {
+  return value.trim() || "Someone";
+}
+
+function cleanLabel(value: string, fallback: string): string {
+  const trimmed = value.trim().replace(/\.+$/, "");
+  return trimmed || fallback;
+}
+
+/** One plain sentence for a stored activity row. */
+export function activitySentence(entry: ActivityWords): string {
+  const actor = cleanActor(entry.actor);
+  const noun =
+    entry.targetType === "team"
+      ? "team member"
+      : entry.targetType === "plan"
+        ? "plan"
+        : entry.targetType === "module"
+          ? "module"
+          : entry.targetType;
+  const label = cleanLabel(entry.targetLabel, noun);
+
+  switch (entry.action) {
+    case "contact.created":
+      return `${actor} created contact ${label}.`;
+    case "contact.updated":
+      return `${actor} updated contact ${label}.`;
+    case "contact.deleted":
+      return `${actor} deleted contact ${label}.`;
+    case "company.created":
+      return `${actor} created company ${label}.`;
+    case "company.updated":
+      return `${actor} updated company ${label}.`;
+    case "company.deleted":
+      return `${actor} deleted company ${label}.`;
+    case "deal.created":
+      return `${actor} created deal ${label}.`;
+    case "deal.updated":
+      return `${actor} updated deal ${label}.`;
+    case "deal.deleted":
+      return `${actor} deleted deal ${label}.`;
+    case "quote.created":
+      return `${actor} created quote ${label}.`;
+    case "quote.accepted":
+      return `${actor} accepted quote ${label}.`;
+    case "invoice.created":
+      return `${actor} created invoice ${label}.`;
+    case "invoice.sent":
+      return `${actor} sent invoice ${label}.`;
+    case "invoice.paid":
+      return `${actor} marked invoice ${label} paid.`;
+    case "invoice.voided":
+      return `${actor} voided invoice ${label}.`;
+    case "payment.recorded":
+      return `${actor} recorded a payment on invoice ${label}.`;
+    case "team.invited":
+      return `${actor} invited team member ${label}.`;
+    case "team.joined":
+      return `${actor} joined the team as ${label}.`;
+    case "team.removed":
+      return `${actor} removed team member ${label}.`;
+    case "plan.changed":
+      return `${actor} changed the plan to ${label}.`;
+    case "module.bought":
+      return `${actor} bought module ${label}.`;
+  }
+}
+
+/** "Growth" for a stored plan code, or the code itself when it is unknown. */
+export function planActivityLabel(plan: string): string {
+  return PLAN_LABEL[plan as keyof typeof PLAN_LABEL] ?? plan;
+}

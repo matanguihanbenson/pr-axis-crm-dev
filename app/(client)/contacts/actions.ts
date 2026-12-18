@@ -6,8 +6,9 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } from "@/lib/contacts-list";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
-import { countContacts, createPerson, listContacts, setContactDeleted, updateContact } from "@/lib/db/contacts";
+import { countContacts, createPerson, getContact, listContacts, setContactDeleted, updateContact } from "@/lib/db/contacts";
 import { checkWrites, listFieldDefs, saveRecordFields } from "@/lib/db/custom-fields";
 import { AppError, toAppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
@@ -22,15 +23,15 @@ async function applyCompany(
   tenantId: string,
   contactId: string,
   companyName: string | null,
-): Promise<void> {
+): Promise<{ name: string; created: boolean } | null> {
   if (companyName === null) {
     await setContactCompany(supabase, tenantId, contactId, null);
-    return;
+    return null;
   }
   const company = await createCompany(supabase, tenantId, { name: companyName });
-  if (company.ok) {
-    await setContactCompany(supabase, tenantId, contactId, company.data.company.id);
-  }
+  if (!company.ok) return null;
+  await setContactCompany(supabase, tenantId, contactId, company.data.company.id);
+  return { name: company.data.company.name, created: !company.data.existing };
 }
 
 async function context() {
@@ -99,8 +100,10 @@ export async function createPersonAction(input: {
     }
 
     let companyError: string | undefined;
+    let createdCompany: string | null = null;
     if (company) {
       const linked = await createCompany(supabase, session.tenant.id, { name: company });
+      if (linked.ok && !linked.data.existing) createdCompany = linked.data.company.name;
       const set = linked.ok
         ? await setContactCompany(supabase, session.tenant.id, person.data.id, linked.data.company.id)
         : linked;
@@ -108,6 +111,23 @@ export async function createPersonAction(input: {
         await failAction(set.error, { tenantId: session.tenant.id, module: "contacts" });
         companyError = "The person was added, but the company was not linked.";
       }
+    }
+
+    await recordActivity({
+      tenantId: session.tenant.id,
+      actor: userActor(session),
+      action: "contact.created",
+      targetType: "contact",
+      targetLabel: person.data.name,
+    });
+    if (createdCompany) {
+      await recordActivity({
+        tenantId: session.tenant.id,
+        actor: userActor(session),
+        action: "company.created",
+        targetType: "company",
+        targetLabel: createdCompany,
+      });
     }
 
     revalidatePath("/contacts");
@@ -164,9 +184,9 @@ export async function updateContactAction(
       return { error: "The contact could not be updated. Check the fields and try again.", fields: {} };
     }
 
-    if (formData.has("companyName")) {
-      await applyCompany(supabase, session.tenant.id, contactId, parsed.data.companyName);
-    }
+    const linkedCompany = formData.has("companyName")
+      ? await applyCompany(supabase, session.tenant.id, contactId, parsed.data.companyName)
+      : null;
 
     if (writes.data.length) {
       const saved = await saveRecordFields(supabase, session.tenant.id, writes.data, contactId);
@@ -174,6 +194,23 @@ export async function updateContactAction(
         await failAction(saved.error, { tenantId: session.tenant.id, module: "contacts" });
         return { error: "The contact was saved, but a field value was not. Try again.", fields: {} };
       }
+    }
+
+    await recordActivity({
+      tenantId: session.tenant.id,
+      actor: userActor(session),
+      action: "contact.updated",
+      targetType: "contact",
+      targetLabel: parsed.data.name,
+    });
+    if (linkedCompany?.created) {
+      await recordActivity({
+        tenantId: session.tenant.id,
+        actor: userActor(session),
+        action: "company.created",
+        targetType: "company",
+        targetLabel: linkedCompany.name,
+      });
     }
 
     revalidatePath("/contacts");
@@ -205,6 +242,9 @@ export async function setContactDeletedAction(
       };
     }
 
+    const existing = deleted
+      ? await getContact(supabase, session.tenant.id, contactId)
+      : null;
     const result = await setContactDeleted(supabase, session.tenant.id, contactId, deleted);
     if (!result.ok) {
       if (result.error.code !== "CRM_AUDIT_WRITE_FAILED") {
@@ -213,6 +253,16 @@ export async function setContactDeletedAction(
       return {
         error: "The contact could not be changed. Try again. If it keeps happening, contact pr-axis.",
       };
+    }
+
+    if (deleted) {
+      await recordActivity({
+        tenantId: session.tenant.id,
+        actor: userActor(session),
+        action: "contact.deleted",
+        targetType: "contact",
+        targetLabel: existing?.ok && existing.data ? existing.data.name : "Unknown contact",
+      });
     }
 
     revalidatePath("/contacts");

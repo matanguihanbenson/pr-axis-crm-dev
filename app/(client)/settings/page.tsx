@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CalendarDays, CreditCard, ListChecks, Mail, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
+import { CalendarDays, CreditCard, History, ListChecks, Mail, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { EmailSendingDomainCard } from "@/components/client/EmailSendingDomainCard";
@@ -155,22 +155,40 @@ export default async function SettingsPage({
             </CardBody>
           </Card>
           {role === "client_admin" ? (
-            <Card>
-              <CardHeader
-                title="Sign-in and security"
-                description="See where this account is signed in, and recent sign-in activity."
-                icon={<ShieldCheck className="size-4" aria-hidden />}
-              />
-              <CardBody className="border-t border-hairline pt-4">
-                <Button
-                  href="/settings/security"
-                  size="sm"
+            <>
+              <Card>
+                <CardHeader
+                  title="Sign-in and security"
+                  description="See where this account is signed in, and recent sign-in activity."
                   icon={<ShieldCheck className="size-4" aria-hidden />}
-                >
-                  Open Sign-in and security
-                </Button>
-              </CardBody>
-            </Card>
+                />
+                <CardBody className="border-t border-hairline pt-4">
+                  <Button
+                    href="/settings/security"
+                    size="sm"
+                    icon={<ShieldCheck className="size-4" aria-hidden />}
+                  >
+                    Open Sign-in and security
+                  </Button>
+                </CardBody>
+              </Card>
+              <Card>
+                <CardHeader
+                  title="Activity"
+                  description="See who changed contacts, deals, invoices, the team, and the plan, and when."
+                  icon={<History className="size-4" aria-hidden />}
+                />
+                <CardBody className="border-t border-hairline pt-4">
+                  <Button
+                    href="/settings/activity"
+                    size="sm"
+                    icon={<History className="size-4" aria-hidden />}
+                  >
+                    Open Activity
+                  </Button>
+                </CardBody>
+              </Card>
+            </>
           ) : null}
         </>
       ),

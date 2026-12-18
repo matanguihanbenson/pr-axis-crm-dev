@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
+import { CLIENT_LINK_ACTOR, recordActivity } from "./activity";
 import { query, type Result } from "./result";
 
 /**
@@ -141,6 +142,16 @@ export async function acceptJoin(
     if (created) await admin.auth.admin.deleteUser(userId);
     if (!accepted.ok) return accepted;
     return { ok: true, data: null };
+  }
+
+  if (accepted.data.tenant_id) {
+    await recordActivity({
+      tenantId: accepted.data.tenant_id,
+      actor: CLIENT_LINK_ACTOR,
+      action: "team.joined",
+      targetType: "team",
+      targetLabel: input.name.trim() || address,
+    });
   }
 
   return { ok: true, data: { userId, email: address, needsSignIn } };
