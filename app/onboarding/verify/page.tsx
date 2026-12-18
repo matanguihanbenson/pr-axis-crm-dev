@@ -2,6 +2,7 @@ import { AuthHeading, AuthShell } from "@/components/auth/AuthShell";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { SignupVerifyForm } from "@/components/onboarding/SignupVerifyForm";
+import { OnboardingExit } from "@/components/onboarding/OnboardingExit";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { hasVerifiedSignupEmail } from "@/lib/db/onboarding";
 import { resolveSessionOnboardingAccess } from "@/lib/onboarding-access";
@@ -32,9 +33,10 @@ export default async function VerifyEmailPage({
   if (verified.data) redirect("/onboarding");
 
   return (
-    <AuthShell>
+    <AuthShell headerAction={<OnboardingExit />}>
       <AuthHeading title="Verify your email">
-        One code, then we will set up your business. This keeps someone else from using your email.
+        One six-digit code keeps your account safe. Then we&apos;ll ask five quick questions about
+        your business.
       </AuthHeading>
       <SignupVerifyForm
         email={user.email ?? access.data.tenant.contact_email ?? ""}

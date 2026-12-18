@@ -21,6 +21,57 @@ export const STEP_LABEL: Record<StepKey | "done", string> = {
 
 export const TOTAL_STEPS = 5;
 
+/** One friendly question per screen; the step label stays a short eyebrow. */
+export const STEP_QUESTION: Record<StepKey | "done", string> = {
+  business: "What should we call your business?",
+  hours: "When are you usually open?",
+  contact: "How can customers reach you?",
+  services: "What do you help customers with?",
+  brand: "How should your messages look and sound?",
+  done: "Ready to send it in?",
+};
+
+export const STEP_INTRO: Record<StepKey | "done", string> = {
+  business: "This is the name customers will see. Add a logo if you have one, or skip it for now.",
+  hours: "These are the times customers can book. Not sure yet? Skip this and set it later.",
+  contact: "These details go on your booking page and on replies. We only use them for your business.",
+  services: "Name the work you take, then check the two default replies below. You can edit either one later.",
+  brand: "Pick one color and the name customers see from you. You can change these later.",
+  done: "Check your answers. Use Back to change anything, or submit when it looks right.",
+};
+
+export const ONBOARDING_EXIT = {
+  signInInstead: "Sign in instead",
+  closeLabel: "Close onboarding and go to sign in",
+} as const;
+
+export function stepNumberFor(step: StepKey | "done"): number {
+  return step === "done" ? TOTAL_STEPS : STEP_KEYS.indexOf(step) + 1;
+}
+
+/**
+ * Only a self-serve signup that has not been verified and has no saved answers
+ * can be discarded without losing work. A verified draft or a signed-in
+ * business with progress is kept so the next sign-in resumes it.
+ */
+export function canDiscardUnverifiedSignup(input: {
+  createdBySignup: boolean;
+  tenantStatus: string;
+  emailVerified: boolean;
+  progressCount: number;
+  memberCount: number;
+  ownerMatches: boolean;
+}): boolean {
+  return (
+    input.createdBySignup &&
+    input.tenantStatus === "onboarding" &&
+    !input.emailVerified &&
+    input.progressCount === 0 &&
+    input.memberCount === 1 &&
+    input.ownerMatches
+  );
+}
+
 /** The two automations with editable copy in v1, approved 29 November 2026. */
 export const DEFAULT_MESSAGE_COPY = {
   missedCallCopy:

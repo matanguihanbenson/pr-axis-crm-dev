@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
 import type { Tenant } from "@/lib/db/types";
 import { bookingPageLink } from "@/lib/onboarding";
+import { canDiscardUnverifiedSignup } from "@/lib/onboarding-flow";
 import { recordAudit } from "./audit";
 import { linkMembership } from "./membership";
 import { query, type Result } from "./result";
@@ -209,5 +210,93 @@ export async function createSelfServeTenant(
   }
 
   return { ok: true, data: { userId, tenant: tenant.data } };
+}
+
+/**
+ * Leaving an unfinished signup removes its placeholder business and Auth user
+ * so no empty record is left behind. A verified draft, an invited tenant, or a
+ * tenant with saved answers is never removed; signing in again resumes it.
+ */
+export async function discardUnverifiedSignup(
+  admin: SupabaseClient,
+  tenantId: string,
+  userId: string,
+): Promise<Result<{ discarded: boolean }>> {
+  const tenant = await query<{ id: string; status: string } | null>(() =>
+    admin.from("tenants").select("id, status").eq("id", tenantId).maybeSingle(),
+  );
+  if (!tenant.ok) return tenant;
+  if (!tenant.data) return { ok: true, data: { discarded: false } };
+
+  const audit = await query<Array<{ detail: Record<string, unknown> | null }>>(() =>
+    admin
+      .from("audit_log")
+      .select("detail")
+      .eq("tenant_id", tenantId)
+      .eq("action", "tenant.created")
+      .eq("target_type", "tenant")
+      .eq("target_id", tenantId)
+      .limit(5),
+  );
+  if (!audit.ok) return audit;
+  const createdBySignup = audit.data.some((row) => row.detail?.source === "signup");
+
+  const verified = await query<{ id: string } | null>(() =>
+    admin
+      .from("onboarding_invites")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .not("used_at", "is", null)
+      .limit(1)
+      .maybeSingle<{ id: string }>(),
+  );
+  if (!verified.ok) return verified;
+
+  const progress = await query<Array<{ id: string }>>(() =>
+    admin.from("onboarding_progress").select("id").eq("tenant_id", tenantId).limit(1),
+  );
+  if (!progress.ok) return progress;
+
+  const members = await query<Array<{ user_id: string; role: string }>>(() =>
+    admin
+      .from("tenant_members")
+      .select("user_id, role")
+      .eq("tenant_id", tenantId)
+      .limit(2),
+  );
+  if (!members.ok) return members;
+
+  const mayDiscard = canDiscardUnverifiedSignup({
+    createdBySignup,
+    tenantStatus: tenant.data.status,
+    emailVerified: verified.data !== null,
+    progressCount: progress.data.length,
+    memberCount: members.data.length,
+    ownerMatches:
+      members.data.length === 1 &&
+      members.data[0]?.user_id === userId &&
+      members.data[0]?.role === "client_admin",
+  });
+  if (!mayDiscard) return { ok: true, data: { discarded: false } };
+
+  const deleted = await query<null>(async () => {
+    const { error } = await admin.from("tenants").delete().eq("id", tenantId);
+    return { data: null, error };
+  });
+  if (!deleted.ok) return deleted;
+
+  const removed = await admin.auth.admin.deleteUser(userId);
+  if (removed.error) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: {
+          stage: "discard-unverified-signup",
+          reason: removed.error.message,
+        },
+      }),
+    };
+  }
+  return { ok: true, data: { discarded: true } };
 }
 

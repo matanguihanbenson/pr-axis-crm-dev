@@ -2,6 +2,7 @@ import { AuthHeading, AuthShell } from "@/components/auth/AuthShell";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CodeForm } from "@/components/onboarding/CodeForm";
+import { OnboardingExit } from "@/components/onboarding/OnboardingExit";
 import { OnboardingStepper } from "@/components/onboarding/OnboardingStepper";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { readOnboardingAnswers, findTenantBySlug } from "@/lib/db/onboarding";
@@ -45,7 +46,7 @@ export default async function InvitedOnboardingPage({
   }
 
   return (
-    <AuthShell>
+    <AuthShell headerAction={<OnboardingExit mode="link" />}>
       <AuthHeading title={`Onboarding for ${tenant.business_name}`}>
         {closed ? CODE_ERRORS.submitted : "Enter the six-digit code from your email to open your onboarding."}
       </AuthHeading>

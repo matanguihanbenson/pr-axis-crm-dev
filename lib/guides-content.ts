@@ -454,19 +454,91 @@ export const ARTICLES: readonly HelpArticle[] = [
 
   {
     topic: "setup",
+    slug: "create-your-account",
+    section: "First steps",
+    title: "Create your account",
+    answer:
+      "Create your account with an email and password, enter the six-digit code we send you, then answer five short questions about your business. You can leave at any point and sign in again to pick up where you left off. A business logo is optional.",
+    steps: [
+      {
+        text: "Open **Create your account** and type your **Email** and **Password**, then press **Create account**.",
+        see: "A six-digit code goes to your email and the next page asks for it.",
+      },
+      {
+        text: "Type the **Code** from your email and press **Verify email**. If no code arrives, press **Send a new code**.",
+        see: "The first onboarding question, with a progress bar and **Step 1 of 5** at the top.",
+      },
+      {
+        text: "Answer the question on each screen and press **Continue** to save it.",
+        see: "The bar fills as you move through **Business details**, **Opening hours**, **Contact info**, **Services**, and **Brand and messages**. **Back** returns to an earlier step, and **Save and continue later** keeps your answers.",
+      },
+      {
+        text: "On **Business details**, pick **Standard CRM** or **Appointment-based business**. For the logo, press **Skip for now** if you do not have one ready.",
+        see: "**Business logo** is marked **Optional**. With no logo, your sidebar uses the default store icon. You can add a logo later in **Settings**.",
+      },
+      {
+        text: "To leave, press the close control or **Sign in instead** at the top of any setup screen.",
+        see: "The sign-in page opens. If you verified your email, your saved answers stay and you can sign in and open onboarding again to continue. If you leave before you verify, the unfinished signup is removed.",
+      },
+      {
+        text: "On the last screen, check your answers and press **Submit onboarding**.",
+        see: "The button waits for the server. When the submit finishes, the page shows the confirmation.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If your email already has an account, choose **Sign in instead** and sign in with that account.",
+      "If the page says the code expired or is incorrect, check the code and press **Send a new code**.",
+      "If you verified your email and want to continue later, sign in, press **Go to onboarding** on the Dashboard, and open the first question you have not finished.",
+    ],
+    whatHappensNext:
+      "When the submit finishes, your business opens or goes to review. Read [[setup/set-your-time-zone]] and [[start-here/your-first-day]].",
+    related: ["setup/set-your-time-zone", "start-here/your-first-day"],
+    source:
+      "app/signup/page.tsx; components/auth/SignUpForm.tsx; app/onboarding/verify/page.tsx; components/onboarding/SignupVerifyForm.tsx; components/onboarding/OnboardingExit.tsx; components/onboarding/OnboardingStepper.tsx; app/onboarding/actions.ts",
+    labels: [
+      "Create your account",
+      "Email",
+      "Password",
+      "Create account",
+      "Code",
+      "Verify email",
+      "Send a new code",
+      "Continue",
+      "Business details",
+      "Opening hours",
+      "Contact info",
+      "Services",
+      "Brand and messages",
+      "Back",
+      "Save and continue later",
+      "Standard CRM",
+      "Appointment-based business",
+      "Skip for now",
+      "Business logo",
+      "Optional",
+      "Sign in instead",
+      "Submit onboarding",
+      "Settings",
+      "Dashboard",
+      "Go to onboarding",
+    ],
+    routes: ["/signup", "/onboarding/verify", "/onboarding", "/login", "/dashboard", "/settings"],
+  },
+  {
+    topic: "setup",
     slug: "set-your-time-zone",
     section: "First steps",
     title: "Set your time zone",
     answer:
-      "Your time zone sets the clock for your business hours, your due dates, and the time a booking shows. Set it in onboarding, in the step called Opening hours, or later in Settings under Business details.",
+      "Your time zone sets the clock for your business hours, your due dates, and the time a booking shows. Set it in onboarding, on the step called **Opening hours**, or later in **Settings** under **Business details**.",
     steps: [
       {
         text: "Open the onboarding page before you submit it.",
-        see: "The heading **Business details** and **Step 1 of 5**.",
+        see: "The first question you have not finished, with the progress bar at the top.",
       },
       {
-        text: "Press **Continue** until the heading reads **Opening hours**.",
-        see: "A **Timezone** field and a row for each day of the week.",
+        text: "Press **Continue** until the question reads **When are you usually open?**.",
+        see: "A **Timezone** field and a card for each day of the week.",
       },
       {
         text: "Choose your zone in **Timezone**. The list starts with the United States zones, then the other zones.",
@@ -474,7 +546,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Continue** to save the step.",
-        see: "The heading changes to **Contact info**.",
+        see: "The question changes to **How can customers reach you?**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -488,7 +560,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "The country field is not in the app yet. Only pr-axis can add it.",
     source:
       "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU7",
-    labels: ["Business details", "Opening hours", "Timezone", "Continue", "Contact info", "Settings", "Time zone"],
+    labels: ["Business details", "Opening hours", "When are you usually open?", "Timezone", "Continue", "How can customers reach you?", "Settings", "Time zone"],
     routes: ["/onboarding", "/calendar", "/settings"],
   },
   {
@@ -497,14 +569,14 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "First steps",
     title: "The address customers answer",
     answer:
-      "The reply email is the address a customer's answer goes to. Set it in onboarding, in the step called Contact info.",
+      "The reply email is the address a customer's answer goes to. Set it in onboarding, on the step called **Contact info**.",
     steps: [
       {
         text: "Open the onboarding page before you submit it.",
-        see: "The first step you have not finished.",
+        see: "The first question you have not finished.",
       },
       {
-        text: "Press **Continue** until the heading reads **Contact info**.",
+        text: "Press **Continue** until the question reads **How can customers reach you?**.",
         see: "Fields for **Business phone**, **Reply email**, and **Owner name**.",
       },
       {
@@ -512,7 +584,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Continue** to save the step.",
-        see: "The heading changes to **Services**.",
+        see: "The question changes to **What do you help customers with?**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -526,7 +598,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "The check that turns the address on is not in the app yet. Only pr-axis can turn it on today, so ask us to confirm the address.",
     source:
       "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU9, the address customers answer",
-    labels: ["Contact info", "Business phone", "Reply email", "Owner name", "Continue", "Services", "Settings", "Alert email"],
+    labels: ["Contact info", "How can customers reach you?", "Business phone", "Reply email", "Owner name", "Continue", "What do you help customers with?", "Settings", "Alert email"],
     routes: ["/onboarding", "/settings"],
   },
   {
@@ -593,18 +665,18 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open the onboarding page before you submit it.",
-        see: "The first step you have not finished.",
+        see: "The first question you have not finished.",
       },
       {
-        text: "Press **Continue** until the heading reads **Services**.",
-        see: "A list of services and two message fields.",
+        text: "Press **Continue** until the question reads **What do you help customers with?**.",
+        see: "A list of services, two message fields, and a **Default replies** section.",
       },
       {
         text: "Edit **Instant reply message**. Keep the words inside the braces, such as the business name. They fill in on their own.",
       },
       {
         text: "Press **Continue** to save.",
-        see: "The heading changes to **Brand and messages**.",
+        see: "The question changes to **How should your messages look and sound?**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -618,7 +690,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Turning the reply on and off is not in the app yet. No page shows a switch or a run log. Only pr-axis can turn it on today.",
     source:
       "components/onboarding/OnboardingStepper.tsx; agents/specs/phase-4-automations.md MU9",
-    labels: ["Services", "Instant reply message", "Continue", "Brand and messages"],
+    labels: ["Services", "What do you help customers with?", "Default replies", "Instant reply message", "Continue", "How should your messages look and sound?"],
     routes: ["/onboarding"],
   },
   {
@@ -630,7 +702,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "You can open onboarding and change a step until you submit it. After approval, the app has no page to open setup again.",
     steps: [
       {
-        text: "Open the onboarding page. It shows the first step you have not finished.",
+        text: "Open the onboarding page. It shows the first question you have not finished.",
       },
       {
         text: "Press **Back** to reach an earlier step, or **Continue** to move forward.",
@@ -638,6 +710,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Press **Save and continue later** to keep a step and stop.",
         see: "Saved. You can close this page and come back any time.",
+      },
+      {
+        text: "To leave and return later, press **Sign in instead** or the close control. Your saved answers stay. Sign in again and open onboarding from the Dashboard to continue.",
+        see: "The sign-in page opens.",
+      },
+      {
+        text: "Before you verify your email, choosing **Sign in instead** removes the unfinished signup instead of keeping it.",
+        see: "You can create the account again with the same email later.",
       },
     ],
     ifThisDoesNotWork: [
@@ -650,8 +730,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Onboarding cannot be reopened after you submit it. The **Dashboard** shows the setup list, and only pr-axis can change a setup detail then.",
     source:
       "components/onboarding/OnboardingStepper.tsx; components/client/SetupChecklist.tsx; agents/specs/phase-4-automations.md MU1 to MU4",
-    labels: ["Back", "Continue", "Save and continue later", "Submit onboarding"],
-    routes: ["/onboarding"],
+    labels: ["Back", "Continue", "Save and continue later", "Sign in instead", "Submit onboarding", "Dashboard"],
+    routes: ["/onboarding", "/dashboard", "/login"],
   },
 
   {

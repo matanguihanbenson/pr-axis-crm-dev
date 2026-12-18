@@ -6,6 +6,10 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-208 Fix the three booking review findings: keep the business-hours fallback when availability is null and only a buffer or other setting is saved, stop admin test bookings from creating a lead or firing workflows and automations, enforce availability, days off, notice and buffer rules inside the booking and move functions under a lock with a hosted migration, and add focused tests. Read D-491. Done 18 Dec 2026; `tests/booking-rule-guards.test.mjs` passes 5 tests and focused booking tests pass; typecheck, build, tenant-scope, prohibited and decisions checks pass.
+
+- [x] T-209 Redesign signup and onboarding with a clear exit on every step, safe cleanup for unverified signups and resume for verified drafts, an optional business logo with Skip for now, friendly one-question steps, progress bar and tappable template cards, updated client help and browser-free tests. Read D-492. Done 18 Dec 2026; `tests/onboarding-account.test.mjs` passes 8 tests; typecheck, build, check:help, check:tenant-scope, check:prohibited and check:decisions pass.
+
 - [x] T-207 Enrich the Contact detail page with a header showing name, phone and email links, linked company and tags, open deals with stage and value, recent quotes and invoices shown only when the plan allows, and keep the timeline and notes, with plain empty lines and tenant-scoped reads. Read D-490. Done 18 Dec 2026; `tests/contact-timeline.test.mjs` passes 8 tests and `tests/contact-page.test.mjs` passes 5 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
 
 - [x] T-205 Enrich the Deal detail page with a header showing title, stage, value, linked contact and company, a short newest-first stage history, linked quotes and invoices with status and amount, and recent activity, with plain empty lines and tenant-scoped reads. Read D-489. Done 18 Dec 2026; `tests/deal-timeline.test.mjs` passes 7 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.

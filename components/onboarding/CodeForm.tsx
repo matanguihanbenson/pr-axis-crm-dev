@@ -22,6 +22,8 @@ export function CodeForm({ slug }: { slug: string }) {
         maxLength={6}
         required
         size="lg"
+        placeholder="123456"
+        controlClassName="text-center text-lg tracking-[0.35em] tabular-nums"
         hasAutoFocus
       />
       {state.error ? (

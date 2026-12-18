@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { resolveOnboardingAccess } from "@/lib/onboarding-access";
-import { setOnboardingGrant } from "@/lib/onboarding-session";
+import { clearOnboardingGrant, setOnboardingGrant } from "@/lib/onboarding-session";
 import {
   businessStepSchema,
   brandStepSchema,
@@ -17,11 +17,13 @@ import {
   submitOnboarding,
   verifyOnboardingCode,
 } from "@/lib/db/onboarding";
-import { slugIsAvailable } from "@/lib/db/signup";
+import { discardUnverifiedSignup, slugIsAvailable } from "@/lib/db/signup";
 import { sendAdminNotification } from "@/lib/db/notifications";
 import { AppError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
 import { reviewLink } from "@/lib/onboarding";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { getServerSupabase } from "@/lib/supabase/server";
 
 export type CodeState = { error: string | null };
 export type StepSaveState = { error: string | null; fields: Record<string, string> };
@@ -65,6 +67,50 @@ export async function verifyCodeAction(
   }
 
   redirect(`/onboarding/${slug}`);
+}
+
+/**
+ * Every step and verification screen offers a clean way out. An unverified
+ * signup with no saved answers is discarded; a verified draft keeps its
+ * answers for the next sign-in. The session and invite grant are always
+ * cleared, and the person lands on sign in.
+ */
+export async function leaveOnboardingAction(): Promise<void> {
+  const admin = getAdminSupabase();
+  const supabase = await getServerSupabase();
+
+  try {
+    if (admin) {
+      const access = await resolveOnboardingAccess();
+      if (access.ok && access.data.mode === "session" && access.data.actorId) {
+        const discarded = await discardUnverifiedSignup(
+          admin,
+          access.data.tenant.id,
+          access.data.actorId,
+        );
+        if (!discarded.ok) {
+          await logHealthEvent(admin, discarded.error, { module: "auth" });
+        }
+      }
+    }
+  } catch (cause) {
+    if (admin) {
+      const error =
+        cause instanceof AppError
+          ? cause
+          : new AppError("CRM_DATA_FAILED", {
+              detail: {
+                stage: "leave-onboarding",
+                reason: cause instanceof Error ? cause.message : "unknown",
+              },
+            });
+      await logHealthEvent(admin, error, { module: "auth" });
+    }
+  }
+
+  await clearOnboardingGrant();
+  await supabase?.auth.signOut({ scope: "local" });
+  redirect("/login");
 }
 
 export async function saveStepAction(step: StepKey, data: unknown): Promise<StepSaveState> {

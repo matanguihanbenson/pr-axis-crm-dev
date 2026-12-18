@@ -40,6 +40,7 @@ export function SignupVerifyForm({ email, sendFailed }: { email: string; sendFai
           maxLength={6}
           placeholder="123456"
           size="lg"
+          controlClassName="text-center text-lg tracking-[0.35em] tabular-nums"
           required
           hasAutoFocus
           error={state.error ?? undefined}
@@ -65,6 +66,10 @@ export function SignupVerifyForm({ email, sendFailed }: { email: string; sendFai
           Send a new code
         </Button>
       </div>
+      <p className="border-t border-hairline pt-4 text-xs leading-relaxed text-muted">
+        Need another account? Choose <strong className="font-medium text-ink">Sign in instead</strong>{" "}
+        at the top. Leaving now removes this unfinished signup.
+      </p>
     </div>
   );
 }

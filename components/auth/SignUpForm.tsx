@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useActionState } from "react";
-import { Lock, Mail } from "lucide-react";
+import { Clock, Lock, Mail } from "lucide-react";
 import { signUpAction } from "@/app/signup/actions";
 import { AuthHeading } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
@@ -15,8 +14,14 @@ export function SignUpForm() {
   return (
     <form action={formAction} className="space-y-5">
       <AuthHeading title="Create your account">
-        Start with your email and a password.
+        Start with your email and a password. Next we&apos;ll send a short code and ask five quick
+        questions about your business.
       </AuthHeading>
+
+      <p className="flex items-start gap-2 rounded-control border border-hairline bg-raised px-3 py-2.5 text-xs leading-relaxed text-muted">
+        <Clock className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+        <span>About 3 minutes. You can leave any time and sign in again to pick up where you left off.</span>
+      </p>
 
       <div className="space-y-4">
         <Input
@@ -30,6 +35,7 @@ export function SignUpForm() {
           size="lg"
           required
           hasAutoFocus
+          hint="We'll send your six-digit code here."
           error={state.fields.email}
         />
         <PasswordInput
@@ -64,21 +70,9 @@ export function SignUpForm() {
         </p>
       ) : null}
 
-      <div className="space-y-4">
-        <Button type="submit" variant="primary" size="lg" className="w-full" isLoading={pending}>
-          Create account
-        </Button>
-        <p className="border-t border-hairline pt-4 text-center text-sm text-muted">
-          Already have an account?{" "}
-          <Link
-            href="/login"
-            className="font-medium text-ink underline underline-offset-2"
-          >
-            Sign in
-          </Link>
-          .
-        </p>
-      </div>
+      <Button type="submit" variant="primary" size="lg" className="w-full" isLoading={pending}>
+        Create account
+      </Button>
     </form>
   );
 }
