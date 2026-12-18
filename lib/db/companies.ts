@@ -1,8 +1,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
-import { escapeLikePattern } from "@/lib/utils/postgrest";
+import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
 import type { Company } from "./types";
 import { query, type Result } from "./result";
+
+export function companySearchOrFilter(search: string): string {
+  const term = escapeOrValue(search.trim());
+  return `name.ilike.%${term}%,website.ilike.%${term}%`;
+}
 
 export async function listCompanies(
   supabase: SupabaseClient,
@@ -17,13 +22,13 @@ export async function listCompanies(
       .order("name", { ascending: true });
     if (!options.includeArchived) request = request.is("archived_at", null);
     if (options.search?.trim()) {
-      request = request.ilike("name", `%${options.search.trim().replace(/[%_,]/g, (m) => `\\${m}`)}%`);
+      request = request.or(companySearchOrFilter(options.search));
     }
     return request;
   });
 }
 
-export type CompanyListRow = Company & { people_count: number };
+export type CompanyListRow = Company & { people_count: number; logo_url: string | null };
 
 /** The list read. The people count comes from the database, not from fetched rows. */
 export async function listCompaniesWithCounts(
@@ -41,16 +46,33 @@ export async function listCompaniesWithCounts(
       .range(options.offset, options.offset + options.limit - 1);
     const search = options.search?.trim();
     if (search) {
-      request = request.ilike("name", `%${search.replace(/[%_,]/g, (m) => `\\${m}`)}%`);
+      request = request.or(companySearchOrFilter(search));
     }
     const { data, error, count } = await request;
     if (error) return { data: null, error };
-    const rows = (data ?? []).map((row: Company & { contacts?: Array<{ count: number }> }) => ({
-      ...row,
-      contacts: undefined,
-      people_count: Number(row.contacts?.[0]?.count ?? 0),
-    }));
+    const rows = (data ?? []).map(
+      (row: Company & { logo_url?: string | null; contacts?: Array<{ count: number }> }) => ({
+        ...row,
+        logo_url: row.logo_url ?? null,
+        contacts: undefined,
+        people_count: Number(row.contacts?.[0]?.count ?? 0),
+      }),
+    );
     return { data: { rows, total: count ?? rows.length }, error: null };
+  });
+}
+
+export async function countCompanies(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<number>> {
+  return query<number>(async () => {
+    const { count, error } = await supabase
+      .from("companies")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .is("archived_at", null);
+    return { data: count, error };
   });
 }
 

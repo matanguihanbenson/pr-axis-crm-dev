@@ -27,8 +27,8 @@ import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } fro
 import type { Contact } from "@/lib/db/types";
 import type { PageFailure } from "@/lib/errors/copy";
 import type { PlanLimitLineModel } from "@/lib/limits";
+import { listCountLine } from "@/lib/list-count";
 import { toastFailed } from "@/lib/toast";
-import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 
 type ContactSort = NonNullable<SortState>;
 
@@ -99,7 +99,6 @@ export function ContactsBrowser({
   filtersFailure,
   contactsFailure,
   totalFailure,
-  timeZone,
   limitLine = null,
   initial,
 }: {
@@ -108,11 +107,11 @@ export function ContactsBrowser({
   filtersFailure: PageFailure | null;
   contactsFailure: PageFailure | null;
   totalFailure: PageFailure | null;
-  timeZone: string;
   limitLine?: PlanLimitLineModel | null;
   initial: {
     rows: Contact[];
     total: number;
+    allTotal: number;
     q: string;
     company: string;
     tag: string;
@@ -136,8 +135,8 @@ export function ContactsBrowser({
   const viewRef = useRef(view);
   const [searchText, setSearchText] = useState(initial.q);
   const initialData = useMemo<ContactsListData>(
-    () => ({ rows: initial.rows, total: initial.total }),
-    [initial.rows, initial.total],
+    () => ({ rows: initial.rows, total: initial.total, allTotal: initial.allTotal }),
+    [initial.rows, initial.total, initial.allTotal],
   );
   const { data, loading, error, select, prefetch, retry, update } = useCachedViews<ContactsListData>({
     initialKey: contactsKey(initialView),
@@ -175,11 +174,14 @@ export function ContactsBrowser({
               : showDeleted;
       if (!hide) return current;
       const rows = current.rows.filter((row) => !idSet.has(row.id));
-      if (rows.length === current.rows.length) return current;
+      const removed = current.rows.length - rows.length;
+      if (removed === 0) return current;
+      const activeRemoved = hide && (kind === "archive" || kind === "remove");
       return {
         ...current,
         rows,
-        total: Math.max(0, current.total - (current.rows.length - rows.length)),
+        total: Math.max(0, current.total - removed),
+        allTotal: activeRemoved ? Math.max(0, current.allTotal - removed) : current.allTotal,
       };
     });
   }
@@ -326,6 +328,22 @@ export function ContactsBrowser({
     applyView(next, "push");
   }
 
+  function clearFilters() {
+    setSearchText("");
+    applyView(
+      {
+        ...viewRef.current,
+        q: "",
+        company: "",
+        tag: "",
+        showDeleted: false,
+        showArchived: false,
+        page: 1,
+      },
+      "replace",
+    );
+  }
+
   const columns: Column<Contact>[] = [
     {
       key: "name",
@@ -334,13 +352,10 @@ export function ContactsBrowser({
       render: (row) => (
         <Link
           href={`/contacts/${row.id}`}
-          className="inline-flex max-w-full items-center gap-2.5 text-left font-semibold wrap-anywhere text-ink hover:text-accent"
+          className="inline-flex min-h-11 max-w-full items-center gap-2.5 text-left font-semibold wrap-anywhere text-ink hover:text-accent"
         >
           <Avatar name={row.name} alt="" tooltip={false} size="sm" />
-          <span className="min-w-0">
-            {row.name}
-            <small className="block text-xs font-normal text-muted">{sourceLabel(row.source)}</small>
-          </span>
+          <span className="min-w-0">{row.name}</span>
           {row.deleted_at ? (
             <span className="ml-2 align-middle">
               <Badge tone="warn">Deleted</Badge>
@@ -360,33 +375,26 @@ export function ContactsBrowser({
         (row.company_id ? companyNames.get(row.company_id) ?? "" : "").toLowerCase(),
       render: (row) =>
         row.company_id && companyNames.has(row.company_id) ? (
-          <Link className="text-accent hover:underline" href={`/companies/${row.company_id}`}>
+          <Link
+            className="inline-flex min-h-11 items-center text-accent hover:underline"
+            href={`/companies/${row.company_id}`}
+          >
             {companyNames.get(row.company_id)}
           </Link>
         ) : (
-          <span className="text-muted">No company</span>
+          <span className="inline-flex min-h-11 items-center text-muted">No company</span>
         ),
     },
     {
       key: "contact",
       header: "Phone and email",
-      render: (row) => <ContactMethods phone={row.phone} email={row.email} />,
-    },
-    {
-      key: "activity",
-      header: "Last activity",
-      sortValue: (row) => row.last_activity_at ?? "",
-      render: (row) => <span className="text-muted">{formatRelative(row.last_activity_at)}</span>,
-    },
-    {
-      key: "since",
-      header: "Contact since",
-      sortValue: (row) => row.won_at ?? "",
-      render: (row) => <span className="text-muted">{formatDate(row.won_at, timeZone)}</span>,
+      render: (row) => <ContactMethods phone={row.phone} email={row.email} touchTargets />,
     },
   ];
 
+  const searching = Boolean(view.q.trim());
   const filtering = Boolean(view.q || view.company || view.tag);
+  const hasFilters = Boolean(filtering || view.showDeleted || view.showArchived);
   const pageCount = Math.max(1, Math.ceil(data.total / CONTACTS_PAGE_SIZE));
   const tableParams: TableParams = {
     q: view.q || undefined,
@@ -414,6 +422,7 @@ export function ContactsBrowser({
       }}
       search={searchText}
       onSearchChange={setSearchText}
+      onClear={clearFilters}
       onChange={(next) =>
         applyView(
           {
@@ -436,8 +445,15 @@ export function ContactsBrowser({
         <Card className="@container">
         <CardBody flush className="divide-y divide-hairline">
           <header className="px-4 py-3">
-            {filtersPanel}
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <p role="status" aria-live="polite" className="text-sm font-medium tabular-nums text-ink">
+                {listCountLine({
+                  shown: data.total,
+                  total: data.allTotal,
+                  one: "contact",
+                  many: "contacts",
+                })}
+              </p>
               <DownloadCsvButton
                 kind="contacts"
                 params={{
@@ -450,12 +466,13 @@ export function ContactsBrowser({
                   dir: view.sort.direction,
                 }}
               />
-              {limitLine ? (
-                <div className="min-w-0 flex-1 basis-60">
-                  <PlanLimitLine line={limitLine} />
-                </div>
-              ) : null}
             </div>
+            {filtersPanel}
+            {limitLine ? (
+              <div className="mt-2 min-w-0">
+                <PlanLimitLine line={limitLine} />
+              </div>
+            ) : null}
             {loading ? (
               <p role="status" aria-live="polite" className="mt-2 text-xs text-muted">
                 Loading…
@@ -514,26 +531,30 @@ export function ContactsBrowser({
                   headingLevel={2}
                   icon={view.showDeleted || view.showArchived ? ArchiveRestore : Users}
                   title={
-                    filtering
-                      ? "No matching contacts"
-                      : view.showArchived
-                        ? "No archived contacts"
-                        : view.showDeleted
-                          ? "No deleted contacts"
-                          : "No contacts yet"
+                    searching
+                      ? "No contacts match that search."
+                      : filtering
+                        ? "No contacts match these filters."
+                        : view.showArchived
+                          ? "No archived contacts."
+                          : view.showDeleted
+                            ? "No deleted contacts."
+                            : "No contacts yet."
                   }
                   description={
-                    filtering
-                      ? "Try another search or clear the filters."
-                      : view.showArchived
-                        ? "Archived contacts are hidden from your lists and keep their data."
-                        : view.showDeleted
-                          ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                          : "Win a lead on the Pipeline page, and the person appears here."
+                    searching
+                      ? "Try another name, company, email or phone, or clear the search."
+                      : filtering
+                        ? "Try another filter or clear the filters."
+                        : view.showArchived
+                          ? "Archived contacts are hidden from your lists and keep their data."
+                          : view.showDeleted
+                            ? "Deleted contacts stay here for 30 days and can be restored from their record."
+                            : "Win a lead on the Pipeline page, and the person appears here."
                   }
                   action={
-                    filtering ? (
-                      <Button href="/contacts">Clear filters</Button>
+                    hasFilters ? (
+                      <Button onClick={clearFilters}>{searching ? "Clear search" : "Clear filters"}</Button>
                     ) : view.showDeleted || view.showArchived ? undefined : (
                       <Button href="/pipeline">Go to the Pipeline</Button>
                     )

@@ -60,26 +60,29 @@ export default async function ContactsPage({
 
   const params = await searchParams;
   const tenantId = tenant.id;
-  const timeZone = tenant.timezone ?? "Asia/Manila";
   const showDeleted = params.deleted === "on";
   const showArchived = params.archived === "on";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
-  const filters = {
-    search: params.q,
+  const visibility = {
     lifecycle: "won" as const,
-    companyId: params.company,
-    tag: params.tag,
     includeDeleted: showDeleted,
     includeArchived: showArchived,
   };
+  const filters = {
+    ...visibility,
+    search: params.q,
+    companyId: params.company,
+    tag: params.tag,
+  };
 
-  const [contacts, total, companies, tags, limitLine] = await Promise.all([
+  const [contacts, total, allTotal, companies, tags, limitLine] = await Promise.all([
     listContacts(supabase, tenantId, {
       ...filters,
       limit: CONTACTS_PAGE_SIZE,
       offset: (page - 1) * CONTACTS_PAGE_SIZE,
     }),
     countContacts(supabase, tenantId, filters),
+    countContacts(supabase, tenantId, visibility),
     listCompanies(supabase, tenantId),
     listContactTags(supabase, tenantId),
     readPlanLimitLine(supabase, tenantId, "contacts"),
@@ -97,9 +100,10 @@ export default async function ContactsPage({
   const contactsFailure = contacts.ok
     ? null
     : await logPageFailure(contacts.error, { tenantId: tenant.id, module: "contacts" });
+  const countFailure = !total.ok ? total.error : !allTotal.ok ? allTotal.error : null;
   const totalFailure =
-    contacts.ok && !total.ok
-      ? await logPageFailure(total.error, { tenantId: tenant.id, module: "contacts" })
+    contacts.ok && countFailure
+      ? await logPageFailure(countFailure, { tenantId: tenant.id, module: "contacts" })
       : null;
 
   return (
@@ -127,11 +131,11 @@ export default async function ContactsPage({
         filtersFailure={filtersFailure}
         contactsFailure={contactsFailure}
         totalFailure={totalFailure}
-        timeZone={timeZone}
         limitLine={limitLine}
         initial={{
           rows: contacts.ok ? contacts.data : [],
           total: total.ok ? total.data : 0,
+          allTotal: allTotal.ok ? allTotal.data : total.ok ? total.data : 0,
           q: params.q ?? "",
           company: params.company ?? "",
           tag: params.tag ?? "",

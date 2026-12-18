@@ -3,7 +3,7 @@ import { MODULES } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
 import type { Contact } from "./types";
 import { mapSqlAuditFailure } from "./audit";
-import { escapeOrValue } from "@/lib/utils/postgrest";
+import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 import { fireAutomationTrigger } from "@/lib/automations-hooks";
 
@@ -28,7 +28,25 @@ type ContactFilterRequest = {
   or(filter: string): ContactFilterRequest;
 };
 
-function applyContactFilters<T>(request: T, filters: ContactFilters): T {
+export function contactSearchOrFilter(
+  search: string,
+  companyIds: readonly string[] = [],
+): string {
+  const term = escapeOrValue(search.trim());
+  const parts = [
+    `name.ilike.%${term}%`,
+    `phone.ilike.%${term}%`,
+    `email.ilike.%${term}%`,
+  ];
+  if (companyIds.length > 0) parts.push(`company_id.in.(${companyIds.join(",")})`);
+  return parts.join(",");
+}
+
+function applyContactFilters<T>(
+  request: T,
+  filters: ContactFilters,
+  companyIds: readonly string[] = [],
+): T {
   let next = request as unknown as ContactFilterRequest;
   if (!filters.includeDeleted) next = next.is("deleted_at", null);
   if (!filters.includeArchived) next = next.is("archived_at", null);
@@ -36,8 +54,7 @@ function applyContactFilters<T>(request: T, filters: ContactFilters): T {
   if (filters.companyId) next = next.eq("company_id", filters.companyId);
   if (filters.tag) next = next.contains("tags", [filters.tag]);
   if (filters.search?.trim()) {
-    const term = escapeOrValue(filters.search.trim());
-    next = next.or(`name.ilike.%${term}%,phone.ilike.%${term}%,email.ilike.%${term}%`);
+    next = next.or(contactSearchOrFilter(filters.search, companyIds));
   }
   return next as unknown as T;
 }
@@ -45,12 +62,36 @@ function applyContactFilters<T>(request: T, filters: ContactFilters): T {
 const CONTACT_FALLBACK = "CRM_VALIDATION_FAILED" as const;
 const CONTACT_SAVE_FAILED = "CRM_CONTACT_SAVE_FAILED" as const;
 
+async function contactCompanySearchIds(
+  supabase: SupabaseClient,
+  tenantId: string,
+  search: string | undefined,
+): Promise<Result<string[]>> {
+  const term = search?.trim();
+  if (!term) return { ok: true, data: [] };
+  const found = await query<Array<{ id: string }>>(
+    () =>
+      supabase
+        .from("companies")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .is("archived_at", null)
+        .ilike("name", `%${escapeLikePattern(term)}%`)
+        .limit(1000),
+    CONTACT_FALLBACK,
+  );
+  if (!found.ok) return found;
+  return { ok: true, data: found.data.map((row) => row.id) };
+}
+
 /** Searchable, filterable contact list. Never returns deleted rows by default. */
 export async function listContacts(
   supabase: SupabaseClient,
   tenantId: string,
   options: ContactListOptions = {},
 ): Promise<Result<Contact[]>> {
+  const companyIds = await contactCompanySearchIds(supabase, tenantId, options.search);
+  if (!companyIds.ok) return companyIds;
   return query<Contact[]>(() => {
     let request = applyContactFilters(
       supabase
@@ -60,6 +101,7 @@ export async function listContacts(
         .order("last_activity_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false }),
       options,
+      companyIds.data,
     );
 
     if (options.limit !== undefined) {
@@ -131,6 +173,8 @@ export async function countContacts(
   tenantId: string,
   filters: ContactFilters = {},
 ): Promise<Result<number>> {
+  const companyIds = await contactCompanySearchIds(supabase, tenantId, filters.search);
+  if (!companyIds.ok) return companyIds;
   return query<number>(async () => {
     const request = applyContactFilters(
       supabase
@@ -138,6 +182,7 @@ export async function countContacts(
         .select("id", { count: "exact", head: true })
         .eq("tenant_id", tenantId),
       filters,
+      companyIds.data,
     );
     const { count, error } = await request;
     return { data: count, error };

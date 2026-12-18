@@ -19,6 +19,7 @@ if (!url || !anonKey || !serviceKey) {
 } else {
   const { createPerson, readActivityPage } = await import("@/lib/db/contacts");
   const {
+    countCompanies,
     createCompany,
     listCompaniesWithCounts,
 
@@ -172,6 +173,25 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(companyPeopleLine(1), "1 person");
     assert.equal(companyPeopleLine(0), "No one yet");
     assert.equal(companyPeopleLine(3), "3 people");
+  });
+
+  test("the company list searches names and websites and counts all companies", async () => {
+    const domain = `web-${stamp}.example.com`;
+    const company = await createCompany(client, tenantId, {
+      name: `Website Co ${stamp}`,
+      website: `https://${domain}`,
+    });
+    assert.equal(company.ok, true, String(company.error));
+    const byWebsite = await listCompaniesWithCounts(client, tenantId, {
+      search: domain,
+      limit: 50,
+      offset: 0,
+    });
+    assert.equal(byWebsite.ok, true, String(byWebsite.error));
+    assert.ok(byWebsite.data.rows.some((row) => row.id === company.data.company.id));
+    const counted = await countCompanies(client, tenantId);
+    assert.equal(counted.ok, true, String(counted.error));
+    assert.ok(counted.data >= 1);
   });
 
   test("the company page lists its people with their state", async () => {

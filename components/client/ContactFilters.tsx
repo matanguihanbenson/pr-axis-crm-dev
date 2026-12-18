@@ -13,6 +13,7 @@ export function ContactFilters({
   search,
   onSearchChange,
   onChange,
+  onClear,
 }: {
   companies: { id: string; name: string }[];
   tags: string[];
@@ -20,14 +21,18 @@ export function ContactFilters({
   search: string;
   onSearchChange: (value: string) => void;
   onChange: (value: { company: string; tag: string; showDeleted: boolean; showArchived: boolean }) => void;
+  onClear: () => void;
 }) {
+  const activeFilters = Boolean(
+    search.trim() || value.company || value.tag || value.showDeleted || value.showArchived,
+  );
   return (
     <fieldset aria-label="Search contacts" className="grid min-w-0 grid-cols-1 items-end gap-3 @sm:grid-cols-2 @4xl:grid-cols-6">
       <SearchField
         label="Search contacts"
         value={search}
         onChange={onSearchChange}
-        placeholder="Name, phone, or email"
+        placeholder="Name, email, phone, or company"
         showLabel
         className="min-w-0 @sm:col-span-2"
       />
@@ -68,9 +73,20 @@ export function ContactFilters({
             onChange={(showArchived) => onChange({ ...value, showArchived })}
           />
         </div>
-        <Link href="/leads" className="inline-flex min-h-9 items-center text-sm text-accent hover:underline">
-          Add a lead
-        </Link>
+        <div className="flex flex-wrap items-center gap-x-3">
+          {activeFilters ? (
+            <button
+              type="button"
+              onClick={onClear}
+              className="touch-target inline-flex min-h-11 items-center text-sm text-accent hover:underline"
+            >
+              Clear filters
+            </button>
+          ) : null}
+          <Link href="/leads" className="touch-target inline-flex min-h-11 items-center text-sm text-accent hover:underline">
+            Add a lead
+          </Link>
+        </div>
       </CardBody>
     </fieldset>
   );

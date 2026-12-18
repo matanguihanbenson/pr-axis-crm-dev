@@ -1,5 +1,3 @@
-import { Avatar } from "@astryxdesign/core/Avatar";
-import { ContactMethods } from "@/components/shared/ContactMethods";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -13,6 +11,7 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Pagination } from "@/components/shared/Pagination";
 import { AddCompanyDialog } from "@/components/client/AddCompanyDialog";
+import { CompanyListMark } from "@/components/client/companies/CompanyListMark";
 import { CompanyRowActions } from "@/components/client/companies/CompanyRowActions";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { Button } from "@/components/ui/Button";
@@ -20,9 +19,10 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
-import { listCompaniesWithCounts, type CompanyListRow } from "@/lib/db/companies";
+import { countCompanies, listCompaniesWithCounts, type CompanyListRow } from "@/lib/db/companies";
 import { listFieldDefs, readFieldValuesForRecords } from "@/lib/db/custom-fields";
 import { fieldsWithValues } from "@/lib/fields-words";
+import { listCountLine } from "@/lib/list-count";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { companyPeopleLine } from "@/lib/companies";
@@ -61,13 +61,18 @@ export default async function CompaniesPage({
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const search = params.q?.trim() ?? "";
 
-  const companies = await listCompaniesWithCounts(supabase, tenant.id, {
-    search,
-    limit: PAGE_SIZE,
-    offset: (page - 1) * PAGE_SIZE,
-  });
-
-  const companyFields = await listFieldDefs(supabase, tenant.id, "company");
+  const [companies, allCompanies, companyFields] = await Promise.all([
+    listCompaniesWithCounts(supabase, tenant.id, {
+      search,
+      limit: PAGE_SIZE,
+      offset: (page - 1) * PAGE_SIZE,
+    }),
+    countCompanies(supabase, tenant.id),
+    listFieldDefs(supabase, tenant.id, "company"),
+  ]);
+  if (companies.ok && !allCompanies.ok) {
+    await logPageFailure(allCompanies.error, { tenantId: tenant.id, module: "companies" });
+  }
   const companyFieldValues =
     companyFields.ok && companies.ok && companies.data.rows.length
       ? await readFieldValuesForRecords(
@@ -95,16 +100,20 @@ export default async function CompaniesPage({
       header: "Company",
       sortValue: (row) => row.name.toLowerCase(),
       render: (row) => (
-        <Link
-          href={`/companies/${row.id}`}
-          className="inline-flex max-w-full items-center gap-2.5 text-left font-semibold wrap-anywhere text-ink hover:text-accent"
-        >
-          <Avatar name={row.name} alt="" tooltip={false} size="sm" />
-          <span className="min-w-0">
-            {row.name}
-            {row.website && <small className="block text-xs font-normal text-muted">{row.website}</small>}
-          </span>
-        </Link>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <CompanyListMark logoUrl={row.logo_url} />
+          <div className="min-w-0">
+            <Link
+              href={`/companies/${row.id}`}
+              className="inline-flex min-h-11 max-w-full items-center text-left font-semibold wrap-anywhere text-ink hover:text-accent"
+            >
+              {row.name}
+            </Link>
+            <span className="block text-xs font-normal text-muted wrap-anywhere">
+              {row.website || "No website"}
+            </span>
+          </div>
+        </div>
       ),
     },
     {
@@ -112,15 +121,13 @@ export default async function CompaniesPage({
       header: "People",
       sortValue: (row) => row.people_count,
       render: (row) => (
-        <Link href={`/companies/${row.id}`} className="inline-flex items-center gap-1.5 tabular-nums text-ink hover:text-accent hover:underline">
+        <Link
+          href={`/companies/${row.id}`}
+          className="inline-flex min-h-11 items-center gap-1.5 tabular-nums text-ink hover:text-accent hover:underline"
+        >
           <UsersRound aria-hidden className="size-4 shrink-0 text-muted" />{companyPeopleLine(row.people_count)}
         </Link>
       ),
-    },
-    {
-      key: "contact",
-      header: "Phone and email",
-      render: (row) => <ContactMethods phone={row.phone} email={row.email} />,
     },
   ];
 
@@ -153,12 +160,26 @@ export default async function CompaniesPage({
               param="q"
               initial={search}
               label="Search companies"
-              placeholder="Company name"
+              placeholder="Name or website"
               showLabel
               className="w-full max-w-md"
             />
             <div className="flex flex-wrap items-center gap-2">
-              {companies.ok && <p className="pb-1 text-xs tabular-nums text-muted">{companies.data.total} {companies.data.total === 1 ? "company" : "companies"}</p>}
+              {companies.ok ? (
+                <p role="status" className="pb-1 text-sm font-medium tabular-nums text-ink">
+                  {listCountLine({
+                    shown: companies.data.total,
+                    total: allCompanies.ok ? allCompanies.data : companies.data.total,
+                    one: "company",
+                    many: "companies",
+                  })}
+                </p>
+              ) : null}
+              {search ? (
+                <Button size="sm" variant="secondary" href="/companies">
+                  Clear search
+                </Button>
+              ) : null}
               <DownloadCsvButton
                 kind="companies"
                 params={{ q: search, sort: params.sort, dir: params.dir }}
@@ -195,11 +216,11 @@ export default async function CompaniesPage({
                   <EmptyState
                     headingLevel={2}
                     icon={Building2}
-                    title={search ? "No company matches that search" : "No companies yet"}
+                    title={search ? "No companies match that search." : "No companies yet."}
                     description={
                       search
-                        ? "No company matches that search. Try another name."
-                        : "No companies yet. Win a lead with a company, or add a company name to a person."
+                        ? "Try another name or website, or clear the search."
+                        : "Win a lead with a company, or add a company name to a person."
                     }
                     action={
                       search ? (

@@ -14,4 +14,5 @@ export type ContactsListQuery = {
 export type ContactsListData = {
   rows: Contact[];
   total: number;
+  allTotal: number;
 };

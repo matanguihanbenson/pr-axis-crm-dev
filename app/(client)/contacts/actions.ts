@@ -306,26 +306,31 @@ export async function loadContactsPageAction(
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
 
     const page = parsed.data.page;
-    const filters = {
-      search: parsed.data.q || undefined,
+    const visibility = {
       lifecycle: "won" as const,
-      companyId: parsed.data.company || undefined,
-      tag: parsed.data.tag || undefined,
       includeDeleted: parsed.data.showDeleted,
       includeArchived: parsed.data.showArchived,
     };
-    const [contacts, total] = await Promise.all([
+    const filters = {
+      ...visibility,
+      search: parsed.data.q || undefined,
+      companyId: parsed.data.company || undefined,
+      tag: parsed.data.tag || undefined,
+    };
+    const [contacts, total, allTotal] = await Promise.all([
       listContacts(supabase, tenantId, {
         ...filters,
         limit: CONTACTS_PAGE_SIZE,
         offset: (page - 1) * CONTACTS_PAGE_SIZE,
       }),
       countContacts(supabase, tenantId, filters),
+      countContacts(supabase, tenantId, visibility),
     ]);
     if (!contacts.ok) throw contacts.error;
     if (!total.ok) throw total.error;
+    if (!allTotal.ok) throw allTotal.error;
 
-    return { ok: true, data: { rows: contacts.data, total: total.data } };
+    return { ok: true, data: { rows: contacts.data, total: total.data, allTotal: allTotal.data } };
   } catch (cause) {
     const error = toAppError(cause, "CRM_DATA_FAILED");
     return {

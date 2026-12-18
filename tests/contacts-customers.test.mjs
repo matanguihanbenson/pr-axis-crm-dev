@@ -112,6 +112,13 @@ test("the contact list reads and filters by the won state, company and tag", asy
   assert.equal(byCompany.ok, true, String(byCompany.error));
   assert.deepEqual(byCompany.data.map((row) => row.id), [won]);
 
+  const byCompanyName = await listContacts(service, tenantId, {
+    lifecycle: "won",
+    search: `Northline ${stamp}`,
+  });
+  assert.equal(byCompanyName.ok, true, String(byCompanyName.error));
+  assert.deepEqual(byCompanyName.data.map((row) => row.id), [won]);
+
   const byTag = await listContacts(service, tenantId, { lifecycle: "won", tag: "vip" });
   assert.equal(byTag.ok, true, String(byTag.error));
   assert.deepEqual(byTag.data.map((row) => row.id), [won]);

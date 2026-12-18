@@ -1515,19 +1515,19 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "The Contacts page",
     answer:
-      "**Contacts** lists the people who won, each with the company behind them and the day they became a customer. Use it to find a customer, filter the list by company or tag, or add a person by hand.",
+      "**Contacts** lists the people who won, each with the company behind them and their phone and email. Use it to find a customer, filter the list by company or tag, or add a person by hand.",
     steps: [
       {
         text: "Open **Contacts**. The description reads **The people you work with, and the company behind each one.**",
-        see: "**Search contacts**, the **Company** and **Tag** filters, **Show deleted**, **Add person**, and one row for each customer.",
+        see: "The count at the top, such as 24 contacts, **Search contacts**, the **Company** and **Tag** filters, **Show deleted**, **Add person**, and one row for each customer.",
       },
       {
-        text: "Read a row: the **Name**, the **Company**, the **Phone**, the **Email**, the **Last activity**, and the **Contact since** date.",
-        see: "**No company** when the person has none, and **None** when the phone or the email is empty.",
+        text: "Read a row: the **Name**, the **Company**, the **Phone** and the **Email**.",
+        see: "**No company** when the person has none, and **No phone or email** when both are empty.",
       },
       {
-        text: "Type in **Search contacts** to find a person by name, phone or email, or pick a company in **Company** and a tag in **Tag**.",
-        see: "The list narrows as you type or pick, and the line under it counts the rows, such as **Showing 1 to 4 of 4**.",
+        text: "Type in **Search contacts** to find a person by name, email, phone or company, or pick a company in **Company** and a tag in **Tag**.",
+        see: "The list narrows as you type or pick. The count at the top reads, for example, 24 contacts, or 3 of 24 contacts when a search or filter is active. **Clear filters** resets the search and filters, and the footer shows the rows on this page, such as Showing 1 to 4 of 4.",
       },
       {
         text: "Tick one or more rows to archive or remove them together.",
@@ -1546,7 +1546,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "An empty list reads **No contacts yet**, with **Go to the Pipeline**. Win a lead on **Pipeline**, or press **Add person**.",
+      "An empty list reads **No contacts yet.**, with **Go to the Pipeline**. Win a lead on **Pipeline**, or press **Add person**.",
+      "If a search finds nothing, read **No contacts match that search.** Press **Clear search** or **Clear filters** to see every contact again.",
       "A customer you expect is missing. Clear the **Company** and **Tag** filters, and read **Show deleted**.",
       "If the panel reads **This person is already on your list**, press **Open the record** to read the person. Do not make a second record.",
     ],
@@ -1558,7 +1559,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-companies-page",
     ],
     source:
-      "app/(client)/contacts/page.tsx; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx",
+      "app/(client)/contacts/page.tsx; components/client/ContactsBrowser.tsx; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/list-count.ts",
     labels: [
       "Contacts",
       "Search contacts",
@@ -1572,11 +1573,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Name",
       "Phone",
       "Email",
-      "Last activity",
-      "Contact since",
       "No company",
+      "No phone or email",
+      "Clear filters",
+      "Clear search",
       "Deleted",
-      "No contacts yet",
+      "No contacts yet.",
+      "No contacts match that search.",
       "Go to the Pipeline",
       "Person added",
       "This person is already on your list",
@@ -1874,15 +1877,19 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Companies**. The description reads **The businesses behind your people.**",
-        see: "One row for each company, with **Company**, **People**, and **Phone and email**.",
+        see: "The count at the top, such as 24 companies, then one row for each company, with **Company** and **People**.",
+      },
+      {
+        text: "Read the **Company** column.",
+        see: "The company logo or default icon, the company name, and the website, or **No website**.",
       },
       {
         text: "Read the **People** column.",
         see: "**No one yet**, **1 person**, or a count such as **4 people**.",
       },
       {
-        text: "Type a name in **Search companies** to find one company.",
-        see: "The rows that match the name as you type.",
+        text: "Type a name or website in **Search companies** to find one company.",
+        see: "The rows that match the name or website as you type. The count reads, for example, 24 companies, or 3 of 24 companies when a search is active.",
       },
       {
         text: "Press the company name to open the company.",
@@ -1898,8 +1905,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "If the page reads **No companies yet**, no person has a company name yet. Win a lead with a company, or add a company name to a person.",
-      "If a search finds nothing, read **No company matches that search**. Press **Clear search** to see every company again.",
+      "If the page reads **No companies yet.**, no person has a company name yet. Win a lead with a company, or add a company name to a person.",
+      "If a search finds nothing, read **No companies match that search.** Press **Clear search** to see every company again.",
       "If the save fails, read the line on the panel. A failed save leaves the company unchanged.",
     ],
     whatHappensNext:
@@ -1910,13 +1917,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-contact-page",
     ],
     source:
-      "app/(client)/companies/page.tsx; components/client/companies/CompanyRowActions.tsx; components/client/CompanyEditDialog.tsx; lib/companies.ts; lib/db/companies.ts",
+      "app/(client)/companies/page.tsx; components/client/companies/CompanyListMark.tsx; components/client/companies/CompanyRowActions.tsx; components/client/CompanyEditDialog.tsx; lib/companies.ts; lib/db/companies.ts; lib/list-count.ts",
     labels: [
       "Companies",
       "The businesses behind your people.",
       "Company",
       "People",
-      "Phone and email",
+      "No website",
       "No one yet",
       "1 person",
       "Search companies",
@@ -1932,8 +1939,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Website",
       "Save company",
       "Company saved",
-      "No companies yet",
-      "No company matches that search",
+      "No companies yet.",
+      "No companies match that search.",
     ],
     routes: ["/companies", "/companies/[id]", "/contacts", "/leads"],
   },
@@ -3774,27 +3781,31 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Visits",
     title: "Visits",
     answer:
-      "**Visits** lists every visit today and later under **Upcoming**, and every visit before today under **Past**. Use it to find one visit, filter the list, or open the visit on the calendar.",
+      "**Visits** lists every visit today and later under **Upcoming**, and every visit before today under **Past**. Use the top cards and filters to read a range, or open one visit on the calendar.",
     steps: [
       {
         text: "Open **Visits** in the menu, or open it from **Calendar**.",
         see: "The page title follows the business word for the work, for example **Visits**. **Upcoming** is first, with a description such as Every visit today and later, and every visit before today.",
       },
       {
+        text: "Read the top cards above the list.",
+        see: "The top cards show visits completed, visits coming up, cancelled visits, and visit value for the range and filters you pick. Use **Status** and **Date range** to narrow the list; **Service** shows when you have more than one service. Each row links the person and their company, and opens on the calendar.",
+      },
+      {
         text: "Choose **Upcoming** or **Past**.",
         see: "**Upcoming** lists today and later, nearest first. **Past** lists earlier visits, latest first.",
       },
       {
-        text: "Narrow the list with **Search visits**, **Handled by** or **Service**.",
-        see: "The search matches a name or service. **Handled by** lists **Everyone** and your people. **Service** lists **All services** and the offered services.",
+        text: "Narrow the list with **Search visits** or **Handled by**, and use **Status**, **Date range** or **Service**.",
+        see: "The search matches a name or service. **Handled by** lists **Everyone** and your people. **Status** lists **All statuses**, **Completed**, **Coming up** and **Cancelled**. **Date range** lists **All dates**, **This month**, **Last month**, **This quarter** and **This year**. **Service** lists **All services** and the offered services, and shows only when you have more than one service.",
       },
       {
         text: "Read a row: **Day and time**, **Person**, **Service**, **Price**, **State** and **Handled by**.",
-        see: "**No price** when no price is set and **Nobody yet** when no one handles it. A summary line adds the visits and money in the list.",
+        see: "**No price** when no price is set and **Nobody yet** when no one handles it. The person and their company are links. A summary line adds the visits and money in the list.",
       },
       {
         text: "Press a row or **Open on calendar** to see the visit on the calendar.",
-        see: "The calendar opens on that day with the visit's form.",
+        see: "The calendar opens on that day with the visit's form. Press the person's name to open the contact, or the company name to open the company page.",
       },
       {
         text: "To add a visit, open **Calendar**, press **Add visit**, and fill the form.",
@@ -3807,6 +3818,10 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If the filters match nothing, the page reads **No visits match that. Clear the filters to see all of them.** Press **Clear filters**.",
+      "If **Status** is **Coming up** and **Date range** is set, the empty line reads \"No visits coming up in this range.\"",
+      "If **Status** is **Completed** and **Date range** is set, the empty line reads \"No visits completed in this range.\"",
+      "If **Status** is **Cancelled** and **Date range** is set, the empty line reads \"No cancelled visits in this range.\"",
+      "If **Service** is chosen and **Date range** is set, the empty line reads \"No visits for this service in this range.\"",
       "If the business has no visits yet, read **No visit is booked yet. Book one from the calendar, and it will show here.** Press **Open calendar**.",
       "If **Upcoming** or **Past** has no rows, the page says which visits will show there, for example **No visits in Upcoming. Visits for today and later will show here.**",
       "If you save a visit for a service that was set aside or removed while the form was open, the app refuses the save and says **That service is no longer offered. Choose another one.** Pick another service.",
@@ -3815,7 +3830,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/your-calendar]] to add a visit from the calendar, or [[account/settings]] to change the word your business uses for the work.",
     related: ["calendar-reviews/your-calendar", "calendar-reviews/reviews", "account/settings"],
     source:
-      "app/(client)/visits/page.tsx; components/client/visits/VisitsContent.tsx; components/client/visits/VisitsEmpty.tsx; components/client/visits/VisitsFilters.tsx; components/client/VisitDialog.tsx; lib/visits-words.ts; lib/visit-words.ts; lib/visit-method.ts; app/(client)/calendar/actions.ts",
+      "app/(client)/visits/page.tsx; components/client/visits/VisitsSummaryCards.tsx; components/client/visits/VisitsContent.tsx; components/client/visits/VisitsEmpty.tsx; components/client/visits/VisitsFilters.tsx; components/client/VisitDialog.tsx; lib/db/visits.ts; lib/visits-words.ts; lib/visit-words.ts; lib/visit-method.ts; app/(client)/calendar/actions.ts; D-496",
     labels: [
       "Visits",
       "Upcoming",
@@ -3823,6 +3838,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Search visits",
       "Handled by",
       "Everyone",
+      "Status",
+      "All statuses",
+      "Completed",
+      "Coming up",
+      "Cancelled",
+      "Date range",
+      "All dates",
+      "This month",
+      "Last month",
+      "This quarter",
+      "This year",
       "All services",
       "Day and time",
       "Person",
@@ -4847,11 +4873,11 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A sortable table. Each column header sorts the rows.",
       },
       {
-        text: "Type in **Search opportunities**. The box reads **Search title, name, company, phone or email**.",
+        text: "Type in **Search deals**. The box reads **Deal title or contact name**.",
         see: "The cards or rows that match the words.",
       },
       {
-        text: "Press **Filters**, then pick a **Source**, a **Tag**, an **Activity** or a **Stage**.",
+        text: "Press **Filters**, then pick an **Owner**, a **Source**, a **Tag**, an **Activity** or a **Stage**.",
         see: "The board with only the deals that match, each active filter shown as a chip. Press **Hide filters** to put the fields away.",
       },
       {
@@ -4887,10 +4913,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Expected close",
       "Last activity",
       "Created",
-      "Search opportunities",
-      "Search title, name, company, phone or email",
+      "Search deals",
+      "Deal title or contact name",
       "Filters",
       "Hide filters",
+      "Owner",
       "Source",
       "Tag",
       "Activity",
