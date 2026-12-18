@@ -193,6 +193,9 @@ export async function createOpportunity(
 export const DEAL_LINKED_EMPTY = {
   contact: "No contact linked.",
   company: "No company linked.",
+  quotes: "No quotes linked yet.",
+  invoices: "No invoices linked yet.",
+  stageHistory: "No stage changes yet.",
 } as const;
 
 export const DEAL_EMPTY = {

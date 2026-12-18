@@ -5826,6 +5826,17 @@ Status: agent's call - pending riv
 Outcome: `tests/company-timeline.test.mjs` passes 6 tests and `tests/company-content.test.mjs` passes 13 tests; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `app/(client)/companies/[id]/page.tsx`; `components/client/company/CompanyHeaderCard.tsx`; `components/client/company/CompanyContentBlocks.tsx`; `components/client/CompanyTimeline.tsx`; `lib/db/company-timeline.ts`; `tests/company-timeline.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-489
+Date: 2026-12-18
+Owner: deal detail page chat
+Area: Deal detail page header, stage history, quotes and invoices
+Problem: The Deal detail page had a timeline and linked-record cards, but the deal title, stage and value were in the page header with the contact and company lower in a separate card. There was no short stage history list and no quotes or invoices cards with status and amount.
+Decision: Added `DealHeaderCard` at the top of the deal page with the deal title as the one main heading, the current stage badge, the value or the plain missing-value line, and linked contact and company with links to each page and the plain missing-contact and missing-company lines. The page header keeps only the back link and breadcrumbs. Removed the duplicate Linked records card and the repeated Value and Stage facts from the Deal card. Added `DealDetailSections` with a Stage history card from `opportunity_stage_events` newest first with `Moved from ... to ...` lines and the empty line `No stage changes yet.`, a Quotes card for the deal's contact with number, status, title and total linking to each quote and the empty line `No quotes linked yet.` (shown only when the quotes plan feature is on), and an Invoices card for the deal's contact or company with number, status, owed or total text linking to each invoice and the empty line `No invoices linked yet.` (shown only when the quotes plan feature is on, because invoices come from accepted quotes). Quotes use the existing contact link because quotes have no company column. The timeline panel stays as the newest-first recent activity for the deal and its contact. Added tenant-scoped read output in `lib/db/deal-timeline.ts` and new empty lines in `DEAL_LINKED_EMPTY`; existing actions were not changed. Did not edit onboarding pages, booking files, `lib/db/contacts.ts`, Automations files, guide content files or sidebar header files.
+Why: An owner sees the whole deal on one page: title, stage, value, contact, company, stage history, quotes, invoices and recent activity.
+Status: agent's call - pending riv
+Outcome: `tests/deal-timeline.test.mjs` passes 7 tests; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `app/(client)/pipeline/[id]/page.tsx`; `components/client/pipeline/DealHeaderCard.tsx`; `components/client/pipeline/DealDetailSections.tsx`; `lib/db/deal-timeline.ts`; `lib/db/opportunities.ts`; `tests/deal-timeline.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

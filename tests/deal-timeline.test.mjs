@@ -526,6 +526,28 @@ test("the deal timeline joins stage moves, notes, quotes, invoices, payments, vi
     [...data.entries.map((entry) => entry.at)].sort((left, right) => right.localeCompare(left)),
     "entries are newest first",
   );
+
+  assert.equal(data.stageHistory.length, 1);
+  assert.equal(data.stageHistory[0].from, stageOne.data.name);
+  assert.equal(data.stageHistory[0].to, stageTwoName);
+  assert.equal(Date.parse(data.stageHistory[0].at), Date.parse("2026-12-15T12:00:00.000Z"));
+
+  assert.equal(data.quotes.length, 1);
+  assert.equal(data.quotes[0].id, quoteId);
+  assert.equal(data.quotes[0].number, quoteNumber);
+  assert.equal(data.quotes[0].href, `/quotes/${quoteId}`);
+  assert.equal(data.quotes[0].statusWords, "Accepted");
+  assert.equal(data.quotes[0].totalCents, 250000);
+  assert.equal(data.quotes[0].currency, "USD");
+
+  const contactInvoice = data.invoices.find((invoice) => invoice.id === invoiceId);
+  assert.ok(contactInvoice);
+  assert.equal(contactInvoice.href, `/invoices/${invoiceId}`);
+  assert.equal(contactInvoice.stateWord, "Overdue");
+  assert.equal(contactInvoice.totalCents, 20000);
+  assert.equal(contactInvoice.owedCents, 15000);
+  assert.equal(contactInvoice.overdue, true);
+  assert.ok(data.invoices.some((invoice) => invoice.stateWord === "Paid"), "a company invoice is listed");
 });
 
 test("the action strip shows amount, stage age, next visit, open invoices and overdue amount", async () => {
@@ -573,8 +595,15 @@ test("a deal with no history returns the exact empty sentence and zero action ce
   assert.equal(result.data.actions.openInvoiceCount, 0);
   assert.equal(result.data.actions.overdueCount, 0);
   assert.equal(result.data.hasMore, false);
+  assert.deepEqual(result.data.stageHistory, []);
+  assert.deepEqual(result.data.quotes, []);
+  assert.deepEqual(result.data.invoices, []);
+  assert.equal(result.data.showQuotes, true);
   assert.equal(DEAL_LINKED_EMPTY.contact, "No contact linked.");
   assert.equal(DEAL_LINKED_EMPTY.company, "No company linked.");
+  assert.equal(DEAL_LINKED_EMPTY.quotes, "No quotes linked yet.");
+  assert.equal(DEAL_LINKED_EMPTY.invoices, "No invoices linked yet.");
+  assert.equal(DEAL_LINKED_EMPTY.stageHistory, "No stage changes yet.");
 });
 
 test("paging shows the first 20 newest entries then older ones", async () => {
@@ -657,7 +686,11 @@ test("a disabled feature hides its entries and strip cell, while notes and stage
     ["note", "pipeline"],
   );
   assert.equal(result.data.showVisits, false);
+  assert.equal(result.data.showQuotes, false);
   assert.equal(result.data.showInvoices, false);
+  assert.deepEqual(result.data.quotes, []);
+  assert.deepEqual(result.data.invoices, []);
+  assert.equal(result.data.stageHistory.length, 1);
   assert.equal(result.data.actions.nextVisit, null);
   assert.equal(result.data.actions.openInvoiceCount, 0);
 });
@@ -667,12 +700,23 @@ test("the deal page and contact page share one timeline panel and keep the linke
   const dealSource = readFileSync("components/client/DealTimeline.tsx", "utf8");
   const sharedSource = readFileSync("components/shared/TimelinePanel.tsx", "utf8");
   const pageSource = readFileSync("app/(client)/pipeline/[id]/page.tsx", "utf8");
+  const headerSource = readFileSync("components/client/pipeline/DealHeaderCard.tsx", "utf8");
+  const sectionsSource = readFileSync("components/client/pipeline/DealDetailSections.tsx", "utf8");
   assert.match(contactSource, /from "@\/components\/shared\/TimelinePanel"/);
   assert.match(dealSource, /from "@\/components\/shared\/TimelinePanel"/);
   assert.match(sharedSource, /Show more/);
   assert.match(sharedSource, /\?tl=\$\{page \+ 1\}#timeline/);
   assert.match(pageSource, /DealTimelinePanel/);
-  assert.match(pageSource, /DEAL_LINKED_EMPTY\.contact/);
-  assert.match(pageSource, /DEAL_LINKED_EMPTY\.company/);
+  assert.match(pageSource, /DealHeaderCard/);
+  assert.match(pageSource, /DealDetailSections/);
+  assert.match(headerSource, /<h1/);
+  assert.match(headerSource, /DEAL_LINKED_EMPTY\.contact/);
+  assert.match(headerSource, /DEAL_LINKED_EMPTY\.company/);
+  assert.match(sectionsSource, /title="Stage history"/);
+  assert.match(sectionsSource, /DEAL_LINKED_EMPTY\.stageHistory/);
+  assert.match(sectionsSource, /title="Quotes"/);
+  assert.match(sectionsSource, /DEAL_LINKED_EMPTY\.quotes/);
+  assert.match(sectionsSource, /title="Invoices"/);
+  assert.match(sectionsSource, /DEAL_LINKED_EMPTY\.invoices/);
   assert.equal(stageAgeWords("2026-12-16T11:30:00.000Z", now), "In this stage for 30 min");
 });

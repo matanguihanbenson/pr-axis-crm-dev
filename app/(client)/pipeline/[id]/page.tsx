@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Building2 } from "lucide-react";
 import { z } from "zod";
 import { Badge } from "@/components/ui/Badge";
 import { FollowUpEditor } from "@/components/client/FollowUpEditor";
 import { DealTimelinePanel } from "@/components/client/DealTimeline";
+import { DealHeaderCard } from "@/components/client/pipeline/DealHeaderCard";
+import { DealDetailSections } from "@/components/client/pipeline/DealDetailSections";
 import { can } from "@/lib/auth/roles";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -17,7 +17,6 @@ import {
   getEnabledModuleIds,
 } from "@/lib/auth/session";
 import {
-  DEAL_LINKED_EMPTY,
   dealEmpties,
   getDealPage,
   type DealPage,
@@ -35,7 +34,6 @@ import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatDateTime, formatRelative } from "@/lib/utils/format";
-import { formatMoney } from "@/lib/utils/money";
 import { closeDateLine, dueLine, quietLine } from "@/components/client/pipeline/deal-labels";
 
 export const metadata: Metadata = { title: "Deal" };
@@ -140,11 +138,18 @@ export default async function DealDetailPage({
   return (
     <>
       <PageHeader
-        title={deal.title}
-        description={page.pipeline ? `On the ${page.pipeline.name} board` : undefined}
         backHref="/pipeline"
         breadcrumbs={[{ label: "Pipeline", href: "/pipeline" }, { label: deal.title }]}
-        badges={<Badge>{page.stage.name}</Badge>}
+      />
+
+      <DealHeaderCard
+        title={deal.title}
+        stageName={page.stage.name}
+        valueAmount={deal.value_amount}
+        valueCurrency={deal.value_currency_code}
+        valueEmpty={empties.value}
+        contact={contact ? { id: contact.id, name: contact.name } : null}
+        company={company ? { id: company.id, name: company.name, logoUrl: company.logo_url } : null}
       />
 
       {timeline.data ? (
@@ -156,6 +161,8 @@ export default async function DealDetailPage({
       ) : null}
 
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
+        {timeline.data ? <DealDetailSections data={timeline.data} timeZone={timeZone} /> : null}
+
         <Card>
           <CardHeader title="Next action" />
           <CardBody className="border-t border-hairline">
@@ -177,59 +184,9 @@ export default async function DealDetailPage({
         </Card>
 
         <Card>
-          <CardHeader title="Linked records" />
-          <CardBody className="grid gap-3 border-t border-hairline">
-            <div className="min-w-0">
-              <p className="text-xs text-muted">Contact</p>
-              {contact ? (
-                <Link
-                  href={`/contacts/${contact.id}`}
-                  className="inline-flex min-h-11 min-w-0 items-center text-sm text-accent underline-offset-2 hover:underline"
-                >
-                  <span className="wrap-anywhere">{contact.name}</span>
-                </Link>
-              ) : (
-                <p className="text-sm text-muted">{DEAL_LINKED_EMPTY.contact}</p>
-              )}
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs text-muted">Company</p>
-              {company ? (
-                <Link
-                  href={`/companies/${company.id}`}
-                  className="inline-flex min-h-11 min-w-0 items-center gap-2 text-sm text-accent underline-offset-2 hover:underline"
-                >
-                  {company.logo_url ? (
-                    <img
-                      src={company.logo_url}
-                      alt=""
-                      loading="lazy"
-                      className="size-6 shrink-0 rounded-sm object-contain"
-                    />
-                  ) : (
-                    <Building2 className="size-4 shrink-0" aria-hidden />
-                  )}
-                  <span className="wrap-anywhere">{company.name}</span>
-                </Link>
-              ) : (
-                <p className="text-sm text-muted">{DEAL_LINKED_EMPTY.company}</p>
-              )}
-            </div>
-          </CardBody>
-        </Card>
-
-        <Card>
           <CardHeader title="Deal" />
           <CardBody className="border-t border-hairline">
             <dl className="grid gap-3 sm:grid-cols-2">
-              <Fact label="Value">
-                {empties.value ?? (
-                  <span className="tabular-nums">
-                    {formatMoney(deal.value_amount, deal.value_currency_code)}
-                  </span>
-                )}
-              </Fact>
-              <Fact label="Stage">{page.stage.name}</Fact>
               <Fact label="Expected close">{empties.closeDate ?? closeDateLine(deal.expected_close_date)}</Fact>
               <Fact label="Last activity">
                 {!contact || empties.lastActivity ? (

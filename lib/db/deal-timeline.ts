@@ -60,6 +60,36 @@ export type DealTimelineActions = {
   invoicesHref: string | null;
 };
 
+export type DealStageChange = {
+  id: string;
+  from: string | null;
+  to: string;
+  at: string;
+};
+
+export type DealTimelineQuote = {
+  id: string;
+  number: string;
+  title: string;
+  href: string;
+  statusWords: string;
+  totalCents: number;
+  currency: string;
+  at: string | null;
+};
+
+export type DealTimelineInvoice = {
+  id: string;
+  number: string;
+  href: string;
+  stateWord: string;
+  totalCents: number;
+  owedCents: number;
+  currency: string;
+  overdue: boolean;
+  dueDate: string;
+};
+
 export type DealTimelineData = {
   deal: { id: string; title: string };
   contact: { id: string; name: string } | null;
@@ -68,7 +98,11 @@ export type DealTimelineData = {
   hasMore: boolean;
   page: number;
   actions: DealTimelineActions;
+  stageHistory: DealStageChange[];
+  quotes: DealTimelineQuote[];
+  invoices: DealTimelineInvoice[];
   showVisits: boolean;
+  showQuotes: boolean;
   showInvoices: boolean;
 };
 
@@ -377,6 +411,42 @@ export async function getDealTimelinePage(
         ? `/contacts/${contact.id}?tab=visits`
         : "/booking"
     : null;
+  const stageHistory: DealStageChange[] = stageEvents.data.map((event) => ({
+    id: event.id,
+    from: event.from_stage_id ? stageNames.get(event.from_stage_id) ?? null : null,
+    to: event.to_stage_id ? stageNames.get(event.to_stage_id) ?? "another stage" : "another stage",
+    at: event.moved_at,
+  }));
+  const quoteList: DealTimelineQuote[] = quotes
+    .map((quote) => ({
+      id: quote.id,
+      number: quote.number,
+      title: quote.title,
+      href: `/quotes/${quote.id}`,
+      statusWords: quote.statusWords,
+      totalCents: quote.totalCents,
+      currency,
+      at: quote.decidedAt ?? quote.answeredAt ?? quote.sentAt ?? null,
+    }))
+    .sort(
+      (left, right) =>
+        (right.at ?? "").localeCompare(left.at ?? "") || right.id.localeCompare(left.id),
+    );
+  const invoiceList: DealTimelineInvoice[] = invoiceRows.data
+    .map(({ detail }) => {
+      const state = invoiceStateWord(detail);
+      return {
+        id: detail.id,
+        number: detail.number,
+        href: `/invoices/${detail.id}`,
+        stateWord: state.stateWord,
+        totalCents: detail.totalCents,
+        owedCents: detail.owedCents,
+        currency: detail.currency,
+        overdue: state.overdue,
+        dueDate: detail.dueDate,
+      };
+    });
   const stageSince =
     stageEvents.data[0]?.moved_at ??
     (new Date(row.updated_at).getTime() > new Date(row.created_at).getTime()
@@ -396,7 +466,11 @@ export async function getDealTimelinePage(
       entries: visible,
       hasMore,
       page,
+      stageHistory,
+      quotes: quoteList,
+      invoices: invoiceList,
       showVisits: features.hasCalendar,
+      showQuotes: features.hasQuotes,
       showInvoices: features.hasQuotes,
       actions: {
         amount: {

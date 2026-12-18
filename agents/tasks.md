@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-205 Enrich the Deal detail page with a header showing title, stage, value, linked contact and company, a short newest-first stage history, linked quotes and invoices with status and amount, and recent activity, with plain empty lines and tenant-scoped reads. Read D-489. Done 18 Dec 2026; `tests/deal-timeline.test.mjs` passes 7 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
+
 - [x] T-204 Enrich the Company detail page with a logo header, phone and website, added line, open deals with open and won totals, recent quotes and invoices, linked contacts and timeline, with plain empty lines and tenant-scoped reads. Read D-488. Done 18 Dec 2026; `tests/company-timeline.test.mjs` passes 6 tests and `tests/company-content.test.mjs` passes 13 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
 
 - [x] T-203 Show the active business name, logo (or store icon) and plan subtext in the client sidebar header, keeping the pr-axis brand on public pages and the admin shell. Read D-487. Done 18 Dec 2026; `tests/plan-panel-label.test.mjs` passes 2 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
