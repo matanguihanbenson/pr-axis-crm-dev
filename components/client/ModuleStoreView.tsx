@@ -3,6 +3,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { MODULE_STORE_PAGE, type ModuleStoreItem } from "@/lib/module-store";
+import { MODULE_STORE_COPY } from "@/lib/payments/module-store";
 
 const DOT_TONES = {
   ok: "bg-ok",
@@ -28,7 +29,7 @@ export function ModuleStoreView({
       </p>
 
       {error ? (
-        <p role="alert" className="text-xs text-danger wrap-anywhere">
+        <p role="alert" className="text-sm text-danger wrap-anywhere">
           {error}
         </p>
       ) : null}
@@ -49,24 +50,56 @@ export function ModuleStoreView({
                 {items.map((item) => (
                   <li
                     key={item.code}
-                    className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-start sm:justify-between"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <h3 className="text-sm font-semibold text-ink wrap-anywhere">
-                        {item.name}
-                      </h3>
-                      <p className="text-xs text-muted wrap-anywhere">{item.description}</p>
-                      {item.priceUsd ? (
-                        <div className="flex flex-wrap gap-x-4 gap-y-1">
-                          <p className="text-sm tabular-nums text-ink">{item.priceUsd}</p>
-                          {item.pricePhp ? (
-                            <p className="text-sm tabular-nums text-muted">{item.pricePhp}</p>
-                          ) : null}
-                        </div>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <h3 className="text-sm font-semibold text-ink wrap-anywhere">{item.name}</h3>
+                      <p className="text-sm text-ink wrap-anywhere">{item.benefit}</p>
+                      {item.gives ? (
+                        <p className="text-xs text-muted wrap-anywhere">
+                          <span className="font-medium text-ink">
+                            {MODULE_STORE_PAGE.getsLabel}:
+                          </span>{" "}
+                          {item.gives}
+                        </p>
                       ) : null}
+
+                      <div className="space-y-0.5 pt-0.5">
+                        {item.state === "in_plan" ? (
+                          <p className="text-sm font-medium text-ink">
+                            {MODULE_STORE_COPY.includedInPlan}
+                          </p>
+                        ) : item.state === "bought" ? (
+                          <>
+                            <p className="text-sm font-medium text-ink">
+                              {MODULE_STORE_COPY.boughtOnce}
+                            </p>
+                            <p className="text-xs text-muted wrap-anywhere">
+                              {MODULE_STORE_COPY.staysAfterPlanChange}
+                            </p>
+                          </>
+                        ) : item.priceUsd ? (
+                          <>
+                            <p className="text-xs text-muted">{MODULE_STORE_COPY.oneTimePrice}</p>
+                            <div className="flex flex-wrap gap-x-4 gap-y-1">
+                              <p className="text-sm font-medium tabular-nums text-ink">
+                                {item.priceUsd}
+                              </p>
+                              {item.pricePhp ? (
+                                <p className="text-sm tabular-nums text-muted">{item.pricePhp}</p>
+                              ) : null}
+                            </div>
+                            {item.state === "available" ? (
+                              <p className="text-xs text-muted wrap-anywhere">
+                                {MODULE_STORE_COPY.staysAfterPlanChange}
+                              </p>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </div>
                     </div>
 
-                    <div className="flex min-w-0 shrink-0 flex-wrap items-center gap-2">
+                    <div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-2 sm:w-auto sm:max-w-[45%] sm:justify-end">
                       {item.statusLabel && item.statusTone ? (
                         <span className="inline-flex items-center gap-1.5 text-sm font-medium text-ink">
                           <span
@@ -83,6 +116,7 @@ export function ModuleStoreView({
                       {item.state === "available" ? (
                         <Button
                           variant="primary"
+                          className="min-h-11 max-w-full whitespace-normal"
                           onClick={() => onBuy(item)}
                           disabled={pendingCode !== null}
                           isLoading={pendingCode === item.code}

@@ -3350,11 +3350,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Module store** from the left menu, or open **Settings**, choose the **Money** tab, and press **Open Module store**.",
-        see: "The **Module store** page with the note **Modules are bought once for the whole account and stay after a plan downgrade. AI and SMS are never one-time.**",
+        see: "The **Module store** page with the note **Modules are bought once for the whole account and stay even if the plan changes. AI and SMS are never one-time.**",
       },
       {
-        text: "Read each module status at a glance: **In your plan** with a green dot, **Bought** with a blue dot, **Available** with a grey dot, or **Not available on Starter** as a muted line.",
-        see: "The module name, one plain line on what it does, the price in dollars and the peso line. A bought module stays after a plan downgrade.",
+        text: "Read each module status at a glance: **In your plan** with a green dot, **Bought** with a blue dot, **Available** with a grey dot, or **Not available on Starter** as a muted line. Read each card for what the module does, what you get, and the price.",
+        see: "The module name, one plain line on what it adds, a **What you get** line, and the price line: **Included in your plan**, **Bought once and kept for good**, or **One-time price** in dollars and pesos. A one-time module says **Stays yours after a plan downgrade.**",
       },
       {
         text: "Find a module marked **Available** with a **Buy** button and press **Buy**.",
@@ -3362,7 +3362,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Check the module name and the price, then press **Continue to payment**.",
-        see: "The loading toast **Opening checkout** with a spinner while the app prepares the payment page.",
+        see: "The loading toast **Buying the module...** with a spinner on the **Buy** button while the app starts the payment page.",
       },
       {
         text: "Finish the payment on the payment provider page in the new tab.",
@@ -3370,7 +3370,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Return to the **Module store** tab. The page refreshes and the module shows **Bought** after the payment is confirmed.",
-        see: "**Bought** beside the module name. The module is now on for this account and stays after a plan downgrade.",
+        see: "**Bought** beside the module name, with **Bought once and kept for good.** The module is now on for this account and stays after a plan downgrade.",
       },
     ],
     ifThisDoesNotWork: [
@@ -3393,11 +3393,16 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Available",
       "Not available on Starter",
       "Continue to payment",
-      "Opening checkout",
+      "Buying the module...",
+      "What you get",
+      "Included in your plan",
+      "Bought once and kept for good",
+      "One-time price",
+      "Stays yours after a plan downgrade.",
       "Checkout opened",
       "Not saved",
       "No modules to show",
-      "Modules are bought once for the whole account and stay after a plan downgrade. AI and SMS are never one-time.",
+      "Modules are bought once for the whole account and stay even if the plan changes. AI and SMS are never one-time.",
     ],
     routes: ["/settings/store", "/settings", "/settings/plan"],
   },

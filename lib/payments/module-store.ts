@@ -42,6 +42,11 @@ export const MODULE_PRODUCT_CODES = [
 
 export const MODULE_STORE_COPY = {
   keptForGood: "This module is yours for good on this account.",
+  includedInPlan: "Included in your plan.",
+  boughtOnce: "Bought once and kept for good.",
+  oneTimePrice: "One-time price",
+  staysAfterPlanChange: "Stays yours after a plan downgrade.",
+  noBenefit: "Adds more room for this part of your account.",
   runningCostOneTime:
     "AI and SMS cannot be bought once, because they cost money every time they run.",
   productMissing: "That module is not for sale.",

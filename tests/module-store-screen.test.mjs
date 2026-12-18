@@ -53,6 +53,20 @@ test("the store model shows in-plan, bought, available and unavailable one-time 
     ],
     "AI is never one-time and stays out of the one-time list",
   );
+  assert.equal(
+    available[0]?.benefit,
+    "Lets a customer pay a quote or invoice online from a link.",
+    "a known module gets plain words on what it adds",
+  );
+  assert.equal(
+    available[0]?.gives,
+    "A pay online link for quotes and invoices.",
+    "a known module gets plain words on what the owner gets",
+  );
+  assert.equal(
+    available[1]?.benefit,
+    "Lets different kinds of work move through their own pipeline boards.",
+  );
 
   const included = buildModuleStoreItems({
     products: [products[0], products[1]],
@@ -140,17 +154,27 @@ test("the store view renders In your plan, Bought, Available with Buy, unavailab
       onBuy: () => {},
     }),
   );
-  assert.match(html, /Modules are bought once for the whole account and stay after a plan downgrade\. AI and SMS are never one-time\./);
+  assert.match(
+    html,
+    /Modules are bought once for the whole account and stay even if the plan changes\. AI and SMS are never one-time\./,
+  );
   assert.match(html, /Payment links/);
-  assert.match(html, /\$24 once/);
-  assert.match(html, /No peso price is set\./);
+  assert.match(html, /Lets a customer pay a quote or invoice online from a link\./);
+  assert.match(html, /What you get/);
+  assert.match(html, /A pay online link for quotes and invoices\./);
+  assert.match(html, /Bought once and kept for good\./);
+  assert.match(html, /Stays yours after a plan downgrade\./);
   assert.match(html, /Bought<\/span>/);
   assert.match(html, /bg-\[var\(--color-info\)\]/);
   assert.doesNotMatch(html, /Owned/);
   assert.match(html, /Included module/);
   assert.match(html, /In your plan/);
+  assert.match(html, /Included in your plan\./);
   assert.match(html, /bg-ok/);
   assert.match(html, /Additional pipelines/);
+  assert.match(html, /What you get/);
+  assert.match(html, /Up to five more boards, six in total\. Contacts and history stay shared\./);
+  assert.match(html, /One-time price/);
   assert.match(html, /\$19 once/);
   assert.match(html, /₱1,080 once/);
   assert.match(html, /Available<\/span>/);
@@ -158,6 +182,17 @@ test("the store view renders In your plan, Bought, Available with Buy, unavailab
   assert.match(html, />Buy</);
   assert.match(html, /Paused module/);
   assert.match(html, new RegExp(MODULE_STORE_COPY.notSellable));
+
+  const pendingHtml = renderToStaticMarkup(
+    createElement(ModuleStoreView, {
+      items,
+      error: null,
+      pendingCode: "extra_pipeline",
+      onBuy: () => {},
+    }),
+  );
+  assert.match(pendingHtml, /Buying the module\.\.\./);
+  assert.doesNotMatch(pendingHtml, />Buy</, "only the waiting button changes its label");
 
   const starter = buildModuleStoreItems({
     products: [products[1]],
@@ -218,7 +253,10 @@ test("the store view shows a plain empty state when there are no modules", () =>
   );
   assert.match(html, /No modules to show/);
   assert.match(html, /There are no one-time modules for sale right now\./);
-  assert.match(html, /Modules are bought once for the whole account and stay after a plan downgrade\. AI and SMS are never one-time\./);
+  assert.match(
+    html,
+    /Modules are bought once for the whole account and stay even if the plan changes\. AI and SMS are never one-time\./,
+  );
   assert.doesNotMatch(html, />Buy</);
 });
 
@@ -271,8 +309,9 @@ test("the buy click confirms the module and price, calls purchaseModule, shows t
   assert.match(article, /Not available on Starter/);
   assert.doesNotMatch(article, /\*\*Owned\*\*/);
   assert.match(article, /Continue to payment/);
-  assert.match(article, /Opening checkout/);
+  assert.match(article, /Buying the module\.\.\./);
   assert.match(article, /Checkout opened/);
   assert.match(article, /\/settings\/store/);
   assert.equal(MODULE_STORE_PAGE.title, "Module store");
+  assert.equal(MODULE_STORE_PAGE.loading, "Buying the module...");
 });

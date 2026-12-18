@@ -504,6 +504,45 @@ export const MODULES: readonly ModuleDefinition[] = [
   },
 ] as const;
 
+export type ModuleStoreBenefit = {
+  /** Plain words on what this module adds to the business. */
+  does: string;
+  /** Plain words on what the owner gets with it. */
+  gets: string;
+};
+
+/** Store card copy for the modules that can be bought once. */
+export const MODULE_STORE_BENEFITS: Record<string, ModuleStoreBenefit> = {
+  core_crm: {
+    does: "Keeps leads, contacts, quotes and jobs in one place, with a pipeline and tasks.",
+    gets: "Leads, quotes, contacts, pipeline, tasks and the dashboard.",
+  },
+  payment_link: {
+    does: "Lets a customer pay a quote or invoice online from a link.",
+    gets: "A pay online link for quotes and invoices.",
+  },
+  extra_workflow_pack: {
+    does: "Lets three more automations run for this business.",
+    gets: "Three extra automations on this account.",
+  },
+  extra_channel: {
+    does: "Lets instant replies and follow-ups reach customers on WhatsApp or Messenger too.",
+    gets: "One more messaging channel alongside text and email.",
+  },
+  extra_pipeline: {
+    does: "Lets different kinds of work move through their own pipeline boards.",
+    gets: "Up to five more boards, six in total. Contacts and history stay shared.",
+  },
+  automations: {
+    does: "Runs a saved email or adds a note when a lead, booking or won deal happens.",
+    gets: "Your own automations for follow-ups and handoffs.",
+  },
+};
+
+export function moduleStoreBenefit(code: string): ModuleStoreBenefit | null {
+  return MODULE_STORE_BENEFITS[code] ?? null;
+}
+
 export const MODULE_IDS = MODULES.map((module) => module.id);
 
 /** Registry order, unique. The admin UI renders one section per entry here. */

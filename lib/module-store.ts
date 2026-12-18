@@ -1,4 +1,5 @@
 import { dollarsFromCents } from "@/lib/business-words";
+import { getModule, moduleStoreBenefit } from "@/lib/modules";
 import { MODULE_STORE_COPY, type ModuleProduct } from "@/lib/payments/module-store";
 import { PAYMENT_COPY, pesoFromCentavos } from "@/lib/payments/words";
 
@@ -13,6 +14,8 @@ export type ModuleStoreItem = {
   code: string;
   name: string;
   description: string;
+  benefit: string;
+  gives: string | null;
   state: ModuleStoreState;
   statusLabel: string | null;
   statusTone: ModuleStoreStatusTone | null;
@@ -25,8 +28,9 @@ export const MODULE_STORE_PAGE = {
   title: "Module store",
   description: "One-time modules for this account.",
   topLine:
-    "Modules are bought once for the whole account and stay after a plan downgrade. AI and SMS are never one-time.",
+    "Modules are bought once for the whole account and stay even if the plan changes. AI and SMS are never one-time.",
   sectionTitle: "Modules",
+  getsLabel: "What you get",
   open: "Open Module store",
   buy: "Buy",
   inPlan: "In your plan",
@@ -39,7 +43,7 @@ export const MODULE_STORE_PAGE = {
   confirmBody: (name: string, price: string) =>
     `Pay ${price} for ${name}. ${MODULE_STORE_COPY.keptForGood}`,
   confirmAction: "Continue to payment",
-  loading: "Opening checkout",
+  loading: "Buying the module...",
   started: "Checkout opened",
   startedDetail:
     "Finish the payment in the new tab. This module shows as Bought after the payment is confirmed.",
@@ -47,6 +51,16 @@ export const MODULE_STORE_PAGE = {
   unknownError: "The payment could not be started. Nothing was charged. Try again.",
   ownerLine: "Only the business owner can buy modules.",
 } as const;
+
+function storeWordsFor(product: ModuleStoreProduct): { benefit: string; gives: string | null } {
+  const known = moduleStoreBenefit(product.code);
+  if (known) return { benefit: known.does, gives: known.gets };
+  const description = product.description.trim();
+  if (description) return { benefit: description, gives: null };
+  const module = getModule(product.code);
+  if (module) return { benefit: module.description, gives: null };
+  return { benefit: MODULE_STORE_COPY.noBenefit, gives: null };
+}
 
 export function buildModuleStoreItems(input: {
   products: readonly ModuleStoreProduct[];
@@ -70,12 +84,15 @@ export function buildModuleStoreItems(input: {
         : product.priceOncePhpCentavos != null
           ? `${pesoFromCentavos(product.priceOncePhpCentavos)} once`
           : PAYMENT_COPY.noPesoPrice;
+    const words = storeWordsFor(product);
 
     if (owned.has(product.code)) {
       items.push({
         code: product.code,
         name: product.name,
         description: product.description,
+        benefit: words.benefit,
+        gives: words.gives,
         state: "bought",
         statusLabel: MODULE_STORE_PAGE.bought,
         statusTone: "info",
@@ -91,6 +108,8 @@ export function buildModuleStoreItems(input: {
         code: product.code,
         name: product.name,
         description: product.description,
+        benefit: words.benefit,
+        gives: words.gives,
         state: "in_plan",
         statusLabel: MODULE_STORE_PAGE.inPlan,
         statusTone: "ok",
@@ -117,6 +136,8 @@ export function buildModuleStoreItems(input: {
       code: product.code,
       name: product.name,
       description: product.description,
+      benefit: words.benefit,
+      gives: words.gives,
       state: reason ? "unavailable" : "available",
       statusLabel: starterRestricted
         ? MODULE_STORE_PAGE.notAvailableStarter
