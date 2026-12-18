@@ -70,6 +70,12 @@ export type ShellAccountItem = {
   variant?: "default" | "destructive";
 };
 
+export type ShellPlan = {
+  label: string;
+  scheduled?: string | null;
+  href?: string;
+};
+
 /** The inline rail is collapsed and the mobile drawer never is. */
 function useCompactRail(isCollapsed: boolean): boolean {
   const { isMobile } = useAppShellMobile();
@@ -176,6 +182,7 @@ function PanelRow({
 function RailFooter({
   name,
   email,
+  plan,
   isCollapsed,
   items,
   helpHref,
@@ -184,6 +191,7 @@ function RailFooter({
 }: {
   name: string;
   email: string;
+  plan?: ShellPlan | null;
   isCollapsed: boolean;
   items: ShellAccountItem[];
   helpHref?: string;
@@ -235,6 +243,11 @@ function RailFooter({
               <span className="block truncate text-xs text-muted" title={email}>
                 {email}
               </span>
+              {plan ? (
+                <span className="block truncate text-xs text-muted">
+                  {plan.scheduled ? `${plan.label} · ${plan.scheduled}` : plan.label}
+                </span>
+              ) : null}
             </span>
           </button>
         )
@@ -257,6 +270,30 @@ function RailFooter({
               <X className="size-4" aria-hidden />
             </button>
           </div>
+
+          {plan ? (
+            <div className="border-t border-hairline px-3 py-1">
+              {plan.href ? (
+                <Link
+                  href={plan.href}
+                  onClick={() => close()}
+                  className="flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-1 text-sm text-ink hover:bg-surface"
+                >
+                  <span className="truncate font-medium">{plan.label}</span>
+                  {plan.scheduled ? (
+                    <span className="truncate text-xs text-muted">{plan.scheduled}</span>
+                  ) : null}
+                </Link>
+              ) : (
+                <div className="flex min-h-11 flex-col justify-center gap-0.5 px-1 text-sm text-ink">
+                  <span className="truncate font-medium">{plan.label}</span>
+                  {plan.scheduled ? (
+                    <span className="truncate text-xs text-muted">{plan.scheduled}</span>
+                  ) : null}
+                </div>
+              )}
+            </div>
+          ) : null}
 
           {items.length > 0 ? (
             <div className="border-t border-hairline p-2">
@@ -400,6 +437,7 @@ export function WorkspaceShell({
   sections,
   email,
   name,
+  plan,
   accountMenu,
   notifications = [],
   notificationsHref,
@@ -420,6 +458,8 @@ export function WorkspaceShell({
   email: string;
   /** Full name shown above the email in the account block. */
   name?: string;
+  /** Active business plan label; the link is left out for roles that cannot open the plan page. */
+  plan?: ShellPlan | null;
   /** Account screens listed above Sign out in the rail footer. */
   accountMenu?: ShellAccountItem[];
   /** Unread items listed behind the bell in the page bar. */
@@ -491,6 +531,7 @@ export function WorkspaceShell({
               <RailFooter
                 name={name?.trim() || email.split("@")[0] || email}
                 email={email}
+                plan={plan}
                 isCollapsed={isCollapsed}
                 items={accountMenu ?? []}
                 helpHref={helpHref}

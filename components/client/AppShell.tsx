@@ -23,7 +23,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
-import { WorkspaceShell } from "@/components/shared/WorkspaceShell";
+import { WorkspaceShell, type ShellPlan } from "@/components/shared/WorkspaceShell";
 import type { ClientNavBadges } from "@/lib/db/nav-badges";
 import type { Business } from "@/lib/db/membership";
 import type { NavIcon, ModuleRoute } from "@/lib/modules";
@@ -60,6 +60,7 @@ export function AppShell({
   businesses,
   email,
   name,
+  plan,
   badges,
   notifications,
   canAddBusiness = false,
@@ -73,6 +74,7 @@ export function AppShell({
   businesses: Business[];
   email: string;
   name?: string;
+  plan?: ShellPlan | null;
   badges: ClientNavBadges;
   notifications: AppNotification[];
   canAddBusiness?: boolean;
@@ -124,6 +126,7 @@ export function AppShell({
         sections={[{ title: "Main", items }]}
         email={email}
         name={name}
+        plan={plan}
         settingsHref="/settings"
         helpHref="/support/guides"
         supportHref="/support"

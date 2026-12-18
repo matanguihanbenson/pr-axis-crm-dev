@@ -5771,6 +5771,28 @@ Status: agent's call - pending riv
 Outcome: `tests/public-booking-page.test.mjs` passes 5 tests; the booking availability, action, month and slot-full tests pass 15 tests. Typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `lib/booking.ts`; `lib/booking-link.ts`; `components/booking/BookingForm.tsx`; `app/booking/[slug]/page.tsx`; `tests/public-booking-page.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
 
+ID: D-485
+Date: 2026-12-18
+Owner: account plan label chat
+Area: Account profile panel and sidebar plan label
+Problem: A signed-in user could not see which plan the active business was on from the account menu or the sidebar account area.
+Decision: Added a quiet plan line near the account name and email in the profile panel and in the sidebar account block. It reads `Starter plan`, `Growth plan` or `Agency plan` for the active business, plus a pending change such as `Starter from 16 January` in the business timezone when one is scheduled. Owners get a link to `/settings/plan`; staff see the label without the link. No prices, upgrade prompts, plan logic, plan prices or limits changed. The shared pure helper `planPanelLabel` lives in `lib/plans.ts`; the shell takes an optional `plan` prop from the client frame through `WorkspaceShell`, and the admin shell is unchanged. Kept light and dark tokens, 320 px wrapping and a 44 px link target.
+Why: A signed-in user can see the active business plan at a glance without opening settings, the owner can reach Plan and billing in one step, and staff do not get a link to an owner-only page.
+Status: agent's call - pending riv
+Outcome: `tests/plan-panel-label.test.mjs` passes 1 test; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `lib/plans.ts`; `components/shared/WorkspaceShell.tsx`; `components/client/AppShell.tsx`; `components/client/ClientAppFrame.tsx`; `tests/plan-panel-label.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
+ID: D-484
+Date: 2026-12-18
+Owner: email builder polish chat
+Area: Settings, Email email template editor
+Problem: The email template editor showed raw tag codes without the send field names, appended insertions at the end instead of the cursor, gave no subject length help, had one fixed preview width, had no plain guidance when the subject or body was empty or the sample contact was missing, and saved without a specific loading toast.
+Decision: Reworked Settings, Email so the editor lists every merge field the templates already support as a plain list with its label, tag code and description, and each row inserts at the remembered cursor or replaces selected words through the shared `insertMergeTag` helper; no first-name, invoice-number, booking-date or unsubscribe field was added because sends do not support them. Added `EMAIL_SUBJECT_HINT`, a live character count against the 200-character limit and a warning over the 60-character recommended length with `EMAIL_SUBJECT_LONG_NOTE`. Added Phone (375 px) and Desktop (600 px) preview width buttons through `EMAIL_PREVIEW_WIDTHS`, keeping the live MJML preview and the Ana Cruz sample with the current sample templates. Added plain preview guidance for no subject, empty body and a missing sample contact through `EMAIL_PREVIEW_EMPTY` and `emailTemplateBodyIsEmpty`, and made error lines clearer. Save and delete now show `Saving the email template...` and `Deleting the email template...` loading toasts until the server confirms, then the existing `Template saved` / `Template deleted` outcomes; `Sending the test email...`, `Test email sent` and the PR-AXIS sending-domain line stay unchanged. Updated the Settings, Email info popover, the email templates client help article and the booking link article with the public booking wording from build: `The booking link shows your business name, logo, visit length, timezone, and your available hours, and lists upcoming days off. The confirmation shows the booked date and time in your business timezone.` Kept 320 px wrapping, 44 px targets, light and dark tokens, and did not change sends or the invoice kind migration.
+Why: An owner can see which fields really fill in a send, insert them where the cursor is, spot a long subject, check the email on a phone and desktop width, read what to do when the email is incomplete, and see a specific loading state until the server confirms.
+Status: agent's call - pending riv
+Outcome: `tests/email-templates.test.mjs` and `tests/email-builder-screen.test.mjs` pass 20 tests; typecheck, production build, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `components/client/EmailTemplatesWorkspace.tsx`; `app/(client)/settings/emails/page.tsx`; `lib/email-templates.ts`; `lib/guides-content.ts`; `tests/email-templates.test.mjs`; `tests/email-builder-screen.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

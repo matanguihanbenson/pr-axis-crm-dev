@@ -28,3 +28,39 @@ export const PLANS: Array<{ value: TenantPlan; label: string }> = [
   { value: "crm_system", label: PLAN_LABEL.crm_system },
   { value: "full_automate", label: PLAN_LABEL.full_automate },
 ];
+
+export type PlanPanel = {
+  label: string;
+  scheduled: string | null;
+};
+
+function isPlan(value: unknown): value is TenantPlan {
+  return value === "starter" || value === "crm_system" || value === "full_automate";
+}
+
+/** Quiet account plan label, plus a pending scheduled change when one is set. */
+export function planPanelLabel(
+  plan: unknown,
+  scheduledPlan?: unknown,
+  scheduledPlanAt?: string | null,
+  timeZone = "Asia/Manila",
+): PlanPanel | null {
+  if (!isPlan(plan)) return null;
+  let scheduled: string | null = null;
+  if (isPlan(scheduledPlan) && scheduledPlan !== plan && scheduledPlanAt) {
+    const when = new Date(scheduledPlanAt);
+    if (!Number.isNaN(when.getTime())) {
+      try {
+        const date = new Intl.DateTimeFormat("en-GB", {
+          day: "numeric",
+          month: "long",
+          timeZone,
+        }).format(when);
+        scheduled = `${PLAN_LABEL[scheduledPlan]} from ${date}`;
+      } catch {
+        scheduled = null;
+      }
+    }
+  }
+  return { label: `${PLAN_LABEL[plan]} plan`, scheduled };
+}

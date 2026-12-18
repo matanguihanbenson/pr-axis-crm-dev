@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { AppShell } from "@/components/client/AppShell";
 import { AppearanceProvider } from "@/components/shared/AppearanceProvider";
 import { buildNav } from "@/lib/modules";
+import { planPanelLabel } from "@/lib/plans";
 import { defaultMode, defaultTheme, themeVariables } from "@/lib/themes";
 import type { Business } from "@/lib/db/membership";
 import type { ClientNavBadges } from "@/lib/db/nav-badges";
@@ -42,6 +43,15 @@ export function ClientAppFrame({
   // documented default, instead of an empty attribute.
   const theme = tenant.theme ?? defaultTheme;
   const mode = tenant.mode ?? defaultMode;
+  const planLabel = planPanelLabel(
+    tenant.plan,
+    tenant.scheduled_plan,
+    tenant.scheduled_plan_at,
+    tenant.timezone ?? "Asia/Manila",
+  );
+  const plan = planLabel
+    ? { ...planLabel, href: canWrite ? "/settings/plan" : undefined }
+    : null;
 
   return (
     <AppearanceProvider
@@ -66,6 +76,7 @@ export function ClientAppFrame({
           businesses={businesses}
           email={email}
           name={name}
+          plan={plan}
           badges={badges}
           notifications={notifications}
           canAddBusiness={canAddBusiness}
