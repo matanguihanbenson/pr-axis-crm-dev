@@ -38,6 +38,7 @@ if (!url || !anonKey || !serviceKey) {
   let clientB;
   let adminClient;
   let personA;
+  let companyA;
   let serviceA;
   let personB;
 
@@ -125,6 +126,19 @@ if (!url || !anonKey || !serviceKey) {
     clientB = await makeUser(tenantB.id, "b");
     adminClient = await makeUser(null, "admin");
     personA = await makePerson(tenantA.id, "Quinn Buyer", `+1679${String(stamp).slice(-6)}`);
+    const company = await service
+      .from("companies")
+      .insert({ tenant_id: tenantA.id, name: `Buyer Co ${stamp}` })
+      .select("id, name")
+      .single();
+    assert.equal(company.error, null, String(company.error));
+    companyA = company.data;
+    const linked = await service
+      .from("contacts")
+      .update({ company_id: companyA.id })
+      .eq("tenant_id", tenantA.id)
+      .eq("id", personA);
+    assert.equal(linked.error, null, String(linked.error));
     serviceA = await makeService(tenantA.id, `Brake job ${stamp}`, 2500);
     personB = await makePerson(tenantB.id, "Other Buyer", `+1679${String(stamp).slice(-5)}3`);
   });
@@ -137,6 +151,7 @@ if (!url || !anonKey || !serviceKey) {
       await service.from("quotes").delete().eq("tenant_id", id);
       await service.from("services").delete().eq("tenant_id", id);
       await service.from("contacts").delete().eq("tenant_id", id);
+      await service.from("companies").delete().eq("tenant_id", id);
     }
     for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
@@ -273,6 +288,11 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(detail.data.lines[0].unitPriceCents, 0);
     assert.equal(quotePriceWords(0, "USD"), "Free");
     assert.equal(detail.data.totalCents, 0);
+    assert.equal(detail.data.contactId, personA);
+    assert.equal(detail.data.contactName, "Quinn Buyer");
+    assert.equal(detail.data.companyId, companyA.id);
+    assert.equal(detail.data.companyName, companyA.name);
+    assert.ok(detail.data.createdAt, "the detail carries the creation day for history");
   });
 
   test("marking a quote writes the status and the day it changed", async () => {

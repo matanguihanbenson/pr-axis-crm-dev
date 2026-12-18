@@ -1,16 +1,16 @@
 import { invoiceMoneyWords, type CustomerInvoiceState } from "@/lib/invoice-words";
+import {
+  HISTORY_LIMIT,
+  sortHistoryEntries,
+  type HistoryEntry,
+  type HistoryTone,
+} from "@/lib/record-history";
 
-export const INVOICE_HISTORY_LIMIT = 8;
+export const INVOICE_HISTORY_LIMIT = HISTORY_LIMIT;
 
-export type InvoiceHistoryTone = "neutral" | "ok" | "warn" | "danger";
+export type InvoiceHistoryTone = HistoryTone;
 
-export type InvoiceHistoryEntry = {
-  key: string;
-  at: string;
-  title: string;
-  detail: string | null;
-  tone: InvoiceHistoryTone;
-};
+export type InvoiceHistoryEntry = HistoryEntry;
 
 export type InvoiceHistoryPayment = {
   id: string;
@@ -93,9 +93,5 @@ export function buildInvoiceHistory(
     });
   }
 
-  entries.sort(
-    (left, right) => right.at.localeCompare(left.at) || left.key.localeCompare(right.key),
-  );
-  const cap = Math.max(0, Math.trunc(limit));
-  return entries.slice(0, cap);
+  return sortHistoryEntries(entries, limit);
 }

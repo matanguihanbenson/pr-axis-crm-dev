@@ -1,5 +1,5 @@
-import Link from "next/link";
 import { Building2, FileText, UserRound } from "lucide-react";
+import { LinkedRecordLink } from "@/components/shared/LinkedRecord";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
 import type { CustomerInvoiceDetail } from "@/lib/db/customer-invoices";
@@ -21,45 +21,14 @@ type InvoiceHeaderData = Pick<
   | "currency"
   | "totalCents"
   | "owedCents"
-  | "contactId"
-  | "contactName"
   | "companyId"
   | "companyName"
+  | "contactId"
+  | "contactName"
   | "quoteId"
   | "quoteNumber"
   | "quoteTitle"
 >;
-
-function LinkedRecord({
-  label,
-  href,
-  icon,
-  children,
-}: {
-  label: string;
-  href: string | null;
-  icon: React.ReactNode;
-  children: string;
-}) {
-  return (
-    <div className="min-w-0">
-      <p className="text-xs text-muted">{label}</p>
-      {href ? (
-        <Link
-          href={href}
-          className="inline-flex min-h-11 min-w-0 items-center gap-1.5 text-sm text-accent underline-offset-2 hover:underline focus-visible:underline"
-        >
-          <span aria-hidden className="shrink-0">
-            {icon}
-          </span>
-          <span className="wrap-anywhere">{children}</span>
-        </Link>
-      ) : (
-        <p className="flex min-h-11 items-center text-sm text-muted">{children}</p>
-      )}
-    </div>
-  );
-}
 
 export function InvoiceHeaderCard({
   invoice,
@@ -117,27 +86,27 @@ export function InvoiceHeaderCard({
         </dl>
 
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2 border-t border-hairline pt-3">
-          <LinkedRecord
+          <LinkedRecordLink
             label="Contact"
             href={contactHref}
             icon={<UserRound className="size-4" />}
           >
             {contactHref ? (invoice.contactName ?? "") : INVOICE_DETAIL_EMPTY.contact}
-          </LinkedRecord>
-          <LinkedRecord
+          </LinkedRecordLink>
+          <LinkedRecordLink
             label="Company"
             href={companyHref}
             icon={<Building2 className="size-4" />}
           >
             {companyHref ? (invoice.companyName ?? "") : INVOICE_DETAIL_EMPTY.company}
-          </LinkedRecord>
-          <LinkedRecord
+          </LinkedRecordLink>
+          <LinkedRecordLink
             label="From quote"
             href={quoteHref}
             icon={<FileText className="size-4" />}
           >
             {quoteWords}
-          </LinkedRecord>
+          </LinkedRecordLink>
         </div>
       </CardBody>
     </Card>

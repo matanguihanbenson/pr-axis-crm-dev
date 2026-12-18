@@ -3,6 +3,7 @@
  * show the same words and the same total.
  */
 
+import { LINKED_RECORD_EMPTY } from "@/lib/linked-record-words";
 import { priceWords } from "@/lib/services-words";
 
 export type QuoteStatus = "draft" | "sent" | "accepted" | "declined" | "expired";
@@ -15,6 +16,17 @@ export const QUOTE_STATUS: Record<QuoteStatus, string> = {
   accepted: "Accepted",
   declined: "Declined",
   expired: "Expired",
+};
+
+export const QUOTE_STATUS_TONE: Record<
+  QuoteStatus,
+  "neutral" | "ok" | "warn" | "danger"
+> = {
+  draft: "neutral",
+  sent: "neutral",
+  accepted: "ok",
+  declined: "danger",
+  expired: "warn",
 };
 
 export type QuoteLineInput = {
@@ -46,6 +58,10 @@ export type QuoteSummary = {
 };
 
 export type QuoteDetail = QuoteSummary & {
+  contactId: string | null;
+  companyId: string | null;
+  companyName: string | null;
+  createdAt: string;
   serviceName: string | null;
   note: string | null;
   sentAt: string | null;
@@ -56,6 +72,11 @@ export type QuoteDetail = QuoteSummary & {
 export const QUOTE_EMPTY = {
   list: "No quote is made yet. A quote tells a customer what a job costs before you start it. Press New quote to make the first one.",
   lines: "No line on this quote yet.",
+} as const;
+
+export const QUOTE_DETAIL_EMPTY = {
+  ...LINKED_RECORD_EMPTY,
+  history: "Nothing has happened with this quote yet.",
 } as const;
 
 export const QUOTE_REFUSED = {

@@ -24,6 +24,7 @@ import {
   QUOTE_EMPTY,
   QUOTE_NUDGE,
   QUOTE_STATUS,
+  QUOTE_STATUS_TONE,
   quoteNudgeChip,
   quoteTotalWords,
 } from "@/lib/quotes-words";
@@ -211,7 +212,7 @@ export default async function QuotesPage({ searchParams }: {
                   key: "status",
                   header: "Status",
                   render: (quote) => (
-                    <Badge tone={quote.status === "accepted" ? "ok" : quote.status === "declined" ? "danger" : quote.expired ? "warn" : "neutral"}>
+                    <Badge tone={QUOTE_STATUS_TONE[quote.status]}>
                       {quote.statusWords}
                     </Badge>
                   ),

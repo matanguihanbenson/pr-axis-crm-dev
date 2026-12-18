@@ -1,3 +1,5 @@
+import { LINKED_RECORD_EMPTY } from "@/lib/linked-record-words";
+
 export const INVOICE_STATES = ["draft", "sent", "paid", "void"] as const;
 
 export type CustomerInvoiceState = (typeof INVOICE_STATES)[number];
@@ -23,8 +25,7 @@ export const INVOICE_EMPTY = {
 };
 
 export const INVOICE_DETAIL_EMPTY = {
-  contact: "No contact linked yet.",
-  company: "No company linked yet.",
+  ...LINKED_RECORD_EMPTY,
   quote: "No quote linked yet.",
   history: "Nothing has happened with this invoice yet.",
 } as const;

@@ -393,11 +393,11 @@ test("a Starter reminder also sends the plain link without a PDF attachment", as
   assert.ok(provider.calls[0].text.includes(`/i/${token}`));
 });
 
-test("Vercel Cron gets an hourly route entry, and the route accepts only its bearer secret or the health key", async () => {
+test("Vercel Cron gets a daily route entry, and the route accepts only its bearer secret or the health key", async () => {
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8"));
   const cron = vercel.crons.find((entry) => entry.path === "/api/cron/invoice-reminders");
   assert.ok(cron, "vercel.json schedules the invoice reminder route");
-  assert.match(cron.schedule, /^\d+ \* \* \* \*$/, "the schedule runs hourly");
+  assert.equal(cron.schedule, "20 8 * * *", "the Hobby plan runs the reminder daily at 08:20 UTC");
 
   const source = readFileSync("app/api/cron/invoice-reminders/route.ts", "utf8");
   assert.match(source, /export async function GET/);

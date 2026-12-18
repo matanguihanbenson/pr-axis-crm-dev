@@ -37,6 +37,11 @@ export type QuoteSave =
     };
 
 type Link = { name: string } | { name: string }[] | null;
+type ContactRow = {
+  name: string;
+  company_id: string | null;
+  company: { id: string; name: string } | { id: string; name: string }[] | null;
+};
 
 type ListRow = {
   id: string;
@@ -62,7 +67,9 @@ type DetailRow = {
   sent_at: string | null;
   decided_at: string | null;
   answer_source: QuoteAnswerSource | null;
-  contact: Link;
+  contact_id: string | null;
+  created_at: string;
+  contact: ContactRow | ContactRow[] | null;
   service: { name: string } | { name: string }[] | null;
   lines: Array<{
     id: string;
@@ -81,7 +88,7 @@ const LIST_SELECT =
   "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)";
 
 const DETAIL_SELECT =
-  "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, created_at, contact:contacts(name), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, contact_id, created_at, contact:contacts(name, company_id, company:companies(id, name)), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 /** The day it is where the business is, as the dates on screen use it. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
@@ -244,6 +251,8 @@ export async function getQuote(
     }));
 
   const view = quoteView(data.status, data.valid_until, today, data.answer_source);
+  const contact = one(data.contact);
+  const company = contact ? one(contact.company) : null;
 
   return {
     ok: true,
@@ -251,7 +260,11 @@ export async function getQuote(
       id: data.id,
       number: data.number,
       title: data.title,
-      contactName: one(data.contact)?.name ?? null,
+      contactId: data.contact_id,
+      contactName: contact?.name ?? null,
+      companyId: company?.id ?? null,
+      companyName: company?.name ?? null,
+      createdAt: data.created_at,
       status: view.status,
       statusWords: view.statusWords,
       expired: view.expired,

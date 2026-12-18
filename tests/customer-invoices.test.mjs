@@ -717,6 +717,7 @@ if (!url || !anonKey || !serviceKey) {
     const page = readFileSync("app/(client)/invoices/[id]/page.tsx", "utf8");
     const header = readFileSync("components/client/invoices/InvoiceHeaderCard.tsx", "utf8");
     const historyCard = readFileSync("components/client/invoices/InvoiceHistoryCard.tsx", "utf8");
+    const historyList = readFileSync("components/shared/RecordHistoryCard.tsx", "utf8");
     assert.match(page, /InvoiceHeaderCard/);
     assert.match(header, /From quote/);
     assert.match(header, /href=\{quoteHref\}/);
@@ -728,7 +729,8 @@ if (!url || !anonKey || !serviceKey) {
     assert.match(quotePage, /href="\/invoices"/);
     assert.match(page, /InvoiceHistoryCard/);
     assert.match(page, /sentAt: data\.sentAt/);
-    assert.match(historyCard, /formatDateTime\(entry\.at, timeZone\)/, "the sent line shows when it went out");
+    assert.match(historyCard, /RecordHistoryCard/);
+    assert.match(historyList, /formatDateTime\(entry\.at, timeZone\)/, "the sent line shows when it went out");
   });
 
   test("Send this invoice emails the link, marks it sent and cannot send it twice", async () => {

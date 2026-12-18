@@ -4,12 +4,13 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
+import { QuoteHeaderCard } from "@/components/client/quotes/QuoteHeaderCard";
+import { QuoteHistoryCard } from "@/components/client/quotes/QuoteHistoryCard";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
 import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
 import { MakeInvoiceButton } from "@/components/client/invoices/MakeInvoiceButton";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -17,6 +18,7 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getQuote, todayIn } from "@/lib/db/quotes";
 import { quoteHasLiveLink } from "@/lib/db/quote-links";
+import { buildQuoteHistory } from "@/lib/quote-history";
 import {
   QUOTE_EMPTY,
   QUOTE_SEND,
@@ -88,12 +90,17 @@ export default async function QuoteDetailPage({
     : null;
   const liveLink = await quoteHasLiveLink(supabase, tenant.id, id, today);
   const hasLiveLink = liveLink.ok ? liveLink.data : false;
+  const history = buildQuoteHistory({
+    status: data.status,
+    createdAt: data.createdAt,
+    sentAt: data.sentAt,
+    answeredAt: data.answeredAt,
+    answerSource: data.answerSource,
+  });
 
   return (
     <>
       <PageHeader
-        title={data.title}
-        description={`${data.number} · ${data.statusWords}`}
         backHref="/quotes"
         breadcrumbs={[{ label: "Quotes", href: "/quotes" }, { label: data.number }]}
         actions={
@@ -107,14 +114,14 @@ export default async function QuoteDetailPage({
         }
       />
 
+      <div className="space-y-4">
+        <QuoteHeaderCard quote={data} currency={currency} />
+
       <div className="grid min-w-0 items-start gap-4 wrap-anywhere xl:grid-cols-3">
         <Card className="min-w-0 xl:col-span-2">
           <CardHeader
             title={tenant.business_name}
             description="This is what your customer reads."
-            action={
-              <Badge tone={data.status === "accepted" ? "ok" : "neutral"}>{data.statusWords}</Badge>
-            }
           />
           <CardBody className="space-y-4 border-t border-hairline">
             <div className="flex flex-wrap items-start justify-between gap-2">
@@ -187,29 +194,33 @@ export default async function QuoteDetailPage({
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader
-            title="Where this quote stands"
-            description="A press writes the status and the day it changed."
-          />
-          <CardBody className="space-y-4 border-t border-hairline">
-            <SendQuoteButton
-              quoteId={data.id}
-              canWrite={canWrite}
-              sent={Boolean(data.sentAt)}
-              closed={closed}
-              hasLiveLink={hasLiveLink}
+        <div className="space-y-4">
+          <Card>
+            <CardHeader
+              title="Where this quote stands"
+              description="A press writes the status and the day it changed."
             />
-            <QuoteStatusButtons
-              quoteId={data.id}
-              status={data.status}
-              canWrite={canWrite}
-              expired={data.expired}
-              validUntil={data.validUntil}
-              answeredByCustomer={answeredByCustomer}
-            />
-          </CardBody>
-        </Card>
+            <CardBody className="space-y-4 border-t border-hairline">
+              <SendQuoteButton
+                quoteId={data.id}
+                canWrite={canWrite}
+                sent={Boolean(data.sentAt)}
+                closed={closed}
+                hasLiveLink={hasLiveLink}
+              />
+              <QuoteStatusButtons
+                quoteId={data.id}
+                status={data.status}
+                canWrite={canWrite}
+                expired={data.expired}
+                validUntil={data.validUntil}
+                answeredByCustomer={answeredByCustomer}
+              />
+            </CardBody>
+          </Card>
+          <QuoteHistoryCard entries={history} timeZone={timeZone} />
+        </div>
+      </div>
       </div>
     </>
   );
