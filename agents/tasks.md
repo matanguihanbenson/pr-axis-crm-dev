@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-222 Catch up client help for Pipeline, Leads, Templates, the quote page and the Automations list, with the new summary cards, search, filters, row facts and plain empty lines, and refreshed stale Leads tab and filter wording. Read D-506. Done 18 Dec 2026; `npm run check:help` passes with 71 articles, 14 topics, 280 addresses, 1612 labels, 134 cross-links and 38 pictures; `npm run check:decisions` passes. No browser visual check was done.
+
 - [x] T-223 Make the Services page easier to scan with a count line and filtered count, search by service name, an Availability filter for Offered and No longer offered, rows showing name, price, duration and completed visits this month, 44 px rows, plain empty lines and browser-free tests; fix the stale contacts.stage scan to read only the contacts query chain. Read D-505. Done 18 Dec 2026; `tests/services.test.mjs` passes 11 tests, `tests/services-list.test.mjs` passes 3 tests and `tests/contacts-customers.test.mjs` passes 2 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass. No browser visual check was done.
 
 - [x] T-221 Redesign the client login page with a two-panel brand layout on wide screens, PR-AXIS name, one calm CRM line and a simple CSS-drawn product preview beside the form, one clean column with the short brand line above the form on narrow screens, unchanged sign-in, reset, sign-up and Turnstile behaviour, 44 px targets and browser-free tests. Read D-504. Done 18 Dec 2026; `tests/login-layout.test.mjs` passes 4 tests; typecheck, production build, check:tenant-scope, check:prohibited and check:decisions pass. No browser visual check was done.
