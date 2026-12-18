@@ -239,7 +239,7 @@ export type Message = {
 export type Appointment = {
   id: string;
   tenant_id: string;
-  contact_id: string;
+  contact_id: string | null;
   title: string;
   starts_at: string | null;
   ends_at: string | null;

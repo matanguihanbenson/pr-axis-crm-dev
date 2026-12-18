@@ -331,6 +331,7 @@ export default async function SettingsPage({
                     active={bookingLink.data.active}
                     canWrite={canWrite}
                     settings={bookingSlotSettingsFrom(tenant)}
+                    businessHours={tenant.business_hours}
                   />
                 ) : null}
                 <Button

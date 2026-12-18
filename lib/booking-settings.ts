@@ -1,4 +1,5 @@
 import {
+  bookingAvailabilityFromHours,
   BOOKING_BUFFER_OPTIONS,
   BOOKING_DAY_OFF_NOTE_MAX,
   BOOKING_DAYS_OFF_MAX,
@@ -262,7 +263,40 @@ export type BookingAvailabilityFormInput = {
   minNoticeMinutes: string;
   weekdays: Record<string, BookingAvailabilityFormWeekday>;
   daysOff: Array<{ date: string; note: string }>;
+  /** False when the owner changed only the other fields, so a null fallback stays null. */
+  weekdaysChanged?: boolean;
 };
+
+function sameAvailability(a: BookingAvailability, b: BookingAvailability): boolean {
+  return DAYS.every(({ key }) => {
+    const left = a[key];
+    const right = b[key];
+    if (!left || !right) return !left && !right;
+    return left.open === right.open && left.close === right.close;
+  });
+}
+
+/**
+ * A null availability means "keep using the business hours". Saving only the
+ * buffer, notice, slot length or days off must not turn that fallback into an
+ * explicit empty rule that closes every day.
+ */
+export function resolveSavedAvailability(input: {
+  current: BookingAvailability | null;
+  saved: BookingAvailability | null;
+  businessHours: unknown;
+  weekdaysChanged?: boolean;
+}): BookingAvailability | null {
+  if (input.saved === null) return input.current;
+  if (input.weekdaysChanged === false) return input.current;
+  if (input.weekdaysChanged === true) return input.saved;
+  if (input.current === null) {
+    if (Object.keys(input.saved).length === 0) return null;
+    const fromHours = bookingAvailabilityFromHours(input.businessHours);
+    if (fromHours && sameAvailability(input.saved, fromHours)) return null;
+  }
+  return input.saved;
+}
 
 export type BookingAvailabilityParse =
   | {

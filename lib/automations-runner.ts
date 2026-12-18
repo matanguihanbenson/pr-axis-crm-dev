@@ -68,7 +68,7 @@ type ContactRow = {
 
 type VisitRow = {
   id: string;
-  contact_id: string;
+  contact_id: string | null;
   starts_at: string | null;
   status: string;
   is_test: boolean;
@@ -402,7 +402,7 @@ async function scheduleVisitReminders(
     }
     for (let stepIndex = 0; stepIndex < automation.steps.length; stepIndex += 1) {
       const step = automation.steps[stepIndex];
-      if (!step) continue;
+      if (!step || !visit.contact_id) continue;
       const created = await createAutomationRun(admin, {
         tenantId: event.tenantId,
         automationId: automation.id,

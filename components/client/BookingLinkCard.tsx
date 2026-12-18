@@ -13,11 +13,13 @@ export function BookingLinkCard({
   active,
   canWrite,
   settings,
+  businessHours,
 }: {
   url: string;
   active: boolean;
   canWrite: boolean;
   settings: BookingSlotSettings;
+  businessHours: unknown;
 }) {
   return (
     <Card>
@@ -65,7 +67,11 @@ export function BookingLinkCard({
             ? "Anyone with this link can pick an active service and a free time."
             : "Customers who open this link see that the booking link is not active."}
         </p>
-        <BookingAvailabilitySection settings={settings} canWrite={canWrite} />
+        <BookingAvailabilitySection
+          settings={settings}
+          businessHours={businessHours}
+          canWrite={canWrite}
+        />
       </CardBody>
     </Card>
   );

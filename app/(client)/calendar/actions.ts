@@ -361,7 +361,7 @@ export async function setAppointmentStatusAction(input: {
         appointmentId: appointment.id,
       });
     }
-    if (!appointment.is_test) {
+    if (!appointment.is_test && appointment.contact_id) {
       const admin = getAdminSupabase();
       if (admin) {
         const actor = { contactId: appointment.contact_id, appointmentId: appointment.id };

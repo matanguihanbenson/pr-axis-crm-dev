@@ -259,7 +259,7 @@ export function AppointmentMonth({
                         className="block px-5 py-3 text-sm hover:bg-surface"
                       >
                         <span className="block truncate text-ink">
-                          {names.get(appointment.contact_id) ?? appointment.title}
+                          {(appointment.contact_id ? names.get(appointment.contact_id) : null) ?? appointment.title}
                         </span>
                         <span className="mt-0.5 flex items-center justify-between gap-2">
                           <span className="text-xs text-muted">

@@ -141,6 +141,78 @@ test("a Staff save is refused before any write or audit row", async () => {
   assert.equal(audits.length, 0);
 });
 
+const BLANK_WEEKDAYS = Object.fromEntries(
+  ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [
+    day,
+    { enabled: false, start: "", end: "" },
+  ]),
+);
+
+test("saving only a buffer when no availability was set keeps the opening-hours fallback", async () => {
+  const result = await saveBookingAvailabilityAction({
+    slotMinutes: "30",
+    bufferMinutes: "30",
+    minNoticeMinutes: "30",
+    weekdays: BLANK_WEEKDAYS,
+    daysOff: [],
+  });
+
+  assert.equal(result.error, null);
+  assert.equal(updates.length, 1);
+  assert.equal(updates[0].patch.booking_availability, null);
+  assert.equal(updates[0].patch.booking_buffer_minutes, 30);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].detail.after.availability, null);
+});
+
+test("saving untouched prefilled weekdays keeps availability null", async () => {
+  const prefilled = Object.fromEntries(
+    Object.entries(OPEN_ALL_WEEK).map(([day, hours]) => [
+      day,
+      { enabled: true, start: hours.open, end: hours.close },
+    ]),
+  );
+  const result = await saveBookingAvailabilityAction({
+    slotMinutes: "30",
+    bufferMinutes: "60",
+    minNoticeMinutes: "120",
+    weekdays: prefilled,
+    daysOff: [],
+  });
+
+  assert.equal(result.error, null);
+  assert.equal(updates[0].patch.booking_availability, null);
+  assert.equal(updates[0].patch.booking_buffer_minutes, 60);
+});
+
+test("changing a weekday saves explicit availability even when it matches business hours", async () => {
+  const prefilled = Object.fromEntries(
+    Object.entries(OPEN_ALL_WEEK).map(([day, hours]) => [
+      day,
+      { enabled: true, start: hours.open, end: hours.close },
+    ]),
+  );
+  const result = await saveBookingAvailabilityAction({
+    slotMinutes: "30",
+    bufferMinutes: "0",
+    minNoticeMinutes: "30",
+    weekdays: prefilled,
+    daysOff: [],
+    weekdaysChanged: true,
+  });
+
+  assert.equal(result.error, null);
+  assert.deepEqual(updates[0].patch.booking_availability, {
+    monday: { open: "09:00", close: "17:00" },
+    tuesday: { open: "09:00", close: "17:00" },
+    wednesday: { open: "09:00", close: "17:00" },
+    thursday: { open: "09:00", close: "17:00" },
+    friday: { open: "09:00", close: "17:00" },
+    saturday: { open: "09:00", close: "17:00" },
+    sunday: { open: "09:00", close: "17:00" },
+  });
+});
+
 test("an invalid weekday time is refused with its field named", async () => {
   const result = await saveBookingAvailabilityAction({
     ...INPUT,

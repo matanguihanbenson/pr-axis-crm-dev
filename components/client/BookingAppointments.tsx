@@ -82,7 +82,7 @@ export function BookingAppointments({
                       </time>
                       <section className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1 @2xl:grid-cols-3">
                         <header className="min-w-0">
-                          <p className="text-sm font-semibold wrap-anywhere text-ink">{appointment.contact.name || appointment.title}</p>
+                          <p className="text-sm font-semibold wrap-anywhere text-ink">{appointment.contact?.name || appointment.title}</p>
                           <p className="text-xs tabular-nums text-muted">
                             {starts ? clock.format(starts) : "Time not set"}
                             {starts && appointment.ends_at ? ` – ${clock.format(new Date(appointment.ends_at))}` : ""}

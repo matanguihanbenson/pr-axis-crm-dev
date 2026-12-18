@@ -151,6 +151,7 @@ export default async function VisitsPage({
             active={bookingLink.data.active}
             canWrite={can(role, "settings.write")}
             settings={bookingSlotSettingsFrom(tenant)}
+            businessHours={tenant.business_hours}
           />
         </div>
       ) : null}

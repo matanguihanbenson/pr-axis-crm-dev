@@ -220,7 +220,11 @@ export async function moveManagedBooking(
   );
   if (!moved.ok) {
     const detail = JSON.stringify(moved.error.detail ?? {});
-    if (detail.includes("CRM_BOOKING_SLOT_TAKEN") || detail.includes("CRM_BOOKING_CAPACITY")) {
+    if (
+      detail.includes("CRM_BOOKING_SLOT_TAKEN") ||
+      detail.includes("CRM_BOOKING_CAPACITY") ||
+      detail.includes("CRM_BOOKING_RULE_VIOLATION")
+    ) {
       return { ok: false, reason: "taken" };
     }
     return { ok: false, reason: "failed", message: moved.error.message };

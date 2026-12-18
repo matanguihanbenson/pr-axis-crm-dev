@@ -389,8 +389,9 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
     }
 
     // The booking is committed, so a trigger failure must not fail the visitor.
+    // A test booking has no contact and must send nothing anywhere.
     const admin = getAdminSupabase();
-    if (admin) {
+    if (admin && !values.isTest && booking.data.contactId) {
       await triggerBookingCreated(
         admin,
         tenantId,

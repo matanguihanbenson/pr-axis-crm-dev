@@ -11,6 +11,7 @@ import {
   parseBookingIntro,
   parseBookingSettings,
   parseMeetingMethods,
+  resolveSavedAvailability,
   type BookingAvailabilityFormInput,
 } from "@/lib/booking-settings";
 import { BOOKING_HOURS_SAVED } from "@/lib/booking-link";
@@ -105,6 +106,12 @@ export async function saveBookingAvailabilityAction(
     if (!parsed.ok) return { error: parsed.error, notice: null, fields: parsed.fields };
 
     const current = bookingSlotSettingsFrom(session.data.tenant);
+    const availability = resolveSavedAvailability({
+      current: current.availability,
+      saved: parsed.values.availability,
+      businessHours: session.data.tenant.business_hours,
+      weekdaysChanged: input.weekdaysChanged,
+    });
     const saved = await saveBookingAvailability(
       admin,
       tenantId,
@@ -115,7 +122,7 @@ export async function saveBookingAvailabilityAction(
         minNoticeMinutes: current.minNoticeMinutes,
         daysOff: current.daysOff,
       },
-      parsed.values,
+      { ...parsed.values, availability },
       { actorId: session.data.userId, actorRole: session.data.role },
     );
     if (!saved.ok) throw saved.error;

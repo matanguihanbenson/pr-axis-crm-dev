@@ -35,8 +35,9 @@ test("appointment onboarding, activation, booking and customized retry on confir
     assert.deepEqual(ok(await admin.from("tenant_modules").select("module_id").eq("tenant_id",tenant.id).eq("enabled",true))
       .map(row=>row.module_id).sort(),["appointment","booking_page","core_crm"]);
     assert.equal(success(await getPublicBookingTenant(slug)).id,tenant.id);
+    const manilaDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now()+3*86400000));
     const input={tenantId:tenant.id,name:"Appointment customer",phone:"+15555550987",email:"customer@example.com",
-      startsAt:new Date(Date.now()+172800000).toISOString(),slotMinutes:30,isTest:false,
+      startsAt:new Date(`${manilaDay}T10:00:00+08:00`).toISOString(),slotMinutes:30,isTest:false,
       meetingMethod:{id:"phone",label:"Phone call",details:""}};
     const booking=success(await createPublicBooking(input));
     assert.ok(booking.appointmentId);

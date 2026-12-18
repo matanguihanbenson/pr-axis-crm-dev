@@ -4,11 +4,12 @@ import { query, type Result } from "./result";
 import type { BookingFilters } from "@/lib/booking-filters";
 import { zonedTimeToUtc } from "@/lib/booking";
 
-export type BookingRow = Pick<Appointment,"id"|"title"|"contact_id"|"starts_at"|"ends_at"|"booking_date"|"status"|"is_test"|"meeting_method"> & {contact:{name:string}};
+export type BookingRow = Pick<Appointment,"id"|"title"|"contact_id"|"starts_at"|"ends_at"|"booking_date"|"status"|"is_test"|"meeting_method"> & {contact:{name:string} | null};
 
 export function filteredBookings(db:SupabaseClient,tenantId:string,filters:BookingFilters,zone:string,page:number,contactId?:string){
   return query<{rows:BookingRow[]; total:number}>(async()=>{
-    let read=db.from("appointments").select("id,title,contact_id,starts_at,ends_at,booking_date,status,is_test,meeting_method,contact:contacts!inner(name)",{count:"exact"})
+    const contactJoin=filters.q?"contact:contacts!inner(name)":"contact:contacts(name)";
+    let read=db.from("appointments").select(`id,title,contact_id,starts_at,ends_at,booking_date,status,is_test,meeting_method,${contactJoin}`,{count:"exact"})
       .eq("tenant_id",tenantId).is("deleted_at",null);
     if(contactId)read=read.eq("contact_id",contactId);
     if(filters.q)read=read.ilike("contact.name","%"+filters.q.replace(/[\\%_]/g,"\\$&")+"%");
@@ -111,7 +112,7 @@ export async function getVisitForEdit(
 ): Promise<Result<VisitForEdit | null>> {
   const result = await query<{
     id: string;
-    contact_id: string;
+    contact_id: string | null;
     service_id: string | null;
     starts_at: string | null;
     staff_user_id: string | null;
@@ -126,7 +127,9 @@ export async function getVisitForEdit(
       .maybeSingle(),
   );
   if (!result.ok) return result;
-  if (!result.data || !result.data.starts_at) return { ok: true, data: null };
+  if (!result.data || !result.data.starts_at || !result.data.contact_id) {
+    return { ok: true, data: null };
+  }
   return {
     ok: true,
     data: {

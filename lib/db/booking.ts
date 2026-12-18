@@ -257,7 +257,7 @@ export type NewBooking = {
  */
 export async function createPublicBooking(
   input: NewBooking,
-): Promise<Result<{ contactId: string; appointmentId: string; manageToken: string | null }>> {
+): Promise<Result<{ contactId: string | null; appointmentId: string; manageToken: string | null }>> {
   const admin = getAdminSupabase();
   if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };
 
@@ -318,20 +318,19 @@ export async function createPublicBooking(
     serviceName = service.data.name;
   }
 
-  const phone = input.phone.trim();
-  const email = input.email.trim().toLowerCase();
-
-  const lead = await createLead(admin, input.tenantId, {
-    name: input.name.trim(),
-    phone,
-    email,
-    source: "booking",
-  });
-  if (!lead.ok) return lead;
-
-  const contactId = lead.data.created
-    ? lead.data.contact.id
-    : lead.data.duplicate.id;
+  let contactId: string | null = null;
+  if (!input.isTest) {
+    const phone = input.phone.trim();
+    const email = input.email.trim().toLowerCase();
+    const lead = await createLead(admin, input.tenantId, {
+      name: input.name.trim(),
+      phone,
+      email,
+      source: "booking",
+    });
+    if (!lead.ok) return lead;
+    contactId = lead.data.created ? lead.data.contact.id : lead.data.duplicate.id;
+  }
 
   const slotMinutes = input.slotMinutes > 0 ? input.slotMinutes : 30;
   const endsAt = input.startsAt
@@ -364,7 +363,10 @@ export async function createPublicBooking(
         }),
       };
     }
-    if (thrown.includes("CRM_BOOKING_SLOT_TAKEN")) {
+    if (
+      thrown.includes("CRM_BOOKING_SLOT_TAKEN") ||
+      thrown.includes("CRM_BOOKING_RULE_VIOLATION")
+    ) {
       return {
         ok: false,
         error: new AppError("CRM_BOOKING_SAVE_FAILED", { detail: { reason: "slot_taken" } }),
@@ -391,20 +393,22 @@ export async function createPublicBooking(
     return appointment;
   }
 
-  // The appointment is the booking, so the lead is flagged only once it exists:
-  // a refused slot must not leave the contact marked as booked.
-  const flagged = await query<null>(async () => {
-    const { error } = await admin
-      .from("contacts")
-      .update({ booked: true, last_activity_at: new Date().toISOString() })
-      .eq("id", contactId)
-      .eq("tenant_id", input.tenantId);
-    return { data: null, error };
-  }, "CRM_BOOKING_SAVE_FAILED");
-  if (!flagged.ok) {
-    // The booking is committed, so a failed flag must not fail the visitor; the
-    // health view records it instead.
-    await logHealthEvent(admin, flagged.error, { tenantId: input.tenantId });
+  if (contactId) {
+    // The appointment is the booking, so the lead is flagged only once it exists:
+    // a refused slot must not leave the contact marked as booked.
+    const flagged = await query<null>(async () => {
+      const { error } = await admin
+        .from("contacts")
+        .update({ booked: true, last_activity_at: new Date().toISOString() })
+        .eq("id", contactId)
+        .eq("tenant_id", input.tenantId);
+      return { data: null, error };
+    }, "CRM_BOOKING_SAVE_FAILED");
+    if (!flagged.ok) {
+      // The booking is committed, so a failed flag must not fail the visitor; the
+      // health view records it instead.
+      await logHealthEvent(admin, flagged.error, { tenantId: input.tenantId });
+    }
   }
 
   // The customer's own link is the token the database minted for this row. A

@@ -46,7 +46,7 @@ export function AppointmentDayPanel({
           <AppointmentRow
             key={appointment.id}
             appointment={appointment}
-            name={names.get(appointment.contact_id) ?? appointment.title}
+            name={(appointment.contact_id ? names.get(appointment.contact_id) : null) ?? appointment.title}
             timeZone={timeZone}
             editHref={editHref?.(appointment.id)}
           />

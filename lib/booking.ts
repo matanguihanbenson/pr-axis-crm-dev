@@ -198,11 +198,8 @@ export function bookingAvailabilityFrom(row: BookingAvailabilityRow): BookingAva
   };
 }
 
-function effectiveWeekHours(
-  storedHours: unknown,
-  availability: BookingAvailability | null,
-): BookingAvailability | null {
-  if (availability !== null) return availability;
+/** The weekday rule the booking link uses when no owner rule is set. */
+export function bookingAvailabilityFromHours(storedHours: unknown): BookingAvailability | null {
   if (storedHours === null || storedHours === undefined) return null;
   const hours = businessHoursFrom(storedHours);
   const open: BookingAvailability = {};
@@ -215,6 +212,14 @@ function effectiveWeekHours(
     open[key] = { open: day.open, close: day.close };
   }
   return Object.keys(open).length > 0 ? open : null;
+}
+
+function effectiveWeekHours(
+  storedHours: unknown,
+  availability: BookingAvailability | null,
+): BookingAvailability | null {
+  if (availability !== null) return availability;
+  return bookingAvailabilityFromHours(storedHours);
 }
 
 function shortClock(value: string): string {

@@ -8,6 +8,7 @@ import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Input";
 import {
+  bookingAvailabilityFromHours,
   BOOKING_BUFFER_OPTIONS,
   BOOKING_DAY_OFF_NOTE_MAX,
   BOOKING_DAYS_OFF_MAX,
@@ -21,10 +22,14 @@ import { toastFailed } from "@/lib/toast";
 
 type WeekdayDraft = { enabled: boolean; start: string; end: string };
 
-function weekdayDrafts(settings: BookingSlotSettings): Record<string, WeekdayDraft> {
+function weekdayDrafts(
+  settings: BookingSlotSettings,
+  businessHours: unknown,
+): Record<string, WeekdayDraft> {
+  const source = settings.availability ?? bookingAvailabilityFromHours(businessHours);
   return Object.fromEntries(
     DAYS.map(({ key }) => {
-      const day = settings.availability?.[key];
+      const day = source?.[key];
       return [key, { enabled: Boolean(day), start: day?.open ?? "", end: day?.close ?? "" }];
     }),
   );
@@ -45,16 +50,19 @@ const FIELD_CLASS =
 
 export function BookingAvailabilitySection({
   settings,
+  businessHours,
   canWrite,
 }: {
   settings: BookingSlotSettings;
+  businessHours: unknown;
   canWrite: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
   const [weekdays, setWeekdays] = useState<Record<string, WeekdayDraft>>(() =>
-    weekdayDrafts(settings),
+    weekdayDrafts(settings, businessHours),
   );
+  const [weekdaysChanged, setWeekdaysChanged] = useState(false);
   const [slotMinutes, setSlotMinutes] = useState(String(settings.slotMinutes));
   const [bufferMinutes, setBufferMinutes] = useState(String(settings.bufferMinutes));
   const [minNoticeMinutes, setMinNoticeMinutes] = useState(
@@ -83,6 +91,7 @@ export function BookingAvailabilitySection({
   }
 
   function updateWeekday(key: string, patch: Partial<WeekdayDraft>) {
+    setWeekdaysChanged(true);
     setWeekdays((current) => {
       const previous = current[key] ?? { enabled: false, start: "", end: "" };
       return { ...current, [key]: { ...previous, ...patch } };
@@ -146,6 +155,7 @@ export function BookingAvailabilitySection({
         minNoticeMinutes,
         weekdays,
         daysOff,
+        weekdaysChanged,
       });
       dismissLoading();
       if (result.error) {
