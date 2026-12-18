@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-210 Make the Reports page answer where money and work come from for the picked range with top five clients by paid revenue linking each client, top five services by completed visit value, and a Bookings and pipeline card with completed visits, bookings made and open pipeline value, plus plain empty lines and tenant-scoped reads. Read D-493. Done 18 Dec 2026; `tests/reports.test.mjs` passes 12 tests; typecheck, build, tenant-scope, prohibited and decisions checks pass.
+
 - [x] T-208 Fix the three booking review findings: keep the business-hours fallback when availability is null and only a buffer or other setting is saved, stop admin test bookings from creating a lead or firing workflows and automations, enforce availability, days off, notice and buffer rules inside the booking and move functions under a lock with a hosted migration, and add focused tests. Read D-491. Done 18 Dec 2026; `tests/booking-rule-guards.test.mjs` passes 5 tests and focused booking tests pass; typecheck, build, tenant-scope, prohibited and decisions checks pass.
 
 - [x] T-209 Redesign signup and onboarding with a clear exit on every step, safe cleanup for unverified signups and resume for verified drafts, an optional business logo with Skip for now, friendly one-question steps, progress bar and tappable template cards, updated client help and browser-free tests. Read D-492. Done 18 Dec 2026; `tests/onboarding-account.test.mjs` passes 8 tests; typecheck, build, check:help, check:tenant-scope, check:prohibited and check:decisions pass.

@@ -4,6 +4,7 @@ import {
   CalendarDays,
   ChartColumn,
   ReceiptText,
+  Users,
   Wallet,
   Wrench,
 } from "lucide-react";
@@ -272,7 +273,7 @@ function TopServicesCard({ data, rangeSlug }: { data: ReportData; rangeSlug: Rep
       <CardHeader
         title="Top services"
         icon={<Wrench className="size-4" aria-hidden />}
-        description="The three services with the most completed visits in this range."
+        description="The five services with the most completed visit value in this range."
       />
       <CardBody className="border-t border-hairline">
         {data.topServices.length === 0 ? (
@@ -290,14 +291,101 @@ function TopServicesCard({ data, rangeSlug }: { data: ReportData; rangeSlug: Rep
                 >
                   {service.name}
                 </Link>
-                <span className="shrink-0 tabular-nums text-muted">
-                  {service.completedCount.toLocaleString("en-US")}{" "}
-                  {service.completedCount === 1 ? "visit" : "visits"}
+                <span className="shrink-0 text-right tabular-nums text-muted">
+                  <span className="block text-ink">{money(service.valueCents, data.currency)}</span>
+                  <span className="block text-xs">
+                    {service.completedCount.toLocaleString("en-US")}{" "}
+                    {service.completedCount === 1 ? "visit" : "visits"}
+                  </span>
                 </span>
               </li>
             ))}
           </ol>
         )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function TopClientsCard({ data }: { data: ReportData }) {
+  return (
+    <Card>
+      <CardHeader
+        title="Top clients"
+        icon={<Users className="size-4" aria-hidden />}
+        description="The five clients with the most paid revenue in this range."
+      />
+      <CardBody className="border-t border-hairline">
+        {data.topClients.length === 0 ? (
+          <EmptyState compact icon={Users} title={REPORT_EMPTY.topClients} />
+        ) : (
+          <ol className="divide-y divide-hairline">
+            {data.topClients.map((client) => (
+              <li
+                key={`${client.kind}-${client.id}`}
+                className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+              >
+                <Link
+                  href={client.href}
+                  className="touch-target inline-flex min-w-0 items-center font-medium wrap-anywhere text-ink underline-offset-2 hover:text-accent hover:underline"
+                >
+                  {client.name}
+                </Link>
+                <span className="shrink-0 tabular-nums text-ink">
+                  {money(client.amountCents, data.currency)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function BookingsPipelineCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
+  const { visits, bookings, deals, currency } = data;
+  const isEmpty =
+    visits.completedCount === 0 && bookings.madeCount === 0 && deals.openValueCents === 0;
+  return (
+    <Card>
+      <CardHeader
+        title="Bookings and pipeline"
+        icon={<CalendarDays className="size-4" aria-hidden />}
+        description="Completed visits, bookings made and open pipeline in this range."
+      />
+      <CardBody className="border-t border-hairline">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Stat
+            label="Completed visits"
+            value={visits.completedCount.toLocaleString("en-US")}
+          />
+          <Stat
+            label="Bookings made"
+            value={bookings.madeCount.toLocaleString("en-US")}
+          />
+          <Stat
+            label="Open pipeline"
+            value={
+              <>
+                {money(deals.openValueCents, currency)}
+                <p className="mt-1 text-xs font-normal text-muted">
+                  {openCountWords(deals.openCount)}
+                </p>
+              </>
+            }
+          />
+        </dl>
+        {isEmpty ? (
+          <div className="mt-4">
+            <EmptyState compact icon={CalendarDays} title={REPORT_EMPTY.bookingsPipeline} />
+          </div>
+        ) : null}
+        <div className="mt-4 border-t border-hairline pt-2">
+          <ReportActionLink href={reportVisitsHref(rangeSlug)}>
+            View completed visits
+          </ReportActionLink>
+        </div>
       </CardBody>
     </Card>
   );
@@ -364,7 +452,7 @@ export default async function ReportsPage({
           <InfoPopover
             title="Reports"
             label="Reports"
-            body="Every block reads the records for this business. The range changes money in, completed visits, top services and won or lost deals. Still owed shows sent invoices with a balance as of today. Open pipeline value is rebuilt at the end of the range. Money uses your business currency."
+            body="Every block reads the records for this business. The range changes money in, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Still owed shows sent invoices with a balance as of today. Open pipeline value is rebuilt at the end of the range. Money uses your business currency."
           />
         }
       />
@@ -390,7 +478,11 @@ export default async function ReportsPage({
           <VisitsCard data={data} rangeSlug={slug} />
           <DealsCard data={data} rangeSlug={slug} />
         </div>
-        <TopServicesCard data={data} rangeSlug={slug} />
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <TopClientsCard data={data} />
+          <TopServicesCard data={data} rangeSlug={slug} />
+        </div>
+        <BookingsPipelineCard data={data} rangeSlug={slug} />
       </section>
     </>
   );

@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { zonedTimeToUtc } from "@/lib/booking";
-import { query, type Result } from "./result";
+import { query, queryPage, type Result } from "./result";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
@@ -20,7 +20,24 @@ export const REPORT_EMPTY = {
   visits: "No completed visits in this range.",
   deals: "No deal was won or lost in this range.",
   topServices: "No service has a completed visit in this range.",
+  topClients: "No paid revenue in this range yet.",
+  bookingsPipeline: "No bookings or open pipeline in this range yet.",
 } as const;
+
+export type ReportClient = {
+  kind: "contact" | "company";
+  id: string;
+  name: string;
+  href: string;
+  amountCents: number;
+};
+
+export type ReportTopService = {
+  serviceId: string;
+  name: string;
+  completedCount: number;
+  valueCents: number;
+};
 
 export type ReportMonth = {
   key: string;
@@ -65,7 +82,9 @@ export type ReportData = {
     openCount: number;
     openValueCents: number;
   };
-  topServices: Array<{ serviceId: string; name: string; completedCount: number }>;
+  topServices: ReportTopService[];
+  topClients: ReportClient[];
+  bookings: { madeCount: number };
 };
 
 type MonthRef = { year: number; month: number };
@@ -81,7 +100,8 @@ type InvoiceRow = {
   payments: Array<{ amount_cents: number | string }> | null;
 };
 
-type ServiceJoin = { name: string | null } | Array<{ name: string | null }> | null;
+type Joined<T> = T | T[] | null;
+type ServiceJoin = Joined<{ name: string | null }>;
 
 type VisitRow = {
   price_cents: number | string | null;
@@ -105,6 +125,13 @@ type OpenRow = {
   archived_at: string | null;
   deleted_at: string | null;
 };
+
+type ClientPaymentRow = {
+  amount_cents: number | string;
+  invoice: Joined<{ contact_id: string | null; company_id: string | null }>;
+};
+
+type NamedRow = { id: string; name: string };
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -231,9 +258,13 @@ function wholeCents(value: number | string | null | undefined): number {
   return Math.round(numberValue(value));
 }
 
-function joinedService(value: ServiceJoin): { name: string | null } | null {
+function one<T>(value: Joined<T>): T | null {
   if (!value) return null;
   return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+function joinedService(value: ServiceJoin): { name: string | null } | null {
+  return one(value);
 }
 
 function dealAmount(
@@ -265,6 +296,8 @@ export async function getReports(
 
   const [
     paymentsResult,
+    clientPaymentsResult,
+    bookingsMadeResult,
     invoicesResult,
     visitsResult,
     closedDealsResult,
@@ -278,6 +311,25 @@ export async function getReports(
         .eq("tenant_id", tenantId)
         .gte("paid_on", range.from)
         .lte("paid_on", range.to),
+    ),
+    query<ClientPaymentRow[]>(() =>
+      supabase
+        .from("customer_invoice_payments")
+        .select("amount_cents, invoice:customer_invoices!inner(contact_id, company_id, tenant_id)")
+        .eq("tenant_id", tenantId)
+        .gte("paid_on", range.from)
+        .lte("paid_on", range.to)
+        .eq("invoice.tenant_id", tenantId),
+    ),
+    queryPage<{ id: string }>(() =>
+      supabase
+        .from("appointments")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId)
+        .eq("is_test", false)
+        .is("deleted_at", null)
+        .gte("created_at", range.startIso)
+        .lt("created_at", range.endIso),
     ),
     query<InvoiceRow[]>(() =>
       supabase
@@ -325,6 +377,8 @@ export async function getReports(
   ]);
 
   if (!paymentsResult.ok) return paymentsResult;
+  if (!clientPaymentsResult.ok) return clientPaymentsResult;
+  if (!bookingsMadeResult.ok) return bookingsMadeResult;
   if (!invoicesResult.ok) return invoicesResult;
   if (!visitsResult.ok) return visitsResult;
   if (!closedDealsResult.ok) return closedDealsResult;
@@ -368,19 +422,102 @@ export async function getReports(
 
   let completedCount = 0;
   let bookingValueCents = 0;
-  const byService = new Map<string, { serviceId: string; name: string; completedCount: number }>();
+  const byService = new Map<string, ReportTopService>();
   for (const visit of visitsResult.data) {
     completedCount += 1;
-    bookingValueCents += wholeCents(visit.price_cents);
+    const visitValue = wholeCents(visit.price_cents);
+    bookingValueCents += visitValue;
     if (!visit.service_id) continue;
     const name = joinedService(visit.service)?.name?.trim() || "Service";
     const held = byService.get(visit.service_id);
-    if (held) held.completedCount += 1;
-    else byService.set(visit.service_id, { serviceId: visit.service_id, name, completedCount: 1 });
+    if (held) {
+      held.completedCount += 1;
+      held.valueCents += visitValue;
+    } else {
+      byService.set(visit.service_id, {
+        serviceId: visit.service_id,
+        name,
+        completedCount: 1,
+        valueCents: visitValue,
+      });
+    }
   }
   const topServices = [...byService.values()]
-    .sort((left, right) => right.completedCount - left.completedCount || left.name.localeCompare(right.name))
-    .slice(0, 3);
+    .sort(
+      (left, right) =>
+        right.valueCents - left.valueCents ||
+        right.completedCount - left.completedCount ||
+        left.name.localeCompare(right.name),
+    )
+    .slice(0, 5);
+
+  const clientTotals = new Map<
+    string,
+    { kind: ReportClient["kind"]; id: string; amountCents: number }
+  >();
+  for (const payment of clientPaymentsResult.data) {
+    const invoice = one(payment.invoice);
+    if (!invoice) continue;
+    const kind: ReportClient["kind"] | null = invoice.company_id
+      ? "company"
+      : invoice.contact_id
+        ? "contact"
+        : null;
+    const id = kind === "company" ? invoice.company_id : invoice.contact_id;
+    if (!kind || !id) continue;
+    const key = `${kind}:${id}`;
+    const held = clientTotals.get(key);
+    const amount = wholeCents(payment.amount_cents);
+    if (held) held.amountCents += amount;
+    else clientTotals.set(key, { kind, id, amountCents: amount });
+  }
+  const clientCompanyIds = [...clientTotals.values()]
+    .filter((client) => client.kind === "company")
+    .map((client) => client.id);
+  const clientContactIds = [...clientTotals.values()]
+    .filter((client) => client.kind === "contact")
+    .map((client) => client.id);
+  const [clientCompanies, clientContacts] = await Promise.all([
+    clientCompanyIds.length > 0
+      ? query<NamedRow[]>(() =>
+          supabase
+            .from("companies")
+            .select("id, name")
+            .eq("tenant_id", tenantId)
+            .in("id", clientCompanyIds),
+        )
+      : Promise.resolve({ ok: true as const, data: [] as NamedRow[] }),
+    clientContactIds.length > 0
+      ? query<NamedRow[]>(() =>
+          supabase
+            .from("contacts")
+            .select("id, name")
+            .eq("tenant_id", tenantId)
+            .in("id", clientContactIds),
+        )
+      : Promise.resolve({ ok: true as const, data: [] as NamedRow[] }),
+  ]);
+  if (!clientCompanies.ok) return clientCompanies;
+  if (!clientContacts.ok) return clientContacts;
+  const clientNames = new Map<string, string>();
+  for (const company of clientCompanies.data) clientNames.set(`company:${company.id}`, company.name);
+  for (const contact of clientContacts.data) clientNames.set(`contact:${contact.id}`, contact.name);
+  const topClients: ReportClient[] = [...clientTotals.entries()]
+    .map(([key, client]) => ({
+      kind: client.kind,
+      id: client.id,
+      name: clientNames.get(key) ?? "",
+      href: client.kind === "company" ? `/companies/${client.id}` : `/contacts/${client.id}`,
+      amountCents: client.amountCents,
+    }))
+    .filter((client) => client.name !== "")
+    .sort(
+      (left, right) =>
+        right.amountCents - left.amountCents ||
+        left.name.localeCompare(right.name) ||
+        left.id.localeCompare(right.id),
+    )
+    .slice(0, 5);
 
   let wonCount = 0;
   let wonValueCents = 0;
@@ -435,6 +572,8 @@ export async function getReports(
         openValueCents,
       },
       topServices,
+      topClients,
+      bookings: { madeCount: bookingsMadeResult.data.total },
     },
   };
 }

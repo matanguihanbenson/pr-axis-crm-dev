@@ -5870,6 +5870,17 @@ Status: agent's call - pending riv
 Outcome: `tests/onboarding-account.test.mjs` passes 8 tests; typecheck, production build, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `components/onboarding/OnboardingExit.tsx`; `components/onboarding/OnboardingStepper.tsx`; `components/onboarding/SignupVerifyForm.tsx`; `components/onboarding/CodeForm.tsx`; `components/auth/AuthShell.tsx`; `components/auth/SignUpForm.tsx`; `app/signup/page.tsx`; `app/onboarding/verify/page.tsx`; `app/onboarding/[slug]/page.tsx`; `app/onboarding/actions.ts`; `lib/onboarding-flow.ts`; `lib/db/signup.ts`; `lib/guides-content.ts`; `tests/onboarding-account.test.mjs`; `agents/tasks.md`; `agents/status.md`; `DECISIONS.md`; `agents/decisions-one.txt`.
 
+ID: D-493
+Date: 2026-12-18
+Owner: reports page chat
+Area: Reports top clients, top services, bookings and pipeline
+Problem: The Reports page showed money in, still owed, visits, deals and a Top services list of three by visit count, but an owner could not see which clients paid the most, which services brought the most completed visit value, or bookings made and open pipeline together for the picked range.
+Decision: Added Top clients card showing the five clients with the most paid revenue in the range, grouped by invoice company when set and otherwise by contact, with name and amount linking to `/companies/:id` or `/contacts/:id`. Payments are summed the same way as Money in, only payments with `paid_on` inside the range count, and amounts show in the business currency. Added `topClients`, `bookings.madeCount` and `valueCents` on each top service to `lib/db/reports.ts` using tenant-scoped reads; existing Money in, Still owed, Visits and Deals totals keep their definitions. Top services now ranks the five services by completed visit value from saved visit prices, then visit count, and shows the amount and visit count. Added a Bookings and pipeline card with completed visits, bookings made (appointments with `created_at` in the range, excluding test and deleted rows) and open pipeline value at the range end. Added plain empty lines `No paid revenue in this range yet.` and `No bookings or open pipeline in this range yet.` and kept the existing top services empty line. Updated the Reports info popover. Did not edit onboarding pages, booking files, `lib/db/contacts.ts`, Automations files, guide content files, sidebar header files or admin tenant-data views, and no existing action changed.
+Why: An owner sees where the money and work come from in the selected range and which clients and services matter most, on the same Reports page.
+Status: agent's call - pending riv
+Outcome: `tests/reports.test.mjs` passes 12 tests; typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `app/(client)/reports/page.tsx`; `lib/db/reports.ts`; `tests/reports.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.

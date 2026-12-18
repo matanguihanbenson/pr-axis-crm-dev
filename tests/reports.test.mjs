@@ -35,6 +35,9 @@ if (!url || !anonKey || !serviceKey) {
   let clientB;
   let clientC;
   let stagesA;
+  let topCompanyA;
+  let visitContactA;
+  let otherContactB;
 
   async function makeTenant(label, timezone = TIME_ZONE) {
     const { data, error } = await service
@@ -133,6 +136,7 @@ if (!url || !anonKey || !serviceKey) {
     const {
       startsAt,
       bookingDate,
+      createdAt = startsAt,
       status = "completed",
       serviceId = null,
       isTest = false,
@@ -145,6 +149,7 @@ if (!url || !anonKey || !serviceKey) {
         contact_id: contactId,
         title: `Visit ${stamp} ${status}`,
         starts_at: startsAt,
+        created_at: createdAt,
         ends_at: new Date(new Date(startsAt).getTime() + 3600_000).toISOString(),
         booking_date: bookingDate ?? startsAt.slice(0, 10),
         status,
@@ -162,11 +167,13 @@ if (!url || !anonKey || !serviceKey) {
   async function makeInvoice(tenantId, label, options) {
     const sequence = (invoiceSequence.get(tenantId) ?? 0) + 1;
     invoiceSequence.set(tenantId, sequence);
-    const { totalCents, dueDate, state = "sent" } = options;
+    const { totalCents, dueDate, state = "sent", contactId = null, companyId = null } = options;
     const { data, error } = await service
       .from("customer_invoices")
       .insert({
         tenant_id: tenantId,
+        contact_id: contactId,
+        company_id: companyId,
         number: `INV-${label}-${stamp}-${sequence}`,
         issue_date: "2026-11-01",
         due_date: dueDate,
@@ -287,7 +294,14 @@ if (!url || !anonKey || !serviceKey) {
     stagesA = await stages(tenantA);
     const idsB = await stages(tenantB);
 
-    const visitContactA = await makeContact(tenantA, "Visit Person A");
+    visitContactA = await makeContact(tenantA, "Visit Person A");
+    const company = await service
+      .from("companies")
+      .insert({ tenant_id: tenantA, name: "Top Client Co" })
+      .select("id")
+      .single();
+    assert.equal(company.error, null, String(company.error));
+    topCompanyA = company.data.id;
     const serviceA = await makeService(tenantA, "Service A", 5000);
     const serviceB = await makeService(tenantA, "Service B", 7000);
     const serviceC = await makeService(tenantA, "Service C", 3000);
@@ -364,16 +378,28 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(v6.price_cents, 9999, "a later visit saves the newer service price");
     visitsA = { v1, v2, v3, v4, v5, v6 };
 
-    invoiceA1 = await makeInvoice(tenantA, "A", { totalCents: 10000, dueDate: "2026-12-20" });
+    invoiceA1 = await makeInvoice(tenantA, "A", {
+      totalCents: 10000,
+      dueDate: "2026-12-20",
+      contactId: visitContactA,
+    });
     await makePayment(tenantA, invoiceA1, 3000, "2026-12-02");
     await makePayment(tenantA, invoiceA1, 2000, "2026-11-15");
 
-    invoiceA2 = await makeInvoice(tenantA, "A", { totalCents: 8000, dueDate: "2026-12-05" });
+    invoiceA2 = await makeInvoice(tenantA, "A", {
+      totalCents: 8000,
+      dueDate: "2026-12-05",
+      contactId: visitContactA,
+    });
     await makePayment(tenantA, invoiceA2, 1500, "2026-12-10");
 
     await makeInvoice(tenantA, "A", { totalCents: 2000, dueDate: "2026-12-14" });
 
-    const invoiceA4 = await makeInvoice(tenantA, "A", { totalCents: 5000, dueDate: "2026-12-18" });
+    const invoiceA4 = await makeInvoice(tenantA, "A", {
+      totalCents: 5000,
+      dueDate: "2026-12-18",
+      companyId: topCompanyA,
+    });
     await makePayment(tenantA, invoiceA4, 5000, "2026-12-12");
 
     await makeInvoice(tenantA, "A", { totalCents: 9000, dueDate: "2026-12-20", state: "draft" });
@@ -450,6 +476,7 @@ if (!url || !anonKey || !serviceKey) {
     });
 
     const contactB = await makeContact(tenantB, "Other Business Person", "2026-12-01T09:00:00Z");
+    otherContactB = contactB;
     const serviceB2 = await makeService(tenantB, "Other Service", 50000);
     await makeAppointment(tenantB, contactB, {
       startsAt: "2026-12-04T03:00:00Z",
@@ -458,6 +485,7 @@ if (!url || !anonKey || !serviceKey) {
     const invoiceB = await makeInvoice(tenantB, "B", {
       totalCents: 77777,
       dueDate: "2026-12-20",
+      contactId: otherContactB,
     });
     await makePayment(tenantB, invoiceB, 77777, "2026-12-03");
     await makeClosedDeal(tenantB, idsB, {
@@ -466,7 +494,7 @@ if (!url || !anonKey || !serviceKey) {
       archivedAt: "2026-12-04T10:00:00Z",
       lifecycle: "won",
     });
-  });
+  }, 60000);
 
   afterAll(async () => {
     for (const client of [clientA, clientB, clientC]) if (client) await client.auth.signOut();
@@ -571,6 +599,20 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(cross.visits.completedCount, 0);
     assert.equal(cross.deals.wonCount, 0);
     assert.deepEqual(cross.topServices, []);
+    assert.deepEqual(cross.topClients, []);
+    assert.equal(cross.bookings.madeCount, 0);
+    assert.deepEqual(
+      a.topClients.map((client) => `${client.name} ${client.amountCents}`),
+      ["Top Client Co 5000", "Visit Person A 4500"],
+    );
+    assert.equal(a.topClients[0].kind, "company");
+    assert.equal(a.topClients[0].href, `/companies/${topCompanyA}`);
+    assert.equal(a.topClients[1].kind, "contact");
+    assert.equal(a.topClients[1].href, `/contacts/${visitContactA}`);
+    assert.deepEqual(
+      b.topClients.map((client) => `${client.name} ${client.amountCents}`),
+      ["Other Business Person 77777"],
+    );
   });
 
   test("money in adds payments in range and keeps each month total", async () => {
@@ -610,7 +652,16 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(dec.visits.bookingValueCents, 37999);
     assert.deepEqual(
       dec.topServices.map((service) => `${service.name} ${service.completedCount}`),
-      ["Service A 3", "Service B 2", "Service C 1"],
+      ["Service A 3", "Service B 2", "Service C 1", "Service D 1"],
+    );
+    assert.deepEqual(
+      dec.topServices.map((service) => service.valueCents),
+      [19999, 14000, 3000, 1000],
+    );
+    assert.equal(
+      dec.topServices.reduce((sum, service) => sum + service.valueCents, 0),
+      dec.visits.bookingValueCents,
+      "top services add up to the booking value when every visit has a service",
     );
 
     const nov = await reportOf(tenantA, "last_month");
@@ -619,6 +670,11 @@ if (!url || !anonKey || !serviceKey) {
     assert.deepEqual(
       nov.topServices.map((service) => `${service.name} ${service.completedCount}`),
       ["Service A 1"],
+    );
+    assert.equal(nov.topServices[0].valueCents, 5000);
+    assert.deepEqual(
+      nov.topClients.map((client) => `${client.name} ${client.amountCents}`),
+      ["Visit Person A 2000"],
     );
 
     assert.equal(visitsA.v1.price_cents, 5000);
@@ -673,7 +729,34 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(REPORT_EMPTY.visits, "No completed visits in this range.");
     assert.equal(REPORT_EMPTY.deals, "No deal was won or lost in this range.");
     assert.equal(REPORT_EMPTY.topServices, "No service has a completed visit in this range.");
+    assert.deepEqual(empty.topClients, []);
+    assert.deepEqual(empty.bookings, { madeCount: 0 });
+    assert.equal(REPORT_EMPTY.topClients, "No paid revenue in this range yet.");
+    assert.equal(
+      REPORT_EMPTY.bookingsPipeline,
+      "No bookings or open pipeline in this range yet.",
+    );
     assert.equal(JSON.stringify(empty).includes("NaN"), false);
+  });
+
+  test("bookings made counts appointments created in the range", async () => {
+    const dec = await reportOf(tenantA);
+    assert.equal(dec.bookings.madeCount, 10);
+    const nov = await reportOf(tenantA, "last_month");
+    assert.equal(nov.bookings.madeCount, 1);
+  });
+
+  test("the reports page shows the top clients, top services and bookings and pipeline cards", async () => {
+    const source = (await import("node:fs")).readFileSync("app/(client)/reports/page.tsx", "utf8");
+    assert.match(source, /title="Top clients"/);
+    assert.match(source, /REPORT_EMPTY\.topClients/);
+    assert.match(source, /client\.href/);
+    assert.match(source, /title="Top services"/);
+    assert.match(source, /service\.valueCents/);
+    assert.match(source, /title="Bookings and pipeline"/);
+    assert.match(source, /bookings\.madeCount/);
+    assert.match(source, /REPORT_EMPTY\.bookingsPipeline/);
+    assert.match(source, /deals\.openValueCents/);
   });
 
   test("totals match the rows behind them", async () => {
