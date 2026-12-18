@@ -4405,11 +4405,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "One invoice and its payments",
     answer:
-      "Open an invoice to read its lines, send it, record payments in parts, and see what is still owed. The app records what you tell it and does not take money.",
+      "Open an invoice to read its header, customer copy, payments and history, send it, record payments in parts, and see what is still owed. The app records what you tell it and does not take money.",
     steps: [
       {
         text: "Open **Invoices** and press an invoice number.",
-        see: "The invoice page with the invoice number as the title, a state badge such as **Draft** or **Sent**, and a **From quote** link when it came from a quote.",
+        see: "The invoice page with its header card: the invoice number, a state badge such as **Draft** or **Sent**, the issue and due dates, **Total**, **Amount paid**, **Remaining balance**, and links to **Contact**, **Company** and **From quote**. Empty links read **No contact linked yet.**, **No company linked yet.** or **No quote linked yet.**",
       },
       {
         text: "Read the customer copy: the customer, **Issue day**, **Due day**, the lines with **Work**, **Quantity**, **Unit price** and **Line total**, and **Total**.",
@@ -4418,6 +4418,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "When the business owner has set **How to pay**, read the small **How to pay** block beside **Total**.",
         see: "The block shows the same words the customer reads on the invoice link, with line breaks kept. It is hidden when no How to pay text is set.",
+      },
+      {
+        text: "Read **Invoice history** in the right column.",
+        see: "Up to eight entries, newest first, such as **Invoice sent**, **Invoice marked paid**, **Invoice voided**, **Payment recorded** and **Reminder sent**, each with its time. When there is nothing yet, it reads **Nothing has happened with this invoice yet.**",
       },
       {
         text: "Read the **Payments** section under the total.",
@@ -4463,13 +4467,25 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceStateButtons.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql",
+      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceHistoryCard.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceStateButtons.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; lib/invoice-words.ts; lib/invoice-history.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql",
     labels: [
       "Draft",
       "Sent",
       "Paid",
       "Void",
       "From quote",
+      "Contact",
+      "Company",
+      "No contact linked yet.",
+      "No company linked yet.",
+      "No quote linked yet.",
+      "Amount paid",
+      "Remaining balance",
+      "Invoice history",
+      "Nothing has happened with this invoice yet.",
+      "Invoice sent",
+      "Invoice marked paid",
+      "Invoice voided",
       "Issue day",
       "Due day",
       "Work",
@@ -4995,7 +5011,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Reports**.",
-        see: "The five blocks: **Money in**, **Still owed**, **Visits**, **Deals** and **Top services**.",
+        see: "The seven blocks: **Money in**, **Still owed**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
       },
       {
         text: "Pick a range at the top: **This month**, **Last month**, **This quarter** or **This year**.",
@@ -5019,7 +5035,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read **Top services**.",
-        see: "The three services with the most completed visits in the range. When no service has one, it says **No service has a completed visit in this range.**",
+        see: "The five services with the most completed visit value in the range. Each row shows the value and the visit count, and pressing a name opens the visits list for that service. When no service has one, it says **No service has a completed visit in this range.**",
+      },
+      {
+        text: "Read **Top clients**.",
+        see: "The five clients with the most paid revenue in the range, with the amount beside each name. Press a name to open its contact or company page. When there is none, it says **No paid revenue in this range yet.**",
+      },
+      {
+        text: "Read **Bookings and pipeline**.",
+        see: "**Completed visits**, **Bookings made** and **Open pipeline** in the range. When all three are empty, it says **No bookings or open pipeline in this range yet.** Press **View completed visits** to open the visits list for the range.",
       },
       {
         text: "Press a link under a block to open the related list for the same range. For example, **View won deals** opens **Pipeline** with the won deals for the range, and **View payments** opens **Invoices** with the payments for the range.",
@@ -5039,7 +5063,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; components/shared/ComparisonBars.tsx; D-460",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; components/shared/ComparisonBars.tsx; D-460; D-493",
     labels: [
       "Reports",
       "This month",
@@ -5063,6 +5087,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No deal was won or lost in this range.",
       "Top services",
       "No service has a completed visit in this range.",
+      "Top clients",
+      "No paid revenue in this range yet.",
+      "Bookings and pipeline",
+      "Bookings made",
+      "No bookings or open pipeline in this range yet.",
+      "View completed visits",
       "View won deals",
       "View payments",
       "Pipeline",
