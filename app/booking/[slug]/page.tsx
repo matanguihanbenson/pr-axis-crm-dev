@@ -5,7 +5,14 @@ import { BookingForm } from "@/components/booking/BookingForm";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { isSignedInAdmin } from "@/lib/auth/session";
-import { bookingSlotSettingsFrom, buildBookingDays, dateInZone } from "@/lib/booking";
+import {
+  bookingDateLabel,
+  bookingHoursSummary,
+  bookingSlotSettingsFrom,
+  buildBookingDays,
+  dateInZone,
+  upcomingBookingDaysOff,
+} from "@/lib/booking";
 import {
   BOOKING_LINK_INACTIVE,
   BOOKING_NO_HOURS,
@@ -171,6 +178,11 @@ export default async function PublicBookingPage({
     now,
     month,
   );
+  const hoursSummary = bookingHoursSummary(tenant.business_hours, settings.availability);
+  const upcomingDaysOff = upcomingBookingDaysOff(settings.daysOff, today).map((entry) => ({
+    ...entry,
+    label: bookingDateLabel(entry.date),
+  }));
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-5xl flex-col gap-6 px-4 py-10">
@@ -199,6 +211,8 @@ export default async function PublicBookingPage({
         queueApplies={settings.maxPerHour !== null && settings.maxPerHour > 1}
         meetingMethods={settings.meetingMethods}
         intro={settings.intro}
+        hoursSummary={hoursSummary}
+        upcomingDaysOff={upcomingDaysOff}
       />
     </main>
   );

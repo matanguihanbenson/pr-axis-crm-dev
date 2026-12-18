@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-199 Polish the public booking page: business name, logo, visit length, plain timezone line, owner hours line, upcoming days off, clearer business-timezone confirmation, readable helpers and browser-free tests. Read D-483. Done 18 Dec 2026; `tests/public-booking-page.test.mjs` passes 5 tests.
+
 - [x] T-198 Add the owner-only Activity log at Settings, Activity with server-side recording for contacts, companies, deals, quotes, invoices, payments, team, plan and module actions, automatic and client-link actors, tenant RLS, 180-day cleanup prune, hosted migration and browser-free tests. Read D-482. Done 18 Dec 2026; `tests/activity-log.test.mjs` passes 5 tests and `tests/activity-log-action.test.mjs` passes 1 test; typecheck, build, tenant-scope, prohibited and decisions checks pass.
 
 - [x] T-197 Add Automations trigger and Replies client help, unmatched replies admin help, help centre top search, start-here search line, Activity log and booking hours client articles, plus document every environment variable in `.env.example` and fix the README inbound mail line. Read D-481. Done 18 Dec 2026; `check:help`, `check:decisions` and `typecheck` pass.

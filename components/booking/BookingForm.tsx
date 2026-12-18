@@ -2,7 +2,7 @@
 
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { CheckCircle2, Loader2, X } from "lucide-react";
+import { CalendarClock, CalendarOff, CheckCircle2, Clock3, Globe, Loader2, X } from "lucide-react";
 import {
   createBookingAction,
   enterQueueAction,
@@ -23,7 +23,7 @@ import {
   type MeetingMethod,
 } from "@/lib/booking";
 import type { BookingQueueState } from "@/lib/db/booking-queue";
-import { BOOKING_CONFIRMATION } from "@/lib/booking-link";
+import { BOOKING_CONFIRMATION, BOOKING_NO_HOURS } from "@/lib/booking-link";
 import { timezoneOptions } from "@/lib/onboarding-fields";
 
 type PublicServiceOption = { id: string; name: string; priceLabel: string | null };
@@ -129,6 +129,8 @@ export function BookingForm({
   queueApplies,
   meetingMethods,
   intro,
+  hoursSummary,
+  upcomingDaysOff,
 }: {
   slug: string;
   businessName: string;
@@ -149,6 +151,10 @@ export function BookingForm({
   meetingMethods: MeetingMethod[];
   /** The business's greeting, empty when it has not written one. */
   intro: string;
+  /** The owner's available hours in plain words, or null when none are set. */
+  hoursSummary: string | null;
+  /** Future days off in the business timezone, with a readable date label. */
+  upcomingDaysOff: Array<{ date: string; note: string; label: string }>;
 }) {
   const [month, setMonth] = useState(initialMonth);
   const [days, setDays] = useState<BookingDay[]>(initialDays);
@@ -465,20 +471,37 @@ export function BookingForm({
     const icsHref = confirmed.ics
       ? `data:text/calendar;charset=utf-8,${encodeURIComponent(confirmed.ics)}`
       : null;
-    // The visitor may have picked another time zone, so the time is given in
-    // their own, with the business's clock under it when the two differ.
-    const otherZone = confirmed.start !== null && visitorZone !== businessTimeZone;
-    const when = confirmed.start ? whenInZone(confirmed.start, visitorZone) : confirmed.when;
+    // The booking is always confirmed in the business timezone; a visitor who
+    // picked another zone sees that clock as a second line.
+    const businessWhen = confirmed.start
+      ? whenInZone(confirmed.start, businessTimeZone)
+      : confirmed.when;
+    const visitorWhen =
+      confirmed.start !== null && visitorZone !== businessTimeZone
+        ? whenInZone(confirmed.start, visitorZone)
+        : null;
 
     return (
       <div className="rounded-card border border-hairline bg-raised px-4 py-6 sm:px-6">
-        <div className="space-y-2">
-          <CheckCircle2 className="size-5 text-ok" aria-hidden />
-          <h1 className="text-xl font-semibold break-words text-ink">
-            {testMode ? "Test booking saved" : "You are booked"}
-          </h1>
-          <p className="text-sm break-words text-muted">{businessName}</p>
-          {!testMode ? <p className="text-sm text-ink">{BOOKING_CONFIRMATION}</p> : null}
+        <div className="flex items-start gap-3">
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt=""
+              width={48}
+              height={48}
+              className="h-12 w-12 shrink-0 rounded-control object-contain"
+            />
+          ) : null}
+          <div className="min-w-0 space-y-2">
+            <CheckCircle2 className="size-5 text-ok" aria-hidden />
+            <h1 className="text-xl font-semibold break-words text-ink">
+              {testMode ? "Test booking saved" : "You are booked"}
+            </h1>
+            <p className="text-sm break-words text-muted">{businessName}</p>
+            {!testMode ? <p className="text-sm text-ink">{BOOKING_CONFIRMATION}</p> : null}
+          </div>
         </div>
 
         {testMode ? (
@@ -491,10 +514,15 @@ export function BookingForm({
         <dl className="mt-5 grid gap-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">When</dt>
-            <dd className="mt-0.5 font-medium break-words text-ink">{when}</dd>
-            {otherZone && confirmed.start ? (
+            <dd className="mt-0.5 font-medium break-words text-ink">{businessWhen}</dd>
+            {confirmed.start ? (
               <dd className="mt-0.5 text-xs break-words text-muted">
-                {whenInZone(confirmed.start, businessTimeZone)} at the business
+                Times are in {businessTimeZone}
+              </dd>
+            ) : null}
+            {visitorWhen ? (
+              <dd className="mt-0.5 text-xs break-words text-muted">
+                {visitorWhen} your time
               </dd>
             ) : null}
           </div>
@@ -505,7 +533,7 @@ export function BookingForm({
             </div>
           ) : null}
           <div>
-            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Length</dt>
+            <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Visit length</dt>
             <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
           </div>
           {confirmed.meetingMethod ? (
@@ -553,12 +581,7 @@ export function BookingForm({
 
   return (
     <div className="grid gap-6 lg:grid-cols-3">
-      {intro ? (
-        <p className="whitespace-pre-line rounded-card border border-hairline bg-raised px-5 py-4 text-sm text-ink lg:col-span-3">
-          {intro}
-        </p>
-      ) : null}
-      <Card>
+      <Card className="lg:col-span-3">
         <CardBody className="space-y-4">
           <div className="flex items-center gap-3">
             {logoUrl ? (
@@ -566,19 +589,74 @@ export function BookingForm({
               <img
                 src={logoUrl}
                 alt=""
-                width={48}
-                height={48}
-                className="h-12 w-12 rounded-control object-contain"
+                width={56}
+                height={56}
+                className="h-14 w-14 shrink-0 rounded-control object-contain"
               />
             ) : null}
             <div className="min-w-0">
-              <h1 className="text-xl font-semibold break-words text-ink">{businessName}</h1>
+              <h1 className="text-xl font-semibold break-words text-ink sm:text-2xl">
+                {businessName}
+              </h1>
               <p className="text-sm text-muted">Book an appointment</p>
             </div>
           </div>
 
+          <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink">
+            <div className="flex items-center gap-2">
+              <Clock3 className="size-4 shrink-0 text-accent" aria-hidden />
+              <dt className="text-muted">Visit length</dt>
+              <dd className="font-medium">{durationLabel(slotMinutes)}</dd>
+            </div>
+            <div className="flex items-start gap-2">
+              <Globe className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+              <dt className="sr-only">Time zone</dt>
+              <dd className="break-words">
+                Times are in {visitorZone}
+                {visitorZone !== businessTimeZone
+                  ? ` (business time is ${businessTimeZone})`
+                  : ""}
+              </dd>
+            </div>
+          </dl>
+
+          {hoursSummary ? (
+            <p className="flex items-start gap-2 text-sm text-ink">
+              <CalendarClock className="mt-0.5 size-4 shrink-0 text-accent" aria-hidden />
+              <span className="break-words">{hoursSummary}</span>
+            </p>
+          ) : (
+            <p className="text-sm text-muted">{BOOKING_NO_HOURS}</p>
+          )}
+
+          {upcomingDaysOff.length > 0 ? (
+            <div className="space-y-1 border-t border-hairline pt-3">
+              <p className="flex items-center gap-2 text-xs font-medium text-muted">
+                <CalendarOff className="size-4 shrink-0 text-accent" aria-hidden />
+                Upcoming days off
+              </p>
+              <ul className="space-y-1 pl-6 text-xs text-muted">
+                {upcomingDaysOff.map((entry) => (
+                  <li key={entry.date} className="break-words">
+                    {entry.label}
+                    {entry.note ? ` · ${entry.note}` : ""}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+        </CardBody>
+      </Card>
+
+      {intro ? (
+        <p className="whitespace-pre-line rounded-card border border-hairline bg-raised px-5 py-4 text-sm text-ink lg:col-span-3">
+          {intro}
+        </p>
+      ) : null}
+      <Card>
+        <CardBody className="space-y-4">
           <div className="space-y-2">
-            <p className="text-xs font-medium text-muted">Choose a service</p>
+            <h2 className="text-sm font-semibold text-ink">Choose a service</h2>
             <div role="group" aria-label="Choose a service" className="space-y-1.5">
               {services.map((service) => (
                 <button
@@ -603,8 +681,6 @@ export function BookingForm({
               ))}
             </div>
           </div>
-
-          <p className="text-sm text-muted">{durationLabel(slotMinutes)}</p>
 
           <Select
             label="Time zone"
@@ -765,7 +841,7 @@ export function BookingForm({
                     </div>
                   ) : null}
                   <div>
-                    <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Duration</dt>
+                    <dt className="text-[0.6875rem] uppercase tracking-wide text-muted">Visit length</dt>
                     <dd className="mt-0.5 font-medium text-ink">{durationLabel(slotMinutes)}</dd>
                   </div>
                   <div>

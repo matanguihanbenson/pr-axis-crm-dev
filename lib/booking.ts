@@ -198,6 +198,86 @@ export function bookingAvailabilityFrom(row: BookingAvailabilityRow): BookingAva
   };
 }
 
+function effectiveWeekHours(
+  storedHours: unknown,
+  availability: BookingAvailability | null,
+): BookingAvailability | null {
+  if (availability !== null) return availability;
+  if (storedHours === null || storedHours === undefined) return null;
+  const hours = businessHoursFrom(storedHours);
+  const open: BookingAvailability = {};
+  for (const { key } of DAYS) {
+    const day = hours[key];
+    if (day.closed) continue;
+    const start = minutesFromClock(day.open);
+    const end = minutesFromClock(day.close);
+    if (start === null || end === null || end <= start) continue;
+    open[key] = { open: day.open, close: day.close };
+  }
+  return Object.keys(open).length > 0 ? open : null;
+}
+
+function shortClock(value: string): string {
+  const [hours = "0", minutes = "00"] = value.split(":");
+  return `${Number(hours)}:${minutes}`;
+}
+
+/** A plain line for the public page, grouping days with the same hours. */
+export function bookingHoursSummary(
+  storedHours: unknown,
+  availability: BookingAvailability | null,
+): string | null {
+  const hours = effectiveWeekHours(storedHours, availability);
+  if (!hours) return null;
+  const groups: Array<{ start: number; end: number; open: string; close: string }> = [];
+  for (const { key } of DAYS) {
+    const day = hours[key];
+    if (!day) continue;
+    const index = DAYS.findIndex((entry) => entry.key === key);
+    const previous = groups.at(-1);
+    if (
+      previous &&
+      previous.end === index - 1 &&
+      previous.open === day.open &&
+      previous.close === day.close
+    ) {
+      previous.end = index;
+    } else {
+      groups.push({ start: index, end: index, open: day.open, close: day.close });
+    }
+  }
+  if (groups.length === 0) return null;
+  const parts = groups.map((group) => {
+    const label =
+      group.start === 0 && group.end === DAYS.length - 1
+        ? "every day"
+        : group.start === group.end
+          ? DAYS[group.start]?.label ?? ""
+          : `${DAYS[group.start]?.label ?? ""} to ${DAYS[group.end]?.label ?? ""}`;
+    return `${label}, ${shortClock(group.open)} to ${shortClock(group.close)}`;
+  });
+  return `Available ${parts.join("; ")}`;
+}
+
+export function upcomingBookingDaysOff(
+  daysOff: BookingDayOff[],
+  today: string,
+): BookingDayOff[] {
+  return daysOff
+    .filter((entry) => entry.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+export function bookingDateLabel(date: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${date}T12:00:00Z`));
+}
+
 export function bookingSlotSettingsFrom(
   row: BookingSettingsRow & BookingAvailabilityRow,
 ): BookingSlotSettings {

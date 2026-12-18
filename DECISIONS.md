@@ -5760,6 +5760,17 @@ Status: agent's call - pending riv
 Outcome: Migration `20261218080000_activity_log.sql` was applied to the hosted dev database and confirmed with one owner-only SELECT policy; the timestamp avoids the ui and build migrations. `tests/activity-log.test.mjs` passes 5 tests and `tests/activity-log-action.test.mjs` passes 1 test when run as separate files, including tenant isolation, staff read refusal, the 180-day prune and a failed log write that does not block a contact action. Typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
 Source: Owner request in this chat, 18 Dec 2026; `supabase/migrations/20261218080000_activity_log.sql`; `lib/activity.ts`; `lib/db/activity.ts`; `app/(client)/settings/activity/page.tsx`; `app/(client)/settings/page.tsx`; `app/api/cron/security-cleanup/route.ts`; contact, lead, company, pipeline, bulk, quote, invoice, team and payment actions; `lib/db/team-join.ts`; `lib/db/payments.ts`; `lib/db/plan-change.ts`; `tests/activity-log.test.mjs`; `tests/activity-log-action.test.mjs`.
 
+ID: D-483
+Date: 2026-12-18
+Owner: public booking page polish chat
+Area: Public booking page header and confirmation clarity
+Problem: A first-time visitor to the public booking link saw a calendar and times but little about the business, its timezone, its owner hours or its upcoming days off, and the confirmation did not clearly state the business timezone.
+Decision: Added a full-width business header card at the top of the public booking page with the business name, logo when set, visit length, `Times are in {timezone}` (or the visitor's chosen timezone plus the business timezone when they differ), and a plain owner hours line such as `Available Monday to Friday, 9:00 to 17:00`. The hours line groups consecutive days with the same hours from the saved availability rule, or from business hours when no rule is set, and shows `The owner has not set hours yet. Ask them for a time.` when none are set. Added a list of upcoming days off with readable dates and optional notes, filtered by today in the business timezone. Kept the existing no-fit line and taken-slot line. The confirmation now always shows the chosen date and time in the business timezone with the timezone line, shows the visitor's own time as a second line when different, keeps the visit length and the exact `Booked. You will get a message from us before the visit.` line, and includes the logo when set. Kept one main heading, 44 px targets, token colors for light and dark, 320 px wrapping, and did not change booking rules or slot logic.
+Why: A first-time visitor can see who they are booking, where the times are based, when the owner is available, and which days are closed, and the confirmation reads clearly in the business timezone.
+Status: agent's call - pending riv
+Outcome: `tests/public-booking-page.test.mjs` passes 5 tests; the booking availability, action, month and slot-full tests pass 15 tests. Typecheck, production build, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. No browser visual check was done.
+Source: Owner request in this chat, 18 Dec 2026; `lib/booking.ts`; `lib/booking-link.ts`; `components/booking/BookingForm.tsx`; `app/booking/[slug]/page.tsx`; `tests/public-booking-page.test.mjs`; `agents/tasks.md`; `agents/status.md`; `agents/decisions-one.txt`.
+
 ## Corrections
 
 A correction records where a spec or a report now reads wrong. The spec wins; the agent does not edit spec files.
