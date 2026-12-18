@@ -381,6 +381,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(invoice.dueDate, "2026-12-29", "the due day is 14 days after the issue day");
     assert.equal(invoice.currency, "USD", "the currency comes from the business");
     assert.equal(invoice.customerName, "Quinn Buyer");
+    assert.equal(invoice.contactName, "Quinn Buyer");
     assert.equal(invoice.companyName, `Buyer Co ${stamp}`);
     assert.equal(invoice.quoteId, quoteA);
     assert.equal(invoice.totalCents, 20000);
@@ -714,15 +715,20 @@ if (!url || !anonKey || !serviceKey) {
     assert.match(String(detail.data.quoteNumber), /^Q-\d+$/);
 
     const page = readFileSync("app/(client)/invoices/[id]/page.tsx", "utf8");
-    assert.match(page, /From quote/);
-    assert.match(page, /href=\{`\/quotes\/\$\{data\.quoteId\}`\}/);
-    assert.match(page, /data\.quoteNumber/);
+    const header = readFileSync("components/client/invoices/InvoiceHeaderCard.tsx", "utf8");
+    const historyCard = readFileSync("components/client/invoices/InvoiceHistoryCard.tsx", "utf8");
+    assert.match(page, /InvoiceHeaderCard/);
+    assert.match(header, /From quote/);
+    assert.match(header, /href=\{quoteHref\}/);
+    assert.match(header, /invoice\.quoteNumber/);
 
     const quotePage = readFileSync("app/(client)/quotes/[id]/page.tsx", "utf8");
     assert.match(quotePage, /MakeInvoiceButton/);
     assert.match(quotePage, /data\.status === "accepted"/);
     assert.match(quotePage, /href="\/invoices"/);
-    assert.match(page, /Sent on \{formatDateTime\(data\.sentAt, timeZone\)\}/, "the sent line shows when it went out");
+    assert.match(page, /InvoiceHistoryCard/);
+    assert.match(page, /sentAt: data\.sentAt/);
+    assert.match(historyCard, /formatDateTime\(entry\.at, timeZone\)/, "the sent line shows when it went out");
   });
 
   test("Send this invoice emails the link, marks it sent and cannot send it twice", async () => {

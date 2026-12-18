@@ -21,6 +21,7 @@ import {
   invoiceAmountInputWords,
   invoiceBalanceWords,
   invoiceMoneyWords,
+  invoicePaidByHand,
   invoiceTotalWords,
   normalizeInvoicePaymentMethod,
   parseInvoicePaymentAmount,
@@ -68,7 +69,7 @@ export function InvoicePayments({
   const [error, setError] = useState<string | null>(null);
   const [confirmPayment, setConfirmPayment] = useState<CustomerInvoicePayment | null>(null);
 
-  const paidByHand = state === "paid" && payments.length === 0;
+  const paidByHand = invoicePaidByHand(state, payments.length);
   const canRecord = canWrite && (state === "draft" || state === "sent") && owedCents > 0;
   const canRemove = canWrite && state !== "void";
 

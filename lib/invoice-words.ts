@@ -22,6 +22,13 @@ export const INVOICE_EMPTY = {
   lines: "No lines are on this invoice.",
 };
 
+export const INVOICE_DETAIL_EMPTY = {
+  contact: "No contact linked yet.",
+  company: "No company linked yet.",
+  quote: "No quote linked yet.",
+  history: "Nothing has happened with this invoice yet.",
+} as const;
+
 export const INVOICE_MAKE = {
   press: "Make an invoice",
   toast: "Invoice made",
@@ -227,6 +234,13 @@ export function parseInvoicePaymentAmount(
     return { ok: false, error: INVOICE_PAYMENT.above(invoiceMoneyWords(owedCents, currency)) };
   }
   return { ok: true, cents };
+}
+
+export function invoicePaidByHand(
+  state: CustomerInvoiceState,
+  paymentCount: number,
+): boolean {
+  return state === "paid" && paymentCount === 0;
 }
 
 export function invoiceBalanceWords(

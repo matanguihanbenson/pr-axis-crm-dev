@@ -62,6 +62,7 @@ export type CustomerInvoiceDetail = {
   quoteId: string | null;
   quoteNumber: string | null;
   quoteTitle: string | null;
+  contactName: string | null;
   customerName: string | null;
   companyName: string | null;
   issueDate: string;
@@ -429,6 +430,7 @@ export async function getCustomerInvoice(
       quoteId: row.quote_id,
       quoteNumber: quote?.number ?? null,
       quoteTitle: quote?.title ?? null,
+      contactName: contact?.name ?? null,
       customerName: contact?.name ?? company?.name ?? null,
       companyName: company?.name ?? null,
       issueDate: row.issue_date,

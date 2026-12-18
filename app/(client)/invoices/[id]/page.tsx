@@ -1,17 +1,17 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { DataTable } from "@/components/shared/DataTable";
 import { RowActions } from "@/components/shared/RowActions";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { InvoiceHeaderCard } from "@/components/client/invoices/InvoiceHeaderCard";
+import { InvoiceHistoryCard } from "@/components/client/invoices/InvoiceHistoryCard";
 import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { InvoiceReminders } from "@/components/client/invoices/InvoiceReminders";
-import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -31,12 +31,13 @@ import {
   INVOICE_PAYMENT_NOTE,
   INVOICE_PUBLIC,
   INVOICE_SEND,
-  INVOICE_STATE_TONE,
   invoiceOverdueWords,
+  invoicePaidByHand,
   invoiceTotalWords,
 } from "@/lib/invoice-words";
+import { buildInvoiceHistory } from "@/lib/invoice-history";
 import { quantityWords, quotePriceWords } from "@/lib/quotes-words";
-import { formatDate, formatDateTime } from "@/lib/utils/format";
+import { formatDate } from "@/lib/utils/format";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Invoice" };
@@ -138,22 +139,39 @@ export default async function InvoiceDetailPage({
   }
   const canWrite = can(role, "settings.write");
   const currency = data.currency;
+  const paidByHand = invoicePaidByHand(data.state, data.payments.length);
+  const paidCentsShown = paidByHand ? data.totalCents : data.paidCents;
+  const overdueWords =
+    data.overdueDays !== null ? invoiceOverdueWords(data.overdueDays) : null;
+  const history = buildInvoiceHistory({
+    state: data.state,
+    sentAt: data.sentAt,
+    paidAt: data.paidAt,
+    voidedAt: data.voidedAt,
+    currency,
+    payments: data.payments,
+    reminders: reminders.data,
+  });
 
   return (
     <>
       <PageHeader
-        title={data.number}
-        description={`${tenant.business_name} · ${data.stateWords}`}
         backHref="/invoices"
         breadcrumbs={[{ label: "Invoices", href: "/invoices" }, { label: data.number }]}
       />
+
+      <div className="space-y-4">
+        <InvoiceHeaderCard
+          invoice={data}
+          paidCents={paidCentsShown}
+          overdueWords={overdueWords}
+        />
 
       <div className="grid min-w-0 items-start gap-4 wrap-anywhere xl:grid-cols-3">
         <Card className="min-w-0 xl:col-span-2">
           <CardHeader
             title={tenant.business_name}
             description="This is what your customer reads."
-            action={<Badge tone={INVOICE_STATE_TONE[data.state]}>{data.stateWords}</Badge>}
           />
           <CardBody className="space-y-4 border-t border-hairline">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -175,19 +193,6 @@ export default async function InvoiceDetailPage({
                 </div>
               </dl>
             </div>
-
-            {data.quoteId ? (
-              <p className="text-xs text-muted">
-                From quote{" "}
-                <Link
-                  href={`/quotes/${data.quoteId}`}
-                  className="inline-flex min-h-11 items-center font-medium text-ink underline-offset-2 hover:underline focus-visible:underline sm:min-h-0"
-                >
-                  {data.quoteNumber ?? "View quote"}
-                </Link>
-                {data.quoteTitle ? ` · ${data.quoteTitle}` : null}
-              </p>
-            ) : null}
 
             {data.lines.length === 0 ? (
               <p className="text-sm text-muted">{INVOICE_EMPTY.lines}</p>
@@ -277,22 +282,6 @@ export default async function InvoiceDetailPage({
                 {INVOICE_SEND.pdfPlanLine}
               </p>
             ) : null}
-            {data.overdueDays !== null ? (
-              <p className="text-xs text-danger">{invoiceOverdueWords(data.overdueDays)}</p>
-            ) : null}
-            {data.sentAt ? (
-              <p className="text-xs text-muted">Sent on {formatDateTime(data.sentAt, timeZone)}.</p>
-            ) : null}
-            {data.paidAt ? (
-              <p className="text-xs text-muted">
-                Marked paid on {formatDateTime(data.paidAt, timeZone)}.
-              </p>
-            ) : null}
-            {data.voidedAt ? (
-              <p className="text-xs text-muted">
-                Voided on {formatDateTime(data.voidedAt, timeZone)}.
-              </p>
-            ) : null}
           </CardBody>
         </Card>
 
@@ -313,6 +302,7 @@ export default async function InvoiceDetailPage({
               </p>
             </CardBody>
           </Card>
+          <InvoiceHistoryCard entries={history} timeZone={timeZone} />
           <InvoiceReminders
             invoiceId={data.id}
             canWrite={canWrite}
@@ -332,6 +322,7 @@ export default async function InvoiceDetailPage({
             today={today}
           />
         </div>
+      </div>
       </div>
     </>
   );
