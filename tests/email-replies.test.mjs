@@ -76,6 +76,7 @@ let tenantA;
 let tenantB;
 let ownerA;
 let ownerAUserId;
+let staffA;
 let contactA;
 let contactB;
 
@@ -161,7 +162,7 @@ async function createContact(tenantId, name, email) {
   return data;
 }
 
-async function createOwner(tenantId, label) {
+async function createOwner(tenantId, label, role = "client_admin") {
   const email = `replies-${stamp}-${label}@example.com`;
   const created = await service.auth.admin.createUser({
     email,
@@ -173,7 +174,7 @@ async function createOwner(tenantId, label) {
   users.push(userId);
   const member = await service
     .from("tenant_members")
-    .insert({ tenant_id: tenantId, user_id: userId, role: "client_admin" });
+    .insert({ tenant_id: tenantId, user_id: userId, role });
   assert.equal(member.error, null, String(member.error));
   const profile = await service
     .from("profiles")
@@ -187,6 +188,12 @@ beforeAll(async () => {
   const migration = readFileSync("supabase/migrations/20261218040000_email_replies.sql", "utf8");
   await db.unsafe(migration);
   await db.unsafe(migration);
+  const lockdown = readFileSync(
+    "supabase/migrations/20261218100000_email_replies_owner_only.sql",
+    "utf8",
+  );
+  await db.unsafe(lockdown);
+  await db.unsafe(lockdown);
   await db.unsafe("notify pgrst, 'reload schema'");
   await new Promise((resolve) => setTimeout(resolve, 1200));
 
@@ -196,6 +203,7 @@ beforeAll(async () => {
   contactB = await createContact(tenantB.id, "Casey Other", "casey@example.com");
   ownerA = await createOwner(tenantA.id, "a");
   ownerAUserId = ownerA.userId;
+  staffA = await createOwner(tenantA.id, "a-staff", "client_user");
 }, 60_000);
 
 afterAll(async () => {
@@ -419,6 +427,35 @@ test("never guesses across businesses and stores unmatched for admin only", asyn
   assert.ok(adminList.data.some((row) => row.fromEmail === "onlyb@example.com"));
 });
 
+test("a recipient on a wrong domain never matches a business", async () => {
+  const emailId = `evt-reply-${stamp}-wrongdomain`;
+  resendContent = {
+    id: emailId,
+    from: "casey@example.com",
+    to: [`${tenantA.slug}@some-other-domain.test`],
+    subject: "Wrong domain",
+    text: "Attach me to the wrong business?",
+    created_at: "2026-12-17T09:15:00.000Z",
+  };
+  const response = await postEvent(
+    receivedEvent(emailId, {
+      from: "casey@example.com",
+      to: [`${tenantA.slug}@some-other-domain.test`],
+    }),
+  );
+  assert.equal(response.status, 200);
+  const { data: row, error } = await service
+    .from("email_replies")
+    .select("matched, tenant_id, contact_id, unmatched_reason")
+    .eq("provider_message_id", emailId)
+    .single();
+  assert.equal(error, null, String(error));
+  assert.equal(row.matched, false);
+  assert.equal(row.tenant_id, null);
+  assert.equal(row.contact_id, null);
+  assert.equal(row.unmatched_reason, "business");
+});
+
 test("tenant isolation hides unmatched and other-business replies; owner sets New or Read", async () => {
   // A matched reply for tenant B.
   const emailIdB = `evt-reply-${stamp}-matchb`;
@@ -468,6 +505,21 @@ test("tenant isolation hides unmatched and other-business replies; owner sets Ne
   assert.equal(directUnmatched.data.length, 0);
 
   const target = matchedA;
+  // The owner can change only is_read; reply text stays read-only through the API.
+  const rewrite = await client
+    .from("email_replies")
+    .update({ body_text: "rewritten" })
+    .eq("id", target.id)
+    .select("id");
+  assert.ok(rewrite.error, "a body update is refused");
+  const unchanged = await service
+    .from("email_replies")
+    .select("body_text")
+    .eq("id", target.id)
+    .single();
+  assert.equal(unchanged.error, null, String(unchanged.error));
+  assert.equal(unchanged.data.body_text, "Thanks, that works.");
+
   const marked = await setReplyRead(client, tenantA.id, target.id, true);
   assert.equal(marked.ok, true, JSON.stringify(marked));
   assert.equal(marked.data, true);
@@ -484,6 +536,26 @@ test("tenant isolation hides unmatched and other-business replies; owner sets Ne
   const crossMark = await setReplyRead(client, tenantA.id, otherRow.data.id, true);
   assert.equal(crossMark.ok, true, JSON.stringify(crossMark));
   assert.equal(crossMark.data, false);
+
+  // Staff in the same business cannot read replies.
+  const staffClient = createClient(url, anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const staffSigned = await staffClient.auth.signInWithPassword({
+    email: staffA.email,
+    password,
+  });
+  assert.equal(staffSigned.error, null, String(staffSigned.error));
+  const staffDirect = await staffClient
+    .from("email_replies")
+    .select("id")
+    .eq("tenant_id", tenantA.id);
+  assert.equal(staffDirect.error, null, String(staffDirect.error));
+  assert.equal(staffDirect.data.length, 0, "staff cannot read replies");
+  const staffList = await listInboxReplies(staffClient, tenantA.id);
+  assert.equal(staffList.ok, true, JSON.stringify(staffList));
+  assert.equal(staffList.data.length, 0, "staff get no replies through the list");
+  await staffClient.auth.signOut();
 
   await client.auth.signOut();
 });

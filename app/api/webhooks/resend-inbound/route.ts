@@ -10,6 +10,7 @@ import { getPlatformResendKey } from "@/lib/email/resend";
 import { AppError, type ErrorCode } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { tenantCodeFromAddress } from "@/lib/mail/address";
+import { replyDomain } from "@/lib/mail/reply";
 import {
   cleanReplyText,
   firstTwoLines,
@@ -252,7 +253,11 @@ export async function POST(request: Request) {
   let unmatchedReason: "business" | "contact" | null = null;
 
   const candidateTenantIds: string[] = [];
+  const allowedDomain = replyDomain();
   for (const recipient of recipients) {
+    const at = recipient.lastIndexOf("@");
+    const domain = at > 0 ? recipient.slice(at + 1).trim().toLowerCase() : "";
+    if (!allowedDomain || domain !== allowedDomain) continue;
     const code = tenantCodeFromAddress(recipient);
     if (!code) continue;
     const tenant = await findTenantByMailCode(admin, code);

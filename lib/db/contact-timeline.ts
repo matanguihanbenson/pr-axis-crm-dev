@@ -131,7 +131,9 @@ export async function getContactTimelinePage(
     features.hasQuotes
       ? readInvoices(supabase, tenantId, { contactId }, today)
       : Promise.resolve({ ok: true as const, data: [] }),
-    readRepliesForContact(supabase, tenantId, contactId, fetchLimit),
+    features.hasMessages
+      ? readRepliesForContact(supabase, tenantId, contactId, fetchLimit)
+      : Promise.resolve({ ok: true as const, data: [] }),
   ]);
 
   if (!visits.ok) return visits;
@@ -197,7 +199,7 @@ export async function getContactTimelinePage(
     }),
   );
 
-  for (const reply of replyRows.data) {
+  for (const reply of features.hasMessages ? replyRows.data : []) {
     const who = reply.fromName?.trim() || reply.fromEmail;
     const text = reply.bodyText.trim() || reply.bodyFullText.trim();
     entries.push({

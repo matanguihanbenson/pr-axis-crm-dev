@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 
@@ -134,6 +135,15 @@ async function makeInvoice(input) {
 }
 
 beforeAll(async () => {
+  for (const file of [
+    "20261218040000_email_replies.sql",
+    "20261218100000_email_replies_owner_only.sql",
+  ]) {
+    await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
+  }
+  await db.unsafe("notify pgrst, 'reload schema'");
+  await new Promise((resolve) => setTimeout(resolve, 800));
+
   tenantA = await makeTenant("a");
   tenantB = await makeTenant("b");
 
@@ -368,6 +378,22 @@ beforeAll(async () => {
   }
   const bulkInsert = await service.from("messages").insert(bulk);
   assert.equal(bulkInsert.error, null, String(bulkInsert.error));
+
+  const reply = await service.from("email_replies").insert({
+    tenant_id: tenantA,
+    contact_id: fullContact,
+    matched: true,
+    unmatched_reason: null,
+    from_email: "maria@example.com",
+    from_name: "Maria Santos",
+    to_address: `timeline-${stamp}@mail.example.test`,
+    subject: "Re: Your quote",
+    body_text: "REPLYBODY thank you",
+    body_full_text: "REPLYBODY thank you",
+    provider_message_id: `timeline-reply-${stamp}`,
+    received_at: "2026-12-14T10:00:00Z",
+  });
+  assert.equal(reply.error, null, String(reply.error));
 });
 
 afterAll(async () => {
@@ -585,4 +611,24 @@ test("a disabled feature hides its entries and the strip cell", async () => {
   assert.equal(result.data.showInvoices, false);
   assert.equal(result.data.actions.nextVisit, null);
   assert.equal(result.data.actions.openInvoiceCount, 0);
+  assert.equal(
+    JSON.stringify(result.data).includes("REPLYBODY"),
+    false,
+    "replies do not appear in the timeline when Messages is off",
+  );
+});
+
+test("replies appear in the timeline only when Messages is on", async () => {
+  const on = await getContactTimelinePage(service, tenantA, fullContact, {
+    timeZone: "UTC",
+    now,
+    today,
+    features: FEATURES,
+  });
+  assert.equal(on.ok, true);
+  if (!on.ok || !on.data) return;
+  const replyEntry = on.data.entries.find((entry) => entry.key.startsWith("reply-"));
+  assert.ok(replyEntry, "a reply entry is present when Messages is on");
+  assert.ok(replyEntry.title.includes("Reply from Maria Santos"));
+  assert.ok(replyEntry.detail?.includes("REPLYBODY"));
 });
