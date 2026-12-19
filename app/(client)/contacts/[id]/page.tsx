@@ -29,6 +29,7 @@ import { listProjectsForContact } from "@/lib/db/projects";
 import { contactTabs, getContactVisits } from "@/lib/db/contact-visits";
 import { WORK_TAB_KEY } from "@/lib/visit-words";
 import { readRecordFields } from "@/lib/db/custom-fields";
+import { getCompany } from "@/lib/db/companies";
 import { findSamePersonPeers, getContact, getContactTimeline } from "@/lib/db/contacts";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { AppError } from "@/lib/errors";
@@ -94,13 +95,14 @@ export default async function ContactDetailPage({
   const record = page?.data?.contact ?? person?.data;
   if (!record) notFound();
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity, projects, repeats, timeline] = await Promise.all([
+  const [peers, fields, visits, activity, projects, repeats, company, timeline] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
     active === "activity" ? getContactTimeline(supabase, tenantId, id, enabled, before ?? after, !before && !!after) : null,
     page && hasProjects ? listProjectsForContact(supabase, tenantId, id) : null,
     page && hasQuotes ? listCustomerInvoiceRepeats(supabase, tenantId, { contactId: id }) : null,
+    record.company_id ? getCompany(supabase, tenantId, record.company_id) : null,
     active === "overview"
       ? getContactTimelinePage(supabase, tenantId, id, {
           limit: timelinePage * CONTACT_TIMELINE_PAGE_SIZE,
@@ -120,7 +122,7 @@ export default async function ContactDetailPage({
         })
       : null,
   ]);
-  for (const result of [fields, visits, activity, projects, repeats, timeline]) {
+  for (const result of [fields, visits, activity, projects, repeats, timeline, company]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
 
@@ -133,7 +135,7 @@ export default async function ContactDetailPage({
       />
       <ContactIdentityCard
         contact={record}
-        company={page?.data?.company ?? null}
+        company={company?.ok ? company.data : null}
         showHeaderDetails
         className="mb-3"
       />

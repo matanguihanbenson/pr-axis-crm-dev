@@ -501,8 +501,9 @@ export async function runAutomationsForTrigger(
 
 /**
  * Updates pending visit reminders after the appointment moves. A reminder that
- * already ran is left alone, and a visit that is now cancelled, past or sooner
- * than the chosen notice has its pending reminder marked skipped.
+ * already ran is left alone, a visit moved to another customer points its
+ * pending reminder at the new customer, and a visit that is now cancelled,
+ * past or sooner than the chosen notice has its pending reminder marked skipped.
  */
 export async function rescheduleVisitRemindersForAppointment(
   admin: SupabaseClient,
@@ -550,6 +551,7 @@ export async function rescheduleVisitRemindersForAppointment(
         dueAt: schedule.dueAt.toISOString(),
         originalDueAt: schedule.originalDueAt.toISOString(),
         heldUntil: schedule.heldUntil ? schedule.heldUntil.toISOString() : null,
+        contactId: visit?.contact_id ?? undefined,
       });
     }
   } catch {

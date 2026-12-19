@@ -505,7 +505,12 @@ export async function reschedulePendingAutomationRun(
   supabase: SupabaseClient,
   tenantId: string,
   runId: string,
-  input: { dueAt: string; originalDueAt: string; heldUntil: string | null },
+  input: {
+    dueAt: string;
+    originalDueAt: string;
+    heldUntil: string | null;
+    contactId?: string;
+  },
 ): Promise<Result<boolean>> {
   const result = await query<{ id: string } | null>(
     () =>
@@ -515,6 +520,7 @@ export async function reschedulePendingAutomationRun(
           due_at: input.dueAt,
           original_due_at: input.originalDueAt,
           held_until: input.heldUntil,
+          ...(input.contactId ? { contact_id: input.contactId } : {}),
           updated_at: new Date().toISOString(),
         })
         .eq("tenant_id", tenantId)

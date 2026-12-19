@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 
@@ -267,6 +268,14 @@ test("the message preview cuts at the limit and carries no full body", async () 
   assert.ok(message.preview.length <= 80);
   assert.equal("body" in message, false, "the body does not leave the reader");
   assert.equal(JSON.stringify(page.data).includes(FULL), false);
+});
+
+test("the contact page loads the linked company for every tab, not only Overview", () => {
+  const page = readFileSync("app/(client)/contacts/[id]/page.tsx", "utf8");
+  assert.match(page, /record\.company_id \? getCompany\(supabase, tenantId, record\.company_id\) : null/);
+  const card = page.slice(page.indexOf("<ContactIdentityCard"), page.indexOf("<ContactTabs"));
+  assert.match(card, /company=\{company\?\.ok \? company\.data : null\}/);
+  assert.doesNotMatch(card, /page\?\.data\?\.company/);
 });
 
 test("no read can be pointed at another business's id", async () => {

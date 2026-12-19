@@ -216,6 +216,8 @@ export async function createSelfServeTenant(
  * Leaving an unfinished signup removes its placeholder business and Auth user
  * so no empty record is left behind. A verified draft, an invited tenant, or a
  * tenant with saved answers is never removed; signing in again resumes it.
+ * A login that also belongs to another business keeps its Auth user, and the
+ * Auth user goes before the tenant so a failed delete keeps the tenant whole.
  */
 export async function discardUnverifiedSignup(
   admin: SupabaseClient,
@@ -266,6 +268,18 @@ export async function discardUnverifiedSignup(
   );
   if (!members.ok) return members;
 
+  // Service role: a login can belong to several businesses, so the check must
+  // see every membership for the user, not only the tenant being left.
+  const otherMemberships = await query<Array<{ tenant_id: string }>>(() =>
+    admin
+      .from("tenant_members")
+      .select("tenant_id")
+      .eq("user_id", userId)
+      .neq("tenant_id", tenantId)
+      .limit(1),
+  );
+  if (!otherMemberships.ok) return otherMemberships;
+
   const mayDiscard = canDiscardUnverifiedSignup({
     createdBySignup,
     tenantStatus: tenant.data.status,
@@ -279,24 +293,26 @@ export async function discardUnverifiedSignup(
   });
   if (!mayDiscard) return { ok: true, data: { discarded: false } };
 
+  if (otherMemberships.data.length === 0) {
+    const removed = await admin.auth.admin.deleteUser(userId);
+    if (removed.error) {
+      return {
+        ok: false,
+        error: new AppError("CRM_DATA_FAILED", {
+          detail: {
+            stage: "discard-unverified-signup",
+            reason: removed.error.message,
+          },
+        }),
+      };
+    }
+  }
+
   const deleted = await query<null>(async () => {
     const { error } = await admin.from("tenants").delete().eq("id", tenantId);
     return { data: null, error };
   });
   if (!deleted.ok) return deleted;
-
-  const removed = await admin.auth.admin.deleteUser(userId);
-  if (removed.error) {
-    return {
-      ok: false,
-      error: new AppError("CRM_DATA_FAILED", {
-        detail: {
-          stage: "discard-unverified-signup",
-          reason: removed.error.message,
-        },
-      }),
-    };
-  }
   return { ok: true, data: { discarded: true } };
 }
 

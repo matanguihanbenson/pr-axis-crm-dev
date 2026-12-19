@@ -482,3 +482,43 @@ test("moving a pending reminder updates its due time and keeps one send per visi
   });
   assert.equal(callsTo(provider, contact.email).length, 1, "the moved reminder sends at its new time");
 });
+
+test("moving a pending reminder to another customer sends to the new customer only", async () => {
+  const tenantId = await makeTenant("move-contact");
+  const oldContact = await makeContact(tenantId, "move-old");
+  const newContact = await makeContact(tenantId, "move-new");
+  const template = await makeTemplate(tenantId, "move-contact");
+  const automation = await makeAutomation(tenantId, template.id, 24);
+  const now = at("2027-03-05T02:00:00.000Z");
+  const start = at("2027-03-07T02:00:00.000Z");
+  const visitId = await makeVisit(tenantId, oldContact.id, start);
+  const provider = createTestProvider({ ok: true, providerMessageId: "visit-move-contact-1" });
+
+  const scheduled = await schedule(tenantId, oldContact.id, visitId, now, { provider });
+  assert.equal(scheduled.created, 1);
+  const moved = await service
+    .from("appointments")
+    .update({ contact_id: newContact.id })
+    .eq("tenant_id", tenantId)
+    .eq("id", visitId);
+  assert.equal(moved.error, null, String(moved.error));
+  await rescheduleVisitRemindersForAppointment(service, {
+    tenantId,
+    appointmentId: visitId,
+    now,
+  });
+
+  const runs = await listAutomationRuns(service, tenantId, automation.id);
+  assert.equal(runs.ok, true, String(runs.error));
+  assert.equal(runs.data.length, 1);
+  assert.equal(runs.data[0].status, "pending");
+  assert.equal(runs.data[0].contactId, newContact.id);
+
+  await processDueAutomationRuns(service, {
+    now: at("2027-03-06T02:15:00.000Z"),
+    provider,
+    from: "noreply@example.com",
+  });
+  assert.equal(callsTo(provider, oldContact.email).length, 0, "the old customer gets no reminder");
+  assert.equal(callsTo(provider, newContact.email).length, 1, "the new customer gets the reminder");
+});

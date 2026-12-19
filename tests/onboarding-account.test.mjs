@@ -141,7 +141,9 @@ test("leaving signs out cleanly, cleans an unfinished signup and keeps saved dra
   assert.match(discard, /\.from\("onboarding_invites"\)[\s\S]*\.eq\("tenant_id", tenantId\)[\s\S]*\.not\("used_at", "is", null\)/);
   assert.match(discard, /\.from\("onboarding_progress"\)[\s\S]*\.eq\("tenant_id", tenantId\)/);
   assert.match(discard, /\.from\("tenant_members"\)[\s\S]*\.eq\("tenant_id", tenantId\)/);
-  assert.ok(discard.indexOf('from("tenants").delete()') < discard.indexOf("deleteUser(userId)"));
+  assert.match(discard, /\.from\("tenant_members"\)[\s\S]*\.eq\("user_id", userId\)[\s\S]*\.neq\("tenant_id", tenantId\)/);
+  assert.ok(discard.indexOf("otherMemberships.data.length === 0") < discard.indexOf("deleteUser(userId)"));
+  assert.ok(discard.indexOf("deleteUser(userId)") < discard.indexOf('from("tenants").delete()'));
 });
 
 test("the onboarding screen asks friendly questions, shows progress and makes the template choice tappable", () => {
