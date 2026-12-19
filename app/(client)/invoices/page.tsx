@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
+import { InvoicesSearch } from "@/components/client/invoices/InvoicesSearch";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
@@ -32,6 +33,13 @@ import { reportRange } from "@/lib/db/reports";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
+  filterInvoiceRows,
+  INVOICE_LIST_EMPTY,
+  invoiceDueDateLabel,
+  invoiceListHref,
+  parseInvoiceSearch,
+} from "@/lib/invoice-list";
+import {
   INVOICE_EMPTY,
   INVOICE_STATE,
   INVOICE_STATE_TONE,
@@ -41,6 +49,7 @@ import {
   invoiceTotalWords,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
+import { listCountLine } from "@/lib/list-count";
 import { parseInvoiceReportQuery } from "@/lib/report-links";
 import { formatDate } from "@/lib/utils/format";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -58,6 +67,7 @@ export default async function InvoicesPage({
     page?: string;
     range?: string;
     filter?: string;
+    q?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -96,6 +106,7 @@ export default async function InvoicesPage({
   const state = report?.filter === "unpaid" ? ("sent" as const) : parsedState;
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
+  const query = parseInvoiceSearch(params.q);
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
 
   const invoices = await listCustomerInvoices(supabase, tenant.id, today, {
@@ -134,25 +145,32 @@ export default async function InvoicesPage({
   const invoiceLimitLine = await readPlanLimitLine(supabase, tenant.id, "invoices_month");
   const canWrite = can(role, "settings.write");
 
+  const visibleInvoices = filterInvoiceRows(invoices.data.rows, query);
+  const searching = Boolean(query);
   const total = invoices.data.total;
   const pages = Math.ceil(total / INVOICE_PAGE_SIZE);
+  const countLine = listCountLine({
+    shown: searching ? visibleInvoices.length : total,
+    total,
+    one: "invoice",
+    many: "invoices",
+  });
   const hrefFor = (options: {
     nextState: typeof state | "all";
     nextCompanyId?: string;
+    nextQuery?: string;
     page?: number;
     report?: typeof report;
   }) => {
-    const query = new URLSearchParams();
-    if (options.nextState !== "all") query.set("state", options.nextState);
-    if (options.nextCompanyId) query.set("company", options.nextCompanyId);
     const nextReport = options.report === undefined ? report : options.report;
-    if (nextReport) {
-      query.set("range", nextReport.slug);
-      query.set("filter", nextReport.filter);
-    }
-    if (options.page && options.page > 1) query.set("page", String(options.page));
-    const text = query.toString();
-    return text ? `/invoices?${text}` : "/invoices";
+    return invoiceListHref({
+      query: options.nextQuery ?? query,
+      state: options.nextState,
+      companyId: options.nextCompanyId,
+      range: nextReport?.slug,
+      filter: nextReport?.filter,
+      page: options.page,
+    });
   };
   const href = (index: number) => hrefFor({ nextState: state, nextCompanyId: companyId, page: index });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
@@ -164,6 +182,16 @@ export default async function InvoicesPage({
     isActive: value === state,
   }));
   const hasFilter = state !== "all" || Boolean(companyId) || Boolean(report);
+  const emptyTitle = searching
+    ? INVOICE_LIST_EMPTY.search
+    : hasFilter
+      ? "No matching invoices"
+      : "No invoices yet";
+  const emptyDescription = searching
+    ? "Try another invoice number or customer name, or clear the search."
+    : hasFilter
+      ? INVOICE_EMPTY.filtered
+      : INVOICE_EMPTY.list;
 
   return (
     <>
@@ -202,21 +230,9 @@ export default async function InvoicesPage({
         lateCount={summary.data.pastDueCount}
       />
       <Card>
-        <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
-          <ViewSwitcher label="Invoice state" items={viewItems} />
-          <div className="flex flex-wrap items-center gap-2">
-            {companyId ? (
-              <p className="text-xs text-muted">Showing invoices for this company.</p>
-            ) : (
-              <p className="text-xs tabular-nums text-muted">
-                {invoiceSummaryWords(
-                  summary.data.openCount,
-                  summary.data.openCents,
-                  summary.data.pastDueCount,
-                  tenant.currency_code ?? null,
-                )}
-              </p>
-            )}
+        <header className="space-y-3 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
+            <ViewSwitcher label="Invoice status" items={viewItems} />
             <DownloadCsvButton
               kind="invoices"
               params={{
@@ -227,6 +243,33 @@ export default async function InvoicesPage({
               }}
             />
           </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+            <InvoicesSearch
+              query={query}
+              state={state}
+              companyId={companyId}
+              range={report?.slug}
+              filter={report?.filter}
+            />
+            <div className="space-y-1 sm:text-right">
+              <p role="status" aria-live="polite" className="text-sm font-medium tabular-nums text-ink">
+                {countLine}
+                <span className="font-normal text-muted"> · Newest first</span>
+              </p>
+              <p className="text-xs tabular-nums text-muted">
+                {companyId ? (
+                  "Showing invoices for this company."
+                ) : (
+                  invoiceSummaryWords(
+                    summary.data.openCount,
+                    summary.data.openCents,
+                    summary.data.pastDueCount,
+                    tenant.currency_code ?? null,
+                  )
+                )}
+              </p>
+            </div>
+          </div>
         </header>
         {invoiceLimitLine ? (
           <div className="border-t border-hairline px-4 py-2">
@@ -234,14 +277,14 @@ export default async function InvoicesPage({
           </div>
         ) : null}
         <CardBody flush className="border-t border-hairline">
-          {invoices.data.rows.length === 0 ? (
+          {visibleInvoices.length === 0 ? (
             <EmptyState
               icon={ReceiptText}
-              title={hasFilter ? "No matching invoices" : "No invoices yet"}
+              title={emptyTitle}
               headingLevel={2}
-              description={hasFilter ? INVOICE_EMPTY.filtered : INVOICE_EMPTY.list}
+              description={emptyDescription}
               action={
-                hasFilter ? (
+                searching || hasFilter ? (
                   <Button href="/invoices">All invoices</Button>
                 ) : (
                   <Button href="/quotes?status=accepted">Accepted quotes</Button>
@@ -252,7 +295,7 @@ export default async function InvoicesPage({
             <DataTable
               embedded
               rowHref={(invoice) => `/invoices/${invoice.id}`}
-              rows={invoices.data.rows}
+              rows={visibleInvoices}
               getRowKey={(invoice) => invoice.id}
               actions={(invoice) => (
                 <RowActions
@@ -270,7 +313,7 @@ export default async function InvoicesPage({
                   render: (invoice) => (
                     <Link
                       href={`/invoices/${invoice.id}`}
-                      className="inline-flex min-h-11 items-center font-medium tabular-nums text-ink underline-offset-2 hover:underline focus-visible:underline sm:min-h-0"
+                      className="inline-flex min-h-11 items-center font-medium tabular-nums text-ink underline-offset-2 hover:underline focus-visible:underline"
                     >
                       {invoice.number}
                     </Link>
@@ -301,7 +344,7 @@ export default async function InvoicesPage({
                   className: "text-muted tabular-nums",
                   render: (invoice) => (
                     <span className="flex flex-col">
-                      <span>{formatDate(invoice.dueDate, "UTC")}</span>
+                      <span>{invoiceDueDateLabel(invoice.dueDate, timeZone)}</span>
                       {invoice.overdueDays !== null ? (
                         <span className="text-xs text-danger">
                           {invoiceOverdueWords(invoice.overdueDays)}
@@ -325,8 +368,8 @@ export default async function InvoicesPage({
                   render: (invoice) => invoiceTotalWords(invoice.owedCents, invoice.currency),
                 },
                 {
-                  key: "state",
-                  header: "State",
+                  key: "status",
+                  header: "Status",
                   render: (invoice) => (
                     <Badge tone={INVOICE_STATE_TONE[invoice.state]}>{invoice.stateWords}</Badge>
                   ),

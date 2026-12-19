@@ -19,8 +19,8 @@ export const INVOICE_STATE_TONE: Record<CustomerInvoiceState, "neutral" | "ok" |
 };
 
 export const INVOICE_EMPTY = {
-  list: "No invoice is made yet. Open an accepted quote and press Make an invoice.",
-  filtered: "Choose another state or open all invoices.",
+  list: "Open an accepted quote and press Make an invoice.",
+  filtered: "Choose another status or open all invoices.",
   lines: "No lines are on this invoice.",
 };
 
