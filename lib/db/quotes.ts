@@ -127,12 +127,14 @@ export async function listQuotes(
     status,
     timeZone = "UTC",
     companyId,
+    contactId,
     search,
   }: {
     page?: number;
     status?: QuoteListStatus;
     timeZone?: string;
     companyId?: string;
+    contactId?: string;
     search?: string;
   } = {},
 ): Promise<Result<QuoteListRow[]> & { total?: number; allTotal?: number; nudgeCount?: number }> {
@@ -162,6 +164,7 @@ export async function listQuotes(
   const rows = await queryPage(() => {
     let request = client.from("quotes").select(select, { count: "exact" }).eq("tenant_id", tenantId);
     if (companyId) request = request.eq("contacts.company_id", companyId);
+    if (contactId) request = request.eq("contact_id", contactId);
     if (searchText) request = request.or(quoteSearchOrFilter(searchText, contactIds));
     // As in quoteView, an answered quote retains its answer after its end date.
     if (status === "expired") {
@@ -188,19 +191,21 @@ export async function listQuotes(
       .in("status", ["draft", "sent"])
       .or(nudgeOr(today, timeZone));
     if (companyId) request = request.eq("contacts.company_id", companyId);
+    if (contactId) request = request.eq("contact_id", contactId);
     const { count, error } = await request;
     return { data: count ?? 0, error };
   });
   if (!nudge.ok) return nudge;
 
   let allTotal = rows.data.total;
-  if (status || searchText) {
+  if (status || searchText || contactId) {
     const all = await query<number>(async () => {
       let request = client
         .from("quotes")
         .select(companyId ? "id, contact:contacts!inner(name)" : "id", { count: "exact", head: true })
         .eq("tenant_id", tenantId);
       if (companyId) request = request.eq("contacts.company_id", companyId);
+      if (contactId) request = request.eq("contact_id", contactId);
       const { count, error } = await request;
       return { data: count ?? 0, error };
     });
@@ -255,7 +260,13 @@ export async function listQuotesForExport(
   client: SupabaseClient,
   tenantId: string,
   today: string,
-  options: { status?: QuoteListStatus; timeZone?: string; companyId?: string; search?: string } = {},
+  options: {
+    status?: QuoteListStatus;
+    timeZone?: string;
+    companyId?: string;
+    contactId?: string;
+    search?: string;
+  } = {},
 ): Promise<Result<QuoteListRow[]>> {
   const rows: QuoteListRow[] = [];
   let page = 1;

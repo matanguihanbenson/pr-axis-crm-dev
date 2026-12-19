@@ -35,12 +35,17 @@ test("invoice search matches invoice number, contact name and company name", () 
   );
 });
 
-test("invoice list links keep status, search, company, report range and page", () => {
+test("invoice list links keep status, search, company, contact, report range and page", () => {
   assert.equal(invoiceListHref({}), "/invoices");
   assert.equal(invoiceListHref({ state: "all", query: "   " }), "/invoices");
+  assert.equal(invoiceListHref({ contactId: "contact-1" }), "/invoices?contact=contact-1");
   assert.equal(
     invoiceListHref({ state: "sent", query: "INV-0002", companyId: "company-1" }),
     "/invoices?state=sent&q=INV-0002&company=company-1",
+  );
+  assert.equal(
+    invoiceListHref({ state: "sent", query: "INV-0002", companyId: "company-1", contactId: "contact-1" }),
+    "/invoices?state=sent&q=INV-0002&company=company-1&contact=contact-1",
   );
   assert.equal(
     invoiceListHref({ state: "paid", query: "quinn", page: 2 }),
@@ -57,6 +62,7 @@ test("invoice due dates show in the business time zone and empty copy is plain",
   assert.equal(invoiceDueDateLabel("2026-12-29", "America/New_York"), "Dec 29, 2026");
   assert.equal(invoiceDueDateLabel("2026-12-29", "UTC"), "Dec 29, 2026");
   assert.equal(INVOICE_LIST_EMPTY.search, "No invoices match that search.");
+  assert.equal(INVOICE_LIST_EMPTY.contact, "No invoices for this contact.");
   assert.equal(INVOICE_EMPTY.filtered, "Choose another status or open all invoices.");
 });
 
@@ -80,6 +86,17 @@ test("the Invoices list uses count, search, status filter, row facts and 44 px t
   assert.match(page, /rowHref=\{\(invoice\) => `\/invoices\/\$\{invoice\.id\}`\}/);
   assert.match(page, /min-h-11/);
   assert.doesNotMatch(page, /sm:min-h-0/);
+  assert.match(page, /contact\?: string/);
+  assert.match(page, /const contactId = z\.uuid\(\)\.safeParse\(params\.contact\)/);
+  assert.match(page, /ContactFilterChip/);
+  assert.match(page, /readContactFilterName/);
+  assert.match(page, /INVOICE_LIST_EMPTY\.contact/);
+  assert.match(page, /contactId=\{contactId\}/);
+  assert.match(search, /contactId\?: string/);
+  assert.match(search, /invoiceListHref\(\{ query: nextQuery, state, companyId, contactId, range, filter \}\)/);
+  assert.match(db, /\.eq\("contact_id", options\.contactId\)/);
+  assert.match(db, /p_contact_id: options\.contactId \?\? null/);
+  assert.match(page, /contact: contactId/);
   assert.match(page, /header: "Customer"/);
   assert.match(page, /header: "Total"/);
   assert.match(page, /header: "Still owed"/);

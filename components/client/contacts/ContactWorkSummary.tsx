@@ -92,6 +92,9 @@ export function ContactWorkSummary({
 }) {
   if (!showQuotes && !showVisits && !showTasks) return null;
   const invoiceCurrency = summary.invoices.currency ?? currency;
+  const quoteHref = `/quotes?contact=${contactId}`;
+  const invoiceHref = `/invoices?contact=${contactId}`;
+  const visitHref = `/visits?contact=${contactId}`;
   const taskHref = `/tasks?person=${contactId}`;
 
   return (
@@ -107,7 +110,7 @@ export function ContactWorkSummary({
             <WorkPart
               title="Quotes"
               icon={<FileText className="size-4" aria-hidden />}
-              viewHref="/quotes"
+              viewHref={quoteHref}
               summary={summary.quotes.count > 0 ? countWords(summary.quotes.count, "quote", "quotes") : null}
             >
               {summary.quotes.rows.length === 0 ? (
@@ -136,7 +139,7 @@ export function ContactWorkSummary({
             <WorkPart
               title="Invoices"
               icon={<ReceiptText className="size-4" aria-hidden />}
-              viewHref="/invoices"
+              viewHref={invoiceHref}
               summary={
                 summary.invoices.count > 0 ? (
                   <>
@@ -180,7 +183,7 @@ export function ContactWorkSummary({
             <WorkPart
               title="Upcoming visits"
               icon={<CalendarDays className="size-4" aria-hidden />}
-              viewHref="/visits"
+              viewHref={visitHref}
             >
               {summary.visits.length === 0 ? (
                 <EmptyLine>{CONTACT_WORK_EMPTY.visits}</EmptyLine>

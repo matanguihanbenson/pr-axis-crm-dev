@@ -44,6 +44,7 @@ export type ListExportQuery = {
   kind: ListExportKind;
   q?: string;
   company?: string;
+  contact?: string;
   tag?: string;
   deleted?: string;
   archived?: string;
@@ -449,9 +450,11 @@ async function readInvoicesExport(
     : null;
   const state = report?.filter === "unpaid" ? ("sent" as const) : parsedState;
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
+  const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const invoices = await listCustomerInvoicesForExport(supabase, tenant.id, today, {
     state,
     companyId,
+    contactId,
     paymentRange:
       report?.filter === "payments"
         ? { from: report.range.from, to: report.range.to }
@@ -507,11 +510,13 @@ async function readVisitsExport(
   const view = range ? "past" : params.view === "past" ? "past" : "upcoming";
   const staffUserId = z.uuid().safeParse(params.staff).success ? params.staff! : null;
   const serviceId = z.uuid().safeParse(params.service).success ? params.service! : null;
+  const contactId = z.uuid().safeParse(params.contact).success ? params.contact! : null;
   const q = visitsSearchText(params.q);
   const filter = {
     view: view as "upcoming" | "past",
     staffUserId,
     serviceId,
+    contactId,
     q,
     reportRange: range,
     statusFilter,
@@ -556,10 +561,12 @@ async function readQuotesExport(
   const today = todayIn(timeZone, now);
   const status = z.enum(QUOTE_LIST_STATUSES).catch("all").parse(params.status);
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
+  const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const quotes = await listQuotesForExport(supabase, tenant.id, today, {
     status: status === "all" ? undefined : (status as QuoteListStatus),
     timeZone,
     companyId,
+    contactId,
     search: params.q,
   });
   if (!quotes.ok) return quotes;

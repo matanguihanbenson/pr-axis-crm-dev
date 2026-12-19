@@ -40,15 +40,18 @@ export function visitStatusFilterLabel(filter: VisitStatusFilter): string {
 export function visitsEmptyFilterLine({
   statusFilter,
   serviceSelected,
+  contactSelected,
   rangeActive,
   workWord = DEFAULT_WORK_WORD,
 }: {
   statusFilter?: VisitStatusFilter | null;
   serviceSelected?: boolean;
+  contactSelected?: boolean;
   rangeActive?: boolean;
   workWord?: unknown;
 }): string | null {
   const word = workWords(workWord);
+  if (contactSelected) return `No ${word.lowerMany} for this contact.`;
   const tail = rangeActive ? " in this range." : ".";
   if (statusFilter === "upcoming") return `No ${word.lowerMany} coming up${tail}`;
   if (statusFilter === "completed") return `No ${word.lowerMany} completed${tail}`;
@@ -74,6 +77,7 @@ export function visitsPageHref({
   q = "",
   staffUserId = null,
   serviceId = null,
+  contactId = null,
   page = 1,
   rangeSlug = null,
   status = null,
@@ -83,6 +87,7 @@ export function visitsPageHref({
   q?: string;
   staffUserId?: string | null;
   serviceId?: string | null;
+  contactId?: string | null;
   page?: number;
   rangeSlug?: string | null;
   status?: string | null;
@@ -93,6 +98,7 @@ export function visitsPageHref({
   if (q) search.set("q", q);
   if (staffUserId) search.set("staff", staffUserId);
   if (serviceId) search.set("service", serviceId);
+  if (contactId) search.set("contact", contactId);
   if (rangeSlug) search.set("range", rangeSlug);
   const chosenStatus = statusFilter ?? status;
   if (chosenStatus) search.set("status", chosenStatus);

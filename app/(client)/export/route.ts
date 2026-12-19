@@ -54,6 +54,7 @@ export async function GET(request: NextRequest): Promise<Response> {
     kind: kind.data,
     q: value("q"),
     company: value("company"),
+    contact: value("contact"),
     tag: value("tag"),
     deleted: value("deleted"),
     archived: value("archived"),

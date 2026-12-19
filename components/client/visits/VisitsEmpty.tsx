@@ -12,6 +12,7 @@ export function VisitsEmpty({
   clearHref,
   statusFilter = null,
   serviceSelected = false,
+  contactSelected = false,
   rangeActive = false,
   workWord = DEFAULT_WORK_WORD,
 }: {
@@ -21,6 +22,7 @@ export function VisitsEmpty({
   clearHref: string;
   statusFilter?: VisitStatusFilter | null;
   serviceSelected?: boolean;
+  contactSelected?: boolean;
   rangeActive?: boolean;
   workWord?: unknown;
 }) {
@@ -30,6 +32,7 @@ export function VisitsEmpty({
     const line = visitsEmptyFilterLine({
       statusFilter,
       serviceSelected,
+      contactSelected,
       rangeActive,
       workWord,
     });

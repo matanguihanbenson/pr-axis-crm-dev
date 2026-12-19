@@ -555,6 +555,9 @@ test("the page places Work with this contact below the existing overview", () =>
   assert.match(component, /Work with this contact/);
   assert.match(component, /View all/);
   assert.match(component, /min-h-11/);
+  assert.match(component, /\/quotes\?contact=\$\{contactId\}/);
+  assert.match(component, /\/invoices\?contact=\$\{contactId\}/);
+  assert.match(component, /\/visits\?contact=\$\{contactId\}/);
   assert.match(component, /\/tasks\?person=\$\{contactId\}/);
   assert.match(component, /CONTACT_WORK_EMPTY\.quotes/);
   assert.match(component, /CONTACT_WORK_EMPTY\.invoices/);

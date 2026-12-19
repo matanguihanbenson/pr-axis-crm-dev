@@ -3,6 +3,7 @@ import { formatDate } from "@/lib/utils/format";
 
 export const QUOTE_LIST_EMPTY = {
   search: "No quotes match that search.",
+  contact: "No quotes for this contact.",
 } as const;
 
 /** One or() string for the quote list search on its own columns. */
@@ -17,17 +18,20 @@ export function quoteListHref({
   query,
   status,
   companyId,
+  contactId,
   page,
 }: {
   query?: string;
   status?: string;
   companyId?: string;
+  contactId?: string;
   page?: number;
 }): string {
   const params = new URLSearchParams();
   if (status && status !== "all") params.set("status", status);
   if (query?.trim()) params.set("q", query.trim());
   if (companyId) params.set("company", companyId);
+  if (contactId) params.set("contact", contactId);
   if (page && page > 1) params.set("page", String(page));
   const text = params.toString();
   return text ? `/quotes?${text}` : "/quotes";

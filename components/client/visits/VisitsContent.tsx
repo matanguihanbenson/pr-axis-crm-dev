@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ContactFilterChip } from "@/components/shared/ContactFilterChip";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { Pagination } from "@/components/shared/Pagination";
 import { RowActions } from "@/components/shared/RowActions";
@@ -30,6 +31,7 @@ export function VisitsContent({
   viewHref,
   pageHref,
   clearHref,
+  contact,
   reportMode = false,
   workWord = DEFAULT_WORK_WORD,
   exportParams,
@@ -37,10 +39,11 @@ export function VisitsContent({
   data: VisitsPageData;
   people: { id: string; label: string }[];
   services: { id: string; name: string }[];
-  initial: { staff: string; service: string; q: string; status?: string; range?: string };
+  initial: { staff: string; service: string; q: string; contact?: string; status?: string; range?: string };
   viewHref: (view: "upcoming" | "past") => string;
   pageHref: (page: number) => string;
   clearHref: string;
+  contact?: { name: string | null; clearHref: string } | null;
   reportMode?: boolean;
   workWord?: unknown;
   exportParams?: Record<string, string | undefined>;
@@ -48,8 +51,15 @@ export function VisitsContent({
   const words = workWords(workWord);
   const copy = visitsCopy(workWord);
   const statusFilter = (initial.status || null) as VisitStatusFilter | null;
+  const contactSelected = Boolean(initial.contact);
   const filtering = Boolean(
-    initial.q || initial.staff || initial.service || initial.status || initial.range || reportMode,
+    initial.q ||
+      initial.staff ||
+      initial.service ||
+      contactSelected ||
+      initial.status ||
+      initial.range ||
+      reportMode,
   );
   const shownFrom = data.totalRows === 0 ? 0 : (data.page - 1) * VISITS_PAGE_SIZE + 1;
   const shownTo = Math.min(data.page * VISITS_PAGE_SIZE, data.totalRows);
@@ -121,6 +131,7 @@ export function VisitsContent({
       clearHref={clearHref}
       statusFilter={statusFilter}
       serviceSelected={Boolean(initial.service)}
+      contactSelected={contactSelected}
       rangeActive={Boolean(initial.range)}
       workWord={workWord}
     />
@@ -155,7 +166,10 @@ export function VisitsContent({
         </header>
       )}
       <CardBody flush className="divide-y divide-hairline">
-        <header className="px-4 py-3">
+        <header className="space-y-3 px-4 py-3">
+          {contact ? (
+            <ContactFilterChip name={contact.name} clearHref={contact.clearHref} />
+          ) : null}
           <VisitsFilters people={people} services={services} initial={initial} workWord={workWord} />
         </header>
 

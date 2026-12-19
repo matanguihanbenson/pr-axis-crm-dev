@@ -10,10 +10,12 @@ export function QuotesSearch({
   query,
   status,
   companyId,
+  contactId,
 }: {
   query: string;
   status: string;
   companyId?: string;
+  contactId?: string;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState(query);
@@ -28,7 +30,7 @@ export function QuotesSearch({
 
   function go(nextQuery: string) {
     router.replace(
-      quoteListHref({ query: nextQuery, status, companyId }),
+      quoteListHref({ query: nextQuery, status, companyId, contactId }),
       { scroll: false },
     );
   }

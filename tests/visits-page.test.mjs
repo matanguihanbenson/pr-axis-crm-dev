@@ -176,7 +176,7 @@ async function page(tenantId, view, extra = {}, pageNumber = 1) {
 
 beforeAll(async () => {
   await db.unsafe(
-    readFileSync("supabase/migrations/20261218130000_visits_page_company_summary.sql", "utf8"),
+    readFileSync("supabase/migrations/20261219010000_list_contact_filters.sql", "utf8"),
   );
   await db.unsafe("notify pgrst, 'reload schema'");
 
@@ -355,6 +355,48 @@ test("a Served by filter shows only that person's rows", async () => {
   assert.equal(two.rows.some((row) => row.staffName === "Ana Serve"), false);
 });
 
+test("a contact filter narrows rows and works with search and status", async () => {
+  const alone = await page(tenantA, "upcoming", { contactId: ana });
+  assert.ok(alone.rows.length > 0);
+  assert.equal(alone.rows.every((row) => row.contactId === ana), true);
+  assert.equal(alone.rows.some((row) => row.contactName === "Ben Customer"), false);
+  assert.equal(alone.totalRows, 3);
+  assert.equal(alone.count, 2);
+  assert.equal(alone.cancelled, 1);
+
+  const searched = await page(tenantA, "upcoming", { contactId: ana, q: "Wash" });
+  assert.equal(searched.rows.length, 2);
+  assert.equal(searched.rows.every((row) => row.contactId === ana && row.serviceName === "Wash"), true);
+
+  const withStatus = await page(tenantA, "upcoming", { contactId: ana, statusFilter: "upcoming" });
+  assert.equal(withStatus.rows.length, 1);
+  assert.equal(withStatus.rows.every((row) => row.contactId === ana), true);
+  assert.equal(withStatus.rows.every((row) => row.status === "booked" || row.status === "confirmed"), true);
+
+  const completed = await page(tenantA, "upcoming", {
+    contactId: ana,
+    statusFilter: "completed",
+    q: "Wash",
+  });
+  assert.equal(completed.rows.length, 1);
+  assert.equal(completed.rows[0].contactId, ana);
+  assert.equal(completed.rows[0].status, "completed");
+
+  const unknown = await page(tenantA, "upcoming", {
+    contactId: "00000000-0000-4000-8000-000000000000",
+  });
+  assert.equal(unknown.rows.length, 0);
+  assert.equal(unknown.totalRows, 0);
+  assert.equal(unknown.hasAny, true);
+
+  const crossedFromA = await page(tenantA, "upcoming", { contactId: otherPerson });
+  assert.equal(crossedFromA.rows.length, 0);
+  const crossedFromB = await page(tenantB, "upcoming", { contactId: ana });
+  assert.equal(crossedFromB.rows.length, 0);
+  const ownB = await page(tenantB, "upcoming", { contactId: otherPerson });
+  assert.equal(ownB.rows.some((row) => row.id === otherVisitId), true);
+});
+
 test("a search matches a name and not a service word wrongly", async () => {
   const byName = await page(tenantA, "upcoming", { q: "Zed" });
   assert.ok(byName.rows.length > 0);
@@ -473,7 +515,26 @@ test("plain empty lines follow the chosen filter", async () => {
     visitsEmptyFilterLine({ serviceSelected: true, rangeActive: true }),
     "No visits for this service in this range.",
   );
+  assert.equal(
+    visitsEmptyFilterLine({ contactSelected: true, statusFilter: "upcoming", rangeActive: true }),
+    "No visits for this contact.",
+  );
+  assert.equal(
+    visitsPageHref({ view: "upcoming", contactId: ana, q: "Wash", statusFilter: "upcoming" }),
+    `/visits?q=Wash&contact=${ana}&status=upcoming`,
+  );
   assert.equal(visitsEmptyFilterLine({}), null);
+
+  const contactEmpty = renderToStaticMarkup(
+    createElement(VisitsEmpty, {
+      filtering: true,
+      hasAny: true,
+      view: "upcoming",
+      clearHref: "/visits",
+      contactSelected: true,
+    }),
+  );
+  assert.match(contactEmpty, /No visits for this contact\./);
 
   const html = renderToStaticMarkup(
     createElement(VisitsEmpty, {
@@ -530,6 +591,37 @@ test("every visit row links its contact and company and shows the saved price", 
   assert.match(html, new RegExp(`href="/companies/${companyA}"`));
   assert.match(html, new RegExp(`Acme Visits ${stamp}`));
   assert.match(html, /\$50/);
+
+  const contactHtml = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(VisitsContent, {
+        data: { ...upcoming, rows: anaRows, totalRows: anaRows.length },
+        people: [{ id: staff1, label: "Ana Serve" }],
+        services: [{ id: wash, name: "Wash" }],
+        initial: { staff: "", service: "", q: "", contact: ana, status: "", range: "" },
+        viewHref: () => `/visits?contact=${ana}`,
+        pageHref: () => `/visits?contact=${ana}`,
+        clearHref: "/visits",
+        contact: { name: "Ana Customer", clearHref: "/visits" },
+      }),
+    ),
+  );
+  assert.match(contactHtml, /For Ana Customer/);
+  assert.match(contactHtml, /href="\/visits"[^>]*>Clear/);
+
+  const pageSource = readFileSync("app/(client)/visits/page.tsx", "utf8");
+  const contentSource = readFileSync("components/client/visits/VisitsContent.tsx", "utf8");
+  const exporter = readFileSync("lib/db/list-export.ts", "utf8");
+  const route = readFileSync("app/(client)/export/route.ts", "utf8");
+  assert.match(pageSource, /contact\?: string/);
+  assert.match(pageSource, /contactId/);
+  assert.match(pageSource, /readContactFilterName/);
+  assert.match(contentSource, /ContactFilterChip/);
+  assert.match(contentSource, /contactSelected/);
+  assert.match(exporter, /contactId,/);
+  assert.match(route, /contact: value\("contact"\)/);
 });
 
 test("the empty-filter sentence appears", async () => {

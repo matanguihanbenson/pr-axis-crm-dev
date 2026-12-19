@@ -159,6 +159,7 @@ export async function listCustomerInvoices(
   options: {
     state?: CustomerInvoiceState;
     companyId?: string;
+    contactId?: string;
     page?: number;
     paymentRange?: { from: string; to: string };
     sentWithBalance?: boolean;
@@ -174,6 +175,7 @@ export async function listCustomerInvoices(
         p_tenant_id: tenantId,
         p_limit: INVOICE_PAGE_SIZE,
         p_offset: from,
+        p_contact_id: options.contactId ?? null,
       }),
     );
     if (!result.ok) return result;
@@ -206,6 +208,7 @@ export async function listCustomerInvoices(
           .eq("tenant_id", tenantId);
     if (options.state) request = request.eq("state", options.state);
     if (options.companyId) request = request.eq("company_id", options.companyId);
+    if (options.contactId) request = request.eq("contact_id", options.contactId);
     if (options.paymentRange) {
       request = request
         .gte("paidRange.paid_on", options.paymentRange.from)
@@ -236,6 +239,7 @@ export async function listCustomerInvoicesForExport(
   options: {
     state?: CustomerInvoiceState;
     companyId?: string;
+    contactId?: string;
     paymentRange?: { from: string; to: string };
     sentWithBalance?: boolean;
   } = {},
@@ -251,6 +255,7 @@ export async function listCustomerInvoicesForExport(
           p_tenant_id: tenantId,
           p_limit: pageSize,
           p_offset: offset,
+          p_contact_id: options.contactId ?? null,
         }),
       );
       if (!result.ok) return result;
@@ -283,6 +288,7 @@ export async function listCustomerInvoicesForExport(
             .eq("tenant_id", tenantId);
       if (options.state) request = request.eq("state", options.state);
       if (options.companyId) request = request.eq("company_id", options.companyId);
+      if (options.contactId) request = request.eq("contact_id", options.contactId);
       if (options.paymentRange) {
         request = request
           .gte("paidRange.paid_on", options.paymentRange.from)

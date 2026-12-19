@@ -10,12 +10,14 @@ export function InvoicesSearch({
   query,
   state,
   companyId,
+  contactId,
   range,
   filter,
 }: {
   query: string;
   state: string;
   companyId?: string;
+  contactId?: string;
   range?: string;
   filter?: string;
 }) {
@@ -32,7 +34,7 @@ export function InvoicesSearch({
 
   function go(nextQuery: string) {
     router.replace(
-      invoiceListHref({ query: nextQuery, state, companyId, range, filter }),
+      invoiceListHref({ query: nextQuery, state, companyId, contactId, range, filter }),
       { scroll: false },
     );
   }

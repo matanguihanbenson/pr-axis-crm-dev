@@ -2,6 +2,7 @@ import { formatDate } from "@/lib/utils/format";
 
 export const INVOICE_LIST_EMPTY = {
   search: "No invoices match that search.",
+  contact: "No invoices for this contact.",
 } as const;
 
 export type InvoiceSearchRow = {
@@ -34,6 +35,7 @@ export function invoiceListHref({
   query,
   state,
   companyId,
+  contactId,
   range,
   filter,
   page,
@@ -41,6 +43,7 @@ export function invoiceListHref({
   query?: string;
   state?: string;
   companyId?: string;
+  contactId?: string;
   range?: string;
   filter?: string;
   page?: number;
@@ -50,6 +53,7 @@ export function invoiceListHref({
   const search = parseInvoiceSearch(query);
   if (search) params.set("q", search);
   if (companyId) params.set("company", companyId);
+  if (contactId) params.set("contact", contactId);
   if (range && filter) {
     params.set("range", range);
     params.set("filter", filter);

@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ContactFilterChip } from "@/components/shared/ContactFilterChip";
 import { DataTable } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Pagination } from "@/components/shared/Pagination";
@@ -27,6 +28,7 @@ import {
   listCustomerInvoices,
 } from "@/lib/db/customer-invoices";
 import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
+import { readContactFilterName } from "@/lib/db/contact-filter";
 import { readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
 import { reportRange } from "@/lib/db/reports";
@@ -64,6 +66,7 @@ export default async function InvoicesPage({
   searchParams: Promise<{
     state?: string;
     company?: string;
+    contact?: string;
     page?: string;
     range?: string;
     filter?: string;
@@ -105,24 +108,36 @@ export default async function InvoicesPage({
     : null;
   const state = report?.filter === "unpaid" ? ("sent" as const) : parsedState;
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
+  const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const query = parseInvoiceSearch(params.q);
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
 
-  const invoices = await listCustomerInvoices(supabase, tenant.id, today, {
-    state: stateFilter,
-    companyId,
-    page,
-    paymentRange:
-      report?.filter === "payments"
-        ? { from: report.range.from, to: report.range.to }
-        : undefined,
-    sentWithBalance: report?.filter === "unpaid" ? true : undefined,
-  });
+  const [invoices, contactName] = await Promise.all([
+    listCustomerInvoices(supabase, tenant.id, today, {
+      state: stateFilter,
+      companyId,
+      contactId,
+      page,
+      paymentRange:
+        report?.filter === "payments"
+          ? { from: report.range.from, to: report.range.to }
+          : undefined,
+      sentWithBalance: report?.filter === "unpaid" ? true : undefined,
+    }),
+    readContactFilterName(supabase, tenant.id, contactId),
+  ]);
   if (!invoices.ok) {
     return (
       <PanelError
         failure={await logPageFailure(invoices.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  if (!contactName.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(contactName.error, { tenantId: tenant.id, module: "quotes" })}
       />
     );
   }
@@ -158,6 +173,7 @@ export default async function InvoicesPage({
   const hrefFor = (options: {
     nextState: typeof state | "all";
     nextCompanyId?: string;
+    nextContactId?: string;
     nextQuery?: string;
     page?: number;
     report?: typeof report;
@@ -167,6 +183,7 @@ export default async function InvoicesPage({
       query: options.nextQuery ?? query,
       state: options.nextState,
       companyId: options.nextCompanyId,
+      contactId: options.nextContactId === undefined ? contactId : options.nextContactId,
       range: nextReport?.slug,
       filter: nextReport?.filter,
       page: options.page,
@@ -181,17 +198,29 @@ export default async function InvoicesPage({
     href: hrefFor({ nextState: value, nextCompanyId: companyId, report: null }),
     isActive: value === state,
   }));
-  const hasFilter = state !== "all" || Boolean(companyId) || Boolean(report);
+  const hasFilter = state !== "all" || Boolean(companyId) || Boolean(contactId) || Boolean(report);
+  const clearContactHref = invoiceListHref({
+    query,
+    state,
+    companyId,
+    range: report?.slug,
+    filter: report?.filter,
+  });
+  const clearReportHref = invoiceListHref({ query, state, companyId, contactId });
   const emptyTitle = searching
     ? INVOICE_LIST_EMPTY.search
-    : hasFilter
-      ? "No matching invoices"
-      : "No invoices yet";
+    : contactId
+      ? INVOICE_LIST_EMPTY.contact
+      : hasFilter
+        ? "No matching invoices"
+        : "No invoices yet";
   const emptyDescription = searching
     ? "Try another invoice number or customer name, or clear the search."
-    : hasFilter
-      ? INVOICE_EMPTY.filtered
-      : INVOICE_EMPTY.list;
+    : contactId
+      ? "Open all invoices to see every invoice."
+      : hasFilter
+        ? INVOICE_EMPTY.filtered
+        : INVOICE_EMPTY.list;
 
   return (
     <>
@@ -215,10 +244,10 @@ export default async function InvoicesPage({
         <div className="mb-4">
           <ReportRangeLine
             title={report.range.title}
-            clearHref="/invoices"
+            clearHref={clearReportHref}
             filter={{
               label: report.filter === "payments" ? "Payments in range" : "Sent with a balance",
-              href: "/invoices",
+              href: clearReportHref,
             }}
           />
         </div>
@@ -238,16 +267,21 @@ export default async function InvoicesPage({
               params={{
                 state,
                 company: companyId,
+                contact: contactId,
                 range: report?.slug,
                 filter: report?.filter,
               }}
             />
           </div>
+          {contactId ? (
+            <ContactFilterChip name={contactName.data} clearHref={clearContactHref} />
+          ) : null}
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
             <InvoicesSearch
               query={query}
               state={state}
               companyId={companyId}
+              contactId={contactId}
               range={report?.slug}
               filter={report?.filter}
             />

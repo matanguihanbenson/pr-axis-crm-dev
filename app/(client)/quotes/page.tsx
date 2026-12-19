@@ -1,5 +1,6 @@
 import { FileText, Plus } from "lucide-react";
 import { z } from "zod";
+import { ContactFilterChip } from "@/components/shared/ContactFilterChip";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Pagination } from "@/components/shared/Pagination";
 import { RowActions } from "@/components/shared/RowActions";
@@ -19,6 +20,7 @@ import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { readContactFilterName } from "@/lib/db/contact-filter";
 import { listQuotes, todayIn, QUOTE_PAGE_SIZE } from "@/lib/db/quotes";
 import {
   QUOTE_COPY,
@@ -41,7 +43,7 @@ const views = ["all", "draft", "sent", "accepted", "declined", "expired"] as con
 const statuses = [...views, "nudge"] as const;
 
 export default async function QuotesPage({ searchParams }: {
-  searchParams: Promise<{ status?: string; page?: string; company?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; company?: string; contact?: string; q?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -74,18 +76,30 @@ export default async function QuotesPage({ searchParams }: {
   const status = z.enum(statuses).catch("all").parse(params.status);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const companyId = z.string().uuid().optional().catch(() => undefined).parse(params.company);
+  const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
-  const quotes = await listQuotes(supabase, tenant.id, today, {
-    page,
-    status: status === "all" ? undefined : status,
-    timeZone,
-    companyId,
-    search: query || undefined,
-  });
+  const [quotes, contactName] = await Promise.all([
+    listQuotes(supabase, tenant.id, today, {
+      page,
+      status: status === "all" ? undefined : status,
+      timeZone,
+      companyId,
+      contactId,
+      search: query || undefined,
+    }),
+    readContactFilterName(supabase, tenant.id, contactId),
+  ]);
   if (!quotes.ok) {
     return (
       <PanelError
         failure={await logPageFailure(quotes.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  if (!contactName.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(contactName.error, { tenantId: tenant.id, module: "quotes" })}
       />
     );
   }
@@ -94,13 +108,14 @@ export default async function QuotesPage({ searchParams }: {
   const allTotal = quotes.allTotal ?? total;
   const pages = Math.ceil(total / QUOTE_PAGE_SIZE);
   const href = (index: number) =>
-    quoteListHref({ query, status, companyId, page: index });
+    quoteListHref({ query, status, companyId, contactId, page: index });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
   const canWrite = can(role, "settings.write");
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
   const viewHref = (value: string) =>
-    quoteListHref({ query, status: value, companyId });
+    quoteListHref({ query, status: value, companyId, contactId });
+  const clearContactHref = quoteListHref({ query, status, companyId });
   const searching = Boolean(query);
   const viewItems = [
     ...views.map((value) => ({
@@ -134,11 +149,19 @@ export default async function QuotesPage({ searchParams }: {
             <ViewSwitcher label="Quote status" items={viewItems} />
             <DownloadCsvButton
               kind="quotes"
-              params={{ status: status === "all" ? undefined : status, company: companyId, q: query || undefined }}
+              params={{
+                status: status === "all" ? undefined : status,
+                company: companyId,
+                contact: contactId,
+                q: query || undefined,
+              }}
             />
           </div>
+          {contactId ? (
+            <ContactFilterChip name={contactName.data} clearHref={clearContactHref} />
+          ) : null}
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-            <QuotesSearch query={query} status={status} companyId={companyId} />
+            <QuotesSearch query={query} status={status} companyId={companyId} contactId={contactId} />
             <p role="status" aria-live="polite" className="text-sm font-medium tabular-nums text-ink">
               {listCountLine({ shown: total, total: allTotal, one: "quote", many: "quotes" })}
               <span className="font-normal text-muted"> · Newest first</span>
@@ -152,25 +175,29 @@ export default async function QuotesPage({ searchParams }: {
               title={
                 searching
                   ? QUOTE_LIST_EMPTY.search
-                  : status === "all"
-                    ? "No quotes yet"
-                    : status === "nudge"
-                      ? "No quotes need a nudge"
-                      : "No matching quotes"
+                  : contactId
+                    ? QUOTE_LIST_EMPTY.contact
+                    : status === "all"
+                      ? "No quotes yet"
+                      : status === "nudge"
+                        ? "No quotes need a nudge"
+                        : "No matching quotes"
               }
               headingLevel={2}
               description={
                 searching
                   ? "Try another quote number, title or contact name, or clear the search."
-                  : status === "all"
-                    ? QUOTE_EMPTY.list
-                    : status === "nudge"
-                      ? QUOTE_NUDGE.empty
-                      : "Choose another status or open all quotes."
+                  : contactId
+                    ? "Open all quotes to see every quote."
+                    : status === "all"
+                      ? QUOTE_EMPTY.list
+                      : status === "nudge"
+                        ? QUOTE_NUDGE.empty
+                        : "Choose another status or open all quotes."
               }
               action={
-                (searching || (status !== "all" && status !== "nudge")) && (
-                  <Button href={companyId ? `/quotes?company=${companyId}` : "/quotes"}>All quotes</Button>
+                (searching || Boolean(contactId) || (status !== "all" && status !== "nudge")) && (
+                  <Button href={quoteListHref({ companyId })}>All quotes</Button>
                 )
               }
             />

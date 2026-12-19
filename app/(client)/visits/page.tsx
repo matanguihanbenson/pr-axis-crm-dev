@@ -14,6 +14,7 @@ import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { bookingSlotSettingsFrom, dateInZone } from "@/lib/booking";
 import { readBookingLink } from "@/lib/db/booking-link";
 import { followUpAssignees } from "@/lib/db/follow-up";
+import { readContactFilterName } from "@/lib/db/contact-filter";
 import { listActiveServices } from "@/lib/db/services";
 import { reportRange } from "@/lib/db/reports";
 import { getVisitsPage } from "@/lib/db/visits";
@@ -41,6 +42,7 @@ export default async function VisitsPage({
     view?: string;
     staff?: string;
     service?: string;
+    contact?: string;
     q?: string;
     page?: string;
     range?: string;
@@ -69,13 +71,15 @@ export default async function VisitsPage({
   const view: VisitsView = range ? "past" : params.view === "past" ? "past" : "upcoming";
   const rawStaff = typeof params.staff === "string" ? params.staff : null;
   const rawService = typeof params.service === "string" ? params.service : null;
+  const rawContact = typeof params.contact === "string" ? params.contact : null;
   const rawQ = typeof params.q === "string" ? params.q : null;
   const shapeStaff = z.uuid().safeParse(rawStaff).success ? rawStaff : null;
   const shapeService = z.uuid().safeParse(rawService).success ? rawService : null;
+  const contactId = z.uuid().safeParse(rawContact).success ? rawContact : null;
   const q = visitsSearchText(rawQ ?? undefined);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
 
-  const [visits, people, services] = await Promise.all([
+  const [visits, people, services, contactName] = await Promise.all([
     getVisitsPage(
       supabase,
       tenant.id,
@@ -85,6 +89,7 @@ export default async function VisitsPage({
         view,
         staffUserId: shapeStaff,
         serviceId: shapeService,
+        contactId,
         q,
         reportRange: range,
         statusFilter,
@@ -93,6 +98,7 @@ export default async function VisitsPage({
     ),
     followUpAssignees(supabase),
     listActiveServices(supabase, tenant.id),
+    readContactFilterName(supabase, tenant.id, contactId ?? undefined),
   ]);
   if (!visits.ok) {
     return <ClientPageFailure error={visits.error} tenantId={tenant.id} module="appointment" />;
@@ -102,6 +108,9 @@ export default async function VisitsPage({
   }
   if (!services.ok) {
     return <ClientPageFailure error={services.error} tenantId={tenant.id} module="appointment" />;
+  }
+  if (!contactName.ok) {
+    return <ClientPageFailure error={contactName.error} tenantId={tenant.id} module="appointment" />;
   }
 
   const staffUserId = knownVisitFilterId(
@@ -118,13 +127,25 @@ export default async function VisitsPage({
       q,
       staffUserId,
       serviceId,
+      contactId,
       page: nextPage,
       rangeSlug,
       statusFilter,
     });
   }
+  const clearContactHref = visitsPageHref({
+    view,
+    q,
+    staffUserId,
+    serviceId,
+    rangeSlug,
+    statusFilter,
+  });
 
-  const rawChanged = (rawStaff ?? null) !== staffUserId || (rawService ?? null) !== serviceId;
+  const rawChanged =
+    (rawStaff ?? null) !== staffUserId ||
+    (rawService ?? null) !== serviceId ||
+    (rawContact ?? null) !== contactId;
   const qChanged = (rawQ ?? "") !== q;
   const targetPage = page > visits.data.pageCount ? visits.data.pageCount : page;
   if (rawChanged || qChanged || targetPage !== page) {
@@ -150,10 +171,13 @@ export default async function VisitsPage({
         <div className="mb-6">
           <ReportRangeLine
             title={range.title}
-            clearHref="/visits"
+            clearHref={visitsPageHref({ view: "upcoming", contactId })}
             filter={
               statusFilter
-                ? { label: visitStatusFilterLabel(statusFilter), href: "/visits" }
+                ? {
+                    label: visitStatusFilterLabel(statusFilter),
+                    href: visitsPageHref({ view: "upcoming", contactId }),
+                  }
                 : undefined
             }
           />
@@ -184,19 +208,22 @@ export default async function VisitsPage({
         initial={{
           staff: staffUserId ?? "",
           service: serviceId ?? "",
+          contact: contactId ?? "",
           q,
           status: statusFilter ?? "",
           range: rangeSlug ?? "",
         }}
         viewHref={(nextView) => href(nextView)}
         pageHref={(nextPage) => href(view, nextPage)}
-        clearHref={range ? "/visits" : href(view)}
+        clearHref={visitsPageHref({ view })}
+        contact={contactId ? { name: contactName.data, clearHref: clearContactHref } : null}
         reportMode={Boolean(range)}
         workWord={tenant.work_word}
         exportParams={{
           view,
           staff: staffUserId ?? undefined,
           service: serviceId ?? undefined,
+          contact: contactId ?? undefined,
           q: q || undefined,
           range: rangeSlug ?? undefined,
           status: statusFilter ?? undefined,

@@ -16,6 +16,7 @@ export type VisitsFilter = {
   view: VisitsView;
   staffUserId: string | null;
   serviceId: string | null;
+  contactId?: string | null;
   q: string;
   reportRange?: {
     from: string;
@@ -126,9 +127,9 @@ export async function getVisitsPage(
       p_range_end: filter.reportRange?.endIso ?? null,
       p_range_from: filter.reportRange?.from ?? null,
       p_range_to: filter.reportRange?.to ?? null,
-      p_status:
-        filter.reportRange && filter.statusFilter === undefined ? "completed" : null,
+            p_status: filter.reportRange && filter.statusFilter === undefined ? "completed" : null,
       p_status_filter: filter.statusFilter ?? null,
+      p_contact_id: filter.contactId ?? null,
     }),
   );
   if (!result.ok) return result;
