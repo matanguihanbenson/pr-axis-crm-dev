@@ -11,6 +11,7 @@ import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
 import { ContactTimelinePanel } from "@/components/client/ContactTimeline";
 import { ContactTabs } from "@/components/client/ContactTabs";
 import { ContactVisits } from "@/components/client/ContactVisits";
+import { ContactWorkSummary } from "@/components/client/contacts/ContactWorkSummary";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -18,6 +19,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { getContactPage } from "@/lib/db/contact-page";
+import { getContactWorkSummary } from "@/lib/db/contact-work";
 import {
   CONTACT_TIMELINE_MAX_PAGE,
   CONTACT_TIMELINE_PAGE_SIZE,
@@ -78,6 +80,7 @@ export default async function ContactDetailPage({
   const hasCalendar = features.includes(featureKey("appointment", "calendar"));
   const hasProjects = features.includes(featureKey("core_crm", "projects"));
   const hasQuotes = features.includes(featureKey("core_crm", "quotes"));
+  const hasTasks = features.includes(featureKey("core_crm", "tasks"));
   const tabs = [...contactTabs(hasCalendar, tenant.work_word), { key: "activity", label: "Activity" }];
   const active = tabs.find((tab) => tab.key === options.tab)?.key ?? "overview";
   const now = new Date();
@@ -95,7 +98,7 @@ export default async function ContactDetailPage({
   const record = page?.data?.contact ?? person?.data;
   if (!record) notFound();
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity, projects, repeats, company, timeline] = await Promise.all([
+  const [peers, fields, visits, activity, projects, repeats, company, contactWork, timeline] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
@@ -103,6 +106,16 @@ export default async function ContactDetailPage({
     page && hasProjects ? listProjectsForContact(supabase, tenantId, id) : null,
     page && hasQuotes ? listCustomerInvoiceRepeats(supabase, tenantId, { contactId: id }) : null,
     record.company_id ? getCompany(supabase, tenantId, record.company_id) : null,
+    page
+      ? getContactWorkSummary(supabase, tenantId, id, {
+          timeZone,
+          today,
+          now,
+          currency: tenant.currency_code ?? null,
+          bookingDetailsAvailable: enabled.includes("booking_page"),
+          features: { hasQuotes, hasTasks, hasCalendar },
+        })
+      : null,
     active === "overview"
       ? getContactTimelinePage(supabase, tenantId, id, {
           limit: timelinePage * CONTACT_TIMELINE_PAGE_SIZE,
@@ -122,7 +135,7 @@ export default async function ContactDetailPage({
         })
       : null,
   ]);
-  for (const result of [fields, visits, activity, projects, repeats, timeline, company]) {
+  for (const result of [fields, visits, activity, projects, repeats, timeline, company, contactWork]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
 
@@ -158,7 +171,7 @@ export default async function ContactDetailPage({
           canBook={enabled.includes("booking_page")}
           hasMessages={hasMessages}
           hasPipeline={hasPipeline}
-          hasTasks={features.includes(featureKey("core_crm", "tasks"))}
+          hasTasks={hasTasks}
           hasProjects={hasProjects}
           hasQuotes={hasQuotes}
           invoiceRepeats={repeats?.ok ? repeats.data : []}
@@ -171,6 +184,16 @@ export default async function ContactDetailPage({
           {fields?.ok && <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />}
         </ContactPageBlocks>
       )}
+      {page?.data && contactWork?.ok ? (
+        <ContactWorkSummary
+          summary={contactWork.data}
+          contactId={record.id}
+          currency={tenant.currency_code ?? null}
+          showQuotes={hasQuotes}
+          showVisits={hasCalendar}
+          showTasks={hasTasks}
+        />
+      ) : null}
     </>
   );
 }
