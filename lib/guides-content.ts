@@ -1678,7 +1678,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page starts with the person's name, phone, email, company and tags. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking and messages. Each empty section says there is nothing yet.",
+      "The contact page starts with the person's name, phone, email, company and tags. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking and messages. Below the overview, **Work with this contact** shows quotes, invoices, upcoming visits and open tasks for this person. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
@@ -1705,7 +1705,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Each open deal with its stage, value and the days since its last activity, and **Open value** with the total or **No value**. When the list is empty, it reads **This person has no deal.** Press **Open pipeline** to open Pipeline.",
       },
       {
-        text: "Read **Quotes** and **Invoices** when your plan includes them.",
+        text: "Read **Quotes** and **Invoices** in the overview when your plan includes them.",
         see: "Recent quotes and invoices with status and amount, each linking to its record. Empty lists read **No quotes linked yet.** and **No invoices linked yet.**",
       },
       {
@@ -1729,12 +1729,33 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Has a booking**, **Job done**, **Left a review**, **Has replied**, and the company link. When empty, it reads **No status mark has been recorded for this person.**",
       },
       {
+        text: "Read **Work with this contact** below the overview.",
+        see: "**Quotes, invoices, upcoming visits and open tasks for this person.** The section shows only what your plan includes.",
+      },
+      {
+        text: "Read **Quotes** and **Invoices**.",
+        see: "**Quotes** shows the count and quote rows with the number, status, title, total and date. **Invoices** shows the count, **Total billed**, **Still due** and recent invoice rows with the number, status and total, plus any amount still due. Press a row to open the quote or invoice. Press **View all** to open that list.",
+      },
+      {
+        text: "Read **Total billed** and **Still due** under **Invoices**.",
+        see: "**Total billed** counts every invoice marked **Sent** or **Paid**, including invoices already paid. **Still due** counts only what is not paid yet on invoices marked **Sent**. **Draft** and **Void** invoices count in neither total.",
+      },
+      {
+        text: "Read **Upcoming visits** and **Open tasks**.",
+        see: "**Upcoming visits** shows the next visits with the day, time and service. **Open tasks** shows the count and the next open tasks with the title and due day. Each section has a **View all** link.",
+      },
+      {
+        text: "When a section has no records, read its plain line.",
+        see: "**No quotes yet.**, **No invoices yet.**, **No visits coming up.** or **No open tasks.**",
+      },
+      {
         text: "To change the name, the phone, the email or the company, press **Edit details**.",
         see: "The edit form with **Name**, **Phone**, **Email**, **Company** and **Notes**, and **Save changes**.",
       },
     ],
     ifThisDoesNotWork: [
       "Some sections appear only when your business uses that feature.",
+      "If **Work with this contact** does not show, your plan does not include any of those parts.",
       "If a deal is missing, clear the board filters, or open **Pipeline** and search the deal title.",
       "If you are not the owner, customer replies do not show on the contact timeline.",
     ],
@@ -1746,7 +1767,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; D-490",
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; D-490; D-511; D-514",
     labels: [
       "Contacts",
       "Contact",
@@ -1772,8 +1793,23 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No value",
       "This person has no deal.",
       "Open pipeline",
+      "Work with this contact",
+      "Quotes, invoices, upcoming visits and open tasks for this person.",
       "Quotes",
       "Invoices",
+      "Total billed",
+      "Still due",
+      "Sent",
+      "Paid",
+      "Draft",
+      "Void",
+      "Upcoming visits",
+      "Open tasks",
+      "View all",
+      "No quotes yet.",
+      "No invoices yet.",
+      "No visits coming up.",
+      "No open tasks.",
       "No quotes linked yet.",
       "No invoices linked yet.",
       "Next booking",
@@ -1807,7 +1843,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Pipeline",
       "Messages",
     ],
-    routes: ["/contacts", "/contacts/[id]", "/contacts/[id]/edit", "/pipeline", "/projects"],
+    routes: ["/contacts", "/contacts/[id]", "/contacts/[id]/edit", "/pipeline", "/projects", "/quotes", "/invoices", "/visits", "/tasks"],
   },
 
   {
@@ -3170,30 +3206,38 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Use **Team** to invite people to your business and set what each one can do. An **Owner** can invite a person by email, add another Owner and remove a person. Only the business owner can manage the team.",
     steps: [
       {
-        text: "Open **Settings**, choose the **Team** tab, and press **Open Users**.",
-        see: "The **Users** page with **Invite a person**, the people list, and the columns **Name**, **Email** and **Role**. The **Team** tab also has **Invite member** to open the invite box straight away.",
+        text: "Open **Settings** and choose the **Team** tab.",
+        see: "**Open Users** and **Invite member**. If you are not an owner, the page reads **Only the business owner can manage the team.**",
       },
       {
-        text: "Press **Invite a person**, type the email address in **Email**, and press **Invite**.",
-        see: "**One email with one link and a six-digit code. It works for 7 days.** The person joins as **Staff**. While the invite is open, the row reads **Invited, not accepted yet**.",
+        text: "Press **Open Users**.",
+        see: "The **Users** page with **Invite a person** and the people. The headings are **Name**, **Email** and **Role**. **Invite member** on the **Team** tab opens the invite window directly.",
+      },
+      {
+        text: "Press **Invite a person**.",
+        see: "The **Invite a person** window asks for **Email**. It says **One email with one link and a six-digit code. It works for 7 days.**",
+      },
+      {
+        text: "Type the email address in **Email** and press **Invite**.",
+        see: "The app sends one email to that address. The person joins as **Staff**. Until they accept, the list shows **Invited, not accepted yet** beside their name.",
       },
       {
         text: "To add another Owner, press **Make Owner** beside a Staff person and confirm.",
-        see: "**Make Owner** makes that person an Owner too. The current Owner keeps the Owner role. A business can have more than one Owner.",
+        see: "**Make Owner** adds that person as an Owner too. The current Owner stays an Owner. You can have more than one Owner.",
       },
       {
-        text: "To remove a person, press **Remove from this business**, type their name to confirm, and press **Remove**.",
-        see: "The person loses access at their next page load and their work stays. The last Owner cannot be removed, so make someone else an Owner first.",
+        text: "To remove a person, press **Remove from this business**, type their name, and press **Remove**.",
+        see: "The person loses access the next time they open a page. Their work stays. The last Owner cannot be removed. Make someone else an Owner first.",
       },
       {
         text: "Tell the person directly when you remove them.",
-        see: "The app sends no message to a removed person and gives no reason. Tell them yourself. Changes to invites, roles and removals show in the business activity log. Read [[account/activity-log]].",
+        see: "The app sends no message and gives no reason to the person you remove. Tell them yourself. Changes to invites, roles and removals show in the business activity log. Read [[account/activity-log]].",
       },
     ],
     ifThisDoesNotWork: [
       "If you cannot change a role, call pr-axis support by phone.",
       "If the page reads **Only the business owner can manage the team.**, ask the business owner to make the change.",
-      "If an invite says **This person is already in your team.**, that email already belongs to a person here.",
+      "If an invite says **This person is already in your team.**, someone in this business already uses that email.",
     ],
     whatHappensNext:
       "Read [[account/activity-log]] to see who changed the team and when, or [[account/support]] to ask for help.",
@@ -4362,50 +4406,49 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Quotes",
     title: "The Quotes page",
     answer:
-      "Use the **Quotes** page to find and check quotes. The count at the top shows how many quotes are listed. Type a quote number, title or contact name in **Search quotes**, or choose a status tab: **All**, **Draft**, **Sent**, **Accepted**, **Declined**, **Expired** or **Needs a nudge**. Each row shows the quote number, title, contact, status, date and total. Click the contact name to open the contact, or click the row to open the quote. If nothing matches, the page says **No quotes match that search.**",
+      "Use the **Quotes** page to find and check quotes. The count shows how many quotes are listed. Type a quote number, title or contact name in **Search quotes**, or choose one of the tabs: **All**, **Draft**, **Sent**, **Accepted**, **Declined** or **Expired**. **Needs a nudge** also shows as a tab when a quote needs another message from you. Each row shows the quote number, title, contact, status, date and total. Press the contact name to open the contact, or press the row to open the quote. If nothing matches, the page says **No quotes match that search.**",
     steps: [
       {
         text: "Open **Quotes**.",
-        see: "**Quote status** tabs at the top: **All**, **Draft**, **Sent**, **Accepted**, **Declined** and **Expired**. **Needs a nudge** also shows as a tab when at least one quote needs a follow-up, with the count on it. Below the tabs are **Search quotes** and the count line, then **New quote** at the top right.",
+        see: "Use the tabs **All**, **Draft**, **Sent**, **Accepted**, **Declined** and **Expired**. **Needs a nudge** also shows as a tab when at least one quote needs another message from you, with the number of quotes on it. The page also has **Search quotes**, the count and **New quote**.",
       },
       {
-        text: "Read the count at the top to see how many quotes are listed.",
-        see: "The count line says how many quotes are listed, such as **12 quotes**. After a search or a status tab, it shows how many match out of all quotes, such as **3 of 12 quotes**, followed by **Newest first**.",
+        text: "Read the count to see how many quotes are listed.",
+        see: "The count reads **12 quotes** when all quotes show. After a search or a tab, it shows how many match out of all quotes, such as **3 of 12 quotes**, then **Newest first**.",
       },
       {
         text: "Type a quote number, title or contact name in **Search quotes**.",
-        see: "**Quote number, title or contact name** is the placeholder. The list narrows as you type. Press **Clear search** to show all quotes again.",
+        see: "The box shows **Quote number, title or contact name** until you type. The list narrows as you type. Press **Clear search** to show all quotes again.",
       },
       {
-        text: "Choose a status tab: **All**, **Draft**, **Sent**, **Accepted**, **Declined** or **Expired**, or choose **Needs a nudge** when it shows.",
-        see: "**Needs a nudge** holds the quotes that need a follow-up. Each row there says why in words, such as the past valid-until day or how many days a sent quote has waited with no answer. The tab is hidden when no quote needs a nudge.",
+        text: "Choose a tab: **All**, **Draft**, **Sent**, **Accepted**, **Declined**, **Expired**, or **Needs a nudge** when it shows.",
+        see: "**Needs a nudge** shows quotes that need another message from you. Each quote there says why in words. It says if the quote passed its **Valid until** day, or how many days ago it was sent with no answer. The tab does not show when no quote needs another message from you.",
       },
       {
         text: "Read each row. It shows the quote number and title, the contact, the status, the date and the total.",
-        see: "The columns are **Quote**, **Customer**, **Status**, **Date** and **Total**. The date reads **Valid until** the end date, **Sent** after it is sent, or **No end date**. The contact reads **No person** when no contact is linked.",
+        see: "The row headings are **Quote**, **Customer**, **Status**, **Date** and **Total**. The date reads **Valid until** and the end date, **Sent** and the day it was sent, or **No end date**. The customer reads **No person** when no contact is linked.",
       },
       {
-        text: "Click the contact name to open the contact, or click the row to open the quote.",
-        see: "The contact name opens the contact page. The row opens the quote page. The row menu holds **Open quote**, **Make a copy** and **Copy quote number**.",
+        text: "Press the contact name to open the contact, or press the row to open the quote.",
+        see: "The contact name opens the contact page. The row opens the quote page. Each row has a menu with **Open quote**, **Make a copy** and **Copy quote number**.",
       },
       {
         text: "If nothing matches, read **No quotes match that search.**",
-        see: "The line under it reads **Try another quote number, title or contact name, or clear the search.** Press **All quotes** to go back to the full list. A list with no quotes reads **No quotes yet**, a status with no rows reads **No matching quotes**, and **Needs a nudge** with no rows reads **No quotes need a nudge**.",
+        see: "Under that line, the page says **Try another quote number, title or contact name, or clear the search.** Press **All quotes** to see every quote. When you have no quotes, the page reads **No quotes yet**. A tab with no quotes reads **No matching quotes**. **Needs a nudge** with no quotes reads **No quotes need a nudge**.",
       },
     ],
     ifThisDoesNotWork: [
       "If a search finds nothing, read **No quotes match that search.** Check the quote number, title or contact name, or press **Clear search**.",
-      "If **Needs a nudge** does not show, no quote needs a follow-up.",
+      "If **Needs a nudge** does not show, no quote needs another message from you.",
       "If **New quote** does not show, your role cannot create quotes. Ask the business owner.",
     ],
     whatHappensNext:
       "Read [[calendar-reviews/quotes]] to make a quote and send it to the customer, or [[calendar-reviews/services]] to check your services and prices.",
-    related: ["calendar-reviews/quotes", "calendar-reviews/services", "account/settings"],
+    related: ["calendar-reviews/quotes", "calendar-reviews/services", "contacts-companies/the-contact-page"],
     source:
       "app/(client)/quotes/page.tsx; components/client/quotes/QuotesSearch.tsx; lib/quote-list.ts; lib/quotes-words.ts; lib/list-count.ts; commit 215f486; owner request 19 Dec 2026",
     labels: [
       "Quotes",
-      "Quote status",
       "All",
       "Draft",
       "Sent",
