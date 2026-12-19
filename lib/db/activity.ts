@@ -33,6 +33,7 @@ export type ActivityRecordInput = {
   action: ActivityAction;
   targetType: ActivityTargetType;
   targetLabel: string;
+  reason?: string | null;
 };
 
 export type ActivityEntry = {
@@ -43,6 +44,7 @@ export type ActivityEntry = {
   action: ActivityAction;
   target_type: ActivityTargetType;
   target_label: string;
+  reason: string | null;
   created_at: string;
 };
 
@@ -86,6 +88,7 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
       action: input.action,
       target_type: input.targetType,
       target_label: input.targetLabel.slice(0, 240),
+      reason: input.reason?.trim().slice(0, 240) || null,
     });
     if (error) {
       await reportActivityFailure(
@@ -124,7 +127,7 @@ export async function listActivityPage(
     supabase
       .from("activity_log")
       .select(
-        "id, tenant_id, actor_user_id, actor_name, action, target_type, target_label, created_at",
+        "id, tenant_id, actor_user_id, actor_name, action, target_type, target_label, reason, created_at",
       )
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })

@@ -70,7 +70,7 @@ export default async function ClientLayout({ children }: { children: ReactNode }
   if (supabase) {
     const [navBadges, feed, states] = await Promise.all([
       getClientNavBadges(supabase, tenant.id, enabled),
-      getClientNotificationFeed(supabase, tenant.id, enabled, tenant.timezone),
+      getClientNotificationFeed(supabase, tenant.id, enabled, tenant.timezone, session.data.userId),
       getNotificationStates(supabase, session.data.userId),
     ]);
     badges = navBadges;

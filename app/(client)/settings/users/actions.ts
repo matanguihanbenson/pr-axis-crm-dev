@@ -6,11 +6,10 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { recordActivity, userActor } from "@/lib/db/activity";
 import { invitePerson } from "@/lib/db/team-invite";
-import { listTeamPeople, makeOwner, personName, removePerson, TEAM_WORDS } from "@/lib/db/team";
+import { leaveBusiness, makeOwner, removePerson, TEAM_WORDS } from "@/lib/db/team";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
-import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 /**
@@ -41,6 +40,10 @@ async function caught(cause: unknown, fallback: string, tenantId?: string): Prom
 }
 
 const personSchema = z.object({ userId: z.uuid() });
+const removeSchema = z.object({
+  userId: z.uuid(),
+  reason: z.string().trim().max(240).optional().nullable(),
+});
 
 export async function makeOwnerAction(input: unknown): Promise<TeamActionResult> {
   let tenantId: string | undefined;
@@ -153,7 +156,7 @@ export async function removePersonAction(input: unknown): Promise<TeamActionResu
   try {
     const { session, supabase } = await context();
     tenantId = session.tenant.id;
-    const parsed = personSchema.safeParse(input);
+    const parsed = removeSchema.safeParse(input);
     if (!parsed.success) {
       return {
         error: await failAction(
@@ -162,12 +165,6 @@ export async function removePersonAction(input: unknown): Promise<TeamActionResu
         ),
       };
     }
-
-    const people = await listTeamPeople(supabase);
-    const target = people.ok
-      ? people.data.find((person) => person.userId === parsed.data.userId)
-      : undefined;
-    const removedLabel = target ? personName(target) : "Unknown team member";
 
     const guarded = await guardAction(
       {
@@ -179,59 +176,84 @@ export async function removePersonAction(input: unknown): Promise<TeamActionResu
         payload: parsed.data,
         timeoutMs: 20_000,
       },
-      () => removePerson(supabase, parsed.data.userId),
+      () => removePerson(supabase, parsed.data.userId, parsed.data.reason),
     );
     if (!guarded.ok) {
       return { error: await caught(new AppError("CRM_RATE_LIMITED"), TEAM_WORDS.removeFailed, tenantId) };
     }
     const result = guarded.value;
     if (!result.ok) {
-      if (result.error.code === "CRM_CANNOT_REMOVE_OWNER") {
-        return { error: await caught(result.error, TEAM_WORDS.lastOwner, tenantId) };
+      if (
+        result.error.code === "CRM_CANNOT_REMOVE_OWNER" ||
+        result.error.code === "CRM_LAST_OWNER"
+      ) {
+        return {
+          error: await caught(
+            result.error,
+            TEAM_WORDS.lastOwnerOf(session.tenant.business_name),
+            tenantId,
+          ),
+        };
       }
       return { error: await caught(result.error, TEAM_WORDS.removeFailed, tenantId) };
-    }
-
-    await recordActivity({
-      tenantId,
-      actor: userActor(session),
-      action: "team.removed",
-      targetType: "team",
-      targetLabel: removedLabel,
-    });
-
-    // The login goes only when this was the person's last business, so a person
-    // who belongs to two keeps the other one. The membership is already gone at
-    // this point, so a failure here is reported as the defect it is.
-    // Service role: the membership row is already gone, and the app must know
-    // whether any other business still holds this person before it deletes the
-    // login. The read is one count for one user id, and no tenant filter fits
-    // it: the question is about every business at once.
-    const admin = getAdminSupabase();
-    if (admin) {
-      const left = await admin
-        .from("tenant_members")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", parsed.data.userId);
-      if (!left.error && (left.count ?? 0) === 0) {
-        const deleted = await admin.auth.admin.deleteUser(parsed.data.userId);
-        if (deleted.error) {
-          return {
-            error: await caught(
-              new AppError("CRM_MAIL_SEND_FAILED", {
-                detail: { step: "remove-login", userId: parsed.data.userId },
-              }),
-              TEAM_WORDS.loginKept,
-              tenantId,
-            ),
-          };
-        }
-      }
     }
 
     revalidatePath("/settings/users");
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, TEAM_WORDS.removeFailed, tenantId) };
+  }
+}
+
+export async function leaveBusinessAction(): Promise<TeamActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+
+    const guarded = await guardAction(
+      {
+        scope: "team-leave",
+        key: session.userId,
+        limit: 10,
+        windowMs: 60_000,
+        maxBytes: 1024,
+        payload: {},
+        timeoutMs: 15_000,
+      },
+      () => leaveBusiness(supabase),
+    );
+    if (!guarded.ok) {
+      return { error: await caught(new AppError("CRM_RATE_LIMITED"), TEAM_WORDS.leaveFailed, tenantId) };
+    }
+    const result = guarded.value;
+    if (!result.ok) {
+      if (
+        result.error.code === "CRM_LAST_OWNER" ||
+        result.error.code === "CRM_CANNOT_REMOVE_OWNER"
+      ) {
+        return {
+          error: await caught(
+            new AppError("CRM_LAST_OWNER", {
+              detail: {
+                ...result.error.detail,
+                businessName:
+                  String(result.error.detail.businessName ?? "") ||
+                  session.tenant.business_name,
+              },
+              cause: result.error,
+            }),
+            TEAM_WORDS.lastOwnerOf(session.tenant.business_name),
+            tenantId,
+          ),
+        };
+      }
+      return { error: await caught(result.error, TEAM_WORDS.leaveFailed, tenantId) };
+    }
+
+    revalidatePath("/settings/users");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, TEAM_WORDS.leaveFailed, tenantId) };
   }
 }

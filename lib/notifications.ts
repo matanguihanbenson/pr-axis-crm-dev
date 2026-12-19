@@ -35,6 +35,76 @@ export type NotificationItem = {
 export const CLIENT_NOTIFICATIONS_HREF = "/notifications";
 export const ADMIN_NOTIFICATIONS_HREF = "/admin/notifications";
 
+export type TeamNoticeKind = "role_changed" | "handover" | "removed" | "left";
+export type TeamNoticeAudience = "affected" | "owner";
+export type TeamNoticeRole = "client_admin" | "client_user" | null;
+
+export type TeamNotice = {
+  kind: TeamNoticeKind;
+  audience: TeamNoticeAudience;
+  businessName: string;
+  role: TeamNoticeRole;
+  reason: string | null;
+};
+
+/** Plain notice words: only the business name, the change and an optional reason. */
+export function teamNoticeCopy(notice: TeamNotice): { label: string; detail: string } {
+  const business = notice.businessName.trim() || "this business";
+  if (notice.kind === "removed") {
+    if (notice.audience === "affected") {
+      return {
+        label: `You were removed from ${business}.`,
+        detail: notice.reason
+          ? `You were removed from ${business}. Reason: ${notice.reason}`
+          : `You were removed from ${business}. You no longer have access to this business.`,
+      };
+    }
+    return {
+      label: `A team member was removed from ${business}.`,
+      detail: `A team member was removed from ${business}.`,
+    };
+  }
+
+  if (notice.kind === "left") {
+    if (notice.audience === "affected") {
+      return {
+        label: `You left ${business}.`,
+        detail: `You left ${business}. Your work stays.`,
+      };
+    }
+    return {
+      label: `An owner left ${business}.`,
+      detail: `An owner left ${business}.`,
+    };
+  }
+
+  if (notice.kind === "handover") {
+    if (notice.audience === "affected") {
+      const roleLine =
+        notice.role === "client_admin"
+          ? `You are now the Owner of ${business}.`
+          : `You are now Staff at ${business}.`;
+      return { label: roleLine, detail: roleLine };
+    }
+    return {
+      label: `An Owner was added at ${business}.`,
+      detail: `A new Owner was added at ${business}.`,
+    };
+  }
+
+  if (notice.audience === "affected") {
+    const roleLine =
+      notice.role === "client_admin"
+        ? `You are now the Owner of ${business}.`
+        : `You are now Staff at ${business}.`;
+    return { label: `Your role at ${business} changed.`, detail: roleLine };
+  }
+  return {
+    label: `A role changed at ${business}.`,
+    detail: `A team member's role changed at ${business}.`,
+  };
+}
+
 function formatter(options: Intl.DateTimeFormatOptions, timeZone?: string | null) {
   try {
     return new Intl.DateTimeFormat("en-US", timeZone ? { ...options, timeZone } : options);

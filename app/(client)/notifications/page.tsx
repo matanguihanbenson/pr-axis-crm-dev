@@ -25,7 +25,7 @@ export default async function NotificationsPage({
 
   const enabled = await getEnabledModuleIds(tenant.id);
   const [items, states] = await Promise.all([
-    getClientNotificationFeed(supabase, tenant.id, enabled, tenant.timezone),
+    getClientNotificationFeed(supabase, tenant.id, enabled, tenant.timezone, session.data.userId),
     getNotificationStates(supabase, session.data.userId),
   ]);
 

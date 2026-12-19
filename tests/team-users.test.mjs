@@ -186,7 +186,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.deepEqual(audit, [], "a refused change writes no audit row");
   });
 
-  test("a promotion writes the new Owner first, the old Owner second, and one audit row", async () => {
+  test("a promotion adds the new Owner, keeps the old Owner, and writes one audit row", async () => {
     const result = await makeOwner(ownerC.client, memberCId);
     assert.equal(result.ok, true, JSON.stringify(result));
     if (!result.ok) return;
@@ -198,11 +198,11 @@ if (!url || !anonKey || !serviceKey) {
       .eq("tenant_id", tenantC);
     const byId = Object.fromEntries((rows ?? []).map((row) => [row.user_id, row.role]));
     assert.equal(byId[memberCId], "client_admin", "the new Owner is set");
-    assert.equal(byId[ownerCId], "client_user", "the old Owner is demoted");
+    assert.equal(byId[ownerCId], "client_admin", "the old Owner keeps the role");
     assert.equal(
       Object.values(byId).filter((role) => role === "client_admin").length,
-      1,
-      "one Owner, not two",
+      2,
+      "two Owners, not one",
     );
 
     const { data: audit } = await service
@@ -217,9 +217,9 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(audit[0].detail.old_role, "client_user");
     assert.equal(audit[0].detail.new_role, "client_admin");
 
-    // The old Owner is a Member now, and every call is refused on the next one.
+    // Both Owners can read the team at once.
     const after = await listTeamPeople(ownerC.client);
-    assert.equal(after.ok, false, "the demoted person reads no team at once");
+    assert.equal(after.ok, true, "the current Owner still reads the team");
     const nowOwner = await listTeamPeople(memberC.client);
     assert.equal(nowOwner.ok, true, "the new Owner reads the team at once");
   });

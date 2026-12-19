@@ -6,7 +6,11 @@ import {
   notificationClock,
   notificationDay,
   notificationTime,
+  teamNoticeCopy,
   type NotificationItem,
+  type TeamNoticeAudience,
+  type TeamNoticeKind,
+  type TeamNoticeRole,
 } from "@/lib/notifications";
 import { readOrNull } from "./result";
 
@@ -29,22 +33,27 @@ function bodyPreview(body: string | null): string {
 }
 
 /**
- * The real notifications a client can act on: unread messages, new contacts and
- * new bookings. A module that is off contributes nothing, because its screen is
- * not in the nav. Each source is cut to eight rows and the feed to twenty.
+ * The real notifications a client can act on: unread messages, new contacts,
+ * new bookings and the person's own team notices. A module that is off
+ * contributes nothing, because its screen is not in the nav. Each source is cut
+ * to eight rows and the feed to twenty. A removed person can pass no tenant to
+ * read their own notice.
  */
 export async function getClientNotificationFeed(
   supabase: SupabaseClient,
-  tenantId: string,
+  tenantId: string | null,
   enabledModuleIds: readonly string[],
   timeZone?: string | null,
+  userId?: string,
 ): Promise<NotificationItem[]> {
-  const contactsOn = enabledModuleIds.includes("core_crm");
-  const messagesOn = enabledModuleIds.includes("instant_reply");
-  const bookingOn = enabledModuleIds.includes("booking_page");
+  const contactsOn = tenantId !== null && enabledModuleIds.includes("core_crm");
+  const messagesOn = tenantId !== null && enabledModuleIds.includes("instant_reply");
+  const bookingOn = tenantId !== null && enabledModuleIds.includes("booking_page");
+  const resolvedUserId =
+    userId ?? (await supabase.auth.getUser()).data.user?.id ?? null;
 
-  const [contacts, messages, bookings] = await Promise.all([
-    contactsOn
+  const [contacts, messages, bookings, notices] = await Promise.all([
+    contactsOn && tenantId !== null
       ? readOrNull<Array<{ id: string; name: string; email: string | null; phone: string | null; created_at: string }>>(
           "notification feed read failed",
           () =>
@@ -57,7 +66,7 @@ export async function getClientNotificationFeed(
               .limit(PER_SOURCE),
         )
       : null,
-    messagesOn
+    messagesOn && tenantId !== null
       ? readOrNull<Array<{ id: string; label: string | null; body: string | null; created_at: string }>>(
           "notification feed read failed",
           () =>
@@ -70,7 +79,7 @@ export async function getClientNotificationFeed(
               .limit(PER_SOURCE),
         )
       : null,
-    bookingOn
+    bookingOn && tenantId !== null
       ? readOrNull<
           Array<{
             id: string;
@@ -98,9 +107,48 @@ export async function getClientNotificationFeed(
             .limit(PER_SOURCE),
         )
       : null,
+    resolvedUserId
+      ? readOrNull<
+          Array<{
+            id: string;
+            kind: TeamNoticeKind;
+            audience: TeamNoticeAudience;
+            business_name: string;
+            role: TeamNoticeRole;
+            reason: string | null;
+            created_at: string;
+          }>
+        >("notification feed read failed", () =>
+          // Personal notice rows: my_team_notices returns only the signed-in recipient's own rows across any business.
+          supabase.rpc("my_team_notices"),
+        )
+      : null,
   ]);
 
   const entries: WithTime[] = [];
+
+  for (const row of notices?.data ?? []) {
+    const copy = teamNoticeCopy({
+      kind: row.kind,
+      audience: row.audience,
+      businessName: row.business_name,
+      role: row.role,
+      reason: row.reason,
+    });
+    entries.push({
+      at: row.created_at,
+      item: {
+        id: `notice-${row.id}`,
+        href: "/notifications",
+        label: copy.label,
+        detail: copy.detail,
+        kind: "notice",
+        source: "Team",
+        time: notificationTime(row.created_at, timeZone),
+        unread: true,
+      },
+    });
+  }
 
   for (const row of contacts?.data ?? []) {
     entries.push({

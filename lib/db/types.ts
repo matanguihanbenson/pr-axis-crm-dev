@@ -83,6 +83,7 @@ export type Profile = {
   phone: string | null;
   notification_preferences: Record<string, string[]> | null;
   role: Role;
+  closed_at?: string | null;
   created_at: string;
   updated_at: string;
 };

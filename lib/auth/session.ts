@@ -105,6 +105,7 @@ async function loadClientSession(): Promise<Result<SessionContext>> {
   const profile = loaded.data;
 
   if (profile.role === "praxis_admin") redirect("/admin");
+  if (profile.closed_at) redirect("/login");
 
   // list_my_tenants leaves out suspended businesses and marks only the stored
   // active one. No usable active business means the user must choose one; the
@@ -194,6 +195,7 @@ export async function getBusinessChoice(): Promise<Result<BusinessChoice>> {
   const profile = loaded.data;
 
   if (profile.role === "praxis_admin") redirect("/admin");
+  if (profile.closed_at) redirect("/login");
 
   const memberships = await listMyTenants(supabase);
   if (!memberships.ok) return { ok: false, error: memberships.error };

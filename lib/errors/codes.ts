@@ -96,6 +96,9 @@ export const ERROR_CODES = [
   "CRM_CANNOT_REMOVE_OWNER",
   "CRM_CANNOT_DEMOTE_LAST_ADMIN",
   "CRM_CANNOT_SUSPEND_OWNER",
+  "CRM_LAST_OWNER",
+  "CRM_ACCOUNT_RESTORE_EXPIRED",
+  "CRM_ACCOUNT_NOT_CLOSED",
   "CRM_INVITE_ALREADY_OPEN",
   "CRM_MEMBERSHIP_MIGRATION_REQUIRED",
   "CRM_2FA_NOT_ENABLED",
@@ -758,6 +761,25 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "The client_admin is the account owner and cannot be suspended. Transfer ownership first, then suspend the user.",
+  },
+  CRM_LAST_OWNER: {
+    severity: "warning",
+    messageUser: null,
+    messageAdmin:
+      "The person is the only open owner of a business, so they cannot close their account or leave it. Add another owner first, then try again.",
+  },
+  CRM_ACCOUNT_RESTORE_EXPIRED: {
+    severity: "warning",
+    messageUser:
+      "This account was closed more than 30 days ago and can no longer be restored.",
+    messageAdmin:
+      "The 30-day restore window for a closed account has passed. Support cannot reopen it; check the closure date before taking another action.",
+  },
+  CRM_ACCOUNT_NOT_CLOSED: {
+    severity: "info",
+    messageUser: "This account is not closed.",
+    messageAdmin:
+      "A support restore was requested for a profile whose closed_at is empty. Nothing changed.",
   },
   CRM_MEMBERSHIP_MIGRATION_REQUIRED: {
     severity: "critical",

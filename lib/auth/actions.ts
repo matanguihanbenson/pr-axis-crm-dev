@@ -2,6 +2,7 @@
 
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { ACCOUNT_CLOSE_WORDS } from "@/lib/account-close";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import type { AccountState } from "@/lib/forms/states";
@@ -176,10 +177,29 @@ async function performSignIn(
     return { error: "Email or password is incorrect.", notice: null, captchaRequired };
   }
 
+  const userId = signedIn.user?.id;
+  if (userId) {
+    // Service role: sign-in happens before any tenant is resolved, so this checks only the login's own closed flag.
+    const profileRead = admin
+      ? await admin
+          .from("profiles")
+          .select("closed_at")
+          .eq("id", userId)
+          .maybeSingle<{ closed_at: string | null }>()
+      : await supabase
+          .from("profiles")
+          .select("closed_at")
+          .eq("id", userId)
+          .maybeSingle<{ closed_at: string | null }>();
+    if (profileRead.data?.closed_at) {
+      await supabase.auth.signOut();
+      return { error: ACCOUNT_CLOSE_WORDS.closedSignIn, notice: null, captchaRequired: false };
+    }
+  }
+
   const cleared = await clearFailedLoginAttempts(email);
   if (!cleared.ok) await logHealthEvent(admin, cleared.error, { module: "auth" });
 
-  const userId = signedIn.user?.id;
   if (userId) {
     await logSignInEvent("signed_in", () =>
       admin ? resolveSignInAccountById(admin, userId) : Promise.resolve(null),

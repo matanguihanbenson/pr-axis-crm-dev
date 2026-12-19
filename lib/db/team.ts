@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
+import { lastOwnerBusiness, lastOwnerLine } from "@/lib/account-close";
 import { query, type Result } from "./result";
 
 /**
@@ -18,6 +19,7 @@ const TEAM_CODES = [
   "CRM_UNAUTHORIZED",
   "CRM_CANNOT_DEMOTE_LAST_ADMIN",
   "CRM_CANNOT_REMOVE_OWNER",
+  "CRM_LAST_OWNER",
   "CRM_USER_ALREADY_HAS_ROLE",
   "CRM_USER_NOT_FOUND",
   "CRM_INVITE_ALREADY_OPEN",
@@ -27,7 +29,19 @@ const TEAM_CODES = [
 function teamError(error: AppError): AppError {
   const thrown = String(error.detail.thrown ?? "");
   const code = TEAM_CODES.find((entry) => thrown.includes(entry));
-  return code ? new AppError(code, { detail: error.detail, cause: error }) : error;
+  if (!code) return error;
+  if (code === "CRM_LAST_OWNER") {
+    const businessName = lastOwnerBusiness(error.detail);
+    return new AppError(code, {
+      detail: {
+        ...error.detail,
+        businessName,
+        line: lastOwnerLine(businessName),
+      },
+      cause: error,
+    });
+  }
+  return new AppError(code, { detail: error.detail, cause: error });
 }
 
 export type TeamRole = "client_admin" | "client_user";
@@ -63,14 +77,20 @@ export function personName(person: Pick<TeamPerson, "name" | "email">): string {
  */
 export const TEAM_WORDS = {
   lastOwner: "A business always needs one Owner. Make someone else the Owner first.",
+  lastOwnerOf: (business: string) => lastOwnerLine(business),
+  leaveBusiness: "Leave this business",
+  leaveConfirm: (business: string) =>
+    `Leave ${business}? You lose access at once. Your work stays.`,
+  leaveDone: (business: string) => `You left ${business}. Your work stays.`,
+  leaveFailed: "You were not removed from this business. Try again.",
   invited: "Invited, not accepted yet",
   makeOwner: "Make Owner",
   makeStaff: "Make Staff",
   remove: "Remove from this business",
   makeOwnerTitle: "Make the new Owner",
   makeOwnerConfirm: (name: string) =>
-    `Make ${name} the Owner? You will become Staff, and ${name} gets the account settings and the team.`,
-  makeOwnerDone: (name: string) => `${name} is now the Owner.`,
+    `Make ${name} an Owner? They get the account settings and the team. You keep the Owner role.`,
+  makeOwnerDone: (name: string) => `${name} is now an Owner.`,
   roleFailed: "The role was not changed. Try again.",
   roleSame: "That person already has this role.",
   removeTitle: "Remove from this business",
@@ -150,7 +170,7 @@ export async function listTeamPeople(supabase: SupabaseClient): Promise<Result<T
   };
 }
 
-/** Writes the new Owner first and the actor second, inside one function. */
+/** Adds the new Owner and keeps the current Owner, inside one function. */
 export async function makeOwner(
   supabase: SupabaseClient,
   userId: string,
@@ -226,12 +246,23 @@ export async function deleteInvite(
   return { ok: true, data: null };
 }
 
-/** Removes a Member. The Owner's own row and the Owner are refused by the function. */
+/** Removes a Member. The Owner and the Owner's own row are refused by the function. */
 export async function removePerson(
   supabase: SupabaseClient,
   userId: string,
+  reason?: string | null,
 ): Promise<Result<string>> {
-  const result = await query<string>(() => supabase.rpc("team_remove", { p_user_id: userId }));
+  const trimmed = reason?.trim() || null;
+  const result = await query<string>(() =>
+    supabase.rpc("team_remove", { p_user_id: userId, p_reason: trimmed }),
+  );
+  if (!result.ok) return { ok: false, error: teamError(result.error) };
+  return { ok: true, data: result.data };
+}
+
+/** Leaves the active business. The last open Owner is refused by the function. */
+export async function leaveBusiness(supabase: SupabaseClient): Promise<Result<string>> {
+  const result = await query<string>(() => supabase.rpc("team_leave_business"));
   if (!result.ok) return { ok: false, error: teamError(result.error) };
   return { ok: true, data: result.data };
 }
