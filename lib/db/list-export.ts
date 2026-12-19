@@ -560,6 +560,7 @@ async function readQuotesExport(
     status: status === "all" ? undefined : (status as QuoteListStatus),
     timeZone,
     companyId,
+    search: params.q,
   });
   if (!quotes.ok) return quotes;
   const headers = [

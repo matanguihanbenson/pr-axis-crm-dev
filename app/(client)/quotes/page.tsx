@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
+import { QuotesSearch } from "@/components/client/quotes/QuotesSearch";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -28,7 +29,8 @@ import {
   quoteNudgeChip,
   quoteTotalWords,
 } from "@/lib/quotes-words";
-import { formatDate } from "@/lib/utils/format";
+import { QUOTE_LIST_EMPTY, quoteListDateLabel, quoteListHref } from "@/lib/quote-list";
+import { listCountLine } from "@/lib/list-count";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -39,7 +41,7 @@ const views = ["all", "draft", "sent", "accepted", "declined", "expired"] as con
 const statuses = [...views, "nudge"] as const;
 
 export default async function QuotesPage({ searchParams }: {
-  searchParams: Promise<{ status?: string; page?: string; company?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; company?: string; q?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -72,11 +74,13 @@ export default async function QuotesPage({ searchParams }: {
   const status = z.enum(statuses).catch("all").parse(params.status);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const companyId = z.string().uuid().optional().catch(() => undefined).parse(params.company);
+  const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
   const quotes = await listQuotes(supabase, tenant.id, today, {
     page,
     status: status === "all" ? undefined : status,
     timeZone,
     companyId,
+    search: query || undefined,
   });
   if (!quotes.ok) {
     return (
@@ -86,20 +90,18 @@ export default async function QuotesPage({ searchParams }: {
     );
   }
 
-  const pages = Math.ceil((quotes.total ?? 0) / QUOTE_PAGE_SIZE);
-  const companyQuery = companyId ? `&company=${companyId}` : "";
-  const href = (index: number) => `/quotes?status=${status}&page=${index}${companyQuery}`;
+  const total = quotes.total ?? 0;
+  const allTotal = quotes.allTotal ?? total;
+  const pages = Math.ceil(total / QUOTE_PAGE_SIZE);
+  const href = (index: number) =>
+    quoteListHref({ query, status, companyId, page: index });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
   const canWrite = can(role, "settings.write");
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
-  const viewHref = (value: string) => {
-    const query = new URLSearchParams();
-    if (value !== "all") query.set("status", value);
-    if (companyId) query.set("company", companyId);
-    const text = query.toString();
-    return text ? `/quotes?${text}` : "/quotes";
-  };
+  const viewHref = (value: string) =>
+    quoteListHref({ query, status: value, companyId });
+  const searching = Boolean(query);
   const viewItems = [
     ...views.map((value) => ({
       value,
@@ -127,14 +129,20 @@ export default async function QuotesPage({ searchParams }: {
         ) : undefined}
       />
       <Card>
-        <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
-          <ViewSwitcher label="Quote status" items={viewItems} />
-          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-xs tabular-nums text-muted">{quotes.total} {quotes.total === 1 ? "quote" : "quotes"} · Newest first</p>
+        <header className="space-y-3 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
+            <ViewSwitcher label="Quote status" items={viewItems} />
             <DownloadCsvButton
               kind="quotes"
-              params={{ status: status === "all" ? undefined : status, company: companyId }}
+              params={{ status: status === "all" ? undefined : status, company: companyId, q: query || undefined }}
             />
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
+            <QuotesSearch query={query} status={status} companyId={companyId} />
+            <p role="status" aria-live="polite" className="text-sm font-medium tabular-nums text-ink">
+              {listCountLine({ shown: total, total: allTotal, one: "quote", many: "quotes" })}
+              <span className="font-normal text-muted"> · Newest first</span>
+            </p>
           </div>
         </header>
         <CardBody flush className="border-t border-hairline">
@@ -142,23 +150,26 @@ export default async function QuotesPage({ searchParams }: {
             <EmptyState
               icon={FileText}
               title={
-                status === "all"
-                  ? "No quotes yet"
-                  : status === "nudge"
-                    ? "No quotes need a nudge"
-                    : "No matching quotes"
+                searching
+                  ? QUOTE_LIST_EMPTY.search
+                  : status === "all"
+                    ? "No quotes yet"
+                    : status === "nudge"
+                      ? "No quotes need a nudge"
+                      : "No matching quotes"
               }
               headingLevel={2}
               description={
-                status === "all"
-                  ? QUOTE_EMPTY.list
-                  : status === "nudge"
-                    ? QUOTE_NUDGE.empty
-                    : "Choose another status or open all quotes."
+                searching
+                  ? "Try another quote number, title or contact name, or clear the search."
+                  : status === "all"
+                    ? QUOTE_EMPTY.list
+                    : status === "nudge"
+                      ? QUOTE_NUDGE.empty
+                      : "Choose another status or open all quotes."
               }
               action={
-                status !== "all" &&
-                status !== "nudge" && (
+                (searching || (status !== "all" && status !== "nudge")) && (
                   <Button href={companyId ? `/quotes?company=${companyId}` : "/quotes"}>All quotes</Button>
                 )
               }
@@ -206,7 +217,17 @@ export default async function QuotesPage({ searchParams }: {
                   key: "person",
                   header: "Customer",
                   className: "text-muted wrap-anywhere",
-                  render: (quote) => quote.contactName ?? "No person",
+                  render: (quote) =>
+                    quote.contactId ? (
+                      <Link
+                        href={`/contacts/${quote.contactId}`}
+                        className="inline-flex min-h-11 max-w-full items-center wrap-anywhere text-accent hover:underline"
+                      >
+                        {quote.contactName ?? "Open contact"}
+                      </Link>
+                    ) : (
+                      "No person"
+                    ),
                 },
                 {
                   key: "status",
@@ -218,10 +239,10 @@ export default async function QuotesPage({ searchParams }: {
                   ),
                 },
                 {
-                  key: "validUntil",
-                  header: "Valid until",
-                  className: "text-muted tabular-nums",
-                  render: (quote) => quote.validUntil ? formatDate(quote.validUntil, "UTC") : "No end date",
+                  key: "date",
+                  header: "Date",
+                  className: "text-muted tabular-nums wrap-anywhere",
+                  render: (quote) => quoteListDateLabel(quote, timeZone),
                 },
                 {
                   key: "total",

@@ -178,9 +178,38 @@ if (!url || !anonKey || !serviceKey) {
     const row = listA.data.find((entry) => entry.id === made.data.id);
     assert.ok(row, "the quote is listed");
     assert.equal(row.totalCents, 20000, "two at 25.00 plus an hour and a half at 100.00");
+    assert.equal(row.contactId, personA);
     assert.equal(row.contactName, "Quinn Buyer");
     assert.equal(row.statusWords, QuoteStatusWords.draft);
     assert.equal(row.validUntil, "2026-12-31");
+
+    const byNumber = await listQuotes(clientA, tenantA.id, "2026-12-31", { search: row.number });
+    assert.equal(byNumber.ok, true, JSON.stringify(byNumber));
+    assert.equal(byNumber.total, 1);
+    assert.equal(byNumber.allTotal, 1);
+    assert.deepEqual(byNumber.data.map((entry) => entry.id), [row.id]);
+
+    const byTitle = await listQuotes(clientA, tenantA.id, "2026-12-31", { search: "brakes and" });
+    assert.equal(byTitle.ok, true);
+    assert.deepEqual(byTitle.data.map((entry) => entry.id), [row.id]);
+
+    const byContact = await listQuotes(clientA, tenantA.id, "2026-12-31", { search: "quinn" });
+    assert.equal(byContact.ok, true);
+    assert.deepEqual(byContact.data.map((entry) => entry.id), [row.id]);
+
+    const none = await listQuotes(clientA, tenantA.id, "2026-12-31", { search: "no such quote" });
+    assert.equal(none.ok, true);
+    assert.equal(none.total, 0);
+    assert.equal(none.allTotal, 1);
+    assert.deepEqual(none.data, []);
+
+    const sentNone = await listQuotes(clientA, tenantA.id, "2026-12-31", {
+      status: "sent",
+      search: "brakes",
+    });
+    assert.equal(sentNone.ok, true);
+    assert.equal(sentNone.total, 0);
+    assert.equal(sentNone.allTotal, 1);
 
     const past = "2027-01-01";
     const expired = await listQuotes(clientA, tenantA.id, past, { status: "expired" });

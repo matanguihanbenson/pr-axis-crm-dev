@@ -1,0 +1,43 @@
+import { escapeOrValue } from "@/lib/utils/postgrest";
+import { formatDate } from "@/lib/utils/format";
+
+export const QUOTE_LIST_EMPTY = {
+  search: "No quotes match that search.",
+} as const;
+
+/** One or() string for the quote list search on its own columns. */
+export function quoteSearchOrFilter(search: string, contactIds: readonly string[]): string {
+  const pattern = `%${escapeOrValue(search.trim())}%`;
+  const filters = [`number.ilike.${pattern}`, `title.ilike.${pattern}`];
+  if (contactIds.length > 0) filters.push(`contact_id.in.(${contactIds.join(",")})`);
+  return filters.join(",");
+}
+
+export function quoteListHref({
+  query,
+  status,
+  companyId,
+  page,
+}: {
+  query?: string;
+  status?: string;
+  companyId?: string;
+  page?: number;
+}): string {
+  const params = new URLSearchParams();
+  if (status && status !== "all") params.set("status", status);
+  if (query?.trim()) params.set("q", query.trim());
+  if (companyId) params.set("company", companyId);
+  if (page && page > 1) params.set("page", String(page));
+  const text = params.toString();
+  return text ? `/quotes?${text}` : "/quotes";
+}
+
+export function quoteListDateLabel(
+  quote: { validUntil: string | null; sentAt: string | null },
+  timeZone: string,
+): string {
+  if (quote.validUntil) return `Valid until ${formatDate(quote.validUntil, "UTC")}`;
+  if (quote.sentAt) return `Sent ${formatDate(quote.sentAt, timeZone)}`;
+  return "No end date";
+}

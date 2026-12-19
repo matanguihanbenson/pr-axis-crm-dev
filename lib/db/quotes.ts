@@ -15,9 +15,15 @@ import {
   type QuoteStatus,
   type QuoteSummary,
 } from "@/lib/quotes-words";
+import { quoteSearchOrFilter } from "@/lib/quote-list";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { query, queryPage, type Result } from "./result";
 
-export type QuoteListRow = QuoteSummary & { nudge: QuoteNudge | null; createdAt: string };
+export type QuoteListRow = QuoteSummary & {
+  nudge: QuoteNudge | null;
+  createdAt: string;
+  contactId: string | null;
+};
 export type QuoteListStatus = QuoteStatus | "nudge";
 
 export type QuoteInput = {
@@ -36,7 +42,7 @@ export type QuoteSave =
       reason: "no-line" | "title" | "person" | "service";
     };
 
-type Link = { name: string } | { name: string }[] | null;
+type Link = { id: string; name: string } | { id: string; name: string }[] | null;
 type ContactRow = {
   name: string;
   company_id: string | null;
@@ -85,7 +91,7 @@ function one<T>(value: T | T[] | null): T | null {
 }
 
 const LIST_SELECT =
-  "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)";
+  "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts(id, name), lines:quote_lines(quantity, unit_price_cents)";
 
 const DETAIL_SELECT =
   "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, contact_id, created_at, contact:contacts(name, company_id, company:companies(id, name)), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
@@ -121,14 +127,42 @@ export async function listQuotes(
     status,
     timeZone = "UTC",
     companyId,
-  }: { page?: number; status?: QuoteListStatus; timeZone?: string; companyId?: string } = {},
-): Promise<Result<QuoteListRow[]> & { total?: number; nudgeCount?: number }> {
+    search,
+  }: {
+    page?: number;
+    status?: QuoteListStatus;
+    timeZone?: string;
+    companyId?: string;
+    search?: string;
+  } = {},
+): Promise<Result<QuoteListRow[]> & { total?: number; allTotal?: number; nudgeCount?: number }> {
+  const searchText = (search ?? "").trim().slice(0, 80);
   const select = companyId
-    ? LIST_SELECT.replace("contact:contacts(name)", "contact:contacts!inner(name)")
+    ? LIST_SELECT.replace("contact:contacts(id, name)", "contact:contacts!inner(id, name)")
     : LIST_SELECT;
+
+  let contactIds: string[] = [];
+  if (searchText) {
+    const contacts = await query<Array<{ id: string }>>(() => {
+      let request = client
+        .from("contacts")
+        .select("id")
+        .eq("tenant_id", tenantId)
+        .ilike("name", `%${escapeLikePattern(searchText)}%`);
+      if (companyId) request = request.eq("company_id", companyId);
+      return request
+        .order("name", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(50);
+    });
+    if (!contacts.ok) return contacts;
+    contactIds = contacts.data.map((row) => row.id);
+  }
+
   const rows = await queryPage(() => {
     let request = client.from("quotes").select(select, { count: "exact" }).eq("tenant_id", tenantId);
     if (companyId) request = request.eq("contacts.company_id", companyId);
+    if (searchText) request = request.or(quoteSearchOrFilter(searchText, contactIds));
     // As in quoteView, an answered quote retains its answer after its end date.
     if (status === "expired") {
       request = request.or(`status.eq.expired,and(status.in.(draft,sent),valid_until.lt.${today})`);
@@ -159,17 +193,35 @@ export async function listQuotes(
   });
   if (!nudge.ok) return nudge;
 
+  let allTotal = rows.data.total;
+  if (status || searchText) {
+    const all = await query<number>(async () => {
+      let request = client
+        .from("quotes")
+        .select(companyId ? "id, contact:contacts!inner(name)" : "id", { count: "exact", head: true })
+        .eq("tenant_id", tenantId);
+      if (companyId) request = request.eq("contacts.company_id", companyId);
+      const { count, error } = await request;
+      return { data: count ?? 0, error };
+    });
+    if (!all.ok) return all;
+    allTotal = all.data;
+  }
+
   return {
     ok: true,
     total: rows.data.total,
+    allTotal,
     nudgeCount: nudge.data,
     data: rows.data.rows.map((row) => {
       const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+      const contact = one(row.contact);
       return {
         id: row.id,
         number: row.number,
         title: row.title,
-        contactName: one(row.contact)?.name ?? null,
+        contactId: contact?.id ?? null,
+        contactName: contact?.name ?? null,
         status: view.status,
         statusWords: view.statusWords,
         expired: view.expired,
@@ -203,7 +255,7 @@ export async function listQuotesForExport(
   client: SupabaseClient,
   tenantId: string,
   today: string,
-  options: { status?: QuoteListStatus; timeZone?: string; companyId?: string } = {},
+  options: { status?: QuoteListStatus; timeZone?: string; companyId?: string; search?: string } = {},
 ): Promise<Result<QuoteListRow[]>> {
   const rows: QuoteListRow[] = [];
   let page = 1;
