@@ -39,9 +39,16 @@ afterAll(async () => {
   for (const id of written) await service.from("health_events").delete().eq("id", id);
 });
 
-test("no client error text claims a notification or an automation", () => {
+// The Automations page is a real client screen, so its own errors may name it.
+const IN_APP_AUTOMATION_CODES = new Set([
+  "CRM_AUTOMATION_SAVE_FAILED",
+  "CRM_AUTOMATION_NOT_FOUND",
+  "CRM_AUTOMATION_RUN_FAILED",
+]);
+
+test("no client error text claims a notification or a workflow automation", () => {
   for (const [code, definition] of Object.entries(ERROR_CATALOG)) {
-    if (!definition.messageUser) continue;
+    if (!definition.messageUser || IN_APP_AUTOMATION_CODES.has(code)) continue;
     assert.doesNotMatch(
       definition.messageUser,
       /notified|we are fixing|automation/i,

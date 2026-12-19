@@ -4,9 +4,14 @@
 -- stopped it; nothing is dropped. Run after 20261211001100_quarantine_unverified.sql.
 
 alter table public.mail_messages drop constraint if exists mail_messages_state_check;
+-- The state list stays a superset of every state used today, because tests
+-- replay this file on a database that already holds newer rows.
 alter table public.mail_messages
   add constraint mail_messages_state_check
-  check (state in ('unverified', 'forwarded', 'quarantined', 'failed', 'refused', 'held'));
+  check (
+    state in ('unverified', 'forwarded', 'quarantined', 'failed', 'refused', 'held',
+      'forward_failed', 'sending')
+  );
 
 alter table public.mail_messages
   add column if not exists held_reason text;

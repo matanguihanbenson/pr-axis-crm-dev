@@ -9,9 +9,14 @@ alter table public.mail_messages
   add column if not exists refusal_reason text;
 
 alter table public.mail_messages drop constraint if exists mail_messages_state_check;
+-- The state list stays a superset of every state used today, because tests
+-- replay this file on a database that already holds newer rows.
 alter table public.mail_messages
   add constraint mail_messages_state_check
-  check (state in ('unverified', 'forwarded', 'quarantined', 'failed', 'refused'));
+  check (
+    state in ('unverified', 'forwarded', 'quarantined', 'failed', 'refused', 'held',
+      'forward_failed', 'sending')
+  );
 
 -- One verified sender per tenant thread. The row is written from an inbound
 -- message that passed SPF, DKIM and DMARC. A new address on the same thread

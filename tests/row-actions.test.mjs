@@ -25,11 +25,14 @@ test("every existing DataTable page supplies its shared action column", () => {
     const path = join(directory, entry.name);
     return entry.isDirectory() ? scan(path) : path.endsWith(".tsx") ? [path] : [];
   });
+  // Admin reports is a totals table; its rows are figures, not records to act on.
+  const readOnlyTables = new Set(["app/(admin)/admin/reports/page.tsx"]);
   const callers = scan("app").concat(scan("components")).filter((path) =>
     readFileSync(path, "utf8").includes("<DataTable"),
   );
-  assert.equal(callers.length, 15);
+  assert.equal(callers.length, 16);
   for (const path of callers) {
+    if (readOnlyTables.has(path.replaceAll("\\", "/"))) continue;
     assert.match(readFileSync(path, "utf8"), /actions=\{/u, `${path} has no action column`);
   }
 });

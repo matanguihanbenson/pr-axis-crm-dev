@@ -47,7 +47,7 @@ test("held mail body is shown as text and a script inside it never runs", () => 
   }
 });
 
-test("a sending held body says it is going out and cannot be closed", () => {
+test("a sending held body says it is going out and cannot be deleted", () => {
   const html = renderToStaticMarkup(
     createElement(HeldMailBody, {
       mail: { ...stored, status: "sending" },
@@ -55,43 +55,44 @@ test("a sending held body says it is going out and cannot be closed", () => {
     }),
   );
   assert.equal(
-    html.includes("This message is going out now. It cannot be closed while it is sending."),
+    html.includes("This message is going out now. It cannot be deleted while it is sending."),
     true,
   );
 });
 
-test("Mark as closed goes through the shared confirmation with its warning", () => {
-  assert.equal(HELD_COPY.closeWarning, "It will not be sent. This cannot be undone.");
+test("Delete goes through the shared confirmation with its warning", () => {
+  assert.equal(HELD_COPY.deleteConfirm, "Delete this message? It will not be sent.");
+  assert.equal(HELD_COPY.deleteDescription, "This cannot be undone.");
   const source = readFileSync("components/client/held-mail/HeldMailList.tsx", "utf8");
-  assert.match(source, /<ConfirmDialog[\s\S]*description=\{HELD_COPY\.closeWarning\}/);
-  assert.match(source, /onConfirm=\{async \(\) => \{[\s\S]*await close\(confirmRow\)/);
+  assert.match(source, /<ConfirmDialog[\s\S]*description=\{HELD_COPY\.deleteDescription\}/);
+  assert.match(source, /onConfirm=\{async \(\) => \{[\s\S]*await remove\(confirmRow\)/);
   assert.match(source, /onClick=\{\(\) => setConfirmId\(row\.id\)\}/);
   assert.equal(
     source.includes("closeHeldMailAction"),
     true,
-    "the close action is imported and only called after the confirm",
+    "the delete action is imported and only called after the confirm",
   );
 });
 
 test("the held-mail view switcher and presses use the exact labels", () => {
   assert.equal(HELD_COPY.waiting, "Waiting");
-  assert.equal(HELD_COPY.closed, "Closed");
-  assert.equal(HELD_COPY.tryAgain, "Try again");
-  assert.equal(HELD_COPY.markClosed, "Mark as closed");
-  assert.equal(HELD_COPY.seeMail, "See the mail");
-  assert.equal(HELD_COPY.alreadyClosed, "This message is already closed.");
+  assert.equal(HELD_COPY.handled, "Handled");
+  assert.equal(HELD_COPY.release, "Release");
+  assert.equal(HELD_COPY.delete, "Delete");
+  assert.equal(HELD_COPY.messageLabel, "Message");
+  assert.equal(HELD_COPY.alreadyDeleted, "This message was already deleted.");
   assert.equal(HELD_COPY.alreadyGone, "This message has already gone.");
   assert.equal(HELD_COPY.sending, "Sending");
   assert.equal(HELD_COPY.alreadySending, "This message is going out. Wait a moment, then look again.");
-  assert.equal(HELD_COPY.closeWhileSending, "This message is going out and cannot be closed.");
+  assert.equal(HELD_COPY.deleteWhileSending, "This message is going out and cannot be deleted.");
   assert.equal(
     HELD_COPY.sendingHint,
-    "This message is going out now. It cannot be closed while it is sending.",
+    "This message is going out now. It cannot be deleted while it is sending.",
   );
   const list = readFileSync("components/client/held-mail/HeldMailList.tsx", "utf8");
-  assert.match(list, /HELD_COPY\.tryAgain/);
-  assert.match(list, /HELD_COPY\.markClosed/);
-  assert.match(list, /HELD_COPY\.seeMail/);
+  assert.match(list, /HELD_COPY\.release/);
+  assert.match(list, /HELD_COPY\.delete/);
+  assert.match(list, /HELD_COPY\.messageLabel/);
   assert.match(list, /row\.status === "sending"\) return HELD_COPY\.sending/);
   assert.match(list, /row\.status === "sending" \? HELD_COPY\.sendingHint/);
   const body = readFileSync("components/client/held-mail/HeldMailBody.tsx", "utf8");
@@ -99,5 +100,5 @@ test("the held-mail view switcher and presses use the exact labels", () => {
   const page = readFileSync("app/(client)/held-mail/page.tsx", "utf8");
   assert.match(page, /<ViewSwitcher/);
   assert.match(page, /HELD_COPY\.waiting/);
-  assert.match(page, /HELD_COPY\.closed/);
+  assert.match(page, /HELD_COPY\.handled/);
 });

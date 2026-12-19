@@ -6,7 +6,9 @@ let session = { ok: false, error: new AppError("CRM_UNAUTHORIZED") };
 let loaderCalls = 0;
 
 mock.module("server-only", () => ({}));
+const sessionModule = await import("@/lib/auth/session");
 mock.module("@/lib/auth/session", () => ({
+  ...sessionModule,
   getAdminSession: async () => session,
 }));
 mock.module("@/lib/db/admin-reports", () => ({
@@ -53,6 +55,8 @@ mock.module("@/lib/db/admin-reports", () => ({
           crm_system: { priceCents: 1900, pricePhpCentavos: 109900 },
           full_automate: { priceCents: 4900, pricePhpCentavos: 279900 },
         },
+        fees: { period: {}, previous: {} },
+        churn: [],
       },
     };
   },

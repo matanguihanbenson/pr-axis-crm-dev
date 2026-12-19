@@ -7,7 +7,7 @@ import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 /**
  * The held-mail screen. Only this business's held rows appear, reasons are
  * plain sentences, Try again sends once and a second press does nothing,
- * Mark as closed is atomic and cannot be undone, and a staff admin cannot open
+ * Delete is atomic and cannot be undone, and a staff admin cannot open
  * a tenant's held body from here.
  */
 
@@ -193,6 +193,7 @@ beforeAll(async () => {
     "20261211001400_claim_outbox_retry.sql",
     "20261215002000_held_mail_screen.sql",
     "20261215006000_held_mail_sending.sql",
+    "20261215024000_held_messages.sql",
   ]) {
     await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }
@@ -374,11 +375,11 @@ test("the waiting list shows only this business's held rows, newest first, with 
   );
   assert.equal(
     heldSummary(3, "2026-12-12T12:00:00.000Z", "UTC"),
-    "3 messages are waiting to go out. The oldest was held on 12 Dec.",
+    "3 messages are held for review. The oldest was held on 12 Dec.",
   );
   assert.equal(heldSummary(1, "2026-12-12T12:00:00.000Z", "UTC"),
-    "1 message is waiting to go out. The oldest was held on 12 Dec.");
-  assert.equal(heldSummary(0, null, "UTC"), "No messages are waiting to go out.");
+    "1 message is held for review. The oldest was held on 12 Dec.");
+  assert.equal(heldSummary(0, null, "UTC"), "No messages are held for review.");
 
   for (const reason of [
     "mail_inbound_tenant_day",
@@ -468,8 +469,8 @@ test("Try again sends once and a second press does nothing", async () => {
   const closed = await listHeldMailPage(service, { tenantId: tenantA, view: "closed", page: 1 });
   assert.equal(closed.ok, true);
   const dealt = closed.data.items.find((item) => item.id === retryRow.id);
-  assert.ok(dealt, "the sent row appears in Closed");
-  assert.equal(dealt.status, "sent");
+  assert.ok(dealt, "the sent row appears in Handled");
+  assert.equal(dealt.status, "released");
 
   const second = await retryHeldMailAction(retryRow.id);
   assert.equal(second.ok, false);
@@ -545,8 +546,8 @@ test("a close during a send refuses, and a second retry refuses, while the messa
   const closed = await closeHeldMailAction(raceRow.id);
   assert.equal(closed.ok, false);
   assert.equal(closed.status, "sending");
-  assert.equal(closed.message, HELD_COPY.closeWhileSending);
-  assert.match(closed.message, /cannot be closed/i);
+  assert.equal(closed.message, HELD_COPY.deleteWhileSending);
+  assert.match(closed.message, /cannot be deleted/i);
 
   const second = await retryHeldMailAction(raceRow.id);
   assert.equal(second.ok, false);
@@ -604,13 +605,13 @@ test("a stuck sending row older than five minutes can be claimed again", async (
   assert.equal(stored.data.closed_by, userId);
 });
 
-test("Mark as closed is atomic, leaves Waiting at once, and cannot be undone", async () => {
+test("Delete is atomic, leaves Waiting at once, and cannot be undone", async () => {
   signIn(tenantA);
   const callsBefore = provider.calls.length;
 
   const closed = await closeHeldMailAction(closeRow.id);
   assert.equal(closed.ok, true, JSON.stringify(closed));
-  assert.equal(closed.status, "closed");
+  assert.equal(closed.status, "deleted");
 
   const stored = await service
     .from("mail_messages")
@@ -619,7 +620,7 @@ test("Mark as closed is atomic, leaves Waiting at once, and cannot be undone", a
     .single();
   assert.equal(stored.error, null, String(stored.error));
   assert.equal(stored.data.state, "held");
-  assert.equal(stored.data.resolution, "closed");
+  assert.equal(stored.data.resolution, "deleted");
   assert.ok(stored.data.closed_at);
   assert.equal(stored.data.closed_by, userId);
   const closedAt = stored.data.closed_at;
@@ -630,19 +631,19 @@ test("Mark as closed is atomic, leaves Waiting at once, and cannot be undone", a
   const closedPage = await listHeldMailPage(service, { tenantId: tenantA, view: "closed", page: 1 });
   assert.equal(closedPage.ok, true);
   const dealt = closedPage.data.items.find((item) => item.id === closeRow.id);
-  assert.ok(dealt, "the closed row appears in Closed");
-  assert.equal(dealt.status, "closed");
+  assert.ok(dealt, "the deleted row appears in Handled");
+  assert.equal(dealt.status, "deleted");
 
   const second = await closeHeldMailAction(closeRow.id);
   assert.equal(second.ok, false);
-  assert.equal(second.status, "already_closed");
-  assert.equal(second.message, HELD_COPY.alreadyClosed);
+  assert.equal(second.status, "already_deleted");
+  assert.equal(second.message, HELD_COPY.alreadyDeleted);
 
   const undo = await retryHeldMailAction(closeRow.id);
   assert.equal(undo.ok, false);
-  assert.equal(undo.status, "already_closed");
-  assert.equal(undo.message, HELD_COPY.alreadyClosed);
-  assert.equal(provider.calls.length, callsBefore, "a closed message is never sent");
+  assert.equal(undo.status, "already_deleted");
+  assert.equal(undo.message, HELD_COPY.alreadyDeleted);
+  assert.equal(provider.calls.length, callsBefore, "a deleted message is never sent");
 
   const again = await service
     .from("mail_messages")
@@ -651,7 +652,7 @@ test("Mark as closed is atomic, leaves Waiting at once, and cannot be undone", a
     .single();
   assert.equal(again.error, null, String(again.error));
   assert.equal(again.data.closed_at, closedAt, "a second press changes nothing");
-  assert.equal(again.data.resolution, "closed");
+  assert.equal(again.data.resolution, "deleted");
 });
 
 test("another business cannot read, send, close, or open this mail", async () => {

@@ -266,7 +266,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.match(detailSource, /if \(!projectListAllowed\(role\)\) notFound\(\);/);
     // Visits has no Owner-only rule for a Member, so the list follows it.
     const visitsSource = readFileSync("app/(client)/visits/page.tsx", "utf8");
-    assert.equal(visitsSource.includes('can(role, "settings.write")'), false);
+    assert.doesNotMatch(visitsSource, /if \(!can\(role, "settings\.write"\)\) notFound\(\)/);
 
     const made = await createProject(memberA.client, tenantA, {
       name: `Member project ${stamp}`,

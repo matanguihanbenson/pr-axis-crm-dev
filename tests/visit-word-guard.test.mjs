@@ -31,6 +31,8 @@ export function hardCodedWorkWordSnippets(source) {
   // Import paths contain "visit" in the file name; they render no copy.
   text = text.replace(/^\s*import[\s\S]*?from\s+["'][^"']+["'];?/gm, "");
   text = text.replace(/^\s*import\s+["'][^"']+["'];?/gm, "");
+  // The CSV export kind is a code identifier, not copy a person reads.
+  text = text.replace(/kind\s*=\s*["']visits["']/g, "");
 
   const found = [];
   const literal = /(["'`])((?:\\.|(?!\1)[^\\])*?)\1/g;
