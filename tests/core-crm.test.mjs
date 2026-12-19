@@ -162,9 +162,22 @@ afterAll(async () => {
   await db.close();
 });
 
+// The slot race tests book at any clock time, so the fixture business is open
+// all week and all day. Other tests set their own hours when they need them.
+const OPEN_ANY_HOUR = Object.fromEntries(
+  ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"].map((day) => [
+    day,
+    { closed: false, open: "00:00", close: "23:59" },
+  ]),
+);
+
 beforeAll(async () => {
   tenantA = await createTenant("a");
   tenantB = await createTenant("b");
+  await service
+    .from("tenants")
+    .update({ business_hours: OPEN_ANY_HOUR, timezone: "UTC" })
+    .eq("id", tenantA.id);
   clientA = await createOwner(tenantA.id, "owner-a");
   clientB = await createOwner(tenantB.id, "owner-b");
 });

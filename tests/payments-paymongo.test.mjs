@@ -917,7 +917,7 @@ test("the return page reads status only and the browser never receives the secre
 
   const envExample = readFileSync(".env.example", "utf8");
   for (const name of ["PAYMONGO_SECRET_KEY", "PAYMONGO_PUBLIC_KEY", "PAYMONGO_WEBHOOK_SECRET"]) {
-    assert.match(envExample, new RegExp(`^# .*\\n${name}=$`, "m"));
+    assert.match(envExample, new RegExp(`^# .*\\r?\\n${name}=$`, "m"));
   }
   assert.equal(USD, "[$]");
 });
