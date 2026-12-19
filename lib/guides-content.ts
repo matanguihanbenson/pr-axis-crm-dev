@@ -191,7 +191,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open **Settings** to change your business details, the word for the work, your alert addresses, your links, your fields, and your connected accounts.",
-        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users** and **Invite member**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -245,6 +245,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Email templates",
       "Where people leave a review",
       "Connected accounts",
+      "Invite member",
     ],
     routes: [
       "/dashboard",
@@ -3044,7 +3045,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Settings**.",
-        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users** and **Invite member**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
       {
         text: "To switch to another business, open the business menu below the sidebar header and choose the business. Each open place reads **[+] Available Slot**.",
@@ -3097,7 +3098,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If your role cannot change settings, the fields are read only. Ask the business owner. **Only the business owner can change these settings.**",
     ],
     whatHappensNext:
-      "Read [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, [[account/plan-and-payment]] to see your plan and pay, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
+      "Read [[account/team]] to invite people and set roles, [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, [[account/plan-and-payment]] to see your plan and pay, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
     related: ["account/email-templates", "account/fields", "account/plan-and-payment", "account/plans-and-limits", "setup/send-a-test-message"],
     source:
       "app/(client)/settings/page.tsx; app/(client)/settings/actions.ts; app/(client)/settings/emails/; components/client/HowToPayCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; components/shared/WorkspaceShell.tsx; components/client/ClientAppFrame.tsx; lib/db/customer-invoice-payment-instructions.ts; lib/invoice-words.ts; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts; D-487; D-485",
@@ -3110,6 +3111,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Bookings",
       "Connections",
       "Open Users",
+      "Invite member",
       "Open Your fields",
       "Open Email templates",
       "Plan and payment",
@@ -3158,6 +3160,67 @@ export const ARTICLES: readonly HelpArticle[] = [
       "That connection did not complete. Try again.",
     ],
     routes: ["/settings", "/settings/emails", "/settings/test-message", "/settings/fields", "/settings/plan", "/held-mail"],
+  },
+  {
+    topic: "account",
+    slug: "team",
+    section: "Your business",
+    title: "Invite people and set roles",
+    answer:
+      "Use **Team** to invite people to your business and set what each one can do. An **Owner** can invite a person by email, add another Owner and remove a person. Only the business owner can manage the team.",
+    steps: [
+      {
+        text: "Open **Settings**, choose the **Team** tab, and press **Open Users**.",
+        see: "The **Users** page with **Invite a person**, the people list, and the columns **Name**, **Email** and **Role**. The **Team** tab also has **Invite member** to open the invite box straight away.",
+      },
+      {
+        text: "Press **Invite a person**, type the email address in **Email**, and press **Invite**.",
+        see: "**One email with one link and a six-digit code. It works for 7 days.** The person joins as **Staff**. While the invite is open, the row reads **Invited, not accepted yet**.",
+      },
+      {
+        text: "To add another Owner, press **Make Owner** beside a Staff person and confirm.",
+        see: "**Make Owner** makes that person an Owner too. The current Owner keeps the Owner role. A business can have more than one Owner.",
+      },
+      {
+        text: "To remove a person, press **Remove from this business**, type their name to confirm, and press **Remove**.",
+        see: "The person loses access at their next page load and their work stays. The last Owner cannot be removed, so make someone else an Owner first.",
+      },
+      {
+        text: "Tell the person directly when you remove them.",
+        see: "The app sends no message to a removed person and gives no reason. Tell them yourself. Changes to invites, roles and removals show in the business activity log. Read [[account/activity-log]].",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If you cannot change a role, call pr-axis support by phone.",
+      "If the page reads **Only the business owner can manage the team.**, ask the business owner to make the change.",
+      "If an invite says **This person is already in your team.**, that email already belongs to a person here.",
+    ],
+    whatHappensNext:
+      "Read [[account/activity-log]] to see who changed the team and when, or [[account/support]] to ask for help.",
+    related: ["account/settings", "account/activity-log", "account/support"],
+    source:
+      "app/(client)/settings/page.tsx; app/(client)/settings/users/page.tsx; app/(client)/settings/users/actions.ts; components/client/team/TeamPeople.tsx; lib/db/team.ts; lib/db/team-invite.ts; supabase/migrations/20261214000800_team_users.sql; supabase/migrations/20261214000900_team_invite_join.sql; owner request 19 Dec 2026",
+    labels: [
+      "Team",
+      "Open Users",
+      "Invite member",
+      "Users",
+      "Invite a person",
+      "Name",
+      "Email",
+      "Role",
+      "Invite",
+      "One email with one link and a six-digit code. It works for 7 days.",
+      "Staff",
+      "Invited, not accepted yet",
+      "Owner",
+      "Make Owner",
+      "Remove from this business",
+      "Remove",
+      "Only the business owner can manage the team.",
+      "This person is already in your team.",
+    ],
+    routes: ["/settings", "/settings/users", "/settings/activity", "/support"],
   },
 
   {
@@ -4181,8 +4244,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "**Quotes** holds the prices you give one person for one job. Press **New quote**, add the lines, then press **Send to customer**. The customer opens one link and answers.",
     steps: [
       {
-        text: "Open **Quotes** and press **New quote**.",
-        see: "Start in **All** or choose a status. Each row shows the person, amount and status. Unanswered quotes past their end date appear in **Expired**.",
+        text: "Open **Quotes** and press **New quote**. Read [[calendar-reviews/quotes-page]] to search and filter the list.",
+        see: "Each row shows the quote number, title, contact, status, date and total. Unanswered quotes past their end date appear in **Expired**. Type in **Search quotes** or choose a status tab to narrow the list.",
       },
       {
         text: "To see the quotes for one company, open a project for that company and press **Open quotes** under **Quotes**.",
@@ -4225,8 +4288,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A new draft opens with the same customer, lines and note, under a new quote number. The first quote stays as it was. Change the lines, then send the copy.",
       },
       {
-        text: "Choose **Needs a nudge** above the list to see quotes that need a follow-up.",
-        see: "The chip shows how many quotes need one. Each row says why in words, for example Past the valid-until day, 2 days. or Sent 4 days ago, no answer. The chip is hidden when no quote needs a nudge.",
+        text: "Choose the **Needs a nudge** tab above the list to see quotes that need a follow-up.",
+        see: "The tab shows how many quotes need one. Each row says why in words, for example the past valid-until day or how many days a sent quote has waited with no answer. The tab is hidden when no quote needs a nudge.",
       },
     ],
     ifThisDoesNotWork: [
@@ -4234,11 +4297,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If a quote is past its end date, it reads **Expired** and the presses close. Make a new quote for the customer.",
       "If a quote is answered, declined or past its end date, the send press goes away and the page reads **This quote is closed. Make a new quote to send again.**",
       "If the customer's link stays open on an answered or ended quote, the answer presses are gone. A second answer changes nothing. Read the saved answer on the quote in the app.",
-      "If **Needs a nudge** shows no quotes, read **Nothing is waiting on you. Every quote is answered or still in time.**",
+      "If **Needs a nudge** shows no quotes, the page reads **No quotes need a nudge** and **Nothing is waiting on you. Every quote is answered or still in time.**",
     ],
     whatHappensNext:
       "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The booking value adds the price saved on each visit this year and includes cancellations. Choose a service on a new quote to fill its first line.",
-    related: ["calendar-reviews/reviews", "account/settings", "contacts-companies/the-companies-page"],
+    related: ["calendar-reviews/quotes-page", "calendar-reviews/reviews", "contacts-companies/the-companies-page"],
     source:
       "app/(client)/quotes/; app/q/[token]/; app/(client)/projects/[id]/page.tsx; components/client/quotes/; components/quote/; lib/quotes-words.ts; lib/quote-history.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts",
     labels: [
@@ -4255,6 +4318,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Quote accepted",
       "Quote declined",
       "All",
+      "Search quotes",
+      "No quotes need a nudge",
       "Expired",
       "Services",
       "Service catalog",
@@ -4291,6 +4356,89 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     routes: ["/quotes", "/quotes/new", "/quotes/[id]", "/services"],
   },
+  {
+    topic: "calendar-reviews",
+    slug: "quotes-page",
+    section: "Quotes",
+    title: "The Quotes page",
+    answer:
+      "Use the **Quotes** page to find and check quotes. The count at the top shows how many quotes are listed. Type a quote number, title or contact name in **Search quotes**, or choose a status tab: **All**, **Draft**, **Sent**, **Accepted**, **Declined**, **Expired** or **Needs a nudge**. Each row shows the quote number, title, contact, status, date and total. Click the contact name to open the contact, or click the row to open the quote. If nothing matches, the page says **No quotes match that search.**",
+    steps: [
+      {
+        text: "Open **Quotes**.",
+        see: "**Quote status** tabs at the top: **All**, **Draft**, **Sent**, **Accepted**, **Declined** and **Expired**. **Needs a nudge** also shows as a tab when at least one quote needs a follow-up, with the count on it. Below the tabs are **Search quotes** and the count line, then **New quote** at the top right.",
+      },
+      {
+        text: "Read the count at the top to see how many quotes are listed.",
+        see: "The count line says how many quotes are listed, such as **12 quotes**. After a search or a status tab, it shows how many match out of all quotes, such as **3 of 12 quotes**, followed by **Newest first**.",
+      },
+      {
+        text: "Type a quote number, title or contact name in **Search quotes**.",
+        see: "**Quote number, title or contact name** is the placeholder. The list narrows as you type. Press **Clear search** to show all quotes again.",
+      },
+      {
+        text: "Choose a status tab: **All**, **Draft**, **Sent**, **Accepted**, **Declined** or **Expired**, or choose **Needs a nudge** when it shows.",
+        see: "**Needs a nudge** holds the quotes that need a follow-up. Each row there says why in words, such as the past valid-until day or how many days a sent quote has waited with no answer. The tab is hidden when no quote needs a nudge.",
+      },
+      {
+        text: "Read each row. It shows the quote number and title, the contact, the status, the date and the total.",
+        see: "The columns are **Quote**, **Customer**, **Status**, **Date** and **Total**. The date reads **Valid until** the end date, **Sent** after it is sent, or **No end date**. The contact reads **No person** when no contact is linked.",
+      },
+      {
+        text: "Click the contact name to open the contact, or click the row to open the quote.",
+        see: "The contact name opens the contact page. The row opens the quote page. The row menu holds **Open quote**, **Make a copy** and **Copy quote number**.",
+      },
+      {
+        text: "If nothing matches, read **No quotes match that search.**",
+        see: "The line under it reads **Try another quote number, title or contact name, or clear the search.** Press **All quotes** to go back to the full list. A list with no quotes reads **No quotes yet**, a status with no rows reads **No matching quotes**, and **Needs a nudge** with no rows reads **No quotes need a nudge**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a search finds nothing, read **No quotes match that search.** Check the quote number, title or contact name, or press **Clear search**.",
+      "If **Needs a nudge** does not show, no quote needs a follow-up.",
+      "If **New quote** does not show, your role cannot create quotes. Ask the business owner.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/quotes]] to make a quote and send it to the customer, or [[calendar-reviews/services]] to check your services and prices.",
+    related: ["calendar-reviews/quotes", "calendar-reviews/services", "account/settings"],
+    source:
+      "app/(client)/quotes/page.tsx; components/client/quotes/QuotesSearch.tsx; lib/quote-list.ts; lib/quotes-words.ts; lib/list-count.ts; commit 215f486; owner request 19 Dec 2026",
+    labels: [
+      "Quotes",
+      "Quote status",
+      "All",
+      "Draft",
+      "Sent",
+      "Accepted",
+      "Declined",
+      "Expired",
+      "Needs a nudge",
+      "Search quotes",
+      "Quote number, title or contact name",
+      "Clear search",
+      "New quote",
+      "Quote",
+      "Customer",
+      "Status",
+      "Date",
+      "Total",
+      "Valid until",
+      "No end date",
+      "No person",
+      "Newest first",
+      "Open quote",
+      "Make a copy",
+      "Copy quote number",
+      "No quotes match that search.",
+      "Try another quote number, title or contact name, or clear the search.",
+      "All quotes",
+      "No quotes yet",
+      "No matching quotes",
+      "No quotes need a nudge",
+    ],
+    routes: ["/quotes", "/quotes/new", "/quotes/[id]", "/contacts/[id]"],
+  },
+
   {
     topic: "calendar-reviews",
     slug: "services",
