@@ -84,6 +84,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await db`delete from public.request_attempts
+    where scope = 'public-booking-submit' and key like '198.18.12.%'`;
   if (created.length > 0) {
     await service.from("booking_attempts").delete().in("tenant_id", created);
     await service.from("appointments").delete().in("tenant_id", created);

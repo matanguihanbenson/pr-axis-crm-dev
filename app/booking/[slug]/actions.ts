@@ -45,6 +45,7 @@ import { failAction } from "@/lib/errors/log";
 import { triggerBookingCreated } from "@/lib/n8n/triggers";
 import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { guardAction } from "@/lib/http/action-guard";
+import { enforcePublicAbuseLimit } from "@/lib/security/public-abuse";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { isMonthKey } from "@/lib/utils/calendar-week";
 
@@ -247,6 +248,9 @@ export async function createBookingAction(input: BookingInput): Promise<BookingR
   if (values.isTest && !(await isSignedInAdmin())) {
     return { error: "Test mode is only available to a signed-in admin.", when: null };
   }
+
+  const abuse = await enforcePublicAbuseLimit("bookingSubmit", address);
+  if (!abuse.ok) return { error: abuse.error, when: null };
 
   const guarded = await guardAction(
     {

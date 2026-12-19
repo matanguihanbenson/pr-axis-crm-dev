@@ -1,9 +1,12 @@
 "use server";
 
+import { headers } from "next/headers";
 import { z } from "zod";
+import { resolveClientIp } from "@/lib/auth/client-ip";
 import { CLIENT_LINK_ACTOR, recordActivity } from "@/lib/db/activity";
 import { answerQuoteByToken } from "@/lib/db/quote-links";
 import { QUOTE_CUSTOMER } from "@/lib/quotes-words";
+import { enforcePublicAbuseLimit } from "@/lib/security/public-abuse";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 const answerSchema = z.enum(["accepted", "declined"]);
@@ -17,6 +20,10 @@ export async function answerQuoteAction(
   token: string,
   answer: unknown,
 ): Promise<{ error: string | null; saved: "accepted" | "declined" | null }> {
+  const address = resolveClientIp(await headers());
+  const abuse = await enforcePublicAbuseLimit("quoteAnswer", address);
+  if (!abuse.ok) return { error: abuse.error, saved: null };
+
   const admin = getAdminSupabase();
   if (!admin) return { error: QUOTE_CUSTOMER.invalid, saved: null };
 

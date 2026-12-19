@@ -173,6 +173,11 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
+  await service
+    .from("request_attempts")
+    .delete()
+    .eq("scope", "public-booking-submit")
+    .eq("key", "203.0.113.77");
   mock.module("@/lib/auth/session", () => sessionModule);
   mock.module("@/lib/n8n/triggers", () => triggerModule);
   mock.module("@/lib/automations-hooks", () => hooksModule);

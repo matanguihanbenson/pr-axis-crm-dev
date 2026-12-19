@@ -26,6 +26,8 @@ import {
   readSignInAttemptState,
   recordLoginAttempt,
 } from "./login-attempts";
+import { enforcePublicAbuseLimit } from "@/lib/security/public-abuse";
+import { waitForLoginDelay } from "@/lib/security/public-limits";
 import { resolveClientIp } from "./client-ip";
 import { verifyTurnstile } from "./turnstile";
 
@@ -105,6 +107,10 @@ async function performSignIn(
   const ip = resolveClientIp(requestHeaders);
   const userAgent = requestHeaders.get("user-agent");
   const admin = getAdminSupabase();
+  const abuse = await enforcePublicAbuseLimit("loginAttempt", ip);
+  if (!abuse.ok) {
+    return { error: abuse.error, notice: null, captchaRequired: false };
+  }
 
   const logSignInEvent = async (
     result: SignInEventResult,
@@ -145,6 +151,7 @@ async function performSignIn(
     );
     return { error: LOCKOUT_MESSAGE, notice: null, captchaRequired: false };
   }
+  if (attempts.ok) await waitForLoginDelay(attempts.data.emailCount);
   let captchaRequired =
     attempts.ok && attempts.data.emailCount >= CAPTCHA_AFTER_FAILURES;
 

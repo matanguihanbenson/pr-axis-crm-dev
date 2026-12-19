@@ -59,7 +59,12 @@ export async function precheckGuardedRoute(
   const key = suffix ? `${address}:${suffix}` : address;
   const attempt = await record(route.scope, key, route.limit, route.windowSeconds);
   if (!attempt.ok) return { ok: false, refusal: buildRefusal("store_failed") };
-  if (!attempt.data.allowed) return { ok: false, refusal: buildRefusal("rate_limited") };
+  if (!attempt.data.allowed) {
+    const refusal = buildRefusal("rate_limited");
+    const wait = attempt.data.retryAfterSeconds;
+    if (Number.isFinite(wait) && wait > 0) refusal.retryAfterSeconds = wait;
+    return { ok: false, refusal };
+  }
 
   return { ok: true, route };
 }

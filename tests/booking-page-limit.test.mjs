@@ -66,6 +66,12 @@ beforeAll(async () => {
   );
   await db.unsafe(requestAttempts);
   await db.unsafe(requestAttempts);
+  const abuseLimits = readFileSync(
+    "supabase/migrations/20261219000000_public_abuse_limits.sql",
+    "utf8",
+  );
+  await db.unsafe(abuseLimits);
+  await db.unsafe(abuseLimits);
   await db`delete from public.request_attempts
     where scope = 'public-booking'
       and key in ('unknown', '198.18.32.1', '198.18.33.1', '198.18.33.2', '198.18.33.3', '198.18.33.4')`;

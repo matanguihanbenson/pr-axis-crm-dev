@@ -1,4 +1,4 @@
-import { afterAll, mock, test } from "bun:test";
+import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
 
@@ -136,7 +136,19 @@ function bookingInput(tenant, serviceId, overrides = {}) {
   };
 }
 
+async function cleanAbuseAttempts() {
+  if (!url || !serviceKey) return;
+  await service
+    .from("request_attempts")
+    .delete()
+    .eq("scope", "public-booking-submit")
+    .eq("key", currentIp);
+}
+
+beforeAll(cleanAbuseAttempts);
+
 afterAll(async () => {
+  await cleanAbuseAttempts();
   for (const tenant of created) {
     await service.from("appointments").delete().eq("tenant_id", tenant.id);
     await service.from("contacts").delete().eq("tenant_id", tenant.id);

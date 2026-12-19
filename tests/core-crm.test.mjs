@@ -148,6 +148,9 @@ async function addContact(tenantId, overrides = {}) {
 }
 
 afterAll(async () => {
+  await db`delete from public.request_attempts
+    where scope = 'public-booking-submit'
+      and key in ('203.0.113.10', '203.0.113.21', '203.0.113.22', '203.0.113.23', '203.0.113.31')`;
   for (const tenantId of tenants) {
     // audit_log is the one row a tenant delete would keep, with no tenant to
     // find it by; everything else cascades and profiles nulls its own pointers.

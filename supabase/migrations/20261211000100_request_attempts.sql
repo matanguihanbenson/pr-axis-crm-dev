@@ -25,8 +25,11 @@ grant select, insert, delete on public.request_attempts to service_role;
 -- One transaction per attempt: the advisory lock serializes two instances that
 -- take the same (scope, key) pair, so the count they read is the count that
 -- writes. A refusal writes no row, so a blocked request cannot extend the
--- window by retrying.
-create or replace function public.record_request_attempt(
+-- window by retrying. Drop first so a later return-type change (D-510) keeps
+-- this file safe to re-apply.
+drop function if exists public.record_request_attempt(text, text, integer, integer);
+
+create function public.record_request_attempt(
   p_scope text,
   p_key text,
   p_window_seconds integer,

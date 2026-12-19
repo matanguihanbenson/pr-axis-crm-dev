@@ -106,6 +106,11 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  await service
+    .from("request_attempts")
+    .delete()
+    .eq("scope", "public-login")
+    .eq("key", "203.0.113.90");
   if (userId) await service.auth.admin.deleteUser(userId);
 });
 

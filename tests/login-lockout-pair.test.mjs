@@ -117,6 +117,9 @@ async function cleanFixtures() {
   await db`delete from public.login_attempts
     where email like 'lockout-pair-%'
        or ip like '203.0.113.20%'`;
+  await db`delete from public.request_attempts
+    where scope = 'public-login'
+      and (key like '203.0.113.20%' or key = 'unknown')`;
   await db`delete from public.health_events
     where code = 'CRM_LOGIN_LOCKED_OUT' and detail->>'ip' like '203.0.113.20%'`;
 }

@@ -30,6 +30,12 @@ beforeAll(async () => {
   );
   await db.unsafe(migration);
   await db.unsafe(migration);
+  const abuseLimits = readFileSync(
+    "supabase/migrations/20261219000000_public_abuse_limits.sql",
+    "utf8",
+  );
+  await db.unsafe(abuseLimits);
+  await db.unsafe(abuseLimits);
 });
 
 afterAll(async () => {
@@ -48,6 +54,7 @@ test("the durable counter allows the limit and refuses the next attempt", async 
   assert.equal(refused.ok, true);
   assert.equal(refused.data.allowed, false);
   assert.equal(refused.data.count, 3);
+  assert.ok(refused.data.retryAfterSeconds > 0 && refused.data.retryAfterSeconds <= 60);
 });
 
 test("twenty simultaneous attempts take exactly the budget, as two instances would", async () => {

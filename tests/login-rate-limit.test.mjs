@@ -180,6 +180,9 @@ async function cleanFixtures() {
        or email like 'trusted-ip-%'
        or email like 'admin-login-limit-%'
        or ip like '203.0.113.%' or ip like '198.51.100.%' or ip like '192.0.2.%'`;
+  await db`delete from public.request_attempts
+    where scope = 'public-login'
+      and (key like '203.0.113.%' or key like '198.51.100.%' or key like '192.0.2.%')`;
   await db`delete from public.health_events
     where code = 'CRM_LOGIN_LOCKED_OUT'
       and (detail->>'email' like 'login-limit-%'

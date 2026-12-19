@@ -10,7 +10,11 @@ import { ok, type Result } from "./result";
  * caller must refuse the request when this fails: a store that cannot count
  * cannot tell a flood from normal traffic.
  */
-export type RequestAttempt = { allowed: boolean; count: number };
+export type RequestAttempt = {
+  allowed: boolean;
+  count: number;
+  retryAfterSeconds: number;
+};
 
 function storeFailure(reason: string, cause?: unknown): AppError {
   return new AppError("CRM_CONFIG_MISSING", {
@@ -44,9 +48,17 @@ export async function recordRequestAttempt(
       p_window_seconds: windowSeconds,
       p_limit: limit,
     })
-    .single<{ allowed: boolean; attempt_count: number }>();
+    .single<{
+      allowed: boolean;
+      attempt_count: number;
+      retry_after_seconds: number | null;
+    }>();
 
   if (error) return { ok: false, error: storeFailure("record_failed", error) };
 
-  return ok({ allowed: data.allowed, count: data.attempt_count });
+  return ok({
+    allowed: data.allowed,
+    count: data.attempt_count,
+    retryAfterSeconds: Number(data.retry_after_seconds ?? 0),
+  });
 }
