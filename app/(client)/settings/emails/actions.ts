@@ -22,6 +22,7 @@ import {
   type EmailPreviewField,
   type EmailTemplateRecord,
 } from "@/lib/email-templates";
+import { EMAIL_IDENTITY_COPY, emailIdentitySchema } from "@/lib/email-identity";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction, logHealthEvent } from "@/lib/errors/log";
 import { addSendingDomain, checkSendingDomain, readSendingDomainView } from "@/lib/mail/domain-check";
@@ -55,6 +56,10 @@ export type EmailTemplateDuplicateResult =
 export type EmailTemplateTestResult =
   | { ok: true; to: string }
   | { ok: false; error: string };
+
+export type EmailIdentitySaveResult =
+  | { ok: true }
+  | { ok: false; error: string; fields?: Record<string, string> };
 
 export type SendingDomainActionResult =
   | { ok: true; view: SendingDomainView | null }
@@ -400,6 +405,64 @@ export async function checkSendingDomainAction(): Promise<SendingDomainActionRes
         "Only the business owner can check the sending domain.",
       ),
       view: tenantId ? await loadSendingDomainView(tenantId) : null,
+    };
+  }
+}
+
+export async function saveEmailIdentityAction(
+  input: unknown,
+): Promise<EmailIdentitySaveResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      return { ok: false, error: EMAIL_IDENTITY_COPY.staffOnly };
+    }
+
+    const parsed = emailIdentitySchema.safeParse(input);
+    if (!parsed.success) {
+      const fields: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "form");
+        fields[key] ??= issue.message;
+      }
+      return {
+        ok: false,
+        error: fields.replyTo ?? "Check the email settings, then try again.",
+        fields,
+      };
+    }
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const { error } = await supabase.rpc("save_email_identity", {
+      p_tenant_id: session.data.tenant.id,
+      p_sender_name: parsed.data.senderName,
+      p_reply_to: parsed.data.replyTo,
+      p_signature: parsed.data.signature,
+    });
+    if (error) {
+      if (error.code === "22023") {
+        const message = EMAIL_IDENTITY_COPY.invalidReplyTo;
+        return { ok: false, error: message, fields: { replyTo: message } };
+      }
+      throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: { databaseCode: error.code } });
+    }
+
+    revalidatePath("/settings/emails");
+    return { ok: true };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "settings" },
+        EMAIL_IDENTITY_COPY.saveFailed,
+      ),
     };
   }
 }

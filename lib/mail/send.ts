@@ -10,6 +10,7 @@ import {
 } from "@/lib/db/mail-outbox";
 import { checkReplyToken, isReplyTokenFormat } from "@/lib/db/mail-tokens";
 import { releaseMailSend, reserveMailSend } from "./limits";
+import { applyEmailIdentity, type TenantEmailIdentity } from "./identity";
 import { buildOutboundMessage, type OutboundDraft } from "./outbound";
 import { replyAddressFor, replyDomain, tenantReplyAddress } from "./reply";
 import { resolveMailProvider } from "./providers";
@@ -140,20 +141,34 @@ export async function sendMail(
   } else if (intent.replyToken) {
     await release();
     return failed("config", userMessage("CRM_MAIL_REPLY_REFUSED"));
-  } else if (intent.reason !== "forward" && replyDomain()) {
-    // CRM-sent mail carries the business inbound address once the reply
-    // domain is configured; the address comes from the tenant slug.
-    const tenant = await admin
-      .from("tenants")
-      .select("slug")
-      .eq("id", intent.tenantId)
-      .maybeSingle<{ slug: string }>();
-    const address = tenant.data?.slug ? tenantReplyAddress(tenant.data.slug) : null;
-    if (address) replyTo = address;
   }
 
+  // One read gives the display name, the reply-to and the signature for the
+  // mail. The saved reply-to wins over the business inbound address; the
+  // token reply-to of a staff reply is never replaced.
+  const tenantResult = await admin
+    .from("tenants")
+    .select("slug, business_name, email_sender_name, email_signature, email_reply_to")
+    .eq("id", intent.tenantId)
+    .maybeSingle<
+      TenantEmailIdentity & { slug: string; email_reply_to: string | null }
+    >();
+  const tenant = tenantResult.data;
+  if (intent.reason !== "reply") {
+    if (tenant?.email_reply_to) {
+      replyTo = tenant.email_reply_to;
+    } else if (intent.reason !== "forward" && tenant?.slug && replyDomain()) {
+      const address = tenantReplyAddress(tenant.slug);
+      if (address) replyTo = address;
+    }
+  }
+
+  const draft = applyEmailIdentity(intent.draft, tenant ?? null, {
+    signature: intent.reason !== "reply" && intent.reason !== "forward",
+  });
+
   const built = buildOutboundMessage({
-    ...intent.draft,
+    ...draft,
     ...(replyTo === undefined ? {} : { replyTo }),
   });
   if (!built.ok) {

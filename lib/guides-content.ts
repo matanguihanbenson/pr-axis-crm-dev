@@ -3663,11 +3663,23 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Write an email template",
     answer:
-      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a template or write your own, check the preview of the saved template at phone or desktop width, or press **Duplicate template** to make a copy. Then press **Save template**. A test email goes only to you.",
+      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Above the templates, **How your emails look** sets the sender name, the reply-to address and the signature on client emails. Pick a kind, start from a template or write your own, check the preview of the saved template at phone or desktop width, or press **Duplicate template** to make a copy. Then press **Save template**. A test email goes only to you.",
     steps: [
       {
         text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
-        see: "The **Email templates** page with **Your templates**, **Start from a sample**, the editor, and the **Preview** beside the editor.",
+        see: "The **Email templates** page with **How your emails look**, **Your templates**, **Start from a sample**, the editor, and the **Preview** beside the editor.",
+      },
+      {
+        text: "Read **How your emails look** and type the **Sender name**, the **Reply-to address** and the **Signature**.",
+        see: "The sender name is the name a client sees in the mail app. Leave it empty to use the business name. The reply-to address takes answers from clients; leave it empty for no reply-to. The signature is plain lines added at the foot of each client email.",
+      },
+      {
+        text: "Check the preview beside the fields: **From line** and **Signature at the foot**.",
+        see: "The From line in the shape a mail app shows, such as **Maria Santos <hello@northline.studio>**, and the signature lines as they will sit at the foot of an email. When the sender name is empty, the From line uses the business name.",
+      },
+      {
+        text: "Press **Save email settings**. The loading toast reads **Saving the email settings...** until the server confirms, then **Email settings saved**.",
+        see: "The saved values on the page after the server confirms. The quotes, invoices, reminders and follow-up emails to clients use them, and so does a test email. A reply-to that is not a full address is refused with **That does not look like an email address.** and nothing is saved. When saving fails, a plain line reads **The email settings were not saved.** Staff who are not the owner read **Only the owner can change email settings.**",
       },
       {
         text: "Read **Your templates**. The count line shows how many templates you have and how many match after a search or filter.",
@@ -3703,7 +3715,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Send test email** to check the email in your own inbox.",
-        see: "A test email goes only to you, not to a customer. It goes to the address on your account from PR-AXIS with your business name. The toast reads **Sending the test email...**, then **Test email sent** after the server confirms or **Test not sent** with the reason.",
+        see: "A test email goes only to you, not to a customer. It goes to the address on your account from the saved sender name, which is your business name when the sender name is empty, and it carries the saved signature. The toast reads **Sending the test email...**, then **Test email sent** after the server confirms or **Test not sent** with the reason.",
       },
     ],
     ifThisDoesNotWork: [
@@ -3727,12 +3739,22 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
     related: ["account/settings", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
+      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailIdentityCard.tsx; components/client/EmailTemplatesWorkspace.tsx; lib/email-identity.ts; lib/mail/identity.ts; lib/mail/send.ts; supabase/migrations/20261221010000_email_identity.sql; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
     labels: [
       "Settings",
       "Email",
       "Open Email templates",
       "Email templates",
+      "How your emails look",
+      "Sender name",
+      "Reply-to address",
+      "Signature",
+      "Save email settings",
+      "From line",
+      "Signature at the foot",
+      "That does not look like an email address.",
+      "The email settings were not saved.",
+      "Only the owner can change email settings.",
       "Your templates",
       "Start from a sample",
       "New template",

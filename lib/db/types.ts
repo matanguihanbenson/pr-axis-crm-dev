@@ -29,6 +29,9 @@ export type Tenant = {
   contact_phone: string | null;
   notify_email: string | null;
   notify_phone: string | null;
+  email_sender_name: string | null;
+  email_reply_to: string | null;
+  email_signature: string | null;
   booking_link: string | null;
   review_link: string | null;
   review_token: string;

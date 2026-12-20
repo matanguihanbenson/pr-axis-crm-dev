@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Mail } from "lucide-react";
+import { EmailIdentityCard } from "@/components/client/EmailIdentityCard";
 import { EmailTemplatesWorkspace } from "@/components/client/EmailTemplatesWorkspace";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -11,6 +12,7 @@ import { AppError } from "@/lib/errors";
 import { normalizeDomain } from "@/lib/mail/domain";
 import { readSendingDomainView } from "@/lib/mail/domain-check";
 import { emailBusinessFacts } from "@/lib/mail/email-template-facts";
+import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { defaultBrandColor } from "@/lib/themes";
@@ -51,6 +53,17 @@ export default async function EmailTemplatesPage() {
           />
         }
       />
+
+      <div className="mb-4">
+        <EmailIdentityCard
+          senderName={session.data.tenant.email_sender_name ?? ""}
+          replyTo={session.data.tenant.email_reply_to ?? ""}
+          signature={session.data.tenant.email_signature ?? ""}
+          businessName={session.data.tenant.business_name}
+          fromAddress={platformFromAddress() ?? "hello@example.com"}
+          canWrite={can(session.data.role, "settings.write")}
+        />
+      </div>
 
       <EmailTemplatesWorkspace
         templates={templates.data}
