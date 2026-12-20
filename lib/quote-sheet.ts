@@ -21,6 +21,7 @@ export type QuoteSheetSource = {
   number: string | null;
   title: string | null;
   businessName: string | null;
+  logoUrl?: string | null;
   currency: string | null;
   personName: string | null;
   validUntil: string | null;
@@ -42,6 +43,7 @@ export type QuoteSheetLine = {
 
 export type QuoteSheet = {
   businessName: string;
+  logoUrl: string | null;
   number: string;
   title: string;
   personName: string | null;
@@ -75,6 +77,7 @@ export function quoteSheet(view: QuoteSheetSource): QuoteSheet | null {
 
   return {
     businessName: view.businessName,
+    logoUrl: view.logoUrl ?? null,
     number: view.number,
     title: view.title,
     personName: view.personName,

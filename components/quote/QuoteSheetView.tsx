@@ -1,3 +1,4 @@
+import { BusinessLogo } from "@/components/shared/BusinessLogo";
 import { QUOTE_SHEET } from "@/lib/quotes-words";
 import type { QuoteSheet } from "@/lib/quote-sheet";
 
@@ -8,6 +9,7 @@ import type { QuoteSheet } from "@/lib/quote-sheet";
 export function QuoteSheetView({ sheet }: { sheet: QuoteSheet }) {
   return (
     <div className="quote-sheet">
+      <BusinessLogo logoUrl={sheet.logoUrl} businessName={sheet.businessName} />
       <h1 className="break-words text-xl font-semibold text-ink">{sheet.businessName}</h1>
       <p className="mt-1 text-muted">A price for {sheet.personName ?? "you"}.</p>
 

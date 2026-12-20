@@ -188,6 +188,24 @@ export async function quoteHasLiveLink(
   };
 }
 
+/** The token a sent quote carries, held to its own business. */
+export async function getQuoteLinkToken(
+  client: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<string | null>> {
+  const row = await query<{ token: string | null } | null>(() =>
+    client
+      .from("quotes")
+      .select("token")
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (!row.ok) return row;
+  return { ok: true, data: row.data?.token ?? null };
+}
+
 /** A failed send puts back every column the link write changed. */
 export async function restoreQuoteBeforeSend(
   admin: SupabaseClient,
@@ -224,6 +242,7 @@ export type QuoteTokenView = {
   number: string | null;
   title: string | null;
   businessName: string | null;
+  logoUrl: string | null;
   currency: string | null;
   personName: string | null;
   validUntil: string | null;
@@ -248,15 +267,25 @@ type TokenRow = {
   decided_at: string | null;
   note: string | null;
   tenant:
-    | { business_name: string; currency_code: string | null; timezone: string | null }
-    | { business_name: string; currency_code: string | null; timezone: string | null }[]
+    | {
+        business_name: string;
+        logo_url: string | null;
+        currency_code: string | null;
+        timezone: string | null;
+      }
+    | {
+        business_name: string;
+        logo_url: string | null;
+        currency_code: string | null;
+        timezone: string | null;
+      }[]
     | null;
   contact: { name: string } | { name: string }[] | null;
   lines: LineRow[] | null;
 };
 
 const TOKEN_SELECT =
-  "id, number, title, status, valid_until, sent_at, token_used_at, answer_source, created_at, decided_at, note, tenant:tenants(business_name, currency_code, timezone), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, sent_at, token_used_at, answer_source, created_at, decided_at, note, tenant:tenants(business_name, logo_url, currency_code, timezone), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 const EMPTY_VIEW: QuoteTokenView = {
   state: "unknown",
@@ -264,6 +293,7 @@ const EMPTY_VIEW: QuoteTokenView = {
   number: null,
   title: null,
   businessName: null,
+  logoUrl: null,
   currency: null,
   personName: null,
   validUntil: null,
@@ -317,6 +347,7 @@ function tokenView(row: TokenRow, today: string): QuoteTokenView {
     number: row.number,
     title: row.title,
     businessName: business?.business_name ?? null,
+    logoUrl: business?.logo_url ?? null,
     currency: business?.currency_code ?? null,
     personName: one(row.contact)?.name ?? null,
     validUntil: row.valid_until,

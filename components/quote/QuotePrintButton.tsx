@@ -5,13 +5,19 @@ import { Button } from "@/components/ui/Button";
 import { QUOTE_SHEET } from "@/lib/quotes-words";
 
 /**
- * One quiet press that opens the browser's own print dialog. It sits with the
- * quote details, away from the accept and decline presses.
+ * One quiet press that opens the browser's own print dialog. It sits below the
+ * read-only quote sheet.
  */
 export function QuotePrintButton() {
   return (
     <div className="mt-4" data-print-hide>
-      <Button variant="ghost" size="sm" icon={<Printer aria-hidden />} onClick={() => window.print()}>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="min-h-11"
+        icon={<Printer aria-hidden />}
+        onClick={() => window.print()}
+      >
         {QUOTE_SHEET.print}
       </Button>
     </div>

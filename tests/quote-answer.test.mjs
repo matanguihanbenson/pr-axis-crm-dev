@@ -552,10 +552,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(wrong.ok, true);
     if (!wrong.ok) return;
     assert.equal(wrong.data.state, "unknown");
-    assert.equal(
-      QUOTE_CUSTOMER.invalid,
-      "This link is not valid. Ask the business to send a new one.",
-    );
+    assert.equal(QUOTE_CUSTOMER.invalid, "This quote is not available.");
 
     const wrote = await answerQuoteByToken(service, "not-a-real-token-at-all", "accepted", TODAY, NOW);
     assert.equal(wrote.ok, true);
@@ -989,32 +986,30 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(kept.answer_source, "customer");
   });
 
-  test("the public page shows the read-only lines and keeps answer controls for open quotes", () => {
+  test("the public page is read-only and shows the waiting line, with no answer controls", () => {
     const page = readFileSync("app/q/[token]/page.tsx", "utf8");
-    assert.ok(page.includes("You answered this quote. The business has your answer."));
-    assert.ok(page.includes("This quote has passed its end date. Ask the business for a new one."));
-    const openAt = page.indexOf('data.state === "open" ?');
-    const answerAt = page.indexOf("<QuoteAnswer token={token} />");
-    assert.ok(openAt > 0 && answerAt > openAt, "answer controls render only for an open quote");
-    assert.ok(page.includes('data.state === "used"'), "the answered state picks its notice");
-    assert.ok(page.includes('data.state === "ended"'), "the expired state picks its notice");
+    const view = readFileSync("components/quote/QuoteLinkView.tsx", "utf8");
+    assert.equal(QUOTE_CUSTOMER.waiting, "This quote is waiting for your answer.");
+    assert.equal(QUOTE_CUSTOMER.unavailable, "This quote is not available.");
+    assert.ok(view.includes("QUOTE_CUSTOMER.waiting"));
+    assert.ok(view.includes("QUOTE_CUSTOMER.answered"));
+    assert.ok(view.includes("QUOTE_CUSTOMER.endedNotice"));
+    assert.equal(view.includes("QuoteAnswer"), false, "the public page has no answer controls");
+    assert.equal(page.includes("QuoteAnswer"), false, "the page renders no answer controls");
+    assert.equal(view.includes("answerQuoteAction"), false);
+    assert.ok(page.includes("<QuoteUnavailable />"));
+    assert.ok(page.includes("<QuoteLinkView"));
   });
 
-  test("the print press sits with the details, not inside the accept area", () => {
-    const page = readFileSync("app/q/[token]/page.tsx", "utf8");
-    const answer = readFileSync("components/quote/QuoteAnswer.tsx", "utf8");
+  test("the print press sits below the read-only sheet", () => {
+    const view = readFileSync("components/quote/QuoteLinkView.tsx", "utf8");
     const print = readFileSync("components/quote/QuotePrintButton.tsx", "utf8");
     const css = readFileSync("app/q/[token]/quote-print.css", "utf8");
     assert.equal(QUOTE_SHEET.print, "Print or save this quote");
-    assert.ok(page.includes("<QuotePrintButton"));
-    assert.ok(page.includes("<QuoteAnswer token={token} />"), "the answer area takes the token only");
-    assert.equal(answer.includes("Print"), false, "the accept area has no print press");
-    assert.equal(answer.includes("QuotePrintButton"), false);
+    assert.ok(view.includes("<QuotePrintButton"));
+    assert.ok(view.includes("<QuoteSheetView"));
     assert.ok(print.includes("window.print()"));
     assert.ok(print.includes("QUOTE_SHEET.print"));
-    const printAt = page.indexOf("<QuotePrintButton");
-    const answerAt = page.indexOf("<QuoteAnswer");
-    assert.ok(printAt > 0 && answerAt > printAt, "the print press sits before the answer area");
     assert.ok(css.includes("@media print"));
     assert.ok(css.includes("break-inside: avoid"));
     assert.ok(css.includes("tabular-nums"));

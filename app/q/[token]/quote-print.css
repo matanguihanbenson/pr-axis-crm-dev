@@ -1,6 +1,6 @@
 /* Print rules for the customer quote page only. The sheet keeps the business
    name, quote number and title, dates, customer, lines, total and state. The
-   shell, buttons, accept presses and decorative parts stay off the paper. */
+   shell, buttons and decorative parts stay off the paper. */
 @media print {
   @page {
     margin: 16mm;

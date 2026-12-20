@@ -4653,7 +4653,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Quotes",
     title: "Make a quote and send it to the customer",
     answer:
-      "**Quotes** holds the prices you give one person for one job. Press **New quote**, add the lines, then press **Send to customer**. The customer opens one link and answers.",
+      "**Quotes** holds the prices you give one person for one job. Press **New quote**, add the lines, then press **Send to customer** or **Copy client link**. The customer reads the quote on a read-only page without signing in.",
     steps: [
       {
         text: "Open **Quotes** and press **New quote**. Read [[calendar-reviews/quotes-page]] to search and filter the list.",
@@ -4680,16 +4680,24 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "At the top: the quote number, its title, status, valid-until date and total. Open the linked **Contact** and **Company** from the header. Empty linked records read **No contact linked yet.** and **No company linked yet.** **Quote history** lists when the quote was created, sent, accepted or declined, newest first. A quote with no history reads **Nothing has happened with this quote yet.** Quotes do not record views. There is no viewed line.",
       },
       {
-        text: "Open the saved quote and press **Send to customer**.",
-        see: "On a draft, **Send to customer** emails one link and the quote reads **Sent**. On a sent quote with a live link, **Send again** sends the same link, and **Make a new link** replaces it. A draft, answered or expired quote has no live link, and the app refuses to make one. **This quote is closed. Make a new quote to send again.**",
+        text: "Open the saved quote and press **Send to customer** to email the link, or press **Copy client link** to copy the full link and share it yourself.",
+        see: "On a draft, **Send to customer** emails one link and the quote reads **Sent**. On a sent quote with a live link, **Send again** sends the same link, and **Make a new link** replaces it. A draft, answered or expired quote has no live link, and the app refuses to make one. **This quote is closed. Make a new quote to send again.** **Copy client link** copies the full link in one press and reads **Link copied**. If the browser refuses, the page reads **The link could not be copied.** A draft has no link yet; send it first.",
       },
       {
-        text: "Read the answer when it comes back.",
-        see: "**The customer answered this quote on** with the day and the time. **The customer answered this quote. The accepted and declined buttons are closed so their answer stands.**",
+        text: "The customer opens the link on a read-only page without signing in.",
+        see: "The page shows the business name and logo, the quote number, the client name, each line with its price, the total, the date it is valid until, and the line **This quote is waiting for your answer.** No other business data appears on the page, and no account is needed. The page has no accept or decline presses. Press **Print or save this quote** to keep a copy or print it.",
       },
       {
         text: "The customer's link stays readable after they answer or when the quote passes its end date.",
-        see: "An answered quote shows the quote and the line You answered this quote. The business has your answer. A quote past its end date shows the quote and the line This quote has passed its end date. Ask the business for a new one. The answer presses are gone, so the page is read only.",
+        see: "An answered quote shows the quote and the line You answered this quote. The business has your answer. A quote past its end date shows the quote and the line This quote has passed its end date. Ask the business for a new one.",
+      },
+      {
+        text: "If a customer opens a wrong or old link, the page shows one plain line.",
+        see: "The page reads **This quote is not available.** The same page appears for any link that does not match a current quote. It never says whether a quote exists.",
+      },
+      {
+        text: "Read the answer on the quote page in the app when it comes back.",
+        see: "**The customer answered this quote on** with the day and the time. **The customer answered this quote. The accepted and declined buttons are closed so their answer stands.** You can still press **Mark accepted** or **Mark declined** on a quote that is waiting for an answer.",
       },
       {
         text: "The customer can press **Print or save this quote** on the link to keep a copy or print it.",
@@ -4708,14 +4716,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the send says **This person has no email address. Add one before you send.**, add the email on the person's card first.",
       "If a quote is past its end date, it reads **Expired** and the presses close. Make a new quote for the customer.",
       "If a quote is answered, declined or past its end date, the send press goes away and the page reads **This quote is closed. Make a new quote to send again.**",
-      "If the customer's link stays open on an answered or ended quote, the answer presses are gone. A second answer changes nothing. Read the saved answer on the quote in the app.",
+      "If the customer's link stays open on an answered or ended quote, the page shows the quote and its status line. Read the saved answer on the quote in the app.",
       "If **Needs a nudge** shows no quotes, the page reads **No quotes need a nudge** and **Nothing is waiting on you. Every quote is answered or still in time.**",
     ],
     whatHappensNext:
       "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The booking value adds the price saved on each visit this year and includes cancellations. Choose a service on a new quote to fill its first line.",
     related: ["calendar-reviews/quotes-page", "calendar-reviews/reviews", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/quotes/; app/q/[token]/; app/(client)/projects/[id]/page.tsx; components/client/quotes/; components/quote/; lib/quotes-words.ts; lib/quote-history.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts",
+      "app/(client)/quotes/; app/q/[token]/; app/(client)/projects/[id]/page.tsx; components/client/quotes/; components/quote/; components/shared/BusinessLogo.tsx; lib/quotes-words.ts; lib/quote-client-link.ts; lib/quote-history.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts; lib/mail/quote-send.ts",
     labels: [
       "Quotes",
       "New quote",
@@ -4745,6 +4753,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Valid until",
       "No end date",
       "Send to customer",
+      "Copy client link",
+      "Link copied",
+      "The link could not be copied.",
+      "This quote is waiting for your answer.",
+      "This quote is not available.",
       "Send again",
       "Make a new link",
       "Mark sent",
@@ -4766,7 +4779,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open quotes",
       "Quotes for this company.",
     ],
-    routes: ["/quotes", "/quotes/new", "/quotes/[id]", "/services"],
+    routes: ["/quotes", "/quotes/new", "/quotes/[id]", "/q/[token]", "/services"],
   },
   {
     topic: "calendar-reviews",

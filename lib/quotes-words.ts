@@ -251,9 +251,13 @@ export const QUOTE_ANSWERED = {
 
 /** The customer's side of the link, kept short and free of promises. */
 export const QUOTE_CUSTOMER = {
+  waiting: "This quote is waiting for your answer.",
+  unavailable: "This quote is not available.",
+  answered: "You answered this quote. The business has your answer.",
+  endedNotice: "This quote has passed its end date. Ask the business for a new one.",
   accept: "Accept this quote",
   decline: "This is not right for me",
-  invalid: "This link is not valid. Ask the business to send a new one.",
+  invalid: "This quote is not available.",
   used: "This quote has already been answered. Ask the business if you need a new one.",
   accepted: "Thank you. Your answer is saved. The business will see it and get in touch.",
   declined: "Thank you. Your answer is saved. The business will not go ahead with this quote.",

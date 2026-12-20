@@ -3,10 +3,10 @@
 import { useState } from "react";
 
 /**
- * The business logo above the invoice. A missing or broken image falls back to
- * nothing, so the business name text is always the safe header.
+ * The business logo above a public document. A missing or broken image falls
+ * back to nothing, so the business name text is always the safe header.
  */
-export function InvoiceLogo({
+export function BusinessLogo({
   logoUrl,
   businessName,
 }: {

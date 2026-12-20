@@ -1,5 +1,5 @@
 import { InvoiceCopyDetailsButton } from "@/components/invoice/InvoiceCopyDetailsButton";
-import { InvoiceLogo } from "@/components/invoice/InvoiceLogo";
+import { BusinessLogo } from "@/components/shared/BusinessLogo";
 import { INVOICE_PUBLIC, INVOICE_SHEET } from "@/lib/invoice-words";
 import type { InvoiceSheet } from "@/lib/invoice-sheet";
 
@@ -18,7 +18,7 @@ export function InvoiceSheetView({ sheet }: { sheet: InvoiceSheet }) {
     <div className="invoice-sheet space-y-5">
       <header className="invoice-header flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <InvoiceLogo logoUrl={sheet.logoUrl} businessName={sheet.businessName} />
+          <BusinessLogo logoUrl={sheet.logoUrl} businessName={sheet.businessName} />
           <h1 className="break-words text-xl font-semibold text-ink">{sheet.businessName}</h1>
           <p className="mt-1 text-muted">An invoice for {sheet.personName ?? "you"}.</p>
         </div>

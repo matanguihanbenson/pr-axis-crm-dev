@@ -1,6 +1,5 @@
 import "server-only";
 
-import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   QUOTE_SEND,
@@ -14,7 +13,7 @@ import {
   writeQuoteLink,
 } from "@/lib/db/quote-links";
 import type { Tenant } from "@/lib/db/types";
-import { sendQuoteMail } from "@/lib/mail/quote-send";
+import { newQuoteToken, sendQuoteMail } from "@/lib/mail/quote-send";
 import type { MailProvider } from "@/lib/mail/providers/types";
 
 export type SendQuoteResult = { status: "sent" | "failed"; message: string };
@@ -53,7 +52,7 @@ export async function sendQuoteToCustomer(
 
   const liveToken = quote.token && !quote.tokenUsedAt ? quote.token : null;
   const reuse = !input.newLink && Boolean(liveToken);
-  const token = reuse ? (liveToken as string) : randomBytes(24).toString("hex");
+  const token = reuse ? (liveToken as string) : newQuoteToken();
 
   // The write claims the send against the exact row this send read. A customer
   // answer or another send between the read and this write makes it fail, so

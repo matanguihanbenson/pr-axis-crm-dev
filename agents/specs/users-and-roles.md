@@ -37,6 +37,7 @@ invite is unique per business and email.
 2. **UR2.** Only the Owner opens the screen. The check is the one the archive page uses,
    `can(role, "settings.write")`, on the server, before any read. A Member who types the
    address gets a 404. A Member never gets a screen that says no; the page is not there.
+   Staff see only their own row on the screen; all management stays Owner-only.
 3. **UR3.** A Member sees no link to this screen in Settings, in the rail or in a menu, and
    no line anywhere names a screen the Member cannot open.
 4. **UR4.** A Member reads no other person's name, email, role, join date, sign-in state or

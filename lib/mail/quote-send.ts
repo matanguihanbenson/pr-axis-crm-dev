@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createOutboundMessage, markMessageResult } from "@/lib/db/messages";
 import { sendMail, type MailSendReason } from "@/lib/mail/send";
@@ -18,6 +19,11 @@ import { APP_ORIGIN } from "@/lib/onboarding";
  * owner. The value passes through untouched, so the outbox row says `quote`.
  */
 const QUOTE_REASON = "quote" as MailSendReason;
+
+/** A new 48-character random token, never the quote id. */
+export function newQuoteToken(): string {
+  return randomBytes(24).toString("hex");
+}
 
 /** The page the customer opens. The token is the whole permission. */
 export function quoteLink(token: string, origin: string = APP_ORIGIN): string {
@@ -53,7 +59,7 @@ export function quoteMailBody(copy: QuoteMailCopy): string {
     `Total: ${copy.totalWords}`,
     copy.holdsWords,
     "",
-    `Open this link to see the quote and answer: ${copy.link}`,
+    `Open this link to see the quote: ${copy.link}`,
     "",
     "Thank you,",
     copy.businessName,

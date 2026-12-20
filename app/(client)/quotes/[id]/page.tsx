@@ -3,6 +3,7 @@ import { RowActions } from "@/components/shared/RowActions";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { z } from "zod";
+import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkButton";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
 import { QuoteHeaderCard } from "@/components/client/quotes/QuoteHeaderCard";
 import { QuoteHistoryCard } from "@/components/client/quotes/QuoteHistoryCard";
@@ -17,7 +18,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getQuote, todayIn } from "@/lib/db/quotes";
-import { quoteHasLiveLink } from "@/lib/db/quote-links";
+import { getQuoteLinkToken, quoteHasLiveLink } from "@/lib/db/quote-links";
 import { buildQuoteHistory } from "@/lib/quote-history";
 import {
   QUOTE_EMPTY,
@@ -28,6 +29,7 @@ import {
   quoteTotalWords,
   validUntilWords,
 } from "@/lib/quotes-words";
+import { quoteLink } from "@/lib/mail/quote-send";
 import { formatDateTime } from "@/lib/utils/format";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -88,8 +90,12 @@ export default async function QuoteDetailPage({
   const closed = quoteClosed(data.status, data.validUntil, today, data.answerSource)
     ? QUOTE_SEND.closed
     : null;
-  const liveLink = await quoteHasLiveLink(supabase, tenant.id, id, today);
+  const [liveLink, linkToken] = await Promise.all([
+    quoteHasLiveLink(supabase, tenant.id, id, today),
+    getQuoteLinkToken(supabase, tenant.id, id),
+  ]);
   const hasLiveLink = liveLink.ok ? liveLink.data : false;
+  const clientLink = linkToken.ok && linkToken.data ? quoteLink(linkToken.data) : null;
   const history = buildQuoteHistory({
     status: data.status,
     createdAt: data.createdAt,
@@ -107,6 +113,7 @@ export default async function QuoteDetailPage({
           <div className="flex flex-wrap items-center gap-2">
             {canWrite && data.status === "accepted" ? <MakeInvoiceButton quoteId={data.id} /> : null}
             {canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : null}
+            {clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
             <Button href="/invoices" variant="secondary" size="sm">
               Invoices
             </Button>
