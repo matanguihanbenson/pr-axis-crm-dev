@@ -13,9 +13,10 @@ import { query, type Result } from "./result";
 
 /**
  * The top of the dashboard answers "what needs me today". Every block carries
- * only this tenant's real rows: an overdue invoice total and its two oldest
- * rows, today's visits and the next few upcoming visits, open deals that are
- * past due or quiet for 7 days, and contacts still waiting for a reply.
+ * only this tenant's real rows: the signed-in owner's open tasks due today, an
+ * overdue invoice total and its two oldest rows, today's visits and the next
+ * few upcoming visits, open deals that are past due or quiet for 7 days, and
+ * contacts still waiting for a reply.
  */
 export type TodayItem = {
   id: string;
@@ -28,6 +29,10 @@ export type TodayItem = {
 export type TodayBlock = {
   count: number;
   items: TodayItem[];
+};
+
+export type TodayTaskCount = {
+  count: number;
 };
 
 export type OverdueBlock = {
@@ -44,6 +49,7 @@ export type VisitsBlock = {
 };
 
 export type NeedsYouSnapshot = {
+  tasks: Result<TodayTaskCount>;
   overdue: Result<OverdueBlock>;
   visits: Result<VisitsBlock>;
   deals: Result<TodayBlock>;
@@ -156,9 +162,13 @@ export async function getNeedsYouToday(
   timeZone: string,
   now = new Date(),
   currency: string | null = null,
+  userId: string | null = null,
 ): Promise<NeedsYouSnapshot> {
   const invoicesOn = enabledFeatureKeys.includes(featureKey("core_crm", "quotes"));
   const calendarOn = enabledFeatureKeys.includes(featureKey("appointment", "calendar"));
+  const tasksOn =
+    enabledModuleIds.includes("core_crm") &&
+    enabledFeatureKeys.includes(featureKey("core_crm", "tasks"));
   const pipelineOn =
     enabledFeatureKeys.includes(featureKey("core_crm", "pipeline")) &&
     enabledModuleIds.includes("core_crm");
@@ -169,6 +179,20 @@ export async function getNeedsYouToday(
   const { dayStart, dayEnd } = dashboardWindow(now, timeZone);
   const today = dateInZone(now, timeZone);
   const quietBefore = new Date(now.getTime() - QUIET_DAYS * DAY_MS);
+
+  const tasks: Result<TodayTaskCount> =
+    !tasksOn || !userId
+      ? { ok: true, data: { count: 0 } }
+      : await query<TodayTaskCount>(async () => {
+          const { count, error } = await supabase
+            .from("tasks")
+            .select("id", { count: "exact", head: true })
+            .eq("tenant_id", tenantId)
+            .eq("status", "open")
+            .eq("owner", userId)
+            .eq("due_date", today);
+          return { data: error ? null : { count: count ?? 0 }, error };
+        });
 
   const overdue: Result<OverdueBlock> = !invoicesOn
     ? { ok: true, data: { count: 0, totalCents: 0, items: [] } }
@@ -321,5 +345,5 @@ export async function getNeedsYouToday(
         };
       });
 
-  return { overdue, visits, deals, replies };
+  return { tasks, overdue, visits, deals, replies };
 }

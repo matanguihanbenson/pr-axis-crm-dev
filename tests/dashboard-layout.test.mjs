@@ -52,9 +52,35 @@ test("the dashboard headings link to full pages and the small cards explain them
   assert.match(page, /min-h-11/);
 });
 
-test("the dashboard help describes the new order and headings", () => {
+test("the dashboard Today row links the three counts and explains each one", () => {
+  const page = readFileSync("app/(client)/dashboard/page.tsx", "utf8");
+  const row = readFileSync("components/client/DashboardTodayRow.tsx", "utf8");
+
+  assert.match(page, /<DashboardTodayRow items=\{todayRow\} \/>/);
+  assert.ok(page.indexOf("<DashboardTodayRow") < page.indexOf("<NeedsYouToday"));
+  assert.match(page, /key: "tasks",[\s\S]*?followUpHref\(\{ owner: "me" \}\)/);
+  assert.match(page, /key: "visits",[\s\S]*?href: "\/visits"/);
+  assert.match(page, /key: "invoices",[\s\S]*?invoiceListHref\(\{ state: "sent" \}\)/);
+  assert.match(page, /userId=\{session\.data\.userId\}/);
+  assert.match(row, /grid grid-cols-1 gap-px bg-hairline/);
+  assert.match(row, /sm:grid-cols-3/);
+  assert.match(row, /min-h-11/);
+  assert.match(row, /aria-label=\{dashboardTodayRowLabel/);
+  assert.match(row, /No tasks due today\./);
+  assert.match(row, /No visits booked for today\./);
+  assert.match(row, /No invoice is overdue\./);
+  assert.match(row, /Open tasks due today assigned to you\./);
+  assert.match(row, /Visits booked for today\./);
+  assert.match(row, /Sent invoices past the due date with money still owed\./);
+});
+
+test("the dashboard help describes the Today row, the new order and headings", () => {
   const guides = readFileSync("lib/guides-content.ts", "utf8");
-  assert.ok(guides.includes("**Today** leads with **Needs you today**"));
+  assert.ok(guides.includes("**Today** leads with one row of counts"));
+  assert.ok(guides.includes("read the **Today** row"));
+  assert.ok(guides.includes("**4 tasks due today**"));
+  assert.ok(guides.includes("**No tasks due today.**"));
+  assert.ok(guides.includes("Snoozed, done and archived rows are not counted."));
   assert.ok(guides.includes("The **Overview** area pairs **Money**"));
   assert.ok(guides.includes("**Follow-ups and leads** pairs **Follow-ups**"));
   assert.ok(guides.includes("**Recent activity** closes the page"));

@@ -2508,14 +2508,18 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with **Needs you today**, which lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
+      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
     steps: [
       {
         text: "If this is a new business, start with **Set up your workspace** above **Today**.",
         see: "Six steps with a tick or an open circle, a link to the page for each step, progress such as **2 of 6 done**, and **Dismiss**. A locked step shows **Ask the owner to do this step.** or **This step is not included in your plan.**",
       },
       {
-        text: "Under the checklist, start with **Today**. **Needs you today** shows what needs a decision first.",
+        text: "Under the checklist, read the **Today** row.",
+        see: "Three counts side by side on desktop and stacked on a phone: **4 tasks due today**, **2 visits today**, and **1 invoice past due**. Each count is a link. **tasks due today** counts open tasks due today assigned to you and opens **Follow-ups** with **Me** selected. **visits today** counts visits booked for today and opens **Visits**. **invoices past due** counts sent invoices past the due day with money still owed and opens **Invoices** with **Sent** selected. When a count is zero it shows a plain line: **No tasks due today.**, **No visits booked for today.**, or **No invoice is overdue.** Snoozed, done and archived rows are not counted.",
+      },
+      {
+        text: "Under the row, read **Needs you today**. It shows what needs a decision first.",
         see: "**Overdue invoices** gives the count, the total still owed, and the oldest one or two overdue invoices with customer and amount. **Today and next visits** lists today's visits and the next few upcoming visits with time, contact and service. **Deals that need a nudge** lists open deals whose next action is past due or that have no activity for 7 days. **Waiting for replies** lists people who wrote in and have not had a reply. Each row opens the record or conversation it names. When a group is empty it says so in one sentence, as in **No visits booked for today.**",
       },
       {
@@ -2549,13 +2553,14 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If one card shows a short error, press its **Try again** press. The other cards stay on the screen.",
+      "If a count in the **Today** row is zero, read its plain line: **No tasks due today.**, **No visits booked for today.**, or **No invoice is overdue.** Open the page from the menu to check the rows.",
       "If a number reads **0** and you expect a lead, open **Leads** and check the source and the date.",
     ],
     whatHappensNext:
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
     source:
-      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts",
+      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts",
     labels: [
       "Dashboard",
       "Today",
@@ -2571,6 +2576,16 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Recent activity",
       "All contacts",
       "All deals",
+      "tasks due today",
+      "task due today",
+      "visits today",
+      "visit today",
+      "invoices past due",
+      "invoice past due",
+      "Open tasks due today assigned to you.",
+      "Visits booked for today.",
+      "Sent invoices past the due date with money still owed.",
+      "No tasks due today.",
       "No invoice is overdue.",
       "No visits booked for today.",
       "No upcoming visits are booked.",
@@ -3529,7 +3544,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Write an email template",
     answer:
-      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a template or write your own, check the live preview at phone or desktop width, then press **Save template**. A test email goes only to you.",
+      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a template or write your own, check the preview of the saved template at phone or desktop width, or press **Duplicate template** to make a copy. Then press **Save template**. A test email goes only to you.",
     steps: [
       {
         text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
@@ -3557,11 +3572,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Put the cursor in **Subject** or a block and press **Insert** beside a merge field under **Merge fields**.",
-        see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan** and **Payment date**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with Ana Cruz and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
+        see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan** and **Payment date**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with sample details and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
       },
       {
-        text: "Check the **Preview** beside the editor at **Phone** or **Desktop** width, then press **Save template** when the words are right.",
-        see: "The preview updates as you type and shows the subject and the filled-in email with Ana Cruz. Use the **Preview width** buttons **Phone** and **Desktop** to check both sizes. The loading toast reads **Saving the email template...** until the server confirms, then **Template saved**.",
+        text: "Check the **Preview** beside the editor at **Phone** or **Desktop** width. It shows the saved template, so press **Save template** to see your edits.",
+        see: "The heading **Preview**, the line **Subject and body from the saved template.**, and the sample line **Sample details are used: Maria Santos, Northline Studio.** above the body. The preview shows the subject and body. When a merge field has no value, a plain line starts with **No value for** and says the field shows blank. When no template is picked, it reads **No template selected.** When the body has no words, it reads **This template is empty.** The loading toast reads **Saving the email template...** until the server confirms, then **Template saved**.",
+      },
+      {
+        text: "Press **Duplicate template** to make a copy of the saved template.",
+        see: "The loading toast **Copying the template...** until the server confirms, then **Template copied** and the copy opens in the editor. The copy is named **Copy of** the saved template name. If copying fails, a plain line says why and no copy is made. When a copy with that name already exists, read **You already have a template with this name.**",
       },
       {
         text: "Press **Send test email** to check the email in your own inbox.",
@@ -3573,9 +3592,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the name is taken, read **You already have a template with this name.** and choose another name.",
       "If the preview fails, read **The email preview could not be built. Check the template and try again.**",
       "If a tag is not in the list, it stays as typed and the preview flags it. Check the spelling or press **Insert** beside a merge field under **Merge fields**.",
-      "If the preview reads **No subject yet. Add a subject in the editor.**, type a subject in **Subject**.",
-      "If the preview reads **The email has no body yet. Add words to a Heading, Text, Button or Footer block.**, add words to a block.",
-      "If the preview reads **No sample contact yet. Customer fields stay as tags until a sample contact is added.**, customer fields stay as tags until a sample contact is added.",
+      "If the preview reads **No template selected.**, press a saved template in **Your templates** or save the template first.",
+      "If the preview reads **This template is empty.**, add words to a Heading, Text, Button or Footer block, then press **Save template**.",
+      "If a merge field has no value, the preview shows a line that starts with **No value for** and names the field.",
+      "If **Duplicate template** fails, read the plain line in the editor. No copy is made. If the name is taken, read **You already have a template with this name.**",
       "If the test does not send because sending is paused, read **Sending is paused for this business. Nothing was sent. Turn it back on, then try again.**",
       "If the test says it is not set up, read **Test email is not set up yet. Ask pr-axis to add the sender address.**",
       "If the sending domain is not verified yet, the page shows one plain line: **Email sends from PR-AXIS with the business name until your domain** (the part after the @ of your business address) **is verified.** Sending still works.",
@@ -3588,7 +3608,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
     related: ["account/settings", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/TemplateList.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
+      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
     labels: [
       "Settings",
       "Email",
@@ -3639,9 +3659,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Deleting the email template...",
       "Template deleted",
       "Long subject. Shorten it if you can.",
-      "No subject yet. Add a subject in the editor.",
-      "The email has no body yet. Add words to a Heading, Text, Button or Footer block.",
-      "No sample contact yet. Customer fields stay as tags until a sample contact is added.",
+      "Subject and body from the saved template.",
+      "Sample details are used: Maria Santos, Northline Studio.",
+      "No value for",
+      "No template selected.",
+      "This template is empty.",
+      "Duplicate template",
+      "Copying the template...",
+      "Template copied",
+      "Copy of",
+      "That email template is not available.",
+      "The email template was not copied. Try again.",
       "Save template",
       "Send test email",
       "Delete template",

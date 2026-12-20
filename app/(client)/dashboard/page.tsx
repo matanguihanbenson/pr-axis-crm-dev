@@ -1,11 +1,17 @@
 import type { Metadata } from "next";
 import { NeedsYouToday, type TodaySection } from "@/components/client/NeedsYouToday";
+import {
+  DashboardTodayRow,
+  type DashboardTodayRowItem,
+} from "@/components/client/DashboardTodayRow";
 import { RecentActivity } from "@/components/client/RecentActivity";
 import { getNeedsYouToday } from "@/lib/db/dashboard-today";
 import { getRecentActivity } from "@/lib/db/dashboard-activity";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
+import { followUpHref } from "@/lib/follow-ups";
+import { invoiceListHref } from "@/lib/invoice-list";
 import { can } from "@/lib/auth/roles";
 import { listLeadSources } from "@/lib/db/leads";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
@@ -220,6 +226,7 @@ async function NeedsYou({
   features,
   asOf,
   currency,
+  userId,
 }: {
   tenantId: string;
   enabled: string[];
@@ -227,6 +234,7 @@ async function NeedsYou({
   features: string[];
   asOf: Date;
   currency: string | null;
+  userId: string;
 }) {
   const db = await getServerSupabase();
   if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
@@ -238,12 +246,17 @@ async function NeedsYou({
     timeZone,
     asOf,
     currency,
+    userId,
   );
   const sections: TodaySection[] = [];
   const failures: ReactNode[] = [];
+  const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
+  const calendarOn = features.includes(featureKey("appointment", "calendar"));
+  const tasksOn =
+    enabled.includes("core_crm") && features.includes(featureKey("core_crm", "tasks"));
 
   const addOverdue = () => {
-    if (!features.includes(featureKey("core_crm", "quotes"))) return;
+    if (!invoicesOn) return;
     if (now.overdue.ok) {
       sections.push({
         key: "invoices",
@@ -257,7 +270,7 @@ async function NeedsYou({
     }
   };
   const addVisits = () => {
-    if (!features.includes(featureKey("appointment", "calendar"))) return;
+    if (!calendarOn) return;
     if (now.visits.ok) {
       sections.push({
         key: "visits",
@@ -305,8 +318,34 @@ async function NeedsYou({
   addVisits();
   addDeals();
   addReplies();
+  if (tasksOn && !now.tasks.ok) {
+    failures.push(<SectionFailure key="tasks" error={now.tasks.error} tenantId={tenantId} />);
+  }
+  const todayRow: DashboardTodayRowItem[] = [];
+  if (tasksOn && now.tasks.ok) {
+    todayRow.push({
+      key: "tasks",
+      href: followUpHref({ owner: "me" }),
+      count: now.tasks.data.count,
+    });
+  }
+  if (calendarOn && now.visits.ok) {
+    todayRow.push({
+      key: "visits",
+      href: "/visits",
+      count: now.visits.data.todayCount,
+    });
+  }
+  if (invoicesOn && now.overdue.ok) {
+    todayRow.push({
+      key: "invoices",
+      href: invoiceListHref({ state: "sent" }),
+      count: now.overdue.data.count,
+    });
+  }
   return (
     <>
+      <DashboardTodayRow items={todayRow} />
       {sections.length > 0 && <NeedsYouToday sections={sections} currency={currency} />}
       {failures}
     </>
@@ -711,6 +750,7 @@ export default async function DashboardPage({
               timeZone={timeZone}
               asOf={asOf}
               currency={tenant.currency_code ?? null}
+              userId={session.data.userId}
             />
           </Suspense>
         </section>

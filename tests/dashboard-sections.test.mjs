@@ -97,12 +97,39 @@ test("dashboard today reads nothing for features that are off", async () => {
     "UTC",
     new Date("2026-03-08T06:00:00Z"),
     "USD",
+    "user-1",
   );
+  assert.equal(snapshot.tasks.ok, true);
   assert.equal(snapshot.overdue.ok, true);
   assert.equal(snapshot.visits.ok, true);
   assert.equal(snapshot.deals.ok, true);
   assert.equal(snapshot.replies.ok, true);
   assert.equal(log.length, 0, "no table is read when every block is off");
+});
+
+test("today task count is only open tasks due today assigned to the signed-in user", async () => {
+  const log = [];
+  const snapshot = await getNeedsYouToday(
+    fakeClient(log),
+    "tenant",
+    ["core_crm"],
+    ["core_crm:tasks"],
+    "UTC",
+    new Date("2026-03-08T06:00:00Z"),
+    "USD",
+    "user-1",
+  );
+  assert.equal(snapshot.tasks.ok, true);
+  if (snapshot.tasks.ok) assert.equal(snapshot.tasks.data.count, 0);
+  assert.equal(calls(log, "from", "tasks").length, 1);
+  const filters = calls(log, "eq", "tasks").map((entry) => entry.args);
+  assert.ok(filters.some(([column, value]) => column === "tenant_id" && value === "tenant"));
+  assert.ok(filters.some(([column, value]) => column === "status" && value === "open"));
+  assert.ok(filters.some(([column, value]) => column === "owner" && value === "user-1"));
+  assert.ok(filters.some(([column, value]) => column === "due_date" && value === "2026-03-08"));
+  const select = calls(log, "select", "tasks")[0];
+  assert.ok(select, "tasks are counted with a head count query");
+  assert.deepEqual(select.args[1], { count: "exact", head: true });
 });
 
 test("reporting off runs no source count and keeps the base counts", async () => {
