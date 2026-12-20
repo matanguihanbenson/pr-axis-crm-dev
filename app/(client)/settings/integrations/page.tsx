@@ -1,0 +1,88 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { ChevronLeft, Plug } from "lucide-react";
+import { InfoPopover } from "@/components/shared/InfoPopover";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { ClientPageFailure } from "@/components/shared/ClientFailure";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { getClientSession } from "@/lib/auth/session";
+import { readConnections } from "@/lib/db/integration-checks";
+import { CONNECTION_STATUS, readinessLine } from "@/lib/integration-checks";
+
+export const metadata: Metadata = { title: "Integrations" };
+
+export default async function IntegrationsPage() {
+  const session = await getClientSession();
+  if (!session.ok) return <ClientPageFailure error={session.error} />;
+  if (session.data.role !== "client_admin") notFound();
+
+  const rows = await readConnections();
+  const line = readinessLine(rows);
+
+  return (
+    <>
+      <PageHeader
+        title="Integrations"
+        description="Which connections work, and which one still needs a key."
+        info={
+          <InfoPopover
+            title="Integrations"
+            label="Integrations"
+            body="Each row names one connection and says whether its key is in place. A green Connected means the key exists; it does not prove the provider accepted the last send. Use the action to open the settings or the help page for that connection."
+          />
+        }
+        actions={
+          <Button
+            href="/settings?tab=connections"
+            variant="secondary"
+            icon={<ChevronLeft className="size-4" aria-hidden />}
+          >
+            Back to Settings
+          </Button>
+        }
+      />
+
+      <Card>
+        <CardHeader
+          title="Connections ready"
+          description={line}
+          icon={<Plug className="size-4" aria-hidden />}
+        />
+        <CardBody flush className="border-t border-hairline">
+          {rows.length === 0 ? (
+            <p className="p-4 text-sm text-muted">{line}</p>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {rows.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-start justify-between gap-3 p-4"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-sm font-semibold text-ink">{row.name}</h2>
+                      <Badge tone={row.ready ? "ok" : "warn"}>
+                        {row.ready ? CONNECTION_STATUS.ready : CONNECTION_STATUS.missing}
+                      </Badge>
+                    </div>
+                    <p className="text-xs wrap-anywhere text-muted">{row.does}</p>
+                  </div>
+                  <Button
+                    href={row.actionHref}
+                    size="sm"
+                    variant={row.ready ? "secondary" : "primary"}
+                    className="touch-target min-h-11"
+                  >
+                    {CONNECTION_STATUS.action}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+    </>
+  );
+}

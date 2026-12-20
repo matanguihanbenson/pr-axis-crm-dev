@@ -697,6 +697,68 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
   {
     topic: "setup",
+    slug: "which-connections-work",
+    section: "First steps",
+    title: "Which connections work",
+    answer:
+      "**Integrations** is the one page that says which connections work and which one still needs a key. Open it from **Settings**, **Connections** tab, when a message does not arrive.",
+    steps: [
+      {
+        text: "Open **Settings** and the **Connections** tab, then press **Open Integrations**.",
+        see: "The **Integrations** page. The card header **Connections ready** counts the keys in place, such as **4 of 6 connections are ready.**",
+      },
+      {
+        text: "Read one row: the connection name, what it does, and its status.",
+        see: "**Connected** when the key exists, and **Not set up** when it is missing. When no row is listed, the card reads **No connections to check.**",
+      },
+      {
+        text: "Read these six rows: **Email sending**, **Inbound mail webhook**, **WhatsApp**, **Telephony**, **File storage** and **Payments**.",
+        see: "A row says **Not set up** when its key is missing. The page never shows a key or part of a key.",
+      },
+      {
+        text: "Press **Set it up** on the row that is not set up.",
+        see: "The settings or the help page for that connection: **Email sending** and **Inbound mail webhook** open **Settings**, **Email**. **WhatsApp** and **Telephony** open **Settings**, **Connections**. **Payments** opens **Plan and payment**. A missing key for **File storage** is added by pr-axis.",
+      },
+      {
+        text: "Send one test message after a row turns **Connected**.",
+        see: "Read [[setup/send-a-test-message]] to send it to yourself.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "**Not set up** on **Email sending** means the sending key or the from address is missing. A follow-up will not leave until both are in place.",
+      "**Connected** means the key exists. It does not prove the last send was accepted; send a test message to check delivery.",
+      "Only the business owner sees **Integrations**. Staff are sent back to the app.",
+      "If a row stays **Not set up** after you set it, reload the page. The page reads the keys each time it opens.",
+    ],
+    whatHappensNext:
+      "Read [[setup/send-a-test-message]] to prove one email arrives, and [[setup/the-address-customers-answer]] to make sure a customer's answer reaches you.",
+    related: ["setup/send-a-test-message", "setup/the-address-customers-answer"],
+    source:
+      "app/(client)/settings/integrations/page.tsx; app/(client)/settings/page.tsx; lib/integration-checks.ts; lib/db/integration-checks.ts; lib/providers/platform.ts; lib/file-storage.ts; lib/payments/polar.ts",
+    labels: [
+      "Integrations",
+      "Settings",
+      "Connections",
+      "Open Integrations",
+      "Connections ready",
+      "4 of 6 connections are ready.",
+      "Connected",
+      "Not set up",
+      "Set it up",
+      "No connections to check.",
+      "Email sending",
+      "Inbound mail webhook",
+      "WhatsApp",
+      "Telephony",
+      "File storage",
+      "Payments",
+      "Back to Settings",
+    ],
+    routes: ["/settings/integrations", "/settings", "/settings/plan"],
+  },
+
+  {
+    topic: "setup",
     slug: "open-your-setup-again",
     section: "The list",
     title: "Open your setup again",

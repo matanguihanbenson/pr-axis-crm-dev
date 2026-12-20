@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CalendarDays, CreditCard, History, ListChecks, Mail, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
+import { CalendarDays, CreditCard, History, ListChecks, Mail, Plug, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { CloseAccountCard } from "@/components/client/CloseAccountCard";
@@ -354,7 +354,24 @@ export default async function SettingsPage({
     {
       id: "connections",
       content: (
-        <ConnectionsSection
+        <>
+          <Card>
+            <CardHeader
+              title="Integrations"
+              description="See which connections work and which one still needs a key."
+              icon={<Plug className="size-4" aria-hidden />}
+            />
+            <CardBody className="border-t border-hairline pt-4">
+              <Button
+                href="/settings/integrations"
+                size="sm"
+                icon={<Plug className="size-4" aria-hidden />}
+              >
+                Open Integrations
+              </Button>
+            </CardBody>
+          </Card>
+          <ConnectionsSection
           layout="settings"
           items={items}
           scope="tenant"
@@ -365,6 +382,7 @@ export default async function SettingsPage({
           metaAppId={metaApp?.clientId ?? null}
           whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
         />
+        </>
       ),
     },
   ];

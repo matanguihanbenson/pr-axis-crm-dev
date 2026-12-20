@@ -506,6 +506,11 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
   return { type: "ignored", eventType };
 }
 
+/** The Polar keys a checkout and its webhook need, as a plain yes or no. */
+export function polarConfigured(env: Record<string, string | undefined> = process.env): boolean {
+  return Boolean(env.POLAR_ACCESS_TOKEN?.trim() && env.POLAR_WEBHOOK_SECRET?.trim());
+}
+
 export const polarProvider: PaymentProvider = {
   id: "polar",
   envKeys: ENV_KEYS,
