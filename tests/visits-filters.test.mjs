@@ -31,12 +31,17 @@ test("an unknown staff or service id is left out of the filters and URL", () => 
   assert.equal(knownVisitFilterId("not-a-uuid", [knownStaff]), null);
 
   assert.equal(
-    visitsPageHref({ view: "upcoming", q: "wash", staffUserId, serviceId }),
+    visitsPageHref({ q: "wash", staffUserId, serviceId }),
     "/visits?q=wash",
   );
   assert.equal(
-    visitsPageHref({ view: "past", q: "wash", staffUserId: knownStaff, serviceId: knownService }),
-    `/visits?view=past&q=wash&staff=${knownStaff}&service=${knownService}`,
+    visitsPageHref({
+      q: "wash",
+      staffUserId: knownStaff,
+      serviceId: knownService,
+      earlierPage: 2,
+    }),
+    `/visits?q=wash&staff=${knownStaff}&service=${knownService}&earlierPage=2`,
   );
 });
 
@@ -51,15 +56,15 @@ test("status and range filters stay in the Visits URL", () => {
   assert.equal(visitStatusFilterLabel("cancelled"), "Cancelled visits");
 
   assert.equal(
-    visitsPageHref({ view: "past", rangeSlug: "this-month", statusFilter: "completed" }),
-    "/visits?view=past&range=this-month&status=completed",
+    visitsPageHref({ rangeSlug: "this-month", statusFilter: "completed" }),
+    "/visits?range=this-month&status=completed",
   );
   assert.equal(
-    visitsPageHref({ view: "upcoming", statusFilter: "cancelled", page: 2 }),
+    visitsPageHref({ statusFilter: "cancelled", page: 2 }),
     "/visits?status=cancelled&page=2",
   );
   assert.equal(
-    visitsPageHref({ view: "past", rangeSlug: "this-quarter", statusFilter: null }),
-    "/visits?view=past&range=this-quarter",
+    visitsPageHref({ rangeSlug: "this-quarter", statusFilter: null }),
+    "/visits?range=this-quarter",
   );
 });

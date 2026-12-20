@@ -27,7 +27,6 @@ import {
   visitStatusFilterLabel,
   visitsPageHref,
   visitsSearchText,
-  type VisitsView,
 } from "@/lib/visits-words";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -39,12 +38,12 @@ export default async function VisitsPage({
   searchParams,
 }: {
   searchParams: Promise<{
-    view?: string;
     staff?: string;
     service?: string;
     contact?: string;
     q?: string;
     page?: string;
+    earlierPage?: string;
     range?: string;
     status?: string;
   }>;
@@ -68,7 +67,6 @@ export default async function VisitsPage({
     ? reportRange(reportKeyForSlug(rangeSlug), today, timeZone)
     : null;
   const statusFilter = parseVisitStatusFilter(params.status);
-  const view: VisitsView = range ? "past" : params.view === "past" ? "past" : "upcoming";
   const rawStaff = typeof params.staff === "string" ? params.staff : null;
   const rawService = typeof params.service === "string" ? params.service : null;
   const rawContact = typeof params.contact === "string" ? params.contact : null;
@@ -78,30 +76,49 @@ export default async function VisitsPage({
   const contactId = z.uuid().safeParse(rawContact).success ? rawContact : null;
   const q = visitsSearchText(rawQ ?? undefined);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
+  const earlierPage = z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(1000000)
+    .catch(1)
+    .parse(params.earlierPage);
+  const commonFilter = {
+    staffUserId: shapeStaff,
+    serviceId: shapeService,
+    contactId,
+    q,
+    statusFilter,
+  };
 
-  const [visits, people, services, contactName] = await Promise.all([
+  const [upcomingResult, earlierResult, people, services, contactName] = await Promise.all([
     getVisitsPage(
       supabase,
       tenant.id,
       timeZone,
       currency,
-      {
-        view,
-        staffUserId: shapeStaff,
-        serviceId: shapeService,
-        contactId,
-        q,
-        reportRange: range,
-        statusFilter,
-      },
+      { ...commonFilter, view: range ? "past" : "upcoming", reportRange: range },
       page,
     ),
+    range
+      ? Promise.resolve(null)
+      : getVisitsPage(
+          supabase,
+          tenant.id,
+          timeZone,
+          currency,
+          { ...commonFilter, view: "past", reportRange: null },
+          earlierPage,
+        ),
     followUpAssignees(supabase),
     listActiveServices(supabase, tenant.id),
     readContactFilterName(supabase, tenant.id, contactId ?? undefined),
   ]);
-  if (!visits.ok) {
-    return <ClientPageFailure error={visits.error} tenantId={tenant.id} module="appointment" />;
+  if (!upcomingResult.ok) {
+    return <ClientPageFailure error={upcomingResult.error} tenantId={tenant.id} module="appointment" />;
+  }
+  if (earlierResult && !earlierResult.ok) {
+    return <ClientPageFailure error={earlierResult.error} tenantId={tenant.id} module="appointment" />;
   }
   if (!people.ok) {
     return <ClientPageFailure error={people.error} tenantId={tenant.id} module="appointment" />;
@@ -121,20 +138,21 @@ export default async function VisitsPage({
     rawService ?? undefined,
     services.data.map((service) => service.id),
   );
-  function href(nextView: VisitsView, nextPage = 1) {
+  const upcoming = upcomingResult.data;
+  const earlier = earlierResult ? earlierResult.data : null;
+  function href(nextPage = page, nextEarlierPage = earlierPage) {
     return visitsPageHref({
-      view: nextView,
       q,
       staffUserId,
       serviceId,
       contactId,
       page: nextPage,
+      earlierPage: earlier ? nextEarlierPage : 1,
       rangeSlug,
       statusFilter,
     });
   }
   const clearContactHref = visitsPageHref({
-    view,
     q,
     staffUserId,
     serviceId,
@@ -147,10 +165,24 @@ export default async function VisitsPage({
     (rawService ?? null) !== serviceId ||
     (rawContact ?? null) !== contactId;
   const qChanged = (rawQ ?? "") !== q;
-  const targetPage = page > visits.data.pageCount ? visits.data.pageCount : page;
-  if (rawChanged || qChanged || targetPage !== page) {
-    redirect(href(view, targetPage));
+  const targetPage = page > upcoming.pageCount ? upcoming.pageCount : page;
+  const targetEarlierPage = earlier && earlierPage > earlier.pageCount ? earlier.pageCount : earlierPage;
+  if (
+    rawChanged ||
+    qChanged ||
+    targetPage !== page ||
+    (earlier !== null && targetEarlierPage !== earlierPage)
+  ) {
+    redirect(href(targetPage, targetEarlierPage));
   }
+  const summary = earlier
+    ? {
+        completed: upcoming.summary.completed + earlier.summary.completed,
+        upcoming: upcoming.summary.upcoming + earlier.summary.upcoming,
+        cancelled: upcoming.summary.cancelled + earlier.summary.cancelled,
+        valueCents: upcoming.summary.valueCents + earlier.summary.valueCents,
+      }
+    : upcoming.summary;
 
   const bookingEnabled = (await getEnabledModuleIds(tenant.id)).includes("booking_page");
   const bookingLink = bookingEnabled ? await readBookingLink(tenant.id) : null;
@@ -163,7 +195,7 @@ export default async function VisitsPage({
         info={
           <InfoPopover
             title={words.many}
-            body={`Upcoming lists today and later, nearest first. Past lists ${words.lowerMany} before today, latest first. Filter by status, the person who handles the ${words.lowerOne}, service or date range to see the summary and the rows you need.`}
+            body={`Upcoming lists today and later, nearest first. Earlier lists ${words.lowerMany} before today, latest first. Filter by status, the person who handles the ${words.lowerOne}, service or date range to see the summary and the rows you need.`}
           />
         }
       />
@@ -171,12 +203,12 @@ export default async function VisitsPage({
         <div className="mb-6">
           <ReportRangeLine
             title={range.title}
-            clearHref={visitsPageHref({ view: "upcoming", contactId })}
+            clearHref={visitsPageHref({ contactId })}
             filter={
               statusFilter
                 ? {
                     label: visitStatusFilterLabel(statusFilter),
-                    href: visitsPageHref({ view: "upcoming", contactId }),
+                    href: visitsPageHref({ contactId }),
                   }
                 : undefined
             }
@@ -185,8 +217,8 @@ export default async function VisitsPage({
       ) : null}
       <div className="mb-6">
         <VisitsSummaryCards
-          summary={visits.data.summary}
-          currency={visits.data.currency}
+          summary={summary}
+          currency={upcoming.currency}
           workWord={tenant.work_word}
         />
       </div>
@@ -202,7 +234,8 @@ export default async function VisitsPage({
         </div>
       ) : null}
       <VisitsContent
-        data={visits.data}
+        upcoming={upcoming}
+        earlier={earlier}
         people={people.data.map((person) => ({ id: person.id, label: person.label }))}
         services={services.data.map((service) => ({ id: service.id, name: service.name }))}
         initial={{
@@ -213,14 +246,15 @@ export default async function VisitsPage({
           status: statusFilter ?? "",
           range: rangeSlug ?? "",
         }}
-        viewHref={(nextView) => href(nextView)}
-        pageHref={(nextPage) => href(view, nextPage)}
-        clearHref={visitsPageHref({ view })}
+        today={today}
+        upcomingPageHref={(nextPage) => href(nextPage, earlierPage)}
+        earlierPageHref={(nextPage) => href(page, nextPage)}
+        clearHref={visitsPageHref({})}
         contact={contactId ? { name: contactName.data, clearHref: clearContactHref } : null}
         reportMode={Boolean(range)}
         workWord={tenant.work_word}
         exportParams={{
-          view,
+          view: range ? "past" : "upcoming",
           staff: staffUserId ?? undefined,
           service: serviceId ?? undefined,
           contact: contactId ?? undefined,

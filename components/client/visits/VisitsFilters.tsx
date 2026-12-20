@@ -46,7 +46,7 @@ export function VisitsFilters({
           { value: "", label: copy.everyone },
           ...people.map((person) => ({ value: person.id, label: person.label })),
         ]}
-        onChange={(value) => push({ staff: value }, { resetPage: true })}
+        onChange={(value) => push({ staff: value, earlierPage: null }, { resetPage: true })}
         className="min-w-0"
       />
       <Select
@@ -64,14 +64,14 @@ export function VisitsFilters({
                   : "Cancelled",
           })),
         ]}
-        onChange={(value) => push({ status: value }, { resetPage: true })}
+        onChange={(value) => push({ status: value, earlierPage: null }, { resetPage: true })}
         className="min-w-0"
       />
       <Select
         label={copy.dateRangeLabel}
         value={initial.range ?? ""}
         options={[...VISIT_RANGE_OPTIONS]}
-        onChange={(value) => push({ range: value }, { resetPage: true })}
+        onChange={(value) => push({ range: value, earlierPage: null }, { resetPage: true })}
         className="min-w-0"
       />
       {showService ? (
@@ -82,7 +82,7 @@ export function VisitsFilters({
             { value: "", label: copy.allServices },
             ...services.map((service) => ({ value: service.id, label: service.name })),
           ]}
-          onChange={(value) => push({ service: value }, { resetPage: true })}
+          onChange={(value) => push({ service: value, earlierPage: null }, { resetPage: true })}
           className="min-w-0"
         />
       ) : null}

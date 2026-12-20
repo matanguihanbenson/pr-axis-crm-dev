@@ -4105,7 +4105,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open **Visits** to see every visit coming up and every visit before today.",
-        see: "**Upcoming** lists today and later, **Past** lists earlier visits, and the filters narrow by the person who serves it or by service. Read [[calendar-reviews/visits]].",
+        see: "**Upcoming** lists today and later, **Earlier** lists earlier visits, and the filters narrow by the person who serves it or by service. Read [[calendar-reviews/visits]].",
       },
       {
         text: "Press **Add visit** and choose **Customer**, **Service**, **Date and time**, **Handled by** and **How it happens**.",
@@ -4170,7 +4170,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "The customer, the service, the time, how it happens and the person who handles it.",
       "Visits",
       "Upcoming",
-      "Past",
+      "Earlier",
       "Connect",
       "Connect your calendar to sync bookings.",
       "Google Calendar connected.",
@@ -4188,19 +4188,23 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Visits",
     title: "Visits",
     answer:
-      "**Visits** lists every visit today and later under **Upcoming**, and every visit before today under **Past**. Use the top cards and filters to read a range, or open one visit on the calendar.",
+      "**Visits** lists every visit today and later under **Upcoming**, and every visit before today under **Earlier**. Use the top cards and filters to read a range, or open one visit on the calendar.",
     steps: [
       {
         text: "Open **Visits** in the menu, or open it from **Calendar**.",
         see: "The page title follows the business word for the work, for example **Visits**. **Upcoming** is first, with a description such as Every visit today and later, and every visit before today.",
       },
       {
-        text: "Read the top cards above the list.",
-        see: "The top cards show visits completed, visits coming up, cancelled visits, and visit value for the range and filters you pick. Use **Status** and **Date range** to narrow the list; **Service** shows when you have more than one service. Each row links the person and their company, and opens on the calendar.",
+        text: "Read the day headings inside **Upcoming**. Visits group under **Today**, **Tomorrow**, then the date, such as Mon 22 Dec. Each heading shows how many visits that day holds in muted text.",
+        see: "**Upcoming** lists today and later, nearest first. A day with no visits has no heading.",
       },
       {
-        text: "Choose **Upcoming** or **Past**.",
-        see: "**Upcoming** lists today and later, nearest first. **Past** lists earlier visits, latest first.",
+        text: "Press **Earlier** to open the visits before today, newest first.",
+        see: "The heading reads **Earlier visits, 12** and the section stays closed at first, so the page opens on what still matters. Each earlier day also has a day heading with its visit count.",
+      },
+      {
+        text: "Read the top cards above the list.",
+        see: "The top cards show visits completed, visits coming up, cancelled visits, and visit value for the range and filters you pick. Use **Status** and **Date range** to narrow the list; **Service** shows when you have more than one service. Each row links the person and their company, and opens on the calendar.",
       },
       {
         text: "Narrow the list with **Search visits** or **Handled by**, and use **Status**, **Date range** or **Service**.",
@@ -4208,7 +4212,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read a row: **Day and time**, **Person**, **Service**, **Price**, **State** and **Handled by**.",
-        see: "**No price** when no price is set and **Nobody yet** when no one handles it. The person and their company are links. A summary line adds the visits and money in the list.",
+        see: "**No price** when no price is set and **Nobody yet** when no one handles it. The person and their company are links. A cancelled visit stays visible with **Cancelled** in **State**. A summary line adds the visits and money in the list.",
       },
       {
         text: "Press a row or **Open on calendar** to see the visit on the calendar.",
@@ -4224,13 +4228,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "If the filters match nothing, the page reads **No visits match that. Clear the filters to see all of them.** Press **Clear filters**.",
+      "If **Upcoming** has no visits, the section reads **No upcoming visits.** If **Earlier** has no visits, open it to read **No earlier visits.**",
+      "If a date range is set and the filters match nothing, the page reads **No visits match that. Clear the filters to see all of them.** Press **Clear filters**.",
       "If **Status** is **Coming up** and **Date range** is set, the empty line reads \"No visits coming up in this range.\"",
       "If **Status** is **Completed** and **Date range** is set, the empty line reads \"No visits completed in this range.\"",
       "If **Status** is **Cancelled** and **Date range** is set, the empty line reads \"No cancelled visits in this range.\"",
       "If **Service** is chosen and **Date range** is set, the empty line reads \"No visits for this service in this range.\"",
-      "If the business has no visits yet, read **No visit is booked yet. Book one from the calendar, and it will show here.** Press **Open calendar**.",
-      "If **Upcoming** or **Past** has no rows, the page says which visits will show there, for example **No visits in Upcoming. Visits for today and later will show here.**",
+      "If the business has no visits yet, **Upcoming** reads **No upcoming visits.** and **Earlier** reads **No earlier visits.**",
       "If you save a visit for a service that was set aside or removed while the form was open, the app refuses the save and says **That service is no longer offered. Choose another one.** Pick another service.",
     ],
     whatHappensNext:
@@ -4241,7 +4245,9 @@ export const ARTICLES: readonly HelpArticle[] = [
     labels: [
       "Visits",
       "Upcoming",
-      "Past",
+      "Earlier",
+      "Today",
+      "Tomorrow",
       "Search visits",
       "Handled by",
       "Everyone",
@@ -4266,8 +4272,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Nobody yet",
       "Open on calendar",
       "Clear filters",
-      "Open calendar",
-      "No visit is booked yet. Book one from the calendar, and it will show here.",
       "That service is no longer offered. Choose another one.",
       "Add visit",
       "Edit visit",

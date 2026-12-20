@@ -7,10 +7,12 @@ import { createClient } from "@supabase/supabase-js";
 import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 
 /**
- * The Visits page: Upcoming keeps today nearest first, Past latest first, the
- * summary counts live and cancelled visits apart, filters narrow rows and
- * money, search matches a name or a service word, 25 rows page, another
- * business never shows, and empty states read their exact sentence.
+ * The Visits page: visits group by day with Today, Tomorrow and date
+ * headings, Upcoming stays nearest first and Earlier latest first, the earlier
+ * section starts closed with its count, the summary counts live and cancelled
+ * visits apart, filters narrow rows and money, search matches a name or a
+ * service word, 25 rows page, another business never shows, and empty sections
+ * read their exact line.
  */
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -56,8 +58,10 @@ const { getVisitsPage } = await import("@/lib/db/visits");
 const {
   VISITS_COPY,
   cancelledVisitsWords,
+  groupVisitsByDay,
   parseVisitStatusFilter,
   visitCalendarHref,
+  visitDayHeading,
   visitsEmptyFilterLine,
   visitsPageHref,
   visitsSummaryWords,
@@ -252,6 +256,50 @@ afterAll(async () => {
     await service.auth.admin.deleteUser(id);
   }
   await db.close();
+});
+
+test("visits group by business day with Today, Tomorrow and date headings", () => {
+  const rows = [
+    { id: "today-early", startsAt: "2026-12-15T09:00:00Z" },
+    { id: "today-late", startsAt: "2026-12-15T16:00:00Z" },
+    { id: "tomorrow", startsAt: "2026-12-16T10:00:00Z" },
+    { id: "later", startsAt: "2026-12-18T14:00:00Z" },
+  ];
+  const upcomingGroups = groupVisitsByDay(rows, "2026-12-15", "UTC");
+  assert.deepEqual(
+    upcomingGroups.map((group) => group.label),
+    ["Today", "Tomorrow", "Fri 18 Dec"],
+  );
+  assert.deepEqual(
+    upcomingGroups[0].rows.map((row) => row.id),
+    ["today-early", "today-late"],
+  );
+  assert.equal(visitDayHeading("2025-12-22", "2025-12-20"), "Mon 22 Dec");
+
+  const manila = groupVisitsByDay(
+    [{ id: "night", startsAt: "2026-12-15T23:30:00Z" }],
+    "2026-12-15",
+    "Asia/Manila",
+  );
+  assert.equal(manila[0].label, "Tomorrow", "the business time zone decides the day");
+
+  const pastGroups = groupVisitsByDay(
+    [
+      { id: "newest", startsAt: "2026-12-14T09:00:00Z" },
+      { id: "older", startsAt: "2026-12-12T14:00:00Z" },
+      { id: "older-morning", startsAt: "2026-12-12T08:00:00Z" },
+    ],
+    "2026-12-15",
+    "UTC",
+  );
+  assert.deepEqual(
+    pastGroups.map((group) => group.label),
+    ["Mon 14 Dec", "Sat 12 Dec"],
+  );
+  assert.deepEqual(
+    pastGroups[1].rows.map((row) => row.id),
+    ["older", "older-morning"],
+  );
 });
 
 test("Upcoming keeps today and sorts nearest first", async () => {
@@ -520,7 +568,7 @@ test("plain empty lines follow the chosen filter", async () => {
     "No visits for this contact.",
   );
   assert.equal(
-    visitsPageHref({ view: "upcoming", contactId: ana, q: "Wash", statusFilter: "upcoming" }),
+    visitsPageHref({ contactId: ana, q: "Wash", statusFilter: "upcoming" }),
     `/visits?q=Wash&contact=${ana}&status=upcoming`,
   );
   assert.equal(visitsEmptyFilterLine({}), null);
@@ -552,6 +600,7 @@ test("plain empty lines follow the chosen filter", async () => {
 
 test("every visit row links its contact and company and shows the saved price", async () => {
   const upcoming = await page(tenantA, "upcoming");
+  const earlier = await page(tenantA, "past");
   const anaRows = upcoming.rows.filter((row) => row.contactId === ana);
   assert.ok(anaRows.length > 0);
   assert.equal(anaRows.every((row) => row.companyId === companyA), true);
@@ -569,15 +618,17 @@ test("every visit row links its contact and company and shows the saved price", 
         currency: upcoming.currency,
       }),
       createElement(VisitsContent, {
-        data: upcoming,
+        upcoming,
+        earlier,
         people: [{ id: staff1, label: "Ana Serve" }],
         services: [
           { id: wash, name: "Wash" },
           { id: detail, name: "Detail" },
         ],
         initial: { staff: "", service: "", q: "", status: "", range: "" },
-        viewHref: () => "/visits",
-        pageHref: () => "/visits",
+        today: "2026-12-15",
+        upcomingPageHref: () => "/visits",
+        earlierPageHref: () => "/visits",
         clearHref: "/visits",
       }),
     ),
@@ -587,6 +638,13 @@ test("every visit row links its contact and company and shows the saved price", 
   assert.match(html, /Cancelled/);
   assert.match(html, /Visit value/);
   assert.match(html, /\$160/);
+  assert.match(html, /<h2[^>]*>Upcoming<\/h2>/);
+  assert.match(html, /Earlier visits, 6/);
+  assert.match(html, /<details(?![^>]*\bopen\b)[^>]*>/);
+  assert.match(html, />Today <span class="[^"]*text-muted[^"]*">2 visits<\/span>/);
+  assert.match(html, /Mon 14 Dec/);
+  assert.match(html, /Cancelled<\/span>/);
+  assert.equal(html.includes("Other Business Person"), false);
   assert.match(html, new RegExp(`href="/contacts/${ana}"`));
   assert.match(html, new RegExp(`href="/companies/${companyA}"`));
   assert.match(html, new RegExp(`Acme Visits ${stamp}`));
@@ -597,12 +655,14 @@ test("every visit row links its contact and company and shows the saved price", 
       ToastProvider,
       null,
       createElement(VisitsContent, {
-        data: { ...upcoming, rows: anaRows, totalRows: anaRows.length },
+        upcoming: { ...upcoming, rows: anaRows, totalRows: anaRows.length },
+        earlier: null,
         people: [{ id: staff1, label: "Ana Serve" }],
         services: [{ id: wash, name: "Wash" }],
         initial: { staff: "", service: "", q: "", contact: ana, status: "", range: "" },
-        viewHref: () => `/visits?contact=${ana}`,
-        pageHref: () => `/visits?contact=${ana}`,
+        today: "2026-12-15",
+        upcomingPageHref: () => `/visits?contact=${ana}`,
+        earlierPageHref: () => `/visits?contact=${ana}`,
         clearHref: "/visits",
         contact: { name: "Ana Customer", clearHref: "/visits" },
       }),
@@ -610,6 +670,7 @@ test("every visit row links its contact and company and shows the saved price", 
   );
   assert.match(contactHtml, /For Ana Customer/);
   assert.match(contactHtml, /href="\/visits"[^>]*>Clear/);
+  assert.match(contactHtml, /No earlier visits\./);
 
   const pageSource = readFileSync("app/(client)/visits/page.tsx", "utf8");
   const contentSource = readFileSync("components/client/visits/VisitsContent.tsx", "utf8");
@@ -622,6 +683,91 @@ test("every visit row links its contact and company and shows the saved price", 
   assert.match(contentSource, /contactSelected/);
   assert.match(exporter, /contactId,/);
   assert.match(route, /contact: value\("contact"\)/);
+});
+
+test("empty Upcoming and Earlier sections show their plain lines", async () => {
+  const upcoming = await page(tenantA, "upcoming", { q: "no-such-visit-zzz" });
+  const earlier = await page(tenantA, "past", { q: "no-such-visit-zzz" });
+  assert.equal(upcoming.rows.length, 0);
+  assert.equal(earlier.rows.length, 0);
+  const html = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(VisitsContent, {
+        upcoming,
+        earlier,
+        people: [],
+        services: [],
+        initial: { staff: "", service: "", q: "no-such-visit-zzz", status: "", range: "" },
+        today: "2026-12-15",
+        upcomingPageHref: () => "/visits",
+        earlierPageHref: () => "/visits",
+        clearHref: "/visits",
+      }),
+    ),
+  );
+  assert.match(html, /No upcoming visits\./);
+  assert.match(html, /No earlier visits\./);
+  assert.match(html, /Earlier visits, 0/);
+  assert.equal(html.includes("No visits today."), false);
+});
+
+test("a cancelled visit stays visible with its Cancelled label", async () => {
+  const upcoming = await page(tenantA, "upcoming");
+  const earlier = await page(tenantA, "past");
+  const cancelled = upcoming.rows.find((row) => row.status === "cancelled");
+  assert.ok(cancelled, "the cancelled visit is in Upcoming");
+  const html = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(VisitsContent, {
+        upcoming,
+        earlier,
+        people: [],
+        services: [],
+        initial: { staff: "", service: "", q: "", status: "", range: "" },
+        today: "2026-12-15",
+        upcomingPageHref: () => "/visits",
+        earlierPageHref: () => "/visits",
+        clearHref: "/visits",
+      }),
+    ),
+  );
+  assert.match(html, /22 Dec, 10:00 AM/);
+  assert.match(html, /Cancelled<\/span>/);
+});
+
+test("tomorrow gets a day heading with the muted visit count", async () => {
+  const upcoming = await page(tenantA, "upcoming");
+  const earlier = await page(tenantA, "past");
+  const tomorrow = {
+    ...upcoming,
+    rows: [{ ...upcoming.rows[0], id: "tomorrow-visit", startsAt: "2026-12-16T10:00:00Z" }],
+    count: 1,
+    totalRows: 1,
+    pageCount: 1,
+    marker: "2026-12-16T10:00:00+00:00",
+  };
+  const html = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(VisitsContent, {
+        upcoming: tomorrow,
+        earlier,
+        people: [{ id: staff1, label: "Ana Serve" }],
+        services: [{ id: detail, name: "Detail" }],
+        initial: { staff: "", service: "", q: "", status: "", range: "" },
+        today: "2026-12-15",
+        upcomingPageHref: () => "/visits",
+        earlierPageHref: () => "/visits",
+        clearHref: "/visits",
+      }),
+    ),
+  );
+  assert.match(html, />Tomorrow <span class="[^"]*text-muted[^"]*">1 visit<\/span>/);
 });
 
 test("the empty-filter sentence appears", async () => {

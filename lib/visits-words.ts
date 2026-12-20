@@ -1,4 +1,4 @@
-import { dateInZone } from "@/lib/booking";
+import { addDays, dateInZone } from "@/lib/booking";
 import { moneyWords } from "@/lib/db/contact-visits";
 import { visitMomentWords } from "@/lib/visit-repeat";
 import { DEFAULT_WORK_WORD, WORK_WORD_EMPTY, workCountWords, workWords } from "@/lib/visit-words";
@@ -73,28 +73,27 @@ export function knownVisitFilterId(
 }
 
 export function visitsPageHref({
-  view,
   q = "",
   staffUserId = null,
   serviceId = null,
   contactId = null,
   page = 1,
+  earlierPage = 1,
   rangeSlug = null,
   status = null,
   statusFilter = null,
 }: {
-  view: VisitsView;
   q?: string;
   staffUserId?: string | null;
   serviceId?: string | null;
   contactId?: string | null;
   page?: number;
+  earlierPage?: number;
   rangeSlug?: string | null;
   status?: string | null;
   statusFilter?: VisitStatusFilter | null;
 }): string {
   const search = new URLSearchParams();
-  if (view === "past") search.set("view", "past");
   if (q) search.set("q", q);
   if (staffUserId) search.set("staff", staffUserId);
   if (serviceId) search.set("service", serviceId);
@@ -103,8 +102,52 @@ export function visitsPageHref({
   const chosenStatus = statusFilter ?? status;
   if (chosenStatus) search.set("status", chosenStatus);
   if (page > 1) search.set("page", String(page));
+  if (earlierPage > 1) search.set("earlierPage", String(earlierPage));
   const text = search.toString();
   return text ? `/visits?${text}` : "/visits";
+}
+
+export type VisitDayGroup<T extends { startsAt: string }> = {
+  day: string;
+  label: string;
+  rows: T[];
+};
+
+export function visitDayKey(startsAt: string, timeZone: string): string {
+  return dateInZone(new Date(startsAt), timeZone);
+}
+
+/** "Today", "Tomorrow", or the date in the form "Mon 22 Dec". */
+export function visitDayHeading(day: string, today: string): string {
+  if (day === today) return "Today";
+  if (day === addDays(today, 1)) return "Tomorrow";
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T12:00:00Z`));
+}
+
+/** Rows grouped under their day in the business time zone, in the order given. */
+export function groupVisitsByDay<T extends { startsAt: string }>(
+  rows: readonly T[],
+  today: string,
+  timeZone: string,
+): VisitDayGroup<T>[] {
+  const groups: VisitDayGroup<T>[] = [];
+  const byDay = new Map<string, VisitDayGroup<T>>();
+  for (const row of rows) {
+    const day = visitDayKey(row.startsAt, timeZone);
+    let group = byDay.get(day);
+    if (!group) {
+      group = { day, label: visitDayHeading(day, today), rows: [] };
+      byDay.set(day, group);
+      groups.push(group);
+    }
+    group.rows.push(row);
+  }
+  return groups;
 }
 
 export function visitsCopy(workWord: unknown = DEFAULT_WORK_WORD) {
@@ -114,8 +157,9 @@ export function visitsCopy(workWord: unknown = DEFAULT_WORK_WORD) {
     description: `Every ${word.lowerOne} today and later, and every ${word.lowerOne} before today.`,
     emptyBusiness: WORK_WORD_EMPTY.none(workWord),
     emptyFilter: `No ${word.lowerMany} match that. Clear the filters to see all of them.`,
-    emptyUpcoming: `No ${word.lowerMany} in Upcoming. ${word.many} for today and later will show here.`,
-    emptyPast: `No ${word.lowerMany} in Past. ${word.many} before today will show here.`,
+    emptyUpcoming: `No upcoming ${word.lowerMany}.`,
+    emptyEarlier: `No earlier ${word.lowerMany}.`,
+    earlierHeading: (count: number) => `Earlier ${word.lowerMany}, ${count}`,
     clearFilters: "Clear filters",
     openCalendar: "Open calendar",
     everyone: "Everyone",
@@ -137,7 +181,7 @@ export const VISITS_COPY = {
   emptyBusiness: WORK_WORD_EMPTY.none(DEFAULT_WORK_WORD),
   emptyFilter: visitsCopy(DEFAULT_WORK_WORD).emptyFilter,
   emptyUpcoming: visitsCopy(DEFAULT_WORK_WORD).emptyUpcoming,
-  emptyPast: visitsCopy(DEFAULT_WORK_WORD).emptyPast,
+  emptyEarlier: visitsCopy(DEFAULT_WORK_WORD).emptyEarlier,
   clearFilters: "Clear filters",
   openCalendar: "Open calendar",
   everyone: "Everyone",

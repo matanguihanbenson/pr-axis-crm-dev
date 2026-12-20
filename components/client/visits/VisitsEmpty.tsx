@@ -62,7 +62,7 @@ export function VisitsEmpty({
       headingLevel={2}
       icon={CalendarDays}
       title={view === "upcoming" ? `No upcoming ${words.lowerMany}` : `No past ${words.lowerMany}`}
-      description={view === "upcoming" ? copy.emptyUpcoming : copy.emptyPast}
+      description={view === "upcoming" ? copy.emptyUpcoming : copy.emptyEarlier}
       action={<Button href="/calendar">{copy.openCalendar}</Button>}
     />
   );
