@@ -1,6 +1,15 @@
 /** Plain words for closing an account, leaving a business and the last Owner guard. */
 export const ACCOUNT_CLOSE_WORDS = {
   close: "Close my account",
+  closeCardTitle: "Close your account",
+  closeCardDescription: "Close your account and leave all your businesses.",
+  closeTitle: "Close your account?",
+  closeConfirm:
+    "You lose access to all your businesses at once. Your data stays. pr-axis support can restore your account within 30 days.",
+  closeLoading: "Closing your account...",
+  closeDone: "Account closed",
+  closeDoneDetail: "You no longer have access. pr-axis support can restore it within 30 days.",
+  closeErrorTitle: "Account not closed",
   closedSignIn: "This account is closed. Contact pr-axis support to restore it.",
   restoreExpired: "This account was closed more than 30 days ago and can no longer be restored.",
   notClosed: "This account is not closed.",

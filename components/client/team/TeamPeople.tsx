@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -10,16 +10,17 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
   invitePersonAction,
+  leaveBusinessAction,
   makeOwnerAction,
   removePersonAction,
 } from "@/app/(client)/settings/users/actions";
 import { TEAM_WORDS, roleWord, teamRows, type PendingInvite, type TeamPerson } from "@/lib/db/team";
 
 /**
- * The people list and the Owner's presses: invite an address, make a Staff
- * member the Owner, and remove a Staff member. A role move and a removal both
- * change what a person can open, so each asks first and reports only after the
- * server confirms. Every word lives in TEAM_WORDS.
+ * The people list and an Owner's presses: invite an address, make a Staff
+ * person an Owner, remove a Staff person with an optional reason, or leave when
+ * another Owner stays. Every server action shows a loading toast first and its
+ * outcome only after the server answers. A refusal leaves the list unchanged.
  */
 export function TeamPeople({
   people,
@@ -39,17 +40,27 @@ export function TeamPeople({
   const [inviteOpen, setInviteOpen] = useState(initialInviteOpen);
   const [promoting, setPromoting] = useState<{ userId: string; name: string } | null>(null);
   const [removing, setRemoving] = useState<{ userId: string; name: string } | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const [typedName, setTypedName] = useState("");
+  const [removeReason, setRemoveReason] = useState("");
   const [email, setEmail] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pending, start] = useTransition();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
   const rows = teamRows(people, invites, viewerId);
+  const isLastOwner = people.filter((person) => person.role === "client_admin").length < 2;
 
-  function submitInvite(event: React.FormEvent<HTMLFormElement>) {
+  async function submitInvite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     const address = email.trim();
-    start(async () => {
+    setPending(true);
+    const loadingId = toast.show({
+      type: "loading",
+      title: TEAM_WORDS.inviteLoading,
+      duration: null,
+    });
+    try {
       const result = await invitePersonAction({ email: address });
       if (result.error) {
         setError(result.error);
@@ -59,32 +70,95 @@ export function TeamPeople({
       setEmail("");
       toast.success(TEAM_WORDS.inviteSent(address));
       router.refresh();
-    });
+    } catch {
+      setError(TEAM_WORDS.inviteFailed);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      setPending(false);
+    }
   }
 
-  function promote(userId: string, name: string) {
-    start(async () => {
+  async function promote(userId: string, name: string) {
+    setActionError(null);
+    setPending(true);
+    const loadingId = toast.show({
+      type: "loading",
+      title: TEAM_WORDS.makeOwnerLoading(name),
+      duration: null,
+    });
+    try {
       const result = await makeOwnerAction({ userId });
       if (result.error) {
+        setActionError(result.error);
         toast.error("Role not changed", result.error);
         return;
       }
       toast.success(TEAM_WORDS.makeOwnerDone(name));
       router.refresh();
-    });
+    } catch {
+      setActionError(TEAM_WORDS.roleFailed);
+      toast.error("Role not changed", TEAM_WORDS.roleFailed);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      setPending(false);
+    }
   }
 
-  function remove(userId: string, name: string) {
-    start(async () => {
-      const result = await removePersonAction({ userId });
+  async function remove(userId: string, name: string, reason: string) {
+    setActionError(null);
+    setPending(true);
+    const loadingId = toast.show({
+      type: "loading",
+      title: TEAM_WORDS.removeLoading(name),
+      duration: null,
+    });
+    try {
+      const result = await removePersonAction({
+        userId,
+        reason: reason.trim() || undefined,
+      });
       if (result.error) {
-        toast.error("Not removed", result.error);
+        setActionError(result.error);
+        toast.error(TEAM_WORDS.removeErrorTitle, result.error);
         return;
       }
-      setTypedName("");
+      setRemoveReason("");
       toast.success(TEAM_WORDS.removeDone(name, businessName));
       router.refresh();
+    } catch {
+      setActionError(TEAM_WORDS.removeFailed);
+      toast.error(TEAM_WORDS.removeErrorTitle, TEAM_WORDS.removeFailed);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      setPending(false);
+    }
+  }
+
+  async function leave() {
+    setActionError(null);
+    setPending(true);
+    const loadingId = toast.show({
+      type: "loading",
+      title: TEAM_WORDS.leaveLoading(businessName),
+      duration: null,
     });
+    try {
+      const result = await leaveBusinessAction();
+      if (result.error) {
+        setActionError(result.error);
+        toast.error(TEAM_WORDS.leaveErrorTitle, result.error);
+        return;
+      }
+      toast.success(TEAM_WORDS.leaveDone(businessName));
+      router.replace("/choose-business");
+      router.refresh();
+    } catch {
+      setActionError(TEAM_WORDS.leaveFailed);
+      toast.error(TEAM_WORDS.leaveErrorTitle, TEAM_WORDS.leaveFailed);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      setPending(false);
+    }
   }
 
   const typedOk =
@@ -97,6 +171,7 @@ export function TeamPeople({
         <Button
           variant="primary"
           icon={<UserPlus className="size-4" aria-hidden />}
+          className="min-h-11"
           onClick={() => {
             setError(null);
             setInviteOpen(true);
@@ -137,28 +212,47 @@ export function TeamPeople({
                     <td className="px-4 py-3 text-ink">{roleWord(row.role)}</td>
                     <td className="px-4 py-3">
                       {row.isYou ? (
-                        <div className="space-y-1">
-                          <Button variant="secondary" size="sm" disabled>
-                            {TEAM_WORDS.makeStaff}
+                        isLastOwner ? (
+                          <p className="max-w-72 text-xs text-muted">
+                            {TEAM_WORDS.lastOwnerOf(businessName)}
+                          </p>
+                        ) : (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="min-h-11"
+                            disabled={pending}
+                            onClick={() => {
+                              setActionError(null);
+                              setLeaving(true);
+                            }}
+                          >
+                            {TEAM_WORDS.leaveBusiness}
                           </Button>
-                          <p className="max-w-64 text-xs text-muted">{TEAM_WORDS.lastOwner}</p>
-                        </div>
+                        )
                       ) : row.role === "client_user" ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
                             variant="secondary"
                             size="sm"
+                            className="min-h-11"
                             disabled={pending}
-                            onClick={() => setPromoting({ userId: row.id, name: row.name })}
+                            onClick={() => {
+                              setActionError(null);
+                              setPromoting({ userId: row.id, name: row.name });
+                            }}
                           >
                             {TEAM_WORDS.makeOwner}
                           </Button>
                           <Button
                             variant="ghost"
                             size="sm"
+                            className="min-h-11"
                             disabled={pending}
                             onClick={() => {
+                              setActionError(null);
                               setTypedName("");
+                              setRemoveReason("");
                               setRemoving({ userId: row.id, name: row.name });
                             }}
                           >
@@ -181,6 +275,12 @@ export function TeamPeople({
           </tbody>
         </table>
       </div>
+
+      {actionError ? (
+        <p role="alert" className="text-xs text-danger">
+          {actionError}
+        </p>
+      ) : null}
 
       <Modal
         open={inviteOpen}
@@ -230,7 +330,7 @@ export function TeamPeople({
         description={promoting ? TEAM_WORDS.makeOwnerConfirm(promoting.name) : ""}
         confirmLabel={TEAM_WORDS.makeOwner}
         onConfirm={async () => {
-          if (promoting) promote(promoting.userId, promoting.name);
+          if (promoting) await promote(promoting.userId, promoting.name);
         }}
         onClose={() => setPromoting(null)}
       />
@@ -242,13 +342,14 @@ export function TeamPeople({
           removing ? TEAM_WORDS.removeConfirm(removing.name, businessName) : ""
         }
         confirmLabel="Remove"
-        confirmDisabled={!typedOk}
+        confirmDisabled={!typedOk || pending}
         onConfirm={async () => {
-          if (removing) remove(removing.userId, removing.name);
+          if (removing) await remove(removing.userId, removing.name, removeReason);
         }}
         onClose={() => {
           setRemoving(null);
           setTypedName("");
+          setRemoveReason("");
         }}
       >
         <Input
@@ -257,7 +358,23 @@ export function TeamPeople({
           onChange={(event) => setTypedName(event.target.value)}
           maxLength={120}
         />
+        <Input
+          label="Reason (optional)"
+          value={removeReason}
+          onChange={(event) => setRemoveReason(event.target.value)}
+          hint={TEAM_WORDS.removeReasonHint}
+          maxLength={240}
+        />
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={leaving}
+        title={TEAM_WORDS.leaveBusiness}
+        description={TEAM_WORDS.leaveConfirm(businessName)}
+        confirmLabel={TEAM_WORDS.leaveBusiness}
+        onConfirm={leave}
+        onClose={() => setLeaving(false)}
+      />
 
       <p className="text-xs text-muted">
         Everyone here signs in to {businessName} with their own email address.

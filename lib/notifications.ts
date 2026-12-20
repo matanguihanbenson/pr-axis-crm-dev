@@ -47,6 +47,13 @@ export type TeamNotice = {
   reason: string | null;
 };
 
+/** A notice opens the team page for people who still belong, or the business picker after a removal or leave. */
+export function teamNoticeHref(kind: TeamNoticeKind, audience: TeamNoticeAudience): string {
+  if (audience === "owner") return "/settings/users";
+  if (kind === "handover" || kind === "role_changed") return "/settings/users";
+  return "/choose-business";
+}
+
 /** Plain notice words: only the business name, the change and an optional reason. */
 export function teamNoticeCopy(notice: TeamNotice): { label: string; detail: string } {
   const business = notice.businessName.trim() || "this business";

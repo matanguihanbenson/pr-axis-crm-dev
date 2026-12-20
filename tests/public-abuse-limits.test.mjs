@@ -412,8 +412,13 @@ test("a refused quote leaves the row alone and another address can still answer"
 
 test("login gets a growing delay for repeated failures on one email", async () => {
   const email = `abuse-limit-${stamp}-delay@example.com`;
-  const ip = testIp(60);
   const durations = [];
+
+  // The first sign-in pays module and database warm-up, which is not part of
+  // the delay and can be slower than a 200ms wait. Warm the path on another
+  // address first so the three timed calls start from the same place.
+  currentIp = testIp(59);
+  await signInAction(INITIAL_LOGIN, loginForm(`abuse-limit-${stamp}-warm@example.com`));
 
   for (let index = 0; index < 3; index += 1) {
     currentIp = testIp(60 + index);

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { CalendarDays, CreditCard, History, ListChecks, Mail, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
+import { CloseAccountCard } from "@/components/client/CloseAccountCard";
 import { EmailSendingDomainCard } from "@/components/client/EmailSendingDomainCard";
 import { HowToPayCard } from "@/components/client/HowToPayCard";
 import { PlanUsageCard } from "@/components/client/PlanUsageCard";
@@ -190,6 +191,7 @@ export default async function SettingsPage({
               </Card>
             </>
           ) : null}
+          {isClientRole(role) ? <CloseAccountCard /> : null}
         </>
       ),
     },

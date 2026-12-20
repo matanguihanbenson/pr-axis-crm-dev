@@ -191,7 +191,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open **Settings** to change your business details, the word for the work, your alert addresses, your links, your fields, and your connected accounts.",
-        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users** and **Invite member**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**, **Invite member** and **Close my account**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -246,6 +246,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Where people leave a review",
       "Connected accounts",
       "Invite member",
+      "Close my account",
     ],
     routes: [
       "/dashboard",
@@ -2661,7 +2662,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The bell",
     title: "The Notifications page",
     answer:
-      "**Notifications** holds the people, messages and bookings that are waiting for you. Open the bell at the top of the screen, or the page itself, and read a row in the right pane.",
+      "**Notifications** holds the people, messages, bookings and team notices that are waiting for you. Open the bell at the top of the screen, or the page itself, and read a row in the right pane. A team notice opens the team page, or **Choose a business** when you were removed or left.",
     steps: [
       {
         text: "Press the bell at the top right, or open **Notifications**.",
@@ -2705,7 +2706,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       { step: 5, width: 390, src: "/help/inbox-messages/the-notifications-page/step-5-390.png", alt: "The row menu on a phone, above the read toast." },
     ],
     source:
-      "app/(client)/notifications/page.tsx; components/shared/NotificationsInbox.tsx; lib/notifications",
+      "app/(client)/notifications/page.tsx; components/shared/NotificationsInbox.tsx; lib/notifications.ts; lib/db/notification-feed.ts; D-513; D-516",
     labels: [
       "Notifications",
       "All",
@@ -2728,8 +2729,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Mark as unread",
       "Snooze",
       "Move to archive",
+      "Team",
+      "Choose a business",
     ],
-    routes: ["/notifications", "/contacts"],
+    routes: ["/notifications", "/contacts", "/settings/users", "/choose-business"],
   },
 
   {
@@ -3077,11 +3080,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "The Settings page",
     answer:
-      "**Settings** holds the word your business uses for the work, the details your customers see, the addresses your alerts go to, the links you send, and the accounts you connect. Change a field and press **Save settings**. The top of the sidebar shows the business you are working in, with its logo, and the plan below the name, such as Growth plan. When a plan change is scheduled, it shows the new plan and date instead. Switching business updates the sidebar header. To switch businesses, use the business menu below the sidebar header.",
+      "**Settings** holds the word your business uses for the work, the details your customers see, the addresses your alerts go to, the links you send, and the accounts you connect. Change a field and press **Save settings**. The top of the sidebar shows the business you are working in, with its logo, and the plan below the name, such as Growth plan. When a plan change is scheduled, it shows the new plan and date instead. Switching business updates the sidebar header. To switch businesses, use the business menu below the sidebar header. You can also close your own account from the **Team** tab.",
     steps: [
       {
         text: "Open **Settings**.",
-        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users** and **Invite member**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
+        see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**, **Invite member** and **Close my account**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
       {
         text: "To switch to another business, open the business menu below the sidebar header and choose the business. Each open place reads **[+] Available Slot**.",
@@ -3127,17 +3130,22 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "To show customers how to pay, choose the **Money** tab, type the words in **How to pay**, and press **Save how to pay**.",
         see: "The box holds up to 600 characters and keeps new lines. The line reads **Shown on the invoice link and on the invoice page. Leave it empty to hide it.** and **Up to 600 characters. New lines are kept.** While it saves, the toast reads **Saving how to pay...**. After the server confirms, the toast reads **How to pay saved**. The words show under **How to pay** on the invoice link and on the invoice page. Leave the box empty to hide the section. Only the business owner can change how to pay.",
       },
+      {
+        text: "To close your account, choose the **Team** tab and press **Close my account**.",
+        see: "The confirm reads **You lose access to all your businesses at once. Your data stays. pr-axis support can restore your account within 30 days.** Press **Close my account** to confirm. The toast reads **Closing your account...** until the server confirms. Then your account closes and the sign-in page opens. If you are the only Owner of a business, the page reads **You are the only owner of** the business name, then **Make another owner first.**",
+      },
     ],
     ifThisDoesNotWork: [
       "If **Connections** shows that a connection did not complete, read **That connection did not complete. Try again.** and press the provider again.",
       "If a save fails, read the line beside the field. A failed save leaves the old value in place.",
       "If your role cannot change settings, the fields are read only. Ask the business owner. **Only the business owner can change these settings.**",
+      "If you are the last Owner of a business, you cannot close your account. Make another owner first.",
     ],
     whatHappensNext:
-      "Read [[account/team]] to invite people and set roles, [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, [[account/plan-and-payment]] to see your plan and pay, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
-    related: ["account/email-templates", "account/fields", "account/plan-and-payment", "account/plans-and-limits", "setup/send-a-test-message"],
+      "Read [[account/team]] to invite people, set roles and leave a business, [[account/email-templates]] to write an email with your logo and words, [[setup/send-a-test-message]] to check the words a customer sees, [[account/fields]] to add your own facts on a person, [[account/plan-and-payment]] to see your plan and pay, or [[inbox-messages/held-mail]] to read held mail that goes to your Alert email.",
+    related: ["account/team", "account/email-templates", "account/fields", "account/plan-and-payment", "account/plans-and-limits", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/page.tsx; app/(client)/settings/actions.ts; app/(client)/settings/emails/; components/client/HowToPayCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/shared/ConnectionsSection.tsx; components/shared/WorkspaceShell.tsx; components/client/ClientAppFrame.tsx; lib/db/customer-invoice-payment-instructions.ts; lib/invoice-words.ts; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts; D-487; D-485",
+      "app/(client)/settings/page.tsx; app/(client)/settings/actions.ts; app/(client)/settings/emails/; app/(client)/settings/account/actions.ts; components/client/HowToPayCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/TenantSettingsForm.tsx; components/client/CloseAccountCard.tsx; components/shared/ConnectionsSection.tsx; components/shared/WorkspaceShell.tsx; components/client/ClientAppFrame.tsx; lib/db/customer-invoice-payment-instructions.ts; lib/account-close.ts; lib/invoice-words.ts; lib/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/visit-words.ts; lib/mail/forward-delivery.ts; lib/mail/outbound.ts; lib/toast.ts; supabase/migrations/20261219000100_account_close_and_team_rules.sql; D-487; D-485; D-513; D-516",
     labels: [
       "Settings",
       "Business",
@@ -3190,12 +3198,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Saving how to pay...",
       "How to pay saved",
       "Only the business owner can change how to pay.",
+      "Close my account",
+      "Closing your account...",
+      "You lose access to all your businesses at once. Your data stays. pr-axis support can restore your account within 30 days.",
       "Connections",
       "Test message",
       "Send a test message",
       "That connection did not complete. Try again.",
     ],
-    routes: ["/settings", "/settings/emails", "/settings/test-message", "/settings/fields", "/settings/plan", "/held-mail"],
+    routes: ["/settings", "/settings/emails", "/settings/test-message", "/settings/fields", "/settings/plan", "/held-mail", "/login"],
   },
   {
     topic: "account",
@@ -3203,7 +3214,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Invite people and set roles",
     answer:
-      "Use **Team** to invite people to your business and set what each one can do. An **Owner** can invite a person by email, add another Owner and remove a person. Only the business owner can manage the team.",
+      "Use **Team** to invite people to your business, set roles, remove a person, or leave the business when another Owner stays. An **Owner** can invite a person by email, add another Owner and remove a Staff person. Only the business owner can manage the team. The app sends a notice to the person affected and to the Owners when a role changes, a person is removed or someone leaves.",
     steps: [
       {
         text: "Open **Settings** and choose the **Team** tab.",
@@ -3223,27 +3234,36 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "To add another Owner, press **Make Owner** beside a Staff person and confirm.",
-        see: "**Make Owner** adds that person as an Owner too. The current Owner stays an Owner. You can have more than one Owner.",
+        see: "**Make Owner** adds that person as an Owner too. The current Owner stays an Owner. You can have more than one Owner. The toast reads **Making <name> an Owner...** until the server confirms, then **<name> is now an Owner.**",
       },
       {
-        text: "To remove a person, press **Remove from this business**, type their name, and press **Remove**.",
-        see: "The person loses access the next time they open a page. Their work stays. The last Owner cannot be removed. Make someone else an Owner first.",
+        text: "To remove a Staff person, press **Remove from this business**, type their name, type an optional **Reason (optional)**, and press **Remove**.",
+        see: "The toast reads **Removing <name>...** until the server confirms, then **<name> was removed from <business>. Their work stays.** The app sends a notice to the person removed and to the Owners. The reason, when given, shows in the notice and in the activity log. The person loses access the next time they open a page. Their work stays.",
       },
       {
-        text: "Tell the person directly when you remove them.",
-        see: "The app sends no message and gives no reason to the person you remove. Tell them yourself. Changes to invites, roles and removals show in the business activity log. Read [[account/activity-log]].",
+        text: "The last Owner cannot be removed or leave.",
+        see: "The page reads **You are the only owner of** the business name, then **Make another owner first.**",
+      },
+      {
+        text: "To leave the business, press **Leave this business** and confirm.",
+        see: "**Leave <business>? You lose access at once. Your work stays.** The toast reads **Leaving <business>...** until the server confirms, then **You left <business>. Your work stays.** The app signs you out of that business and sends a notice to you and the other Owners. You can leave only when another Owner stays.",
+      },
+      {
+        text: "Read your team notices in **Notifications**.",
+        see: "Choose the **Notifications** tab and **Team** under **Source**. A notice names the business and the change. Press **Open** to go to the team page. If you were removed or left, **Open** goes to **Choose a business**.",
       },
     ],
     ifThisDoesNotWork: [
       "If you cannot change a role, call pr-axis support by phone.",
       "If the page reads **Only the business owner can manage the team.**, ask the business owner to make the change.",
       "If an invite says **This person is already in your team.**, someone in this business already uses that email.",
+      "If you are the last Owner, make another Owner first. Then you can leave or close your account.",
     ],
     whatHappensNext:
-      "Read [[account/activity-log]] to see who changed the team and when, or [[account/support]] to ask for help.",
-    related: ["account/settings", "account/activity-log", "account/support"],
+      "Read [[account/activity-log]] to see who changed the team and when, [[inbox-messages/the-notifications-page]] to read your notices, or [[account/support]] to ask for help.",
+    related: ["account/settings", "account/activity-log", "inbox-messages/the-notifications-page", "account/support"],
     source:
-      "app/(client)/settings/page.tsx; app/(client)/settings/users/page.tsx; app/(client)/settings/users/actions.ts; components/client/team/TeamPeople.tsx; lib/db/team.ts; lib/db/team-invite.ts; supabase/migrations/20261214000800_team_users.sql; supabase/migrations/20261214000900_team_invite_join.sql; owner request 19 Dec 2026",
+      "app/(client)/settings/page.tsx; app/(client)/settings/users/page.tsx; app/(client)/settings/users/actions.ts; app/(client)/settings/account/actions.ts; components/client/team/TeamPeople.tsx; components/client/CloseAccountCard.tsx; lib/db/team.ts; lib/db/team-invite.ts; lib/notifications.ts; lib/db/notification-feed.ts; lib/account-close.ts; supabase/migrations/20261214000800_team_users.sql; supabase/migrations/20261214000900_team_invite_join.sql; supabase/migrations/20261219000100_account_close_and_team_rules.sql; D-513; D-516; owner request 19 Dec 2026",
     labels: [
       "Team",
       "Open Users",
@@ -3263,8 +3283,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Remove",
       "Only the business owner can manage the team.",
       "This person is already in your team.",
+      "Reason (optional)",
+      "Leave this business",
+      "Notifications",
+      "Source",
+      "Choose a business",
     ],
-    routes: ["/settings", "/settings/users", "/settings/activity", "/support"],
+    routes: ["/settings", "/settings/users", "/settings/activity", "/notifications", "/choose-business", "/support"],
   },
 
   {

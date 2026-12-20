@@ -37,14 +37,14 @@ export default async function NotificationsPage({
           <InfoPopover
             title="Notifications"
             label="Notifications"
-            body="The people, messages and bookings that are waiting for you. Each row opens its screen. Use the menu on a row to mark it read, snooze it or move it to the archive."
+            body="The people, messages, bookings and team notices that are waiting for you. Each row opens its screen. Use the menu on a row to mark it read, snooze it or move it to the archive."
           />
         }
       />
       <NotificationsInbox
         items={applyNotificationStates(items, states)}
         scope="client"
-        emptyDescription="New contacts, unread messages and new bookings appear here."
+        emptyDescription="New contacts, unread messages, new bookings and team notices appear here."
         initialItemId={n}
       />
     </>

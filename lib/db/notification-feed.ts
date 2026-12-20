@@ -7,6 +7,7 @@ import {
   notificationDay,
   notificationTime,
   teamNoticeCopy,
+  teamNoticeHref,
   type NotificationItem,
   type TeamNoticeAudience,
   type TeamNoticeKind,
@@ -139,7 +140,7 @@ export async function getClientNotificationFeed(
       at: row.created_at,
       item: {
         id: `notice-${row.id}`,
-        href: "/notifications",
+        href: teamNoticeHref(row.kind, row.audience),
         label: copy.label,
         detail: copy.detail,
         kind: "notice",
