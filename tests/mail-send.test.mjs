@@ -105,6 +105,7 @@ beforeAll(async () => {
     "20261211000700_quarantine_data.sql",
     "20261211000800_mail_outbox.sql",
     "20261211000900_mail_outbox_thread.sql",
+    "20261211001400_claim_outbox_retry.sql",
   ]) {
     await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }
@@ -260,6 +261,38 @@ test("a retry of the same message calls the provider once", async () => {
   assert.equal(second.duplicate, true);
   assert.equal(provider.calls.length, 1, "one provider call for one key");
   assert.equal(await ledgerCount(tenantId), 1, "the retry gives its reservation back");
+});
+
+test("a failed send can retry with the same key and calls the provider again", async () => {
+  const tenantId = tenants.get("retry");
+  const before = await ledgerCount(tenantId);
+  const key = `failed-retry-${stamp}`;
+  const bad = createTestProvider({ ok: false, reason: "rejected", status: 422 });
+
+  const failed = await sendMail(service, intent(tenantId, key), { provider: bad });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.reason, "provider");
+
+  const good = createTestProvider({ ok: true, providerMessageId: "after-failure" });
+  const retried = await sendMail(service, intent(tenantId, key), { provider: good });
+  assert.equal(retried.ok, true, JSON.stringify(retried));
+  if (!retried.ok) return;
+  assert.equal(retried.duplicate, false);
+  assert.equal(bad.calls.length, 1);
+  assert.equal(good.calls.length, 1, "the failed row is claimed again and reaches the provider");
+  assert.equal(await ledgerCount(tenantId), before + 1, "only the sent attempt spends the cap");
+
+  const outbox = await service
+    .from("mail_outbox")
+    .select("state, provider, provider_message_id, error")
+    .eq("tenant_id", tenantId)
+    .eq("message_key", key)
+    .single();
+  assert.equal(outbox.error, null, String(outbox.error));
+  assert.equal(outbox.data.state, "sent");
+  assert.equal(outbox.data.provider, "test");
+  assert.equal(outbox.data.provider_message_id, "after-failure");
+  assert.equal(outbox.data.error, null);
 });
 
 test("a spent reply token is refused before any provider call", async () => {

@@ -107,6 +107,7 @@ beforeAll(async () => {
     "20261211000700_quarantine_data.sql",
     "20261211000800_mail_outbox.sql",
     "20261211000900_mail_outbox_thread.sql",
+    "20261211001400_claim_outbox_retry.sql",
   ]) {
     await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
   }

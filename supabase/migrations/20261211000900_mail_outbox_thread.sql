@@ -57,17 +57,17 @@ begin
     return;
   end if;
 
-  update public.mail_outbox
+  update public.mail_outbox o
      set state = 'sending',
          created_at = now(),
          error = null,
-         thread_key = coalesce(p_thread_key, thread_key)
-   where id = v_id
+         thread_key = coalesce(p_thread_key, o.thread_key)
+   where o.id = v_id
      and (
-       state = 'failed'
-       or (state = 'sending' and created_at <= now() - interval '5 minutes')
+       o.state = 'failed'
+       or (o.state = 'sending' and o.created_at <= now() - interval '5 minutes')
      )
-  returning id into v_id;
+  returning o.id into v_id;
 
   if v_id is null then
     return query select null::uuid, 'in_flight', null::text;
