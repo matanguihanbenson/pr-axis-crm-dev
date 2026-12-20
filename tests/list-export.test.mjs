@@ -606,41 +606,6 @@ afterAll(async () => {
   }
 });
 
-test("contacts export keeps the won list, tenant scope, search, tag and sort", async () => {
-  const tenantAO = { id: tenantA, timezone: "UTC" };
-  const filtered = rowsOf(
-    await readListExport(
-      service,
-      tenantAO,
-      { kind: "contacts", q: "Alice", tag: "vip" },
-      { now: NOW },
-    ),
-  );
-  assert.deepEqual(filtered[0], ["Name", "Email", "Phone", "Company", "Tags", "Created date"]);
-  assert.equal(filtered.length, 2);
-  assert.deepEqual(filtered[1], [
-    `Alice Won ${stamp}`,
-    `alice-${stamp}@example.com`,
-    "'+15550002001",
-    `Alpha Co ${stamp}`,
-    "vip, repeat",
-    "2026-12-01",
-  ]);
-
-  const tagged = rowsOf(await readListExport(service, tenantAO, { kind: "contacts", tag: "other" }, { now: NOW }));
-  assert.deepEqual(tagged.slice(1).map((row) => row[0]), [`Ben Won ${stamp}`]);
-
-  const all = rowsOf(await readListExport(service, tenantAO, { kind: "contacts" }, { now: NOW }));
-  assert.deepEqual(all.slice(1).map((row) => row[0]), [`Alice Won ${stamp}`, `Ben Won ${stamp}`]);
-  assert.equal(all.some((row) => row[0].includes("Lead Only")), false, "leads are not on the Contacts screen");
-
-  const other = rowsOf(
-    await readListExport(service, { id: tenantB, timezone: "UTC" }, { kind: "contacts" }, { now: NOW }),
-  );
-  assert.deepEqual(other.slice(1).map((row) => row[0]), [`Carol Won ${stamp}`]);
-  assert.equal(other.some((row) => row[0].includes("Alice")), false, "another business never leaks in");
-});
-
 test("companies export keeps search, main contact, sort and tenant scope", async () => {
   const tenantAO = { id: tenantA, timezone: "UTC" };
   const search = rowsOf(

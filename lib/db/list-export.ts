@@ -7,7 +7,6 @@ import { INVOICE_STATES, type CustomerInvoiceState } from "@/lib/invoice-words";
 import { toDownloadCsv } from "@/lib/utils/csv";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
-import { listContacts } from "./contacts";
 import { listCustomerInvoicesForExport } from "./customer-invoices";
 import { listPaymentsForExport } from "./customer-payments";
 import { listArchivedDeals, type ArchivedDeal } from "./opportunity-archive";
@@ -32,7 +31,6 @@ import { visitMomentWords } from "@/lib/visit-repeat";
 import { parseVisitStatusFilter, visitsSearchText } from "@/lib/visits-words";
 
 export const LIST_EXPORT_KINDS = [
-  "contacts",
   "companies",
   "deals",
   "invoices",
@@ -114,62 +112,6 @@ function createdDay(value: string, timeZone: string): string {
 
 function centsToAmount(cents: number): string {
   return (cents / 100).toFixed(2);
-}
-
-async function readContactsExport(
-  supabase: SupabaseClient,
-  tenant: Pick<Tenant, "id" | "timezone">,
-  params: ListExportQuery,
-  now: Date,
-): Promise<Result<ListExport>> {
-  const filters = {
-    search: params.q,
-    lifecycle: "won" as const,
-    companyId: params.company || undefined,
-    tag: params.tag || undefined,
-    includeDeleted: params.deleted === "on",
-    includeArchived: params.archived === "on",
-  };
-
-  const contacts: Contact[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const page = await listContacts(supabase, tenant.id, { ...filters, limit: 1000, offset });
-    if (!page.ok) return page;
-    contacts.push(...page.data);
-    if (page.data.length < 1000) break;
-  }
-
-  const companies = await listCompanies(supabase, tenant.id);
-  if (!companies.ok) return companies;
-  const companyNames = new Map(companies.data.map((company) => [company.id, company.name]));
-  const sort = parseSort(params.sort, params.dir, { key: "activity", direction: "desc" });
-  const sorted = sortRows(contacts, sort, {
-    name: (row) => row.name.toLowerCase(),
-    company: (row) =>
-      (row.company_id ? companyNames.get(row.company_id) ?? "" : "").toLowerCase(),
-    activity: (row) => row.last_activity_at ?? "",
-    since: (row) => row.won_at ?? "",
-  });
-
-  const timeZone = tenant.timezone ?? "Asia/Manila";
-  const headers = ["Name", "Email", "Phone", "Company", "Tags", "Created date"];
-  const rows = sorted.map((contact) => [
-    contact.name,
-    contact.email ?? "",
-    contact.phone ?? "",
-    contact.company_id ? companyNames.get(contact.company_id) ?? "" : "",
-    (contact.tags ?? []).join(", "),
-    createdDay(contact.created_at, timeZone),
-  ]);
-  const today = dateInZone(now, timeZone);
-  return {
-    ok: true,
-    data: {
-      filename: `contacts-${today}.csv`,
-      csv: toDownloadCsv(headers, rows),
-      rowCount: rows.length,
-    },
-  };
 }
 
 async function readMainContactsByCompany(
@@ -690,8 +632,6 @@ export async function readListExport(
 ): Promise<Result<ListExport>> {
   const now = options.now ?? new Date();
   switch (params.kind) {
-    case "contacts":
-      return readContactsExport(supabase, tenant, params, now);
     case "companies":
       return readCompaniesExport(supabase, tenant, params, now);
     case "deals":

@@ -50,7 +50,6 @@ export type LeadsPage = {
 };
 
 export const LEADS_EMPTY = {
-  band: "No lead has arrived this week.",
   page: "No lead has arrived yet. A form, a call or a booking page inquiry appears here.",
   all: "No lead has arrived yet.",
   waiting: "No lead is waiting for a first reply.",
@@ -98,17 +97,6 @@ export function sourceBucket(source: string) {
 
 export function isLeadSourceKey(value: string): boolean {
   return SOURCE_ORDER.includes(value);
-}
-
-/** The main sources by count, with ties in the fixed source order. */
-export function topLeadSources(
-  buckets: Array<{ key: string; count: number }>,
-  limit = 3,
-): Array<{ key: string; count: number }> {
-  return buckets
-    .filter((bucket) => bucket.count > 0)
-    .sort((a, b) => b.count - a.count || SOURCE_ORDER.indexOf(a.key) - SOURCE_ORDER.indexOf(b.key))
-    .slice(0, limit);
 }
 
 export function oneLine(value: string | null, limit = 90): string | null {

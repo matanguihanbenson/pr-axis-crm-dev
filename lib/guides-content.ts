@@ -964,8 +964,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "One line for each source, such as **From a form, 12**. When no lead is saved yet, it reads **No leads yet.**",
       },
       {
-        text: "The Leads page shows cards for leads in the last 7 days, your top sources, leads not yet followed up, and leads converted in the last 7 days.",
-        see: "**Leads · Last 7 days**, **Top sources · Last 7 days**, **Not yet followed up**, and **Converted · Last 7 days**. When no lead arrived this week, the sources card reads **No lead has arrived this week.**",
+        text: "The Leads page shows cards for leads in the last 7 days, leads not yet followed up, and leads converted in the last 7 days.",
+        see: "**Leads · Last 7 days**, **Not yet followed up**, and **Converted · Last 7 days**. The strip above the cards says where every lead came from.",
       },
       {
         text: "Every person who fills your form, books, calls, sends a message, or is added by hand appears below, on one row grouped by source.",
@@ -992,7 +992,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If a person you expect is not on the list, clear the search or **Source**, or open **All**. A search, filter or another tab can hide the row.",
-      "If no lead arrived this week, the **Top sources · Last 7 days** card reads **No lead has arrived this week.**",
+      "If the strip reads **No leads yet.**, no lead is saved for this business.",
       "If the **Leads** page does not open at all, the page gives a short reference. Send that reference to pr-axis support.",
     ],
     whatHappensNext:
@@ -1017,10 +1017,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Today",
       "3 days ago",
       "Leads · Last 7 days",
-      "Top sources · Last 7 days",
       "Not yet followed up",
       "Converted · Last 7 days",
-      "No lead has arrived this week.",
       "View contact",
       "Contacts",
       "Pipeline",
@@ -1124,7 +1122,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the list is empty, read the plain line: **No leads match that search.** means no lead matches the search. **No leads came from that source.** means no lead came from the chosen **Source**. Clear the search or choose **All sources**.",
       "**No lead has arrived yet. A form, a call or a booking page inquiry appears here.** means no person has come in.",
       "**No lead is waiting for a first reply.**, **No lead has a revisit date.** and **Every lead has been contacted.** mean the selected tab is empty, not the list.",
-      "If no lead arrived this week, the top sources card reads **No lead has arrived this week.**",
+      "If the strip reads **No leads yet.**, no lead is saved for this business.",
     ],
     whatHappensNext:
       "Clear the search or choose **All sources** to bring the list back. The search keeps the words until you clear the box.",
@@ -1152,7 +1150,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Find clients",
       "View contact",
       "No lead has arrived yet. A form, a call or a booking page inquiry appears here.",
-      "No lead has arrived this week.",
+      "No leads yet.",
       "No lead is waiting for a first reply.",
       "No lead has a revisit date.",
       "Every lead has been contacted.",
@@ -1532,7 +1530,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "The Contacts page",
     answer:
-      "**Contacts** lists the people who won, each with the company behind them and their phone and email. Use it to find a customer, filter the list by company or tag, or add a person by hand.",
+      "**Contacts** lists the people who won, each with the company behind them and their phone and email. Use it to find a customer, filter the list by company or tag, add a person by hand, or take the list out as a spreadsheet.",
     steps: [
       {
         text: "Open **Contacts**. The description reads **The people you work with, and the company behind each one.**",
@@ -1545,6 +1543,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Type in **Search contacts** to find a person by name, email, phone or company, or pick a company in **Company** and a tag in **Tag**.",
         see: "The list narrows as you type or pick. The count at the top reads, for example, 24 contacts, or 3 of 24 contacts when a search or filter is active. **Clear filters** resets the search and filters, and the footer shows the rows on this page, such as Showing 1 to 4 of 4.",
+      },
+      {
+        text: "Press **Export as CSV** to take the contacts you are looking at out as a file for a spreadsheet.",
+        see: "The loading toast **Building the file...**, then a file such as **contacts-your-business-2026-12-21.csv**. The file holds the name, business, email, phone, source, status, owner and created date of each row, with the search and the filters you set. Only the owner sees this button. Deleted and archived people stay out of the file. When the list is past your plan's contact limit, a plain line says so and no file downloads.",
       },
       {
         text: "Tick one or more rows to archive or remove them together.",
@@ -1576,7 +1578,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-companies-page",
     ],
     source:
-      "app/(client)/contacts/page.tsx; components/client/ContactsBrowser.tsx; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/list-count.ts",
+      "app/(client)/contacts/page.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactCsvButton.tsx; app/(client)/contacts/export/route.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/list-count.ts",
     labels: [
       "Contacts",
       "Search contacts",
@@ -1604,6 +1606,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Archive",
       "Remove",
       "Clear selection",
+      "Export as CSV",
+      "Building the file...",
+      "Contacts exported",
+      "The file could not be made. Try again.",
     ],
     routes: ["/contacts", "/contacts/import"],
   },

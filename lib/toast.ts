@@ -275,6 +275,18 @@ export const TOAST_COPY = {
     message: "The file did not download. Try again.",
     icon: Download,
   }),
+  contactsCsvBuilding: (): ToastInput => ({
+    type: "loading",
+    title: "Building the file...",
+    icon: Download,
+    duration: null,
+  }),
+  contactsCsvReady: (filename: string): ToastInput => ({
+    type: "success",
+    title: "Contacts exported",
+    message: `${filename} downloaded.`,
+    icon: Download,
+  }),
   taskCompleting: (): ToastInput => ({
     type: "loading",
     title: "Completing the task...",

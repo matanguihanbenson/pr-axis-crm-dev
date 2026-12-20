@@ -8,8 +8,8 @@ import { loadContactsPageAction } from "@/app/(client)/contacts/actions";
 import { setContactsArchivedAction, setContactsDeletedAction } from "@/app/(client)/bulk/actions";
 import { BulkActionBar, type BulkProgress } from "@/components/client/BulkActionBar";
 import { ContactFilters } from "@/components/client/ContactFilters";
-import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { ContactRowActions } from "@/components/client/contacts/ContactRowActions";
+import { ContactCsvButton } from "@/components/client/contacts/ContactCsvButton";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { ContactMethods } from "@/components/shared/ContactMethods";
 import { DataTable, parseSort, type Column, type SortState, type TableParams } from "@/components/shared/DataTable";
@@ -100,8 +100,10 @@ export function ContactsBrowser({
   contactsFailure,
   totalFailure,
   limitLine = null,
+  canExport,
   initial,
 }: {
+  canExport: boolean;
   companies: { id: string; name: string }[];
   tags: string[];
   filtersFailure: PageFailure | null;
@@ -454,18 +456,11 @@ export function ContactsBrowser({
                   many: "contacts",
                 })}
               </p>
-              <DownloadCsvButton
-                kind="contacts"
-                params={{
-                  q: view.q,
-                  company: view.company,
-                  tag: view.tag,
-                  deleted: view.showDeleted ? "on" : undefined,
-                  archived: view.showArchived ? "on" : undefined,
-                  sort: view.sort.key,
-                  dir: view.sort.direction,
-                }}
-              />
+              {canExport ? (
+                <ContactCsvButton
+                  params={{ q: view.q, company: view.company, tag: view.tag }}
+                />
+              ) : null}
             </div>
             {filtersPanel}
             {limitLine ? (

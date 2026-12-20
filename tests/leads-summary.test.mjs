@@ -4,28 +4,7 @@ import { readFileSync } from "node:fs";
 
 mock.module("server-only", () => ({}));
 
-const { isLeadSourceKey, LEADS_EMPTY, sourceBucket, topLeadSources } = await import(
-  "@/lib/db/leads-content"
-);
-
-test("the main sources take the top three counts and keep source order on ties", () => {
-  const buckets = [
-    { key: "hand", count: 2 },
-    { key: "booking", count: 4 },
-    { key: "message", count: 4 },
-    { key: "form", count: 0 },
-    { key: "phone", count: 1 },
-  ];
-  assert.deepEqual(topLeadSources(buckets), [
-    { key: "booking", count: 4 },
-    { key: "message", count: 4 },
-    { key: "hand", count: 2 },
-  ]);
-  assert.deepEqual(topLeadSources(buckets, 2), [
-    { key: "booking", count: 4 },
-    { key: "message", count: 4 },
-  ]);
-});
+const { isLeadSourceKey, LEADS_EMPTY, sourceBucket } = await import("@/lib/db/leads-content");
 
 test("source keys and empty copy use the plain words the Leads page shows", () => {
   assert.equal(isLeadSourceKey("message"), true);
@@ -53,7 +32,8 @@ test("the Leads page has search, source filter, summary cards and 44 px row link
   assert.match(list, /row\.addedWords/);
   assert.match(list, /row\.contactHref/);
   assert.match(list, /touch-target inline-flex min-h-11/);
-  assert.match(band, /topLeadSources\(band\.buckets, 3\)/);
+  assert.equal(band.includes("Top sources · Last 7 days"), false, "the old source card is gone");
+  assert.equal(band.includes("topLeadSources"), false);
   assert.match(band, /Not yet followed up/);
   assert.match(band, /Converted · Last 7 days/);
   assert.match(list, /<LeadSourceStrip sources=\{data\.sources\} \/>/);

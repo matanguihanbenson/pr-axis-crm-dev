@@ -11,7 +11,6 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const FEATURE_BY_KIND: Record<ListExportKind, { moduleId: ModuleId; featureId: string }> = {
-  contacts: { moduleId: "core_crm", featureId: "contacts" },
   companies: { moduleId: "core_crm", featureId: "contacts" },
   deals: { moduleId: "core_crm", featureId: "pipeline" },
   invoices: { moduleId: "core_crm", featureId: "quotes" },

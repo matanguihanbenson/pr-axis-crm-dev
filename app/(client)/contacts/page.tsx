@@ -9,6 +9,7 @@ import { PageError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { parseSort } from "@/components/shared/DataTable";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
+import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { CONTACTS_PAGE_SIZE } from "@/lib/contacts-list";
 import { countContacts, listContacts, listContactTags } from "@/lib/db/contacts";
@@ -132,6 +133,7 @@ export default async function ContactsPage({
         contactsFailure={contactsFailure}
         totalFailure={totalFailure}
         limitLine={limitLine}
+        canExport={can(role, "data.export")}
         initial={{
           rows: contacts.ok ? contacts.data : [],
           total: total.ok ? total.data : 0,
