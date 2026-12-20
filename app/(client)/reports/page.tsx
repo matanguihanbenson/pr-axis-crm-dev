@@ -3,6 +3,7 @@ import {
   BriefcaseBusiness,
   CalendarDays,
   ChartColumn,
+  FileText,
   ReceiptText,
   Users,
   Wallet,
@@ -24,6 +25,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import {
   getReports,
+  moneyReportLine,
   rangeDates,
   REPORT_EMPTY,
   REPORT_RANGES,
@@ -61,6 +63,11 @@ function dealCountWords(count: number, word: "won" | "lost"): string {
 function openCountWords(count: number): string {
   if (count === 0) return "No open deal";
   return count === 1 ? "1 open deal" : `${count} open deals`;
+}
+
+function acceptedCountWords(count: number): string {
+  if (count === 0) return "No accepted quote";
+  return count === 1 ? "1 accepted quote" : `${count} accepted quotes`;
 }
 
 function ReportActionLink({ href, children }: { href: string; children: string }) {
@@ -114,6 +121,27 @@ function MoneyInCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportR
 
 function StillOwedCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   const { stillOwed, currency } = data;
+  const unpaidHref = reportInvoicesHref(rangeSlug, "unpaid");
+  const buckets = [
+    {
+      key: "not-due",
+      label: "Not yet due",
+      count: stillOwed.notYetDueCount,
+      cents: stillOwed.notYetDueCents,
+    },
+    {
+      key: "late-1-30",
+      label: "1 to 30 days late",
+      count: stillOwed.late1To30Count,
+      cents: stillOwed.late1To30Cents,
+    },
+    {
+      key: "late-over-30",
+      label: "More than 30 days late",
+      count: stillOwed.lateOver30Count,
+      cents: stillOwed.lateOver30Cents,
+    },
+  ];
   return (
     <Card>
       <CardHeader
@@ -127,47 +155,94 @@ function StillOwedCard({ data, rangeSlug }: { data: ReportData; rangeSlug: Repor
         }
       />
       <CardBody className="border-t border-hairline">
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Stat
-            label="Not yet due"
-            value={
-              <>
-                {money(stillOwed.notYetDueCents, currency)}
-                <p className="mt-1 text-xs font-normal text-muted">
-                  {stillOwed.notYetDueCount === 0
-                    ? "No invoice"
-                    : stillOwed.notYetDueCount === 1
-                      ? "1 invoice"
-                      : `${stillOwed.notYetDueCount} invoices`}
-                </p>
-              </>
-            }
-          />
-          <Stat
-            label="Overdue"
-            value={
-              <>
-                {money(stillOwed.overdueCents, currency)}
-                <p className="mt-1 text-xs font-normal text-muted">
-                  {stillOwed.overdueCount === 0
-                    ? "No invoice"
-                    : stillOwed.overdueCount === 1
-                      ? "1 invoice"
-                      : `${stillOwed.overdueCount} invoices`}
-                </p>
-              </>
-            }
-          />
-        </dl>
+        <ul className="divide-y divide-hairline">
+          {buckets.map((bucket) => (
+            <li key={bucket.key}>
+              <Link
+                href={unpaidHref}
+                className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+              >
+                <span className="min-w-0 text-ink">
+                  <span className="block font-medium">{bucket.label}</span>
+                  <span className="block text-xs text-muted">
+                    {bucket.count === 0
+                      ? "No invoice"
+                      : bucket.count === 1
+                        ? "1 invoice"
+                        : `${bucket.count} invoices`}
+                  </span>
+                </span>
+                <span className="shrink-0 text-right font-medium tabular-nums text-ink">
+                  {money(bucket.cents, currency)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
         {stillOwed.totalCents === 0 ? (
           <div className="mt-4">
             <EmptyState compact icon={ReceiptText} title={REPORT_EMPTY.stillOwed} />
           </div>
         ) : null}
         <div className="mt-4 border-t border-hairline pt-2">
-          <ReportActionLink href={reportInvoicesHref(rangeSlug, "unpaid")}>
-            View unpaid invoices
-          </ReportActionLink>
+          <ReportActionLink href={unpaidHref}>View unpaid invoices</ReportActionLink>
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+function QuotesAndMoneyCard({ data }: { data: ReportData }) {
+  const { quotes, collected, currency } = data;
+  return (
+    <Card>
+      <CardHeader
+        title="Quotes and money"
+        icon={<FileText className="size-4" aria-hidden />}
+        description="Quotes sent, what was accepted, and money collected in this range."
+      />
+      <CardBody className="border-t border-hairline">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Stat label="Quotes sent" value={quotes.sentCount.toLocaleString("en-US")} />
+          <Stat label="Quotes accepted" value={quotes.acceptedCount.toLocaleString("en-US")} />
+          <Stat
+            label="Win rate"
+            value={
+              quotes.sentCount === 0 ? (
+                <span className="text-sm font-normal text-muted">{REPORT_EMPTY.quotes}</span>
+              ) : (
+                `${quotes.winRatePercent ?? 0}%`
+              )
+            }
+          />
+        </dl>
+        <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
+          <Stat
+            label="Average accepted value"
+            value={
+              quotes.averageAcceptedCents === null ? (
+                <span className="text-sm font-normal text-muted">
+                  {REPORT_EMPTY.acceptedQuotes}
+                </span>
+              ) : (
+                money(quotes.averageAcceptedCents, currency)
+              )
+            }
+          />
+          <Stat
+            label="Total accepted value"
+            value={
+              <>
+                {money(quotes.acceptedValueCents, currency)}
+                <p className="mt-1 text-xs font-normal text-muted">
+                  {acceptedCountWords(quotes.acceptedCount)}
+                </p>
+              </>
+            }
+          />
+        </dl>
+        <div className="mt-4 border-t border-hairline pt-4">
+          <Stat label="Collected this range" value={money(collected.totalCents, currency)} />
         </div>
       </CardBody>
     </Card>
@@ -452,7 +527,7 @@ export default async function ReportsPage({
           <InfoPopover
             title="Reports"
             label="Reports"
-            body="Every block reads the records for this business. The range changes money in, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Still owed shows sent invoices with a balance as of today. Open pipeline value is rebuilt at the end of the range. Money uses your business currency."
+            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. Money uses your business currency."
           />
         }
       />
@@ -470,19 +545,30 @@ export default async function ReportsPage({
           <p className="text-xs tabular-nums text-muted">{rangeDates(data.range)}</p>
         </header>
 
+        <p className="text-sm text-ink">
+          {moneyReportLine({
+            sentCount: data.quotes.sentCount,
+            acceptedCount: data.quotes.acceptedCount,
+            collectedWords: money(data.collected.totalCents, data.currency),
+          })}
+        </p>
+
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <MoneyInCard data={data} rangeSlug={slug} />
+          <QuotesAndMoneyCard data={data} />
           <StillOwedCard data={data} rangeSlug={slug} />
         </div>
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+          <MoneyInCard data={data} rangeSlug={slug} />
           <VisitsCard data={data} rangeSlug={slug} />
+        </div>
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <DealsCard data={data} rangeSlug={slug} />
+          <BookingsPipelineCard data={data} rangeSlug={slug} />
         </div>
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <TopClientsCard data={data} />
           <TopServicesCard data={data} rangeSlug={slug} />
         </div>
-        <BookingsPipelineCard data={data} rangeSlug={slug} />
       </section>
     </>
   );

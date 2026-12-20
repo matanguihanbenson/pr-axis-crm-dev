@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { zonedTimeToUtc } from "@/lib/booking";
+import { invoiceOverdueDays } from "@/lib/invoice-words";
+import { quoteTotalCents } from "@/lib/quotes-words";
 import { query, queryPage, type Result } from "./result";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
@@ -22,6 +24,8 @@ export const REPORT_EMPTY = {
   topServices: "No service has a completed visit in this range.",
   topClients: "No paid revenue in this range yet.",
   bookingsPipeline: "No bookings or open pipeline in this range yet.",
+  quotes: "No quotes sent in this range",
+  acceptedQuotes: "No accepted quote in this range yet.",
 } as const;
 
 export type ReportClient = {
@@ -67,9 +71,21 @@ export type ReportData = {
     totalCents: number;
     notYetDueCents: number;
     overdueCents: number;
+    late1To30Cents: number;
+    lateOver30Cents: number;
     notYetDueCount: number;
     overdueCount: number;
+    late1To30Count: number;
+    lateOver30Count: number;
   };
+  quotes: {
+    sentCount: number;
+    acceptedCount: number;
+    winRatePercent: number | null;
+    acceptedValueCents: number;
+    averageAcceptedCents: number | null;
+  };
+  collected: { totalCents: number };
   visits: {
     completedCount: number;
     bookingValueCents: number;
@@ -132,6 +148,37 @@ type ClientPaymentRow = {
 };
 
 type NamedRow = { id: string; name: string };
+
+type QuoteRow = {
+  status: string;
+  sent_at: string | null;
+  lines: Array<{ quantity: number | string; unit_price_cents: number | string }> | null;
+};
+
+function quoteCents(quote: QuoteRow): number {
+  return quoteTotalCents(
+    (quote.lines ?? []).map((line) => ({
+      description: "",
+      quantity: numberValue(line.quantity),
+      unitPriceCents: wholeCents(line.unit_price_cents),
+    })),
+  );
+}
+
+/** One line under the range buttons, built from the numbers on the page. */
+export function moneyReportLine(summary: {
+  sentCount: number;
+  acceptedCount: number;
+  collectedWords: string;
+}): string {
+  const sent =
+    summary.sentCount === 0
+      ? "No quotes sent"
+      : summary.sentCount === 1
+        ? "1 quote sent"
+        : `${summary.sentCount} quotes sent`;
+  return `${sent}, ${summary.acceptedCount} accepted, ${summary.collectedWords} collected.`;
+}
 
 function pad(value: number): string {
   return String(value).padStart(2, "0");
@@ -303,6 +350,7 @@ export async function getReports(
     closedDealsResult,
     currentDealsResult,
     laterArchivedResult,
+    quotesResult,
   ] = await Promise.all([
     query<PaymentRow[]>(() =>
       supabase
@@ -374,6 +422,14 @@ export async function getReports(
         .eq("tenant_id", tenantId)
         .gte("archived_at", range.endIso),
     ),
+    query<QuoteRow[]>(() =>
+      supabase
+        .from("quotes")
+        .select("status, sent_at, lines:quote_lines(quantity, unit_price_cents)")
+        .eq("tenant_id", tenantId)
+        .gte("sent_at", range.startIso)
+        .lt("sent_at", range.endIso),
+    ),
   ]);
 
   if (!paymentsResult.ok) return paymentsResult;
@@ -384,6 +440,7 @@ export async function getReports(
   if (!closedDealsResult.ok) return closedDealsResult;
   if (!currentDealsResult.ok) return currentDealsResult;
   if (!laterArchivedResult.ok) return laterArchivedResult;
+  if (!quotesResult.ok) return quotesResult;
 
   const monthTotals = new Map(range.months.map((month) => [month.key, 0]));
   let moneyInTotal = 0;
@@ -402,8 +459,12 @@ export async function getReports(
 
   let notYetDueCents = 0;
   let overdueCents = 0;
+  let late1To30Cents = 0;
+  let lateOver30Cents = 0;
   let notYetDueCount = 0;
   let overdueCount = 0;
+  let late1To30Count = 0;
+  let lateOver30Count = 0;
   for (const invoice of invoicesResult.data) {
     const paid = (invoice.payments ?? []).reduce(
       (sum, payment) => sum + wholeCents(payment.amount_cents),
@@ -411,7 +472,15 @@ export async function getReports(
     );
     const owed = Math.max(wholeCents(invoice.total_cents) - paid, 0);
     if (owed === 0) continue;
-    if (invoice.due_date < today) {
+    const daysLate = invoiceOverdueDays(today, invoice.due_date);
+    if (daysLate > 30) {
+      lateOver30Cents += owed;
+      lateOver30Count += 1;
+      overdueCents += owed;
+      overdueCount += 1;
+    } else if (daysLate >= 1) {
+      late1To30Cents += owed;
+      late1To30Count += 1;
       overdueCents += owed;
       overdueCount += 1;
     } else {
@@ -419,6 +488,21 @@ export async function getReports(
       notYetDueCount += 1;
     }
   }
+
+  let sentQuoteCount = 0;
+  let acceptedQuoteCount = 0;
+  let acceptedValueCents = 0;
+  for (const quote of quotesResult.data) {
+    sentQuoteCount += 1;
+    if (quote.status === "accepted") {
+      acceptedQuoteCount += 1;
+      acceptedValueCents += quoteCents(quote);
+    }
+  }
+  const winRatePercent =
+    sentQuoteCount === 0 ? null : Math.round((acceptedQuoteCount / sentQuoteCount) * 100);
+  const averageAcceptedCents =
+    acceptedQuoteCount === 0 ? null : Math.round(acceptedValueCents / acceptedQuoteCount);
 
   let completedCount = 0;
   let bookingValueCents = 0;
@@ -556,12 +640,24 @@ export async function getReports(
       currency,
       moneyIn: { totalCents: moneyInTotal, months: moneyInMonths },
       stillOwed: {
-        totalCents: notYetDueCents + overdueCents,
+        totalCents: notYetDueCents + late1To30Cents + lateOver30Cents,
         notYetDueCents,
         overdueCents,
+        late1To30Cents,
+        lateOver30Cents,
         notYetDueCount,
         overdueCount,
+        late1To30Count,
+        lateOver30Count,
       },
+      quotes: {
+        sentCount: sentQuoteCount,
+        acceptedCount: acceptedQuoteCount,
+        winRatePercent,
+        acceptedValueCents,
+        averageAcceptedCents,
+      },
+      collected: { totalCents: moneyInTotal },
       visits: { completedCount, bookingValueCents },
       deals: {
         wonCount,

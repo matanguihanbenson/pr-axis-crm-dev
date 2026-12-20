@@ -11,7 +11,9 @@ const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!url || !anonKey || !serviceKey) {
   console.log("SKIP reports test: Supabase environment is not set.");
 } else {
-  const { getReports, rangeDates, reportRange, REPORT_EMPTY } = await import("@/lib/db/reports");
+  const { getReports, moneyReportLine, rangeDates, reportRange, REPORT_EMPTY } = await import(
+    "@/lib/db/reports"
+  );
   const { listCustomerInvoices } = await import("@/lib/db/customer-invoices");
   const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
   const { getVisitsPage } = await import("@/lib/db/visits");
@@ -31,9 +33,11 @@ if (!url || !anonKey || !serviceKey) {
   let tenantA;
   let tenantB;
   let tenantC;
+  let tenantD;
   let clientA;
   let clientB;
   let clientC;
+  let clientD;
   let stagesA;
   let topCompanyA;
   let visitContactA;
@@ -187,6 +191,35 @@ if (!url || !anonKey || !serviceKey) {
       .select("id")
       .single();
     assert.equal(error, null, String(error));
+    return data.id;
+  }
+
+  async function makeQuote(tenantId, label, options) {
+    const { status, sentAt, decidedAt, contactId = null, lines } = options;
+    const { data, error } = await service
+      .from("quotes")
+      .insert({
+        tenant_id: tenantId,
+        contact_id: contactId,
+        number: `Q-${label}-${stamp}`,
+        title: `Quote ${label} ${stamp}`,
+        status,
+        sent_at: sentAt,
+        decided_at: decidedAt ?? null,
+      })
+      .select("id")
+      .single();
+    assert.equal(error, null, String(error));
+    const inserted = await service.from("quote_lines").insert(
+      lines.map(([description, quantity, unitPriceCents], index) => ({
+        quote_id: data.id,
+        description,
+        quantity,
+        unit_price_cents: unitPriceCents,
+        position: index,
+      })),
+    );
+    assert.equal(inserted.error, null, String(inserted.error));
     return data.id;
   }
 
@@ -494,10 +527,77 @@ if (!url || !anonKey || !serviceKey) {
       archivedAt: "2026-12-04T10:00:00Z",
       lifecycle: "won",
     });
+
+    tenantD = await makeTenant("d");
+    clientD = await makeUser(tenantD, "d");
+    const contactD = await makeContact(tenantD, "Money Person D", "2026-12-01T09:00:00Z");
+
+    await makeInvoice(tenantD, "D", {
+      totalCents: 1000,
+      dueDate: "2026-12-14",
+      contactId: contactD,
+    });
+    await makeInvoice(tenantD, "D", {
+      totalCents: 2000,
+      dueDate: "2026-12-13",
+      contactId: contactD,
+    });
+    await makeInvoice(tenantD, "D", {
+      totalCents: 3000,
+      dueDate: "2026-11-14",
+      contactId: contactD,
+    });
+    await makeInvoice(tenantD, "D", {
+      totalCents: 4000,
+      dueDate: "2026-11-13",
+      contactId: contactD,
+    });
+    const paidD = await makeInvoice(tenantD, "D", {
+      totalCents: 5000,
+      dueDate: "2026-12-20",
+      contactId: contactD,
+    });
+    await makePayment(tenantD, paidD, 5000, "2026-12-05");
+
+    await makeQuote(tenantD, "D-nov", {
+      status: "accepted",
+      sentAt: "2026-11-20T04:00:00Z",
+      decidedAt: "2026-11-25T04:00:00Z",
+      contactId: contactD,
+      lines: [["Last month work", 1, 99900]],
+    });
+    await makeQuote(tenantD, "D-1", {
+      status: "accepted",
+      sentAt: "2026-12-02T04:00:00Z",
+      decidedAt: "2026-12-03T04:00:00Z",
+      contactId: contactD,
+      lines: [["Design work", 2, 3000]],
+    });
+    await makeQuote(tenantD, "D-2", {
+      status: "accepted",
+      sentAt: "2026-12-08T04:00:00Z",
+      decidedAt: "2026-12-10T04:00:00Z",
+      contactId: contactD,
+      lines: [["Build work", 1, 4400]],
+    });
+    await makeQuote(tenantD, "D-3", {
+      status: "sent",
+      sentAt: "2026-12-12T04:00:00Z",
+      contactId: contactD,
+      lines: [["Waiting work", 1, 700]],
+    });
+    await makeQuote(tenantD, "D-4", {
+      status: "declined",
+      sentAt: "2026-12-13T04:00:00Z",
+      decidedAt: "2026-12-13T06:00:00Z",
+      contactId: contactD,
+      lines: [["Declined work", 1, 800]],
+    });
   }, 60000);
 
   afterAll(async () => {
-    for (const client of [clientA, clientB, clientC]) if (client) await client.auth.signOut();
+    for (const client of [clientA, clientB, clientC, clientD])
+      if (client) await client.auth.signOut();
     for (const id of users) await service.auth.admin.deleteUser(id);
     for (const id of tenants) {
       await service.from("appointments").delete().eq("tenant_id", id);
@@ -637,8 +737,12 @@ if (!url || !anonKey || !serviceKey) {
       totalCents: 16500,
       notYetDueCents: 7000,
       overdueCents: 9500,
+      late1To30Cents: 9500,
+      lateOver30Cents: 0,
       notYetDueCount: 2,
       overdueCount: 2,
+      late1To30Count: 2,
+      lateOver30Count: 0,
     });
     assert.equal(dec.stillOwed.totalCents, dec.stillOwed.notYetDueCents + dec.stillOwed.overdueCents);
 
@@ -711,9 +815,21 @@ if (!url || !anonKey || !serviceKey) {
       totalCents: 0,
       notYetDueCents: 0,
       overdueCents: 0,
+      late1To30Cents: 0,
+      lateOver30Cents: 0,
       notYetDueCount: 0,
       overdueCount: 0,
+      late1To30Count: 0,
+      lateOver30Count: 0,
     });
+    assert.deepEqual(empty.quotes, {
+      sentCount: 0,
+      acceptedCount: 0,
+      winRatePercent: null,
+      acceptedValueCents: 0,
+      averageAcceptedCents: null,
+    });
+    assert.deepEqual(empty.collected, { totalCents: 0 });
     assert.deepEqual(empty.visits, { completedCount: 0, bookingValueCents: 0 });
     assert.deepEqual(empty.deals, {
       wonCount: 0,
@@ -737,6 +853,101 @@ if (!url || !anonKey || !serviceKey) {
       "No bookings or open pipeline in this range yet.",
     );
     assert.equal(JSON.stringify(empty).includes("NaN"), false);
+  });
+
+  test("quotes sent in range give the win rate and the accepted values", async () => {
+    const dec = await reportOf(tenantD, "this_month", clientD);
+    assert.deepEqual(dec.quotes, {
+      sentCount: 4,
+      acceptedCount: 2,
+      winRatePercent: 50,
+      acceptedValueCents: 10400,
+      averageAcceptedCents: 5200,
+    });
+    assert.deepEqual(dec.collected, { totalCents: 5000 });
+    assert.equal(
+      moneyReportLine({
+        sentCount: dec.quotes.sentCount,
+        acceptedCount: dec.quotes.acceptedCount,
+        collectedWords: "$50",
+      }),
+      "4 quotes sent, 2 accepted, $50 collected.",
+    );
+
+    const nov = await reportOf(tenantD, "last_month", clientD);
+    assert.deepEqual(nov.quotes, {
+      sentCount: 1,
+      acceptedCount: 1,
+      winRatePercent: 100,
+      acceptedValueCents: 99900,
+      averageAcceptedCents: 99900,
+    });
+    assert.deepEqual(nov.collected, { totalCents: 0 });
+  });
+
+  test("zero quotes sent shows the plain line and no percentage", async () => {
+    const empty = await reportOf(tenantC, "this_month", clientC);
+    assert.equal(empty.quotes.sentCount, 0);
+    assert.equal(empty.quotes.winRatePercent, null);
+    assert.equal(empty.quotes.averageAcceptedCents, null);
+    assert.equal(REPORT_EMPTY.quotes, "No quotes sent in this range");
+    assert.equal(REPORT_EMPTY.acceptedQuotes, "No accepted quote in this range yet.");
+    assert.equal(
+      moneyReportLine({ sentCount: 0, acceptedCount: 0, collectedWords: "$0" }),
+      "No quotes sent, 0 accepted, $0 collected.",
+    );
+  });
+
+  test("outstanding invoices split on the day boundaries", async () => {
+    const dec = await reportOf(tenantD, "this_month", clientD);
+    assert.deepEqual(dec.stillOwed, {
+      totalCents: 10000,
+      notYetDueCents: 1000,
+      overdueCents: 9000,
+      late1To30Cents: 5000,
+      lateOver30Cents: 4000,
+      notYetDueCount: 1,
+      overdueCount: 3,
+      late1To30Count: 2,
+      lateOver30Count: 1,
+    });
+    assert.equal(
+      dec.stillOwed.notYetDueCents + dec.stillOwed.late1To30Cents + dec.stillOwed.lateOver30Cents,
+      dec.stillOwed.totalCents,
+    );
+  });
+
+  test("the money report keeps another business's rows out", async () => {
+    const cross = await reportOf(tenantD, "this_month", clientA);
+    assert.deepEqual(cross.quotes, {
+      sentCount: 0,
+      acceptedCount: 0,
+      winRatePercent: null,
+      acceptedValueCents: 0,
+      averageAcceptedCents: null,
+    });
+    assert.deepEqual(cross.collected, { totalCents: 0 });
+    assert.equal(cross.stillOwed.totalCents, 0);
+    assert.equal(cross.stillOwed.late1To30Count, 0);
+    assert.equal(cross.stillOwed.lateOver30Count, 0);
+  });
+
+  test("the page shows the money report and each bucket links to the unpaid list", async () => {
+    const source = (await import("node:fs")).readFileSync(
+      "app/(client)/reports/page.tsx",
+      "utf8",
+    );
+    assert.match(source, /title="Quotes and money"/);
+    assert.match(source, /moneyReportLine/);
+    assert.match(source, /REPORT_EMPTY\.quotes/);
+    assert.match(source, /REPORT_EMPTY\.acceptedQuotes/);
+    assert.match(source, /Not yet due/);
+    assert.match(source, /1 to 30 days late/);
+    assert.match(source, /More than 30 days late/);
+    assert.match(source, /reportInvoicesHref\(rangeSlug, "unpaid"\)/);
+    assert.match(source, /Collected this range/);
+    assert.match(source, /quotes\.averageAcceptedCents/);
+    assert.match(source, /quotes\.acceptedValueCents/);
   });
 
   test("bookings made counts appointments created in the range", async () => {

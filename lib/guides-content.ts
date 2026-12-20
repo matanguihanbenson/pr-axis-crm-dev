@@ -5394,19 +5394,27 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Reports**.",
-        see: "The seven blocks: **Money in**, **Still owed**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
+        see: "The summary line and the eight blocks: **Quotes and money**, **Still owed**, **Money in**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
       },
       {
         text: "Pick a range at the top: **This month**, **Last month**, **This quarter** or **This year**.",
         see: "**This month** is the default. The range is a full calendar period in the business time zone, and the dates show under the buttons.",
       },
       {
-        text: "Read **Money in**.",
-        see: "Payments received in the range, with a total and a month-by-month bar list. When there are none, it says **No payments received in this range.**",
+        text: "Read the summary line under the range buttons.",
+        see: "One sentence from the numbers on the page, such as **12 quotes sent, 4 accepted, $6,400 collected.** When no quote was sent, it starts with **No quotes sent**.",
+      },
+      {
+        text: "Read **Quotes and money**.",
+        see: "**Quotes sent**, **Quotes accepted** and the **Win rate** percentage for the range. Then **Average accepted value**, **Total accepted value** and **Collected this range**. When no quote was sent it says **No quotes sent in this range** instead of a percentage, and when none was accepted it says **No accepted quote in this range yet.**",
       },
       {
         text: "Read **Still owed**.",
-        see: "Sent invoices that still have a balance as of today, split into **Not yet due** and **Overdue**, with the total at the top. An invoice due today counts as not yet due. When none has a balance, it says **No sent invoice has a balance.**",
+        see: "Sent invoices that still have a balance as of today, split into **Not yet due**, **1 to 30 days late** and **More than 30 days late**, with a count and amount on each row and the total at the top. An invoice due today counts as not yet due. Press a row to open the unpaid invoices list. When none has a balance, it says **No sent invoice has a balance.**",
+      },
+      {
+        text: "Read **Money in**.",
+        see: "Payments received in the range, with a total and a month-by-month bar list. When there are none, it says **No payments received in this range.**",
       },
       {
         text: "Read **Visits**.",
@@ -5446,7 +5454,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; components/shared/ComparisonBars.tsx; D-460; D-493",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; components/shared/ComparisonBars.tsx; D-460; D-493; D-520",
     labels: [
       "Reports",
       "This month",
