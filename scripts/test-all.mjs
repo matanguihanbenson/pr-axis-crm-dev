@@ -27,7 +27,9 @@ const PROCESS_LIMIT_MS = TEST_LIMIT_MS + 60_000;
 // alone after the other lanes are done.
 const LANES = 2;
 const ALONE = [
+  "admin-reports.test.mjs",
   "booking-page-limit.test.mjs",
+  "businesses-add.test.mjs",
   "core-crm.test.mjs",
   "login-lockout-pair.test.mjs",
   "login-rate-limit.test.mjs",
@@ -40,6 +42,7 @@ const ALONE = [
   "session-revoke-immediate.test.mjs",
   "support-audit.test.mjs",
   "telephony-webhook.test.mjs",
+  "test-message.test.mjs",
   "trigger-run-id.test.mjs",
 ];
 
