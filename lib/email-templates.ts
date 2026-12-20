@@ -91,6 +91,23 @@ export const SAMPLE_CUSTOMER: EmailCustomerSample = {
   email: "ana.cruz@example.com",
 };
 
+export const EMAIL_PREVIEW_SAMPLE = {
+  name: "Maria Santos",
+  email: "maria.santos@example.com",
+  businessName: "Northline Studio",
+} as const;
+
+export const EMAIL_PREVIEW_SAMPLE_LINE =
+  "Sample details are used: Maria Santos, Northline Studio.";
+
+export const EMAIL_TEMPLATE_NAME_MAX_LENGTH = 80;
+export const EMAIL_COPY_PREFIX = "Copy of ";
+
+export function copyEmailTemplateName(name: string): string {
+  const room = EMAIL_TEMPLATE_NAME_MAX_LENGTH - EMAIL_COPY_PREFIX.length;
+  return `${EMAIL_COPY_PREFIX}${name.trim().slice(0, room).trimEnd()}`;
+}
+
 export const EMAIL_SUBJECT_MAX_LENGTH = 200;
 export const EMAIL_SUBJECT_RECOMMENDED_LENGTH = 60;
 export const EMAIL_SUBJECT_HINT =
@@ -113,12 +130,26 @@ export const EMAIL_PREVIEW_WIDTHS = [
 export type EmailPreviewWidth = (typeof EMAIL_PREVIEW_WIDTHS)[number]["id"];
 
 export const EMAIL_PREVIEW_EMPTY = {
+  noSelection: "No template selected.",
+  noBody: "This template is empty.",
   noSubject: "No subject yet. Add a subject in the editor.",
-  noBody:
-    "The email has no body yet. Add words to a Heading, Text, Button or Footer block.",
-  noSampleContact:
-    "No sample contact yet. Customer fields stay as tags until a sample contact is added.",
 } as const;
+
+export type EmailPreviewField = { tag: string; label: string };
+
+export type EmailTemplatePreviewData = {
+  subject: string;
+  text: string;
+  html: string;
+  unknownTags: string[];
+  missingFields: EmailPreviewField[];
+};
+
+export function emailPreviewMissingLine(fields: EmailPreviewField[]): string | null {
+  if (fields.length === 0) return null;
+  const names = fields.map((field) => `${field.label} (${field.tag})`).join(", ");
+  return `No value for ${names}. ${fields.length === 1 ? "It shows" : "They show"} blank in the preview.`;
+}
 
 export const MERGE_TAGS = [
   {
@@ -291,9 +322,8 @@ const blockSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-// The live preview runs while the owner types, so empty words and a link that
-// is still being typed must not stop it. The save and test actions keep the
-// strict schema above.
+// Previewing a saved template must not fail on an old empty body, so the
+// preview schema is lenient. Save and test keep the strict schema above.
 const previewBlockSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("heading"), text: z.string().max(160, "The heading is too long.") }),
   z.object({ type: z.literal("text"), text: z.string().max(4000, "The message is too long.") }),
@@ -443,7 +473,7 @@ export function emailTemplateBodyIsEmpty(
  * The tags the owner typed that no saved fact fills in. They stay as typed in
  * the preview and the preview lists them so a typo is easy to spot.
  */
-export function unknownMergeTags(template: EmailTemplateDraft): string[] {
+function templateTexts(template: EmailTemplateDraft): string[] {
   const texts: string[] = [template.subject];
   for (const block of template.blocks) {
     if (block.type === "heading" || block.type === "text" || block.type === "footer") {
@@ -452,15 +482,35 @@ export function unknownMergeTags(template: EmailTemplateDraft): string[] {
       texts.push(block.label, block.url);
     }
   }
+  return texts;
+}
 
+export function unknownMergeTags(template: EmailTemplateDraft): string[] {
   const found = new Set<string>();
-  for (const text of texts) {
+  for (const text of templateTexts(template)) {
     for (const match of text.matchAll(ANY_TAG_PATTERN)) {
       const key = match[1]?.trim() ?? "";
       if (key && !KNOWN_TAG_KEYS.has(key)) found.add(`{{${key}}}`);
     }
   }
   return [...found];
+}
+
+export function missingMergeFields(
+  template: EmailTemplateDraft,
+  values: Record<string, string>,
+): EmailPreviewField[] {
+  const found = new Map<string, EmailPreviewField>();
+  for (const text of templateTexts(template)) {
+    for (const match of text.matchAll(TAG_PATTERN)) {
+      const key = match[1] ?? "";
+      if (!KNOWN_TAG_KEYS.has(key) || found.has(key)) continue;
+      if ((values[key] ?? "").trim().length > 0) continue;
+      const field = MERGE_TAGS.find((tag) => tag.key === key);
+      if (field) found.set(key, { tag: `{{${key}}}`, label: field.label });
+    }
+  }
+  return [...found.values()];
 }
 
 /** The one plain line shown while the sending domain is not verified yet. */

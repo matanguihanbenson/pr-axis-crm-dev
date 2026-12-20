@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   EMAIL_FONTS,
   EMAIL_PREVIEW_EMPTY,
+  EMAIL_PREVIEW_SAMPLE_LINE,
   EMAIL_PREVIEW_WIDTHS,
   EMAIL_SUBJECT_HINT,
   EMAIL_SUBJECT_LONG_NOTE,
@@ -13,7 +14,9 @@ import {
   MERGE_TAGS,
   SAMPLE_TEMPLATES,
   buildEmailTemplate,
+  copyEmailTemplateName,
   draftFromTemplate,
+  emailPreviewMissingLine,
   emailSubjectCountLabel,
   emailSubjectIsLong,
   emailTemplateBodyIsEmpty,
@@ -22,6 +25,7 @@ import {
   emailTemplateSaveSchema,
   insertMergeTag,
   mergeValues,
+  missingMergeFields,
   newEmailTemplateDraft,
   unknownMergeTags,
 } from "@/lib/email-templates";
@@ -129,10 +133,11 @@ test("the preview offers a narrow phone width and a wider desktop width", () => 
   assert.match(phone?.className ?? "", /375/);
 });
 
-test("empty subject, empty body and missing sample contact have plain guidance", () => {
+test("empty subject, empty body and no selected template have plain guidance", () => {
   assert.match(EMAIL_PREVIEW_EMPTY.noSubject, /Add a subject/);
-  assert.match(EMAIL_PREVIEW_EMPTY.noBody, /Add words/);
-  assert.match(EMAIL_PREVIEW_EMPTY.noSampleContact, /sample contact/);
+  assert.equal(EMAIL_PREVIEW_EMPTY.noSelection, "No template selected.");
+  assert.equal(EMAIL_PREVIEW_EMPTY.noBody, "This template is empty.");
+  assert.equal(EMAIL_PREVIEW_SAMPLE_LINE, "Sample details are used: Maria Santos, Northline Studio.");
   assert.equal(emailTemplateBodyIsEmpty({ blocks: [] }), true);
   assert.equal(emailTemplateBodyIsEmpty({ blocks: [{ type: "logo" }, { type: "divider" }] }), true);
   assert.equal(emailTemplateBodyIsEmpty({ blocks: [{ type: "text", text: "   " }] }), true);
@@ -143,6 +148,43 @@ test("empty subject, empty body and missing sample contact have plain guidance",
     false,
   );
   assert.equal(emailTemplateBodyIsEmpty({ blocks: [{ type: "heading", text: "Hi" }] }), false);
+});
+
+test("a duplicate name starts with Copy of and stays inside the name limit", () => {
+  assert.equal(copyEmailTemplateName("Winter follow-up"), "Copy of Winter follow-up");
+  assert.equal(copyEmailTemplateName("  Follow up  "), "Copy of Follow up");
+  const long = copyEmailTemplateName("x".repeat(100));
+  assert.equal(long.startsWith("Copy of "), true);
+  assert.equal(long.length <= 80, true);
+});
+
+test("a known merge field with no value gives one plain preview line", () => {
+  const values = mergeValues(
+    { name: "Northline Studio", phone: "", email: "", bookingLink: "", logoUrl: null },
+    { name: "Maria Santos", email: "maria.santos@example.com" },
+  );
+  const template = {
+    ...draft,
+    subject: "Hello {{customer.name}}",
+    blocks: [
+      { type: "text", text: "Call {{business.phone}} or book {{business.booking_link}}." },
+    ],
+  };
+  const missing = missingMergeFields(template, values);
+  assert.deepEqual(missing, [
+    { tag: "{{business.phone}}", label: "Business phone" },
+    { tag: "{{business.booking_link}}", label: "Booking link" },
+  ]);
+  assert.equal(
+    emailPreviewMissingLine([missing[0]]),
+    "No value for Business phone ({{business.phone}}). It shows blank in the preview.",
+  );
+  assert.equal(
+    emailPreviewMissingLine(missing),
+    "No value for Business phone ({{business.phone}}), Booking link ({{business.booking_link}}). They show blank in the preview.",
+  );
+  assert.equal(emailPreviewMissingLine([]), null);
+  assert.deepEqual(missingMergeFields({ ...template, blocks: [{ type: "text", text: "Hi" }] }, values), []);
 });
 
 test("every sample template validates and uses only allowed blocks", () => {

@@ -5,20 +5,21 @@ import { useRouter } from "next/navigation";
 import {
   ArrowDown,
   ArrowUp,
-  Monitor,
+  Copy,
   Plus,
   Save,
   Send,
-  Smartphone,
   Trash2,
 } from "lucide-react";
 import {
   deleteEmailTemplateAction,
+  duplicateEmailTemplateAction,
   previewEmailTemplateAction,
   saveEmailTemplateAction,
   sendEmailTemplateTestAction,
 } from "@/app/(client)/settings/emails/actions";
 import { TemplateList } from "@/components/client/email-templates/TemplateList";
+import { TemplatePreview } from "@/components/client/email-templates/TemplatePreview";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
@@ -26,15 +27,12 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
   EMAIL_FONTS,
-  EMAIL_PREVIEW_EMPTY,
-  EMAIL_PREVIEW_WIDTHS,
   EMAIL_SUBJECT_HINT,
   EMAIL_SUBJECT_LONG_NOTE,
   EMAIL_SUBJECT_MAX_LENGTH,
   EMAIL_TEMPLATE_KINDS,
   EMAIL_TEMPLATE_KIND_LABELS,
   MERGE_TAGS,
-  SAMPLE_CUSTOMER,
   SAMPLE_TEMPLATES,
   draftFromTemplate,
   emailSubjectCountLabel,
@@ -47,9 +45,8 @@ import {
   type EmailBlock,
   type EmailBlockType,
   type EmailBusinessFacts,
-  type EmailCustomerSample,
-  type EmailPreviewWidth,
   type EmailTemplateDraft,
+  type EmailTemplatePreviewData,
   type EmailTemplateRecord,
   type SampleEmailTemplate,
 } from "@/lib/email-templates";
@@ -86,7 +83,6 @@ export function EmailTemplatesWorkspace({
   defaultAccentColor,
   sendingDomainVerified,
   businessDomain,
-  sampleContact,
 }: {
   templates: EmailTemplateRecord[];
   canWrite: boolean;
@@ -95,41 +91,46 @@ export function EmailTemplatesWorkspace({
   defaultAccentColor: string;
   sendingDomainVerified: boolean;
   businessDomain: string | null;
-  sampleContact?: EmailCustomerSample | null;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [selectedId, setSelectedId] = useState<string | null>(templates[0]?.id ?? null);
+  const initialTemplate = templates[0] ?? null;
+  const [selectedId, setSelectedId] = useState<string | null>(initialTemplate?.id ?? null);
   const [draft, setDraft] = useState<EmailTemplateDraft>(() =>
-    templates[0] ? draftFromTemplate(templates[0]) : newEmailTemplateDraft(defaultAccentColor),
+    initialTemplate ? draftFromTemplate(initialTemplate) : newEmailTemplateDraft(defaultAccentColor),
   );
-  const [preview, setPreview] = useState<{
-    subject: string;
-    html: string;
-    unknownTags: string[];
-  } | null>(null);
+  const [savedTemplate, setSavedTemplate] = useState<EmailTemplateRecord | null>(initialTemplate);
+  const [preview, setPreview] = useState<EmailTemplatePreviewData | null>(null);
   const [previewPending, setPreviewPending] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [savePending, setSavePending] = useState(false);
   const [testPending, setTestPending] = useState(false);
+  const [duplicatePending, setDuplicatePending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingSample, setPendingSample] = useState<SampleEmailTemplate | null>(null);
-  const [previewWidth, setPreviewWidth] = useState<EmailPreviewWidth>("desktop");
   const [pendingCaret, setPendingCaret] = useState<{ field: string; position: number } | null>(null);
   const previewRequest = useRef(0);
   const fieldElements = useRef(new Map<string, HTMLInputElement | HTMLTextAreaElement>());
   const lastCaret = useRef<{ field: string; start: number; end: number } | null>(null);
-  const sample = sampleContact === undefined ? SAMPLE_CUSTOMER : sampleContact;
-  const sampleName = sample?.name.trim() || null;
-  const sampleMissing = !sample || (!sample.name.trim() && !sample.email.trim());
-  const previewFrame =
-    EMAIL_PREVIEW_WIDTHS.find((option) => option.id === previewWidth) ?? EMAIL_PREVIEW_WIDTHS[1];
 
   useEffect(() => {
-    const parsed = emailTemplatePreviewSchema.safeParse(draft);
+    if (!savedTemplate) {
+      setPreview(null);
+      setPreviewError(null);
+      setPreviewPending(false);
+      return;
+    }
+    const source = draftFromTemplate(savedTemplate);
+    if (emailTemplateBodyIsEmpty(source)) {
+      setPreview(null);
+      setPreviewError(null);
+      setPreviewPending(false);
+      return;
+    }
+    const parsed = emailTemplatePreviewSchema.safeParse(source);
     if (!parsed.success) {
       setPreviewPending(false);
       setPreviewError(parsed.error.issues[0]?.message ?? "Check the template and try again.");
@@ -139,10 +140,9 @@ export function EmailTemplatesWorkspace({
     const requestId = ++previewRequest.current;
     setPreviewPending(true);
     setPreviewError(null);
-    // Give typing a short pause so one edit does not start one MJML build per key.
-    const timer = window.setTimeout(async () => {
+    void (async () => {
       try {
-        const result = await previewEmailTemplateAction(draft);
+        const result = await previewEmailTemplateAction(source);
         if (requestId !== previewRequest.current) return;
         if (!result.ok) {
           setPreviewError(result.error);
@@ -151,7 +151,9 @@ export function EmailTemplatesWorkspace({
         setPreview({
           subject: result.subject,
           html: result.html,
+          text: result.text,
           unknownTags: result.unknownTags,
+          missingFields: result.missingFields,
         });
       } catch {
         if (requestId === previewRequest.current) {
@@ -160,13 +162,12 @@ export function EmailTemplatesWorkspace({
       } finally {
         if (requestId === previewRequest.current) setPreviewPending(false);
       }
-    }, 300);
+    })();
 
     return () => {
-      window.clearTimeout(timer);
       previewRequest.current += 1;
     };
-  }, [draft]);
+  }, [savedTemplate]);
 
   useEffect(() => {
     if (!pendingCaret) return;
@@ -187,6 +188,7 @@ export function EmailTemplatesWorkspace({
   function selectTemplate(template: EmailTemplateRecord) {
     setSelectedId(template.id);
     setDraft(draftFromTemplate(template));
+    setSavedTemplate(template);
     setPreview(null);
     setPreviewError(null);
     setPendingSample(null);
@@ -198,6 +200,7 @@ export function EmailTemplatesWorkspace({
   function startNew() {
     setSelectedId(null);
     setDraft(newEmailTemplateDraft(defaultAccentColor));
+    setSavedTemplate(null);
     setPreview(null);
     setPreviewError(null);
     setPendingSample(null);
@@ -215,8 +218,6 @@ export function EmailTemplatesWorkspace({
       accentColor: draft.accentColor,
       font: draft.font,
     });
-    setPreview(null);
-    setPreviewError(null);
     setError(null);
     setFields({});
     setNotice("Sample applied. Press Save template to keep it.");
@@ -359,6 +360,7 @@ export function EmailTemplatesWorkspace({
       }
       setSelectedId(result.template.id);
       setDraft(draftFromTemplate(result.template));
+      setSavedTemplate(result.template);
       setNotice("Template saved.");
       toast.success("Template saved", "Your email template is saved.");
       router.refresh();
@@ -397,6 +399,42 @@ export function EmailTemplatesWorkspace({
     }
   }
 
+  async function duplicateTemplate() {
+    if (!selectedId || !canWrite || duplicatePending) return;
+    setDuplicatePending(true);
+    setError(null);
+    setNotice(null);
+    const loadingId = toast.show({
+      type: "loading",
+      title: "Copying the template...",
+      duration: null,
+    });
+    try {
+      const result = await duplicateEmailTemplateAction(selectedId);
+      if (loadingId) toast.dismiss(loadingId);
+      if (!result.ok) {
+        setError(result.error);
+        toast.error("Not copied", result.error);
+        return;
+      }
+      setSelectedId(result.template.id);
+      setDraft(draftFromTemplate(result.template));
+      setSavedTemplate(result.template);
+      setPreview(null);
+      setPreviewError(null);
+      setNotice(`Copied as ${result.template.name}.`);
+      toast.success("Template copied", `Copied as ${result.template.name}.`);
+      router.refresh();
+    } catch {
+      const message = "The email template was not copied. Try again.";
+      setError(message);
+      toast.error("Not copied", message);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      setDuplicatePending(false);
+    }
+  }
+
   async function removeTemplate() {
     if (!selectedId) return;
     const loadingId = toast.show({
@@ -415,6 +453,7 @@ export function EmailTemplatesWorkspace({
       toast.success("Template deleted", "The email template was deleted.");
       setSelectedId(null);
       setDraft(newEmailTemplateDraft(defaultAccentColor));
+      setSavedTemplate(null);
       setPreview(null);
       setPreviewError(null);
       setNotice("Template deleted.");
@@ -663,8 +702,8 @@ export function EmailTemplatesWorkspace({
               <div className="space-y-2 rounded-control border border-hairline p-3">
                 <h3 className="text-sm font-semibold text-ink">Merge fields</h3>
                 <p className="text-xs text-muted">
-                  Put the cursor in the subject or a block, then press Insert. The preview uses{" "}
-                  {sampleName ?? "your sample contact"} and your saved business facts.
+                  Put the cursor in the subject or a block, then press Insert. The preview uses
+                  sample details and your saved business facts.
                 </p>
                 <ul className="divide-y divide-hairline">
                   {MERGE_TAGS.map((tag) => (
@@ -696,19 +735,30 @@ export function EmailTemplatesWorkspace({
 
               <div className="flex flex-wrap justify-end gap-2">
                 {selectedId && canWrite ? (
-                  <Button
-                    variant="ghost"
-                    icon={<Trash2 className="size-4" aria-hidden />}
-                    onClick={() => setDeleteOpen(true)}
-                  >
-                    Delete template
-                  </Button>
+                  <>
+                    <Button
+                      variant="ghost"
+                      icon={<Copy className="size-4" aria-hidden />}
+                      onClick={duplicateTemplate}
+                      disabled={duplicatePending}
+                    >
+                      {duplicatePending ? "Copying" : "Duplicate template"}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      icon={<Trash2 className="size-4" aria-hidden />}
+                      onClick={() => setDeleteOpen(true)}
+                      disabled={duplicatePending}
+                    >
+                      Delete template
+                    </Button>
+                  </>
                 ) : null}
                 <Button
                   variant="secondary"
                   icon={<Send className="size-4" aria-hidden />}
                   onClick={sendTest}
-                  disabled={!canWrite || testPending}
+                  disabled={!canWrite || testPending || duplicatePending}
                 >
                   {testPending ? "Sending" : "Send test email"}
                 </Button>
@@ -716,7 +766,7 @@ export function EmailTemplatesWorkspace({
                   variant="primary"
                   icon={<Save className="size-4" aria-hidden />}
                   onClick={save}
-                  disabled={!canWrite || savePending}
+                  disabled={!canWrite || savePending || duplicatePending}
                 >
                   {savePending ? "Saving" : "Save template"}
                 </Button>
@@ -728,95 +778,13 @@ export function EmailTemplatesWorkspace({
             </CardBody>
           </Card>
 
-          <Card className="xl:sticky xl:top-4 xl:self-start">
-            <CardHeader
-              title="Preview"
-              description={
-                sampleName
-                  ? `Filled with ${sampleName} and your saved business facts. Updates as you type.`
-                  : "Filled with your saved business facts. Updates as you type."
-              }
-              action={
-                previewPending ? <span className="text-xs text-muted">Updating...</span> : undefined
-              }
-            />
-            <CardBody className="space-y-2 border-t border-hairline">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted">Preview width</span>
-                {EMAIL_PREVIEW_WIDTHS.map((option) => (
-                  <Button
-                    key={option.id}
-                    size="sm"
-                    variant={previewWidth === option.id ? "primary" : "secondary"}
-                    aria-pressed={previewWidth === option.id}
-                    icon={
-                      option.id === "phone" ? (
-                        <Smartphone className="size-4" aria-hidden />
-                      ) : (
-                        <Monitor className="size-4" aria-hidden />
-                      )
-                    }
-                    onClick={() => setPreviewWidth(option.id)}
-                  >
-                    {option.label}
-                  </Button>
-                ))}
-              </div>
-              {sampleMissing ? (
-                <p className="rounded-control border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">
-                  {EMAIL_PREVIEW_EMPTY.noSampleContact}
-                </p>
-              ) : null}
-              {previewError ? (
-                <p role="alert" className="text-sm text-danger wrap-anywhere">
-                  {previewError}
-                </p>
-              ) : null}
-              {preview ? (
-                <>
-                  {preview.unknownTags.length > 0 ? (
-                    <p
-                      role="status"
-                      className="rounded-control border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn"
-                    >
-                      Unknown tags stay as typed: {preview.unknownTags.join(", ")}.
-                    </p>
-                  ) : null}
-                  <p
-                    className={`text-xs wrap-anywhere ${
-                      preview.subject.trim() ? "text-muted" : "text-warn"
-                    }`}
-                  >
-                    {preview.subject.trim()
-                      ? `Subject: ${preview.subject}`
-                      : EMAIL_PREVIEW_EMPTY.noSubject}
-                  </p>
-                  {emailTemplateBodyIsEmpty(draft) ? (
-                    <p className="rounded-control border border-hairline bg-raised p-3 text-sm text-muted">
-                      {EMAIL_PREVIEW_EMPTY.noBody}
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto rounded-control border border-hairline bg-white">
-                      <iframe
-                        title="Email preview"
-                        sandbox=""
-                        srcDoc={preview.html}
-                        className={`mx-auto block h-[32rem] max-w-none ${previewFrame.className}`}
-                      />
-                    </div>
-                  )}
-                </>
-              ) : (
-                <p className="text-sm text-muted">
-                  {previewPending
-                    ? `Building the preview with ${
-                        sampleName ?? "your sample contact"
-                      } and your saved business facts.`
-                    : "Start typing to see the preview."}
-                </p>
-              )}
-            </CardBody>
-          </Card>
+          <TemplatePreview
+            selected={Boolean(selectedId && savedTemplate)}
+            bodyEmpty={Boolean(savedTemplate && emailTemplateBodyIsEmpty(savedTemplate))}
+            preview={preview}
+            pending={previewPending}
+            error={previewError}
+          />
         </div>
       </div>
 

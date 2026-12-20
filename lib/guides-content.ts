@@ -1679,7 +1679,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. Each empty section says there is nothing yet.",
+      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
@@ -1758,6 +1758,14 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**No quotes yet for this contact.**, **No invoices yet for this contact.**, **No visits coming up for this contact.** or **No open tasks for this contact.**",
       },
       {
+        text: "Read **Files** to keep the signed contract, brand assets and screenshots on this person.",
+        see: "Each file with its name, its size, the person who uploaded it and when. Press **Download** to open it through a checked link. When nothing is saved, it reads **No files yet.** with **Add file** beside it.",
+      },
+      {
+        text: "Press **Add file**, choose one file from your computer and wait for **File uploaded**.",
+        see: "You can add PDF, PNG, JPEG and CSV files up to 10 MB each. The toast **Uploading the file...** shows while it saves, and the file appears in the list only after the server confirms it. A refused file shows a plain line and adds nothing. Press **Remove**, then confirm, to delete a file.",
+      },
+      {
         text: "To change the name, the phone, the email or the company, press **Edit details**.",
         see: "The edit form with **Name**, **Phone**, **Email**, **Company** and **Notes**, and **Save changes**.",
       },
@@ -1777,7 +1785,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; D-490; D-511; D-514; D-521",
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-490; D-511; D-514; D-521; D-526",
     labels: [
       "Contacts",
       "Contact",
@@ -1829,6 +1837,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No invoices yet for this contact.",
       "No visits coming up for this contact.",
       "No open tasks for this contact.",
+      "Files",
+      "Add file",
+      "No files yet.",
+      "Download",
+      "Remove",
+      "File uploaded",
+      "Uploading the file...",
+      "You can add PDF, PNG, JPEG and CSV files up to 10 MB each.",
+      "Remove this file?",
       "No quotes linked yet.",
       "No invoices linked yet.",
       "Next booking",
@@ -2017,7 +2034,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Company",
     title: "The company page",
     answer:
-      "The company page is the record for one company. It starts with the company name and header facts, plus the actions for the company. Below it you see the money totals, upcoming work, recent activity, timeline, related people and the rest of the linked records.",
+      "The company page is the record for one company. It starts with the company name and header facts, plus the actions for the company. Below it you see the money totals, upcoming work, recent activity, timeline, related people and the rest of the linked records. **Files** keeps the signed contract, brand assets and screenshots for the company.",
     steps: [
       {
         text: "Open a company from **Companies**.",
@@ -2064,6 +2081,14 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The last five messages with anyone at the company. When empty, it reads **No message has gone to or from anyone at this company.** Press **Open messages** or **All contacts**.",
       },
       {
+        text: "Read **Files** to keep the signed contract, brand assets and screenshots on this company.",
+        see: "Each file with its name, its size, the person who uploaded it and when. Press **Download** to open it through a checked link. When nothing is saved, it reads **No files yet.** with **Add file** beside it.",
+      },
+      {
+        text: "Press **Add file**, choose one file and wait for **File uploaded**. Press **Remove**, then confirm, to delete a file.",
+        see: "You can add PDF, PNG, JPEG and CSV files up to 10 MB each. The toast **Uploading the file...** shows while it saves. A refused file shows a plain line and adds nothing. Staff read and download files but do not add or remove them.",
+      },
+      {
         text: "To set or remove the logo, use the logo control in the header card.",
         see: "The new logo shows at once. The save is confirmed by the server. If it fails, the old logo returns and an error says the logo did not save.",
       },
@@ -2083,7 +2108,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/company-and-person",
     ],
     source:
-      "app/(client)/companies/[id]/page.tsx; components/client/company/CompanyHeaderCard.tsx; components/client/company/CompanyOverviewCards.tsx; components/client/company/CompanyContentBlocks.tsx; components/client/CompanyTimeline.tsx; components/client/CompanyLogoControl.tsx; components/shared/LinkedRecordLists.tsx; lib/db/company-content.ts; lib/db/company-overview.ts; lib/db/company-timeline.ts; D-521",
+      "app/(client)/companies/[id]/page.tsx; components/client/company/CompanyHeaderCard.tsx; components/client/company/CompanyOverviewCards.tsx; components/client/company/CompanyContentBlocks.tsx; components/client/CompanyTimeline.tsx; components/client/CompanyLogoControl.tsx; components/shared/LinkedRecordLists.tsx; lib/db/company-content.ts; lib/db/company-overview.ts; lib/db/company-timeline.ts; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-521; D-526",
     labels: [
       "Companies",
       "Company",
@@ -2111,6 +2136,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open tasks",
       "No upcoming visits for this company.",
       "No open tasks for this company.",
+      "Files",
+      "Add file",
+      "No files yet.",
+      "Download",
+      "Remove",
+      "File uploaded",
+      "Uploading the file...",
+      "You can add PDF, PNG, JPEG and CSV files up to 10 MB each.",
+      "Remove this file?",
       "Activity",
       "Open activity log",
       "No company activity is logged yet.",
@@ -3495,7 +3529,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Write an email template",
     answer:
-      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a template or write your own, check the live preview at phone or desktop width, then press **Save template**. A test email goes only to you.",
+      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Pick a kind, start from a template or write your own, check the preview of the saved template at phone or desktop width, or press **Duplicate template** to make a copy. Then press **Save template**. A test email goes only to you.",
     steps: [
       {
         text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
@@ -3523,11 +3557,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Put the cursor in **Subject** or a block and press **Insert** beside a merge field under **Merge fields**.",
-        see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan** and **Payment date**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with Ana Cruz and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
+        see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan** and **Payment date**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with sample details and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
       },
       {
-        text: "Check the **Preview** beside the editor at **Phone** or **Desktop** width, then press **Save template** when the words are right.",
-        see: "The preview updates as you type and shows the subject and the filled-in email with Ana Cruz. Use the **Preview width** buttons **Phone** and **Desktop** to check both sizes. The loading toast reads **Saving the email template...** until the server confirms, then **Template saved**.",
+        text: "Check the **Preview** beside the editor at **Phone** or **Desktop** width. It shows the saved template, so press **Save template** to see your edits.",
+        see: "The heading **Preview**, the line **Subject and body from the saved template.**, and the sample line **Sample details are used: Maria Santos, Northline Studio.** above the body. The preview shows the subject and body. When a merge field has no value, a plain line starts with **No value for** and says the field shows blank. When no template is picked, it reads **No template selected.** When the body has no words, it reads **This template is empty.** The loading toast reads **Saving the email template...** until the server confirms, then **Template saved**.",
+      },
+      {
+        text: "Press **Duplicate template** to make a copy of the saved template.",
+        see: "The loading toast **Copying the template...** until the server confirms, then **Template copied** and the copy opens in the editor. The copy is named **Copy of** the saved template name. If copying fails, a plain line says why and no copy is made. When a copy with that name already exists, read **You already have a template with this name.**",
       },
       {
         text: "Press **Send test email** to check the email in your own inbox.",
@@ -3539,9 +3577,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the name is taken, read **You already have a template with this name.** and choose another name.",
       "If the preview fails, read **The email preview could not be built. Check the template and try again.**",
       "If a tag is not in the list, it stays as typed and the preview flags it. Check the spelling or press **Insert** beside a merge field under **Merge fields**.",
-      "If the preview reads **No subject yet. Add a subject in the editor.**, type a subject in **Subject**.",
-      "If the preview reads **The email has no body yet. Add words to a Heading, Text, Button or Footer block.**, add words to a block.",
-      "If the preview reads **No sample contact yet. Customer fields stay as tags until a sample contact is added.**, customer fields stay as tags until a sample contact is added.",
+      "If the preview reads **No template selected.**, press a saved template in **Your templates** or save the template first.",
+      "If the preview reads **This template is empty.**, add words to a Heading, Text, Button or Footer block, then press **Save template**.",
+      "If a merge field has no value, the preview shows a line that starts with **No value for** and names the field.",
+      "If **Duplicate template** fails, read the plain line in the editor. No copy is made. If the name is taken, read **You already have a template with this name.**",
       "If the test does not send because sending is paused, read **Sending is paused for this business. Nothing was sent. Turn it back on, then try again.**",
       "If the test says it is not set up, read **Test email is not set up yet. Ask pr-axis to add the sender address.**",
       "If the sending domain is not verified yet, the page shows one plain line: **Email sends from PR-AXIS with the business name until your domain** (the part after the @ of your business address) **is verified.** Sending still works.",
@@ -3554,7 +3593,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
     related: ["account/settings", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/TemplateList.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
+      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
     labels: [
       "Settings",
       "Email",
@@ -3605,9 +3644,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Deleting the email template...",
       "Template deleted",
       "Long subject. Shorten it if you can.",
-      "No subject yet. Add a subject in the editor.",
-      "The email has no body yet. Add words to a Heading, Text, Button or Footer block.",
-      "No sample contact yet. Customer fields stay as tags until a sample contact is added.",
+      "Subject and body from the saved template.",
+      "Sample details are used: Maria Santos, Northline Studio.",
+      "No value for",
+      "No template selected.",
+      "This template is empty.",
+      "Duplicate template",
+      "Copying the template...",
+      "Template copied",
+      "Copy of",
+      "That email template is not available.",
+      "The email template was not copied. Try again.",
       "Save template",
       "Send test email",
       "Delete template",

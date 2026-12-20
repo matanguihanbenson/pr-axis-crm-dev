@@ -58,6 +58,7 @@ if (!url || !serviceKey) {
   const {
     saveEmailTemplateAction,
     deleteEmailTemplateAction,
+    duplicateEmailTemplateAction,
     previewEmailTemplateAction,
     sendEmailTemplateTestAction,
   } = await import("@/app/(client)/settings/emails/actions");
@@ -196,6 +197,10 @@ if (!url || !serviceKey) {
     const remove = await deleteEmailTemplateAction(saved.template.id);
     assert.equal(remove.ok, false);
 
+    const duplicate = await duplicateEmailTemplateAction(saved.template.id);
+    assert.equal(duplicate.ok, false);
+    if (!duplicate.ok) assert.equal(duplicate.error, "That email template is not available.");
+
     const still = await service
       .from("email_templates")
       .select("id, tenant_id, name, subject")
@@ -210,13 +215,16 @@ if (!url || !serviceKey) {
     assert.equal(bList.data.some((row) => row.id === saved.template.id), false);
   });
 
-  test("a Member can preview but cannot save, delete or send a test", async () => {
+  test("a Member can preview but cannot save, duplicate, delete or send a test", async () => {
     actAs(tenantA, { role: "client_user" });
     const preview = await previewEmailTemplateAction(draft());
     assert.equal(preview.ok, true, JSON.stringify(preview));
 
     const save = await saveEmailTemplateAction(draft());
     assert.equal(save.ok, false);
+
+    const duplicate = await duplicateEmailTemplateAction(crypto.randomUUID());
+    assert.equal(duplicate.ok, false);
 
     const remove = await deleteEmailTemplateAction(crypto.randomUUID());
     assert.equal(remove.ok, false);
@@ -226,34 +234,110 @@ if (!url || !serviceKey) {
     assert.equal(sentCalls.length, 0);
   });
 
-  test("the preview fills sample customer values and this business's saved facts, escaped", async () => {
+  test("the preview fills Maria Santos and Northline Studio with this business's saved facts, escaped", async () => {
     actAs({
       ...tenantA,
-      business_name: "Ana <b>Shop</b>",
+      business_name: "Real Business Name",
       business_phone: "+1 555 <b>0100</b>",
     });
     const preview = await previewEmailTemplateAction(
       draft({
+        subject: "Hello {{customer.name}} from {{business.name}}",
         blocks: [
-          { type: "text", text: "Hi {{customer.name}} from {{business.name}}." },
+          {
+            type: "text",
+            text: "Hi {{customer.name}} from {{business.name}}. Phone {{business.phone}}.",
+          },
           { type: "button", label: "Book", url: "{{business.booking_link}}" },
         ],
       }),
     );
     assert.equal(preview.ok, true, JSON.stringify(preview));
-    assert.equal(preview.subject, "Hello Ana Cruz from Ana <b>Shop</b>");
-    assert.ok(preview.html.includes("Ana Cruz"));
-    assert.ok(preview.html.includes("Ana &lt;b&gt;Shop&lt;/b&gt;"));
-    assert.equal(preview.html.includes("<b>Shop</b>"), false);
+    if (!preview.ok) return;
+    assert.equal(preview.subject, "Hello Maria Santos from Northline Studio");
+    assert.ok(preview.html.includes("Maria Santos"));
+    assert.ok(preview.html.includes("Northline Studio"));
+    assert.equal(preview.html.includes("Real Business Name"), false);
+    assert.ok(preview.html.includes("Phone +1 555 &lt;b&gt;0100&lt;/b&gt;."));
+    assert.equal(preview.html.includes("<b>0100</b>"), false);
     assert.ok(preview.html.includes(`https://example.com/a-${stamp}/book`));
     assert.equal(preview.html.includes(tenantB.booking_link), false);
-    assert.ok(preview.text.includes("Hi Ana Cruz from Ana <b>Shop</b>."));
+    assert.ok(preview.text.includes("Hi Maria Santos from Northline Studio."));
+    assert.deepEqual(preview.missingFields, []);
 
     actAs(tenantA);
     const other = await previewEmailTemplateAction(draft());
+    assert.equal(other.ok, true, JSON.stringify(other));
+    if (other.ok) {
+      assert.ok(other.html.includes("Northline Studio"));
+      assert.equal(other.html.includes(tenantB.business_name), false);
+    }
+  });
+
+  test("the preview reports a merge field with no value", async () => {
+    actAs({ ...tenantA, business_phone: "", contact_phone: "" });
+    const preview = await previewEmailTemplateAction(
+      draft({ blocks: [{ type: "text", text: "Call {{business.phone}}." }] }),
+    );
+    assert.equal(preview.ok, true, JSON.stringify(preview));
+    if (!preview.ok) return;
+    assert.deepEqual(preview.missingFields, [
+      { tag: "{{business.phone}}", label: "Business phone" },
+    ]);
+  });
+
+  test("a duplicate copies the saved template as Copy of its name in this business", async () => {
+    const name = `Copy source ${stamp}`;
+    const saved = await saveEmailTemplateAction(draft({ name, subject: "Original subject" }));
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    if (!saved.ok) return;
+
+    const copied = await duplicateEmailTemplateAction(saved.template.id);
+    assert.equal(copied.ok, true, JSON.stringify(copied));
+    if (!copied.ok) return;
+    assert.notEqual(copied.template.id, saved.template.id);
+    assert.equal(copied.template.tenantId, tenantA.id);
+    assert.equal(copied.template.name, `Copy of ${name}`);
+    assert.equal(copied.template.subject, "Original subject");
+    assert.deepEqual(copied.template.blocks, saved.template.blocks);
+
+    const listed = await listEmailTemplates(service, tenantA.id);
+    assert.equal(listed.ok, true);
+    if (listed.ok) assert.ok(listed.data.some((row) => row.id === copied.template.id));
+    const other = await listEmailTemplates(service, tenantB.id);
     assert.equal(other.ok, true);
-    assert.ok(other.html.includes(tenantA.business_name));
-    assert.equal(other.html.includes(tenantB.business_name), false);
+    if (other.ok) assert.equal(other.data.some((row) => row.id === copied.template.id), false);
+  });
+
+  test("a duplicate with an existing copy name or an unknown id fails and creates nothing", async () => {
+    const name = `Copy clash ${stamp}`;
+    const saved = await saveEmailTemplateAction(draft({ name }));
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    if (!saved.ok) return;
+    const first = await duplicateEmailTemplateAction(saved.template.id);
+    assert.equal(first.ok, true, JSON.stringify(first));
+
+    const before = await service
+      .from("email_templates")
+      .select("id")
+      .eq("tenant_id", tenantA.id);
+    assert.equal(before.error, null, String(before.error));
+    const second = await duplicateEmailTemplateAction(saved.template.id);
+    assert.equal(second.ok, false);
+    if (!second.ok) assert.equal(second.error, "You already have a template with this name.");
+    const after = await service
+      .from("email_templates")
+      .select("id")
+      .eq("tenant_id", tenantA.id);
+    assert.equal(after.error, null, String(after.error));
+    assert.equal(after.data.length, before.data.length);
+
+    const missing = await duplicateEmailTemplateAction(crypto.randomUUID());
+    assert.equal(missing.ok, false);
+    if (!missing.ok) assert.equal(missing.error, "That email template is not available.");
+    const invalid = await duplicateEmailTemplateAction("not-a-uuid");
+    assert.equal(invalid.ok, false);
+    if (!invalid.ok) assert.equal(invalid.error, "That email template is not available.");
   });
 
   test("a test send goes only to the signed-in address with the PR-AXIS sender and business name", async () => {

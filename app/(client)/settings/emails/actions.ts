@@ -4,14 +4,22 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { deleteEmailTemplate, saveEmailTemplate } from "@/lib/db/email-templates";
+import {
+  deleteEmailTemplate,
+  duplicateEmailTemplate,
+  saveEmailTemplate,
+} from "@/lib/db/email-templates";
 import { getSystemSetting } from "@/lib/db/systemSettings";
 import {
+  EMAIL_PREVIEW_SAMPLE,
   emailTemplateDraftSchema,
   emailTemplateFieldErrors,
   emailTemplatePreviewSchema,
   emailTemplateSaveSchema,
+  mergeValues,
+  missingMergeFields,
   unknownMergeTags,
+  type EmailPreviewField,
   type EmailTemplateRecord,
 } from "@/lib/email-templates";
 import { AppError, toAppError } from "@/lib/errors";
@@ -30,7 +38,18 @@ export type EmailTemplateSaveResult =
   | { ok: false; error: string; fields?: Record<string, string> };
 
 export type EmailTemplatePreviewResult =
-  | { ok: true; subject: string; html: string; text: string; unknownTags: string[] }
+  | {
+      ok: true;
+      subject: string;
+      html: string;
+      text: string;
+      unknownTags: string[];
+      missingFields: EmailPreviewField[];
+    }
+  | { ok: false; error: string };
+
+export type EmailTemplateDuplicateResult =
+  | { ok: true; template: EmailTemplateRecord }
   | { ok: false; error: string };
 
 export type EmailTemplateTestResult =
@@ -95,6 +114,52 @@ export async function saveEmailTemplateAction(input: unknown): Promise<EmailTemp
   }
 }
 
+export async function duplicateEmailTemplateAction(
+  id: unknown,
+): Promise<EmailTemplateDuplicateResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      throw new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "Role cannot duplicate email templates" },
+      });
+    }
+
+    const parsed = z.string().uuid().safeParse(id);
+    if (!parsed.success) return { ok: false, error: "That email template is not available." };
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const copied = await duplicateEmailTemplate(supabase, session.data.tenant.id, parsed.data);
+    if (!copied.ok) {
+      if (copied.error.detail.databaseCode === "23505") {
+        return { ok: false, error: "You already have a template with this name." };
+      }
+      if (copied.error.code === "CRM_EMAIL_TEMPLATE_NOT_FOUND") {
+        return { ok: false, error: "That email template is not available." };
+      }
+      throw copied.error;
+    }
+
+    revalidatePath("/settings/emails");
+    return { ok: true, template: copied.data };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_SAVE_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "settings" },
+        "The email template was not copied. Try again.",
+      ),
+    };
+  }
+}
+
 export async function deleteEmailTemplateAction(id: unknown): Promise<{ ok: boolean; error?: string }> {
   let tenantId: string | null = null;
   try {
@@ -143,8 +208,24 @@ export async function previewEmailTemplateAction(
       return { ok: false, error: firstMessage(fields) };
     }
 
-    const rendered = await renderEmailTemplate(parsed.data, emailBusinessFacts(session.data.tenant));
-    return { ok: true, ...rendered, unknownTags: unknownMergeTags(parsed.data) };
+    const previewBusiness = {
+      ...emailBusinessFacts(session.data.tenant),
+      name: EMAIL_PREVIEW_SAMPLE.businessName,
+    };
+    const previewCustomer = {
+      name: EMAIL_PREVIEW_SAMPLE.name,
+      email: EMAIL_PREVIEW_SAMPLE.email,
+    };
+    const rendered = await renderEmailTemplate(parsed.data, previewBusiness, previewCustomer);
+    return {
+      ok: true,
+      ...rendered,
+      unknownTags: unknownMergeTags(parsed.data),
+      missingFields: missingMergeFields(
+        parsed.data,
+        mergeValues(previewBusiness, previewCustomer),
+      ),
+    };
   } catch (cause) {
     const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_RENDER_FAILED");
     return {

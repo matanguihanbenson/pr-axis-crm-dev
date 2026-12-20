@@ -1,9 +1,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
-import type {
-  EmailBlock,
-  EmailTemplateRecord,
-  EmailTemplateSaveInput,
+import {
+  copyEmailTemplateName,
+  draftFromTemplate,
+  type EmailBlock,
+  type EmailTemplateRecord,
+  type EmailTemplateSaveInput,
 } from "@/lib/email-templates";
 import { query, type Result } from "./result";
 
@@ -118,6 +120,22 @@ export async function saveEmailTemplate(
     return { ok: false, error: new AppError("CRM_EMAIL_TEMPLATE_NOT_FOUND") };
   }
   return { ok: true, data: toRecord(result.data) };
+}
+
+export async function duplicateEmailTemplate(
+  supabase: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<EmailTemplateRecord>> {
+  const original = await getEmailTemplate(supabase, tenantId, id);
+  if (!original.ok) return original;
+  if (!original.data) {
+    return { ok: false, error: new AppError("CRM_EMAIL_TEMPLATE_NOT_FOUND") };
+  }
+  return saveEmailTemplate(supabase, tenantId, {
+    ...draftFromTemplate(original.data),
+    name: copyEmailTemplateName(original.data.name),
+  });
 }
 
 export async function deleteEmailTemplate(
