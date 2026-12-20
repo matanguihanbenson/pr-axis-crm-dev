@@ -24,6 +24,9 @@ import {
   RECORD_SEARCH_LOADING,
   RECORD_SEARCH_MAX_QUERY,
   RECORD_SEARCH_MIN,
+  RECORD_SEARCH_PLACEHOLDER,
+  RECORD_SEARCH_PROMPT,
+  recordGroupTitle,
   type RecordSearchResponse,
 } from "@/lib/record-search";
 import {
@@ -174,8 +177,9 @@ function GlobalSearchDialog({
   const recordError = visible && !visible.response.ok ? visible.response.error : null;
   const recordsLoading = search.length >= RECORD_SEARCH_MIN && !visible;
 
+  const showPrompt = search.length < RECORD_SEARCH_MIN;
   const sections: PaletteSection[] = [];
-  if (actions.length > 0) {
+  if (!showPrompt && actions.length > 0) {
     sections.push({
       key: "actions",
       label: "Quick actions",
@@ -184,7 +188,7 @@ function GlobalSearchDialog({
       items: actions,
     });
   }
-  if (pages.length > 0) {
+  if (!showPrompt && pages.length > 0) {
     sections.push({
       key: "pages",
       label: "Pages",
@@ -193,7 +197,7 @@ function GlobalSearchDialog({
       items: pages,
     });
   }
-  if (recordData) {
+  if (!showPrompt && recordData) {
     for (const group of recordData.groups) {
       sections.push({
         key: `records:${group.key}`,
@@ -226,6 +230,7 @@ function GlobalSearchDialog({
   const activeItem = activeIndex >= 0 ? ordered[activeIndex] : undefined;
   const activeOptionId = activeIndex >= 0 ? `${listboxId}-option-${activeIndex}` : undefined;
   const emptyResult =
+    !showPrompt &&
     actions.length === 0 &&
     pages.length === 0 &&
     !recordData?.groups.length &&
@@ -289,12 +294,12 @@ function GlobalSearchDialog({
             ref={inputRef}
             type="search"
             role="combobox"
-            aria-label="Search records, pages, and actions"
+            aria-label={RECORD_SEARCH_PLACEHOLDER}
             aria-expanded="true"
             aria-controls={listboxId}
             aria-autocomplete="list"
             aria-activedescendant={activeOptionId}
-            placeholder="Search records, pages, and actions"
+            placeholder={RECORD_SEARCH_PLACEHOLDER}
             autoComplete="off"
             spellCheck={false}
             maxLength={RECORD_SEARCH_MAX_QUERY}
@@ -328,8 +333,11 @@ function GlobalSearchDialog({
                   {recordError}
                 </p>
               ) : null}
-              {emptyResult ? (
+              {emptyResult && !showPrompt ? (
                 <p className="text-sm text-muted">{RECORD_SEARCH_EMPTY}</p>
+              ) : null}
+              {showPrompt ? (
+                <p className="text-sm text-muted">{RECORD_SEARCH_PROMPT}</p>
               ) : null}
             </div>
           ) : null}
@@ -339,12 +347,18 @@ function GlobalSearchDialog({
               {indexedSections.map((section) => (
                 <section key={section.key} aria-label={section.label} className="py-1">
                   <div className="flex items-baseline justify-between gap-3 px-4 py-1">
-                    <h3 className="text-xs font-semibold text-muted">{section.label}</h3>
-                    <span className="text-xs tabular-nums text-muted">
-                      {section.shown < section.total
-                        ? `${section.shown} of ${section.total}`
-                        : section.total}
-                    </span>
+                    <h3 className="text-xs font-semibold text-muted">
+                      {section.key.startsWith("records:")
+                        ? recordGroupTitle(section.label, section.total)
+                        : section.label}
+                    </h3>
+                    {section.key.startsWith("records:") ? null : (
+                      <span className="text-xs tabular-nums text-muted">
+                        {section.shown < section.total
+                          ? `${section.shown} of ${section.total}`
+                          : section.total}
+                      </span>
+                    )}
                   </div>
                   <ul>
                     {section.items.map((item) => (

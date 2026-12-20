@@ -59,7 +59,7 @@ export async function searchBusinessRecords(
   const hasContacts = hasFeature("core_crm", "contacts");
   const hasDeals = hasFeature("core_crm", "pipeline");
   const hasQuotes = hasFeature("core_crm", "quotes");
-  const hasServices = hasFeature("core_crm", "services");
+  const hasProjects = hasFeature("core_crm", "projects");
 
   const orTerm = escapeOrValue(search);
   const orPattern = `%${orTerm}%`;
@@ -73,7 +73,7 @@ export async function searchBusinessRecords(
   const definitions: GroupRead[] = [
     {
       key: "contacts",
-      label: "Contacts",
+      label: "People",
       read: () =>
         query<{ rows: GroupRow[]; total: number }>(async () => {
           const { data, count, error } = await supabase
@@ -271,19 +271,18 @@ export async function searchBusinessRecords(
         }),
     },
     {
-      key: "services",
-      label: "Services",
+      key: "projects",
+      label: "Projects",
       read: () =>
         query<{ rows: GroupRow[]; total: number }>(async () => {
-          if (!hasServices) return { data: { rows: [], total: 0 }, error: null };
+          if (!hasProjects) return { data: { rows: [], total: 0 }, error: null };
           const { data, count, error } = await supabase
-            .from("services")
+            .from("projects")
             .select("id, name", { count: "exact" })
             .eq("tenant_id", tenantId)
             .ilike("name", singlePattern)
-            .order("is_active", { ascending: false })
-            .order("name", { ascending: true })
-            .order("id", { ascending: true })
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: false })
             .limit(limit);
           if (error) return { data: null, error };
           const rows = (data ?? []) as Array<{ id: string; name: string }>;
@@ -293,7 +292,7 @@ export async function searchBusinessRecords(
                 id: row.id,
                 title: row.name,
                 detail: null,
-                href: `/services?service=${encodeURIComponent(row.id)}`,
+                href: `/projects/${row.id}`,
               })),
               total: count ?? 0,
             },
@@ -307,7 +306,7 @@ export async function searchBusinessRecords(
     if (definition.key === "contacts" || definition.key === "companies") return hasContacts;
     if (definition.key === "deals") return hasDeals;
     if (definition.key === "invoices" || definition.key === "quotes") return hasQuotes;
-    return hasServices;
+    return hasProjects;
   });
 
   const results = await Promise.all(

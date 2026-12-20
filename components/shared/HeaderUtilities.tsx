@@ -48,9 +48,9 @@ export function HeaderUtilities() {
       {search ? (
         <button
           type="button"
-          aria-label="Search records"
+          aria-label="Search this business"
           aria-keyshortcuts="Control+K Meta+K"
-          title="Search records (Ctrl+K)"
+          title="Search this business (Ctrl+K)"
           onClick={search.open}
           className="inline-flex size-7 touch-target items-center justify-center rounded-control text-muted hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >

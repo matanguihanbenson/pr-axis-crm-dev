@@ -37,7 +37,7 @@ if (!url || !serviceKey) {
     featureKey("core_crm", "contacts"),
     featureKey("core_crm", "pipeline"),
     featureKey("core_crm", "quotes"),
-    featureKey("core_crm", "services"),
+    featureKey("core_crm", "projects"),
   ];
 
   let tenantA;
@@ -50,7 +50,7 @@ if (!url || !serviceKey) {
   let billCompanyId;
   let dealId;
   let quoteId;
-  let serviceId;
+  let projectId;
   let invoiceContactId;
   let invoiceCompanyId;
 
@@ -201,10 +201,10 @@ if (!url || !serviceKey) {
       status: "draft",
     });
 
-    serviceId = await insertOne("services", {
+    projectId = await insertOne("projects", {
       tenant_id: tenantA,
-      name: `Service ${unique}`,
-      is_active: true,
+      name: `Project ${unique}`,
+      stage: "plan",
     });
 
     invoiceContactId = await makeInvoice(tenantA, {
@@ -281,7 +281,7 @@ if (!url || !serviceKey) {
     const byName = await read(tenantA, `Name ${unique}`);
     const nameGroup = group(byName, "contacts");
     assert.ok(nameGroup);
-    assert.equal(nameGroup.label, "Contacts");
+    assert.equal(nameGroup.label, "People");
     assert.ok(nameGroup.items.some((item) => item.id === contactNameId));
     assert.equal(nameGroup.items.find((item) => item.id === contactNameId)?.href, `/contacts/${contactNameId}`);
 
@@ -330,17 +330,17 @@ if (!url || !serviceKey) {
     const byQuoteNumber = await read(tenantA, `Q-${unique}`);
     assert.ok(group(byQuoteNumber, "quotes")?.items.some((item) => item.id === quoteId));
 
-    const byService = await read(tenantA, `Service ${unique}`);
+    const byProject = await read(tenantA, `Project ${unique}`);
     assert.equal(
-      group(byService, "services")?.items.find((item) => item.id === serviceId)?.href,
-      `/services?service=${serviceId}`,
+      group(byProject, "projects")?.items.find((item) => item.id === projectId)?.href,
+      `/projects/${projectId}`,
     );
 
     assert.equal(group(byCompany, "companies")?.label, "Companies");
     assert.equal(dealGroup?.label, "Deals");
     assert.equal(numberInvoiceGroup?.label, "Invoices");
     assert.equal(group(byQuoteTitle, "quotes")?.label, "Quotes");
-    assert.equal(group(byService, "services")?.label, "Services");
+    assert.equal(group(byProject, "projects")?.label, "Projects");
   });
 
   test("tenant scope hides other businesses and deleted or archived records", async () => {
@@ -368,7 +368,7 @@ if (!url || !serviceKey) {
     const empty = await read(tenantA, `nothing-matches-${unique}`);
     assert.equal(empty.total, 0);
     assert.deepEqual(empty.groups, []);
-    assert.equal(RECORD_SEARCH_EMPTY, "No records match that search.");
+    assert.equal(RECORD_SEARCH_EMPTY, "Nothing matches that word.");
   });
 
   test("each group is capped while the total still reports every match", async () => {
@@ -394,7 +394,7 @@ if (!url || !serviceKey) {
     assert.equal(result.groups.some((entry) => entry.key === "deals"), false);
     assert.equal(result.groups.some((entry) => entry.key === "invoices"), false);
     assert.equal(result.groups.some((entry) => entry.key === "quotes"), false);
-    assert.equal(result.groups.some((entry) => entry.key === "services"), false);
+    assert.equal(result.groups.some((entry) => entry.key === "projects"), false);
 
     const none = await read(tenantA, `Deal ${unique}`, []);
     assert.equal(none.total, 0);
@@ -403,7 +403,7 @@ if (!url || !serviceKey) {
     const quotesOnly = [featureKey("core_crm", "quotes")];
     const quotes = await read(tenantA, `Quote ${unique}`, quotesOnly);
     assert.equal(quotes.groups.some((entry) => entry.key === "quotes"), true);
-    assert.equal(quotes.groups.some((entry) => entry.key === "services"), false);
+    assert.equal(quotes.groups.some((entry) => entry.key === "projects"), false);
   });
 
   test("the overlay uses the shortcut, debounce, minimum, cap, empty line and record links", () => {
@@ -415,7 +415,7 @@ if (!url || !serviceKey) {
 
     assert.match(shellSource, /GlobalSearchProvider/);
     assert.match(headerSource, /useGlobalSearch/);
-    assert.match(headerSource, /aria-label="Search records"/);
+    assert.match(headerSource, /aria-label="Search this business"/);
     assert.match(headerSource, /search\.open/);
     assert.match(overlaySource, /RECORD_SEARCH_DEBOUNCE_MS/);
     assert.match(overlaySource, /RECORD_SEARCH_MIN/);
