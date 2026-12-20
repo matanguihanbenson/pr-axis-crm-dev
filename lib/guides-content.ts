@@ -2320,8 +2320,12 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The board, the pipeline name, and the **Board** and **List** views.",
       },
       {
-        text: "The Pipeline page shows open deals and open value for each stage in your stage order, plus all open deals and what you won this month. Search by deal title or contact name. When your business has more than one member, filter by owner. Each card opens the deal.",
-        see: "The totals **Open deals**, **Won this month** and **Open deals by stage**, **Search deals** with **Deal title or contact name**, and **Owner** when there is more than one member.",
+        text: "Read the line above the board. It shows the total open pipeline value and how many open deals you have, in your business currency. Closed and won stages stay out. For example, it reads ₱120,000 across 8 open deals. When no deal is open, it reads **No open deals yet.**",
+        see: "The open total, and a small line **Deals with no value in your currency count in the deal count and add nothing to the total.** when a deal adds nothing to the total.",
+      },
+      {
+        text: "Read the top of each column. Under the stage name, a muted line shows how many deals are in that stage and the sum of their values, such as 6 deals · $16,000. A zero sum shows plainly, as 0 deals · $0.",
+        see: "The stage name, then the deal count and sum. **Search deals** with **Deal title or contact name**, and **Owner** when there is more than one member. Each card opens the deal.",
       },
       {
         text: "Find a lead that came in. It has one card, in the first stage.",
@@ -2349,7 +2353,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[pipeline/the-columns-and-stages]] for the column names and their order.",
     related: ["pipeline/the-columns-and-stages", "pipeline/the-empty-board"],
     source:
-      "app/(client)/pipeline/page.tsx; components/client/PipelineView.tsx; components/client/pipeline/PipelineStageSummary.tsx; lib/db/opportunities-board.ts; agents/specs/leads-companies.md step 3",
+      "app/(client)/pipeline/page.tsx; components/client/PipelineView.tsx; components/client/pipeline/PipelineValueHeader.tsx; components/client/pipeline/PipelineStageHeading.tsx; lib/db/opportunities-board.ts; agents/specs/leads-companies.md step 3",
     labels: [
       "Pipeline",
       "Board",
@@ -2370,13 +2374,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Clear all",
       "Archive",
       "Remove",
-      "Open deals",
-      "Won this month",
-      "Open deals by stage",
       "Search deals",
       "Deal title or contact name",
       "Owner",
       "No deals in this stage yet.",
+      "No open deals yet.",
+      "Deals with no value in your currency count in the deal count and add nothing to the total.",
     ],
     routes: ["/pipeline", "/leads"],
   },
@@ -2391,8 +2394,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     stepsTitle: "What each column shows",
     steps: [
       {
-        text: "Read the stage name at the top of a column.",
-        see: "The stage name, the number of deals, and the open value when there is one.",
+        text: "Read the stage name at the top of a column. Under it, a muted line shows the deal count and the sum of the values in that stage, in your business currency. A zero sum shows plainly, as 0 deals · $0.",
+        see: "The stage name, then the deal count and sum. Deals with no value still count in the deal count and add nothing to the sum.",
       },
       {
         text: "The default board runs New, Contacted, Booked, Won and Lost.",

@@ -24,17 +24,11 @@ export type OpportunityFilters = {
   owner: string;
 };
 
-export type WonSummary = {
-  count: number;
-  amount: number;
-};
-
 export type PipelineBoardData = {
   stages: PipelineStage[];
   cards: OpportunityCard[];
   allTags: string[];
   dealFieldValues: Record<string, Record<string, string>>;
-  wonThisMonth: WonSummary;
 };
 
 const NEEDS_ATTENTION_MS = 7 * 24 * 60 * 60 * 1000;
@@ -101,8 +95,8 @@ export type BoardColumn = {
   name: string;
   count: number;
   amount: number;
-  /** As in "Contacted · 4 deals · $6,200". */
-  header: string;
+  /** As in "4 deals · $6,200", with the zero shown when the sum is zero. */
+  summary: string;
   emptySentence: string;
 };
 
@@ -116,9 +110,9 @@ export type BoardRow = {
 
 export type BoardSummary = {
   band: string;
+  noValueNote: string | null;
   openCount: number;
   openAmount: number;
-  closingThisMonth: number;
   columns: BoardColumn[];
   closing: BoardRow[];
   quiet: BoardRow[];
@@ -127,10 +121,13 @@ export type BoardSummary = {
 };
 
 export const BOARD_EMPTY = {
-  band: "No deal is open right now.",
+  band: "No open deals yet.",
   closing: "No deal closes in the next seven days without a next step.",
   quiet: "No deal has been quiet for fourteen days or more.",
 } as const;
+
+export const BOARD_NO_VALUE_NOTE =
+  "Deals with no value in your currency count in the deal count and add nothing to the total.";
 
 export function dealCountWords(count: number): string {
   return count === 1 ? "1 deal" : `${count} deals`;
@@ -142,16 +139,6 @@ export function openDealCountWords(count: number): string {
 
 export function stageEmptySentence(): string {
   return "No deals in this stage yet.";
-}
-
-export function wonSummary(
-  rows: Array<{ value_amount: number | string | null; value_currency_code: string | null }>,
-  currency: string | null,
-): WonSummary {
-  return {
-    count: rows.length,
-    amount: rows.reduce((total, row) => total + dealMoney(row, currency), 0),
-  };
 }
 
 /** Whole money where it is whole, so a header reads "$6,200" and not "$6,200.00". */
@@ -170,49 +157,19 @@ function dealMoney(
   return Number.isFinite(amount) ? amount : 0;
 }
 
-export function stageHeader(
-  stage: StageLike,
-  count: number,
-  amount: number,
-  currency: string | null,
-): string {
-  const parts = [stage.name, dealCountWords(count)];
-  if (amount > 0 && currency) parts.push(boardMoney(amount, currency));
-  return parts.join(" · ");
-}
-
 export function bandSentence(
   openCount: number,
   openAmount: number,
-  closingThisMonth: number,
   currency: string | null,
 ): string {
   if (openCount === 0) return BOARD_EMPTY.band;
-  const deals = openCount === 1 ? "1 deal is open" : `${openCount} deals are open`;
-  const first =
-    openAmount > 0 && currency
-      ? `${deals} for ${boardMoney(openAmount, currency)}.`
-      : `${deals}, and none has a value.`;
-  const second =
-    closingThisMonth === 0
-      ? "No deal is expected to close this month."
-      : closingThisMonth === 1
-        ? "1 is expected to close this month."
-        : `${closingThisMonth} are expected to close this month.`;
-  return `${first} ${second}`;
+  return `${boardMoney(openAmount, currency)} across ${openDealCountWords(openCount)}`;
 }
 
 function addDays(date: string, days: number): string {
   return new Date(new Date(`${date.slice(0, 10)}T00:00:00Z`).getTime() + days * DAY_MS)
     .toISOString()
     .slice(0, 10);
-}
-
-export function monthBounds(today: string): { start: string; end: string } {
-  const on = new Date(`${today.slice(0, 10)}T00:00:00Z`);
-  const start = new Date(Date.UTC(on.getUTCFullYear(), on.getUTCMonth(), 1));
-  const end = new Date(Date.UTC(on.getUTCFullYear(), on.getUTCMonth() + 1, 0));
-  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
 }
 
 /** Whole days since an instant, on the elapsed clock. */
@@ -227,7 +184,6 @@ export function boardSummary(
   options: { today: string; currency: string | null; now?: Date },
 ): BoardSummary {
   const now = (options.now ?? new Date(`${options.today.slice(0, 10)}T12:00:00Z`)).getTime();
-  const month = monthBounds(options.today);
   const soon = addDays(options.today, CLOSING_SOON_DAYS);
   const openStages = stages.filter((stage) => !stage.is_won && !stage.is_lost);
   const openStageIds = new Set(openStages.map((stage) => stage.id));
@@ -243,7 +199,7 @@ export function boardSummary(
       name: stage.name,
       count: column.length,
       amount,
-      header: stageHeader(stage, column.length, amount, options.currency),
+      summary: `${dealCountWords(column.length)} · ${boardMoney(amount, options.currency)}`,
       emptySentence: stageEmptySentence(),
     };
   });
@@ -280,24 +236,18 @@ export function boardSummary(
       href: `/pipeline/${card.id}`,
     }));
 
+  const openAmount = columns.reduce((total, column) => total + column.amount, 0);
   return {
-    band: bandSentence(open.length, columns.reduce((total, column) => total + column.amount, 0), closingThisMonth(open, month), options.currency),
+    band: bandSentence(open.length, openAmount, options.currency),
+    noValueNote: open.some((card) => dealMoney(card, options.currency) === 0)
+      ? BOARD_NO_VALUE_NOTE
+      : null,
     openCount: open.length,
-    openAmount: columns.reduce((total, column) => total + column.amount, 0),
-    closingThisMonth: closingThisMonth(open, month),
+    openAmount,
     columns,
     closing,
     quiet,
     closingEmpty: BOARD_EMPTY.closing,
     quietEmpty: BOARD_EMPTY.quiet,
   };
-}
-
-function closingThisMonth(cards: OpportunityCard[], month: { start: string; end: string }): number {
-  return cards.filter(
-    (card) =>
-      card.expected_close_date != null &&
-      card.expected_close_date.slice(0, 10) >= month.start &&
-      card.expected_close_date.slice(0, 10) <= month.end,
-  ).length;
 }

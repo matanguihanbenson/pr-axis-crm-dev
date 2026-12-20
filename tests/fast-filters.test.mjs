@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
     matchesOpportunity,
     openPipelineCards,
     pipelineTags,
-    wonSummary,
   } = await import("@/lib/db/opportunities-board");
 
 const NOW = new Date("2026-12-15T12:00:00Z").getTime();
@@ -93,13 +92,3 @@ test("open pipeline cards exclude won and lost stages and tags stay unique and s
   assert.deepEqual(pipelineTags(cards), ["alpha", "lost", "vip", "web", "won"]);
 });
 
-test("won totals count every deal and add only the business currency", () => {
-  const rows = [
-    { value_amount: 5000, value_currency_code: "USD" },
-    { value_amount: 900, value_currency_code: "EUR" },
-    { value_amount: null, value_currency_code: "USD" },
-    { value_amount: "250.5", value_currency_code: "USD" },
-  ];
-  assert.deepEqual(wonSummary(rows, "USD"), { count: 4, amount: 5250.5 });
-  assert.deepEqual(wonSummary(rows, null), { count: 4, amount: 0 });
-});

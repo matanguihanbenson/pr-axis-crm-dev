@@ -13,7 +13,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
 import { pickUpLaterLeads } from "@/lib/db/leads";
 import { listOpportunityCards } from "@/lib/db/opportunities";
-import { getPipelineWonSummary, listArchivedDeals } from "@/lib/db/opportunity-archive";
+import { listArchivedDeals } from "@/lib/db/opportunity-archive";
 import { reportRange } from "@/lib/db/reports";
 import { listFieldDefs, readFieldValuesForRecords } from "@/lib/db/custom-fields";
 import { openPipelineCards, pipelineTags } from "@/lib/db/opportunities-board";
@@ -126,18 +126,15 @@ export default async function PipelinePage({
 
   const timeZone = tenant.timezone ?? "UTC";
   const today = dateInZone(new Date(), timeZone);
-  const monthRange = reportRange("this_month", today, timeZone);
   const tenantCurrency = currency.ok ? currency.data : null;
-  const [stages, cards, allStages, wonThisMonth] = await Promise.all([
+  const [stages, cards, allStages] = await Promise.all([
     listStagesForPipeline(supabase, pipeline.id),
     listOpportunityCards(supabase, pipeline.id, { openLeadsOnly: true }),
     listStagesForPipelines(supabase, live.map((row) => row.id)),
-    getPipelineWonSummary(supabase, tenantId, pipeline.id, monthRange, tenantCurrency),
   ]);
   if (!stages.ok) return <ErrorBox error={stages.error} showCode={role === "praxis_admin"} />;
   if (!cards.ok) return <ErrorBox error={cards.error} showCode={role === "praxis_admin"} />;
   if (!allStages.ok) return <ErrorBox error={allStages.error} showCode={role === "praxis_admin"} />;
-  if (!wonThisMonth.ok) return <ErrorBox error={wonThisMonth.error} showCode={role === "praxis_admin"} />;
 
   const openCards = openPipelineCards(cards.data, stages.data);
   const allTags = pipelineTags(cards.data);
@@ -185,7 +182,6 @@ export default async function PipelinePage({
         pipeline={pipeline}
         stages={stages.data}
         cards={openCards}
-        wonThisMonth={wonThisMonth.data}
         currency={tenantCurrency}
         canManage={can(role, "settings.write")}
         canClose={can(role, "contacts.write")}

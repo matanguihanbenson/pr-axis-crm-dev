@@ -1,6 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { query, type Result } from "./result";
-import { wonSummary, type WonSummary } from "./opportunities-board";
 
 export type ArchivedDeal = {
   id: string;
@@ -60,29 +59,6 @@ export async function listArchivedDeals(
     if (error) return { data: null, error };
     return { data: { rows: (data ?? []) as ArchivedDeal[], total: count ?? 0 }, error: null };
   });
-}
-
-/** Won deals in one pipeline for a date range, counted with the board money rule. */
-export async function getPipelineWonSummary(
-  supabase: SupabaseClient,
-  tenantId: string,
-  pipelineId: string,
-  range: { startIso: string; endIso: string },
-  currency: string | null,
-): Promise<Result<WonSummary>> {
-  const rows = await query<Array<{ value_amount: number | string | null; value_currency_code: string | null }>>(
-    () =>
-      supabase
-        .from("opportunity_archive")
-        .select("value_amount, value_currency_code")
-        .eq("tenant_id", tenantId)
-        .eq("pipeline_id", pipelineId)
-        .eq("contact_lifecycle", "won")
-        .gte("archived_at", range.startIso)
-        .lt("archived_at", range.endIso),
-  );
-  if (!rows.ok) return rows;
-  return { ok: true, data: wonSummary(rows.data, currency) };
 }
 
 export type ArchivePerson = {

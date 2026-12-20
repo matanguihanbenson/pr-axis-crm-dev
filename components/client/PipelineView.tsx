@@ -27,7 +27,8 @@ import { useCachedViews } from "@/components/client/useCachedViews";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { OpportunityDialog } from "./OpportunityDialog";
 import { closeDateLine, dueLine, hasNextStep, quietDaysLast, quietLine } from "./pipeline/deal-labels";
-import { PipelineStageSummary } from "./pipeline/PipelineStageSummary";
+import { PipelineStageHeading } from "./pipeline/PipelineStageHeading";
+import { PipelineValueHeader } from "./pipeline/PipelineValueHeader";
 import {
   boardSummary,
   matchesOpportunity,
@@ -36,7 +37,6 @@ import {
   type BoardSummary,
   type OpportunityFilters,
   type PipelineBoardData,
-  type WonSummary,
 } from "@/lib/db/opportunities-board";
 import { ManagePipelinesDialog } from "./ManagePipelinesDialog";
 import { LeadActions, type LeadCloseDialog } from "./LeadActions";
@@ -165,7 +165,6 @@ export function PipelineView({
   pipeline,
   stages: initialStages,
   cards: initialCards,
-  wonThisMonth,
   currency,
   canManage,
   canClose,
@@ -187,7 +186,6 @@ export function PipelineView({
   pipeline: Pipeline;
   stages: PipelineStage[];
   cards: OpportunityCard[];
-  wonThisMonth: WonSummary;
   currency: string | null;
   canManage: boolean;
   canClose: boolean;
@@ -230,9 +228,8 @@ export function PipelineView({
       cards: initialCards,
       allTags: initialAllTags,
       dealFieldValues: initialDealFieldValues,
-      wonThisMonth,
     }),
-    [initialStages, initialCards, initialAllTags, initialDealFieldValues, wonThisMonth],
+    [initialStages, initialCards, initialAllTags, initialDealFieldValues],
   );
   const { data, loading, error, select, prefetch, retry, update } = useCachedViews<PipelineBoardData>({
     initialKey: pipeline.id,
@@ -244,7 +241,6 @@ export function PipelineView({
   const stages = data.stages;
   const allTags = data.allTags;
   const dealFieldValues = data.dealFieldValues;
-  const wonForBoard = data.wonThisMonth;
   const tab = state.tab;
   const filters = state.filters;
   const sort = state.sort;
@@ -614,7 +610,7 @@ export function PipelineView({
         </div>
       </div>
 
-      <p className="text-sm text-ink">{summary.band}</p>
+      <PipelineValueHeader summary={summary} />
       {loading ? (
         <p role="status" aria-live="polite" className="text-xs text-muted">
           Loading…
@@ -725,12 +721,6 @@ export function PipelineView({
           ) : null}
         </CardBody>
       </SurfaceCard>
-
-      <PipelineStageSummary
-        summary={summary}
-        wonThisMonth={wonForBoard}
-        currency={currency}
-      />
 
       {tab === "board" ? (
         <SurfaceCard>
@@ -845,22 +835,23 @@ export function PipelineView({
                   )}
                 >
                   <div className="border-b border-hairline px-3 py-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-xs font-medium break-words text-ink">
-                        {heading?.header ?? stage.name}
-                      </p>
-                      <button
-                        type="button"
-                        aria-label={`Quick add to ${stage.name}`}
-                        onClick={() => {
-                          setCreateStage(stage.id);
-                          setCreateOpen(true);
-                        }}
-                        className="text-muted hover:text-ink"
-                      >
-                        <Plus className="size-3.5" aria-hidden />
-                      </button>
-                    </div>
+                    <PipelineStageHeading
+                      stageName={stage.name}
+                      summary={heading?.summary ?? null}
+                      action={
+                        <button
+                          type="button"
+                          aria-label={`Quick add to ${stage.name}`}
+                          onClick={() => {
+                            setCreateStage(stage.id);
+                            setCreateOpen(true);
+                          }}
+                          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                        >
+                          <Plus className="size-3.5" aria-hidden />
+                        </button>
+                      }
+                    />
                   </div>
                   <div className="flex flex-1 flex-col gap-2 p-2">
                     {column.length === 0 ? (
@@ -901,10 +892,12 @@ export function PipelineView({
             const heading = columnOf(stage.id);
             return (
               <section key={stage.id}>
-                <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-medium text-ink">
-                    {heading?.header ?? stage.name}
-                  </h2>
+                <div className="mb-2">
+                  <PipelineStageHeading
+                    stageName={stage.name}
+                    summary={heading?.summary ?? null}
+                    compact
+                  />
                 </div>
                 {column.length === 0 ? (
                   <p className="rounded-control border border-dashed border-hairline px-3 py-3 text-xs text-muted">

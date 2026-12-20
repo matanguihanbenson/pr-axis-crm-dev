@@ -25,10 +25,12 @@ if (!url || !anonKey || !serviceKey) {
   const { listOpportunityCards } = await import("@/lib/db/opportunities");
   const { DEFAULT_NEXT_ACTION } = await import("@/components/client/pipeline/deal-labels");
   const { listPipelines, listStagesForPipeline } = await import("@/lib/db/pipeline");
-  const { getPipelineWonSummary } = await import("@/lib/db/opportunity-archive");
-  const { PipelineStageSummary } = await import("@/components/client/pipeline/PipelineStageSummary");
+  const { PipelineStageHeading } = await import("@/components/client/pipeline/PipelineStageHeading");
+  const { PipelineValueHeader } = await import("@/components/client/pipeline/PipelineValueHeader");
   const {
     BOARD_EMPTY,
+    BOARD_NO_VALUE_NOTE,
+    bandSentence,
     boardSummary,
     stageEmptySentence,
   } = await import("@/lib/db/opportunities-board");
@@ -315,14 +317,16 @@ if (!url || !anonKey || !serviceKey) {
     return { cards: cards.data, summary };
   }
 
-  test("only this business's deals are read", async () => {
-    const { cards } = await board();
+  test("only this business's deals are read and totalled", async () => {
+    const { cards, summary } = await board();
     assert.equal(
       cards.some((card) => card.id === ids.otherBusiness),
       false,
       "the other business's deal is not on this board",
     );
     assert.equal(cards.length, 7);
+    assert.equal(summary.openCount, 7, "the other business's deal is not counted");
+    assert.equal(summary.openAmount, 21000, "the other business's 88,888 is not counted");
     assert.equal(
       cards.some((card) => card.id === ids.closedInOpenStage),
       false,
@@ -330,14 +334,64 @@ if (!url || !anonKey || !serviceKey) {
     );
   });
 
+  test("the header line totals open value and open deals in the business currency", async () => {
+    const { summary } = await board();
+    assert.equal(summary.band, "$21,000 across 7 open deals");
+    assert.equal(bandSentence(8, 120000, "PHP"), "₱120,000 across 8 open deals");
+    assert.equal(bandSentence(1, 5000, "USD"), "$5,000 across 1 open deal");
+    const html = renderToStaticMarkup(createElement(PipelineValueHeader, { summary }));
+    assert.match(html, /\$21,000 across 7 open deals/);
+    assert.ok(html.includes(BOARD_NO_VALUE_NOTE));
+    assert.match(html, /text-xs text-muted/);
+  });
+
+  test("each open stage header shows its sum and deal count, with zero shown plainly", async () => {
+    const { summary } = await board();
+    const first = summary.columns.find((row) => row.id === stagesA[0].id);
+    const second = summary.columns.find((row) => row.id === stagesA[1].id);
+    const third = summary.columns.find((row) => row.id === stagesA[2].id);
+    assert.equal(first.count, 2);
+    assert.equal(first.amount, 7000);
+    assert.equal(first.summary, "2 deals · $7,000");
+    assert.equal(second.count, 2);
+    assert.equal(second.amount, 0);
+    assert.equal(second.summary, "2 deals · $0");
+    assert.equal(third.count, 3);
+    assert.equal(third.amount, 14000);
+    assert.equal(third.summary, "3 deals · $14,000");
+
+    const html = renderToStaticMarkup(
+      createElement(PipelineStageHeading, {
+        stageName: first.name,
+        summary: first.summary,
+      }),
+    );
+    assert.ok(html.includes(first.name));
+    assert.ok(html.includes("2 deals · $7,000"));
+    assert.match(html, /mt-0\.5 text-xs tabular-nums text-muted/);
+  });
+
   test("a deal with no value is counted in the count but not in the money", async () => {
     const { summary } = await board();
     assert.equal(summary.openCount, 7, "the closed deal in an open stage is not open");
     assert.equal(summary.openAmount, 21000, "5000 + 2000 + 3000 + 4000 + 7000");
+    assert.equal(summary.noValueNote, BOARD_NO_VALUE_NOTE);
     const column = summary.columns.find((row) => row.id === stagesA[1].id);
     assert.equal(column.count, 2, "the deal with no value and the one in euros");
     assert.equal(column.amount, 0, "neither adds money");
-    assert.equal(column.header, `${stagesA[1].name} · 2 deals`);
+    assert.equal(column.summary, "2 deals · $0");
+  });
+
+  test("no open deals shows the plain line and no value note", async () => {
+    const empty = boardSummary([], stagesA, { today: TODAY, currency: "USD", now: NOW });
+    assert.equal(empty.openCount, 0);
+    assert.equal(empty.openAmount, 0);
+    assert.equal(empty.band, "No open deals yet.");
+    assert.equal(empty.noValueNote, null);
+    assert.equal(empty.columns.every((row) => row.summary === "0 deals · $0"), true);
+    const html = renderToStaticMarkup(createElement(PipelineValueHeader, { summary: empty }));
+    assert.ok(html.includes("No open deals yet."));
+    assert.equal(html.includes(BOARD_NO_VALUE_NOTE), false);
   });
 
   test("the seven-day block lists only open deals with no next step", async () => {
@@ -363,55 +417,14 @@ if (!url || !anonKey || !serviceKey) {
     );
   });
 
-  test("a stage with no card shows its own sentence", async () => {
+  test("a stage with no card shows its zero sum, count and empty sentence", async () => {
     const { summary } = await board();
     const empty = summary.columns.find((row) => row.name === emptyStageName);
     assert.equal(empty.count, 0);
-    assert.equal(empty.header, `${emptyStageName} · 0 deals`);
+    assert.equal(empty.amount, 0);
+    assert.equal(empty.summary, "0 deals · $0");
     assert.equal(empty.emptySentence, stageEmptySentence());
     assert.equal(empty.emptySentence, "No deals in this stage yet.");
-  });
-
-  test("won this month counts this pipeline in the business currency", async () => {
-    const result = await getPipelineWonSummary(
-      service,
-      tenantA,
-      pipelineA,
-      { startIso: "2026-12-01T00:00:00.000Z", endIso: "2027-01-01T00:00:00.000Z" },
-      "USD",
-    );
-    assert.equal(result.ok, true, result.ok ? "" : String(result.error));
-    assert.deepEqual(result.data, { count: 2, amount: 2500 });
-
-    const noCurrency = await getPipelineWonSummary(
-      service,
-      tenantA,
-      pipelineA,
-      { startIso: "2026-12-01T00:00:00.000Z", endIso: "2027-01-01T00:00:00.000Z" },
-      null,
-    );
-    assert.equal(noCurrency.ok, true);
-    assert.deepEqual(noCurrency.data, { count: 2, amount: 0 });
-  });
-
-  test("the stage summary renders open totals, won this month and per-stage lines", async () => {
-    const { summary } = await board();
-    const html = renderToStaticMarkup(
-      createElement(PipelineStageSummary, {
-        summary,
-        wonThisMonth: { count: 2, amount: 2500 },
-        currency: "USD",
-      }),
-    );
-    assert.match(html, /Open deals/);
-    assert.match(html, /7 open deals/);
-    assert.match(html, /\$21,000/);
-    assert.match(html, /Won this month/);
-    assert.match(html, /2 deals/);
-    assert.match(html, /\$2,500/);
-    assert.match(html, /Open deals by stage/);
-    assert.match(html, new RegExp(emptyStageName));
-    assert.match(html, /No deals in this stage yet\./);
   });
 
   test("a lost deal is not counted in the open money", async () => {
@@ -429,10 +442,7 @@ if (!url || !anonKey || !serviceKey) {
     const { summary } = await board();
     assert.equal(summary.openCount, 6, "the lost deal left the board");
     assert.equal(summary.openAmount, 14000, "7000 left the open money");
-    assert.equal(
-      summary.band,
-      "6 deals are open for $14,000. 3 are expected to close this month.",
-    );
-    assert.equal(BOARD_EMPTY.band, "No deal is open right now.");
+    assert.equal(summary.band, "$14,000 across 6 open deals");
+    assert.equal(BOARD_EMPTY.band, "No open deals yet.");
   });
 }
