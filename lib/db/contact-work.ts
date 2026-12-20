@@ -19,10 +19,10 @@ import { queryPage, type Result } from "./result";
 import { taskDueWords } from "./tasks";
 
 export const CONTACT_WORK_EMPTY = {
-  quotes: "No quotes yet.",
-  invoices: "No invoices yet.",
-  visits: "No visits coming up.",
-  tasks: "No open tasks.",
+  quotes: "No quotes yet for this contact.",
+  invoices: "No invoices yet for this contact.",
+  visits: "No visits coming up for this contact.",
+  tasks: "No open tasks for this contact.",
 } as const;
 
 export type ContactWorkQuote = {

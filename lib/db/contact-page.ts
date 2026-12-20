@@ -1,5 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { activitySentence, type ActivityAction, type ActivityTargetType } from "@/lib/activity";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { getContact, readActivityPage } from "./contacts";
+import { followUpAssignees } from "./follow-up";
 import { listContactOpportunities } from "./opportunities";
 import { query, type Result } from "./result";
 import type { Contact } from "./types";
@@ -29,6 +32,7 @@ export type ContactDeal = {
   title: string;
   href: string;
   stage: string;
+  owner: string | null;
   amount: number | null;
   currency: string | null;
   quietDays: number;
@@ -45,6 +49,21 @@ export type ContactActivityLine = {
   failed: boolean;
 };
 
+export type ContactActivityLogItem = {
+  id: string;
+  sentence: string;
+  actor: string;
+  at: string;
+};
+
+export type ContactMail = {
+  id: string;
+  subject: string;
+  stateWords: "Held" | "Sent";
+  at: string;
+  href: string;
+};
+
 export type ContactPage = {
   contact: Contact;
   nextBooking: ContactBooking | null;
@@ -53,6 +72,8 @@ export type ContactPage = {
   totals: Array<{ currency: string; amount: number }>;
   tags: string[];
   activity: ContactActivityLine[];
+  activityLog: ContactActivityLogItem[];
+  mail: ContactMail | null;
   status: string[];
   company: { id: string; name: string } | null;
 };
@@ -64,6 +85,8 @@ export const CONTACT_EMPTY = {
   note: "No note has been saved for this person.",
   tags: "No tag is set on this person.",
   activity: "Nothing has happened with this person yet.",
+  activityLog: "No activity is logged for this person yet.",
+  mail: "No held or sent email for this person.",
   status: "No status mark has been recorded for this person.",
 } as const;
 
@@ -144,6 +167,31 @@ type MessageRow = {
   created_at: string;
 };
 
+type ActivityLogRow = {
+  id: string;
+  actor_name: string;
+  action: string;
+  target_type: string;
+  target_label: string;
+  created_at: string;
+};
+
+type MailRow = {
+  id: string;
+  subject: string;
+  state: string;
+  resolution: string | null;
+  received_at: string;
+  closed_at: string | null;
+};
+
+/** Held or sent, from the same row shape the held-mail screen reads. */
+function mailStateWords(row: MailRow): ContactMail["stateWords"] | null {
+  if ((row.state === "held" || row.state === "sending") && row.closed_at === null) return "Held";
+  if (row.resolution === "sent" || row.resolution === "released") return "Sent";
+  return null;
+}
+
 export async function getContactPage(
   supabase: SupabaseClient,
   tenantId: string,
@@ -151,14 +199,25 @@ export async function getContactPage(
   enabledModuleIds: readonly string[],
   timeZone: string,
   now = new Date(),
-  { hasMessages = enabledModuleIds.includes("instant_reply"), hasPipeline = enabledModuleIds.includes("core_crm") } = {},
+  {
+    hasMessages = enabledModuleIds.includes("instant_reply"),
+    hasPipeline = enabledModuleIds.includes("core_crm"),
+    hasMail,
+    includeActivityLog = true,
+  }: {
+    hasMessages?: boolean;
+    hasPipeline?: boolean;
+    hasMail?: boolean;
+    includeActivityLog?: boolean;
+  } = {},
 ): Promise<Result<ContactPage | null>> {
+  const mailVisible = hasMail ?? hasMessages;
   const contact = await getContact(supabase, tenantId, contactId);
   if (!contact.ok) return contact;
   if (!contact.data) return { ok: true, data: null };
   const row = contact.data;
 
-  const [company, booking, messages, deals, timeline] = await Promise.all([
+  const [company, booking, messages, deals, timeline, assignees, activityLog, mailRows] = await Promise.all([
     row.company_id
       ? query<{ id: string; name: string } | null>(() =>
           supabase
@@ -195,6 +254,32 @@ export async function getContactPage(
     ) : Promise.resolve({ ok: true as const, data: [] }),
     hasPipeline ? listContactOpportunities(supabase, tenantId, contactId) : Promise.resolve({ ok: true as const, data: [] }),
     readActivityPage(supabase, tenantId, { contactId }, enabledModuleIds, undefined, false, RECENT_EVENTS),
+    hasPipeline ? followUpAssignees(supabase) : Promise.resolve({ ok: true as const, data: [] }),
+    includeActivityLog
+      ? query<ActivityLogRow[]>(() =>
+          supabase
+            .from("activity_log")
+            .select("id, actor_name, action, target_type, target_label, created_at")
+            .eq("tenant_id", tenantId)
+            .eq("target_type", "contact")
+            .eq("target_label", row.name)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(RECENT_EVENTS),
+        )
+      : Promise.resolve({ ok: true as const, data: [] }),
+    mailVisible && row.email
+      ? query<MailRow[]>(() =>
+          supabase
+            .from("mail_messages")
+            .select("id, subject, state, resolution, received_at, closed_at")
+            .eq("tenant_id", tenantId)
+            .ilike("address", escapeLikePattern(row.email as string))
+            .order("received_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(5),
+        )
+      : Promise.resolve({ ok: true as const, data: [] }),
   ]);
 
   if (!company.ok) return company;
@@ -202,6 +287,15 @@ export async function getContactPage(
   if (!messages.ok) return messages;
   if (!deals.ok) return deals;
   if (!timeline.ok) return timeline;
+  if (!activityLog.ok) return activityLog;
+  if (!mailRows.ok) return mailRows;
+
+  // A missing display name must not take the whole page down; the stage still shows.
+  const ownerNames = new Map(
+    assignees.ok ? assignees.data.map((member) => [member.id, member.label]) : [],
+  );
+  const latest = mailRows.data.find((row) => mailStateWords(row) !== null);
+  const mailState = latest ? mailStateWords(latest) : null;
 
   const dealRows = deals.data;
   const openDeals = dealRows.filter((deal) => deal.closed_at === null);
@@ -284,6 +378,7 @@ export async function getContactPage(
         title: deal.title,
         href: `/pipeline/${deal.id}`,
         stage: deal.stage_name,
+        owner: deal.action_owner ? (ownerNames.get(deal.action_owner) ?? null) : null,
         nextAction: deal.closed_at ? null : deal.next_action,
         actionDue: deal.closed_at ? null : deal.action_due,
         amount: deal.value_amount == null ? null : Number(deal.value_amount),
@@ -295,6 +390,26 @@ export async function getContactPage(
       activity: activity
         .toSorted((left, right) => right.at.localeCompare(left.at))
         .slice(0, RECENT_EVENTS),
+      activityLog: activityLog.data.map((entry) => ({
+        id: entry.id,
+        sentence: activitySentence({
+          action: entry.action as ActivityAction,
+          actor: entry.actor_name,
+          targetType: entry.target_type as ActivityTargetType,
+          targetLabel: entry.target_label,
+        }),
+        actor: entry.actor_name,
+        at: entry.created_at,
+      })),
+      mail: latest && mailState
+        ? {
+            id: latest.id,
+            subject: latest.subject.trim() || "No subject",
+            stateWords: mailState,
+            at: latest.received_at,
+            href: mailState === "Held" ? "/held-mail" : "/held-mail?view=closed",
+          }
+        : null,
       status: statusWords(row, timeZone),
       company: company.data,
     },

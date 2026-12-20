@@ -103,6 +103,7 @@ beforeAll(async () => {
         tenant_id: tenantA,
         name: "Full Person",
         phone: `+1555${String(stamp).slice(-5)}3`,
+        email: `full-person-${stamp}@example.com`,
         source: "manual",
         lifecycle: "won",
         won_at: new Date().toISOString(),
@@ -191,6 +192,72 @@ beforeAll(async () => {
     closed_at: new Date().toISOString(),
   });
   assert.equal(closedDeal.error, null, String(closedDeal.error));
+
+  const person = contacts.data.find((row) => row.id === fullContact);
+  assert.ok(person);
+  const activity = await service.from("activity_log").insert([
+    {
+      tenant_id: tenantA,
+      actor_name: "Ana Owner",
+      action: "contact.updated",
+      target_type: "contact",
+      target_label: "Full Person",
+      created_at: "2026-12-18T10:00:00.000Z",
+    },
+    {
+      tenant_id: tenantA,
+      actor_name: "Benny Staff",
+      action: "contact.updated",
+      target_type: "contact",
+      target_label: "Full Person",
+      created_at: "2026-12-19T10:00:00.000Z",
+    },
+    {
+      tenant_id: tenantB,
+      actor_name: "Other Owner",
+      action: "contact.updated",
+      target_type: "contact",
+      target_label: "Other Business Person",
+      created_at: "2026-12-19T12:00:00.000Z",
+    },
+  ]);
+  assert.equal(activity.error, null, JSON.stringify(activity.error));
+
+  const mailRows = await service.from("mail_messages").insert([
+    {
+      tenant_id: tenantA,
+      tenant_code: `cta-${stamp}`,
+      address: `full-person-${stamp}@example.com`,
+      sender: "customer@example.com",
+      subject: "Question about the quote",
+      provider_message_id: `contact-page-held-${stamp}`,
+      state: "held",
+      received_at: "2026-12-19T09:00:00.000Z",
+    },
+    {
+      tenant_id: tenantA,
+      tenant_code: `cta-${stamp}`,
+      address: `full-person-${stamp}@example.com`,
+      sender: "customer@example.com",
+      subject: "Old sent email",
+      provider_message_id: `contact-page-sent-${stamp}`,
+      state: "forwarded",
+      received_at: "2026-12-10T09:00:00.000Z",
+      closed_at: "2026-12-10T09:05:00.000Z",
+      resolution: "sent",
+    },
+    {
+      tenant_id: tenantB,
+      tenant_code: `ctb-${stamp}`,
+      address: `full-person-${stamp}@example.com`,
+      sender: "customer@example.com",
+      subject: "Other business email",
+      provider_message_id: `contact-page-other-${stamp}`,
+      state: "held",
+      received_at: "2026-12-20T09:00:00.000Z",
+    },
+  ]);
+  assert.equal(mailRows.error, null, JSON.stringify(mailRows.error));
 });
 
 afterAll(async () => {
@@ -203,7 +270,7 @@ afterAll(async () => {
 
 test("the page reads only this business's person", async () => {
   const mine = await getContactPage(service, tenantA, fullContact, ENABLED, "Asia/Manila");
-  assert.equal(mine.ok, true);
+  assert.equal(mine.ok, true, JSON.stringify(mine));
   assert.equal(mine.data?.contact.name, "Full Person");
 
   const crossed = await getContactPage(service, tenantA, otherContact, ENABLED, "Asia/Manila");
@@ -247,10 +314,12 @@ test("a person with nothing shows the six empty states", async () => {
   assert.equal(data.contact.notes, null);
   assert.deepEqual(data.tags, []);
   assert.deepEqual(data.activity, []);
+  assert.deepEqual(data.activityLog, []);
+  assert.equal(data.mail, null);
   assert.deepEqual(data.status, []);
 
   const sentences = Object.values(CONTACT_EMPTY);
-  assert.equal(sentences.length, 7);
+  assert.equal(sentences.length, 9);
   for (const sentence of sentences) {
     assert.ok(sentence.endsWith("."), `plain sentence: ${sentence}`);
     assert.ok(!sentence.includes("—"), "no em dash in the empty state");
@@ -268,6 +337,76 @@ test("the message preview cuts at the limit and carries no full body", async () 
   assert.ok(message.preview.length <= 80);
   assert.equal("body" in message, false, "the body does not leave the reader");
   assert.equal(JSON.stringify(page.data).includes(FULL), false);
+});
+
+test("the header facts, activity log and last mail come from this person's rows", async () => {
+  const page = await getContactPage(service, tenantA, fullContact, ENABLED, "Asia/Manila");
+  assert.equal(page.ok, true);
+  const data = page.data;
+  assert.ok(data);
+  assert.equal(data.deals[0].stage, stageName);
+  assert.equal(data.deals[0].owner, null);
+
+  assert.equal(data.activityLog.length, 2);
+  assert.deepEqual(
+    data.activityLog.map((line) => line.actor),
+    ["Benny Staff", "Ana Owner"],
+  );
+  assert.equal(
+    data.activityLog[0].sentence,
+    "Benny Staff updated contact Full Person.",
+  );
+  assert.ok(data.activityLog[0].at.startsWith("2026-12-19T10:00:00"));
+
+  assert.ok(data.mail);
+  assert.equal(data.mail.subject, "Question about the quote");
+  assert.equal(data.mail.stateWords, "Held");
+  assert.equal(data.mail.href, "/held-mail");
+  assert.ok(data.mail.at.startsWith("2026-12-19T09:00:00"));
+});
+
+test("a user without mail or activity access sees no mail row and no log", async () => {
+  const page = await getContactPage(service, tenantA, fullContact, ENABLED, "Asia/Manila", new Date(), {
+    hasMessages: false,
+    hasPipeline: true,
+    hasMail: false,
+    includeActivityLog: false,
+  });
+  assert.equal(page.ok, true);
+  const data = page.data;
+  assert.ok(data);
+  assert.equal(data.mail, null);
+  assert.deepEqual(data.activityLog, []);
+});
+
+test("the page shows the header facts, quick actions, activity log and email card", () => {
+  const page = readFileSync("app/(client)/contacts/[id]/page.tsx", "utf8");
+  const identity = readFileSync("components/client/ContactIdentityCard.tsx", "utf8");
+  const actions = readFileSync("components/client/ContactDetailActions.tsx", "utf8");
+  const blocks = readFileSync("components/client/ContactPageBlocks.tsx", "utf8");
+
+  assert.match(page, /dealStage=\{page\?\.data\?\.deals\[0\]\?\.stage \?\? null\}/);
+  assert.match(page, /dealOwner=\{page\?\.data\?\.deals\[0\]\?\.owner \?\? null\}/);
+  assert.match(page, /hasQuotes=\{hasQuotes\} hasCalendar=\{hasCalendar\}/);
+  assert.match(page, /hasMail=\{hasMessages\}/);
+  assert.match(page, /showActivity=\{can\(role, "settings.write"\)\}/);
+
+  assert.match(identity, /Pipeline stage/);
+  assert.match(identity, /No open deal/);
+  assert.match(identity, /No owner/);
+  for (const label of ["New quote", "New invoice", "Book a visit", "Log a note"]) {
+    assert.ok(actions.includes(label), label);
+  }
+  assert.match(actions, /href="#contact-note"/);
+
+  assert.match(blocks, /id="contact-note"/);
+  assert.match(blocks, /title="Emails"/);
+  assert.match(blocks, /CONTACT_EMPTY\.mail/);
+  assert.match(blocks, /data\.mail\.href/);
+  assert.match(blocks, /CONTACT_EMPTY\.activityLog/);
+  assert.match(blocks, /line\.actor/);
+  assert.doesNotMatch(blocks, /shadow-/);
+  assert.match(blocks, /min-h-11/);
 });
 
 test("the contact page loads the linked company for every tab, not only Overview", () => {

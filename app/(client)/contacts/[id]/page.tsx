@@ -90,7 +90,12 @@ export default async function ContactDetailPage({
     Math.max(1, Number.parseInt(options.tl ?? "1", 10) || 1),
   );
   const page = active === "overview"
-    ? await getContactPage(supabase, tenantId, id, enabled, timeZone, now, { hasMessages, hasPipeline })
+    ? await getContactPage(supabase, tenantId, id, enabled, timeZone, now, {
+        hasMessages,
+        hasPipeline,
+        hasMail: hasMessages,
+        includeActivityLog: can(role, "settings.write"),
+      })
     : null;
   const person = page ? null : await getContact(supabase, tenantId, id);
   if (page && !page.ok) return <PageError failure={await logPageFailure(page.error, { tenantId, module: "contacts" })} />;
@@ -144,11 +149,15 @@ export default async function ContactDetailPage({
       <PageHeader
         backHref="/contacts"
         breadcrumbs={[{ label: "Contacts", href: "/contacts" }, { label: record.name }]}
-        actions={<ContactDetailActions contact={record} />}
+        actions={
+          <ContactDetailActions contact={record} hasQuotes={hasQuotes} hasCalendar={hasCalendar} />
+        }
       />
       <ContactIdentityCard
         contact={record}
         company={company?.ok ? company.data : null}
+        dealStage={page?.data?.deals[0]?.stage ?? null}
+        dealOwner={page?.data?.deals[0]?.owner ?? null}
         showHeaderDetails
         className="mb-3"
       />
@@ -170,6 +179,8 @@ export default async function ContactDetailPage({
           timeZone={timeZone}
           canBook={enabled.includes("booking_page")}
           hasMessages={hasMessages}
+          hasMail={hasMessages}
+          showActivity={can(role, "settings.write")}
           hasPipeline={hasPipeline}
           hasTasks={hasTasks}
           hasProjects={hasProjects}

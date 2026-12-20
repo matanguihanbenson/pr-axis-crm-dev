@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BriefcaseBusiness, CalendarDays, FileText, History, MessagesSquare, ReceiptText, StickyNote, UserRound } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, CalendarDays, FileText, History, Mail, MessagesSquare, ReceiptText, StickyNote, UserRound } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -38,6 +38,8 @@ export function ContactPageBlocks({
   hasPipeline,
   hasProjects = false,
   hasQuotes = false,
+  hasMail = false,
+  showActivity = false,
   invoiceRepeats = [],
   canWriteInvoices = false,
   projects = [],
@@ -54,6 +56,8 @@ export function ContactPageBlocks({
   hasPipeline: boolean;
   hasProjects?: boolean;
   hasQuotes?: boolean;
+  hasMail?: boolean;
+  showActivity?: boolean;
   invoiceRepeats?: CustomerInvoiceRepeat[];
   canWriteInvoices?: boolean;
   projects?: Project[];
@@ -223,6 +227,7 @@ export function ContactPageBlocks({
         </CardBody>
       </Card>}
 
+      <section id="contact-note" className="min-w-0">
       <Card>
         <CardHeader title="Notes and tags" icon={<StickyNote className="size-4" aria-hidden />} />
         <CardBody className="space-y-4 border-t border-hairline">
@@ -256,6 +261,7 @@ export function ContactPageBlocks({
           </div>
         </CardBody>
       </Card>
+      </section>
 
       {children}
 
@@ -302,43 +308,59 @@ export function ContactPageBlocks({
         </CardBody>
       </Card>}
 
-      <Card className="lg:col-span-2">
-        <CardHeader
-          title="Recent activity"
-          icon={<History className="size-4" aria-hidden />}
-          action={<Link className="text-xs text-accent hover:underline" href={`/contacts/${contact.id}?tab=activity`}>Open timeline</Link>}
-          description="Bookings, messages, deals and reviews, newest first."
-        />
-        <CardBody className="border-t border-hairline">
-          {data.activity.length === 0 ? (
-            <EmptyState compact icon={History} title={CONTACT_EMPTY.activity} />
-          ) : (
-            <ul className="divide-y divide-hairline">
-              {data.activity.map((line) => (
-                <li key={line.key}>
-                  {line.href ? (
-                    <Row href={line.href}>
-                      <span className="min-w-0">
-                        <span className={`block text-sm ${line.failed ? "text-danger" : "text-ink"}`}>
-                          {line.text}
-                        </span>
-                        <span className="block text-xs text-muted">{formatRelative(line.at)}</span>
-                      </span>
-                    </Row>
-                  ) : (
-                    <div className="min-h-11 py-2">
-                      <span className={`block text-sm ${line.failed ? "text-danger" : "text-ink"}`}>
-                        {line.text}
-                      </span>
-                      <span className="block text-xs text-muted">{formatRelative(line.at)}</span>
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardBody>
-      </Card>
+      {hasMail ? (
+        <Card>
+          <CardHeader
+            title="Emails"
+            icon={<Mail className="size-4" aria-hidden />}
+            description="The last held or sent email for this person."
+          />
+          <CardBody className="border-t border-hairline">
+            {data.mail === null ? (
+              <EmptyState compact icon={Mail} title={CONTACT_EMPTY.mail} />
+            ) : (
+              <Row href={data.mail.href}>
+                <span className="min-w-0">
+                  <span className="block font-medium text-ink wrap-anywhere">{data.mail.subject}</span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted">
+                    <Badge tone={data.mail.stateWords === "Held" ? "warn" : "neutral"}>
+                      {data.mail.stateWords}
+                    </Badge>
+                    <span>{formatRelative(data.mail.at)}</span>
+                  </span>
+                </span>
+              </Row>
+            )}
+          </CardBody>
+        </Card>
+      ) : null}
+
+      {showActivity ? (
+        <Card className="lg:col-span-2">
+          <CardHeader
+            title="Recent activity"
+            icon={<History className="size-4" aria-hidden />}
+            action={<Link className="text-xs text-accent hover:underline" href={`/contacts/${contact.id}?tab=activity`}>Open timeline</Link>}
+            description="Changes to this person, who made them and when."
+          />
+          <CardBody className="border-t border-hairline">
+            {data.activityLog.length === 0 ? (
+              <EmptyState compact icon={History} title={CONTACT_EMPTY.activityLog} />
+            ) : (
+              <ul className="divide-y divide-hairline">
+                {data.activityLog.map((line) => (
+                  <li key={line.id} className="min-h-11 py-2">
+                    <span className="block text-sm text-ink">{line.sentence}</span>
+                    <span className="block text-xs text-muted">
+                      {line.actor} · {formatRelative(line.at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardBody>
+        </Card>
+      ) : null}
     </div>
   );
 }

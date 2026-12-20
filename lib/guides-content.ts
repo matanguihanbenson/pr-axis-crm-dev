@@ -1679,11 +1679,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page starts with the person's name, phone, email, company and tags. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking and messages. Below the overview, **Work with this contact** shows quotes, invoices, upcoming visits and open tasks for this person. Each empty section says there is nothing yet.",
+      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
-        see: "The header card with the person's name, phone, email, **Company** and **Tags**. When a value is empty, the card reads **No company linked yet.** or **No tag is set on this person.**",
+        see: "The header card with the person's name, phone, email, **Company**, **Pipeline stage**, **Owner**, last activity and **Tags**. When a value is empty, the card reads **No company linked yet.**, **No open deal**, **No owner** or **No tag is set on this person.**",
+      },
+      {
+        text: "Use the buttons in the page header.",
+        see: "**Edit details** opens the edit form. **New quote** opens a new quote. **New invoice** opens the accepted quotes to bill. **Book a visit** opens the calendar on a new visit when the calendar is on. **Log a note** jumps to the note under **Notes and tags**. **Delete contact** hides the person and keeps the history.",
       },
       {
         text: "Read the **Timeline** under the header.",
@@ -1722,15 +1726,19 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**In** or **Out**, the channel, how long ago, and a short preview. **All messages** opens the thread for this person. When empty, it reads **No message has gone to or from this person yet.** Customer replies on the contact page show only to the owner and only when Messages is enabled.",
       },
       {
-        text: "Press **Open timeline** under **Recent activity**, or choose **Activity**.",
-        see: "The newest events first. Load the next 50 to go back further.",
+        text: "If Mail is on, read **Emails**.",
+        see: "The last held or sent email for this person, with its subject, **Held** or **Sent**, and how long ago. Press it to open Held mail. When there is none, it reads **No held or sent email for this person.**",
+      },
+      {
+        text: "Read **Recent activity** when you are the owner.",
+        see: "The last changes to this person, who made each change and when. When nothing is logged yet, it reads **No activity is logged for this person yet.** Press **Open timeline**, or choose **Activity**, for the newest events first. Load the next 50 to go back further.",
       },
       {
         text: "Return to **Overview** and read **Status at a glance**.",
         see: "**Has a booking**, **Job done**, **Left a review**, **Has replied**, and the company link. When empty, it reads **No status mark has been recorded for this person.**",
       },
       {
-        text: "Read **Work with this contact** below the overview.",
+        text: "Read **Work with this person** below the overview.",
         see: "**Quotes, invoices, upcoming visits and open tasks for this person.** The section shows only what your plan includes.",
       },
       {
@@ -1747,7 +1755,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "When a section has no records, read its plain line.",
-        see: "**No quotes yet.**, **No invoices yet.**, **No visits coming up.** or **No open tasks.**",
+        see: "**No quotes yet for this contact.**, **No invoices yet for this contact.**, **No visits coming up for this contact.** or **No open tasks for this contact.**",
       },
       {
         text: "To change the name, the phone, the email or the company, press **Edit details**.",
@@ -1756,7 +1764,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "Some sections appear only when your business uses that feature.",
-      "If **Work with this contact** does not show, your plan does not include any of those parts.",
+      "If **Work with this person** does not show, your plan does not include any of those parts.",
+      "**Emails** and **Recent activity** show only to a user with mail access or the owner.",
       "If a deal is missing, clear the board filters, or open **Pipeline** and search the deal title.",
       "If you are not the owner, customer replies do not show on the contact timeline.",
     ],
@@ -1768,7 +1777,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; D-490; D-511; D-514",
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; D-490; D-511; D-514; D-521",
     labels: [
       "Contacts",
       "Contact",
@@ -1794,7 +1803,16 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No value",
       "This person has no deal.",
       "Open pipeline",
-      "Work with this contact",
+      "Pipeline stage",
+      "Owner",
+      "No open deal",
+      "No owner",
+      "New quote",
+      "New invoice",
+      "Book a visit",
+      "Log a note",
+      "Delete contact",
+      "Work with this person",
       "Quotes, invoices, upcoming visits and open tasks for this person.",
       "Quotes",
       "Invoices",
@@ -1807,10 +1825,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Upcoming visits",
       "Open tasks",
       "View all",
-      "No quotes yet.",
-      "No invoices yet.",
-      "No visits coming up.",
-      "No open tasks.",
+      "No quotes yet for this contact.",
+      "No invoices yet for this contact.",
+      "No visits coming up for this contact.",
+      "No open tasks for this contact.",
       "No quotes linked yet.",
       "No invoices linked yet.",
       "Next booking",
@@ -1827,6 +1845,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No message has gone to or from this person yet.",
       "Open timeline",
       "Recent activity",
+      "No activity is logged for this person yet.",
+      "Emails",
+      "Held",
+      "No held or sent email for this person.",
       "Activity",
       "Overview",
       "Status at a glance",

@@ -484,10 +484,10 @@ test("a contact with nothing shows the four plain empty lines", async () => {
   assert.equal(summary.tasks.count, 0);
   assert.deepEqual(summary.tasks.rows, []);
 
-  assert.equal(CONTACT_WORK_EMPTY.quotes, "No quotes yet.");
-  assert.equal(CONTACT_WORK_EMPTY.invoices, "No invoices yet.");
-  assert.equal(CONTACT_WORK_EMPTY.visits, "No visits coming up.");
-  assert.equal(CONTACT_WORK_EMPTY.tasks, "No open tasks.");
+  assert.equal(CONTACT_WORK_EMPTY.quotes, "No quotes yet for this contact.");
+  assert.equal(CONTACT_WORK_EMPTY.invoices, "No invoices yet for this contact.");
+  assert.equal(CONTACT_WORK_EMPTY.visits, "No visits coming up for this contact.");
+  assert.equal(CONTACT_WORK_EMPTY.tasks, "No open tasks for this contact.");
   for (const sentence of Object.values(CONTACT_WORK_EMPTY)) {
     assert.ok(sentence.endsWith("."));
     assert.ok(!sentence.includes("—"));
@@ -552,7 +552,7 @@ test("the page places Work with this contact below the existing overview", () =>
     page.indexOf("</ContactPageBlocks>") < page.indexOf("<ContactWorkSummary"),
     "the new section renders after the existing overview blocks",
   );
-  assert.match(component, /Work with this contact/);
+  assert.match(component, /Work with this person/);
   assert.match(component, /View all/);
   assert.match(component, /min-h-11/);
   assert.match(component, /\/quotes\?contact=\$\{contactId\}/);

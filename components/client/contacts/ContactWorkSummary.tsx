@@ -101,7 +101,7 @@ export function ContactWorkSummary({
     <section aria-labelledby="contact-work-heading" className="mt-4 min-w-0">
       <Card>
         <CardHeader
-          title={<span id="contact-work-heading">Work with this contact</span>}
+          title={<span id="contact-work-heading">Work with this person</span>}
           icon={<BriefcaseBusiness className="size-4" aria-hidden />}
           description="Quotes, invoices, upcoming visits and open tasks for this person."
         />

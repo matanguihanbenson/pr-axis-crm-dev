@@ -11,6 +11,8 @@ import { info as coreInfo } from "@/features/core_crm/info";
 
 export const CONTACT_HEADER_EMPTY = {
   company: "No company linked yet.",
+  stage: "No open deal",
+  owner: "No owner",
   tags: "No tag is set on this person.",
 } as const;
 
@@ -21,6 +23,8 @@ export function ContactIdentityCard({
   showName = true,
   showHeaderDetails = false,
   company = null,
+  dealStage = null,
+  dealOwner = null,
 }: {
   contact: Contact;
   headingLevel?: "h1" | "h2";
@@ -29,6 +33,8 @@ export function ContactIdentityCard({
   showName?: boolean;
   showHeaderDetails?: boolean;
   company?: { id: string; name: string } | null;
+  dealStage?: string | null;
+  dealOwner?: string | null;
 }) {
   const Heading = headingLevel;
   const tags = contact.tags ?? [];
@@ -70,6 +76,18 @@ export function ContactIdentityCard({
                 <p className="text-sm text-muted">{CONTACT_HEADER_EMPTY.company}</p>
               )}
             </div>
+            {dealStage !== null ? (
+              <div className="min-w-0">
+                <p className="text-xs text-muted">Pipeline stage</p>
+                <p className="text-sm text-ink">{dealStage}</p>
+              </div>
+            ) : null}
+            {dealStage !== null ? (
+              <div className="min-w-0">
+                <p className="text-xs text-muted">Owner</p>
+                <p className="text-sm text-ink">{dealOwner ?? CONTACT_HEADER_EMPTY.owner}</p>
+              </div>
+            ) : null}
             <div className="min-w-0">
               <p className="text-xs text-muted">Tags</p>
               {tags.length > 0 ? (
