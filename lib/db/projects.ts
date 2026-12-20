@@ -4,12 +4,16 @@ import { query, type Result } from "./result";
 import {
   PROJECT_STAGES,
   isProjectStage,
+  projectMoneyTotals,
   type ProjectChoice,
   type ProjectEventKind,
+  type ProjectMoney,
   type ProjectStage,
+  type ProjectVisit,
 } from "@/lib/projects";
 import { QUOTE_STATUS, quoteTotalCents, type QuoteStatus } from "@/lib/quotes-words";
-import { INVOICE_STATE, type CustomerInvoiceState } from "@/lib/invoice-words";
+import { getContactVisits, visitStatusWords } from "./contact-visits";
+import { readInvoices } from "./timeline-shared";
 
 export const PROJECT_PAGE_SIZE = 50;
 
@@ -80,16 +84,6 @@ export type ProjectQuote = {
   validUntil: string | null;
 };
 
-export type ProjectInvoice = {
-  id: string;
-  number: string;
-  stateWords: string;
-  totalCents: number;
-  currency: string;
-  issueDate: string;
-  dueDate: string;
-};
-
 type RawProjectEvent = {
   id: number;
   kind: string;
@@ -109,16 +103,6 @@ type RawProjectQuote = {
   status: string;
   valid_until: string | null;
   lines: RawQuoteLine[] | null;
-};
-
-type RawProjectInvoice = {
-  id: string;
-  number: string;
-  state: string;
-  total_cents: number | string;
-  currency: string;
-  issue_date: string;
-  due_date: string;
 };
 
 function firstRelation(value: Relation): { id: string; name: string } | null {
@@ -462,40 +446,86 @@ export async function listProjectQuotes(
   };
 }
 
-export async function listProjectInvoices(
+export async function getProjectMoney(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { companyId: string | null; contactId: string | null; limit?: number },
-): Promise<Result<ProjectInvoice[]>> {
+  options: { companyId: string | null; contactId: string | null; today: string },
+): Promise<Result<ProjectMoney>> {
   const companyId = z.uuid().safeParse(options.companyId).success ? options.companyId : null;
   const contactId = z.uuid().safeParse(options.contactId).success ? options.contactId : null;
-  if (!companyId && !contactId) return { ok: true, data: [] };
-  const limit = Math.min(10, Math.max(1, options.limit ?? 5));
-  const result = await query<RawProjectInvoice[]>(async () => {
-    let request = supabase
-      .from("customer_invoices")
-      .select("id, number, state, total_cents, currency, issue_date, due_date")
-      .eq("tenant_id", tenantId);
-    if (companyId) request = request.eq("company_id", companyId);
-    else if (contactId) request = request.eq("contact_id", contactId);
-    const { data, error } = await request
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(limit);
-    if (error) return { data: null, error };
-    return { data: (data ?? []) as RawProjectInvoice[], error: null };
-  });
-  if (!result.ok) return result;
+  if (!companyId && !contactId) return { ok: true, data: projectMoneyTotals([]) };
+  const invoices = await readInvoices(
+    supabase,
+    tenantId,
+    { companyId, contactId },
+    options.today,
+  );
+  if (!invoices.ok) return invoices;
   return {
     ok: true,
-    data: result.data.map((row) => ({
-      id: row.id,
-      number: row.number,
-      stateWords: INVOICE_STATE[row.state as CustomerInvoiceState] ?? row.state,
-      totalCents: Number(row.total_cents),
-      currency: row.currency,
-      issueDate: row.issue_date,
-      dueDate: row.due_date,
+    data: projectMoneyTotals(invoices.data.map(({ detail }) => detail)),
+  };
+}
+
+export async function getProjectVisits(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: {
+    contactId: string | null;
+    timeZone: string;
+    currency: string | null;
+    now?: Date;
+    include?: boolean;
+    bookingDetailsAvailable?: boolean;
+  },
+): Promise<Result<ProjectVisit[]>> {
+  const contactId = z.uuid().safeParse(options.contactId).success ? options.contactId : null;
+  if (!options.include || !contactId) return { ok: true, data: [] };
+  const visits = await getContactVisits(
+    supabase,
+    tenantId,
+    contactId,
+    options.timeZone,
+    options.currency,
+    options.now,
+  );
+  if (!visits.ok) return visits;
+  return {
+    ok: true,
+    data: visits.data.visits.map((visit) => ({
+      id: visit.id,
+      title: visit.title,
+      startsAt: visit.startsAt,
+      day: visit.day,
+      time: visit.time,
+      serviceName: visit.serviceName,
+      statusWords: visitStatusWords(visit.status),
+      cancelled: visit.cancelled,
+      href: options.bookingDetailsAvailable
+        ? `/booking/details/${visit.id}`
+        : `/contacts/${contactId}?tab=visits`,
     })),
   };
+}
+
+export async function getProjectLastNotesSavedAt(
+  supabase: SupabaseClient,
+  tenantId: string,
+  projectId: string,
+): Promise<Result<string | null>> {
+  if (!z.uuid().safeParse(projectId).success) return { ok: true, data: null };
+  const result = await query<{ created_at: string } | null>(() =>
+    supabase
+      .from("project_events")
+      .select("created_at")
+      .eq("tenant_id", tenantId)
+      .eq("project_id", projectId)
+      .eq("kind", "notes_changed")
+      .order("created_at", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(1)
+      .maybeSingle<{ created_at: string }>(),
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data?.created_at ?? null };
 }

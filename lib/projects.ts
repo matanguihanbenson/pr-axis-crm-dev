@@ -46,9 +46,88 @@ export const PROJECTS_EMPTY = {
   companyMissing: "No company is linked to this project yet.",
   tasks: "No task is linked to this project yet.",
   quotes: "No quote is linked to this project yet.",
-  invoices: "No invoice is linked to this project yet.",
-  timeline: "No activity recorded yet.",
+  invoices: "No invoices on this project.",
+  visits: "No visits on this project.",
+  activity: "No activity recorded yet.",
 } as const;
+
+export const PROJECT_HEADER_EMPTY = {
+  client: "No client",
+  company: "No company",
+  startDate: "No start date",
+  targetDate: "No target date",
+  value: "No value",
+} as const;
+
+export const PROJECT_RECENT_ACTIVITY = 5;
+
+export type ProjectMoney = {
+  invoiceCount: number;
+  totalInvoicedCents: number;
+  totalPaidCents: number;
+  owedCents: number;
+  currency: string | null;
+};
+
+export type ProjectInvoiceMoneyRow = {
+  state: "draft" | "sent" | "paid" | "void";
+  totalCents: number;
+  paidCents: number;
+  owedCents: number;
+  currency: string;
+  paidByPayments: boolean;
+};
+
+export type ProjectVisit = {
+  id: string;
+  title: string;
+  startsAt: string;
+  day: string;
+  time: string;
+  serviceName: string | null;
+  statusWords: string;
+  cancelled: boolean;
+  href: string;
+};
+
+export const PROJECT_MONEY_EMPTY: ProjectMoney = {
+  invoiceCount: 0,
+  totalInvoicedCents: 0,
+  totalPaidCents: 0,
+  owedCents: 0,
+  currency: null,
+};
+
+/**
+ * Draft and void invoices are not invoiced money yet. A sent invoice counts its
+ * total and payments; a paid invoice counts as fully paid even when it was
+ * marked paid by hand instead of with recorded payments.
+ */
+export function projectMoneyTotals(invoices: ReadonlyArray<ProjectInvoiceMoneyRow>): ProjectMoney {
+  let totalInvoicedCents = 0;
+  let totalPaidCents = 0;
+  let owedCents = 0;
+  let currency: string | null = null;
+  for (const invoice of invoices) {
+    if (!currency) currency = invoice.currency || null;
+    if (invoice.state === "sent" || invoice.state === "paid") {
+      totalInvoicedCents += invoice.totalCents;
+    }
+    if (invoice.state === "paid" && !invoice.paidByPayments) {
+      totalPaidCents += invoice.totalCents;
+    } else if (invoice.state === "sent" || invoice.state === "paid") {
+      totalPaidCents += invoice.paidCents;
+    }
+    if (invoice.state === "sent") owedCents += invoice.owedCents;
+  }
+  return {
+    invoiceCount: invoices.length,
+    totalInvoicedCents,
+    totalPaidCents,
+    owedCents,
+    currency,
+  };
+}
 
 export type ProjectEventKind = "created" | "stage_changed" | "notes_changed";
 
