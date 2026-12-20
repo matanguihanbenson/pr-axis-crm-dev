@@ -10,6 +10,7 @@ import { BulkActionBar, type BulkProgress } from "@/components/client/BulkAction
 import { LeadRowActions } from "@/components/client/leads/LeadRowActions";
 import { FoundLeads } from "@/components/client/leads/FoundLeads";
 import { LeadsBand } from "@/components/client/leads/LeadsBand";
+import { LeadSourceStrip } from "@/components/client/leads/LeadSourceStrip";
 import { MarkContactedButton } from "@/components/client/leads/MarkContactedButton";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { SelectionProvider, SelectAllCheckbox, SelectRowCheckbox } from "@/components/shared/DataTableSelection";
@@ -337,6 +338,7 @@ export function LeadsList({
         <FoundLeads searchLine={searchLine} rowLine={rowLine} />
       ) : (
         <>
+          <LeadSourceStrip sources={data.sources} />
           <LeadsBand band={data.band} />
           {loading ? (
             <p role="status" aria-live="polite" className="mb-2 text-xs text-muted">
@@ -435,6 +437,9 @@ export function LeadsList({
                                     <span className="wrap-anywhere text-xs text-muted">{row.company}</span>
                                   ) : null}
                                   {row.waiting ? <Badge tone="warn">Waiting for a reply</Badge> : null}
+                                  <span className="text-xs text-muted">
+                                    Last touch {row.lastTouchWords}
+                                  </span>
                                 </div>
                                 <p className="text-xs text-muted">
                                   {row.sourceLabel} · Added {row.addedWords}

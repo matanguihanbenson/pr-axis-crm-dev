@@ -956,16 +956,20 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "What the Leads page shows",
     answer:
-      "The Leads page is the list of people who came in. A lead is one person who came in and is not yet agreed work. A contact is a person who became a customer. A card on the Pipeline is one deal linked to one person.",
+      "The Leads page is the list of people who came in. A lead is one person who came in and is not yet agreed work. A contact is a person who became a customer. The page shows where your leads come from and when each lead last had activity. A card on the Pipeline is one deal linked to one person.",
     stepsTitle: "What each part shows",
     steps: [
+      {
+        text: "The strip under the title counts the leads from each source. The biggest count comes first.",
+        see: "One line for each source, such as **From a form, 12**. When no lead is saved yet, it reads **No leads yet.**",
+      },
       {
         text: "The Leads page shows cards for leads in the last 7 days, your top sources, leads not yet followed up, and leads converted in the last 7 days.",
         see: "**Leads · Last 7 days**, **Top sources · Last 7 days**, **Not yet followed up**, and **Converted · Last 7 days**. When no lead arrived this week, the sources card reads **No lead has arrived this week.**",
       },
       {
         text: "Every person who fills your form, books, calls, sends a message, or is added by hand appears below, on one row grouped by source.",
-        see: "Each row shows the source and the date added, and opens the contact record. A converted contact also shows **View contact**.",
+        see: "Each row shows the source and the date added, and opens the contact record. The row also shows **Last touch** with the date of the newest activity for that person, in plain words such as **Today** or **3 days ago**. A dash shows when no activity is logged. A converted contact also shows **View contact**.",
       },
       {
         text: "The tabs at the top split the list: **All**, **Waiting for a first reply**, **Revisit set**, **Not contacted**, and **Find clients**. A number after each tab is the count in that state.",
@@ -995,7 +999,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[leads/add-a-lead-by-hand]] to put a person on the list yourself, and [[leads/tabs-filters-and-search]] to find one fast.",
     related: ["leads/add-a-lead-by-hand", "leads/tabs-filters-and-search"],
     source:
-      "app/(client)/leads/page.tsx; components/client/leads/LeadsBand.tsx; components/client/leads/LeadsList.tsx; lib/db/leads-content.ts; lib/leads.ts; agents/specs/leads-companies.md section 0 and step 2",
+      "app/(client)/leads/page.tsx; components/client/leads/LeadsBand.tsx; components/client/leads/LeadSourceStrip.tsx; components/client/leads/LeadsList.tsx; lib/db/leads-content.ts; lib/leads.ts; agents/specs/leads-companies.md section 0 and step 2; D-527",
     labels: [
       "Leads",
       "All",
@@ -1007,6 +1011,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "From a call",
       "Added by hand",
       "Source",
+      "Where the leads come from",
+      "No leads yet.",
+      "Last touch",
+      "Today",
+      "3 days ago",
       "Leads · Last 7 days",
       "Top sources · Last 7 days",
       "Not yet followed up",

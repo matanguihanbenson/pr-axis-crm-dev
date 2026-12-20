@@ -49,8 +49,11 @@ mock.module("@/lib/supabase/server", () => ({
   getServerSupabase: async () => service,
 }));
 
-const { getLeadsPage, cameWords, waitSentence } = await import("@/lib/db/leads-content");
+const { getLeadsPage, cameWords, lastTouchWords, waitSentence } = await import(
+  "@/lib/db/leads-content"
+);
 const { markLeadContactedAction } = await import("@/app/(client)/leads/actions");
+const { withLastTouch } = await import("@/lib/db/lead-touches");
 
 async function tenant(label) {
   const row = await service
@@ -111,6 +114,34 @@ beforeAll(async () => {
   });
   undatedLead = await lead(tenantA, "Undated Lead", "manual", iso(DAY), null);
   otherLead = await lead(tenantB, "Other Lead", "booking", iso(60 * 60_000), iso(60 * 60_000));
+
+  const activity = await service.from("activity_log").insert([
+    {
+      tenant_id: tenantA,
+      actor_name: "Owner",
+      action: "contact.updated",
+      target_type: "contact",
+      target_label: "Booking Lead",
+      created_at: iso(3 * DAY),
+    },
+    {
+      tenant_id: tenantA,
+      actor_name: "Owner",
+      action: "contact.updated",
+      target_type: "contact",
+      target_label: "Undated Lead",
+      created_at: iso(60_000),
+    },
+    {
+      tenant_id: tenantB,
+      actor_name: "Owner",
+      action: "contact.updated",
+      target_type: "contact",
+      target_label: "Other Lead",
+      created_at: iso(60_000),
+    },
+  ]);
+  assert.equal(activity.error, null, String(activity.error));
 
   const sent = await service.from("messages").insert({
     tenant_id: tenantA,
@@ -185,6 +216,37 @@ test("an undated lead appears in the list but not in the waiting count", async (
   assert.equal(waitingList.includes("Undated Lead"), false);
 });
 
+test("the source strip counts this business's leads, highest count first", async () => {
+  const page = await getLeadsPage(service, tenantA, "all", "UTC", NOW);
+  assert.equal(page.ok, true, JSON.stringify(page));
+  assert.deepEqual(page.data.sources, [
+    { key: "hand", label: "Added by hand", count: 2 },
+    { key: "booking", label: "From the booking page", count: 1 },
+    { key: "message", label: "From a message", count: 1 },
+  ]);
+
+  const other = await getLeadsPage(service, tenantB, "all", "UTC", NOW);
+  assert.equal(other.ok, true, JSON.stringify(other));
+  assert.deepEqual(other.data.sources, [
+    { key: "booking", label: "From the booking page", count: 1 },
+  ]);
+});
+
+test("last touch reads the newest activity row, and a dash when there is none", async () => {
+  const read = await getLeadsPage(service, tenantA, "all", "UTC", NOW);
+  assert.equal(read.ok, true, JSON.stringify(read));
+  const page = await withLastTouch(service, tenantA, read.data, "UTC", NOW);
+  const rows = page.groups.flatMap((group) => group.rows);
+  const byName = new Map(rows.map((row) => [row.name, row]));
+  assert.equal(byName.get("Booking Lead")?.lastTouchWords, "3 days ago");
+  assert.equal(byName.get("Undated Lead")?.lastTouchWords, "Today");
+  assert.equal(byName.get("Message Lead")?.lastTouchWords, "-");
+
+  assert.equal(lastTouchWords(iso(60_000), "UTC", NOW), "Today");
+  assert.equal(lastTouchWords(iso(DAY), "UTC", NOW), "Yesterday");
+  assert.equal(lastTouchWords(iso(3 * DAY), "UTC", NOW), "3 days ago");
+});
+
 test("the oldest wait in days matches the rows", async () => {
   const page = await getLeadsPage(service, tenantA, "all", "UTC", NOW);
   assert.equal(page.data.band.oldestWaitDays, 3);
@@ -217,6 +279,19 @@ test("a lead id from another business reads nothing", async () => {
   const other = await getLeadsPage(service, tenantA, "all", "UTC", NOW);
   const ids = other.data.groups.flatMap((group) => group.rows.map((row) => row.id));
   assert.equal(ids.includes(otherLead), false);
+  assert.equal(
+    other.data.groups
+      .flatMap((group) => group.rows)
+      .some((row) => row.name === "Other Lead"),
+    false,
+    "another business's lead stays out of the list",
+  );
+  const otherRead = await getLeadsPage(service, tenantB, "all", "UTC", NOW);
+  const otherPage = await withLastTouch(service, tenantB, otherRead.data, "UTC", NOW);
+  const otherRow = otherPage.groups
+    .flatMap((group) => group.rows)
+    .find((row) => row.id === otherLead);
+  assert.equal(otherRow?.lastTouchWords, "Today");
 });
 
 test("lead source totals cover the whole directory and tied rows page without gaps", async () => {

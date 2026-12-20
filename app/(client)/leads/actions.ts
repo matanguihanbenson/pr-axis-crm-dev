@@ -11,6 +11,7 @@ import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { createLead, updateContact } from "@/lib/db/contacts";
 import { closeLead, pickUpLaterLeads, reopenLead, saveLeadNote, updateLead, winLead } from "@/lib/db/leads";
 import { getLeadsPage, type LeadsPage } from "@/lib/db/leads-content";
+import { withLastTouch } from "@/lib/db/lead-touches";
 import { LEAD_LOST_REASONS, LEAD_NOT_ADDED, leadFieldErrors, leadRefused, type LeadAddResult } from "@/lib/leads";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
@@ -433,7 +434,8 @@ export async function loadLeadsTabAction(input: {
       { search: parsed.data.search, source: parsed.data.source },
     );
     if (!page.ok) throw page.error;
-    return { ok: true, data: page.data };
+    const data = await withLastTouch(supabase, tenantId, page.data, timeZone);
+    return { ok: true, data };
   } catch (cause) {
     const error = toAppError(cause, "CRM_DATA_FAILED");
     return {

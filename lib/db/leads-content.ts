@@ -20,6 +20,7 @@ export type LeadItem = {
   contactHref: string | null;
   note: string | null;
   revisitWords: string | null;
+  lastTouchWords: string;
   waiting: boolean;
 };
 
@@ -38,8 +39,11 @@ export type LeadsBand = {
   converted: number;
 };
 
+export type LeadSourceCount = { key: string; label: string; count: number };
+
 export type LeadsPage = {
   band: LeadsBand;
+  sources: LeadSourceCount[];
   tabs: Record<LeadTabKey, number>;
   groups: LeadGroup[];
   total: number;
@@ -55,6 +59,7 @@ export const LEADS_EMPTY = {
   search: "No leads match that search.",
   source: "No leads came from that source.",
   found: "Search the free public map for a kind of business in a place.",
+  sources: "No leads yet.",
 } as const;
 
 export const LEAD_TABS: LeadTabKey[] = ["all", "waiting", "revisit", "not_contacted", "found"];
@@ -111,6 +116,26 @@ export function oneLine(value: string | null, limit = 90): string | null {
   const flat = value.replace(/\s+/g, " ").trim();
   if (!flat) return null;
   return flat.length <= limit ? flat : `${flat.slice(0, limit - 1).trimEnd()}…`;
+}
+
+/** The source strip: every source with a count above zero, highest first. */
+export function sortSourceCounts(buckets: Array<{ key: string; count: number }>): LeadSourceCount[] {
+  return buckets
+    .filter((bucket) => bucket.count > 0)
+    .sort((a, b) => b.count - a.count || SOURCE_ORDER.indexOf(a.key) - SOURCE_ORDER.indexOf(b.key))
+    .map((bucket) => ({ ...bucket, label: sourceBucket(bucket.key).label }));
+}
+
+/** The date of the newest activity row in plain words: "Today", "3 days ago". */
+export function lastTouchWords(iso: string, timeZone: string, now = new Date()): string {
+  const dayOf = (value: Date) => new Intl.DateTimeFormat("en-CA", { timeZone }).format(value);
+  const today = dayOf(now);
+  const day = dayOf(new Date(iso));
+  const days = Math.round(
+    (new Date(`${today}T12:00:00Z`).getTime() - new Date(`${day}T12:00:00Z`).getTime()) / DAY_MS,
+  );
+  if (days <= 0) return "Today";
+  return days === 1 ? "Yesterday" : `${days} days ago`;
 }
 
 /** "Today, 2:14 PM", "Yesterday, 3:00 PM", then "2 days ago". */
@@ -267,6 +292,7 @@ export async function getLeadsPage(
     rangeStart?: string;
     wonStart?: string;
     lifecycle?: "won";
+    ignoreFilters?: boolean;
   }): Promise<Result<number>> {
     return query<number>(async () => {
       let request = supabase
@@ -283,8 +309,8 @@ export async function getLeadsPage(
       }
       if (options.rangeStart) request = request.gte("created_at", options.rangeStart);
       if (options.wonStart) request = request.gte("won_at", options.wonStart);
-      if (search) request = request.or(searchPattern);
-      if (source) {
+      if (search && !options.ignoreFilters) request = request.or(searchPattern);
+      if (source && !options.ignoreFilters) {
         const selected = SOURCES.find((entry) => entry.key === source);
         request = selected
           ? request.in("source", selected.values)
@@ -328,6 +354,16 @@ export async function getLeadsPage(
   }
   const convertedResult = await countContacts({ lifecycle: "won", wonStart: start });
   if (!convertedResult.ok) return convertedResult;
+  const stripResults = await Promise.all(
+    SOURCE_ORDER.map((key) => countContacts({ bucket: key, ignoreFilters: true })),
+  );
+  const stripBuckets: Array<{ key: string; count: number }> = [];
+  for (const [index, key] of SOURCE_ORDER.entries()) {
+    const result = stripResults[index];
+    if (!result) continue;
+    if (!result.ok) return result;
+    stripBuckets.push({ key, count: result.data });
+  }
 
   const rows = peopleResult.data.rows;
   const grouped = new Map<string, LeadItem[]>();
@@ -346,6 +382,7 @@ export async function getLeadsPage(
       contactHref: row.lifecycle === "won" ? `/contacts/${row.id}` : null,
       note: oneLine(row.notes),
       revisitWords: revisitWords(row.later_until),
+      lastTouchWords: "-",
       waiting: row.lifecycle === "lead" && !row.replied && row.last_activity_at !== null,
     });
     grouped.set(bucket.key, list);
@@ -357,6 +394,7 @@ export async function getLeadsPage(
   return {
     ok: true,
     data: {
+      sources: sortSourceCounts(stripBuckets),
       band: {
         weekTotal: buckets.reduce((sum, bucket) => sum + bucket.count, 0),
         buckets,

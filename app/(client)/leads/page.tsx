@@ -12,6 +12,7 @@ import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import { getLeadsPage, isLeadSourceKey, LEAD_TABS, LEAD_PAGE_SIZE, type LeadTabKey } from "@/lib/db/leads-content";
+import { withLastTouch } from "@/lib/db/lead-touches";
 import { listLeadSources, pickUpLaterLeads } from "@/lib/db/leads";
 import { readPlanLimitState } from "@/lib/db/limits";
 import { AppError } from "@/lib/errors";
@@ -68,7 +69,8 @@ export default async function LeadsPage({
     );
   }
 
-  const pages = tab === "found" ? 0 : Math.ceil(page.data.total / LEAD_PAGE_SIZE);
+  const leadsData = await withLastTouch(supabase, tenant.id, page.data, timeZone);
+  const pages = tab === "found" ? 0 : Math.ceil(leadsData.total / LEAD_PAGE_SIZE);
   const href = (target: number) => {
     const query = new URLSearchParams();
     if (tab !== "all") query.set("tab", tab);
@@ -110,7 +112,7 @@ export default async function LeadsPage({
         initialPage={index}
         initialSearch={search}
         initialSource={source}
-        initialData={page.data}
+        initialData={leadsData}
         limitLine={limitLine}
         searchLine={searchLine}
         rowLine={rowLine}

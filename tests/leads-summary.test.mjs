@@ -40,10 +40,12 @@ test("the Leads page has search, source filter, summary cards and 44 px row link
   const page = readFileSync("app/(client)/leads/page.tsx", "utf8");
   const list = readFileSync("components/client/leads/LeadsList.tsx", "utf8");
   const band = readFileSync("components/client/leads/LeadsBand.tsx", "utf8");
+  const strip = readFileSync("components/client/leads/LeadSourceStrip.tsx", "utf8");
 
   assert.match(page, /isLeadSourceKey\(params\.source\)/);
   assert.match(page, /\{ search, source \}/);
-  assert.match(page, /page\.data\.total/);
+  assert.match(page, /leadsData\.total/);
+  assert.match(page, /withLastTouch\(supabase, tenant\.id, page\.data, timeZone\)/);
   assert.match(list, /label="Search leads"/);
   assert.match(list, /placeholder="Lead name, email or phone"/);
   assert.match(list, /label="Source"/);
@@ -54,4 +56,9 @@ test("the Leads page has search, source filter, summary cards and 44 px row link
   assert.match(band, /topLeadSources\(band\.buckets, 3\)/);
   assert.match(band, /Not yet followed up/);
   assert.match(band, /Converted · Last 7 days/);
+  assert.match(list, /<LeadSourceStrip sources=\{data\.sources\} \/>/);
+  assert.match(list, /Last touch \{row\.lastTouchWords\}/);
+  assert.match(strip, /LEADS_EMPTY\.sources/);
+  assert.match(strip, /source\.label/);
+  assert.match(strip, /source\.count/);
 });
