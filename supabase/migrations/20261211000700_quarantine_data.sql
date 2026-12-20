@@ -57,7 +57,12 @@ alter table public.mail_messages
   add constraint mail_messages_resolution_check
   check (
     (closed_at is null and resolution is null)
-    or (closed_at is not null and resolution in ('spam', 'wanted'))
+    or (
+      closed_at is not null
+      -- Superset: later closes record 'closed', 'sent', 'released' and
+      -- 'deleted', so a replay must accept every value a current row can hold.
+      and resolution in ('spam', 'wanted', 'closed', 'sent', 'released', 'deleted')
+    )
   );
 
 create index if not exists mail_messages_open_quarantine_idx
