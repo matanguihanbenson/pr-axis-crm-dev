@@ -1,0 +1,170 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { InvoicePaymentMethod } from "@/lib/invoice-words";
+import { parsePaymentDate, parsePaymentMethod, parsePaymentSearch, paymentMethodWords } from "@/lib/payment-list";
+import { profileNames } from "./profile-names";
+import { query, type Result } from "./result";
+
+export const PAYMENT_PAGE_SIZE = 50;
+
+export type PaymentListRow = {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string;
+  amountCents: number;
+  currency: string;
+  paidOn: string;
+  method: InvoicePaymentMethod;
+  methodWords: string;
+  note: string | null;
+  recordedBy: string | null;
+  recordedByName: string | null;
+  createdAt: string;
+  contactName: string | null;
+  companyName: string | null;
+};
+
+export type PaymentListFilters = {
+  from?: string;
+  to?: string;
+  method?: InvoicePaymentMethod | "";
+  query?: string;
+  invoiceId?: string;
+};
+
+type RawPaymentRow = {
+  id: string;
+  invoiceId: string;
+  invoiceNumber: string | null;
+  amountCents: number | string;
+  currency: string | null;
+  paidOn: string;
+  method: InvoicePaymentMethod;
+  note: string | null;
+  recordedBy: string | null;
+  createdAt: string;
+  contactName: string | null;
+  companyName: string | null;
+};
+
+type RawPage = {
+  total?: number | string;
+  totalCents?: number | string;
+  rows?: RawPaymentRow[];
+};
+
+type PaymentPage = {
+  rows: PaymentListRow[];
+  total: number;
+  totalCents: number;
+};
+
+async function readPaymentPage(
+  supabase: SupabaseClient,
+  tenantId: string,
+  filters: PaymentListFilters,
+  limit: number,
+  offset: number,
+): Promise<Result<PaymentPage>> {
+  const result = await query<RawPage | null>(() =>
+    supabase.rpc("list_payments_page", {
+      p_tenant_id: tenantId,
+      p_from: parsePaymentDate(filters.from) || null,
+      p_to: parsePaymentDate(filters.to) || null,
+      p_method: parsePaymentMethod(filters.method) || null,
+      p_query: parsePaymentSearch(filters.query) || null,
+      p_invoice_id: filters.invoiceId || null,
+      p_limit: limit,
+      p_offset: offset,
+    }),
+  );
+  if (!result.ok) return result;
+
+  const rawRows = Array.isArray(result.data?.rows) ? result.data.rows : [];
+  const names = await profileNames(
+    rawRows.map((row) => row.recordedBy).filter((id): id is string => Boolean(id)),
+  );
+
+  return {
+    ok: true,
+    data: {
+      total: Number(result.data?.total ?? 0),
+      totalCents: Number(result.data?.totalCents ?? 0),
+      rows: rawRows.map((row) => ({
+        id: row.id,
+        invoiceId: row.invoiceId,
+        invoiceNumber: row.invoiceNumber ?? "",
+        amountCents: Number(row.amountCents),
+        currency: row.currency ?? "USD",
+        paidOn: row.paidOn,
+        method: row.method,
+        methodWords: paymentMethodWords(row.method),
+        note: row.note,
+        recordedBy: row.recordedBy,
+        recordedByName: row.recordedBy ? names.get(row.recordedBy)?.trim() || null : null,
+        createdAt: row.createdAt,
+        contactName: row.contactName,
+        companyName: row.companyName,
+      })),
+    },
+  };
+}
+
+/** One page of recorded payments for this business, newest first. */
+export async function listPayments(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: PaymentListFilters & { page?: number } = {},
+): Promise<Result<PaymentPage & { page: number }>> {
+  const page = Math.max(1, options.page ?? 1);
+  const result = await readPaymentPage(
+    supabase,
+    tenantId,
+    options,
+    PAYMENT_PAGE_SIZE,
+    (page - 1) * PAYMENT_PAGE_SIZE,
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: { ...result.data, page } };
+}
+
+/** Every matching payment for a CSV download, newest first, in pages. */
+export async function listPaymentsForExport(
+  supabase: SupabaseClient,
+  tenantId: string,
+  filters: PaymentListFilters = {},
+): Promise<Result<PaymentListRow[]>> {
+  const rows: PaymentListRow[] = [];
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+  const pageSize = 100;
+  while (rows.length < total) {
+    const result = await readPaymentPage(supabase, tenantId, filters, pageSize, offset);
+    if (!result.ok) return result;
+    total = result.data.total;
+    rows.push(...result.data.rows);
+    if (result.data.rows.length < pageSize) break;
+    offset += pageSize;
+  }
+  return { ok: true, data: rows };
+}
+
+/** The invoice number that labels an invoice filter, held to this business. */
+export async function readPaymentInvoiceNumber(
+  supabase: SupabaseClient,
+  tenantId: string,
+  invoiceId: string | undefined,
+): Promise<Result<string | null>> {
+  if (!invoiceId) return { ok: true, data: null };
+  const result = await query<{ number: string } | null>(() =>
+    supabase
+      .from("customer_invoices")
+      .select("number")
+      .eq("tenant_id", tenantId)
+      .eq("id", invoiceId)
+      .maybeSingle<{ number: string }>(),
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data?.number ?? null };
+}

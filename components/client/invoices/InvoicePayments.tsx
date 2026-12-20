@@ -137,9 +137,14 @@ export function InvoicePayments({
 
   return (
     <section className="space-y-3 border-t border-hairline pt-3">
-      <div className="space-y-1">
-        <h2 className="text-sm font-semibold text-ink">{INVOICE_PAYMENT.paymentsTitle}</h2>
-        <p className="text-xs text-muted">{INVOICE_PAYMENT.paymentsDescription}</p>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1">
+          <h2 className="text-sm font-semibold text-ink">{INVOICE_PAYMENT.paymentsTitle}</h2>
+          <p className="text-xs text-muted">{INVOICE_PAYMENT.paymentsDescription}</p>
+        </div>
+        <Button href={`/payments?invoice=${invoiceId}`} variant="secondary" size="sm" className="min-h-11">
+          View all payments
+        </Button>
       </div>
 
       <p className="text-sm font-medium tabular-nums text-ink">

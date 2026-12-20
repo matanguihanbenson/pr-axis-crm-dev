@@ -15,6 +15,7 @@ const FEATURE_BY_KIND: Record<ListExportKind, { moduleId: ModuleId; featureId: s
   companies: { moduleId: "core_crm", featureId: "contacts" },
   deals: { moduleId: "core_crm", featureId: "pipeline" },
   invoices: { moduleId: "core_crm", featureId: "quotes" },
+  payments: { moduleId: "core_crm", featureId: "quotes" },
   visits: { moduleId: "appointment", featureId: "calendar" },
   quotes: { moduleId: "core_crm", featureId: "quotes" },
   services: { moduleId: "core_crm", featureId: "services" },
@@ -72,6 +73,10 @@ export async function GET(request: NextRequest): Promise<Response> {
     view: value("view"),
     staff: value("staff"),
     service: value("service"),
+    from: value("from"),
+    to: value("to"),
+    method: value("method"),
+    invoice: value("invoice"),
   };
 
   const result = await readListExport(supabase, tenant, query);

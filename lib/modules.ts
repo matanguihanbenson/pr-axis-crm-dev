@@ -30,6 +30,7 @@ export type NavIcon =
   | "services"
   | "quotes"
   | "invoices"
+  | "payments"
   | "projects"
   | "messages"
   | "calendar"
@@ -104,6 +105,7 @@ export const MODULES: readonly ModuleDefinition[] = [
       { href: "/services", label: "Services", icon: "services", featureId: "services" },
       { href: "/quotes", label: "Quotes", icon: "quotes", featureId: "quotes" },
       { href: "/invoices", label: "Invoices", icon: "invoices", featureId: "quotes" },
+      { href: "/payments", label: "Payments", icon: "payments", featureId: "quotes" },
       { href: "/projects", label: "Projects", icon: "projects", featureId: "projects" },
       { href: "/settings/store", label: "Module store", icon: "store", ownerOnly: true },
     ],
@@ -565,6 +567,7 @@ const NAV_ORDER: NavIcon[] = [
   "services",
   "quotes",
   "invoices",
+  "payments",
   "projects",
   "messages",
   "calendar",

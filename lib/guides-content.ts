@@ -4707,8 +4707,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the customer's link says **This invoice was cancelled. You do not need to pay it.**, the invoice is void or the link is wrong. Send a valid invoice again.",
     ],
     whatHappensNext:
-      "Press **Send this invoice** to email the customer a link. When the customer pays in part or in full, press **Record a payment** on the invoice, or **Mark as paid** for the whole invoice. When a sent invoice is late, open it and press **Send a reminder**. Read [[calendar-reviews/invoices-page]] and [[calendar-reviews/invoice-page]].",
-    related: ["calendar-reviews/invoices-page", "calendar-reviews/invoice-page", "calendar-reviews/quotes", "contacts-companies/the-companies-page"],
+      "Press **Send this invoice** to email the customer a link. When the customer pays in part or in full, press **Record a payment** on the invoice, or **Mark as paid** for the whole invoice. When a sent invoice is late, open it and press **Send a reminder**. Read [[calendar-reviews/invoices-page]], [[calendar-reviews/invoice-page]] and [[calendar-reviews/payments-page]].",
+    related: ["calendar-reviews/invoices-page", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes", "contacts-companies/the-companies-page"],
     source:
       "app/(client)/invoices/; app/(client)/quotes/[id]/page.tsx; app/i/[token]/; components/client/invoices/; components/invoice/; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/invoice-sheet.ts; supabase/migrations/20261215001000_customer_invoices.sql; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261216000000_invoice_payment_instructions.sql",
     labels: [
@@ -4806,8 +4806,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the summary says no invoice is open, every invoice is **Paid** or **Void**. Choose **All** to see them.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder**, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
-    related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/quotes"],
+      "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder**, [[calendar-reviews/payments-page]] to see every payment in one list, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
+    related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
       "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesSearch.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql",
     labels: [
@@ -4920,8 +4920,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Send a reminder** is missing, the invoice is not sent or is not past its due day, or nothing is still owed. If the customer has no email, add one on the person's card first. A reminder can be sent at most once per invoice per day.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
-    related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/quotes"],
+      "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[calendar-reviews/payments-page]] to see every payment in one list, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
+    related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
       "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceHistoryCard.tsx; components/client/invoices/InvoiceActionsCard.tsx; components/client/invoices/InvoiceStateButtons.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceReminders.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; lib/invoice-words.ts; lib/invoice-history.ts; lib/invoice-reminders.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-reminders.ts; lib/db/invoice-overview.ts; lib/db/profile-names.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql; DECISIONS.md",
     labels: [
@@ -5012,6 +5012,95 @@ export const ARTICLES: readonly HelpArticle[] = [
       "The app does not take money. Mark as paid only records what you tell it.",
     ],
     routes: ["/invoices/[id]", "/invoices"],
+  },
+  {
+    topic: "calendar-reviews",
+    slug: "payments-page",
+    section: "Invoices",
+    title: "The Payments page",
+    answer:
+      "**Payments** lists every payment recorded on your invoices in one place. Use it to filter by date, method or search, read the count and total, open the invoice, or download the filtered list as a CSV file.",
+    steps: [
+      {
+        text: "Open **Payments** in the sidebar.",
+        see: "The title **Payments**, the line **Money received on your invoices, with who recorded it.**, and the summary line at the top, for example **3 payments, $1,250 total.**",
+      },
+      {
+        text: "Read the summary line at the top for the current filter. It shows the number of payments and the total amount.",
+        see: "For example **1 payment, $500 total.** or **0 payments, $0 total.**",
+      },
+      {
+        text: "Narrow the list with **Paid from**, **Paid through**, **How it arrived** and **Search payments**. Choose a method such as **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, or choose **All methods**.",
+        see: "The list, the count line and the summary line update at once. The address keeps the filters, so a link opens the same filtered list. The search box looks in **Contact**, **Company** and **Invoice**.",
+      },
+      {
+        text: "Open an invoice and press **View all payments** in **Payment history** to see only the payments for that invoice.",
+        see: "**Payments** opens with a **For invoice** chip. Press **Clear** to remove that filter, or **Clear filters** to remove every filter.",
+      },
+      {
+        text: "Read a row: **Date**, **Amount**, **Method**, **Contact**, **Company**, **Invoice** and **Recorded by**.",
+        see: "**No contact** or **No company** when that fact is missing, and **Team member** when no name is set. Press the invoice number to open the invoice. Rows show newest first.",
+      },
+      {
+        text: "Press **Download CSV** to download the filtered list. The file uses the same filters and rows as the list.",
+        see: "A file such as **payments-2026-12-20.csv** with the columns **Date**, **Amount**, **Method**, **Contact**, **Company**, **Invoice number** and **Recorded by**.",
+      },
+      {
+        text: "When no payments match, read the plain line and use **Clear filters**.",
+        see: "**No payments recorded yet.** with **Record a payment on an invoice to see it here.** and **Invoices** when there are no payments. **No payments in this date range.** when the date range hides every payment. **No payments match these filters.** or **No payments recorded on this invoice yet.** when another filter hides every payment.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Payments** is missing from the sidebar, the Invoices part is off for the business. Ask the owner to turn it on.",
+      "If the start date is after the end date, read **Choose an end date on or after the start date.** and change one of the dates.",
+      "If a payment is missing, clear the date range, method, search and invoice filter. Only recorded payments show here. A hand-paid invoice with no recorded payment does not show.",
+    ],
+    whatHappensNext:
+      "Open an invoice from its number to record another payment, or read [[calendar-reviews/invoice-page]] and [[calendar-reviews/invoices-page]].",
+    related: ["calendar-reviews/invoice-page", "calendar-reviews/invoices-page", "calendar-reviews/invoices"],
+    source:
+      "app/(client)/payments/page.tsx; components/client/payments/PaymentsFilters.tsx; components/client/invoices/InvoicePayments.tsx; lib/payment-list.ts; lib/db/customer-payments.ts; lib/db/list-export.ts; app/(client)/export/route.ts; supabase/migrations/20261220010000_payments_page.sql",
+    labels: [
+      "Payments",
+      "Money received on your invoices, with who recorded it.",
+      "Search payments",
+      "Contact, company, or invoice number",
+      "Paid from",
+      "Paid through",
+      "How it arrived",
+      "All methods",
+      "Bank transfer",
+      "Card",
+      "Cash",
+      "Cheque",
+      "Other",
+      "Clear filters",
+      "Clear",
+      "For invoice",
+      "View all payments",
+      "Payment history",
+      "Date",
+      "Amount",
+      "Method",
+      "Contact",
+      "Company",
+      "Invoice",
+      "Recorded by",
+      "No contact",
+      "No company",
+      "Team member",
+      "Newest first",
+      "Download CSV",
+      "Invoice number",
+      "No payments recorded yet.",
+      "Record a payment on an invoice to see it here.",
+      "No payments in this date range.",
+      "No payments match these filters.",
+      "No payments recorded on this invoice yet.",
+      "Choose an end date on or after the start date.",
+      "Invoices",
+    ],
+    routes: ["/payments", "/invoices/[id]", "/invoices"],
   },
   {
     topic: "projects",

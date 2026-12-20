@@ -9,6 +9,7 @@ import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
 import { listContacts } from "./contacts";
 import { listCustomerInvoicesForExport } from "./customer-invoices";
+import { listPaymentsForExport } from "./customer-payments";
 import { listArchivedDeals, type ArchivedDeal } from "./opportunity-archive";
 import { listOpportunityCards } from "./opportunities";
 import { matchesOpportunity, openPipelineCards } from "./opportunities-board";
@@ -26,6 +27,7 @@ import {
   parseReportRangeSlug,
   reportKeyForSlug,
 } from "@/lib/report-links";
+import { parsePaymentDate, parsePaymentMethod, parsePaymentSearch } from "@/lib/payment-list";
 import { visitMomentWords } from "@/lib/visit-repeat";
 import { parseVisitStatusFilter, visitsSearchText } from "@/lib/visits-words";
 
@@ -34,6 +36,7 @@ export const LIST_EXPORT_KINDS = [
   "companies",
   "deals",
   "invoices",
+  "payments",
   "visits",
   "quotes",
   "services",
@@ -63,6 +66,10 @@ export type ListExportQuery = {
   staff?: string;
   service?: string;
   owner?: string;
+  from?: string;
+  to?: string;
+  method?: string;
+  invoice?: string;
 };
 
 type ExportTenant = Pick<Tenant, "id" | "timezone"> & { currency_code?: string | null };
@@ -493,6 +500,51 @@ async function readInvoicesExport(
   };
 }
 
+async function readPaymentsExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  params: ListExportQuery,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = todayIn(timeZone, now);
+  const invoiceId = z.uuid().safeParse(params.invoice).success ? params.invoice : undefined;
+  const payments = await listPaymentsForExport(supabase, tenant.id, {
+    from: parsePaymentDate(params.from),
+    to: parsePaymentDate(params.to),
+    method: parsePaymentMethod(params.method),
+    query: parsePaymentSearch(params.q),
+    invoiceId,
+  });
+  if (!payments.ok) return payments;
+  const headers = [
+    "Date",
+    "Amount",
+    "Method",
+    "Contact",
+    "Company",
+    "Invoice number",
+    "Recorded by",
+  ];
+  const rows = payments.data.map((payment) => [
+    payment.paidOn,
+    centsToAmount(payment.amountCents),
+    payment.methodWords,
+    payment.contactName ?? "",
+    payment.companyName ?? "",
+    payment.invoiceNumber,
+    payment.recordedByName?.trim() || "Team member",
+  ]);
+  return {
+    ok: true,
+    data: {
+      filename: `payments-${today}.csv`,
+      csv: toDownloadCsv(headers, rows),
+      rowCount: rows.length,
+    },
+  };
+}
+
 async function readVisitsExport(
   supabase: SupabaseClient,
   tenant: ExportTenant,
@@ -646,6 +698,8 @@ export async function readListExport(
       return readDealsExport(supabase, tenant, params, now);
     case "invoices":
       return readInvoicesExport(supabase, tenant, params, now);
+    case "payments":
+      return readPaymentsExport(supabase, tenant, params, now);
     case "visits":
       return readVisitsExport(supabase, tenant, params, now);
     case "quotes":

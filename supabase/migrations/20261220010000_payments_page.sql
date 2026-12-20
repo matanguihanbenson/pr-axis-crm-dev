@@ -1,0 +1,119 @@
+-- The Payments page reads every recorded payment for one business, with the
+-- invoice, contact and company beside it. The same filters drive the summary,
+-- the page and the CSV export, and the totals come from the database.
+
+create or replace function public.list_payments_page(
+  p_tenant_id uuid,
+  p_from date default null,
+  p_to date default null,
+  p_method text default null,
+  p_query text default null,
+  p_invoice_id uuid default null,
+  p_limit integer default 50,
+  p_offset integer default 0
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = public
+as $$
+declare
+  v_pattern text;
+  v_result jsonb;
+begin
+  if p_method is not null and p_method not in ('bank_transfer', 'card', 'cash', 'cheque', 'other') then
+    raise exception 'CRM_VALIDATION_FAILED: payment method is not valid'
+      using errcode = '22023';
+  end if;
+  if p_limit is null or p_limit < 1 or p_limit > 100 or p_offset is null or p_offset < 0 then
+    raise exception 'CRM_VALIDATION_FAILED: payment page limit or offset is out of range'
+      using errcode = '22023';
+  end if;
+
+  if coalesce(trim(p_query), '') = '' then
+    v_pattern := null;
+  else
+    v_pattern := '%' || replace(replace(replace(trim(p_query), '\', '\\'), '%', '\%'), '_', '\_') || '%';
+  end if;
+
+  with filtered as (
+    select
+      pay.id,
+      pay.invoice_id,
+      pay.amount_cents,
+      pay.paid_on,
+      pay.method,
+      pay.note,
+      pay.recorded_by,
+      pay.created_at,
+      i.number as invoice_number,
+      i.currency,
+      c.name as contact_name,
+      co.name as company_name
+    from public.customer_invoice_payments pay
+    join public.customer_invoices i
+      on i.id = pay.invoice_id and i.tenant_id = pay.tenant_id
+    left join public.contacts c
+      on c.id = i.contact_id and c.tenant_id = pay.tenant_id
+    left join public.companies co
+      on co.id = i.company_id and co.tenant_id = pay.tenant_id
+    where pay.tenant_id = p_tenant_id
+      and (p_from is null or pay.paid_on >= p_from)
+      and (p_to is null or pay.paid_on <= p_to)
+      and (p_method is null or pay.method = p_method)
+      and (p_invoice_id is null or pay.invoice_id = p_invoice_id)
+      and (
+        v_pattern is null
+        or c.name ilike v_pattern
+        or co.name ilike v_pattern
+        or i.number ilike v_pattern
+      )
+  ),
+  summary as (
+    select
+      count(*)::bigint as total,
+      coalesce(sum(amount_cents), 0)::bigint as total_cents
+    from filtered
+  ),
+  page_rows as (
+    select *
+    from filtered
+    order by paid_on desc, created_at desc, id desc
+    limit p_limit
+    offset p_offset
+  )
+  select jsonb_build_object(
+    'total', (select total from summary),
+    'totalCents', (select total_cents from summary),
+    'rows', coalesce((
+      select jsonb_agg(
+        jsonb_build_object(
+          'id', r.id,
+          'invoiceId', r.invoice_id,
+          'invoiceNumber', r.invoice_number,
+          'amountCents', r.amount_cents,
+          'currency', r.currency,
+          'paidOn', r.paid_on,
+          'method', r.method,
+          'note', r.note,
+          'recordedBy', r.recorded_by,
+          'createdAt', r.created_at,
+          'contactName', r.contact_name,
+          'companyName', r.company_name
+        )
+        order by r.paid_on desc, r.created_at desc, r.id desc
+      )
+      from page_rows r
+    ), '[]'::jsonb)
+  ) into v_result;
+
+  return v_result;
+end;
+$$;
+
+revoke all on function public.list_payments_page(uuid, date, date, text, text, uuid, integer, integer)
+  from public, anon;
+grant execute on function public.list_payments_page(uuid, date, date, text, text, uuid, integer, integer)
+  to authenticated, service_role;
+
+notify pgrst, 'reload schema';
