@@ -4,6 +4,7 @@ import { ChevronLeft, Plug } from "lucide-react";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
+import { SendTestEmailButton } from "@/components/client/settings/SendTestEmailButton";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -69,14 +70,17 @@ export default async function IntegrationsPage() {
                     </div>
                     <p className="text-xs wrap-anywhere text-muted">{row.does}</p>
                   </div>
-                  <Button
-                    href={row.actionHref}
-                    size="sm"
-                    variant={row.ready ? "secondary" : "primary"}
-                    className="touch-target min-h-11"
-                  >
-                    {CONNECTION_STATUS.action}
-                  </Button>
+                  <div className="flex min-w-0 flex-col items-start gap-2 sm:items-end">
+                    <Button
+                      href={row.actionHref}
+                      size="sm"
+                      variant={row.ready ? "secondary" : "primary"}
+                      className="touch-target min-h-11"
+                    >
+                      {CONNECTION_STATUS.action}
+                    </Button>
+                    {row.id === "email" ? <SendTestEmailButton /> : null}
+                  </div>
                 </li>
               ))}
             </ul>
