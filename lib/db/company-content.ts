@@ -23,6 +23,7 @@ export type CompanyPerson = {
   name: string;
   href: string;
   jobTitle: string | null;
+  email: string | null;
   /** One way to reach the person, or null when no phone or email is stored. */
   reach: CompanyReach | null;
   /** The nearest appointment that has not passed, or null. */
@@ -88,8 +89,15 @@ export type CompanyMessage = {
 
 export type CompanyCustomField = { key: string; value: string; person: string };
 
+export type CompanyHeaderFacts = {
+  domain: string | null;
+  industry: string | null;
+  owner: string | null;
+};
+
 export type CompanyContent = {
   company: Company;
+  header: CompanyHeaderFacts;
   people: CompanyPerson[];
   peopleTotal: number;
   deals: CompanyDeal[];
@@ -157,6 +165,61 @@ export function jobTitleOf(customFields: unknown): string | null {
     if (typeof value === "string" && value.trim()) return value.trim();
   }
   return null;
+}
+
+/** A company's web domain, read from its website or, when missing, its email. */
+export function companyDomain(
+  website: string | null | undefined,
+  email: string | null | undefined = null,
+): string | null {
+  const raw = website?.trim() ?? "";
+  if (raw) {
+    try {
+      const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+      const host = url.hostname.replace(/^www\./i, "").toLowerCase();
+      if (host) return host;
+    } catch {
+      // An unreadable website falls back to the email address below.
+    }
+  }
+  const address = email?.trim() ?? "";
+  const at = address.lastIndexOf("@");
+  if (at > 0 && at < address.length - 1) {
+    return address.slice(at + 1).toLowerCase().replace(/^www\./i, "");
+  }
+  return null;
+}
+
+/** Industry reads from a saved custom field, if one is stored. */
+export function industryOf(customFields: unknown): string | null {
+  if (!isRecord(customFields)) return null;
+  for (const key of ["industry", "sector"]) {
+    const value = customFields[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+/** The company industry first, then the first linked person who names one. */
+export function companyIndustry(
+  companyCustomFields: unknown,
+  peopleCustomFields: readonly unknown[] = [],
+): string | null {
+  const own = industryOf(companyCustomFields);
+  if (own) return own;
+  for (const fields of peopleCustomFields) {
+    const value = industryOf(fields);
+    if (value) return value;
+  }
+  return null;
+}
+
+/** The linked person whose role is Owner, or null when nobody has that role. */
+export function companyOwner(
+  people: ReadonlyArray<{ name: string; jobTitle: string | null }>,
+): string | null {
+  const owner = people.find((person) => person.jobTitle?.trim().toLowerCase() === "owner");
+  return owner?.name ?? null;
 }
 
 /** Two marks per person: the state word, then how they answered. */
@@ -510,6 +573,10 @@ export async function getCompanyContent(
 
   const personRows = people.data;
   const dealRows = deals.data;
+  const mappedPeople = personRows.map((person) => ({
+    name: person.name,
+    jobTitle: jobTitleOf(person.custom_fields),
+  }));
 
   const tags = [...new Set(personRows.flatMap((person) => person.tags ?? []))].toSorted();
   const customFields: CompanyCustomField[] = [];
@@ -610,11 +677,20 @@ export async function getCompanyContent(
     ok: true,
     data: {
       company: record,
+      header: {
+        domain: companyDomain(record.website, record.email),
+        industry: companyIndustry(
+          (record as { custom_fields?: unknown }).custom_fields,
+          personRows.map((person) => person.custom_fields),
+        ),
+        owner: companyOwner(mappedPeople),
+      },
       people: personRows.map((person) => ({
         id: person.id,
         name: person.name,
         href: person.lifecycle === "won" ? `/contacts/${person.id}` : `/leads/${person.id}`,
         jobTitle: jobTitleOf(person.custom_fields),
+        email: person.email?.trim() || null,
         reach: person.phone?.trim()
           ? { kind: "phone" as const, value: person.phone.trim() }
           : person.email?.trim()

@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { CalendarPlus, FileText, ReceiptText } from "lucide-react";
 import { z } from "zod";
 import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
 import { ContactFields } from "@/components/client/ContactFields";
 import { CompanyTimelinePanel } from "@/components/client/CompanyTimeline";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
 import { CompanyHeaderCard } from "@/components/client/company/CompanyHeaderCard";
+import { CompanyOverviewCards } from "@/components/client/company/CompanyOverviewCards";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { ProjectsBlock } from "@/components/client/projects/ProjectsBlock";
+import { Button } from "@/components/ui/Button";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -20,6 +23,7 @@ import {
   COMPANY_TIMELINE_PAGE_SIZE,
   getCompanyTimelinePage,
 } from "@/lib/db/company-timeline";
+import { getCompanyOverview } from "@/lib/db/company-overview";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { listProjectsForCompany } from "@/lib/db/projects";
 import { readRecordFields } from "@/lib/db/custom-fields";
@@ -74,7 +78,9 @@ export default async function CompanyPage({ params, searchParams }: {
   const hasCalendar = features.includes(featureKey("appointment", "calendar"));
   const hasQuotes = features.includes(featureKey("core_crm", "quotes"));
   const hasProjects = features.includes(featureKey("core_crm", "projects"));
+  const hasTasks = features.includes(featureKey("core_crm", "tasks"));
   const bookingAvailable = enabled.includes("booking_page");
+  const showActivity = role === "client_admin";
   const now = new Date();
   const today = todayIn(timeZone, now);
   const { tl: tlRaw } = options.parse(rawOptions);
@@ -84,7 +90,7 @@ export default async function CompanyPage({ params, searchParams }: {
     Math.max(1, Number.parseInt(tl ?? "1", 10) || 1),
   );
 
-  const [content, timeline, repeats, projects, companyFields] = await Promise.all([
+  const [content, timeline, repeats, projects, companyFields, overview] = await Promise.all([
     getCompanyContent(supabase, tenantId, id, enabled, timeZone, tenant.currency_code),
     getCompanyTimelinePage(supabase, tenantId, id, {
       limit: timelinePage * COMPANY_TIMELINE_PAGE_SIZE,
@@ -105,6 +111,15 @@ export default async function CompanyPage({ params, searchParams }: {
     hasQuotes ? listCustomerInvoiceRepeats(supabase, tenantId, { companyId: id }) : null,
     hasProjects ? listProjectsForCompany(supabase, tenantId, id) : null,
     readRecordFields(supabase, tenantId, "company", id, tenant.currency_code),
+    getCompanyOverview(supabase, tenantId, id, {
+      timeZone,
+      now,
+      today,
+      currency: tenant.currency_code ?? null,
+      bookingDetailsAvailable: bookingAvailable,
+      includeActivity: showActivity,
+      features: { hasQuotes, hasTasks, hasCalendar },
+    }),
   ]);
 
   const header = (
@@ -166,6 +181,11 @@ export default async function CompanyPage({ params, searchParams }: {
   const fieldsFailure = companyFields.ok
     ? null
     : await logPageFailure(companyFields.error, { tenantId, module: "companies" });
+  const overviewFailure = overview.ok
+    ? null
+    : await logPageFailure(overview.error, { tenantId, module: "companies" });
+  const canWriteContacts = can(role, "contacts.write");
+  const canWriteQuotes = hasQuotes && can(role, "settings.write");
 
   return (
     <>
@@ -173,17 +193,51 @@ export default async function CompanyPage({ params, searchParams }: {
         backHref="/companies"
         breadcrumbs={[{ label: "Companies", href: "/companies" }, { label: record.name }]}
         actions={
-          <CompanyEditDialog
-            company={{
-              id: record.id,
-              name: record.name,
-              phone: record.phone,
-              email: record.email,
-              website: record.website,
-            }}
-            fields={companyFields.ok ? companyFields.data.fields : []}
-            currency={tenant.currency_code ?? null}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {canWriteContacts ? (
+              <CompanyEditDialog
+                company={{
+                  id: record.id,
+                  name: record.name,
+                  phone: record.phone,
+                  email: record.email,
+                  website: record.website,
+                }}
+                fields={companyFields.ok ? companyFields.data.fields : []}
+                currency={tenant.currency_code ?? null}
+              />
+            ) : null}
+            {canWriteQuotes ? (
+              <Button
+                href="/quotes/new"
+                size="sm"
+                icon={<FileText className="size-4" aria-hidden />}
+                className="min-h-11"
+              >
+                New quote
+              </Button>
+            ) : null}
+            {canWriteQuotes ? (
+              <Button
+                href="/quotes?status=accepted"
+                size="sm"
+                icon={<ReceiptText className="size-4" aria-hidden />}
+                className="min-h-11"
+              >
+                New invoice
+              </Button>
+            ) : null}
+            {hasCalendar && canWriteContacts ? (
+              <Button
+                href="/calendar?new=1"
+                size="sm"
+                icon={<CalendarPlus className="size-4" aria-hidden />}
+                className="min-h-11"
+              >
+                Book a visit
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
@@ -197,9 +251,19 @@ export default async function CompanyPage({ params, searchParams }: {
             website: record.website,
             createdAt: record.created_at,
           }}
+          facts={content.data.header}
           timeZone={timeZone}
-          canEditLogo={can(role, "contacts.write")}
+          canEditLogo={canWriteContacts}
         />
+        {overview.ok ? (
+          <CompanyOverviewCards
+            overview={overview.data}
+            timeZone={timeZone}
+            showActivity={showActivity}
+          />
+        ) : overviewFailure ? (
+          <PanelError failure={overviewFailure} />
+        ) : null}
         <CompanyTimelinePanel
           data={timeline.data}
           timeZone={timeZone}

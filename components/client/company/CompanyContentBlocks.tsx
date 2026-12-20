@@ -90,21 +90,21 @@ export function CompanyContentBlocks({
     <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
       <Card>
         <CardHeader
-          title="Contacts"
+          title="Related people"
           icon={<Users className="size-4" aria-hidden />}
           description={
-            timeline.contacts.length === 0
+            content.peopleTotal === 0
               ? undefined
-              : `${timeline.contacts.length} ${timeline.contacts.length === 1 ? "person" : "people"} at this company`
+              : `${content.peopleTotal} ${content.peopleTotal === 1 ? "person" : "people"} at this company`
           }
           action={
-            timeline.contacts.length === 0 ? undefined : (
+            content.peopleTotal === 0 ? undefined : (
               <AddPersonDialog defaultCompany={company.name} triggerLabel="Add person" />
             )
           }
         />
         <CardBody className="border-t border-hairline">
-          {timeline.contacts.length === 0 ? (
+          {content.people.length === 0 ? (
             <EmptyState
               compact
               icon={UserRound}
@@ -118,16 +118,14 @@ export function CompanyContentBlocks({
             />
           ) : (
             <ul className="divide-y divide-hairline">
-              {timeline.contacts.map((person) => (
+              {content.people.map((person) => (
                 <li key={person.id}>
                   <Row href={person.href}>
                     <span className="min-w-0">
                       <span className="block truncate font-medium text-ink">{person.name}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
-                        {person.jobTitle ? <span>{person.jobTitle}</span> : null}
-                        <span className="break-all">
-                          {person.reach ? person.reach.value : "No phone or email"}
-                        </span>
+                        <span>{person.jobTitle ?? "No role"}</span>
+                        <span className="break-all">{person.email ?? "No email"}</span>
                         <span className="tabular-nums">
                           {person.nextVisitAt
                             ? `Next visit ${formatDate(person.nextVisitAt, timeZone)}`
