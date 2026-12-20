@@ -60,9 +60,8 @@ export default async function TasksPage({
   const timeZone = tenant.timezone ?? "UTC";
   const today = dateInZone(new Date(), timeZone);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
-  const mode = z.enum(["open", "completed", "history"]).catch("open").parse(params.view);
-  const completed = mode === "completed";
-  function href(view: "open" | "completed" | "history", index = 1, person = personId) {
+  const mode = z.enum(["open", "history"]).catch("open").parse(params.view);
+  function href(view: "open" | "history", index = 1, person = personId) {
     const search = new URLSearchParams();
     if (person) search.set("person", person);
     if (view !== "open") search.set("view", view);
@@ -70,8 +69,9 @@ export default async function TasksPage({
     return search.size ? `/tasks?${search}` : "/tasks";
   }
 
-  const [tasks, historyEvents, members, person] = await Promise.all([
-    mode === "history" ? Promise.resolve(null) : listTasks(supabase, tenant.id, { personId, history: completed, page }),
+  const [openTasks, doneTasks, historyEvents, members, person] = await Promise.all([
+    mode === "history" ? Promise.resolve(null) : listTasks(supabase, tenant.id, { personId, page }),
+    mode === "history" ? Promise.resolve(null) : listTasks(supabase, tenant.id, { personId, history: true }),
     mode === "history" ? listTaskHistory(supabase, tenant.id, { personId, page }) : Promise.resolve(null),
     followUpAssignees(supabase),
     personId ? getContact(supabase, tenant.id, personId) : Promise.resolve(null),
@@ -90,7 +90,7 @@ export default async function TasksPage({
   const canWrite = can(role, "contacts.write");
   const total = mode === "history"
     ? historyEvents?.ok ? historyEvents.data.total : undefined
-    : tasks?.ok ? tasks.data.total : undefined;
+    : openTasks?.ok ? openTasks.data.total : undefined;
   const pages = total === undefined ? 0 : Math.ceil(total / TASK_PAGE_SIZE);
   if (total !== undefined && page > 1 && page > pages) redirect(href(mode, Math.max(1, pages)));
   const owners = members.ok ? members.data.map(({ id, label }) => ({ id, label })) : [];
@@ -100,7 +100,7 @@ export default async function TasksPage({
       <PageHeader
         title="Tasks"
         description="What to do today, and who owns it."
-        info={<InfoPopover title="Tasks" body="Completed tasks stay in Completed until reopened. Activity records when a task was created, assigned, edited, completed or reopened, and who made the change." />}
+        info={<InfoPopover title="Tasks" body="Open tasks are grouped by when they are due, with Done closed below. Reopen a done task to move it back to its due group. Activity records when a task was created, assigned, edited, completed or reopened, and who made the change." />}
         actions={canWrite && members.ok ? (
           <TaskForm
             today={today}
@@ -115,7 +115,6 @@ export default async function TasksPage({
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
           <ViewSwitcher label="Task lists" items={[
             { value: "open", label: "Open", href: href("open"), isActive: mode === "open" },
-            { value: "completed", label: "Completed", href: href("completed"), isActive: mode === "completed" },
             { value: "history", label: "Activity", href: href("history"), isActive: mode === "history" },
           ]} />
           {personRow && (
@@ -126,7 +125,7 @@ export default async function TasksPage({
           )}
           {total !== undefined && (
             <p className="text-xs tabular-nums text-muted">
-              {total} {mode === "history" ? "events · Newest first" : `${completed ? "completed" : "open"} · ${completed ? "Newest first" : "By due date"}`}
+              {total} {mode === "history" ? "events · Newest first" : "open · By due date"}
             </p>
           )}
         </header>
@@ -137,18 +136,27 @@ export default async function TasksPage({
           </>
         ) : mode === "history" && historyEvents && !historyEvents.ok ? (
           <PanelError failure={await logPageFailure(historyEvents.error, { tenantId: tenant.id, module: "tasks" })} />
-        ) : tasks?.ok ? (
+        ) : openTasks?.ok && doneTasks?.ok ? (
           <TaskList
             key={href(mode, page)}
-            tasks={tasks.data.rows}
+            tasks={[...openTasks.data.rows, ...doneTasks.data.rows]}
+            doneTotal={doneTasks.data.total}
             today={today}
             timeZone={timeZone}
-            history={completed}
             canWrite={canWrite}
             ownerLabels={Object.fromEntries(owners.map(({ id, label }) => [id, label]))}
           />
         ) : (
-          <PanelError failure={await logPageFailure(tasks?.error ?? new AppError("CRM_PAGE_LOAD_FAILED"), { tenantId: tenant.id, module: "tasks" })} />
+          <PanelError
+            failure={await logPageFailure(
+              openTasks && !openTasks.ok
+                ? openTasks.error
+                : doneTasks && !doneTasks.ok
+                  ? doneTasks.error
+                  : new AppError("CRM_PAGE_LOAD_FAILED"),
+              { tenantId: tenant.id, module: "tasks" },
+            )}
+          />
         )}
         {pages > 1 && (
           <footer className="flex justify-center border-t border-hairline py-3 text-xs">

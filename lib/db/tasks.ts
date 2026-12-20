@@ -5,7 +5,7 @@ import { query, queryPage, type Result } from "./result";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export type TaskGroupKey = "overdue" | "today" | "week" | "later";
+export type TaskGroupKey = "overdue" | "today" | "week" | "later" | "done";
 
 export type Task = {
   id: string;
@@ -55,17 +55,17 @@ export type TaskTarget = {
 export const TASK_GROUPS: Array<{ key: TaskGroupKey; label: string }> = [
   { key: "overdue", label: "Overdue" },
   { key: "today", label: "Today" },
-  { key: "week", label: "Later this week" },
+  { key: "week", label: "This week" },
   { key: "later", label: "Later" },
+  { key: "done", label: "Done" },
 ];
 
 export const TASK_EMPTY = {
-  overdue: "No task is overdue.",
-  today: "No task is due today.",
-  week: "No task is due later this week.",
-  later: "No task is due after this week.",
-  all: "No task is open.",
-  person: "This person has no open task.",
+  overdue: "No overdue tasks.",
+  today: "No tasks due today.",
+  week: "Nothing due this week.",
+  later: "No tasks later.",
+  done: "No done tasks.",
 } as const;
 
 /** The last day that still counts as "later this week". */
@@ -131,7 +131,8 @@ export function taskTarget(task: TaskListItem | null | undefined): TaskTarget | 
   return null;
 }
 
-export function taskGroup(task: Pick<Task, "due_date">, today: string): TaskGroupKey {
+export function taskGroup(task: Pick<Task, "due_date" | "status">, today: string): TaskGroupKey {
+  if (task.status === "done") return "done";
   const days = daysBetween(today, task.due_date);
   if (days < 0) return "overdue";
   if (days === 0) return "today";
@@ -151,15 +152,6 @@ export function taskDueWords(task: Pick<Task, "due_date">, today: string): strin
   return `Due ${dayMonth(task.due_date)}`;
 }
 
-export function taskCountWords(key: TaskGroupKey, count: number): string {
-  const tasks = count === 1 ? "1 task" : `${count} tasks`;
-  const verb = count === 1 ? "is" : "are";
-  if (key === "overdue") return `${tasks} ${verb} overdue`;
-  if (key === "today") return `${tasks} ${verb} due today`;
-  if (key === "week") return `${tasks} ${verb} due later this week`;
-  return `${tasks} ${verb} due after this week`;
-}
-
 export function groupTasks(
   tasks: TaskListItem[],
   today: string,
@@ -169,6 +161,7 @@ export function groupTasks(
     today: [],
     week: [],
     later: [],
+    done: [],
   };
   for (const task of tasks) groups[taskGroup(task, today)].push(task);
   return groups;

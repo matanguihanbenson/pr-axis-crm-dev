@@ -22,7 +22,6 @@ if (!url || !anonKey || !serviceKey) {
     groupTasks,
     listTasks,
     setTaskDone,
-    taskCountWords,
     taskDueWords,
     taskGroup,
     taskTarget,
@@ -333,16 +332,15 @@ if (!url || !anonKey || !serviceKey) {
     assert.deepEqual(groups.today, []);
     assert.deepEqual(groups.week, []);
     assert.deepEqual(groups.later, []);
+    assert.deepEqual(groups.done, []);
 
-    assert.equal(taskCountWords("overdue", 1), "1 task is overdue");
-    assert.equal(taskCountWords("overdue", 2), "2 tasks are overdue");
-    assert.equal(taskCountWords("today", 1), "1 task is due today");
-    assert.equal(taskCountWords("week", 4), "4 tasks are due later this week");
-    assert.equal(taskCountWords("later", 2), "2 tasks are due after this week");
-    assert.equal(TASK_EMPTY.overdue, "No task is overdue.");
-    assert.equal(TASK_EMPTY.today, "No task is due today.");
-    assert.equal(TASK_EMPTY.week, "No task is due later this week.");
-    assert.equal(TASK_EMPTY.later, "No task is due after this week.");
+    assert.deepEqual(TASK_EMPTY, {
+      overdue: "No overdue tasks.",
+      today: "No tasks due today.",
+      week: "Nothing due this week.",
+      later: "No tasks later.",
+      done: "No done tasks.",
+    });
 
     // Tomorrow and a later day keep their own words.
     assert.equal(taskDueWords({ ...task, due_date: "2026-12-15" }, today), "Tomorrow");
@@ -350,8 +348,33 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(taskDueWords({ ...task, due_date: "2026-12-14" }, today), "Due today");
 
     // Six days ahead is still this week; the seventh day is not.
-    assert.equal(taskGroup({ due_date: "2026-12-20" }, today), "week");
-    assert.equal(taskGroup({ due_date: "2026-12-21" }, today), "later");
+    assert.equal(taskGroup({ ...task, due_date: "2026-12-20" }, today), "week");
+    assert.equal(taskGroup({ ...task, due_date: "2026-12-21" }, today), "later");
+
+    // A done task stays in Done, even when its due date is in the past.
+    assert.equal(taskGroup({ ...task, status: "done" }, today), "done");
+  });
+
+  test("a task owner must be an active member of the same business", async () => {
+    const foreignOwner = await createTask(clientA, tenantA, {
+      title: "Foreign owner task",
+      dueDate: day(1),
+      owner: ownerBId,
+    });
+    assert.equal(foreignOwner.ok, false, "an owner from another business is refused");
+    const { data: rows } = await service
+      .from("tasks")
+      .select("id")
+      .eq("tenant_id", tenantA)
+      .eq("title", "Foreign owner task");
+    assert.deepEqual(rows, []);
+
+    const ownOwner = await createTask(clientA, tenantA, {
+      title: "Own owner task",
+      dueDate: day(1),
+      owner: ownerAId,
+    });
+    assert.equal(ownOwner.ok, true, JSON.stringify(ownOwner));
   });
 
   test("ticking a task sets status done and done_at and removes it from the open list", async () => {
