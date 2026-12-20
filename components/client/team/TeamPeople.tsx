@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -14,24 +15,70 @@ import {
   makeOwnerAction,
   removePersonAction,
 } from "@/app/(client)/settings/users/actions";
-import { TEAM_WORDS, roleWord, teamRows, type PendingInvite, type TeamPerson } from "@/lib/db/team";
+import {
+  TEAM_WORK_LABELS,
+  TEAM_WORDS,
+  roleWord,
+  teamRows,
+  teamWorkFor,
+  teamWorkLinks,
+  visibleTeamPeople,
+  type PendingInvite,
+  type TeamPerson,
+  type TeamRole,
+  type TeamWorkByPerson,
+} from "@/lib/db/team";
+
+function WorkItem({ label, count, href }: { label: string; count: number; href: string | null }) {
+  const text = (
+    <>
+      {label}: <span className="tabular-nums">{count}</span>
+    </>
+  );
+  if (href && count > 0) {
+    return (
+      <li>
+        <Link
+          href={href}
+          className="inline-flex min-h-11 items-center gap-1 text-xs text-muted underline decoration-hairline underline-offset-2 hover:text-accent"
+        >
+          {text}
+        </Link>
+      </li>
+    );
+  }
+  return (
+    <li>
+      <span className="inline-flex min-h-11 items-center gap-1 text-xs text-muted">{text}</span>
+    </li>
+  );
+}
 
 /**
  * The people list and an Owner's presses: invite an address, make a Staff
  * person an Owner, remove a Staff person with an optional reason, or leave when
- * another Owner stays. Every server action shows a loading toast first and its
- * outcome only after the server answers. A refusal leaves the list unchanged.
+ * another Owner stays. A Staff member sees only their own row and no management
+ * presses. Every server action shows a loading toast first and its outcome only
+ * after the server answers. A refusal leaves the list unchanged.
  */
 export function TeamPeople({
   people,
   invites,
   viewerId,
+  viewerRole,
+  work,
+  dealList,
+  busiestLine,
   businessName,
   initialInviteOpen = false,
 }: {
   people: TeamPerson[];
   invites: PendingInvite[];
   viewerId: string;
+  viewerRole: TeamRole;
+  work: TeamWorkByPerson;
+  dealList: boolean;
+  busiestLine: string | null;
   businessName: string;
   initialInviteOpen?: boolean;
 }) {
@@ -47,7 +94,9 @@ export function TeamPeople({
   const [error, setError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  const rows = teamRows(people, invites, viewerId);
+  const canManage = viewerRole === "client_admin";
+  const visible = visibleTeamPeople(people, viewerId, viewerRole);
+  const rows = teamRows(visible, canManage ? invites : [], viewerId);
   const isLastOwner = people.filter((person) => person.role === "client_admin").length < 2;
 
   async function submitInvite(event: React.FormEvent<HTMLFormElement>) {
@@ -167,19 +216,23 @@ export function TeamPeople({
 
   return (
     <div className="space-y-3">
-      <div className="flex justify-end">
-        <Button
-          variant="primary"
-          icon={<UserPlus className="size-4" aria-hidden />}
-          className="min-h-11"
-          onClick={() => {
-            setError(null);
-            setInviteOpen(true);
-          }}
-        >
-          Invite a person
-        </Button>
-      </div>
+      {canManage ? (
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            icon={<UserPlus className="size-4" aria-hidden />}
+            className="min-h-11"
+            onClick={() => {
+              setError(null);
+              setInviteOpen(true);
+            }}
+          >
+            Invite a person
+          </Button>
+        </div>
+      ) : null}
+
+      {busiestLine ? <p className="text-xs text-muted">{busiestLine}</p> : null}
 
       <div className="overflow-x-auto rounded-card border border-hairline bg-surface">
         <table className="w-full text-sm">
@@ -194,22 +247,61 @@ export function TeamPeople({
               <th scope="col" className="px-4 py-2 font-medium">
                 Role
               </th>
-              <th scope="col" className="px-4 py-2">
-                <span className="sr-only">What you can do</span>
+              <th scope="col" className="px-4 py-2 font-medium">
+                Workload
               </th>
+              {canManage ? (
+                <th scope="col" className="px-4 py-2">
+                  <span className="sr-only">What you can do</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
-            {rows.map((row) => (
-              <tr key={`${row.kind}-${row.id}`} className="border-b border-hairline last:border-b-0">
-                {row.kind === "person" ? (
-                  <>
-                    <td className="px-4 py-3 text-ink">
-                      {row.name}
-                      {row.isYou ? <span className="text-muted"> (you)</span> : null}
-                    </td>
+            {rows.map((row) => {
+              if (row.kind === "invite") {
+                return (
+                  <tr key={`invite-${row.id}`} className="border-b border-hairline last:border-b-0">
+                    <td className="px-4 py-3 text-muted">No name yet</td>
                     <td className="px-4 py-3 break-words text-muted">{row.email}</td>
-                    <td className="px-4 py-3 text-ink">{roleWord(row.role)}</td>
+                    <td className="px-4 py-3 text-ink">{roleWord("client_user")}</td>
+                    <td className="px-4 py-3" />
+                    {canManage ? (
+                      <td className="px-4 py-3 text-xs text-muted">{TEAM_WORDS.invited}</td>
+                    ) : null}
+                  </tr>
+                );
+              }
+              const counts = teamWorkFor(work, row.id);
+              const links = teamWorkLinks(row.id, { dealList });
+              return (
+                <tr key={`person-${row.id}`} className="border-b border-hairline last:border-b-0">
+                  <td className="px-4 py-3 text-ink">
+                    {row.name}
+                    {row.isYou ? <span className="text-muted"> (you)</span> : null}
+                  </td>
+                  <td className="px-4 py-3 break-words text-muted">{row.email}</td>
+                  <td className="px-4 py-3 text-ink">{roleWord(row.role)}</td>
+                  <td className="px-4 py-3 align-top">
+                    <ul className="flex flex-wrap items-center gap-x-3">
+                      <WorkItem
+                        label={TEAM_WORK_LABELS.openTasks}
+                        count={counts.openTasks}
+                        href={links.openTasks}
+                      />
+                      <WorkItem
+                        label={TEAM_WORK_LABELS.openDeals}
+                        count={counts.openDeals}
+                        href={links.openDeals}
+                      />
+                      <WorkItem
+                        label={TEAM_WORK_LABELS.overdueTasks}
+                        count={counts.overdueTasks}
+                        href={links.overdueTasks}
+                      />
+                    </ul>
+                  </td>
+                  {canManage ? (
                     <td className="px-4 py-3">
                       {row.isYou ? (
                         isLastOwner ? (
@@ -261,27 +353,22 @@ export function TeamPeople({
                         </div>
                       ) : null}
                     </td>
-                  </>
-                ) : (
-                  <>
-                    <td className="px-4 py-3 text-muted">No name yet</td>
-                    <td className="px-4 py-3 break-words text-muted">{row.email}</td>
-                    <td className="px-4 py-3 text-ink">{roleWord("client_user")}</td>
-                    <td className="px-4 py-3 text-xs text-muted">{TEAM_WORDS.invited}</td>
-                  </>
-                )}
-              </tr>
-            ))}
+                  ) : null}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
 
-      {actionError ? (
+      {canManage && actionError ? (
         <p role="alert" className="text-xs text-danger">
           {actionError}
         </p>
       ) : null}
 
+      {canManage ? (
+        <>
       <Modal
         open={inviteOpen}
         onClose={() => {
@@ -375,6 +462,8 @@ export function TeamPeople({
         onConfirm={leave}
         onClose={() => setLeaving(false)}
       />
+        </>
+      ) : null}
 
       <p className="text-xs text-muted">
         Everyone here signs in to {businessName} with their own email address.

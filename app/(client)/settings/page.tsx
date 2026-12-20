@@ -150,6 +150,18 @@ export default async function SettingsPage({
                     Invite member
                   </Button>
                 </div>
+              ) : role === "client_user" ? (
+                <div className="space-y-2">
+                  <Button
+                    href="/settings/users"
+                    size="sm"
+                    variant="secondary"
+                    icon={<Users className="size-4" aria-hidden />}
+                  >
+                    Open Users
+                  </Button>
+                  <p className="text-xs text-muted">Only the business owner can manage the team.</p>
+                </div>
               ) : (
                 <p className="text-xs text-muted">Only the business owner can manage the team.</p>
               )}

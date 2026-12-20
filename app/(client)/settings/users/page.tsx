@@ -3,9 +3,20 @@ import { notFound } from "next/navigation";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { TeamPeople } from "@/components/client/team/TeamPeople";
-import { can } from "@/lib/auth/roles";
-import { getClientSession } from "@/lib/auth/session";
-import { teamCountSentence, listTeamPeople, type PendingInvite } from "@/lib/db/team";
+import { isClientRole } from "@/lib/auth/roles";
+import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
+import { dateInZone } from "@/lib/booking";
+import { featureKey } from "@/lib/modules";
+import {
+  listTeamPeople,
+  teamBusiestLine,
+  teamCountSentence,
+  visibleTeamPeople,
+  type PendingInvite,
+  type TeamPerson,
+  type TeamRole,
+} from "@/lib/db/team";
+import { readTeamWork } from "@/lib/db/team-work";
 import { listTenantInvites } from "@/lib/db/tenant-invites";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -29,9 +40,9 @@ export default async function UsersPage({
   }
 
   const { tenant, role } = session.data;
-  // A Member never sees this screen: the page is not there, so no Member reads
-  // a refusal. A praxis admin uses the admin panel instead (UR2, UR6).
-  if (!can(role, "settings.write") || role !== "client_admin") notFound();
+  if (!isClientRole(role)) notFound();
+  const viewerRole: TeamRole = role === "client_admin" ? "client_admin" : "client_user";
+  const isOwner = viewerRole === "client_admin";
 
   const supabase = await getServerSupabase();
   if (!supabase) {
@@ -45,25 +56,65 @@ export default async function UsersPage({
     );
   }
 
-  const [people, invites] = await Promise.all([
-    listTeamPeople(supabase),
-    listTenantInvites(supabase, tenant.id),
+  let allPeople: TeamPerson[];
+  let pending: PendingInvite[] = [];
+  if (isOwner) {
+    const [people, invites] = await Promise.all([
+      listTeamPeople(supabase),
+      listTenantInvites(supabase, tenant.id),
+    ]);
+
+    if (!people.ok) {
+      return (
+        <PanelError
+          failure={await logPageFailure(people.error, {
+            tenantId: tenant.id,
+            module: "team",
+          })}
+        />
+      );
+    }
+    if (!invites.ok) {
+      return (
+        <PanelError
+          failure={await logPageFailure(invites.error, {
+            tenantId: tenant.id,
+            module: "team",
+          })}
+        />
+      );
+    }
+
+    allPeople = people.data;
+    pending = invites.data.map((row) => ({
+      id: row.id,
+      email: row.email,
+      createdAt: row.created_at,
+      expiresAt: row.expires_at,
+    }));
+  } else {
+    // A Staff member reads only their own membership, never the team list RPC.
+    allPeople = [
+      {
+        userId: session.data.userId,
+        name: session.data.profile.full_name ?? "",
+        email: session.data.email ?? session.data.profile.email,
+        role: "client_user",
+        joinedAt: null,
+      },
+    ];
+  }
+
+  const people = visibleTeamPeople(allPeople, session.data.userId, viewerRole);
+  const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
+  const [workload, featureKeys] = await Promise.all([
+    readTeamWork(supabase, tenant.id, today, people),
+    getEnabledFeatureKeys(tenant.id),
   ]);
-
-  if (!people.ok) {
+  if (!workload.ok) {
     return (
       <PanelError
-        failure={await logPageFailure(people.error, {
-          tenantId: tenant.id,
-          module: "team",
-        })}
-      />
-    );
-  }
-  if (!invites.ok) {
-    return (
-      <PanelError
-        failure={await logPageFailure(invites.error, {
+        failure={await logPageFailure(workload.error, {
           tenantId: tenant.id,
           module: "team",
         })}
@@ -71,12 +122,15 @@ export default async function UsersPage({
     );
   }
 
-  const pending: PendingInvite[] = invites.data.map((row) => ({
-    id: row.id,
-    email: row.email,
-    createdAt: row.created_at,
-    expiresAt: row.expires_at,
-  }));
+  const dealList =
+    workload.data.dealListExact &&
+    featureKeys.includes(featureKey("core_crm", "pipeline"));
+  const busiest = teamBusiestLine(
+    people,
+    workload.data.work,
+    viewerRole,
+    isOwner ? allPeople.length : 0,
+  );
 
   return (
     <>
@@ -89,13 +143,19 @@ export default async function UsersPage({
 
       <div className="space-y-4">
         <TeamPeople
-          people={people.data}
+          people={people}
           invites={pending}
           viewerId={session.data.userId}
+          viewerRole={viewerRole}
+          work={workload.data.work}
+          dealList={dealList}
+          busiestLine={busiest}
           businessName={tenant.business_name}
-          initialInviteOpen={params.invite === "1"}
+          initialInviteOpen={isOwner && params.invite === "1"}
         />
-        <p className="text-xs text-muted">{teamCountSentence(people.data.length)}</p>
+        {isOwner ? (
+          <p className="text-xs text-muted">{teamCountSentence(allPeople.length)}</p>
+        ) : null}
       </div>
     </>
   );

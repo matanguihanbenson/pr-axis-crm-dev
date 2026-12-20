@@ -720,13 +720,22 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The settings or the help page for that connection: **Email sending** and **Inbound mail webhook** open **Settings**, **Email**. **WhatsApp** and **Telephony** open **Settings**, **Connections**. **Payments** opens **Plan and payment**. A missing key for **File storage** is added by pr-axis.",
       },
       {
-        text: "Send one test message after a row turns **Connected**.",
-        see: "Read [[setup/send-a-test-message]] to send it to yourself.",
+        text: "Press **Send a test email** on the **Email sending** row.",
+        see: "The toast **Sending the test email...** while it sends. The app sends one plain email to the address you signed in with. There is no field for another address.",
+      },
+      {
+        text: "Read the line under the button after the send.",
+        see: "**A test email was sent to name@example.com at 06:40.** only when the email service accepted the message. **The email service refused the message. Check the sending domain in Settings, Email.** when it did not. **Wait a few minutes before you send another test.** after two sends in ten minutes.",
+      },
+      {
+        text: "Open your inbox and read the email.",
+        see: "**Test message for [your business]**, with your business name as the sender name, and one line saying the message proves sending works.",
       },
     ],
     ifThisDoesNotWork: [
       "**Not set up** on **Email sending** means the sending key or the from address is missing. A follow-up will not leave until both are in place.",
-      "**Connected** means the key exists. It does not prove the last send was accepted; send a test message to check delivery.",
+      "**Connected** means the key exists. It does not prove the last send was accepted; press **Send a test email** to check delivery.",
+      "If the line says **The email service refused the message. Check the sending domain in Settings, Email.**, open **Settings**, **Email** and check the sending domain, then send the test again.",
       "Only the business owner sees **Integrations**. Staff are sent back to the app.",
       "If a row stays **Not set up** after you set it, reload the page. The page reads the keys each time it opens.",
     ],
@@ -734,7 +743,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[setup/send-a-test-message]] to prove one email arrives, and [[setup/the-address-customers-answer]] to make sure a customer's answer reaches you.",
     related: ["setup/send-a-test-message", "setup/the-address-customers-answer"],
     source:
-      "app/(client)/settings/integrations/page.tsx; app/(client)/settings/page.tsx; lib/integration-checks.ts; lib/db/integration-checks.ts; lib/providers/platform.ts; lib/file-storage.ts; lib/payments/polar.ts",
+      "app/(client)/settings/integrations/page.tsx; app/(client)/settings/integrations/actions.ts; app/(client)/settings/page.tsx; components/client/settings/SendTestEmailButton.tsx; lib/integration-checks.ts; lib/db/integration-checks.ts; lib/mail/test-email.ts; lib/mail/test-message.ts; lib/providers/platform.ts; lib/file-storage.ts; lib/payments/polar.ts",
     labels: [
       "Integrations",
       "Settings",
@@ -753,6 +762,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "File storage",
       "Payments",
       "Back to Settings",
+      "Send a test email",
+      "Sending the test email...",
+      "The email service refused the message. Check the sending domain in Settings, Email.",
+      "Wait a few minutes before you send another test.",
     ],
     routes: ["/settings/integrations", "/settings", "/settings/plan"],
   },
@@ -3508,18 +3521,30 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Invite people and set roles",
     answer:
-      "Use **Team** to invite people to your business, set roles, remove a person, or leave the business when another Owner stays. An **Owner** can invite a person by email, add another Owner and remove a Staff person. Only the business owner can manage the team. The app sends a notice to the person affected and to the Owners when a role changes, a person is removed or someone leaves.",
+      "Use **Team** to see what each person is carrying, invite people to your business, set roles, remove a person, or leave the business when another Owner stays. The **Workload** column shows **Open tasks**, **Open deals** and **Overdue tasks** for each person. An **Owner** sees every person's numbers. A Staff person sees only their own row and no other member's counts. Only the business owner can invite people and manage the team. The app sends a notice to the person affected and to the Owners when a role changes, a person is removed or someone leaves.",
     steps: [
       {
         text: "Open **Settings** and choose the **Team** tab.",
-        see: "**Open Users** and **Invite member**. If you are not an owner, the page reads **Only the business owner can manage the team.**",
+        see: "**Open Users** for the Owner, with **Invite member**. A Staff person sees **Open Users** and **Only the business owner can manage the team.**",
       },
       {
         text: "Press **Open Users**.",
-        see: "The **Users** page with **Invite a person** and the people. The headings are **Name**, **Email** and **Role**. **Invite member** on the **Team** tab opens the invite window directly.",
+        see: "The **Users** page with the people and the headings **Name**, **Email**, **Role** and **Workload**. The Owner also sees **Invite a person**. **Invite member** on the **Team** tab opens the invite window directly.",
       },
       {
-        text: "Press **Invite a person**.",
+        text: "Read the line above the list.",
+        see: "The Owner sees the busiest person by open tasks, for example **Most open tasks: Ana, 12**. When the business has one member, the line reads **Only you are on this team.** A Staff person sees no busiest line.",
+      },
+      {
+        text: "Read the **Workload** column on each row.",
+        see: "Each person shows **Open tasks**, **Open deals** and **Overdue tasks** in muted text. The Owner sees every row. A Staff person sees only their own row and no other member's counts. A person with nothing shows **0** for each number.",
+      },
+      {
+        text: "Press an **Open deals** number to open **Pipeline** with that person's open deals when the business has one pipeline.",
+        see: "**Open deals** opens the board with the Owner filter set to that person when the business has one pipeline. When the business has more than one pipeline, or for **Open tasks** and **Overdue tasks**, the numbers are plain text because no list shows exactly those rows.",
+      },
+      {
+        text: "As the Owner, press **Invite a person**.",
         see: "The **Invite a person** window asks for **Email**. It says **One email with one link and a six-digit code. It works for 7 days.**",
       },
       {
@@ -3567,6 +3592,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Name",
       "Email",
       "Role",
+      "Workload",
+      "Open tasks",
+      "Open deals",
+      "Overdue tasks",
+      "Most open tasks",
+      "Only you are on this team.",
+      "Pipeline",
       "Invite",
       "One email with one link and a six-digit code. It works for 7 days.",
       "Staff",
@@ -3583,7 +3615,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Source",
       "Choose a business",
     ],
-    routes: ["/settings", "/settings/users", "/settings/activity", "/notifications", "/choose-business", "/support"],
+    routes: ["/settings", "/settings/users", "/settings/activity", "/notifications", "/choose-business", "/support", "/pipeline"],
   },
 
   {

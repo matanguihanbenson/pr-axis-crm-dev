@@ -126,6 +126,85 @@ export function teamCountSentence(people: number): string {
   return `${counted} can sign in to your business. Invite the rest of your team.`;
 }
 
+export type TeamWorkCounts = {
+  openTasks: number;
+  openDeals: number;
+  overdueTasks: number;
+};
+
+export type TeamWorkByPerson = Record<string, TeamWorkCounts>;
+
+export const TEAM_WORK_LABELS = {
+  openTasks: "Open tasks",
+  openDeals: "Open deals",
+  overdueTasks: "Overdue tasks",
+} as const;
+
+export const TEAM_SINGLE_MEMBER_LINE = "Only you are on this team.";
+
+function zeroWork(): TeamWorkCounts {
+  return { openTasks: 0, openDeals: 0, overdueTasks: 0 };
+}
+
+/** A member with no read row still shows plain zeros, never a blank. */
+export function teamWorkFor(work: TeamWorkByPerson, userId: string): TeamWorkCounts {
+  return work[userId] ?? zeroWork();
+}
+
+/** The Owner reads every row; a Staff member sees only their own row. */
+export function visibleTeamPeople(
+  people: TeamPerson[],
+  viewerId: string,
+  viewerRole: TeamRole,
+): TeamPerson[] {
+  if (viewerRole === "client_admin") return [...people];
+  return people.filter((person) => person.userId === viewerId);
+}
+
+/**
+ * The one line above the list. Only the Owner compares people, so a Staff
+ * member gets no line that could expose another member's count.
+ */
+export function teamBusiestLine(
+  people: TeamPerson[],
+  work: TeamWorkByPerson,
+  viewerRole: TeamRole,
+  memberCount = people.length,
+): string | null {
+  const first = people[0];
+  if (viewerRole !== "client_admin" || !first) return null;
+  if (memberCount <= 1) return TEAM_SINGLE_MEMBER_LINE;
+
+  let busiest = first;
+  let count = teamWorkFor(work, busiest.userId).openTasks;
+  for (const person of people.slice(1)) {
+    const next = teamWorkFor(work, person.userId).openTasks;
+    if (next > count) {
+      busiest = person;
+      count = next;
+    }
+  }
+  return `Most open tasks: ${personName(busiest)}, ${count}`;
+}
+
+export type TeamWorkLinks = {
+  openTasks: string | null;
+  openDeals: string | null;
+  overdueTasks: string | null;
+};
+
+/**
+ * Only the Pipeline board has an exact owner filter. Tasks has no owner filter
+ * or overdue filter, so those counts stay plain text.
+ */
+export function teamWorkLinks(userId: string, options: { dealList: boolean }): TeamWorkLinks {
+  return {
+    openTasks: null,
+    openDeals: options.dealList ? `/pipeline?owner=${encodeURIComponent(userId)}` : null,
+    overdueTasks: null,
+  };
+}
+
 export type TeamRow =
   | { kind: "person"; id: string; name: string; email: string; role: TeamRole; isYou: boolean }
   | { kind: "invite"; id: string; email: string };
