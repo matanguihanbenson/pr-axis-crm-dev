@@ -7,7 +7,7 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { InvoiceHeaderCard } from "@/components/client/invoices/InvoiceHeaderCard";
 import { InvoiceHistoryCard } from "@/components/client/invoices/InvoiceHistoryCard";
-import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
+import { InvoiceActionsCard } from "@/components/client/invoices/InvoiceActionsCard";
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
@@ -21,6 +21,7 @@ import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
 import { listCustomerInvoiceReminders } from "@/lib/db/customer-invoice-reminders";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { getCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
+import { getInvoiceOverview } from "@/lib/db/invoice-overview";
 import { hasPlanFeature, readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
@@ -28,14 +29,12 @@ import { logPageFailure } from "@/lib/errors/page";
 import { isFileStorageConfigured } from "@/lib/file-storage";
 import {
   INVOICE_EMPTY,
-  INVOICE_PAYMENT_NOTE,
   INVOICE_PUBLIC,
   INVOICE_SEND,
   invoiceOverdueWords,
   invoicePaidByHand,
   invoiceTotalWords,
 } from "@/lib/invoice-words";
-import { buildInvoiceHistory } from "@/lib/invoice-history";
 import { quantityWords, quotePriceWords } from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -137,21 +136,40 @@ export default async function InvoiceDetailPage({
       />
     );
   }
+  const overview = await getInvoiceOverview(
+    supabase,
+    tenant.id,
+    {
+      id: data.id,
+      number: data.number,
+      state: data.state,
+      currency: data.currency,
+      totalCents: data.totalCents,
+      paidByPayments: data.paidByPayments,
+      sentAt: data.sentAt,
+      paidAt: data.paidAt,
+      voidedAt: data.voidedAt,
+      createdAt: data.createdAt,
+      payments: data.payments,
+    },
+    reminders.data,
+  );
+  if (!overview.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(overview.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
   const canWrite = can(role, "settings.write");
   const currency = data.currency;
   const paidByHand = invoicePaidByHand(data.state, data.payments.length);
   const paidCentsShown = paidByHand ? data.totalCents : data.paidCents;
   const overdueWords =
     data.overdueDays !== null ? invoiceOverdueWords(data.overdueDays) : null;
-  const history = buildInvoiceHistory({
-    state: data.state,
-    sentAt: data.sentAt,
-    paidAt: data.paidAt,
-    voidedAt: data.voidedAt,
-    currency,
-    payments: data.payments,
-    reminders: reminders.data,
-  });
 
   return (
     <>
@@ -266,9 +284,8 @@ export default async function InvoiceDetailPage({
               paidCents={data.paidCents}
               owedCents={data.owedCents}
               paidByPayments={data.paidByPayments}
-              payments={data.payments}
+              payments={overview.data.payments}
               canWrite={canWrite}
-              today={today}
             />
             <InvoiceFiles
               invoiceId={data.id}
@@ -286,28 +303,22 @@ export default async function InvoiceDetailPage({
         </Card>
 
         <div className="space-y-4">
-          <Card>
-            <CardHeader
-              title="Where this invoice stands"
-              description="A press writes the state and the day it changed."
-            />
-            <CardBody className="space-y-4 border-t border-hairline">
-              {canWrite ? (
-                <InvoiceStateButtons invoiceId={data.id} state={data.state} />
-              ) : (
-                <p className="text-sm text-muted">{data.stateWords}</p>
-              )}
-              <p className="border-t border-hairline pt-3 text-xs text-muted">
-                {INVOICE_PAYMENT_NOTE}
-              </p>
-            </CardBody>
-          </Card>
-          <InvoiceHistoryCard entries={history} timeZone={timeZone} />
-          <InvoiceReminders
+          <InvoiceActionsCard
             invoiceId={data.id}
+            state={data.state}
+            stateWords={data.stateWords}
             canWrite={canWrite}
+            currency={currency}
+            owedCents={data.owedCents}
+            today={today}
             canRemind={data.overdueDays !== null}
+          />
+          <InvoiceHistoryCard entries={overview.data.activity} timeZone={timeZone} />
+          <InvoiceReminders
             reminders={reminders.data}
+            sentCount={overview.data.reminderSummary.sentCount}
+            lastSentAt={overview.data.reminderSummary.lastSentAt}
+            timeZone={timeZone}
           />
           <InvoiceRepeats
             repeats={repeats.data}

@@ -4857,7 +4857,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "One invoice and its payments",
     answer:
-      "Open an invoice to read its header, customer copy, payments and history, send it, record payments in parts, and see what is still owed. The app records what you tell it and does not take money.",
+      "Open an invoice to read its header, customer copy, payment history, recent activity and reminders, use its actions in one place, record payments in parts, and see what is still owed. The app records what you tell it and does not take money.",
     steps: [
       {
         text: "Open **Invoices** and press an invoice number.",
@@ -4872,36 +4872,40 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The block shows the same words the customer reads on the invoice link, with line breaks kept. It is hidden when no How to pay text is set.",
       },
       {
-        text: "Read **Invoice history** in the right column.",
-        see: "Up to eight entries, newest first, such as **Invoice sent**, **Invoice marked paid**, **Invoice voided**, **Payment recorded** and **Reminder sent**, each with its time. When there is nothing yet, it reads **Nothing has happened with this invoice yet.**",
+        text: "Read **Recent activity** in the right column.",
+        see: "Up to eight entries, newest first, such as **Invoice created**, **Invoice sent**, **Invoice paid**, **Part payment recorded**, **Reminder sent** and **Invoice cancelled**, each with who did it and its time. The card description also reads **Invoice history**. When there is nothing yet, it reads **Nothing has happened with this invoice yet.**",
       },
       {
-        text: "Read the **Payments** section under the total.",
-        see: "A balance line such as **Paid $500 of $1,200. $700 still owed.**, then each payment with its amount, **How it arrived**, its day and any note, or **No payment is recorded yet.**",
+        text: "Read the **Payment history** section under the total.",
+        see: "A server balance line such as **Paid $500 of $1,200. $700 still owed.**, then each payment with its amount, **How it arrived**, its day and **Recorded by** the person who entered it, or **Team member** when no name is set, plus any note. With no payment rows, the line reads **No payment is recorded yet.** The balance comes from the server.",
       },
       {
-        text: "Press **Record a payment** when the customer has paid part or all of the invoice.",
-        see: "The **Record a payment** dialog with **Amount** filled with what is left, **Day it arrived**, **How it arrived** and **Note (optional)**. Choose **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, then press **Record payment**. The toast reads **Payment recorded** and **The amount still owed is lower.**",
+        text: "Use the **Actions** card in the right column for every invoice press.",
+        see: "The business owner sees **Send this invoice** on a draft, **Mark as sent**, **Mark as paid**, **Void this invoice**, **Record a payment** and **Send a reminder** in one place. Staff sees only the state line and no presses. A final money state changes only after the server confirms; while it runs, a loading toast reads **Marking the invoice paid...** or the matching label, and a refusal leaves the invoice as it was.",
+      },
+      {
+        text: "Press **Record a payment** in **Actions** when the customer has paid part or all of the invoice.",
+        see: "The **Record a payment** dialog with **Amount** filled with what is left, **Day it arrived**, **How it arrived** and **Note (optional)**. Choose **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, then press **Record payment**. The loading toast reads **Recording the payment...**. The toast reads **Payment recorded** and **The amount still owed is lower.** The invoice total and state wait for the server.",
       },
       {
         text: "If a payment was put in by mistake, press **Remove** beside it and confirm **Remove payment**.",
-        see: "**Remove this payment?** names the payment and what changes. A payment recorded on a **Paid** invoice sends the invoice back to **Sent** when it is removed. An invoice marked paid by hand stays **Paid**. The toast reads **Payment removed**.",
+        see: "**Remove this payment?** names the payment and what changes. A payment recorded on a **Paid** invoice sends the invoice back to **Sent** when it is removed. An invoice marked paid by hand stays **Paid**. The loading toast reads **Removing the payment...** and the toast reads **Payment removed**.",
       },
       {
         text: "Press **Send this invoice** on a draft to email the customer a link, or **Mark as sent** if you sent it yourself.",
-        see: "The customer gets an email with a link to the invoice page and a PDF copy attached. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment.",
+        see: "The customer gets an email with a link to the invoice page and a PDF copy attached. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment. The loading toast reads **Sending the invoice...** or **Marking the invoice sent...**.",
       },
       {
-        text: "When a sent invoice is past its due day and has money still owed, press **Send a reminder** in **Reminders**.",
-        see: "The customer gets an email with the invoice number, what is still owed, the due day and the same invoice link. The toast reads **Reminder sent** and **The customer has the invoice link again.** A reminder is sent at most once per invoice per day. If one was sent today, the line reads **A reminder for this invoice is already set for today.**",
+        text: "When a sent invoice is past its due day and has money still owed, press **Send a reminder** in **Actions**.",
+        see: "The **Reminders** card shows **Last reminder went out** with the day and time, and how many **reminders were** sent, or **No reminder has been sent yet.** when there are none. The customer gets an email with the invoice number, what is still owed, the due day and the same invoice link. The loading toast reads **Sending the reminder...**. The toast reads **Reminder sent** and **The customer has the invoice link again.** A reminder is sent at most once per invoice per day. If one was sent today, the line reads **A reminder for this invoice is already set for today.**",
       },
       {
-        text: "Press **Mark as paid** when the whole invoice was paid without recorded payments.",
+        text: "Press **Mark as paid** in **Actions** when the whole invoice was paid without recorded payments.",
         see: "The state reads **Paid**. The app does not take money. Mark as paid only records what you tell it. A paid invoice cannot go back.",
       },
       {
-        text: "Press **Void this invoice** to close an invoice you will not collect.",
-        see: "A confirmation reads **Void this invoice?** and **Voiding closes the invoice and keeps it in the list. A void invoice cannot go back.** The state reads **Void**.",
+        text: "Press **Void this invoice** in **Actions** to close an invoice you will not collect.",
+        see: "A confirmation reads **Void this invoice?** and **Voiding closes the invoice and keeps it in the list. A void invoice cannot go back.** The state reads **Void** and **Recent activity** shows **Invoice cancelled** with who cancelled it and when.",
       },
       {
         text: "The customer opens the invoice link without signing in.",
@@ -4909,7 +4913,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "If **Record a payment** is missing, the invoice is **Paid** or **Void**, the role cannot change invoices, or nothing is still owed. A paid invoice shows **This invoice is paid. A paid invoice takes no more payments.** A void invoice shows **This invoice is void. A void invoice takes no payments.**",
+      "If **Actions** shows only the state line, the role is staff. Only the business owner can change an invoice. If **Record a payment** is missing, the invoice is **Paid** or **Void**, the role cannot change invoices, or nothing is still owed. A paid invoice shows **This invoice is paid. A paid invoice takes no more payments.** A void invoice shows **This invoice is void. A void invoice takes no payments.**",
       "If the amount is refused, read the line beside **Amount**: **The amount is zero. Enter an amount above zero, up to what is still owed.** or **That amount is above what is still owed. Enter the amount still owed or less.**",
       "If **Send this invoice** says the customer has no email, add one on the person's card first. If sending fails, the invoice stays a draft.",
       "If a paid or void invoice shows no state presses, that is expected. The invoice cannot go back.",
@@ -4919,7 +4923,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceHistoryCard.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceStateButtons.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; lib/invoice-words.ts; lib/invoice-history.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql",
+      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceHistoryCard.tsx; components/client/invoices/InvoiceActionsCard.tsx; components/client/invoices/InvoiceStateButtons.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceReminders.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; lib/invoice-words.ts; lib/invoice-history.ts; lib/invoice-reminders.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-reminders.ts; lib/db/invoice-overview.ts; lib/db/profile-names.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql; DECISIONS.md",
     labels: [
       "Draft",
       "Sent",
@@ -4938,6 +4942,24 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Invoice sent",
       "Invoice marked paid",
       "Invoice voided",
+      "Recent activity",
+      "Invoice created",
+      "Invoice paid",
+      "Part payment recorded",
+      "Invoice cancelled",
+      "Payment history",
+      "Recorded by",
+      "Team member",
+      "Actions",
+      "Last reminder went out",
+      "reminders were",
+      "reminder was",
+      "Sending the invoice...",
+      "Marking the invoice sent...",
+      "Marking the invoice paid...",
+      "Recording the payment...",
+      "Removing the payment...",
+      "Sending the reminder...",
       "Issue day",
       "Due day",
       "Work",

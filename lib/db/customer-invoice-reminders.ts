@@ -14,6 +14,7 @@ export type InvoiceReminderLogRow = {
   reminderDay: string;
   toEmail: string;
   sentAt: string;
+  createdBy: string | null;
 };
 
 type ReminderRow = {
@@ -22,6 +23,7 @@ type ReminderRow = {
   reminder_day: string;
   to_email: string;
   sent_at: string | null;
+  created_by: string | null;
 };
 
 export async function getCustomerInvoiceReminderMode(
@@ -48,7 +50,7 @@ export async function listCustomerInvoiceReminders(
   const result = await query<ReminderRow[]>(() =>
     supabase
       .from("customer_invoice_reminders")
-      .select("id, stage, reminder_day, to_email, sent_at")
+      .select("id, stage, reminder_day, to_email, sent_at, created_by")
       .eq("tenant_id", tenantId)
       .eq("invoice_id", invoiceId)
       .eq("status", "sent")
@@ -65,8 +67,26 @@ export async function listCustomerInvoiceReminders(
       reminderDay: row.reminder_day,
       toEmail: row.to_email,
       sentAt: row.sent_at ?? "",
+      createdBy: row.created_by,
     })),
   };
+}
+
+export async function countCustomerInvoiceReminders(
+  supabase: SupabaseClient,
+  tenantId: string,
+  invoiceId: string,
+): Promise<Result<number>> {
+  return query<number>(async () => {
+    const { count, error } = await supabase
+      .from("customer_invoice_reminders")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("invoice_id", invoiceId)
+      .eq("status", "sent")
+      .not("sent_at", "is", null);
+    return { data: count ?? 0, error };
+  });
 }
 
 export async function setCustomerInvoiceReminderMode(

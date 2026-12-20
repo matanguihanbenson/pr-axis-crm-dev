@@ -2,6 +2,7 @@ import "server-only";
 
 import { AppError } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { profileNames } from "./profile-names";
 import { query, type Result } from "./result";
 import type { AuditEntry } from "./types";
 
@@ -23,16 +24,6 @@ export type TenantAuditPage = {
   page: number;
   pages: number;
 };
-
-async function actorNames(ids: string[]): Promise<Map<string, string>> {
-  const admin = getAdminSupabase();
-  if (!admin || ids.length === 0) return new Map();
-  const profiles = await query<Array<{ id: string; email: string; full_name: string | null }>>(
-    () => admin.from("profiles").select("id, email, full_name").in("id", ids),
-    "CRM_VALIDATION_FAILED",
-  );
-  return new Map((profiles.ok ? profiles.data : []).map((row) => [row.id, row.full_name ?? row.email]));
-}
 
 export async function listTenantAuditLog(
   tenantId: string,
@@ -67,7 +58,7 @@ export async function listTenantAuditLog(
   }
 
   const rows = (data ?? []) as AuditEntry[];
-  const names = await actorNames([...new Set(rows.map((row) => row.actor_id))]);
+  const names = await profileNames(rows.map((row) => row.actor_id));
   const total = count ?? rows.length;
 
   return {

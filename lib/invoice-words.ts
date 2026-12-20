@@ -57,12 +57,24 @@ export const INVOICE_PRESS_NOTE = {
   void: "This closes the invoice and keeps it in the list. A void invoice cannot go back.",
 };
 
+export const INVOICE_PRESS_LOADING = {
+  sent: "Marking the invoice sent...",
+  paid: "Marking the invoice paid...",
+  void: "Voiding the invoice...",
+} as const;
+
+export const INVOICE_ACTIONS = {
+  title: "Actions",
+  description: "Send the invoice, mark its state, record a payment or send a reminder.",
+} as const;
+
 export const INVOICE_PAYMENT_NOTE =
   "The app does not take money. Mark as paid only records what you tell it.";
 
 export const INVOICE_SEND = {
   press: "Send this invoice",
   sending: "Sending",
+  sendingToast: "Sending the invoice...",
   sent: "Invoice sent. The customer has the link.",
   failed: "The invoice was not sent. Try again.",
   noEmail: "This customer has no email address. Add one before you send.",
@@ -178,6 +190,7 @@ export const INVOICE_PAYMENT = {
   note: "Note (optional)",
   save: "Record payment",
   saving: "Saving",
+  recordingToast: "Recording the payment...",
   saved: "Payment recorded",
   savedDetail: "The amount still owed is lower.",
   failed: "The payment was not saved. Try again.",
@@ -194,9 +207,13 @@ export const INVOICE_PAYMENT = {
   notFound: "That invoice is not in this business.",
   paymentNotFound: "That payment is not in this business.",
   closed: "This invoice is void and takes no payment changes.",
-  paymentsTitle: "Payments",
+  paymentsTitle: "Payment history",
+  paymentsDescription: "Payments recorded on this invoice and what is still owed.",
+  recordedBy: (name: string) => `Recorded by ${name}`,
+  recorderFallback: "Team member",
   empty: "No payment is recorded yet.",
   remove: "Remove",
+  removingToast: "Removing the payment...",
   removeTitle: "Remove this payment?",
   removeConfirm: "Remove payment",
   removed: "Payment removed",

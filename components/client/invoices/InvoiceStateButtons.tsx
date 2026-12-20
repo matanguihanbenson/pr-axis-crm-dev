@@ -1,14 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/shared/useToast";
+import { LOADING_TOAST_DELAY_MS } from "@/components/shared/useOptimisticSave";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
 import { markInvoiceStateAction, sendInvoiceAction } from "@/app/(client)/invoices/actions";
 import {
   INVOICE_CLOSED,
   INVOICE_PRESS,
+  INVOICE_PRESS_LOADING,
   INVOICE_PRESS_NOTE,
   INVOICE_REFUSED,
   INVOICE_SAVED,
@@ -23,9 +25,9 @@ const STEPS: Array<{ state: "sent" | "paid" | "void"; variant: "primary" | "seco
 ];
 
 /**
- * One press per state, each with a plain sentence under it. A draft can be
- * sent by email in one press. A paid or void invoice is closed and shows no
- * presses that could change it.
+ * One press per state, each with a plain sentence under it. A final money
+ * state waits for the server; a refusal leaves the invoice as it was. A paid
+ * or void invoice is closed and shows no presses that could change it.
  */
 export function InvoiceStateButtons({
   invoiceId,
@@ -39,10 +41,42 @@ export function InvoiceStateButtons({
   const [pending, setPending] = useState<"send" | "sent" | "paid" | "void" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmVoid, setConfirmVoid] = useState(false);
+  const timers = useRef(new Set<number>());
+  const loadingIds = useRef(new Set<string>());
+
+  useEffect(() => {
+    const activeTimers = timers.current;
+    const activeIds = loadingIds.current;
+    return () => {
+      for (const timer of activeTimers) window.clearTimeout(timer);
+      for (const id of activeIds) toast.dismiss(id);
+      activeTimers.clear();
+      activeIds.clear();
+    };
+  }, [toast]);
+
+  function beginLoading(title: string) {
+    let loadingId: string | undefined;
+    const timer = window.setTimeout(() => {
+      timers.current.delete(timer);
+      loadingId = toast.show({ type: "loading", title, duration: null });
+      if (loadingId) loadingIds.current.add(loadingId);
+    }, LOADING_TOAST_DELAY_MS);
+    timers.current.add(timer);
+    return () => {
+      window.clearTimeout(timer);
+      timers.current.delete(timer);
+      if (loadingId) {
+        loadingIds.current.delete(loadingId);
+        toast.dismiss(loadingId);
+      }
+    };
+  }
 
   async function send() {
     setError(null);
     setPending("send");
+    const stopLoading = beginLoading(INVOICE_SEND.sendingToast);
     try {
       const result = await sendInvoiceAction(invoiceId);
       if (result.error) {
@@ -57,6 +91,7 @@ export function InvoiceStateButtons({
       setError(message);
       toast.error("Not sent", message);
     } finally {
+      stopLoading();
       setPending(null);
     }
   }
@@ -64,6 +99,7 @@ export function InvoiceStateButtons({
   async function mark(next: "sent" | "paid" | "void") {
     setError(null);
     setPending(next);
+    const stopLoading = beginLoading(INVOICE_PRESS_LOADING[next]);
     try {
       const result = await markInvoiceStateAction(invoiceId, next);
       if (result.error) {
@@ -78,6 +114,7 @@ export function InvoiceStateButtons({
       setError(message);
       toast.error("Not saved", message);
     } finally {
+      stopLoading();
       setPending(null);
     }
   }

@@ -18,6 +18,7 @@ export const INVOICE_REMINDER = {
   empty: "No reminder has been sent yet.",
   send: "Send a reminder",
   sending: "Sending",
+  sendingToast: "Sending the reminder...",
   sent: "Reminder sent",
   sentDetail: "The customer has the invoice link again.",
   failed: "The reminder was not sent. Try again.",
@@ -43,6 +44,9 @@ export const INVOICE_REMINDER = {
   settingFailed: "The reminder setting was not saved. Try again.",
   remindLine: (count: number) =>
     `${count} late ${count === 1 ? "invoice needs" : "invoices need"} a nudge from you.`,
+  sentCount: (count: number) =>
+    `${count} ${count === 1 ? "reminder was" : "reminders were"} sent.`,
+  lastSent: (when: string) => `Last reminder went out ${when}.`,
 } as const;
 
 export function isInvoiceReminderMode(value: string): value is InvoiceReminderMode {
