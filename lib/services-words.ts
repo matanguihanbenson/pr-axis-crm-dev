@@ -6,6 +6,11 @@
  * `0` is said as one word.
  */
 
+export type ServiceEarning = {
+  name: string;
+  invoiceMoneyCents: number;
+};
+
 export type ServiceRow = {
   id: string;
   name: string;
@@ -23,12 +28,18 @@ export type ServiceRow = {
   moneyCents: number;
   bookingsWords: string;
   moneyWords: string;
+  invoiceCount: number;
+  invoiceMoneyCents: number;
+  invoiceMoneyWords: string;
+  invoiceWords: string;
 };
 
 export type ServicesPageData = {
   rows: ServiceRow[];
   band: string;
   mostBooked: ServiceRow | null;
+  bestEarning: ServiceEarning | null;
+  bestEarningLine: string;
   currency: string | null;
   allTotal: number;
 };
@@ -50,6 +61,7 @@ export const SERVICES_EMPTY = {
   search: "No services match that search.",
   offered: "No services are offered yet.",
   inactive: "No services are marked no longer offered.",
+  noBilled: "No billed money yet.",
 } as const;
 
 /** The availability filter on the services list. Empty means all services. */
@@ -130,6 +142,40 @@ export function bookingsWords(bookings: number): string {
 export function moneyWords(cents: number, currency: string | null = null): string {
   if (cents === 0) return "None yet";
   return money(cents, currency, false);
+}
+
+/** Billed money always shows a plain amount, including $0.00. */
+export function billedMoneyWords(cents: number, currency: string | null = null): string {
+  return money(Number.isFinite(cents) && cents > 0 ? cents : 0, currency, false);
+}
+
+export function serviceInvoiceWords(
+  count: number,
+  cents: number,
+  currency: string | null = null,
+): string {
+  const times = Number.isFinite(count) && count > 0 ? Math.trunc(count) : 0;
+  return `${times} ${times === 1 ? "time" : "times"} on invoices in the last 12 months, ${billedMoneyWords(cents, currency)} billed`;
+}
+
+export function oneYearAgoDay(today: string): string {
+  const [year, month, day] = today.split("-").map(Number);
+  if (!year || !month || !day) return today;
+  const previousYear = year - 1;
+  const lastDay = new Date(Date.UTC(previousYear, month, 0)).getUTCDate();
+  const keptDay = Math.min(day, lastDay);
+  return `${previousYear}-${String(month).padStart(2, "0")}-${String(keptDay).padStart(2, "0")}`;
+}
+
+export function bestEarningWords(
+  best: ServiceEarning | null | undefined,
+  totalBilledCents: number,
+): string {
+  if (!best || best.invoiceMoneyCents <= 0 || totalBilledCents <= 0) {
+    return SERVICES_EMPTY.noBilled;
+  }
+  const share = Math.round((best.invoiceMoneyCents / totalBilledCents) * 100);
+  return `Best earning service: ${best.name}, ${share}% of billed money.`;
 }
 
 /**

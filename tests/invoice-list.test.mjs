@@ -106,7 +106,7 @@ test("the Invoices list uses count, search, status filter, row facts and 44 px t
 
   assert.ok(
     guides.includes(
-      "The count line shows how many services you have. After you search or pick an availability, it shows how many match. Search by service name. Pick Offered to see services you still offer, or No longer offered to see services set aside. Press Clear filters to show all services again. The row shows the name, price, length, availability, and how many completed bookings the service had this month. Open the row to see the service. Use Edit to change it.",
+      "The count line shows how many services you have. After you search or pick an availability, it shows how many match. A line above the table names the best earning service and its share of billed money on Sent and Paid invoices in the last 12 months, or reads No billed money yet. when nothing has been billed. Each row shows the name, price, length, availability, how many times it appears on invoices in the last 12 months and the money billed for it, with plain zeros when it has never been used, and how many completed bookings the service had this month. Open the row to see the service. Use Edit to change it.",
     ),
   );
   for (const line of [

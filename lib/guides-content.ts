@@ -4908,11 +4908,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Services",
     title: "The Services page",
     answer:
-      "The count line shows how many services you have. After you search or pick an availability, it shows how many match. Search by service name. Pick Offered to see services you still offer, or No longer offered to see services set aside. Press Clear filters to show all services again. The row shows the name, price, length, availability, and how many completed bookings the service had this month. Open the row to see the service. Use Edit to change it.",
+      "The count line shows how many services you have. After you search or pick an availability, it shows how many match. A line above the table names the best earning service and its share of billed money on Sent and Paid invoices in the last 12 months, or reads No billed money yet. when nothing has been billed. Each row shows the name, price, length, availability, how many times it appears on invoices in the last 12 months and the money billed for it, with plain zeros when it has never been used, and how many completed bookings the service had this month. Open the row to see the service. Use Edit to change it.",
     steps: [
       {
         text: "Open **Services**.",
-        see: "**Service catalog** with the count line at the top, then **Search services**, **Availability**, and **Clear filters** when a search or filter is set.",
+        see: "**Service catalog** with the count line at the top, then the earning line above the table, **Search services**, **Availability**, and **Clear filters** when a search or filter is set.",
+      },
+      {
+        text: "Read the line above the table for the best earning service.",
+        see: "It reads **Best earning service: Website care, 42% of billed money.** The share counts Sent and Paid invoice lines in the last 12 months as billed money. When nothing has been billed it reads **No billed money yet.**",
       },
       {
         text: "Type a service name in **Search services** to find one.",
@@ -4923,8 +4927,12 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Pick **All** to see every service. **No services match that search.**, **No services are offered yet.** and **No services are marked no longer offered.** say why a list is empty.",
       },
       {
-        text: "Read a row: the name, **Price**, length, availability, and **Completed this month**.",
-        see: "**Completed this month** is the number of completed bookings the service had this month.",
+        text: "Read a row: the name, **Price**, length, availability, **Completed this month**, and the muted line with its invoice count and billed money.",
+        see: "The muted line reads **2 times on invoices in the last 12 months, $420.00 billed** or **1 time on invoices in the last 12 months, $120.00 billed**. A service never used reads **0 times on invoices in the last 12 months, $0.00 billed**. Only Sent and Paid invoices in the last 12 months count.",
+      },
+      {
+        text: "A service is matched by the name saved on each invoice line.",
+        see: "If you rename a service, old invoice lines keep the old name and no longer count for the renamed service. Enter the exact service name on the quote line so the invoice line keeps the match.",
       },
       {
         text: "Open the row to see the service.",
@@ -4936,6 +4944,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
+      "If the line above the table reads **No billed money yet.**, no Sent or Paid invoice line in the last 12 months matches a service name. Check that the invoice line description uses the exact service name. A renamed service loses its old history.",
       "If no service matches the search, read **No services match that search.** Press **Clear filters** to show all services again.",
       "If the **Offered** filter shows nothing, read **No services are offered yet.**",
       "If the **No longer offered** filter shows nothing, read **No services are marked no longer offered.**",
@@ -4945,7 +4954,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Choose a service on a new quote or booking so the price and length fill in. Read [[calendar-reviews/quotes]] and [[calendar-reviews/visits]].",
     related: ["calendar-reviews/quotes", "calendar-reviews/visits"],
     source:
-      "app/(client)/services/page.tsx; components/client/services/ServicesContent.tsx; components/client/services/ServicesToolbar.tsx; components/client/services/ServiceDialog.tsx; lib/services-words.ts",
+      "app/(client)/services/page.tsx; components/client/services/ServicesContent.tsx; components/client/services/ServicesToolbar.tsx; components/client/services/ServiceDialog.tsx; lib/db/services.ts; lib/services-words.ts",
     labels: [
       "Services",
       "Service catalog",
@@ -4968,6 +4977,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No services match that search.",
       "No services are offered yet.",
       "No services are marked no longer offered.",
+      "No billed money yet.",
+      "Best earning service:",
+      "on invoices in the last 12 months",
+      "of billed money",
     ],
     routes: ["/services"],
   },

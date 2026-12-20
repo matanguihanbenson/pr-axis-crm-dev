@@ -8,13 +8,18 @@ import {
   SERVICES_EMPTY,
   SERVICE_NAME_TAKEN,
   SERVICE_NOT_FOUND,
+  bestEarningWords,
+  billedMoneyWords,
   bookingsWords,
   moneyWords,
   mostBookedWords,
+  oneYearAgoDay,
   parseServicesAvailability,
   priceWords,
+  serviceInvoiceWords,
   servicesBand,
   parsePriceToCents,
+  type ServiceEarning,
   type ServiceInput,
   type ServiceRow,
   type ServiceSave,
@@ -101,14 +106,18 @@ export {
   SERVICES_EMPTY,
   SERVICE_NAME_TAKEN,
   SERVICE_NOT_FOUND,
+  bestEarningWords,
+  billedMoneyWords,
   bookingsWords,
   moneyWords,
   mostBookedWords,
+  oneYearAgoDay,
   parsePriceToCents,
   priceWords,
+  serviceInvoiceWords,
   servicesBand,
 };
-export type { ServiceInput, ServiceRow, ServiceSave, ServicesPageData };
+export type { ServiceEarning, ServiceInput, ServiceRow, ServiceSave, ServicesPageData };
 
 type ServiceBooking = Pick<Appointment, "id" | "title" | "starts_at" | "booking_date" | "status">;
 type Count = { count: number }[];
@@ -271,6 +280,7 @@ export async function getServicesPage(
   const before = zonedTimeToUtc(end, "00:00", zone).toISOString();
   const monthStart = `${today.slice(0, 7)}-01`;
   const monthEnd = month === 12 ? `${year + 1}-01-01` : `${year}-${String(month + 1).padStart(2, "0")}-01`;
+  const sinceDay = oneYearAgoDay(today);
   const monthAfter = zonedTimeToUtc(monthStart, "00:00", zone).toISOString();
   const monthBefore = zonedTimeToUtc(monthEnd, "00:00", zone).toISOString();
   // A date-only booking belongs to the business calendar without any UTC conversion.
@@ -292,7 +302,15 @@ export async function getServicesPage(
   }
 
   type MoneyRow = { service_id: string; money_cents: number | string };
-  const [result, moneyResult, allCount] = await Promise.all([
+  type InvoiceLineRow = {
+    description: string;
+    amount_cents: number | string;
+    invoice:
+      | { tenant_id: string; issue_date: string; state: string }
+      | Array<{ tenant_id: string; issue_date: string; state: string }>
+      | null;
+  };
+  const [result, moneyResult, allCount, invoiceLines] = await Promise.all([
     queryPage(() => {
       let request = client.from("services").select(fields.join(","), { count: "exact" }).eq("tenant_id", tenantId);
       for (const relation of relations) {
@@ -348,13 +366,41 @@ export async function getServicesPage(
         .eq("tenant_id", tenantId);
       return { data: count ?? 0, error };
     }),
+    query<InvoiceLineRow[]>(() =>
+      client
+        .from("customer_invoice_lines")
+        .select(
+          "description, amount_cents, invoice:customer_invoices!inner(tenant_id, issue_date, state)",
+        )
+        .eq("tenant_id", tenantId)
+        .eq("invoice.tenant_id", tenantId)
+        .in("invoice.state", ["sent", "paid"])
+        .gte("invoice.issue_date", sinceDay)
+        .returns<InvoiceLineRow[]>(),
+    ),
   ]);
   if (!result.ok) return result;
   if (!moneyResult.ok) return moneyResult;
   if (!allCount.ok) return allCount;
+  if (!invoiceLines.ok) return invoiceLines;
   const moneyByService = new Map(
     moneyResult.data.map((row) => [row.service_id, Number(row.money_cents)]),
   );
+  const invoiceByServiceName = new Map<string, { count: number; cents: number }>();
+  let totalBilledCents = 0;
+  for (const line of invoiceLines.data ?? []) {
+    const invoice = Array.isArray(line.invoice) ? line.invoice[0] : line.invoice;
+    if (!invoice || invoice.tenant_id !== tenantId) continue;
+    if (invoice.state !== "sent" && invoice.state !== "paid") continue;
+    if (invoice.issue_date < sinceDay) continue;
+    const cents = Number(line.amount_cents);
+    if (!Number.isFinite(cents) || cents < 0) continue;
+    totalBilledCents += cents;
+    const current = invoiceByServiceName.get(line.description) ?? { count: 0, cents: 0 };
+    current.count += 1;
+    current.cents += cents;
+    invoiceByServiceName.set(line.description, current);
+  }
 
   const first = result.data.rows[0];
   const detail = first && serviceId && bookingsEnabled ? {
@@ -368,6 +414,7 @@ export async function getServicesPage(
       : row.year_bookings?.[0]?.count ?? 0;
     const moneyCents = bookingsEnabled ? (moneyByService.get(row.id) ?? 0) : 0;
     const monthCompleted = bookingsEnabled ? (row.month_completed?.[0]?.count ?? 0) : 0;
+    const billed = invoiceByServiceName.get(row.name) ?? { count: 0, cents: 0 };
     return {
       id: row.id,
       name: row.name,
@@ -382,6 +429,10 @@ export async function getServicesPage(
       moneyCents,
       bookingsWords: bookingsWords(bookings),
       moneyWords: moneyWords(moneyCents, currency),
+      invoiceCount: billed.count,
+      invoiceMoneyCents: billed.cents,
+      invoiceMoneyWords: billedMoneyWords(billed.cents, currency),
+      invoiceWords: serviceInvoiceWords(billed.count, billed.cents, currency),
     };
   });
 
@@ -391,11 +442,24 @@ export async function getServicesPage(
     ? rows.filter((row) => row.bookings > 0)
         .sort((a, b) => b.bookings - a.bookings || a.name.localeCompare(b.name))[0] ?? null
     : null;
+  const topEarning = complete
+    ? rows.filter((row) => row.invoiceMoneyCents > 0)
+        .sort((a, b) => b.invoiceMoneyCents - a.invoiceMoneyCents || a.name.localeCompare(b.name))[0] ?? null
+    : null;
+  const bestEarning: ServiceEarning | null = topEarning
+    ? { name: topEarning.name, invoiceMoneyCents: topEarning.invoiceMoneyCents }
+    : null;
+  const bestEarningLine = complete
+    ? bestEarningWords(bestEarning, totalBilledCents)
+    : totalBilledCents === 0
+      ? bestEarningWords(null, 0)
+      : "";
 
   return {
     ok: true,
     data: {
       rows, detail, total: result.data.total, allTotal: allCount.data, currency, mostBooked,
+      bestEarning, bestEarningLine,
       band: complete
         ? servicesBand(rows, currency)
         : unfiltered

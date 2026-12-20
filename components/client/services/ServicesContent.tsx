@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Clock, Package, Trophy } from "lucide-react";
+import { Clock, Package, TrendingUp, Trophy } from "lucide-react";
 import { DataTable, type Column } from "@/components/shared/DataTable";
 import { RowActions } from "@/components/shared/RowActions";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -20,6 +20,7 @@ export function ServicesContent({
   rows,
   band,
   mostBooked,
+  bestEarningLine,
   currency,
   canWrite,
   page,
@@ -32,6 +33,7 @@ export function ServicesContent({
   rows: ServiceRow[];
   band: string;
   mostBooked: ServiceRow | null;
+  bestEarningLine: string;
   currency: string | null;
   canWrite: boolean;
   page: number;
@@ -68,6 +70,7 @@ export function ServicesContent({
                 <Clock className="size-3" aria-hidden />{lengthWords(row.lengthMinutes)}
               </p>
             ) : null}
+            <p className="mt-0.5 text-xs tabular-nums text-muted wrap-anywhere">{row.invoiceWords}</p>
           </section>
         </Link>
       ),
@@ -102,9 +105,25 @@ export function ServicesContent({
         title="Service catalog"
         icon={<Package className="size-4" aria-hidden />}
         description={band || undefined}
-        action={popular && <p className="flex items-center gap-2 text-xs wrap-anywhere text-muted">
-          <Trophy aria-hidden className="size-4 shrink-0 text-accent" />{popular}
-        </p>}
+        action={
+          popular || bestEarningLine ? (
+            <div className="flex min-w-0 flex-col gap-1 text-xs wrap-anywhere text-muted sm:items-end">
+              {popular ? (
+                <p className="flex items-center gap-2">
+                  <Trophy aria-hidden className="size-4 shrink-0 text-accent" />{popular}
+                </p>
+              ) : null}
+              {bestEarningLine ? (
+                <p className="flex items-center gap-2">
+                  {bestEarningLine !== SERVICES_EMPTY.noBilled ? (
+                    <TrendingUp aria-hidden className="size-4 shrink-0 text-accent" />
+                  ) : null}
+                  {bestEarningLine}
+                </p>
+              ) : null}
+            </div>
+          ) : null
+        }
       />
       <CardBody flush className="border-t border-hairline">
         <ServicesToolbar
