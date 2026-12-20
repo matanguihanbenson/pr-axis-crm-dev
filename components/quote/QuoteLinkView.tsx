@@ -1,3 +1,4 @@
+import { QuoteAnswer } from "@/components/quote/QuoteAnswer";
 import { QuotePrintButton } from "@/components/quote/QuotePrintButton";
 import { QuoteSheetView } from "@/components/quote/QuoteSheetView";
 import { QUOTE_CUSTOMER } from "@/lib/quotes-words";
@@ -22,9 +23,11 @@ export function QuoteUnavailable() {
 }
 
 export function QuoteLinkView({
+  token,
   state,
   sheet,
 }: {
+  token: string;
   state: "open" | "used" | "ended";
   sheet: QuoteSheet;
 }) {
@@ -42,6 +45,12 @@ export function QuoteLinkView({
       </p>
       <QuoteSheetView sheet={sheet} />
       <QuotePrintButton />
+      <QuoteAnswer
+        token={token}
+        state={state}
+        totalWords={sheet.totalWords}
+        businessName={sheet.businessName}
+      />
     </Shell>
   );
 }

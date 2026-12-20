@@ -25,36 +25,32 @@ export async function answerQuoteAction(
   if (!abuse.ok) return { error: abuse.error, saved: null };
 
   const admin = getAdminSupabase();
-  if (!admin) return { error: QUOTE_CUSTOMER.invalid, saved: null };
+  if (!admin) return { error: QUOTE_CUSTOMER.saveFailed, saved: null };
 
   const parsed = answerSchema.safeParse(answer);
   if (!parsed.success) return { error: QUOTE_CUSTOMER.invalid, saved: null };
 
   const saved = await answerQuoteByToken(admin, token, parsed.data);
-  if (!saved.ok) return { error: QUOTE_CUSTOMER.invalid, saved: null };
+  if (!saved.ok) return { error: QUOTE_CUSTOMER.saveFailed, saved: null };
   if (saved.data === "saved") {
-    if (parsed.data === "accepted") {
-      // Service-role read: the public token names the quote, so this finds its business for the activity log entry.
-      const quote = await admin
-        .from("quotes")
-        .select("tenant_id, number, title")
-        .eq("token", token)
-        .maybeSingle<{ tenant_id: string; number: string; title: string }>();
-      if (quote.data) {
-        await recordActivity({
-          tenantId: quote.data.tenant_id,
-          actor: CLIENT_LINK_ACTOR,
-          action: "quote.accepted",
-          targetType: "quote",
-          targetLabel: quote.data.number || quote.data.title,
-        });
-      }
+    // Service-role read: the public token names the quote, so this finds its business for the activity log entry.
+    const quote = await admin
+      .from("quotes")
+      .select("tenant_id, number, title")
+      .eq("token", token)
+      .maybeSingle<{ tenant_id: string; number: string; title: string }>();
+    if (quote.data) {
+      await recordActivity({
+        tenantId: quote.data.tenant_id,
+        actor: CLIENT_LINK_ACTOR,
+        action: parsed.data === "accepted" ? "quote.accepted" : "quote.declined",
+        targetType: "quote",
+        targetLabel: quote.data.number || quote.data.title,
+      });
     }
     return { error: null, saved: parsed.data };
   }
   if (saved.data === "used") return { error: QUOTE_CUSTOMER.used, saved: null };
-  if (saved.data === "ended") {
-    return { error: "This quote has ended. Ask the business for a new one.", saved: null };
-  }
+  if (saved.data === "ended") return { error: QUOTE_CUSTOMER.endedAnswer, saved: null };
   return { error: QUOTE_CUSTOMER.invalid, saved: null };
 }

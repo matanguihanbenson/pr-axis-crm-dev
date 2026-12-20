@@ -4649,7 +4649,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Quotes",
     title: "Make a quote and send it to the customer",
     answer:
-      "**Quotes** holds the prices you give one person for one job. Press **New quote**, add the lines, then press **Send to customer** or **Copy client link**. The customer reads the quote on a read-only page without signing in.",
+      "**Quotes** holds the prices you give one person for one job. Press **New quote**, add the lines, then press **Send to customer** or **Copy client link**. The customer reads the quote and answers on a private page without signing in.",
     steps: [
       {
         text: "Open **Quotes** and press **New quote**. Read [[calendar-reviews/quotes-page]] to search and filter the list.",
@@ -4680,12 +4680,12 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "On a draft, **Send to customer** emails one link and the quote reads **Sent**. On a sent quote with a live link, **Send again** sends the same link, and **Make a new link** replaces it. A draft, answered or expired quote has no live link, and the app refuses to make one. **This quote is closed. Make a new quote to send again.** **Copy client link** copies the full link in one press and reads **Link copied**. If the browser refuses, the page reads **The link could not be copied.** A draft has no link yet; send it first.",
       },
       {
-        text: "The customer opens the link on a read-only page without signing in.",
-        see: "The page shows the business name and logo, the quote number, the client name, each line with its price, the total, the date it is valid until, and the line **This quote is waiting for your answer.** No other business data appears on the page, and no account is needed. The page has no accept or decline presses. Press **Print or save this quote** to keep a copy or print it.",
+        text: "The customer opens the link without signing in. The page shows the business name and logo, the quote number, the client name, each line with its price, the total, the date it is valid until, and the status line **This quote is waiting for your answer.**",
+        see: "No other business data appears on the page, and no account is needed. On an open quote, two buttons sit below the quote: **Accept this quote** and **Not this one**. Press one to see a plain question with **Yes** and **No**. Accept asks **Accept this quote for** the total, such as **$120.00?**. Decline asks **Decline this quote?**. Press **No** to go back. No answer is saved until **Yes** is pressed. While the answer saves, the page reads **Sending your answer...**. After the server confirms, the page reads **Thank you. Your answer is with** the business name, and the quote shows its new status. If the answer does not save, the page reads **Your answer was not saved. Try again.** and the buttons come back. Press **Print or save this quote** to keep a copy or print it.",
       },
       {
         text: "The customer's link stays readable after they answer or when the quote passes its end date.",
-        see: "An answered quote shows the quote and the line You answered this quote. The business has your answer. A quote past its end date shows the quote and the line This quote has passed its end date. Ask the business for a new one.",
+        see: "An answered quote shows its new status and the line You answered this quote. The business has your answer. A quote past its end date shows the quote and the line This quote has passed its end date. Ask the business for a new one. The answer buttons are gone. A stale second answer is refused with **This quote has already been answered. Ask the business if you need a new one.**",
       },
       {
         text: "If a customer opens a wrong or old link, the page shows one plain line.",
@@ -4712,7 +4712,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the send says **This person has no email address. Add one before you send.**, add the email on the person's card first.",
       "If a quote is past its end date, it reads **Expired** and the presses close. Make a new quote for the customer.",
       "If a quote is answered, declined or past its end date, the send press goes away and the page reads **This quote is closed. Make a new quote to send again.**",
-      "If the customer's link stays open on an answered or ended quote, the page shows the quote and its status line. Read the saved answer on the quote in the app.",
+      "If the customer's link stays open on an answered or ended quote, the page shows the quote and its status line, and the answer buttons are gone. Read the saved answer on the quote in the app.",
+      "If the customer presses an answer after someone else already answered or the quote ended, the page reads **This quote has already been answered. Ask the business if you need a new one.** or **This quote has ended. Ask the business for a new one.** and the answer is not saved.",
       "If **Needs a nudge** shows no quotes, the page reads **No quotes need a nudge** and **Nothing is waiting on you. Every quote is answered or still in time.**",
     ],
     whatHappensNext:
@@ -4754,6 +4755,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "The link could not be copied.",
       "This quote is waiting for your answer.",
       "This quote is not available.",
+      "Accept this quote",
+      "Not this one",
+      "Accept this quote for",
+      "Decline this quote?",
+      "Sending your answer...",
+      "Thank you. Your answer is with",
+      "Your answer was not saved. Try again.",
+      "This quote has already been answered. Ask the business if you need a new one.",
+      "This quote has ended. Ask the business for a new one.",
       "Send again",
       "Make a new link",
       "Mark sent",

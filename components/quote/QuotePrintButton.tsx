@@ -6,7 +6,7 @@ import { QUOTE_SHEET } from "@/lib/quotes-words";
 
 /**
  * One quiet press that opens the browser's own print dialog. It sits below the
- * read-only quote sheet.
+ * quote sheet, away from the answer presses.
  */
 export function QuotePrintButton() {
   return (

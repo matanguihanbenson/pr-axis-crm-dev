@@ -5,6 +5,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 mock.module("server-only", () => ({}));
+mock.module("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 
 const { QuoteLinkView, QuoteUnavailable } = await import("@/components/quote/QuoteLinkView");
 const { QuoteSheetView } = await import("@/components/quote/QuoteSheetView");
@@ -103,7 +104,7 @@ function fakeQuoteAdmin(rows) {
   return { admin, queries };
 }
 
-test("the public page shows the quote fields, logo and waiting line, read only", async () => {
+test("the public page shows the quote fields, logo and answer choices for an open quote", async () => {
   const { admin } = fakeQuoteAdmin([
     { ...QUOTE_A, _token: "a".repeat(48), _tenant_id: "tenant-a" },
     { ...QUOTE_B, _token: "b".repeat(48), _tenant_id: "tenant-b" },
@@ -132,7 +133,9 @@ test("the public page shows the quote fields, logo and waiting line, read only",
   assert.match(sheetHtml, /Total/);
   assert.match(sheetHtml, /Dec 31, 2026/);
 
-  const html = renderToStaticMarkup(createElement(QuoteLinkView, { state: "open", sheet }));
+  const html = renderToStaticMarkup(
+    createElement(QuoteLinkView, { token: "a".repeat(48), state: "open", sheet }),
+  );
   assert.match(html, /This quote is waiting for your answer\./);
   assert.match(html, /Print or save this quote/);
   assert.match(html, /Business A/);
@@ -140,8 +143,9 @@ test("the public page shows the quote fields, logo and waiting line, read only",
   assert.match(html, /Client A/);
   assert.match(html, /Door repair/);
   assert.match(html, /\$120\.00/);
-  assert.equal(/Accept this quote|This is not right for me|answerQuoteAction/.test(html), false);
-  assert.equal(/<form\b/.test(html), false, "the public page has no answer form");
+  assert.match(html, /Accept this quote/);
+  assert.match(html, /Not this one/);
+  assert.equal(/<form\b/.test(html), false);
 });
 
 test("an answered or expired link stays readable and shows its own status line", () => {
@@ -173,13 +177,19 @@ test("an answered or expired link stays readable and shows its own status line",
   };
   const usedSheet = quoteSheet(base);
   assert.ok(usedSheet);
-  const usedHtml = renderToStaticMarkup(createElement(QuoteLinkView, { state: "used", sheet: usedSheet }));
+  const usedHtml = renderToStaticMarkup(
+    createElement(QuoteLinkView, { token: "a".repeat(48), state: "used", sheet: usedSheet }),
+  );
   assert.match(usedHtml, /You answered this quote\. The business has your answer\./);
+  assert.equal(/Accept this quote|Not this one/.test(usedHtml), false, "no answer buttons after an answer");
 
   const endedSheet = quoteSheet({ ...base, state: "ended", answer: "expired", decidedAt: null });
   assert.ok(endedSheet);
-  const endedHtml = renderToStaticMarkup(createElement(QuoteLinkView, { state: "ended", sheet: endedSheet }));
+  const endedHtml = renderToStaticMarkup(
+    createElement(QuoteLinkView, { token: "a".repeat(48), state: "ended", sheet: endedSheet }),
+  );
   assert.match(endedHtml, /This quote has passed its end date\. Ask the business for a new one\./);
+  assert.equal(/Accept this quote|Not this one/.test(endedHtml), false, "no answer buttons on an ended quote");
 });
 
 test("a wrong or old token shows one plain unavailable page and never says if a quote exists", async () => {
@@ -305,7 +315,7 @@ test("the copy client link action has a copied outcome and a plain refusal line"
   assert.ok(detail.includes('href="/invoices"'));
 });
 
-test("the quotes help article covers the read-only link with no dead links", () => {
+test("the quotes help article covers the client link and answers with no dead links", () => {
   const guides = readFileSync("lib/guides-content.ts", "utf8");
   const start = guides.indexOf('slug: "quotes"');
   const end = guides.indexOf('slug: "quotes-page"', start);
@@ -316,6 +326,11 @@ test("the quotes help article covers the read-only link with no dead links", () 
   assert.ok(article.includes("The link could not be copied."));
   assert.ok(article.includes("This quote is waiting for your answer."));
   assert.ok(article.includes("This quote is not available."));
+  assert.ok(article.includes("Accept this quote"));
+  assert.ok(article.includes("Not this one"));
+  assert.ok(article.includes("Sending your answer..."));
+  assert.ok(article.includes("Your answer was not saved. Try again."));
+  assert.ok(article.includes("Thank you. Your answer is with"));
   assert.ok(article.includes('"/q/[token]"'));
   assert.equal(article.includes("The customer opens one link and answers"), false);
 });

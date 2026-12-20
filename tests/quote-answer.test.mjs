@@ -310,7 +310,8 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(detail.data.answered, true);
     assert.equal(detail.data.answerSource, "customer");
     assert.equal(new Date(detail.data.answeredAt).toISOString(), NOW.toISOString());
-    assert.equal(QUOTE_CUSTOMER.accepted, "Thank you. Your answer is saved. The business will see it and get in touch.");
+    const message = "Thank you. Your answer is with Acme.";
+    assert.equal(QUOTE_CUSTOMER.thanks("Acme"), message);
   });
 
   test("a new link replaces the old one and the old link stops working", async () => {
@@ -986,28 +987,30 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(kept.answer_source, "customer");
   });
 
-  test("the public page is read-only and shows the waiting line, with no answer controls", () => {
+  test("the public page keeps answer controls for open quotes only", () => {
     const page = readFileSync("app/q/[token]/page.tsx", "utf8");
     const view = readFileSync("components/quote/QuoteLinkView.tsx", "utf8");
+    const answer = readFileSync("components/quote/QuoteAnswer.tsx", "utf8");
     assert.equal(QUOTE_CUSTOMER.waiting, "This quote is waiting for your answer.");
     assert.equal(QUOTE_CUSTOMER.unavailable, "This quote is not available.");
     assert.ok(view.includes("QUOTE_CUSTOMER.waiting"));
     assert.ok(view.includes("QUOTE_CUSTOMER.answered"));
     assert.ok(view.includes("QUOTE_CUSTOMER.endedNotice"));
-    assert.equal(view.includes("QuoteAnswer"), false, "the public page has no answer controls");
-    assert.equal(page.includes("QuoteAnswer"), false, "the page renders no answer controls");
-    assert.equal(view.includes("answerQuoteAction"), false);
+    assert.ok(view.includes("<QuoteAnswer"));
+    assert.ok(view.includes("state={state}"));
+    assert.ok(page.includes("<QuoteLinkView token={token}"));
     assert.ok(page.includes("<QuoteUnavailable />"));
-    assert.ok(page.includes("<QuoteLinkView"));
+    assert.ok(answer.includes('if (state !== "open")'), "answer controls are only for an open quote");
   });
 
-  test("the print press sits below the read-only sheet", () => {
+  test("the print press sits below the sheet, away from the answer area", () => {
     const view = readFileSync("components/quote/QuoteLinkView.tsx", "utf8");
     const print = readFileSync("components/quote/QuotePrintButton.tsx", "utf8");
     const css = readFileSync("app/q/[token]/quote-print.css", "utf8");
     assert.equal(QUOTE_SHEET.print, "Print or save this quote");
     assert.ok(view.includes("<QuotePrintButton"));
     assert.ok(view.includes("<QuoteSheetView"));
+    assert.ok(view.includes("<QuoteAnswer"));
     assert.ok(print.includes("window.print()"));
     assert.ok(print.includes("QUOTE_SHEET.print"));
     assert.ok(css.includes("@media print"));

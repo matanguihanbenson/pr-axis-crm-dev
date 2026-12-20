@@ -8,9 +8,9 @@ import "./quote-print.css";
 export const metadata: Metadata = { title: "Your quote" };
 
 /**
- * The customer's read-only page. The token is the only key it trusts. It reads
- * one quote row and the business that owns it, with no sign-in and no other
- * business's data. A wrong, old or unavailable token shows the same plain page.
+ * The customer's page. The token is the only key it trusts. It reads one quote
+ * row and the business that owns it, with no sign-in and no other business's
+ * data. A wrong, old or unavailable token shows the same plain page.
  */
 export default async function QuoteLinkPage({
   params,
@@ -27,5 +27,5 @@ export default async function QuoteLinkPage({
   const sheet = quoteSheet(quote.data);
   if (!sheet) return <QuoteUnavailable />;
 
-  return <QuoteLinkView state={quote.data.state} sheet={sheet} />;
+  return <QuoteLinkView token={token} state={quote.data.state} sheet={sheet} />;
 }
