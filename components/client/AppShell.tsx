@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AlarmClock,
   Building2,
   CalendarDays,
   ChartColumn,
@@ -41,6 +42,7 @@ const ICONS: Record<NavIcon, LucideIcon> = {
   companies: Building2,
   pipeline: Columns3,
   tasks: ListChecks,
+  followups: AlarmClock,
   services: Wrench,
   quotes: FileText,
   invoices: ReceiptText,

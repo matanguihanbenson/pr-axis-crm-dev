@@ -236,6 +236,36 @@ export async function listTasks(
   });
 }
 
+/** Moves the due day forward. A done or foreign task updates nothing. */
+export async function snoozeTask(
+  supabase: SupabaseClient,
+  tenantId: string,
+  taskId: string,
+  dueDate: string,
+): Promise<Result<{ id: string }>> {
+  const result = await query<Array<{ id: string }>>(() =>
+    supabase
+      .from("tasks")
+      .update({ due_date: dueDate })
+      .eq("tenant_id", tenantId)
+      .eq("id", taskId)
+      .eq("status", "open")
+      .select("id"),
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  const row = result.data[0];
+  if (!row) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        detail: { reason: "This task changed or is unavailable. Refresh the page and try again." },
+        message: "This task changed or is unavailable. Refresh the page and try again.",
+      }),
+    };
+  }
+  return { ok: true, data: row };
+}
+
 export type NewTask = {
   title: string;
   dueDate: string;

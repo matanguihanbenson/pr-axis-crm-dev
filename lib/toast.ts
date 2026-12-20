@@ -275,6 +275,40 @@ export const TOAST_COPY = {
     message: "The file did not download. Try again.",
     icon: Download,
   }),
+  taskCompleting: (): ToastInput => ({
+    type: "loading",
+    title: "Completing the task...",
+    icon: CheckCircle2,
+    duration: null,
+  }),
+  taskReopening: (): ToastInput => ({
+    type: "loading",
+    title: "Reopening the task...",
+    icon: RotateCcw,
+    duration: null,
+  }),
+  taskDone: (): ToastInput => ({
+    type: "success",
+    title: "Task done",
+    icon: CheckCircle2,
+  }),
+  taskReopened: (): ToastInput => ({
+    type: "success",
+    title: "Task reopened",
+    icon: RotateCcw,
+  }),
+  taskSnoozing: (): ToastInput => ({
+    type: "loading",
+    title: "Snoozing the task...",
+    icon: CalendarCheck,
+    duration: null,
+  }),
+  taskSnoozed: (): ToastInput => ({
+    type: "success",
+    title: "Task snoozed",
+    message: "It is due tomorrow.",
+    icon: CalendarCheck,
+  }),
   preferencesSaved: (): ToastInput => ({
     type: "success",
     title: "Preferences saved",

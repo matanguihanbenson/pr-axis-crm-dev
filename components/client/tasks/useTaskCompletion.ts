@@ -1,11 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
+import { useOptimisticSave } from "@/components/shared/useOptimisticSave";
 import { useToast } from "@/components/shared/useToast";
-import { setTaskDoneAction } from "@/app/(client)/tasks/actions";
+import { setTaskDoneAction, snoozeTaskAction } from "@/app/(client)/tasks/actions";
 import type { RowActionItem } from "@/components/shared/RowActions";
-import { toastNotSaved } from "@/lib/toast";
+import { TOAST_COPY, toastFailed, toastNotSaved } from "@/lib/toast";
 
 type TaskCompletionRequest = { taskId: string; done: boolean };
 
@@ -23,6 +23,10 @@ export function taskCompletionAction(done: boolean): Pick<RowActionItem, "label"
   };
 }
 
+/**
+ * The tick, shared by Tasks and Follow-ups: the row moves at once, a slow save
+ * names its job, and a refusal puts the row back with a Retry.
+ */
 export function useTaskCompletion<T>({
   value,
   nextValue,
@@ -32,8 +36,9 @@ export function useTaskCompletion<T>({
 }) {
   const router = useRouter();
   const toast = useToast();
-  const mutation = useOptimisticMutation<T, TaskCompletionRequest>({
+  const mutation = useOptimisticSave<T, TaskCompletionRequest>({
     value,
+    loading: TOAST_COPY.taskCompleting().title,
     action: async (next, request) => {
       const result = await setTaskDoneAction(request.taskId, request.done);
       return { error: result.error, value: next };
@@ -44,7 +49,7 @@ export function useTaskCompletion<T>({
       }));
     },
     onSuccess: (_next, request) => {
-      toast.success(request.done ? "Task done" : "Task reopened");
+      toast.show(request.done ? TOAST_COPY.taskDone() : TOAST_COPY.taskReopened());
       router.refresh();
     },
   });
@@ -55,4 +60,31 @@ export function useTaskCompletion<T>({
   }
 
   return { value: mutation.value, isPending: mutation.isPending, complete };
+}
+
+/** Moves one task to tomorrow and refreshes the queue it left. */
+export function useTaskSnooze() {
+  const router = useRouter();
+  const toast = useToast();
+
+  return {
+    async snooze(taskId: string) {
+      const loading = toast.show(TOAST_COPY.taskSnoozing());
+      try {
+        const result = await snoozeTaskAction(taskId);
+        if (result.error) {
+          toast.show(toastFailed("snooze the task", result.error));
+          return;
+        }
+        toast.show(TOAST_COPY.taskSnoozed());
+        router.refresh();
+      } catch {
+        toast.show(
+          toastFailed("snooze the task", "The task did not move. Reload the page and try again."),
+        );
+      } finally {
+        if (loading) toast.dismiss(loading);
+      }
+    },
+  };
 }

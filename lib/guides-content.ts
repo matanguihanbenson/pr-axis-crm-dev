@@ -2729,6 +2729,88 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
 
   {
+    topic: "start-here",
+    slug: "follow-ups",
+    section: "Every day",
+    title: "Follow-ups",
+    answer:
+      "**Follow-ups** puts every open task in one list, so you can see what to do first. The page counts your open work and how many tasks are late, then groups the tasks as **Overdue**, **Today**, **This week**, **Later** and **No due date**. Each task keeps its own due day, owner and link to a person, a company or a deal.",
+    steps: [
+      {
+        text: "Open **Follow-ups** in the menu on the left.",
+        see: "A line above the list reads how many tasks are open and how many are overdue.",
+      },
+      {
+        text: "Read the groups from the top: **Overdue** first, then **Today**, **This week**, **Later** and **No due date**.",
+        see: "Each group heading shows its own count. A group with no task is not shown.",
+      },
+      {
+        text: "Read each row: the task title, the person or company it belongs to, the deal and its stage, the due day in plain words, and the owner.",
+        see: "A due day reads **3 days late**, **1 day late**, **Today** or **Fri 26 Dec**.",
+      },
+      {
+        text: "Choose **Everyone** or **Me** above the list to show one owner's work.",
+        see: "The choice stays in the page address, so a refresh keeps it.",
+      },
+      {
+        text: "Type a task title, a person or a company in **Search follow-ups** and press **Search**.",
+        see: "The list narrows to matching tasks. Press **Clear** to read every open task again.",
+      },
+      {
+        text: "Press a row's **Open task** to read its details, or press its title.",
+        see: "The task details page shows its notes, owner, linked record and activity history.",
+      },
+      {
+        text: "Choose **Mark done** in the actions on the right of a row.",
+        see: "The row leaves the list at once. The toast **Task done** appears after the server saves it. If the save fails, the row comes back and the toast reads **Not saved** with **Retry**.",
+      },
+      {
+        text: "Choose **Snooze to tomorrow** to push a task to the next day.",
+        see: "The toast **Snoozing the task...** then **Task snoozed**, and the task moves to the **Today** group the next time the page loads.",
+      },
+      {
+        text: "Choose **Clear** above the list to remove the search and the owner filter.",
+        see: "Every open task is shown again.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page reads **No follow-ups yet.**, no task is open. Add one from Tasks or from a contact's page.",
+      "If the page reads **No follow-up matches this search and owner.**, press **Clear** to show every open task.",
+      "If **Mark done** fails, the row comes back and the toast reads **Not saved**. Press **Retry** in the toast.",
+      "If **Snooze to tomorrow** fails, the toast says the task did not move. Reload the page and try again.",
+    ],
+    whatHappensNext:
+      "A completed task moves to **Completed** on [[start-here/tasks]], where you can reopen it. Read [[start-here/the-dashboard]] for the counts that lead to this page.",
+    related: ["start-here/tasks", "start-here/the-dashboard"],
+    source:
+      "app/(client)/follow-ups/page.tsx; components/client/follow-ups/FollowUpsList.tsx; lib/follow-ups.ts; lib/db/follow-ups.ts; lib/modules.ts; D-522",
+    labels: [
+      "Follow-ups",
+      "Everyone",
+      "Me",
+      "Search follow-ups",
+      "Search",
+      "Clear",
+      "Overdue",
+      "Today",
+      "This week",
+      "Later",
+      "No due date",
+      "Open task",
+      "Mark done",
+      "Snooze to tomorrow",
+      "Task snoozed",
+      "Snoozing the task...",
+      "It is due tomorrow.",
+      "No follow-ups yet.",
+      "No follow-up matches this search and owner.",
+      "Clear the filter",
+      "No linked record",
+    ],
+    routes: ["/follow-ups", "/tasks", "/tasks/[id]"],
+  },
+
+  {
     topic: "inbox-messages",
     slug: "the-notifications-page",
     section: "The bell",

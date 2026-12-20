@@ -2,13 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { dateInZone } from "@/lib/booking";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listCompanyChoices } from "@/lib/db/companies";
 import { listContactChoices } from "@/lib/db/contacts";
 import { listDealChoices } from "@/lib/db/opportunities";
-import { createTask, editTask, setTaskDone } from "@/lib/db/tasks";
+import { addFollowUpDays } from "@/lib/follow-ups";
+import { createTask, editTask, setTaskDone, snoozeTask } from "@/lib/db/tasks";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
@@ -193,6 +195,47 @@ export async function setTaskDoneAction(
     if (!result.ok) return { error: await caught(result.error, NOT_CHANGED, tenantId) };
 
     revalidatePath("/tasks");
+    revalidatePath(`/tasks/${taskId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, NOT_CHANGED, tenantId) };
+  }
+}
+
+/** Moves the due day to tomorrow in the business time zone and keeps the task open. */
+export async function snoozeTaskAction(taskId: string): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(taskId).success) {
+      return {
+        error: await failAction(
+          new AppError("CRM_VALIDATION_FAILED", { detail: { field: "task" } }),
+          { tenantId, module: "tasks" },
+        ),
+      };
+    }
+    const dueDate = addFollowUpDays(dateInZone(new Date(), session.tenant.timezone ?? "UTC"), 1);
+
+    const guarded = await guardAction(
+      {
+        scope: "task",
+        key: session.userId,
+        limit: 60,
+        windowMs: 60_000,
+        maxBytes: 1024,
+        payload: { taskId, dueDate },
+        timeoutMs: 15_000,
+      },
+      () => snoozeTask(supabase, tenantId!, taskId, dueDate),
+    );
+    if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_CHANGED, tenantId) };
+    const result = guarded.value;
+    if (!result.ok) return { error: await caught(result.error, NOT_CHANGED, tenantId) };
+
+    revalidatePath("/tasks");
+    revalidatePath("/follow-ups");
     revalidatePath(`/tasks/${taskId}`);
     return { error: null };
   } catch (cause) {

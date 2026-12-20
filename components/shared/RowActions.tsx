@@ -9,6 +9,7 @@ import {
   Building2,
   CalendarDays,
   Check,
+  Clock,
   CheckCircle2,
   Copy,
   ExternalLink,
@@ -34,6 +35,7 @@ import { toastFailed } from "@/lib/toast";
 export type RowActionIcon =
   | "archive"
   | "calendar"
+  | "clock"
   | "company"
   | "complete"
   | "copy"
@@ -101,6 +103,7 @@ export function splitRowActions(items: Array<RowActionItem | null | false>) {
 const ICONS: Record<RowActionIcon, LucideIcon> = {
   archive: Archive,
   calendar: CalendarDays,
+  clock: Clock,
   company: Building2,
   complete: CheckCircle2,
   copy: Copy,
