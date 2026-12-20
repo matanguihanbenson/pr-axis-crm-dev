@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { zonedTimeToUtc } from "@/lib/booking";
 import { invoiceOverdueDays } from "@/lib/invoice-words";
 import { quoteTotalCents } from "@/lib/quotes-words";
+import { buildReportClients, type ReportClientsData } from "@/lib/report-clients";
 import { query, queryPage, type Result } from "./result";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
@@ -671,5 +672,110 @@ export async function getReports(
       topClients,
       bookings: { madeCount: bookingsMadeResult.data.total },
     },
+  };
+}
+
+type ClientPaidRow = {
+  amount_cents: number | string;
+  invoice: Joined<{ contact_id: string | null; tenant_id: string }>;
+};
+
+type ClientOwedRow = {
+  contact_id: string | null;
+  total_cents: number | string;
+  payments: Array<{ amount_cents: number | string }> | null;
+};
+
+function oneYearBefore(today: string): string {
+  const date = new Date(`${today}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return today;
+  date.setUTCFullYear(date.getUTCFullYear() - 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/**
+ * The Clients tab: one paid read for the last 12 months, one owed read for
+ * sent invoices, one invoice count and one name read. Never one per client.
+ */
+export async function getReportClients(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { today: string },
+): Promise<Result<ReportClientsData>> {
+  const from = oneYearBefore(options.today);
+
+  const [paidResult, owedResult, countResult] = await Promise.all([
+    query<ClientPaidRow[]>(() =>
+      supabase
+        .from("customer_invoice_payments")
+        .select("amount_cents, invoice:customer_invoices!inner(contact_id, tenant_id)")
+        .eq("tenant_id", tenantId)
+        .gte("paid_on", from)
+        .lte("paid_on", options.today)
+        .eq("invoice.tenant_id", tenantId),
+    ),
+    query<ClientOwedRow[]>(() =>
+      supabase
+        .from("customer_invoices")
+        .select("contact_id, total_cents, payments:customer_invoice_payments(amount_cents)")
+        .eq("tenant_id", tenantId)
+        .eq("state", "sent"),
+    ),
+    query<Array<{ contact_id: string | null }>>(() =>
+      supabase
+        .from("customer_invoices")
+        .select("contact_id")
+        .eq("tenant_id", tenantId),
+    ),
+  ]);
+  if (!paidResult.ok) return paidResult;
+  if (!owedResult.ok) return owedResult;
+  if (!countResult.ok) return countResult;
+
+  const invoices = countResult.data.map((row) => ({ contactId: row.contact_id }));
+  const owed = owedResult.data.map((row) => {
+    const paid = (row.payments ?? []).reduce(
+      (sum, payment) => sum + wholeCents(payment.amount_cents),
+      0,
+    );
+    return {
+      contactId: row.contact_id,
+      owedCents: Math.max(wholeCents(row.total_cents) - paid, 0),
+    };
+  });
+
+  const ids = new Set<string>();
+  for (const row of paidResult.data) {
+    const invoice = one(row.invoice);
+    if (invoice?.contact_id) ids.add(invoice.contact_id);
+  }
+  for (const row of owed) if (row.contactId) ids.add(row.contactId);
+  for (const row of invoices) if (row.contactId) ids.add(row.contactId);
+
+  const names = new Map<string, string>();
+  if (ids.size > 0) {
+    const namesResult = await query<NamedRow[]>(() =>
+      supabase
+        .from("contacts")
+        .select("id, name")
+        .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
+        .in("id", [...ids]),
+    );
+    if (!namesResult.ok) return namesResult;
+    for (const row of namesResult.data) names.set(row.id, row.name);
+  }
+
+  return {
+    ok: true,
+    data: buildReportClients({
+      paid: paidResult.data.map((row) => ({
+        contactId: one(row.invoice)?.contact_id ?? null,
+        amountCents: wholeCents(row.amount_cents),
+      })),
+      owed,
+      invoices,
+      names,
+    }),
   };
 }

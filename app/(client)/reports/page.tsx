@@ -24,6 +24,7 @@ import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import {
+  getReportClients,
   getReports,
   moneyReportLine,
   rangeDates,
@@ -34,6 +35,12 @@ import {
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
+import {
+  clientCapLine,
+  clientShareLine,
+  REPORT_CLIENT_EMPTY,
+  type ReportClientsData,
+} from "@/lib/report-clients";
 import {
   parseReportRangeSlug,
   reportInvoicesHref,
@@ -418,6 +425,107 @@ function TopClientsCard({ data }: { data: ReportData }) {
   );
 }
 
+function ClientsTab({
+  data,
+  currency,
+}: {
+  data: ReportClientsData;
+  currency: string | null;
+}) {
+  const capLine = clientCapLine(data.rows.length, data.clientCount);
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <p className="text-sm text-ink">{clientShareLine(data)}</p>
+      <Card>
+        <CardHeader
+          title="Clients"
+          icon={<Users className="size-4" aria-hidden />}
+          description="Money paid in the last 12 months, money still owed, and how many invoices each client has. Sorted by money paid, highest first."
+        />
+        <CardBody className="border-t border-hairline">
+          {data.rows.length === 0 ? (
+            <p className="text-sm text-muted">{REPORT_CLIENT_EMPTY.table}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[36rem] border-collapse text-sm">
+                <thead>
+                  <tr className="text-xs text-muted">
+                    <th scope="col" className="px-1 py-2 text-left font-medium">
+                      Client
+                    </th>
+                    <th scope="col" className="px-1 py-2 text-right font-medium">
+                      Paid in the last 12 months
+                    </th>
+                    <th scope="col" className="px-1 py-2 text-right font-medium">
+                      Still owed
+                    </th>
+                    <th scope="col" className="px-1 py-2 text-right font-medium">
+                      Invoices
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-hairline">
+                  {data.rows.map((client) => (
+                    <tr key={client.id}>
+                      <td className="px-1 py-2">
+                        <Link
+                          href={client.href}
+                          className="touch-target inline-flex min-w-0 items-center font-medium wrap-anywhere text-ink underline-offset-2 hover:text-accent hover:underline"
+                        >
+                          {client.name}
+                        </Link>
+                      </td>
+                      <td className="px-1 py-2 text-right tabular-nums text-ink">
+                        {money(client.paidCents, currency)}
+                      </td>
+                      <td className="px-1 py-2 text-right tabular-nums text-ink">
+                        {money(client.owedCents, currency)}
+                      </td>
+                      <td className="px-1 py-2 text-right tabular-nums text-muted">
+                        {client.invoiceCount.toLocaleString("en-US")}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {capLine ? <p className="mt-2 text-xs text-muted">{capLine}</p> : null}
+        </CardBody>
+      </Card>
+      {data.owing.length > 0 ? (
+        <Card>
+          <CardHeader
+            title="Owing money, with nothing paid yet"
+            icon={<ReceiptText className="size-4" aria-hidden />}
+            description="Clients with no paid invoice in the last 12 months and a balance still owed."
+          />
+          <CardBody className="border-t border-hairline">
+            <ul className="divide-y divide-hairline">
+              {data.owing.map((client) => (
+                <li
+                  key={client.id}
+                  className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+                >
+                  <Link
+                    href={client.href}
+                    className="touch-target inline-flex min-w-0 items-center font-medium wrap-anywhere text-ink underline-offset-2 hover:text-accent hover:underline"
+                  >
+                    {client.name}
+                  </Link>
+                  <span className="shrink-0 text-right tabular-nums text-ink">
+                    {money(client.owedCents, currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
 function BookingsPipelineCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   const { visits, bookings, deals, currency } = data;
   const isEmpty =
@@ -469,7 +577,7 @@ function BookingsPipelineCard({ data, rangeSlug }: { data: ReportData; rangeSlug
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string }>;
+  searchParams: Promise<{ range?: string; view?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -501,14 +609,33 @@ export default async function ReportsPage({
   const key = parsedSlug ? reportKeyForSlug(parsedSlug) : rangeKey.parse(params.range);
   const timeZone = tenant.timezone ?? "UTC";
   const today = dateInZone(new Date(), timeZone);
-  const result = await getReports(supabase, tenant.id, {
-    key,
-    today,
-    timeZone,
-    currency: tenant.currency_code,
-  });
+  const view = params.view === "clients" ? "clients" : "overview";
+  const clientsResult =
+    view === "clients"
+      ? await getReportClients(supabase, tenant.id, { today })
+      : null;
+  if (clientsResult && !clientsResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(clientsResult.error, {
+          tenantId: tenant.id,
+          module: "reports",
+        })}
+      />
+    );
+  }
 
-  if (!result.ok) {
+  const result =
+    view === "clients"
+      ? null
+      : await getReports(supabase, tenant.id, {
+          key,
+          today,
+          timeZone,
+          currency: tenant.currency_code,
+        });
+
+  if (result && !result.ok) {
     return (
       <PanelError
         failure={await logPageFailure(result.error, { tenantId: tenant.id, module: "reports" })}
@@ -516,7 +643,7 @@ export default async function ReportsPage({
     );
   }
 
-  const data = result.data;
+  const data = result?.data ?? null;
   const slug = reportSlugForKey(key);
   return (
     <>
@@ -527,48 +654,74 @@ export default async function ReportsPage({
           <InfoPopover
             title="Reports"
             label="Reports"
-            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. Money uses your business currency."
+            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. Money uses your business currency. The Clients tab shows the same clients over the last 12 months, sorted by money paid, the share the top five bring in, and the clients who owe money with nothing paid."
           />
         }
       />
       <section aria-label="Reports" className="grid min-w-0 grid-cols-1 gap-4">
-        <header className="flex flex-wrap items-center justify-between gap-2">
-          <ViewSwitcher
-            label="Report range"
-            items={REPORT_RANGES.map((range) => ({
-              value: range.key,
-              label: range.label,
-              href: `/reports?range=${reportSlugForKey(range.key)}`,
-              isActive: range.key === key,
-            }))}
-          />
-          <p className="text-xs tabular-nums text-muted">{rangeDates(data.range)}</p>
-        </header>
+        <ViewSwitcher
+          label="Report views"
+          items={[
+            {
+              value: "overview",
+              label: "Overview",
+              href: `/reports?range=${slug}`,
+              isActive: view === "overview",
+            },
+            {
+              value: "clients",
+              label: "Clients",
+              href: `/reports?range=${slug}&view=clients`,
+              isActive: view === "clients",
+            },
+          ]}
+        />
 
-        <p className="text-sm text-ink">
-          {moneyReportLine({
-            sentCount: data.quotes.sentCount,
-            acceptedCount: data.quotes.acceptedCount,
-            collectedWords: money(data.collected.totalCents, data.currency),
-          })}
-        </p>
+        {view === "clients" && clientsResult?.ok ? (
+          <ClientsTab data={clientsResult.data} currency={tenant.currency_code} />
+        ) : null}
 
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <QuotesAndMoneyCard data={data} />
-          <StillOwedCard data={data} rangeSlug={slug} />
-        </div>
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <MoneyInCard data={data} rangeSlug={slug} />
-          <VisitsCard data={data} rangeSlug={slug} />
-        </div>
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <DealsCard data={data} rangeSlug={slug} />
-          <BookingsPipelineCard data={data} rangeSlug={slug} />
-        </div>
-        <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <TopClientsCard data={data} />
-          <TopServicesCard data={data} rangeSlug={slug} />
-        </div>
+        {view === "overview" && data ? (
+          <>
+            <header className="flex flex-wrap items-center justify-between gap-2">
+              <ViewSwitcher
+                label="Report range"
+                items={REPORT_RANGES.map((range) => ({
+                  value: range.key,
+                  label: range.label,
+                  href: `/reports?range=${reportSlugForKey(range.key)}`,
+                  isActive: range.key === key,
+                }))}
+              />
+              <p className="text-xs tabular-nums text-muted">{rangeDates(data.range)}</p>
+            </header>
+
+            <p className="text-sm text-ink">
+              {moneyReportLine({
+                sentCount: data.quotes.sentCount,
+                acceptedCount: data.quotes.acceptedCount,
+                collectedWords: money(data.collected.totalCents, data.currency),
+              })}
+            </p>
+
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <QuotesAndMoneyCard data={data} />
+              <StillOwedCard data={data} rangeSlug={slug} />
+            </div>
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <MoneyInCard data={data} rangeSlug={slug} />
+              <VisitsCard data={data} rangeSlug={slug} />
+            </div>
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <DealsCard data={data} rangeSlug={slug} />
+              <BookingsPipelineCard data={data} rangeSlug={slug} />
+            </div>
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <TopClientsCard data={data} />
+              <TopServicesCard data={data} rangeSlug={slug} />
+            </div>
+          </>
+        ) : null}
       </section>
     </>
   );

@@ -5923,11 +5923,23 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Reports**.",
-        see: "The summary line and the eight blocks: **Quotes and money**, **Still owed**, **Money in**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
+        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line and the eight blocks: **Quotes and money**, **Still owed**, **Money in**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
       },
       {
-        text: "Pick a range at the top: **This month**, **Last month**, **This quarter** or **This year**.",
+        text: "Pick a range on **Overview**: **This month**, **Last month**, **This quarter** or **This year**.",
         see: "**This month** is the default. The range is a full calendar period in the business time zone, and the dates show under the buttons.",
+      },
+      {
+        text: "Press **Clients** to see who pays. The tab always covers the last 12 months, not the range.",
+        see: "One line with the share of your paid money from the top five clients, such as **The top 5 clients bring in 62% of your paid money.** When nothing is paid yet, it reads **No paid invoices yet.**",
+      },
+      {
+        text: "Read the clients table: **Client**, **Paid in the last 12 months**, **Still owed** and **Invoices**.",
+        see: "The clients with the most money paid first. Ten rows at most, with **Showing the top 10 of 40 clients.** under the table when more clients have invoices. Press a name to open its contact page. When no client has an invoice, the table reads **No clients with invoices yet.**",
+      },
+      {
+        text: "Read **Owing money, with nothing paid yet** under the table.",
+        see: "Clients with a sent invoice that has a balance and no payment in the last 12 months, with the amount still owed. This list is hidden when no client is in it.",
       },
       {
         text: "Read the summary line under the range buttons.",
@@ -5973,6 +5985,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If a block shows its empty line, there are no matching records in that range. Pick another range to check a different period.",
       "**Still owed** always shows the balance as of today, so changing the range does not change it.",
+      "**Clients** always covers the last 12 months and does not follow the range buttons.",
       "If money shows in the wrong currency symbol, check the business currency in Settings.",
     ],
     whatHappensNext:
@@ -5983,9 +5996,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; components/shared/ComparisonBars.tsx; D-460; D-493; D-520",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; D-460; D-493; D-520",
     labels: [
       "Reports",
+      "Overview",
+      "Clients",
+      "Client",
+      "Paid in the last 12 months",
+      "No clients with invoices yet.",
+      "Owing money, with nothing paid yet",
       "This month",
       "Last month",
       "This quarter",
