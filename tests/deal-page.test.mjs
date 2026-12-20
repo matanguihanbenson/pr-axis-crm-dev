@@ -6,9 +6,9 @@ import { createClient } from "@supabase/supabase-js";
 mock.module("server-only", () => ({}));
 
 /**
- * A deal page carries the facts the app already holds: value, close date, the
- * next action with its due date and owner, the note, the tags, how long it has
- * been quiet, the company, and its activity. Another business's deal reads
+ * The deal page header and facts carry the values the app already holds: value,
+ * close date, the next action with its due date and owner, the note, the tags,
+ * how long it has been quiet and the company. Another business's deal reads
  * nothing. The board card says "Quiet for N days" only past a week.
  */
 
@@ -215,38 +215,12 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(foreignError, null, String(foreignError));
     dealB = foreign.id;
 
-    const { error: messageError } = await service.from("messages").insert({
-      tenant_id: tenantA,
-      contact_id: contactId,
-      channel: "sms",
-      direction: "inbound",
-      body: "Yes, send the quote today please.",
-      status: "delivered",
-      sent_at: day(-1),
-      created_at: day(-1),
-    });
-    assert.equal(messageError, null, String(messageError));
-
-    const bookingStart = new Date(day(-4));
-    const bookingEnd = new Date(bookingStart.getTime() + 60 * 60_000);
-    const { error: bookingError } = await service.from("appointments").insert({
-      tenant_id: tenantA,
-      contact_id: contactId,
-      title: "Walkthrough",
-      starts_at: bookingStart.toISOString(),
-      ends_at: bookingEnd.toISOString(),
-      status: "cancelled",
-      created_at: day(-5),
-    });
-    assert.equal(bookingError, null, String(bookingError));
   });
 
   afterAll(async () => {
     if (clientA) await clientA.auth.signOut();
     if (clientB) await clientB.auth.signOut();
     for (const id of tenants) {
-      await service.from("messages").delete().eq("tenant_id", id);
-      await service.from("appointments").delete().eq("tenant_id", id);
       await service.from("opportunities").delete().eq("tenant_id", id);
       await service.from("contacts").delete().eq("tenant_id", id);
       await service.from("companies").delete().eq("tenant_id", id);
@@ -256,10 +230,8 @@ if (!url || !anonKey || !serviceKey) {
     for (const id of tenants) await service.from("tenants").delete().eq("id", id);
   });
 
-  const modules = ["core_crm", "instant_reply", "appointment"];
-
   test("the page reads only this business's deal", async () => {
-    const page = await getDealPage(clientA, tenantA, dealA, modules);
+    const page = await getDealPage(clientA, tenantA, dealA);
     assert.equal(page.ok, true, JSON.stringify(page));
     if (!page.ok) return;
     assert.equal(page.data?.deal.id, dealA);
@@ -267,19 +239,19 @@ if (!url || !anonKey || !serviceKey) {
   });
 
   test("a deal id from another business reads nothing", async () => {
-    const page = await getDealPage(clientA, tenantA, dealB, modules);
+    const page = await getDealPage(clientA, tenantA, dealB);
     assert.equal(page.ok, true, JSON.stringify(page));
     if (!page.ok) return;
     assert.equal(page.data, null);
 
     // The same id, asked for under the other business's own tenant, reads it.
-    const own = await getDealPage(clientB, tenantB, dealB, modules);
+    const own = await getDealPage(clientB, tenantB, dealB);
     assert.equal(own.ok, true, JSON.stringify(own));
     if (own.ok) assert.equal(own.data?.deal.title, "Other Business Deal");
   });
 
-  test("a deal with value, close date, next action, notes, tags and activity shows all of them", async () => {
-    const page = await getDealPage(clientA, tenantA, dealA, ["core_crm", "instant_reply", "appointment"]);
+  test("a deal with value, close date, next action, notes and tags shows all of them", async () => {
+    const page = await getDealPage(clientA, tenantA, dealA);
     assert.equal(page.ok, true, JSON.stringify(page));
     if (!page.ok || !page.data) throw new Error("deal did not read");
     const data = page.data;
@@ -297,22 +269,6 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(data.contact.company?.name.startsWith("Prospect Co"), true);
     assert.equal(data.quietDays, 9);
 
-    const texts = data.activity.map((line) => line.text);
-    assert.equal(texts.includes("Deal created"), true, JSON.stringify(texts));
-    assert.equal(
-      texts.some((text) => text.startsWith("Reply by text") && text.includes("send the quote")),
-      true,
-      JSON.stringify(texts),
-    );
-    assert.equal(
-      texts.some((text) => text.startsWith("Booking cancelled")),
-      true,
-      JSON.stringify(texts),
-    );
-    // Newest first.
-    const times = data.activity.map((line) => line.at);
-    assert.deepEqual(times, [...times].sort((a, b) => b.localeCompare(a)));
-
     // A full deal has nothing to say about an empty block.
     assert.deepEqual(dealEmpties(data), {
       value: null,
@@ -327,7 +283,7 @@ if (!url || !anonKey || !serviceKey) {
   });
 
   test("a deal with nothing shows every empty state", async () => {
-    const page = await getDealPage(clientA, tenantA, dealEmpty, modules);
+    const page = await getDealPage(clientA, tenantA, dealEmpty);
     assert.equal(page.ok, true, JSON.stringify(page));
     if (!page.ok || !page.data) throw new Error("deal did not read");
     const data = page.data;

@@ -2,11 +2,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fireAutomationTrigger } from "@/lib/automations-hooks";
 import { AppError } from "@/lib/errors";
 import { mapSqlAuditFailure } from "./audit";
-import type { Opportunity, OpportunityCard, OpportunityContact } from "./types";
+import type { Contact, Opportunity, OpportunityCard, OpportunityContact } from "./types";
 import { valueFields, type OpportunityValueInput } from "@/lib/pipeline-value";
 import { DEFAULT_NEXT_ACTION, quietDaysLast } from "@/components/client/pipeline/deal-labels";
 import { escapeOrValue } from "@/lib/utils/postgrest";
-import { readActivityPage } from "./contacts";
 import { followUpAssignees } from "./follow-up";
 import { nextPosition } from "./pipeline";
 import { query, type Result } from "./result";
@@ -193,9 +192,14 @@ export async function createOpportunity(
 export const DEAL_LINKED_EMPTY = {
   contact: "No contact linked.",
   company: "No company linked.",
+  owner: "No owner is set.",
+  closeDate: "No expected close date is set.",
   quotes: "No quotes linked yet.",
   invoices: "No invoices linked yet.",
   stageHistory: "No stage changes yet.",
+  tasks: "No open tasks for this deal yet.",
+  visits: "No visits are linked to this contact yet.",
+  activity: "No activity is recorded for this deal yet.",
 } as const;
 
 export const DEAL_EMPTY = {
@@ -209,13 +213,6 @@ export const DEAL_EMPTY = {
   lastActivity: "No activity has been recorded for this deal.",
 } as const;
 
-export type DealActivityLine = {
-  key: string;
-  at: string;
-  kind: "deal" | "message" | "appointment";
-  text: string;
-};
-
 export type DealPage = {
   deal: Opportunity;
   assignees: Array<{ id: string; label: string }>;
@@ -223,43 +220,25 @@ export type DealPage = {
   pipeline: { id: string; name: string } | null;
   contact:
     | (Omit<OpportunityContact, "company"> & {
+        lifecycle: Contact["lifecycle"];
         company: { id: string; name: string; logo_url: string | null } | null;
       })
     | null;
   owner: string | null;
   quietDays: number | null;
-  activity: DealActivityLine[];
 };
 
 const DEAL_SELECT =
-  "*, contact:contacts(id,name,phone,email,source,last_activity_at,replied,booked,no_show,job_done,review_left,deleted_at,company:companies(id,name,logo_url)), stage:pipeline_stages(id,name), pipeline:pipelines(id,name)";
-
-const DEAL_ACTIVITY_LIMIT = 12;
-
-/** The activity list holds one line per event, so a body is flattened and cut. */
-function oneLine(text: string, limit = 80): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  return flat.length <= limit ? flat : `${flat.slice(0, limit - 1).trimEnd()}…`;
-}
-
-/** The activity page titles a booking by its status; these are the words here. */
-function bookingWords(title: string): string {
-  if (title.includes("cancelled")) return "Booking cancelled";
-  if (title.includes("no show")) return "Booking marked no show";
-  return "Booking made";
-}
+  "*, contact:contacts(id,name,phone,email,source,lifecycle,last_activity_at,replied,booked,no_show,job_done,review_left,deleted_at,company:companies(id,name,logo_url)), stage:pipeline_stages(id,name), pipeline:pipelines(id,name)";
 
 /**
- * The deal and everything the app already holds about it, in three reads: the
- * row with its person and company, the tenant's members for the owner's name,
- * and one activity page for the company (or the person when there is none).
- * The tenant filter is on the deal read, so another business's id reads nothing.
+ * The deal row with its person, company, stage and owner name. The tenant
+ * filter is on the deal read, so another business's id reads nothing.
  */
 export async function getDealPage(
   supabase: SupabaseClient,
   tenantId: string,
   dealId: string,
-  enabledModuleIds: readonly string[],
   now = new Date(),
 ): Promise<Result<DealPage | null>> {
   const [deal, members] = await Promise.all([
@@ -282,41 +261,6 @@ export async function getDealPage(
   if (!members.ok) return members;
 
   const row = deal.data;
-  const activityItems = row.contact
-    ? await (async () => {
-        const scope = row.contact!.company
-          ? { companyId: row.contact!.company.id }
-          : { contactId: row.contact!.id };
-        const timeline = await readActivityPage(supabase, tenantId, scope, enabledModuleIds);
-        return timeline;
-      })()
-    : ({ ok: true as const, data: { items: [] } } as const);
-  if (!activityItems.ok) return activityItems;
-
-  const lines: DealActivityLine[] = [
-    { key: `created-${row.id}`, at: row.created_at, kind: "deal", text: "Deal created" },
-  ];
-  if (row.notes) {
-    lines.push({ key: `note-${row.id}`, at: row.updated_at, kind: "deal", text: "Note saved" });
-  }
-  for (const item of activityItems.data.items) {
-    if (item.kind === "message") {
-      lines.push({
-        key: `message-${item.id}`,
-        at: item.at,
-        kind: "message",
-        text: `${item.title}: ${oneLine(item.description)}`,
-      });
-    } else if (item.kind === "appointment") {
-      lines.push({
-        key: `booking-${item.id}`,
-        at: item.at,
-        kind: "appointment",
-        text: `${bookingWords(item.title)}${item.description ? `: ${oneLine(item.description, 60)}` : ""}`,
-      });
-    }
-  }
-
   return {
     ok: true,
     data: {
@@ -329,9 +273,6 @@ export async function getDealPage(
         ? (members.data.find((member) => member.id === row.action_owner)?.label ?? null)
         : null,
       quietDays: quietDaysLast(row.contact?.last_activity_at ?? null, now),
-      activity: lines
-        .toSorted((left, right) => right.at.localeCompare(left.at))
-        .slice(0, DEAL_ACTIVITY_LIMIT),
     },
   };
 }

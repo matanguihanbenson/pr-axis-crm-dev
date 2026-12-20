@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { actorNear } from "@/lib/activity";
 import { buildInvoiceHistory, type InvoiceHistoryEntry } from "@/lib/invoice-history";
 import type { CustomerInvoiceDetail, CustomerInvoicePayment } from "./customer-invoices";
 import {
@@ -46,19 +47,6 @@ type InvoiceActivityRow = {
   action: string;
   created_at: string;
 };
-
-function actorNear(rows: InvoiceActivityRow[], action: string, at: string | null): string | null {
-  if (!at) return null;
-  const target = Date.parse(at);
-  const matches = rows
-    .filter((row) => row.action === action)
-    .toSorted((left, right) => {
-      const leftGap = Math.abs(Date.parse(left.created_at) - target);
-      const rightGap = Math.abs(Date.parse(right.created_at) - target);
-      return leftGap - rightGap;
-    });
-  return matches[0]?.actor_name?.trim() || null;
-}
 
 /**
  * Payment history, reminder summary and recent activity for one invoice.

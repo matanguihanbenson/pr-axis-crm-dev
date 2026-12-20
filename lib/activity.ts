@@ -119,6 +119,24 @@ export function activitySentence(entry: ActivityWords): string {
   }
 }
 
+/** The closest matching actor row for a stored event, which has no actor column of its own. */
+export function actorNear(
+  rows: ReadonlyArray<{ actor_name: string; action: string; created_at: string }>,
+  action: string,
+  at: string | null,
+): string | null {
+  if (!at) return null;
+  const target = Date.parse(at);
+  const matches = rows
+    .filter((row) => row.action === action)
+    .toSorted((left, right) => {
+      const leftGap = Math.abs(Date.parse(left.created_at) - target);
+      const rightGap = Math.abs(Date.parse(right.created_at) - target);
+      return leftGap - rightGap;
+    });
+  return matches[0]?.actor_name?.trim() || null;
+}
+
 /** "Growth" for a stored plan code, or the code itself when it is unknown. */
 export function planActivityLabel(plan: string): string {
   return PLAN_LABEL[plan as keyof typeof PLAN_LABEL] ?? plan;

@@ -3,6 +3,7 @@ import { ArrowRight, FileText, ReceiptText } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
+import { formatDate } from "@/lib/utils/format";
 
 function Row({ href, children }: { href: string; children: React.ReactNode }) {
   return (
@@ -30,6 +31,7 @@ export type LinkedQuoteItem = {
   statusWords: string;
   totalCents: number;
   currency: string;
+  at?: string | null;
 };
 
 export type LinkedInvoiceItem = {
@@ -41,14 +43,19 @@ export type LinkedInvoiceItem = {
   owedCents: number;
   currency: string;
   overdue: boolean;
+  at?: string | null;
 };
 
 export function LinkedQuoteList({
   quotes,
   emptyLine,
+  timeZone = "UTC",
+  showDate = false,
 }: {
   quotes: LinkedQuoteItem[];
   emptyLine: string;
+  timeZone?: string;
+  showDate?: boolean;
 }) {
   if (quotes.length === 0) {
     return <EmptyState compact icon={FileText} title={emptyLine} />;
@@ -63,8 +70,9 @@ export function LinkedQuoteList({
                 <span className="font-medium text-ink">{quote.number}</span>
                 <Badge tone={quoteTone(quote.statusWords)}>{quote.statusWords}</Badge>
               </span>
-              <span className="mt-0.5 block text-xs text-muted">
+              <span className="mt-0.5 block text-xs tabular-nums text-muted">
                 {quote.title} · {invoiceMoneyWords(quote.totalCents, quote.currency)}
+                {showDate && quote.at ? ` · ${formatDate(quote.at, timeZone)}` : ""}
               </span>
             </span>
           </Row>
@@ -78,10 +86,14 @@ export function LinkedInvoiceList({
   invoices,
   emptyLine,
   emptyAction,
+  timeZone = "UTC",
+  showDate = false,
 }: {
   invoices: LinkedInvoiceItem[];
   emptyLine: string;
   emptyAction?: React.ReactNode;
+  timeZone?: string;
+  showDate?: boolean;
 }) {
   if (invoices.length === 0) {
     return <EmptyState compact icon={ReceiptText} title={emptyLine} action={emptyAction} />;
@@ -113,6 +125,7 @@ export function LinkedInvoiceList({
                 {invoice.stateWord === "Paid" || invoice.stateWord === "Void"
                   ? ` · ${invoiceMoneyWords(invoice.totalCents, invoice.currency)} total`
                   : ""}
+                {showDate && invoice.at ? ` · ${formatDate(invoice.at, timeZone)}` : ""}
               </span>
             </span>
           </Row>

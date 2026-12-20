@@ -3,9 +3,12 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { Badge } from "@/components/ui/Badge";
 import { FollowUpEditor } from "@/components/client/FollowUpEditor";
-import { DealTimelinePanel } from "@/components/client/DealTimeline";
 import { DealHeaderCard } from "@/components/client/pipeline/DealHeaderCard";
+import { DealActionsCard } from "@/components/client/pipeline/DealActionsCard";
+import type { LeadActionTarget } from "@/components/client/LeadActions";
 import { DealDetailSections } from "@/components/client/pipeline/DealDetailSections";
+import { DealWorkSections } from "@/components/client/pipeline/DealWorkSections";
+import { DealActivityCard } from "@/components/client/pipeline/DealActivityCard";
 import { can } from "@/lib/auth/roles";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -21,11 +24,7 @@ import {
   getDealPage,
   type DealPage,
 } from "@/lib/db/opportunities";
-import {
-  DEAL_TIMELINE_MAX_PAGE,
-  DEAL_TIMELINE_PAGE_SIZE,
-  getDealTimelinePage,
-} from "@/lib/db/deal-timeline";
+import { getDealOverview } from "@/lib/db/deal-overview";
 import { todayIn } from "@/lib/db/quotes";
 import { featureKey } from "@/lib/modules";
 import { ContactFields } from "@/components/client/ContactFields";
@@ -34,16 +33,14 @@ import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatDateTime, formatRelative } from "@/lib/utils/format";
-import { closeDateLine, dueLine, quietLine } from "@/components/client/pipeline/deal-labels";
+import { dueLine, quietLine } from "@/components/client/pipeline/deal-labels";
 
 export const metadata: Metadata = { title: "Deal" };
 
 export default async function DealDetailPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -70,12 +67,11 @@ export default async function DealDetailPage({
   const { id } = await params;
   if (!z.uuid().safeParse(id).success) notFound();
 
-  const [enabledModuleIds, features, options] = await Promise.all([
+  const [enabledModuleIds, features] = await Promise.all([
     getEnabledModuleIds(tenant.id),
     getEnabledFeatureKeys(tenant.id),
-    searchParams,
   ]);
-  const loaded = await getDealPage(supabase, tenant.id, id, enabledModuleIds);
+  const loaded = await getDealPage(supabase, tenant.id, id);
   if (!loaded.ok) {
     return (
       <PanelError
@@ -91,32 +87,26 @@ export default async function DealDetailPage({
   const empties = dealEmpties(page);
   const quiet = quietLine(page.quietDays);
   const timeZone = tenant.timezone ?? "UTC";
-  const hasMessages = features.includes(featureKey("instant_reply", "messages"));
   const hasCalendar = features.includes(featureKey("appointment", "calendar"));
   const hasQuotes = features.includes(featureKey("core_crm", "quotes"));
+  const hasTasks = features.includes(featureKey("core_crm", "tasks"));
   const bookingAvailable = enabledModuleIds.includes("booking_page");
+  const canWrite = can(role, "contacts.write");
   const now = new Date();
   const today = todayIn(timeZone, now);
-  const tlRaw = Array.isArray(options.tl) ? options.tl[0] : options.tl;
-  const timelinePage = Math.min(
-    DEAL_TIMELINE_MAX_PAGE,
-    Math.max(1, Number.parseInt(tlRaw ?? "1", 10) || 1),
-  );
-  const [dealFields, timeline] = await Promise.all([
+
+  const [dealFields, overview] = await Promise.all([
     readRecordFields(supabase, tenant.id, "deal", id, tenant.currency_code),
-    getDealTimelinePage(supabase, tenant.id, id, {
-      limit: timelinePage * DEAL_TIMELINE_PAGE_SIZE,
-      page: timelinePage,
+    getDealOverview(supabase, tenant.id, id, {
       timeZone,
       now,
       today,
       currency: tenant.currency_code ?? null,
-      workWord: tenant.work_word,
       bookingDetailsAvailable: bookingAvailable,
       features: {
-        hasMessages,
         hasCalendar: hasCalendar || bookingAvailable,
         hasQuotes,
+        hasTasks,
       },
     }),
   ]);
@@ -127,13 +117,28 @@ export default async function DealDetailPage({
       />
     );
   }
-  if (!timeline.ok) {
+  if (!overview.ok) {
     return (
       <PanelError
-        failure={await logPageFailure(timeline.error, { tenantId: tenant.id, module: "pipeline" })}
+        failure={await logPageFailure(overview.error, { tenantId: tenant.id, module: "pipeline" })}
       />
     );
   }
+  if (!overview.data) notFound();
+
+  const lead: LeadActionTarget | null =
+    contact && contact.lifecycle === "lead" && !deal.closed_at
+      ? {
+          id: contact.id,
+          name: contact.name,
+          phone: contact.phone,
+          email: contact.email,
+          companyId: company?.id ?? null,
+          companyName: company?.name ?? null,
+          notes: null,
+          lifecycle: contact.lifecycle,
+        }
+      : null;
 
   return (
     <>
@@ -148,20 +153,42 @@ export default async function DealDetailPage({
         valueAmount={deal.value_amount}
         valueCurrency={deal.value_currency_code}
         valueEmpty={empties.value}
+        owner={page.owner}
         contact={contact ? { id: contact.id, name: contact.name } : null}
         company={company ? { id: company.id, name: company.name, logoUrl: company.logo_url } : null}
+        expectedClose={deal.expected_close_date}
+        createdAt={deal.created_at}
+        timeZone={timeZone}
       />
 
-      {timeline.data ? (
-        <DealTimelinePanel
-          data={timeline.data}
-          timeZone={timeZone}
-          baseHref={`/pipeline/${deal.id}`}
-        />
-      ) : null}
-
       <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
-        {timeline.data ? <DealDetailSections data={timeline.data} timeZone={timeZone} /> : null}
+        <DealActionsCard
+          dealId={deal.id}
+          dealTitle={deal.title}
+          currentStageId={page.stage.id}
+          currentStageName={page.stage.name}
+          openStages={overview.data.openStages}
+          canWrite={canWrite}
+          closed={Boolean(deal.closed_at)}
+          followUp={
+            !deal.closed_at && canWrite ? (
+              <FollowUpEditor
+                key={deal.updated_at}
+                opportunity={deal}
+                members={page.assignees}
+                userId={session.data.userId}
+                compact
+              />
+            ) : null
+          }
+          lead={lead}
+        />
+
+        <DealDetailSections data={overview.data} timeZone={timeZone} />
+
+        <DealWorkSections data={overview.data} workWord={tenant.work_word} />
+
+        <DealActivityCard entries={overview.data.recentActivity} timeZone={timeZone} />
 
         <Card>
           <CardHeader title="Next action" />
@@ -171,15 +198,6 @@ export default async function DealDetailPage({
               <Fact label="Due">{empties.dueDate ?? dueLine(deal.action_due)}</Fact>
               <Fact label="Owner">{empties.owner ?? page.owner}</Fact>
             </dl>
-            {!deal.closed_at && can(role, "contacts.write") && (
-              <FollowUpEditor
-                key={deal.updated_at}
-                opportunity={deal}
-                members={page.assignees}
-                userId={session.data.userId}
-                compact
-              />
-            )}
           </CardBody>
         </Card>
 
@@ -187,7 +205,6 @@ export default async function DealDetailPage({
           <CardHeader title="Deal" />
           <CardBody className="border-t border-hairline">
             <dl className="grid gap-3 sm:grid-cols-2">
-              <Fact label="Expected close">{empties.closeDate ?? closeDateLine(deal.expected_close_date)}</Fact>
               <Fact label="Last activity">
                 {!contact || empties.lastActivity ? (
                   empties.lastActivity

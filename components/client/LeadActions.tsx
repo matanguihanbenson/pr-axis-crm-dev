@@ -39,11 +39,13 @@ export function LeadActions({
   onDone,
   initialDialog,
   onDismiss,
+  hideEdit = false,
 }: {
   leads: LeadActionTarget[];
   onDone?: () => void;
   initialDialog?: LeadCloseDialog;
   onDismiss?: () => void;
+  hideEdit?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -257,7 +259,7 @@ export function LeadActions({
             {closedCount > 1 ? `Reopen ${closedCount}` : "Reopen"}
           </Button>
         ) : null}
-        {one ? (
+        {one && !hideEdit ? (
           <Button size="sm" variant="secondary" onClick={() => openDialog("edit")}>
             Edit
           </Button>
