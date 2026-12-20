@@ -8,6 +8,7 @@ import { CompanyTimelinePanel } from "@/components/client/CompanyTimeline";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
 import { CompanyHeaderCard } from "@/components/client/company/CompanyHeaderCard";
 import { CompanyOverviewCards } from "@/components/client/company/CompanyOverviewCards";
+import { RecordFiles } from "@/components/client/files/RecordFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { ProjectsBlock } from "@/components/client/projects/ProjectsBlock";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +28,8 @@ import { getCompanyOverview } from "@/lib/db/company-overview";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { listProjectsForCompany } from "@/lib/db/projects";
 import { readRecordFields } from "@/lib/db/custom-fields";
+import { listRecordFiles } from "@/lib/db/record-files";
+import { isFileStorageConfigured } from "@/lib/file-storage";
 import { todayIn } from "@/lib/db/quotes";
 import { featureKey } from "@/lib/modules";
 import { PROJECTS_EMPTY } from "@/lib/projects";
@@ -90,7 +93,7 @@ export default async function CompanyPage({ params, searchParams }: {
     Math.max(1, Number.parseInt(tl ?? "1", 10) || 1),
   );
 
-  const [content, timeline, repeats, projects, companyFields, overview] = await Promise.all([
+  const [content, timeline, repeats, projects, companyFields, overview, files] = await Promise.all([
     getCompanyContent(supabase, tenantId, id, enabled, timeZone, tenant.currency_code),
     getCompanyTimelinePage(supabase, tenantId, id, {
       limit: timelinePage * COMPANY_TIMELINE_PAGE_SIZE,
@@ -120,6 +123,7 @@ export default async function CompanyPage({ params, searchParams }: {
       includeActivity: showActivity,
       features: { hasQuotes, hasTasks, hasCalendar },
     }),
+    listRecordFiles(supabase, tenantId, { kind: "company", id }),
   ]);
 
   const header = (
@@ -184,6 +188,9 @@ export default async function CompanyPage({ params, searchParams }: {
   const overviewFailure = overview.ok
     ? null
     : await logPageFailure(overview.error, { tenantId, module: "companies" });
+  const filesFailure = files.ok
+    ? null
+    : await logPageFailure(files.error, { tenantId, module: "companies" });
   const canWriteContacts = can(role, "contacts.write");
   const canWriteQuotes = hasQuotes && can(role, "settings.write");
 
@@ -275,6 +282,16 @@ export default async function CompanyPage({ params, searchParams }: {
           timeZone={timeZone}
           enabled={enabled}
         />
+        {files.ok ? (
+          <RecordFiles
+            target={{ kind: "company", id: record.id }}
+            files={files.data}
+            canWrite={canWriteContacts}
+            storageReady={isFileStorageConfigured()}
+          />
+        ) : filesFailure ? (
+          <PanelError failure={filesFailure} />
+        ) : null}
         {repeats && (repeats.ok ? (
           <InvoiceRepeats
             repeats={repeats.data}

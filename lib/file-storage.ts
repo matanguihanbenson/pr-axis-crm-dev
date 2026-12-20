@@ -57,12 +57,12 @@ function safeSegment(value: string): boolean {
   return /^[A-Za-z0-9_-]+$/.test(value);
 }
 
-/** The key is always built on the server: business, invoice, then a random id. */
-export function buildTenantFileKey(tenantId: string, invoiceId: string, fileId: string): string {
-  if (!safeSegment(tenantId) || !safeSegment(invoiceId) || !safeSegment(fileId)) {
+/** The key is always built on the server: business, the record, then a random id. */
+export function buildTenantFileKey(tenantId: string, scopeId: string, fileId: string): string {
+  if (!safeSegment(tenantId) || !safeSegment(scopeId) || !safeSegment(fileId)) {
     throw new Error("Invalid file key parts");
   }
-  return `${tenantId}/${invoiceId}/${fileId}`;
+  return `${tenantId}/${scopeId}/${fileId}`;
 }
 
 export function isTenantFileKey(tenantId: string, key: string): boolean {
@@ -95,7 +95,8 @@ function objectUrl(config: StorageConfig, key: string): URL {
 export async function putTenantFileObject(
   input: {
     tenantId: string;
-    invoiceId: string;
+    /** The invoice, contact or company the file belongs to. */
+    scopeId: string;
     fileId: string;
     contentType: string;
     body: Uint8Array;
@@ -104,7 +105,7 @@ export async function putTenantFileObject(
 ): Promise<FileStorageResult<{ key: string }>> {
   let key: string;
   try {
-    key = buildTenantFileKey(input.tenantId, input.invoiceId, input.fileId);
+    key = buildTenantFileKey(input.tenantId, input.scopeId, input.fileId);
   } catch {
     return { ok: false, reason: "invalid_key" };
   }

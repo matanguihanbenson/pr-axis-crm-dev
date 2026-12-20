@@ -170,7 +170,7 @@ export async function addCustomerInvoiceFiles(
   for (const entry of prepared) {
     const stored = await putTenantFileObject({
       tenantId,
-      invoiceId,
+      scopeId: invoiceId,
       fileId: entry.id,
       contentType: entry.mimeType,
       body: new Uint8Array(await entry.file.arrayBuffer()),

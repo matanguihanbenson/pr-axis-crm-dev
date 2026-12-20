@@ -48,6 +48,23 @@ const users = [];
 const slotIds = [];
 let originalSettings = new Map();
 
+// The add action names its addresses, so a run that stops early leaves fixed
+// slugs behind. Clearing them first keeps the next run from a false refusal.
+const FIXED_SLUGS = [
+  "northline-plumbing",
+  "northline-east",
+  "northline-west",
+  "second-studio",
+  "third-studio",
+  "member-business",
+  "direct-member-business",
+];
+
+async function clearFixedSlugs() {
+  const { error } = await service.from("tenants").delete().in("slug", FIXED_SLUGS);
+  assert.equal(error, null, String(error));
+}
+
 let tenantEntry;
 let tenantFull;
 let ownerEntry;
@@ -162,6 +179,7 @@ async function ownedTenants(userId) {
 }
 
 beforeAll(async () => {
+  await clearFixedSlugs();
   const migration = readFileSync("supabase/migrations/20261215009500_business_add.sql", "utf8");
   await db.unsafe(migration);
 
@@ -222,6 +240,7 @@ afterAll(async () => {
   for (const tenantId of tenants) {
     await service.from("tenants").delete().eq("id", tenantId);
   }
+  await clearFixedSlugs();
   for (const userId of users) {
     await service.auth.admin.deleteUser(userId).catch(() => undefined);
   }
