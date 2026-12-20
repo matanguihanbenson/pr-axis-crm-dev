@@ -146,6 +146,17 @@ export const QUOTE_NUDGE = {
     `Sent ${days} ${days === 1 ? "day" : "days"} ago, no answer.`,
 } as const;
 
+export const QUOTE_WAITING = {
+  notSent: "Not sent",
+  expired: "Expired",
+  sentToday: "Sent today",
+  sentAgo: (days: number) => `Sent ${days} ${days === 1 ? "day" : "days"} ago`,
+  accepted: (dateWords: string) => `Accepted ${dateWords}`,
+  declined: (dateWords: string) => `Declined ${dateWords}`,
+  acceptedOnly: "Accepted",
+  declinedOnly: "Declined",
+} as const;
+
 export type QuoteNudge = { kind: "past" | "sent"; days: number; words: string };
 
 function dayInZone(instant: string, timeZone: string): string {
@@ -161,6 +172,31 @@ function dayGap(from: string, to: string): number {
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
   return Math.round((end - start) / 86_400_000);
+}
+
+/** The muted line on a quote row that says where the wait stands. */
+export function quoteWaitingWords(input: {
+  status: QuoteStatus;
+  sentAt: string | null;
+  answeredAt: string | null;
+  today: string;
+  timeZone: string;
+}): string {
+  if (input.status === "draft") return QUOTE_WAITING.notSent;
+  if (input.status === "expired") return QUOTE_WAITING.expired;
+  if (input.status === "accepted" || input.status === "declined") {
+    if (!input.answeredAt) {
+      return input.status === "accepted" ? QUOTE_WAITING.acceptedOnly : QUOTE_WAITING.declinedOnly;
+    }
+    const answered = dayWords(input.answeredAt, input.timeZone);
+    return input.status === "accepted"
+      ? QUOTE_WAITING.accepted(answered)
+      : QUOTE_WAITING.declined(answered);
+  }
+  if (!input.sentAt) return QUOTE_STATUS.sent;
+  const days = dayGap(dayInZone(input.sentAt, input.timeZone), input.today);
+  if (days <= 0) return QUOTE_WAITING.sentToday;
+  return QUOTE_WAITING.sentAgo(days);
 }
 
 /** The one thing an open quote needs, or null when nothing is waiting. */

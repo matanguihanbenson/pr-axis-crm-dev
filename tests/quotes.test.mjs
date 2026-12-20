@@ -412,4 +412,46 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(validUntilWords(null), "No end date");
     assert.equal(QuoteStatusWords.expired, "Expired");
   });
+
+  test("the quote totals count only this business's quotes", async () => {
+    const { quoteListSummary } = await import("@/lib/quote-list");
+    const title = `Summary scope ${stamp}`;
+    const mine = await createQuote(clientA, tenantA.id, {
+      title,
+      contactId: personA,
+      serviceId: null,
+      validUntil: null,
+      note: null,
+      lines: [{ description: "Mine", quantity: 1, unitPriceCents: 7000 }],
+    });
+    const theirs = await createQuote(clientB, tenantB.id, {
+      title,
+      contactId: personB,
+      serviceId: null,
+      validUntil: null,
+      note: null,
+      lines: [{ description: "Theirs", quantity: 1, unitPriceCents: 90000 }],
+    });
+    assert.equal(mine.data.saved && theirs.data.saved, true);
+    const sentMine = await markQuote(clientA, tenantA.id, mine.data.id, "sent", NOW);
+    const sentTheirs = await markQuote(clientB, tenantB.id, theirs.data.id, "sent", NOW);
+    assert.equal(sentMine.ok && sentMine.data, true);
+    assert.equal(sentTheirs.ok && sentTheirs.data, true);
+
+    const today = "2026-12-14";
+    const listA = await listQuotes(clientA, tenantA.id, today, { search: title, timeZone: "Asia/Manila" });
+    const listB = await listQuotes(clientB, tenantB.id, today, { search: title, timeZone: "Asia/Manila" });
+    assert.equal(listA.ok && listB.ok, true);
+    if (!listA.ok || !listB.ok) return;
+    assert.deepEqual(listA.data.map((row) => row.id), [mine.data.id]);
+    assert.deepEqual(listB.data.map((row) => row.id), [theirs.data.id]);
+    const summaryA = quoteListSummary(listA.data);
+    const summaryB = quoteListSummary(listB.data);
+    assert.equal(summaryA.waitingCount, 1);
+    assert.equal(summaryA.waitingCents, 7000);
+    assert.equal(summaryA.acceptedCents, 0);
+    assert.equal(summaryB.waitingCount, 1);
+    assert.equal(summaryB.waitingCents, 90000);
+    assert.equal(summaryA.waitingCents === summaryB.waitingCents, false);
+  });
 }

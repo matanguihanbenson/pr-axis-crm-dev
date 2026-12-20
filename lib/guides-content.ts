@@ -4680,11 +4680,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Quotes",
     title: "The Quotes page",
     answer:
-      "Use the **Quotes** page to find and check quotes. The count shows how many quotes are listed. Type a quote number, title or contact name in **Search quotes**, or choose one of the tabs: **All**, **Draft**, **Sent**, **Accepted**, **Declined** or **Expired**. **Needs a nudge** also shows as a tab when a quote needs another message from you. Each row shows the quote number, title, contact, status, date and total. Press the contact name to open the contact, or press the row to open the quote. If nothing matches, the page says **No quotes match that search.**",
+      "Use the **Quotes** page to find and check quotes. The strip at the top shows **Waiting on an answer**, **Quotes waiting** and **Total accepted** from the quotes in this view, or **No quotes yet.** when there are none. The count shows how many quotes are listed. Type a quote number, title or contact name in **Search quotes**, or choose one of the tabs: **All**, **Draft**, **Sent**, **Accepted**, **Declined** or **Expired**. **Needs a nudge** also shows as a tab when a quote needs another message from you. Each row shows the quote number, title, how long it has been waiting, contact, status, date and total. Press the contact name to open the contact, or press the row to open the quote. If nothing matches, the page says **No quotes match that search.**",
     steps: [
       {
         text: "Open **Quotes**.",
-        see: "Use the tabs **All**, **Draft**, **Sent**, **Accepted**, **Declined** and **Expired**. **Needs a nudge** also shows as a tab when at least one quote needs another message from you, with the number of quotes on it. The page also has **Search quotes**, the count and **New quote**.",
+        see: "The strip at the top, then **Search quotes**, the count, the tabs and **New quote**. Use the tabs **All**, **Draft**, **Sent**, **Accepted**, **Declined** and **Expired**. **Needs a nudge** also shows as a tab when at least one quote needs another message from you, with the number of quotes on it.",
+      },
+      {
+        text: "Read the strip at the top of the page.",
+        see: "**Waiting on an answer** is the total value of sent quotes still waiting for a reply. **Quotes waiting** is how many quotes that is. **Total accepted** is the total value of accepted quotes. With no quotes, the strip reads **No quotes yet.**",
       },
       {
         text: "Read the count to see how many quotes are listed.",
@@ -4699,8 +4703,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Needs a nudge** shows quotes that need another message from you. Each quote there says why in words. It says if the quote passed its **Valid until** day, or how many days ago it was sent with no answer. The tab does not show when no quote needs another message from you.",
       },
       {
-        text: "Read each row. It shows the quote number and title, the contact, the status, the date and the total.",
-        see: "The row headings are **Quote**, **Customer**, **Status**, **Date** and **Total**. The date reads **Valid until** and the end date, **Sent** and the day it was sent, or **No end date**. The customer reads **No person** when no contact is linked.",
+        text: "Read each row. It shows the quote number and title, how long it has been waiting, the contact, the status, the date and the total.",
+        see: "Under the quote title, a muted line reads **Sent 4 days ago** for a sent quote, **Not sent** for a draft, **Accepted** and the accepted date, **Declined** and the declined date, or **Expired** when the quote is past its **Valid until** day with no answer. The row headings are **Quote**, **Customer**, **Status**, **Date** and **Total**. The date reads **Valid until** and the end date, **Sent** and the day it was sent, or **No end date**. The customer reads **No person** when no contact is linked.",
       },
       {
         text: "Press the contact name to open the contact, or press the row to open the quote.",
@@ -4713,6 +4717,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If a search finds nothing, read **No quotes match that search.** Check the quote number, title or contact name, or press **Clear search**.",
+      "If a row reads **Expired**, the quote is past its **Valid until** day with no answer. Make a new quote for the customer.",
       "If **Needs a nudge** does not show, no quote needs another message from you.",
       "If **New quote** does not show, your role cannot create quotes. Ask the business owner.",
     ],
@@ -4720,7 +4725,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/quotes]] to make a quote and send it to the customer, or [[calendar-reviews/services]] to check your services and prices.",
     related: ["calendar-reviews/quotes", "calendar-reviews/services", "contacts-companies/the-contact-page"],
     source:
-      "app/(client)/quotes/page.tsx; components/client/quotes/QuotesSearch.tsx; lib/quote-list.ts; lib/quotes-words.ts; lib/list-count.ts; commit 215f486; owner request 19 Dec 2026",
+      "app/(client)/quotes/page.tsx; components/client/quotes/QuoteListSummary.tsx; components/client/quotes/QuotesSearch.tsx; lib/quote-list.ts; lib/quotes-words.ts; lib/list-count.ts; owner request 20 Dec 2026",
     labels: [
       "Quotes",
       "All",
@@ -4743,6 +4748,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No end date",
       "No person",
       "Newest first",
+      "Waiting on an answer",
+      "Quotes waiting",
+      "Total accepted",
+      "No quotes yet.",
+      "Not sent",
+      "Sent today",
       "Open quote",
       "Make a copy",
       "Copy quote number",

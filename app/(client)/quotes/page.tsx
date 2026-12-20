@@ -15,6 +15,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
+import { QuoteListSummary } from "@/components/client/quotes/QuoteListSummary";
 import { QuotesSearch } from "@/components/client/quotes/QuotesSearch";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -30,8 +31,14 @@ import {
   QUOTE_STATUS_TONE,
   quoteNudgeChip,
   quoteTotalWords,
+  quoteWaitingWords,
 } from "@/lib/quotes-words";
-import { QUOTE_LIST_EMPTY, quoteListDateLabel, quoteListHref } from "@/lib/quote-list";
+import {
+  QUOTE_LIST_EMPTY,
+  quoteListDateLabel,
+  quoteListHref,
+  quoteListSummary,
+} from "@/lib/quote-list";
 import { listCountLine } from "@/lib/list-count";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -111,6 +118,8 @@ export default async function QuotesPage({ searchParams }: {
     quoteListHref({ query, status, companyId, contactId, page: index });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
+  const summary = quoteListSummary(quotes.data);
+  const hasQuotes = allTotal > 0;
   const canWrite = can(role, "settings.write");
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
   const viewHref = (value: string) =>
@@ -143,7 +152,9 @@ export default async function QuotesPage({ searchParams }: {
           <Button href="/quotes/new" variant="primary" size="sm" icon={<Plus aria-hidden />}>New quote</Button>
         ) : undefined}
       />
-      <Card>
+      <div className="space-y-4">
+        <QuoteListSummary summary={summary} currency={currency} hasQuotes={hasQuotes} />
+        <Card>
         <header className="space-y-3 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
             <ViewSwitcher label="Quote status" items={viewItems} />
@@ -236,7 +247,17 @@ export default async function QuotesPage({ searchParams }: {
                         <span className="text-xs font-normal tabular-nums text-muted">
                           {quote.nudge.words}
                         </span>
-                      ) : null}
+                      ) : (
+                        <span className="text-xs font-normal tabular-nums text-muted">
+                          {quoteWaitingWords({
+                            status: quote.status,
+                            sentAt: quote.sentAt,
+                            answeredAt: quote.answeredAt,
+                            today,
+                            timeZone,
+                          })}
+                        </span>
+                      )}
                     </Link>
                   ),
                 },
@@ -287,7 +308,8 @@ export default async function QuotesPage({ searchParams }: {
             <Pagination page={page} pages={pages} href={href} />
           </footer>
         )}
-      </Card>
+        </Card>
+      </div>
     </>
   );
 }

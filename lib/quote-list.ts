@@ -1,10 +1,36 @@
+import type { QuoteStatus } from "@/lib/quotes-words";
 import { escapeOrValue } from "@/lib/utils/postgrest";
 import { formatDate } from "@/lib/utils/format";
 
 export const QUOTE_LIST_EMPTY = {
   search: "No quotes match that search.",
   contact: "No quotes for this contact.",
+  none: "No quotes yet.",
 } as const;
+
+export type QuoteListTotals = {
+  quoteCount: number;
+  waitingCount: number;
+  waitingCents: number;
+  acceptedCents: number;
+};
+
+export function quoteListSummary(
+  rows: ReadonlyArray<{ status: QuoteStatus; totalCents: number }>,
+): QuoteListTotals {
+  let waitingCount = 0;
+  let waitingCents = 0;
+  let acceptedCents = 0;
+  for (const row of rows) {
+    if (row.status === "sent") {
+      waitingCount += 1;
+      waitingCents += row.totalCents;
+    } else if (row.status === "accepted") {
+      acceptedCents += row.totalCents;
+    }
+  }
+  return { quoteCount: rows.length, waitingCount, waitingCents, acceptedCents };
+}
 
 /** One or() string for the quote list search on its own columns. */
 export function quoteSearchOrFilter(search: string, contactIds: readonly string[]): string {
