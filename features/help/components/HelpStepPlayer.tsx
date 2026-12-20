@@ -16,7 +16,14 @@ const NARROW_QUERY = "(max-width: 47.99rem)";
  * width in words. The steps stay in a plain list under the player, so the
  * article reads without the control.
  */
-export function HelpStepPlayer({ article }: { article: HelpArticle }) {
+export function HelpStepPlayer({
+  article,
+  idPrefix = "help",
+}: {
+  article: HelpArticle;
+  /** A unique prefix when more than one article is on the page. */
+  idPrefix?: string;
+}) {
   const shots = article.shots ?? [];
   const [at, setAt] = useState(0);
   const [narrow, setNarrow] = useState(false);
@@ -42,9 +49,9 @@ export function HelpStepPlayer({ article }: { article: HelpArticle }) {
   if (!picture) return null;
 
   return (
-    <section className="mt-6" aria-labelledby="help-player">
+    <section className="mt-6" aria-labelledby={`${idPrefix}-player`}>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 id="help-player" className="text-sm font-semibold text-ink">
+        <h2 id={`${idPrefix}-player`} className="text-sm font-semibold text-ink">
           See the step
         </h2>
         <p className="text-xs tabular-nums text-muted">

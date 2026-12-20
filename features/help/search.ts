@@ -23,11 +23,16 @@ function wordsOf(text: string): string[] {
   return text.split(WORD).filter(Boolean);
 }
 
-/** The index is built once from every article, so search never reads a page. */
+/**
+ * The index is built once from every article, so search never reads a page.
+ * The article headings, the callout heading and the body are all searchable.
+ */
 export function buildSearchEntries(): HelpSearchEntry[] {
   return ARTICLES.map((article) => {
     const topic = TOPICS.find((entry) => entry.id === article.topic);
     const body = [
+      article.section,
+      article.stepsTitle ?? "",
       article.answer,
       ...article.steps.map((step) => (step.see ? `${step.text} ${step.see}` : step.text)),
       ...article.ifThisDoesNotWork,
@@ -52,6 +57,11 @@ export function buildSearchEntries(): HelpSearchEntry[] {
 }
 
 export const HELP_SEARCH_ENTRIES: HelpSearchEntry[] = buildSearchEntries();
+
+/** The visible count line, with the noun singular only for one match. */
+export function articleCountLabel(count: number): string {
+  return `${count} ${count === 1 ? "article" : "articles"}`;
+}
 
 /** Words of two letters or more, without the punctuation a reader types. */
 export function queryTerms(query: string): string[] {

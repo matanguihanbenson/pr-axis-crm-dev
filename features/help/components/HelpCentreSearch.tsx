@@ -1,92 +1,114 @@
 "use client";
 
-import Link from "next/link";
 import { useDeferredValue, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { SearchField } from "@/components/shared/SearchField";
-import { TOPICS } from "@/lib/guides-content";
+import { getArticleByPath } from "@/lib/guides-content";
 import {
   HELP_SEARCH_ENTRIES,
+  articleCountLabel,
   queryTerms,
   searchHelp,
   snippet,
+  type HelpSearchEntry,
 } from "../search";
+import { HelpArticleBody } from "./HelpArticleBody";
 
 /**
  * The search at the top of the help centre. It filters the local article index
- * as the reader types, so it never calls the server. With an empty box the
- * topic list passed from the page stays in place.
+ * as the reader types, so it never calls the server. Each result opens in place
+ * with a native disclosure, and an empty box leaves the normal list in place.
  */
 export function HelpCentreSearch({ children }: { children: ReactNode }) {
   const [query, setQuery] = useState("");
+  return (
+    <HelpCentreSearchView query={query} onQueryChange={setQuery}>
+      {children}
+    </HelpCentreSearchView>
+  );
+}
+
+/**
+ * The visible search state, kept separate so the render can be tested without
+ * a browser. It reads the client article index only and never opens a route.
+ */
+export function HelpCentreSearchView({
+  query,
+  onQueryChange,
+  entries = HELP_SEARCH_ENTRIES,
+  children,
+}: {
+  query: string;
+  onQueryChange: (value: string) => void;
+  entries?: HelpSearchEntry[];
+  children: ReactNode;
+}) {
   const deferred = useDeferredValue(query);
   const trimmed = deferred.trim();
   const terms = queryTerms(deferred);
-  const results = trimmed.length > 0 ? searchHelp(HELP_SEARCH_ENTRIES, deferred) : [];
-
-  const byTopic = new Map<string, typeof results>();
-  for (const result of results) {
-    const topicId = result.path.split("/")[0] ?? "";
-    const items = byTopic.get(topicId) ?? [];
-    items.push(result);
-    byTopic.set(topicId, items);
-  }
-
-  const topicGroups = TOPICS.flatMap((topic) => {
-    const items = byTopic.get(topic.id);
-    return items && items.length > 0 ? [{ topic, items }] : [];
+  const results = trimmed.length > 0 ? searchHelp(entries, deferred) : [];
+  const rows = results.flatMap((item) => {
+    const article = getArticleByPath(item.path);
+    return article ? [{ item, article }] : [];
   });
 
   return (
-    <section aria-label="Search help articles" className="max-w-[68ch] space-y-4">
+    <section aria-label="Search help articles" className="w-full min-w-0 space-y-4">
       <SearchField
-        label="Search the help page"
+        label="Search help articles"
         showLabel
         value={query}
-        onChange={setQuery}
-        placeholder="Search articles by title or word"
-        className="max-w-xl"
+        onChange={onQueryChange}
+        placeholder="Search by title or word"
+        className="w-full"
+        controlClassName="min-h-11"
       />
-
-      <p aria-live="polite" className="sr-only">
-        {trimmed.length > 0 ? `${results.length} help articles found` : ""}
-      </p>
 
       {trimmed.length === 0 ? (
         children
-      ) : results.length === 0 ? (
-        <p className="text-sm text-muted">No articles match that search.</p>
+      ) : rows.length === 0 ? (
+        <p role="status" aria-live="polite" className="text-sm text-muted">
+          No article matches that word.
+        </p>
       ) : (
-        <div className="grid gap-4">
-          {topicGroups.map(({ topic, items }) => (
-            <section key={topic.id} aria-labelledby={`search-topic-${topic.id}`} className="min-w-0">
-              <h2
-                id={`search-topic-${topic.id}`}
-                className="text-sm font-semibold text-ink"
-              >
-                {topic.title}
-              </h2>
-              <ul className="mt-2 divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface">
-                {items.map((item) => (
-                  <li key={item.href} className="min-w-0">
-                    <Link
-                      href={item.href}
-                      className="block min-h-11 rounded-control px-3 py-3 hover:bg-raised"
-                    >
-                      <span className="block break-words text-sm font-medium text-ink">
-                        {item.title}
+        <div className="space-y-3">
+          <p role="status" aria-live="polite" className="text-sm tabular-nums text-muted">
+            {articleCountLabel(rows.length)}
+          </p>
+          <ul
+            aria-label="Search results"
+            className="divide-y divide-hairline overflow-hidden rounded-card border border-hairline bg-surface"
+          >
+            {rows.map(({ item, article }) => {
+              const idPrefix = `help-result-${article.topic}-${article.slug}`;
+              return (
+                <li key={item.href} className="min-w-0">
+                  <details className="group">
+                    <summary className="flex min-h-11 cursor-pointer list-none items-start justify-between gap-3 rounded-control px-3 py-3 hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent [&::-webkit-details-marker]:hidden">
+                      <span className="min-w-0">
+                        <span className="block break-words text-sm font-medium text-ink">
+                          {item.title}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted">
+                          {item.sectionTitle}
+                        </span>
+                        <span className="mt-0.5 block break-words text-xs text-muted">
+                          {snippet(item.body, terms)}
+                        </span>
                       </span>
-                      <span className="mt-0.5 block text-xs text-muted">
-                        {item.sectionTitle}
-                      </span>
-                      <span className="mt-0.5 block break-words text-xs text-muted">
-                        {snippet(item.body, terms)}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+                      <ChevronDown
+                        className="mt-0.5 size-4 shrink-0 text-muted transition-transform group-open:rotate-180"
+                        aria-hidden
+                      />
+                    </summary>
+                    <div className="border-t border-hairline px-3 pb-4">
+                      <HelpArticleBody article={article} idPrefix={idPrefix} />
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
     </section>
