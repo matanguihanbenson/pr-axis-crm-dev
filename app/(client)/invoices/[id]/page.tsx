@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { InvoiceHeaderCard } from "@/components/client/invoices/InvoiceHeaderCard";
 import { InvoiceHistoryCard } from "@/components/client/invoices/InvoiceHistoryCard";
 import { InvoiceActionsCard } from "@/components/client/invoices/InvoiceActionsCard";
+import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkButton";
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
@@ -17,6 +18,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getCustomerInvoice } from "@/lib/db/customer-invoices";
+import { getCustomerInvoiceLinkToken } from "@/lib/db/customer-invoice-links";
 import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
 import { listCustomerInvoiceReminders } from "@/lib/db/customer-invoice-reminders";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
@@ -26,6 +28,7 @@ import { hasPlanFeature, readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
+import { invoiceLink } from "@/lib/mail/invoice-send";
 import { isFileStorageConfigured } from "@/lib/file-storage";
 import {
   INVOICE_EMPTY,
@@ -87,7 +90,7 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
-  const [files, repeats, reminders, fileLimitLine, pdfAttachmentIncluded, howToPay] =
+  const [files, repeats, reminders, fileLimitLine, pdfAttachmentIncluded, howToPay, linkToken] =
     await Promise.all([
       listCustomerInvoiceFiles(supabase, tenant.id, data.id),
       listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
@@ -95,6 +98,7 @@ export default async function InvoiceDetailPage({
       readPlanLimitLine(supabase, tenant.id, "files_mb"),
       hasPlanFeature(supabase, tenant.id, "invoice_pdf_attachment"),
       getCustomerInvoicePaymentInstructions(supabase, tenant.id),
+      getCustomerInvoiceLinkToken(supabase, tenant.id, data.id),
     ]);
   if (!files.ok) {
     return (
@@ -165,6 +169,7 @@ export default async function InvoiceDetailPage({
     );
   }
   const canWrite = can(role, "settings.write");
+  const clientLink = linkToken.ok && linkToken.data ? invoiceLink(linkToken.data) : null;
   const currency = data.currency;
   const paidByHand = invoicePaidByHand(data.state, data.payments.length);
   const paidCentsShown = paidByHand ? data.totalCents : data.paidCents;
@@ -312,6 +317,8 @@ export default async function InvoiceDetailPage({
             owedCents={data.owedCents}
             today={today}
             canRemind={data.overdueDays !== null}
+            clientLink={clientLink}
+            copyAction={clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
           />
           <InvoiceHistoryCard entries={overview.data.activity} timeZone={timeZone} />
           <InvoiceReminders

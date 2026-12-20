@@ -9,6 +9,7 @@ import {
   INVOICE_PUBLIC,
   INVOICE_SHEET,
   invoiceDueWords,
+  invoiceOverdueDays,
   invoiceTotalWords,
 } from "@/lib/invoice-words";
 import {
@@ -50,6 +51,7 @@ export type InvoiceSheet = {
   payments: InvoiceSheetPayment[];
   note: string | null;
   message: string;
+  statusLine: string;
 };
 
 function dayIn(timeZone: string): string {
@@ -80,6 +82,12 @@ export function invoiceSheet(
   const paidCents = isPaid && view.paidCents <= 0 ? view.totalCents : view.paidCents;
   const showBalance = paidCents > 0 || isPaid || (view.payments?.length ?? 0) > 0;
   const day = today ?? dayIn(view.timeZone ?? "Asia/Manila");
+  const overdue = !isPaid && view.owedCents > 0 && invoiceOverdueDays(day, view.dueDate) > 0;
+  const statusLine = isPaid
+    ? INVOICE_PUBLIC.paidStatus
+    : overdue
+      ? INVOICE_PUBLIC.overdue
+      : INVOICE_PUBLIC.waiting;
   const payments = (view.payments ?? []).map((payment, index) => ({
     key: `${payment.paidOn}-${index}`,
     paidOnWords: dateWords(payment.paidOn),
@@ -114,6 +122,7 @@ export function invoiceSheet(
     payments,
     note: view.note,
     message: isPaid ? INVOICE_PUBLIC.paid : INVOICE_PUBLIC.billed,
+    statusLine,
   };
 }
 

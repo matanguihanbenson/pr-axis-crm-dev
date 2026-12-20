@@ -54,7 +54,7 @@ export default async function InvoiceLinkPage({
   if (!sheet) {
     return (
       <Shell>
-        <p className="text-muted">{INVOICE_PUBLIC.cancelled}</p>
+        <p className="text-muted">{INVOICE_PUBLIC.unavailable}</p>
       </Shell>
     );
   }

@@ -102,10 +102,13 @@ export const INVOICE_SHEET = {
 
 export const INVOICE_PUBLIC = {
   title: "Your invoice",
-  unavailable: "The invoice page is not available right now.",
+  unavailable: "This invoice is not available.",
   cancelled: "This invoice was cancelled. You do not need to pay it.",
   billed: "This is what you were billed. Contact the business to pay.",
   paid: "This invoice is paid. Thank you.",
+  waiting: "This invoice is waiting for payment.",
+  paidStatus: "This invoice is paid.",
+  overdue: "This invoice is overdue.",
   print: "Print or save this invoice",
   howToPay: "How to pay",
   reference: (number: string) => `Use ${number} as the payment reference.`,

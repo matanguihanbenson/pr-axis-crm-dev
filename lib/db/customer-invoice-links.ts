@@ -368,3 +368,24 @@ export async function getCustomerInvoiceByToken(
     },
   };
 }
+
+/**
+ * The saved link token for one invoice of one business. A draft with no token
+ * yet reads null; another business's invoice is never returned.
+ */
+export async function getCustomerInvoiceLinkToken(
+  admin: SupabaseClient,
+  tenantId: string,
+  id: string,
+): Promise<Result<string | null>> {
+  const row = await query<{ token: string | null } | null>(() =>
+    admin
+      .from("customer_invoices")
+      .select("token")
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle(),
+  );
+  if (!row.ok) return row;
+  return { ok: true, data: row.data?.token ?? null };
+}

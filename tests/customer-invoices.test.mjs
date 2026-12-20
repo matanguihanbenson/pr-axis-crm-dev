@@ -1053,7 +1053,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.doesNotMatch(pageSource, /getClientSession|requireClient/, "the page needs no sign-in");
     assert.match(pageSource, /getAdminSupabase/);
     assert.match(pageSource, /getCustomerInvoiceByToken/);
-    assert.match(pageSource, /INVOICE_PUBLIC\.cancelled/);
+    assert.match(pageSource, /INVOICE_PUBLIC\.unavailable/);
     assert.match(pageSource, /InvoiceSheetView/);
     const sheetSource = readFileSync("lib/invoice-sheet.ts", "utf8");
     assert.match(sheetSource, /INVOICE_PUBLIC\.billed/);

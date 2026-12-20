@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createOutboundMessage, markMessageResult } from "@/lib/db/messages";
 import { sendMail, type MailSendReason, type SendFailureReason } from "@/lib/mail/send";
@@ -21,6 +22,14 @@ import { INVOICE_PUBLIC } from "@/lib/invoice-words";
  */
 const INVOICE_REASON = "invoice" as MailSendReason;
 const REMINDER_REASON = "invoice_reminder" as MailSendReason;
+
+/**
+ * A fresh random invoice link token. It is 48 hex characters, never the
+ * invoice id, and the page's only permission.
+ */
+export function newInvoiceToken(): string {
+  return randomBytes(24).toString("hex");
+}
 
 /** The page the customer opens. The token is the whole permission. */
 export function invoiceLink(token: string, origin: string = APP_ORIGIN): string {

@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkButton";
 import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
 import { InvoiceRecordPaymentButton } from "@/components/client/invoices/InvoiceRecordPaymentButton";
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
@@ -21,6 +23,8 @@ export function InvoiceActionsCard({
   owedCents,
   today,
   canRemind,
+  clientLink,
+  copyAction,
 }: {
   invoiceId: string;
   state: CustomerInvoiceState;
@@ -30,11 +34,18 @@ export function InvoiceActionsCard({
   owedCents: number;
   today: string;
   canRemind: boolean;
+  clientLink?: string | null;
+  copyAction?: ReactNode;
 }) {
+  const copyControl =
+    copyAction ?? (clientLink ? <CopyClientLinkButton value={clientLink} /> : null);
   return (
     <Card>
       <CardHeader title={INVOICE_ACTIONS.title} description={INVOICE_ACTIONS.description} />
       <CardBody className="space-y-4 border-t border-hairline">
+        {copyControl ? (
+          <div className="flex flex-wrap items-center gap-2">{copyControl}</div>
+        ) : null}
         {canWrite ? (
           <>
             <InvoiceStateButtons invoiceId={invoiceId} state={state} />

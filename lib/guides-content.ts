@@ -5197,6 +5197,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The customer gets an email with a link to the invoice page and a PDF copy attached. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment. The loading toast reads **Sending the invoice...** or **Marking the invoice sent...**.",
       },
       {
+        text: "To share the link yourself, press **Copy client link** beside the invoice actions while the invoice has a link.",
+        see: "One press copies the full customer link and reads **Link copied**. If the browser refuses, the page reads **The link could not be copied.** A draft has no link yet; send it or mark it sent first.",
+      },
+      {
         text: "When a sent invoice is past its due day and has money still owed, press **Send a reminder** in **Actions**.",
         see: "The **Reminders** card shows **Last reminder went out** with the day and time, and how many **reminders were** sent, or **No reminder has been sent yet.** when there are none. The customer gets an email with the invoice number, what is still owed, the due day and the same invoice link. The loading toast reads **Sending the reminder...**. The toast reads **Reminder sent** and **The customer has the invoice link again.** A reminder is sent at most once per invoice per day. If one was sent today, the line reads **A reminder for this invoice is already set for today.**",
       },
@@ -5210,7 +5214,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "The customer opens the invoice link without signing in.",
-        see: "The page shows the business name, invoice number, customer name, lines, total, paid and still owed, with the line **This is what you were billed. Contact the business to pay.** When **How to pay** is set in **Settings**, **Money**, a **How to pay** section under the amount due shows those words with line breaks kept, the invoice reference and **Copy details**. When it is empty, the section is hidden. A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** to keep a copy.",
+        see: "The page shows the business name and logo, invoice number, customer name, each line with its price, the total, the amount already paid, the amount still owed, the due date and one plain status line: **This invoice is waiting for payment.**, **This invoice is paid.** or **This invoice is overdue.** No other business data appears on the page. When **How to pay** is set in **Settings**, **Money**, a **How to pay** section under the amount due shows those words with line breaks kept, the invoice reference and **Copy details**. When it is empty, the section is hidden. Press **Print or save this invoice** to keep a copy. A wrong, void or draft link reads **This invoice is not available.**",
       },
     ],
     ifThisDoesNotWork: [
@@ -5219,12 +5223,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Send this invoice** says the customer has no email, add one on the person's card first. If sending fails, the invoice stays a draft.",
       "If a paid or void invoice shows no state presses, that is expected. The invoice cannot go back.",
       "If **Send a reminder** is missing, the invoice is not sent or is not past its due day, or nothing is still owed. If the customer has no email, add one on the person's card first. A reminder can be sent at most once per invoice per day.",
+      "If the customer's link says **This invoice is not available.**, the invoice is void or the link is wrong. Send a valid invoice again.",
     ],
     whatHappensNext:
       "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[calendar-reviews/payments-page]] to see every payment in one list, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceHistoryCard.tsx; components/client/invoices/InvoiceActionsCard.tsx; components/client/invoices/InvoiceStateButtons.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceReminders.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; lib/invoice-words.ts; lib/invoice-history.ts; lib/invoice-reminders.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-reminders.ts; lib/db/invoice-overview.ts; lib/db/profile-names.ts; lib/db/customer-invoice-payment-instructions.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql; DECISIONS.md",
+      "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceHistoryCard.tsx; components/client/invoices/InvoiceActionsCard.tsx; components/client/invoices/InvoiceStateButtons.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceReminders.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; components/client/quotes/CopyClientLinkButton.tsx; components/invoice/InvoiceSheetView.tsx; app/i/[token]/page.tsx; lib/invoice-words.ts; lib/invoice-sheet.ts; lib/invoice-history.ts; lib/invoice-reminders.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/db/customer-invoice-reminders.ts; lib/db/invoice-overview.ts; lib/db/profile-names.ts; lib/db/customer-invoice-payment-instructions.ts; lib/mail/invoice-send.ts; lib/quote-client-link.ts; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql; DECISIONS.md",
     labels: [
       "Draft",
       "Sent",
@@ -5309,10 +5314,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "This is what you were billed. Contact the business to pay.",
       "This invoice is paid. Thank you.",
       "This invoice was cancelled. You do not need to pay it.",
+      "This invoice is waiting for payment.",
+      "This invoice is paid.",
+      "This invoice is overdue.",
+      "This invoice is not available.",
+      "Copy client link",
+      "Link copied",
+      "The link could not be copied.",
       "Print or save this invoice",
       "The app does not take money. Mark as paid only records what you tell it.",
     ],
-    routes: ["/invoices/[id]", "/invoices"],
+    routes: ["/invoices/[id]", "/invoices", "/i/[token]"],
   },
   {
     topic: "calendar-reviews",

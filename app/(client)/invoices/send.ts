@@ -1,6 +1,5 @@
 import "server-only";
 
-import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   claimCustomerInvoiceSend,
@@ -13,7 +12,7 @@ import type { Tenant } from "@/lib/db/types";
 import { buildInvoiceAttachment } from "@/lib/invoice-pdf";
 import { INVOICE_SEND, invoiceTotalWords } from "@/lib/invoice-words";
 import { dateWords } from "@/lib/quotes-words";
-import { sendInvoiceMail } from "@/lib/mail/invoice-send";
+import { newInvoiceToken, sendInvoiceMail } from "@/lib/mail/invoice-send";
 import type { MailProvider } from "@/lib/mail/providers/types";
 
 export type SendInvoiceResult = { status: "sent" | "failed"; message: string };
@@ -75,7 +74,7 @@ export async function sendInvoiceToCustomer(
       });
   if (!pdfRefusal && !attachment) return { status: "failed", message: INVOICE_SEND.failed };
 
-  const token = randomBytes(24).toString("hex");
+  const token = newInvoiceToken();
   const claimed = await claimCustomerInvoiceSend(admin, tenantId, invoice.id, token);
   if (!claimed.ok) return { status: "failed", message: INVOICE_SEND.failed };
   if (!claimed.data) return { status: "failed", message: INVOICE_SEND.notDraft };
