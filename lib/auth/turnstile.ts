@@ -1,8 +1,7 @@
 import "server-only";
 
 import {
-  resolveSecretSetting,
-  resolveSetting,
+  resolveSettings,
   secretLastFour,
   type SettingSource,
 } from "@/lib/db/systemSettings";
@@ -33,21 +32,20 @@ export type TurnstileView = {
   secretSource: SettingSource;
 };
 
-async function resolveTurnstileSecret() {
-  // A corrupt or unreadable secret must fail open, never block sign-in.
-  return resolveSecretSetting(TURNSTILE_SECRET_KEY, TURNSTILE_SECRET_ENV).catch(() => ({
-    value: null,
-    saved: null,
-    source: "none" as const,
-  }));
-}
+const NONE = { value: null, saved: null, source: "none" as const };
 
 async function loadTurnstileKeys() {
-  const [site, secret] = await Promise.all([
-    resolveSetting(TURNSTILE_SITE_KEY, TURNSTILE_SITE_ENV),
-    resolveTurnstileSecret(),
-  ]);
-  return { site, secret };
+  // One read for both keys. A corrupt or unreadable secret must fail open, so
+  // the whole pair falls back to none rather than blocking sign-in.
+  try {
+    const values = await resolveSettings([
+      { key: TURNSTILE_SITE_KEY, envName: TURNSTILE_SITE_ENV },
+      { key: TURNSTILE_SECRET_KEY, envName: TURNSTILE_SECRET_ENV, secret: true },
+    ]);
+    return { site: values[0] ?? NONE, secret: values[1] ?? NONE };
+  } catch {
+    return { site: NONE, secret: NONE };
+  }
 }
 
 export async function getTurnstileConfig(): Promise<TurnstileConfig> {

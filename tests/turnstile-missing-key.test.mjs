@@ -26,6 +26,8 @@ mock.module("server-only", () => ({}));
 mock.module("@/lib/db/systemSettings", () => ({
   resolveSetting: async () => ({ value: null, saved: null, source: "none" }),
   resolveSecretSetting: async () => ({ value: null, saved: null, source: "none" }),
+  resolveSettings: async (entries) =>
+    entries.map(() => ({ value: null, saved: null, source: "none" })),
   secretLastFour: () => null,
 }));
 

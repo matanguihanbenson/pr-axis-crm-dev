@@ -21,6 +21,7 @@ export type AppointmentStatus = "booked" | "confirmed" | "completed" | "no_show"
 export type WorkflowStatus = "ok" | "skipped" | "failed";
 
 export type Tenant = {
+  booking_token?: string | null;
   id: string;
   slug: string;
   business_name: string;

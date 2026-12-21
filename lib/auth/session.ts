@@ -14,6 +14,8 @@ import {
   readPlatformSettings,
 } from "@/lib/db/platform-modules";
 import { hasModule } from "@/lib/db/module-store";
+import { getAppContext } from "@/lib/db/app-context";
+import { featureKeysFromRows, moduleIdsFromRows } from "./module-flags";
 import { settleScheduledPlan } from "@/lib/db/plan-change";
 import { MODULE_PRODUCT_CODES } from "@/lib/payments/module-store";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -89,6 +91,58 @@ async function loadClientSession(): Promise<Result<SessionContext>> {
       ok: false,
       error: new AppError("CRM_CONFIG_MISSING", {
         detail: { missing: ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"] },
+      }),
+    };
+  }
+
+  // One call answers the session, the member, the business, the role and the
+  // flags. A missing function falls through to the separate reads below.
+  const context = await getAppContext();
+  if (context) {
+    if (!context.sessionActive) redirect("/login");
+    const profile = context.profile;
+    if (!profile) {
+      return {
+        ok: false,
+        error: new AppError("CRM_UNAUTHORIZED", {
+          detail: { reason: "No profile for this user", userId: context.userId },
+        }),
+      };
+    }
+    if (profile.role === "praxis_admin") redirect("/admin");
+    if (profile.closed_at) redirect("/login");
+
+    if (context.tenant && context.role) {
+      const tenantId = context.tenant.id;
+      let activeTenant = context.tenant;
+      const settled = await settleScheduledPlan(tenantId, context.tenant);
+      if (settled.ok && settled.data.changed) {
+        const { data: reloaded } = await supabase
+          .from("tenants")
+          .select("*")
+          .eq("id", tenantId)
+          .maybeSingle<Tenant>();
+        if (reloaded) activeTenant = reloaded;
+      }
+
+      return {
+        ok: true,
+        data: {
+          userId: context.userId ?? profile.id,
+          email: context.email ?? profile.email,
+          profile,
+          tenant: activeTenant,
+          role: context.role,
+          businesses: context.businesses,
+        },
+      };
+    }
+
+    if (context.businesses.length > 0) redirect("/choose-business");
+    return {
+      ok: false,
+      error: new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "This login has no business it can enter", userId: context.userId },
       }),
     };
   }
@@ -313,6 +367,9 @@ export async function isSignedInAdmin(): Promise<boolean> {
  * here so restoring the platform switch brings them straight back.
  */
 async function loadEnabledModuleIds(tenantId: string): Promise<string[]> {
+  const context = await getAppContext();
+  if (context?.tenant?.id === tenantId) return moduleIdsFromRows(context);
+
   const supabase = await getServerSupabase();
   if (!supabase) return [];
 
@@ -352,6 +409,9 @@ export const getEnabledModuleIds = cache(loadEnabledModuleIds);
  * first. The client navigation and the typed-URL guard both read this.
  */
 async function loadEnabledFeatureKeys(tenantId: string): Promise<string[]> {
+  const context = await getAppContext();
+  if (context?.tenant?.id === tenantId) return featureKeysFromRows(context);
+
   const supabase = await getServerSupabase();
   if (!supabase) return [];
 

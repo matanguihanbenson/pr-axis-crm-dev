@@ -69,6 +69,30 @@ export async function resolveSetting(
 }
 
 /**
+ * Several settings in one read, each following the same precedence as
+ * `resolveSetting`: a saved value, then the environment, then nothing. A pair
+ * such as the two Turnstile keys costs one round trip, not two.
+ */
+export async function resolveSettings(
+  entries: ReadonlyArray<{ key: string; envName: string; secret?: boolean }>,
+): Promise<Array<{ value: string | null; saved: string | null; source: SettingSource }>> {
+  const values = await getSystemSettings(entries.map((entry) => entry.key));
+  return entries.map((entry) => {
+    const raw = values.get(entry.key)?.trim() || null;
+    if (raw) {
+      return {
+        value: entry.secret ? decryptCredential(raw) : raw,
+        saved: raw,
+        source: "settings" as const,
+      };
+    }
+    const env = process.env[entry.envName]?.trim() || null;
+    if (env) return { value: env, saved: null, source: "environment" as const };
+    return { value: null, saved: null, source: "none" as const };
+  });
+}
+
+/**
  * A secret setting, decrypted. Used for the provider app secrets and the
  * platform OAuth tokens; the plaintext never leaves the server.
  */
