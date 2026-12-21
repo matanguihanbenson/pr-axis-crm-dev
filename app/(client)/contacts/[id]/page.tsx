@@ -12,6 +12,7 @@ import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
 import { ContactTimelinePanel } from "@/components/client/ContactTimeline";
 import { ContactTabs } from "@/components/client/ContactTabs";
 import { ContactVisits } from "@/components/client/ContactVisits";
+import { ContactTimeCard } from "@/components/client/contacts/ContactTimeCard";
 import { ContactWorkSummary } from "@/components/client/contacts/ContactWorkSummary";
 import { RecordFiles } from "@/components/client/files/RecordFiles";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -22,7 +23,9 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { clientPageLink } from "@/lib/client-page";
 import { getClientPageToken } from "@/lib/db/client-page";
+import { contactTimePage } from "@/lib/contact-time";
 import { getContactPage } from "@/lib/db/contact-page";
+import { getContactTimePage } from "@/lib/db/contact-time";
 import { getContactWorkSummary } from "@/lib/db/contact-work";
 import {
   CONTACT_TIMELINE_MAX_PAGE,
@@ -40,6 +43,7 @@ import { findSamePersonPeers, getContact, getContactTimeline } from "@/lib/db/co
 import { isFileStorageConfigured } from "@/lib/file-storage";
 import { listRecordFiles } from "@/lib/db/record-files";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { weekStartDate } from "@/lib/time-entries";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 
@@ -50,7 +54,13 @@ export default async function ContactDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string; before?: string; after?: string; tl?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    before?: string;
+    after?: string;
+    tl?: string;
+    timePage?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -91,10 +101,12 @@ export default async function ContactDetailPage({
   const active = tabs.find((tab) => tab.key === options.tab)?.key ?? "overview";
   const now = new Date();
   const today = todayIn(timeZone, now);
+  const timeWeekStart = weekStartDate(today);
   const timelinePage = Math.min(
     CONTACT_TIMELINE_MAX_PAGE,
     Math.max(1, Number.parseInt(options.tl ?? "1", 10) || 1),
   );
+  const timePage = contactTimePage(options.timePage);
   const page = active === "overview"
     ? await getContactPage(supabase, tenantId, id, enabled, timeZone, now, {
         hasMessages,
@@ -112,12 +124,19 @@ export default async function ContactDetailPage({
   const clientToken = canWrite ? await getClientPageToken(supabase, tenantId, id) : null;
   const clientLink = clientToken?.ok && clientToken.data ? clientPageLink(clientToken.data) : null;
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity, projects, repeats, company, contactWork, timeline, files] = await Promise.all([
+  const [peers, fields, visits, activity, projects, contactTime, repeats, company, contactWork, timeline, files] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
     active === "activity" ? getContactTimeline(supabase, tenantId, id, enabled, before ?? after, !before && !!after) : null,
     page && hasProjects ? listProjectsForContact(supabase, tenantId, id) : null,
+    page && hasProjects
+      ? getContactTimePage(supabase, {
+          contactId: id,
+          weekStart: timeWeekStart,
+          page: timePage,
+        })
+      : null,
     page && hasQuotes ? listCustomerInvoiceRepeats(supabase, tenantId, { contactId: id }) : null,
     record.company_id ? getCompany(supabase, tenantId, record.company_id) : null,
     page
@@ -152,7 +171,7 @@ export default async function ContactDetailPage({
       : null,
     page ? listRecordFiles(supabase, tenantId, { kind: "contact", id }) : null,
   ]);
-  for (const result of [fields, visits, activity, projects, repeats, timeline, company, contactWork]) {
+  for (const result of [fields, visits, activity, projects, contactTime, repeats, timeline, company, contactWork]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
 
@@ -208,6 +227,9 @@ export default async function ContactDetailPage({
           {fields?.ok && <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />}
         </ContactPageBlocks>
       )}
+      {page?.data && hasProjects && contactTime?.ok ? (
+        <ContactTimeCard data={contactTime.data} contactId={record.id} />
+      ) : null}
       {page?.data && files && !files.ok ? (
         <PanelError failure={await logPageFailure(files.error, { tenantId, module: "contacts" })} />
       ) : null}
