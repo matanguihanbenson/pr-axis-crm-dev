@@ -4770,6 +4770,14 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The printed sheet shows the business, quote number and title, the dates, the customer, the lines with quantity, unit price and amount, the total and the state: **Open**, **Accepted**, **Declined** or **Expired**.",
       },
       {
+        text: "When the quote is accepted, press **Make an invoice** above the quote.",
+        see: "A draft invoice opens straight away under the next invoice number with every line copied: description, quantity and unit price. The quote number is copied into the invoice note. The quote stays **Accepted** and nothing else is copied. On a sent quote, the same press asks **This quote has not been accepted yet. Make an invoice anyway?**. A declined quote has no press, and a quote that already has an invoice shows **This quote already has an invoice.** with a link to it.",
+      },
+      {
+        text: "Open the quote again to see the invoice it made.",
+        see: "The quote page reads **Invoice made: INV-0007.** with a link to the invoice and keeps its status. One quote makes one invoice.",
+      },
+      {
         text: "To quote the same work again, press **Make a copy** on the quote page or in the quote list.",
         see: "A new draft opens with the same customer, lines and note, under a new quote number. The first quote stays as it was. Change the lines, then send the copy.",
       },
@@ -4848,6 +4856,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Declined",
       "This quote is closed. Make a new quote to send again.",
       "Make a copy",
+      "Make an invoice",
+      "This quote has not been accepted yet. Make an invoice anyway?",
+      "This quote already has an invoice.",
+      "Invoice made:",
       "Needs a nudge",
       "Nothing is waiting on you. Every quote is answered or still in time.",
       "The customer answered this quote on",
@@ -5038,15 +5050,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "Make an invoice from an accepted quote",
     answer:
-      "**Invoices** holds the bills you make from accepted quotes. Press **Make an invoice** on an accepted quote to copy its lines. The number is given when the invoice is made, not when it is sent. Press **Send this invoice** to email the customer a link and mark it sent. The app does not take money.",
+      "**Invoices** holds the bills you make from accepted quotes. Press **Make an invoice** on an accepted quote to copy its lines, or on a sent quote and confirm that it has not been accepted yet. The number is given when the invoice is made, not when it is sent. A quote has one invoice. Press **Send this invoice** to email the customer a link and mark it sent. The app does not take money.",
     steps: [
       {
-        text: "Open **Quotes**, then open a quote that reads **Accepted**.",
-        see: "The quote page shows **Make an invoice** above the quote.",
+        text: "Open **Quotes**, then open a quote that reads **Accepted** or **Sent**.",
+        see: "The quote page shows **Make an invoice** above the quote. A declined quote does not show it, and a quote that already has an invoice shows **This quote already has an invoice.** with a link to it.",
       },
       {
-        text: "Press **Make an invoice**.",
-        see: "A draft invoice opens under the next invoice number, for example **INV-0007**, with the customer, company, lines and prices copied. The number is given when the invoice is made, not when it is sent. The issue day is today and the due day is 14 days later. The quote stays **Accepted** and is not changed.",
+        text: "Press **Make an invoice**. On a sent quote, confirm **This quote has not been accepted yet. Make an invoice anyway?**.",
+        see: "The page reads **Making the invoice...** and then opens a draft invoice under the next invoice number, for example **INV-0007**, with the customer, company, lines and prices copied and the quote number in the invoice note. The number is given when the invoice is made, not when it is sent. The issue day is today and the due day is 14 days later. The quote keeps its status and is not changed. Returning to the quote shows **Invoice made: INV-0007.** with a link to the invoice.",
       },
       {
         text: "Press **Send this invoice** when the invoice goes to the customer.",
@@ -5078,11 +5090,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open an invoice to read the quote it came from, its payments, and what is still owed.",
-        see: "**From quote** with a link back to the quote, **Payments**, **Record a payment** and **Still owed**. The quote can be invoiced more than once.",
+        see: "**From quote** with a link back to the quote, **Payments**, **Record a payment** and **Still owed**. A quote has one invoice.",
       },
     ],
     ifThisDoesNotWork: [
-      "If **Make an invoice** is missing, the quote is not **Accepted** yet. Send the quote and wait for the answer, or press **Mark accepted**.",
+      "If **Make an invoice** is missing, the quote is declined, expired or a draft, or it already has an invoice. Open an accepted or sent quote instead.",
       "If **Send this invoice** says the customer has no email, add one on the person's card first.",
       "If **Send this invoice** fails, the invoice stays a draft. Check the customer's email address and try again.",
       "If a paid or void invoice shows no presses, that is expected. The invoice cannot go back.",
@@ -5098,6 +5110,9 @@ export const ARTICLES: readonly HelpArticle[] = [
     labels: [
       "Invoices",
       "Make an invoice",
+      "This quote has not been accepted yet. Make an invoice anyway?",
+      "This quote already has an invoice.",
+      "Invoice made:",
       "Send this invoice",
       "Send a reminder now",
       "Mark as sent",

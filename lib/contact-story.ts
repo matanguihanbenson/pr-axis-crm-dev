@@ -122,6 +122,7 @@ export const contactStoryLines = {
     title.trim()
       ? `Quote ${number} ${answer}: ${title.trim()}`
       : `Quote ${number} ${answer}`,
+  invoiceCreated: (number: string) => `Invoice ${number} created`,
   invoiceSent: (number: string) => `Invoice ${number} sent`,
   invoiceReminder: (number: string) => `Reminder sent for invoice ${number}`,
   payment: (invoiceNumber: string) => `Payment received on invoice ${invoiceNumber}`,
@@ -136,6 +137,7 @@ export const contactStoryLines = {
 export const CONTACT_STORY_ACTIONS = [
   "quote.accepted",
   "quote.declined",
+  "invoice.created",
   "invoice.sent",
   "invoice.reminded",
   "payment.recorded",

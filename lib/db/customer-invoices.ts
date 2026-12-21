@@ -461,6 +461,29 @@ export async function getCustomerInvoice(
   };
 }
 
+export type QuoteInvoice = { id: string; number: string };
+
+/** The one invoice already made from a quote, or null when none exists. */
+export async function getInvoiceForQuote(
+  supabase: SupabaseClient,
+  tenantId: string,
+  quoteId: string,
+): Promise<Result<QuoteInvoice | null>> {
+  const result = await query<QuoteInvoice | null>(() =>
+    supabase
+      .from("customer_invoices")
+      .select("id, number")
+      .eq("tenant_id", tenantId)
+      .eq("quote_id", quoteId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(1)
+      .maybeSingle<QuoteInvoice>(),
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data ?? null };
+}
+
 export async function createInvoiceFromQuote(
   supabase: SupabaseClient,
   tenantId: string,

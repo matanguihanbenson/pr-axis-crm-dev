@@ -32,15 +32,25 @@ export const INVOICE_DETAIL_EMPTY = {
 
 export const INVOICE_MAKE = {
   press: "Make an invoice",
+  making: "Making",
+  loading: "Making the invoice...",
   toast: "Invoice made",
   detail: "The invoice is open as a draft.",
   failed: "The invoice was not made. Try again.",
+  confirmTitle: "Make an invoice?",
+  confirm: "This quote has not been accepted yet. Make an invoice anyway?",
+  confirmPress: "Make an invoice",
+  existing: "This quote already has an invoice.",
+  made: (number: string) => `Invoice made: ${number}.`,
 };
 
 export const INVOICE_REFUSED = {
   notFound: "That invoice is not in this business.",
   quoteNotFound: "That quote is not in this business.",
+  declined: "A declined quote cannot become an invoice.",
+  notAccepted: "Only an accepted or sent quote can become an invoice.",
   onlyAccepted: "Only an accepted quote can become an invoice.",
+  alreadyInvoiced: "This quote already has an invoice.",
   closed: "A paid or void invoice cannot change.",
   failed: "The invoice was not saved. Try again.",
 };

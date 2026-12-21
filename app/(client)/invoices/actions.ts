@@ -13,6 +13,7 @@ import {
 } from "@/lib/db/customer-invoice-files";
 import {
   createInvoiceFromQuote,
+  getInvoiceForQuote,
   recordCustomerInvoicePayment,
   removeCustomerInvoicePayment,
   setCustomerInvoiceState,
@@ -50,7 +51,12 @@ import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { sendInvoiceToCustomer } from "./send";
 
-type InvoiceActionResult = { error: string | null; id?: string; number?: string };
+type InvoiceActionResult = {
+  error: string | null;
+  id?: string;
+  number?: string;
+  existing?: boolean;
+};
 
 const NOT_SAVED = INVOICE_REFUSED.failed;
 const stateSchema = z.enum(["sent", "paid", "void"]);
@@ -70,6 +76,9 @@ async function context() {
 
 function refusal(error: AppError): string | null {
   const detail = JSON.stringify(error.detail ?? "").toLowerCase();
+  if (detail.includes("already has an invoice")) return INVOICE_REFUSED.alreadyInvoiced;
+  if (detail.includes("a declined quote")) return INVOICE_REFUSED.declined;
+  if (detail.includes("only an accepted or sent quote")) return INVOICE_REFUSED.notAccepted;
   if (detail.includes("only an accepted quote")) return INVOICE_REFUSED.onlyAccepted;
   if (detail.includes("that quote is not in this business")) return INVOICE_REFUSED.quoteNotFound;
   if (detail.includes("that invoice is not in this business")) return INVOICE_PAYMENT.notFound;
@@ -122,8 +131,34 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
       return { error: INVOICE_REFUSED.quoteNotFound };
     }
     const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const existing = await getInvoiceForQuote(supabase, tenantId, quoteId);
+    if (!existing.ok) return { error: await caught(existing.error, NOT_SAVED, tenantId) };
+    if (existing.data) {
+      return {
+        error: INVOICE_REFUSED.alreadyInvoiced,
+        id: existing.data.id,
+        number: existing.data.number,
+        existing: true,
+      };
+    }
+
     const result = await createInvoiceFromQuote(supabase, tenantId, quoteId, today);
-    if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
+    if (!result.ok) {
+      // Another press made the invoice while this one waited. Return the one
+      // invoice that now exists instead of making a second one.
+      if (refusal(result.error) === INVOICE_REFUSED.alreadyInvoiced) {
+        const raced = await getInvoiceForQuote(supabase, tenantId, quoteId);
+        if (raced.ok && raced.data) {
+          return {
+            error: INVOICE_REFUSED.alreadyInvoiced,
+            id: raced.data.id,
+            number: raced.data.number,
+            existing: true,
+          };
+        }
+      }
+      return { error: await caught(result.error, NOT_SAVED, tenantId) };
+    }
 
     await recordActivity({
       tenantId,

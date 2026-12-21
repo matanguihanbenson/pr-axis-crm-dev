@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { DataTable } from "@/components/shared/DataTable";
 import { RowActions } from "@/components/shared/RowActions";
 import type { Metadata } from "next";
@@ -17,6 +18,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { getInvoiceForQuote } from "@/lib/db/customer-invoices";
 import { getQuote, todayIn } from "@/lib/db/quotes";
 import { getQuoteLinkToken, quoteHasLiveLink } from "@/lib/db/quote-links";
 import { buildQuoteHistory } from "@/lib/quote-history";
@@ -29,6 +31,7 @@ import {
   quoteTotalWords,
   validUntilWords,
 } from "@/lib/quotes-words";
+import { INVOICE_MAKE } from "@/lib/invoice-words";
 import { quoteLink } from "@/lib/mail/quote-send";
 import { formatDateTime } from "@/lib/utils/format";
 import { AppError } from "@/lib/errors";
@@ -90,10 +93,22 @@ export default async function QuoteDetailPage({
   const closed = quoteClosed(data.status, data.validUntil, today, data.answerSource)
     ? QUOTE_SEND.closed
     : null;
-  const [liveLink, linkToken] = await Promise.all([
+  const [liveLink, linkToken, quoteInvoice] = await Promise.all([
     quoteHasLiveLink(supabase, tenant.id, id, today),
     getQuoteLinkToken(supabase, tenant.id, id),
+    getInvoiceForQuote(supabase, tenant.id, id),
   ]);
+  if (!quoteInvoice.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(quoteInvoice.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
+  const existingInvoice = quoteInvoice.data;
   const hasLiveLink = liveLink.ok ? liveLink.data : false;
   const clientLink = linkToken.ok && linkToken.data ? quoteLink(linkToken.data) : null;
   const history = buildQuoteHistory({
@@ -111,7 +126,20 @@ export default async function QuoteDetailPage({
         breadcrumbs={[{ label: "Quotes", href: "/quotes" }, { label: data.number }]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {canWrite && data.status === "accepted" ? <MakeInvoiceButton quoteId={data.id} /> : null}
+            {existingInvoice ? (
+              <p className="text-sm text-muted">
+                {INVOICE_MAKE.existing}{" "}
+                <Link
+                  href={`/invoices/${existingInvoice.id}`}
+                  className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-2 hover:underline"
+                >
+                  {existingInvoice.number}
+                </Link>
+              </p>
+            ) : null}
+            {canWrite && !existingInvoice && (data.status === "accepted" || data.status === "sent") ? (
+              <MakeInvoiceButton quoteId={data.id} needsConfirm={data.status === "sent"} />
+            ) : null}
             {canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : null}
             {clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
             <Button href="/invoices" variant="secondary" size="sm">
@@ -223,6 +251,18 @@ export default async function QuoteDetailPage({
                 validUntil={data.validUntil}
                 answeredByCustomer={answeredByCustomer}
               />
+              {existingInvoice ? (
+                <p className="text-sm text-muted">
+                  Invoice made:{" "}
+                  <Link
+                    href={`/invoices/${existingInvoice.id}`}
+                    className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-2 hover:underline"
+                  >
+                    {existingInvoice.number}
+                  </Link>
+                  .
+                </p>
+              ) : null}
             </CardBody>
           </Card>
           <QuoteHistoryCard entries={history} timeZone={timeZone} />
