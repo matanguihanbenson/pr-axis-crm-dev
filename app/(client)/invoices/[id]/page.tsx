@@ -12,6 +12,7 @@ import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkB
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
+import { InvoiceTrackedTime } from "@/components/client/invoices/InvoiceTrackedTime";
 import { InvoiceReminders } from "@/components/client/invoices/InvoiceReminders";
 import { InvoiceReminderProvider } from "@/components/client/invoices/InvoiceReminderProvider";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -218,6 +219,16 @@ export default async function InvoiceDetailPage({
           <CardHeader
             title={tenant.business_name}
             description="This is what your customer reads."
+            action={
+              data.state === "draft" ? (
+                <InvoiceTrackedTime
+                  invoiceId={data.id}
+                  currency={currency}
+                  canWrite={canWrite}
+                  today={today}
+                />
+              ) : null
+            }
           />
           <CardBody className="space-y-4 border-t border-hairline">
             <div className="flex flex-wrap items-start justify-between gap-3">

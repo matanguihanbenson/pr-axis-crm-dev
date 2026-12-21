@@ -5331,6 +5331,18 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A confirmation reads **Void this invoice?** and **Voiding closes the invoice and keeps it in the list. A void invoice cannot go back.** The state reads **Void** and **Recent activity** shows **Invoice cancelled** with who cancelled it and when.",
       },
       {
+        text: "On a **Draft** invoice, press **Add tracked time** beside the business name to bill the hours logged for this customer.",
+        see: "The **Add tracked time** dialog with **Range**, the hours list, **Invoice lines**, **Hours rate** and the total. The list holds the logged hours of the invoice's company, or of its contact when no company is linked. A running timer never appears.",
+      },
+      {
+        text: "Pick **This week**, **Last week**, **This month** or **Custom** with a start and end day, then tick the rows to add.",
+        see: "Each row shows the day, the project, the task, the person, the note and the duration. Tick **Show hours already on a draft** to see those rows greyed out and unticked, so you can see where they went. The same hours cannot land on two invoices.",
+      },
+      {
+        text: "Choose **One line per project** or **One line per entry**, type the hours rate, then press **Add to invoice**.",
+        see: "**One line per project** sums the hours of each project into one line with the project name and the hours. **One line per entry** writes one line for each ticked row with the project, the task, the hours and the note. The amount is hours times the rate, rounded once per line, and **Total to add** shows it before you press. The loading toast reads **Adding the tracked time...**, then **Tracked time added** after the server confirms, and the new lines show without a reload.",
+      },
+      {
         text: "The customer opens the invoice link without signing in.",
         see: "The page shows the business name and logo, invoice number, customer name, each line with its price, the total, the amount already paid, the amount still owed, the due date and one plain status line: **This invoice is waiting for payment.**, **This invoice is paid.** or **This invoice is overdue.** No other business data appears on the page. When **How to pay** is set in **Settings**, **Money**, a **How to pay** section under the amount due shows those words with line breaks kept, the invoice reference and **Copy details**. When it is empty, the section is hidden. Press **Print or save this invoice** to keep a copy. A wrong, void or draft link reads **This invoice is not available.**",
       },
