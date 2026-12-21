@@ -1,9 +1,6 @@
-import { ActionStrip, TimelinePanel } from "@/components/shared/TimelinePanel";
-import {
-  CONTACT_TIMELINE_EMPTY,
-  CONTACT_TIMELINE_MAX_PAGE,
-  type ContactTimelineData,
-} from "@/lib/db/contact-timeline";
+import { ActionStrip } from "@/components/shared/TimelinePanel";
+import { ContactStory } from "@/components/client/ContactStory";
+import { type ContactTimelineData } from "@/lib/db/contact-timeline";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 import type { ActionStripCell, TimelineMoney } from "@/lib/timeline";
 
@@ -44,7 +41,7 @@ export function ContactTimelinePanel({
       label: "Next visit",
       value: actions.nextVisit ? actions.nextVisit.until : "No visit booked",
       detail: actions.nextVisit ? nextVisitDetail : "No upcoming visit",
-      href: actions.nextVisit?.href ?? actions.visitsHref,
+      href: actions.nextVisit?.href ?? actions.visitsHref ?? null,
     });
   }
   if (data.showInvoices) {
@@ -53,13 +50,13 @@ export function ContactTimelinePanel({
         label: "Open invoices",
         value: `${actions.openInvoiceCount} open`,
         detail: openDetail,
-        href: actions.invoicesHref,
+        href: actions.invoicesHref ?? null,
       },
       {
         label: "Overdue amount",
         value: actions.overdueCount ? overdueOwed : "Nothing overdue",
         detail: overdueDetail,
-        href: actions.invoicesHref,
+        href: actions.invoicesHref ?? null,
       },
     );
   }
@@ -67,15 +64,13 @@ export function ContactTimelinePanel({
   return (
     <div className="mb-4 grid gap-4">
       {showStrip ? <ActionStrip cells={cells} /> : null}
-      <TimelinePanel
+      <ContactStory
         entries={data.entries}
         hasMore={data.hasMore}
         page={data.page}
         timeZone={timeZone}
+        today={data.today}
         baseHref={baseHref}
-        description="Notes, visits, invoices, emails and deals, newest first."
-        emptyTitle={CONTACT_TIMELINE_EMPTY}
-        maxPage={CONTACT_TIMELINE_MAX_PAGE}
       />
     </div>
   );

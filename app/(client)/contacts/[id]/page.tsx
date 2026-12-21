@@ -138,6 +138,8 @@ export default async function ContactDetailPage({
             hasPipeline,
             hasCalendar: hasCalendar || enabled.includes("booking_page"),
             hasQuotes,
+            hasInvoices: hasQuotes,
+            hasTasks,
           },
           currency: tenant.currency_code ?? null,
         })

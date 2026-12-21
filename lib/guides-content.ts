@@ -1781,11 +1781,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the **Timeline** under the header.",
-        see: "**Next visit**, **Open invoices** and **Overdue amount** when those features are on, then notes, visits, quotes, invoices, replies, emails and deals, newest first. Each entry has a date, a short line and a link to the record. A sent invoice also has **Customer link**. Press **Show more** to load older entries.",
+        see: "**Next visit**, **Open invoices** and **Overdue amount** when those features are on. Below them, the story of this person, newest first, grouped under **Today**, **Yesterday** and then each date: quote sent, quote accepted or declined, invoice sent, payment received, follow-up sent or done, file added, deal moved and note added. Each row shows the date and time, a short line and the amount where it makes sense. Press a row to open its record. Press **Show older** to load the next 20 rows.",
       },
       {
         text: "When there is nothing yet, read **Nothing has happened with this contact yet.**",
-        see: "An entry appears after a note is saved, a visit is booked, or a quote, invoice, reply, email or deal is added.",
+        see: "A row appears after a quote is sent or answered, an invoice is sent, a payment is recorded, a follow-up is sent or done, a file is added, a deal moves or a note is saved.",
       },
       {
         text: "If Projects is on, read **Projects** for the work linked to this person.",
@@ -1875,7 +1875,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-490; D-511; D-514; D-521; D-526",
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/ContactStory.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/contact-story.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-490; D-511; D-514; D-521; D-526",
     labels: [
       "Contacts",
       "Contact",
@@ -1887,8 +1887,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Next visit",
       "Open invoices",
       "Overdue amount",
-      "Customer link",
-      "Show more",
+      "Today",
+      "Yesterday",
+      "Show older",
       "Nothing has happened with this contact yet.",
       "Projects",
       "No project is set up for this person yet.",
