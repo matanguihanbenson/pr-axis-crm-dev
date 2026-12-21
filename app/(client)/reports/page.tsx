@@ -18,6 +18,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { requireModuleEnabled } from "@/lib/auth/modules";
@@ -31,6 +32,7 @@ import {
   REPORT_OWED,
 } from "@/lib/report-owed";
 import { getReportOwed, OWED_MAX_ROWS, OWED_PAGE_SIZE, type ReportOwedData } from "@/lib/db/reports-owed";
+import { getReportTime } from "@/lib/db/reports-time";
 import { dateInZone } from "@/lib/booking";
 import {
   getReportClients,
@@ -59,6 +61,7 @@ import {
   reportVisitsHref,
   type ReportRangeSlug,
 } from "@/lib/report-links";
+import { REPORT_TIME_COPY, reportTimeLimit, reportTimeRange } from "@/lib/report-time";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Reports" };
@@ -729,7 +732,16 @@ function owedLimit(raw: string | undefined): number {
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; view?: string; show?: string }>;
+  searchParams: Promise<{
+    range?: string;
+    view?: string;
+    show?: string;
+    time?: string;
+    from?: string;
+    to?: string;
+    showProjects?: string;
+    showPeople?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -763,13 +775,23 @@ export default async function ReportsPage({
   const today = dateInZone(new Date(), timeZone);
   const features = await getEnabledFeatureKeys(tenant.id);
   const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
+  const projectsOn = features.includes(featureKey("core_crm", "projects"));
   const view =
     params.view === "clients"
       ? "clients"
       : params.view === "owed" && invoicesOn
         ? "owed"
-        : "overview";
+        : params.view === "time" && projectsOn
+          ? "time"
+          : "overview";
   const limit = owedLimit(params.show);
+  const timeKey = z
+    .enum(["this_week", "last_month", "custom"])
+    .catch("this_week")
+    .parse(params.time);
+  const timeRange = reportTimeRange(timeKey, today, { from: params.from, to: params.to });
+  const projectLimit = reportTimeLimit(params.showProjects);
+  const personLimit = reportTimeLimit(params.showPeople);
   const owedResult = view === "owed" ? await getReportOwed(supabase, tenant.id, { today, limit }) : null;
   if (owedResult && !owedResult.ok) {
     return (
@@ -789,6 +811,24 @@ export default async function ReportsPage({
     return (
       <PanelError
         failure={await logPageFailure(clientsResult.error, {
+          tenantId: tenant.id,
+          module: "reports",
+        })}
+      />
+    );
+  }
+  const timeResult =
+    view === "time"
+      ? await getReportTime(supabase, {
+          range: timeRange,
+          projectLimit,
+          personLimit,
+        })
+      : null;
+  if (timeResult && !timeResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(timeResult.error, {
           tenantId: tenant.id,
           module: "reports",
         })}
@@ -855,6 +895,16 @@ export default async function ReportsPage({
                   },
                 ]
               : []),
+            ...(projectsOn
+              ? [
+                  {
+                    value: "time",
+                    label: REPORT_TIME_COPY.tab,
+                    href: `/reports?range=${slug}&view=time`,
+                    isActive: view === "time",
+                  },
+                ]
+              : []),
           ]}
         />
 
@@ -868,6 +918,15 @@ export default async function ReportsPage({
             currency={tenant.currency_code}
             slug={slug}
             limit={limit}
+          />
+        ) : null}
+
+        {view === "time" && timeResult?.ok ? (
+          <ReportTimeTab
+            data={timeResult.data}
+            rangeSlug={slug}
+            projectLimit={projectLimit}
+            personLimit={personLimit}
           />
         ) : null}
 
