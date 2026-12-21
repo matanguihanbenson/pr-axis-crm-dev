@@ -3,6 +3,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
+import { cache } from "react";
 import {
   SESSION_MAX_AGE_SECONDS,
   sessionCookieOptions,
@@ -13,8 +14,14 @@ import { supabaseAnonKey, supabaseUrl } from "./config";
  * Request-scoped Supabase client that carries the signed-in user's session, so
  * every query runs under that user's RLS policies. Server components, server
  * actions and route handlers all use this, never the service role.
+ *
+ * React `cache()` gives one client per request. The layout, the page and every
+ * helper then share it instead of building a second client for the same
+ * cookies, so a page makes no more clients than it needs.
  */
-export async function getServerSupabase(): Promise<SupabaseClient | null> {
+export const getServerSupabase = cache(createServerSupabase);
+
+async function createServerSupabase(): Promise<SupabaseClient | null> {
   if (!supabaseUrl || !supabaseAnonKey) return null;
 
   const cookieStore = await cookies();
