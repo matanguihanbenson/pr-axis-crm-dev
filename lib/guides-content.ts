@@ -4742,6 +4742,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "An empty **Valid until** reads **No end date**, and the quote never ends.",
       },
       {
+        text: "To change a saved draft, open the quote and press **Edit quote**.",
+        see: "The same quote form opens with the person, title, valid-until date, note and every line already filled in. Change what you need and press **Save as draft**. The quote page returns with the new values. **Edit quote** shows only on a draft; a sent, accepted, declined or expired quote has no edit press. Editing keeps the quote as a draft and leaves any link it already has alone. If the quote changed or was sent while the form was open, the save is refused with **This quote changed. Reload and try again.**",
+      },
+      {
         text: "Open the quote to read it. The quote page shows the whole quote in one place.",
         see: "At the top: the quote number, its title, status, valid-until date and total. Open the linked **Contact** and **Company** from the header. Empty linked records read **No contact linked yet.** and **No company linked yet.** **Quote history** lists when the quote was created, sent, accepted or declined, newest first. A quote with no history reads **Nothing has happened with this quote yet.** Quotes do not record views. There is no viewed line.",
       },
@@ -4793,6 +4797,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the customer's link stays open on an answered or ended quote, the page shows the quote and its status line, and the answer buttons are gone. Read the saved answer on the quote in the app.",
       "If the customer presses an answer after someone else already answered or the quote ended, the page reads **This quote has already been answered. Ask the business if you need a new one.** or **This quote has ended. Ask the business for a new one.** and the answer is not saved.",
       "If **Needs a nudge** shows no quotes, the page reads **No quotes need a nudge** and **Nothing is waiting on you. Every quote is answered or still in time.**",
+      "If **Edit quote** is not on the quote page, the quote is not a draft or your role cannot change quotes. A sent, accepted, declined or expired quote cannot be edited.",
+      "If saving a draft says **This quote changed. Reload and try again.**, the quote changed or was sent while the form was open. Reload the quote and check it first.",
     ],
     whatHappensNext:
       "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The booking value adds the price saved on each visit this year and includes cancellations. Choose a service on a new quote to fill its first line.",
@@ -4856,6 +4862,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Declined",
       "This quote is closed. Make a new quote to send again.",
       "Make a copy",
+      "Edit quote",
+      "This quote changed. Reload and try again.",
       "Make an invoice",
       "This quote has not been accepted yet. Make an invoice anyway?",
       "This quote already has an invoice.",
@@ -4867,7 +4875,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open quotes",
       "Quotes for this company.",
     ],
-    routes: ["/quotes", "/quotes/new", "/quotes/[id]", "/q/[token]", "/services"],
+    routes: ["/quotes", "/quotes/new", "/quotes/[id]", "/quotes/[id]/edit", "/q/[token]", "/services"],
   },
   {
     topic: "calendar-reviews",

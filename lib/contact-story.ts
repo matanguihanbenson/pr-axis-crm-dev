@@ -118,6 +118,8 @@ export function storyPreview(value: string, limit = 90): string {
 export const contactStoryLines = {
   quoteSent: (number: string, title: string) =>
     title.trim() ? `Quote ${number} sent: ${title.trim()}` : `Quote ${number} sent`,
+  quoteUpdated: (number: string, title: string) =>
+    title.trim() ? `Quote ${number} updated: ${title.trim()}` : `Quote ${number} updated`,
   quoteAnswer: (number: string, answer: "accepted" | "declined", title: string) =>
     title.trim()
       ? `Quote ${number} ${answer}: ${title.trim()}`
@@ -135,6 +137,7 @@ export const contactStoryLines = {
 
 /** Which activity log actions the Timeline reads, and what each one says. */
 export const CONTACT_STORY_ACTIONS = [
+  "quote.updated",
   "quote.accepted",
   "quote.declined",
   "invoice.created",

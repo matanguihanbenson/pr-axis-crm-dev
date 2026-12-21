@@ -10,13 +10,14 @@ import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
-import { createQuoteAction, searchQuotePeople } from "@/app/(client)/quotes/actions";
+import { createQuoteAction, searchQuotePeople, updateQuoteAction } from "@/app/(client)/quotes/actions";
 import { parsePriceToCents } from "@/lib/services-words";
 import {
   QUOTE_REFUSED,
   lineTotalCents,
   quoteTotalWords,
   quotePriceWords,
+  type QuoteFormInitial,
   type QuoteLineInput,
 } from "@/lib/quotes-words";
 
@@ -33,18 +34,29 @@ const NEW_LINE = (key: number): DraftLine => ({ key, description: "", quantity: 
 export function QuoteForm({
   services,
   currency,
+  initial,
 }: {
   services: Array<{ id: string; name: string; priceCents: number }>;
   currency: string | null;
+  initial?: QuoteFormInitial;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [title, setTitle] = useState("");
-  const [person, setPerson] = useState<Person | null>(null);
-  const [serviceId, setServiceId] = useState("");
-  const [validUntil, setValidUntil] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [lines, setLines] = useState<DraftLine[]>([NEW_LINE(1)]);
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [person, setPerson] = useState<Person | null>(initial?.person ?? null);
+  const [serviceId, setServiceId] = useState(initial?.serviceId ?? "");
+  const [validUntil, setValidUntil] = useState<string | null>(initial?.validUntil ?? null);
+  const [note, setNote] = useState(initial?.note ?? "");
+  const [lines, setLines] = useState<DraftLine[]>(() =>
+    initial && initial.lines.length > 0
+      ? initial.lines.map((line, index) => ({
+          key: index + 1,
+          description: line.description,
+          quantity: line.quantity,
+          price: line.price,
+        }))
+      : [NEW_LINE(1)],
+  );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -109,23 +121,44 @@ export function QuoteForm({
       unitPriceCents: line.unitPriceCents,
     }));
 
+    const input = {
+      title,
+      contactId: person?.id ?? null,
+      serviceId: serviceId || null,
+      validUntil,
+      note: note.trim() ? note : null,
+      lines: payload,
+    };
+
     setPending(true);
+    const loadingId = toast.show({
+      type: "loading",
+      title: "Saving the quote...",
+      duration: null,
+    });
     try {
-      const result = await createQuoteAction({
-        title,
-        contactId: person?.id ?? null,
-        serviceId: serviceId || null,
-        validUntil,
-        note: note.trim() ? note : null,
-        lines: payload,
-      });
+      const result = initial
+        ? await updateQuoteAction(initial.id, input, initial.updatedAt)
+        : await createQuoteAction(input);
       if (result.error) {
         setError(result.error);
+        toast.error("Not saved", result.error);
         return;
       }
       toast.success("Quote saved as a draft");
-      router.push(`/quotes/${result.id}`);
+      if (initial) {
+        router.push(`/quotes/${initial.id}`);
+        router.refresh();
+      } else {
+        router.push(`/quotes/${result.id}`);
+      }
+    } catch {
+      const message =
+        "The quote was not saved. Reload the page and try again. If it keeps happening, contact pr-axis.";
+      setError(message);
+      toast.error("Not saved", message);
     } finally {
+      if (loadingId) toast.dismiss(loadingId);
       setPending(false);
     }
   }

@@ -15,7 +15,7 @@ import {
   dateWords,
   type QuoteStatus,
 } from "@/lib/quotes-words";
-import { copyQuote, createQuote, getQuote, markQuote, todayIn } from "@/lib/db/quotes";
+import { copyQuote, createQuote, getQuote, markQuote, todayIn, updateQuote } from "@/lib/db/quotes";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { platformFromAddress } from "@/lib/mail/test-message";
@@ -112,6 +112,91 @@ export async function createQuoteAction(input: unknown): Promise<QuoteActionResu
 
     revalidatePath("/quotes");
     return { error: null, id: result.data.id };
+  } catch (cause) {
+    return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+export async function updateQuoteAction(
+  quoteId: string,
+  input: unknown,
+  expectedUpdatedAt?: unknown,
+): Promise<QuoteActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(quoteId).success) return { error: QUOTE_REFUSED.notFound };
+
+    const rawExpected =
+      typeof expectedUpdatedAt === "string"
+        ? expectedUpdatedAt
+        : input && typeof input === "object"
+          ? ((input as Record<string, unknown>).expectedUpdatedAt ??
+            (input as Record<string, unknown>).updatedAt)
+          : undefined;
+    const expected = z.string().min(1).safeParse(rawExpected);
+    if (!expected.success) return { error: QUOTE_REFUSED.changed };
+
+    const parsed = quoteSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        error: await failAction(
+          new AppError("CRM_VALIDATION_FAILED", { detail: { issues: parsed.error.issues } }),
+          { tenantId, module: "quotes" },
+        ),
+      };
+    }
+
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const current = await getQuote(supabase, tenantId, quoteId, today);
+    if (!current.ok) return { error: await caught(current.error, NOT_SAVED, tenantId) };
+    if (!current.data) return { error: QUOTE_REFUSED.notFound };
+    if (current.data.updatedAt !== expected.data) return { error: QUOTE_REFUSED.changed };
+    if (current.data.status !== "draft") return { error: QUOTE_REFUSED.notDraft };
+    if (parsed.data.lines.length === 0) return { error: QUOTE_REFUSED.noLine };
+
+    const result = await updateQuote(
+      supabase,
+      tenantId,
+      quoteId,
+      parsed.data,
+      expected.data,
+      today,
+    );
+    if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
+    if (!result.data.saved) {
+      const reason = result.data.reason;
+      return {
+        error:
+          reason === "no-line"
+            ? QUOTE_REFUSED.noLine
+            : reason === "title"
+              ? QUOTE_REFUSED.noTitle
+              : reason === "person"
+                ? QUOTE_REFUSED.noPerson
+                : reason === "service"
+                  ? QUOTE_REFUSED.noService
+                  : reason === "not-found"
+                    ? QUOTE_REFUSED.notFound
+                    : reason === "not-draft"
+                      ? QUOTE_REFUSED.notDraft
+                      : QUOTE_REFUSED.changed,
+      };
+    }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "quote.updated",
+      targetType: "quote",
+      targetLabel: current.data.number || current.data.title,
+    });
+
+    revalidatePath("/quotes");
+    revalidatePath(`/quotes/${quoteId}`);
+    revalidatePath(`/quotes/${quoteId}/edit`);
+    return { error: null, id: quoteId };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
   }

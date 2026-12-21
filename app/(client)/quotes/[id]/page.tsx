@@ -140,6 +140,11 @@ export default async function QuoteDetailPage({
             {canWrite && !existingInvoice && (data.status === "accepted" || data.status === "sent") ? (
               <MakeInvoiceButton quoteId={data.id} needsConfirm={data.status === "sent"} />
             ) : null}
+            {canWrite && data.status === "draft" ? (
+              <Button href={`/quotes/${data.id}/edit`} variant="secondary" size="sm" className="min-h-11">
+                Edit quote
+              </Button>
+            ) : null}
             {canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : null}
             {clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
             <Button href="/invoices" variant="secondary" size="sm">

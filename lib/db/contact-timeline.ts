@@ -615,7 +615,18 @@ export async function getContactTimelinePage(
     for (const row of activityResult.data) {
       if (!isStoryAction(row.action)) continue;
       const label = row.target_label;
-      if (row.action === "quote.accepted" || row.action === "quote.declined") {
+      if (row.action === "quote.updated") {
+        const quote = uniqueByLabel(quoteMatches, label);
+        entries.push({
+          key: `activity-${row.id}`,
+          kind: "quote",
+          at: row.created_at,
+          line: contactStoryLines.quoteUpdated(quote?.number ?? label, quote?.title ?? ""),
+          amountCents: quote?.totalCents ?? null,
+          currency: quote ? currency : null,
+          href: quote ? `/quotes/${quote.id}` : null,
+        });
+      } else if (row.action === "quote.accepted" || row.action === "quote.declined") {
         const answer = row.action === "quote.accepted" ? "accepted" : "declined";
         const quote = uniqueByLabel(quoteMatches, label);
         if (quote && quoteAnswerEvents.has(`${quote.id}:${answer}`)) continue;

@@ -62,11 +62,30 @@ export type QuoteDetail = QuoteSummary & {
   companyId: string | null;
   companyName: string | null;
   createdAt: string;
+  updatedAt: string;
+  serviceId: string | null;
   serviceName: string | null;
   note: string | null;
   sentAt: string | null;
   decidedAt: string | null;
   lines: QuoteLineView[];
+};
+
+export type QuoteFormInitialLine = {
+  description: string;
+  quantity: string;
+  price: string;
+};
+
+export type QuoteFormInitial = {
+  id: string;
+  updatedAt: string;
+  title: string;
+  person: { id: string; label: string } | null;
+  serviceId: string;
+  validUntil: string | null;
+  note: string;
+  lines: QuoteFormInitialLine[];
 };
 
 export const QUOTE_EMPTY = {
@@ -88,6 +107,8 @@ export const QUOTE_REFUSED = {
   noPerson: "That person is not in this business.",
   noService: "That service is not in this business.",
   notFound: "That quote is not in this business.",
+  notDraft: "Only a draft quote can be edited.",
+  changed: "This quote changed. Reload and try again.",
 } as const;
 
 export const QUOTE_STATUS_SENTENCE: Record<"sent" | "accepted" | "declined", string> = {
@@ -99,6 +120,30 @@ export const QUOTE_STATUS_SENTENCE: Record<"sent" | "accepted" | "declined", str
 /** A quantity without trailing zeros: 1.5, 1.25, 2. */
 export function quantityWords(quantity: number): string {
   return String(Number(quantity));
+}
+
+/** The saved draft, shaped for the one quote form, with lines in their saved order. */
+export function quoteFormInitial(quote: QuoteDetail): QuoteFormInitial {
+  return {
+    id: quote.id,
+    updatedAt: quote.updatedAt,
+    title: quote.title,
+    person:
+      quote.contactId && quote.contactName
+        ? { id: quote.contactId, label: quote.contactName }
+        : null,
+    serviceId: quote.serviceId ?? "",
+    validUntil: quote.validUntil,
+    note: quote.note ?? "",
+    lines: quote.lines
+      .slice()
+      .sort((left, right) => left.position - right.position)
+      .map((line) => ({
+        description: line.description,
+        quantity: quantityWords(line.quantity),
+        price: (line.unitPriceCents / 100).toFixed(2),
+      })),
+  };
 }
 
 export function lineTotalCents(quantity: number, unitPriceCents: number): number {

@@ -42,6 +42,20 @@ export type QuoteSave =
       reason: "no-line" | "title" | "person" | "service";
     };
 
+export type QuoteUpdate =
+  | { saved: true; id: string }
+  | {
+      saved: false;
+      reason:
+        | "no-line"
+        | "title"
+        | "person"
+        | "service"
+        | "not-found"
+        | "not-draft"
+        | "changed";
+    };
+
 type Link = { id: string; name: string } | { id: string; name: string }[] | null;
 type ContactRow = {
   name: string;
@@ -74,9 +88,11 @@ type DetailRow = {
   decided_at: string | null;
   answer_source: QuoteAnswerSource | null;
   contact_id: string | null;
+  service_id: string | null;
   created_at: string;
+  updated_at: string;
   contact: ContactRow | ContactRow[] | null;
-  service: { name: string } | { name: string }[] | null;
+  service: { id: string; name: string } | { id: string; name: string }[] | null;
   lines: Array<{
     id: string;
     description: string;
@@ -94,7 +110,7 @@ const LIST_SELECT =
   "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts(id, name), lines:quote_lines(quantity, unit_price_cents)";
 
 const DETAIL_SELECT =
-  "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, contact_id, created_at, contact:contacts(name, company_id, company:companies(id, name)), service:services(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, contact_id, service_id, created_at, updated_at, contact:contacts(name, company_id, company:companies(id, name)), service:services(id, name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 /** The day it is where the business is, as the dates on screen use it. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
@@ -328,6 +344,8 @@ export async function getQuote(
       companyId: company?.id ?? null,
       companyName: company?.name ?? null,
       createdAt: data.created_at,
+      updatedAt: data.updated_at,
+      serviceId: data.service_id,
       status: view.status,
       statusWords: view.statusWords,
       expired: view.expired,
@@ -486,6 +504,117 @@ export async function createQuote(
   }
 
   return { ok: true, data: { saved: true, id: quote.data.id } };
+}
+
+/**
+ * Change a draft in place: the same fields and the same one-go lines as a create,
+ * guarded by the draft status and the updated time the form loaded with. The
+ * link, sent day, answer and status are never part of the write.
+ */
+export async function updateQuote(
+  client: SupabaseClient,
+  tenantId: string,
+  id: string,
+  input: QuoteInput,
+  expectedUpdatedAt: string,
+  today?: string,
+): Promise<Result<QuoteUpdate>> {
+  const held = await query<{
+    status: QuoteStatus;
+    valid_until: string | null;
+    answer_source: QuoteAnswerSource | null;
+    updated_at: string;
+  } | null>(() =>
+    client
+      .from("quotes")
+      .select("status, valid_until, answer_source, updated_at")
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle<{
+        status: QuoteStatus;
+        valid_until: string | null;
+        answer_source: QuoteAnswerSource | null;
+        updated_at: string;
+      }>(),
+  );
+  if (!held.ok) return held;
+  if (!held.data) return { ok: true, data: { saved: false, reason: "not-found" } };
+  if (held.data.updated_at !== expectedUpdatedAt) {
+    return { ok: true, data: { saved: false, reason: "changed" } };
+  }
+  if (
+    held.data.status !== "draft" ||
+    (today && quoteView(held.data.status, held.data.valid_until, today, held.data.answer_source).status !== "draft")
+  ) {
+    return { ok: true, data: { saved: false, reason: "not-draft" } };
+  }
+
+  const title = input.title.trim();
+  if (!title) return { ok: true, data: { saved: false, reason: "title" } };
+
+  const lines = input.lines
+    .map((line) => ({
+      description: line.description.trim(),
+      quantity: Number(line.quantity),
+      unit_price_cents: Math.round(line.unitPriceCents),
+    }))
+    .filter((line) => line.description.length > 0);
+  if (lines.length === 0) return { ok: true, data: { saved: false, reason: "no-line" } };
+
+  if (input.contactId) {
+    const person = await linkInTenant(client, "contacts", tenantId, input.contactId);
+    if (!person.ok) return person;
+    if (!person.data) return { ok: true, data: { saved: false, reason: "person" } };
+  }
+  if (input.serviceId) {
+    const service = await linkInTenant(client, "services", tenantId, input.serviceId);
+    if (!service.ok) return service;
+    if (!service.data) return { ok: true, data: { saved: false, reason: "service" } };
+  }
+
+  const updated = await query<Array<{ id: string }>>(async () => {
+    const { data, error } = await client
+      .from("quotes")
+      .update({
+        contact_id: input.contactId,
+        service_id: input.serviceId,
+        title,
+        valid_until: input.validUntil,
+        note: input.note?.trim() ? input.note.trim() : null,
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .eq("status", "draft")
+      .eq("updated_at", expectedUpdatedAt)
+      .select("id");
+    return { data: data ?? [], error };
+  });
+  if (!updated.ok) return updated;
+  if (updated.data.length !== 1) {
+    return { ok: true, data: { saved: false, reason: "changed" } };
+  }
+
+  const cleared = await query<null>(async () => {
+    const { error } = await client.from("quote_lines").delete().eq("quote_id", id);
+    return { data: null, error };
+  });
+  if (!cleared.ok) return cleared;
+
+  const saved = await query<null>(async () => {
+    const { error } = await client.from("quote_lines").insert(
+      lines.map((line, index) => ({
+        quote_id: id,
+        description: line.description,
+        quantity: line.quantity,
+        unit_price_cents: line.unit_price_cents,
+        position: index,
+      })),
+    );
+    return { data: null, error };
+  });
+  if (!saved.ok) return saved;
+
+  return { ok: true, data: { saved: true, id } };
 }
 
 /** The one write a status button makes: the status, and the day it happened. */
