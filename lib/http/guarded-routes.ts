@@ -180,6 +180,14 @@ export const GUARDED_ROUTES: readonly GuardedRoute[] = [
     windowSeconds: 60,
   },
   {
+    scope: "public-client",
+    match: /^\/c\/[^/]+\/?$/,
+    methods: ["GET"],
+    maxBytes: 0,
+    limit: 60,
+    windowSeconds: 60,
+  },
+  {
     scope: "public-manage",
     match: /^\/manage\/[^/]+\/?$/,
     methods: ["GET", "POST"],

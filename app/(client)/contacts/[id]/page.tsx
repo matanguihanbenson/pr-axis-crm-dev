@@ -5,6 +5,7 @@ import { ActivityFeed } from "@/components/shared/ActivityFeed";
 import { activityCursorParam } from "@/lib/activity-cursor";
 import { featureKey } from "@/lib/modules";
 import { ContactDetailActions } from "@/components/client/ContactDetailActions";
+import { ContactClientLink } from "@/components/client/contacts/ContactClientLink";
 import { ContactFields } from "@/components/client/ContactFields";
 import { ContactIdentityCard } from "@/components/client/ContactIdentityCard";
 import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
@@ -19,6 +20,8 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
+import { clientPageLink } from "@/lib/client-page";
+import { getClientPageToken } from "@/lib/db/client-page";
 import { getContactPage } from "@/lib/db/contact-page";
 import { getContactWorkSummary } from "@/lib/db/contact-work";
 import {
@@ -105,6 +108,9 @@ export default async function ContactDetailPage({
   if (person && !person.ok) return <PageError failure={await logPageFailure(person.error, { tenantId, module: "contacts" })} />;
   const record = page?.data?.contact ?? person?.data;
   if (!record) notFound();
+  const canWrite = can(role, "contacts.write");
+  const clientToken = canWrite ? await getClientPageToken(supabase, tenantId, id) : null;
+  const clientLink = clientToken?.ok && clientToken.data ? clientPageLink(clientToken.data) : null;
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
   const [peers, fields, visits, activity, projects, repeats, company, contactWork, timeline, files] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
@@ -167,6 +173,7 @@ export default async function ContactDetailPage({
         showHeaderDetails
         className="mb-3"
       />
+      {canWrite ? <ContactClientLink contactId={record.id} link={clientLink} /> : null}
       <ContactTabs tabs={tabs} active={active} basePath={`/contacts/${record.id}`} />
       {timeline?.ok && timeline.data ? (
         <ContactTimelinePanel

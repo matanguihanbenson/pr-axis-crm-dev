@@ -42,12 +42,15 @@ export default async function ClientLayout({ children }: { children: ReactNode }
   }
 
   const supabase = await getServerSupabase();
-  const admin = getAdminSupabase();
+  const admin = getAdminSupabase();  // The one shared context answer already carries each business logo, so the
+  // separate tenants read runs only when that answer did not come back.
+  const logosKnown =
+    businesses.length > 0 && businesses.every((business) => business.logoUrl !== undefined);
   const [enabled, enabledFeatures, addState, logos] = await Promise.all([
     getEnabledModuleIds(tenant.id),
     getEnabledFeatureKeys(tenant.id),
     supabase && role === "client_admin" ? readBusinessAddState(supabase) : Promise.resolve(null),
-    admin && businesses.length > 0
+    admin && businesses.length > 0 && !logosKnown
       ? readBusinessLogos(
           admin,
           businesses.map((business) => business.tenantId),

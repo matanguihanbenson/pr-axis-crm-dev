@@ -1,5 +1,6 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -8,6 +9,8 @@ import { getClientSession } from "@/lib/auth/session";
 import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } from "@/lib/contacts-list";
 import { recordActivity, userActor } from "@/lib/db/activity";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
+import { CLIENT_PAGE, clientPageLink } from "@/lib/client-page";
+import { clearClientPageToken, saveClientPageToken } from "@/lib/db/client-page";
 import { countContacts, createPerson, getContact, listContacts, setContactDeleted, updateContact } from "@/lib/db/contacts";
 import { checkWrites, listFieldDefs, saveRecordFields } from "@/lib/db/custom-fields";
 import { AppError, toAppError, userMessage } from "@/lib/errors";
@@ -341,5 +344,39 @@ export async function loadContactsPageAction(
         "Contacts could not load. Try again.",
       ),
     };
+  }
+}
+
+/** The contact's read-only page link, made once and then reused. */
+export async function createClientPageLinkAction(
+  contactId: string,
+): Promise<{ link?: string; error?: string }> {
+  try {
+    const { session, supabase } = await context();
+    if (!can(session.role, "contacts.write")) throw new AppError("CRM_UNAUTHORIZED");
+    const token = randomBytes(24).toString("hex");
+    const saved = await saveClientPageToken(supabase, session.tenant.id, contactId, token);
+    if (!saved.ok) throw saved.error;
+    if (!saved.data) return { error: CLIENT_PAGE.linkFailed };
+    revalidatePath(`/contacts/${contactId}`);
+    return { link: clientPageLink(saved.data) };
+  } catch (cause) {
+    return { error: await contactCatch(cause, CLIENT_PAGE.linkFailed) };
+  }
+}
+
+/** Turning the page off removes the token, so the old link matches nothing. */
+export async function turnOffClientPageLinkAction(
+  contactId: string,
+): Promise<{ error?: string }> {
+  try {
+    const { session, supabase } = await context();
+    if (!can(session.role, "contacts.write")) throw new AppError("CRM_UNAUTHORIZED");
+    const cleared = await clearClientPageToken(supabase, session.tenant.id, contactId);
+    if (!cleared.ok) throw cleared.error;
+    revalidatePath(`/contacts/${contactId}`);
+    return {};
+  } catch (cause) {
+    return { error: await contactCatch(cause, CLIENT_PAGE.offFailed) };
   }
 }
