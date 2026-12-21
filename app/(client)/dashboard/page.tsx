@@ -41,6 +41,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { SetupChecklist } from "@/components/client/SetupChecklist";
 import { MoneyCard } from "@/components/client/MoneyCard";
+import { YourWeekCard } from "@/components/client/YourWeekCard";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -57,6 +58,7 @@ import {
   type WorkspaceSetupChecklist as SetupChecklistData,
 } from "@/lib/db/workspace-setup";
 import { getMoneyAtAGlance } from "@/lib/db/money";
+import { getDashboardTimeWeek } from "@/lib/db/dashboard-time";
 import type { Result } from "@/lib/db/result";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -414,6 +416,20 @@ async function MoneySection({
   return <MoneyCard data={result.data} currency={currency} />;
 }
 
+async function YourWeekSection({
+  tenantId,
+  role,
+}: {
+  tenantId: string;
+  role: Parameters<typeof getDashboardTimeWeek>[1]["role"];
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const result = await getDashboardTimeWeek(db, { role });
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return <YourWeekCard data={result.data} />;
+}
+
 async function DashboardSummary({
   stats, tenantId, enabled, compact = false,
 }: {
@@ -701,6 +717,8 @@ export default async function DashboardPage({
   const showAttention = contacts && (enabled.includes("instant_reply") || enabled.includes("nurture"));
   const reporting = enabled.includes("reporting");
   const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
+  const projectsOn =
+    enabled.includes("core_crm") && features.includes(featureKey("core_crm", "projects"));
   const today = dateInZone(asOf, timeZone);
   const canAddLead = features.includes(featureKey("core_crm", "leads")) && can(role, "contacts.write");
   const canAddContact = contacts && can(role, "contacts.write");
@@ -788,6 +806,12 @@ export default async function DashboardPage({
             </div>
           </div>
         </section>
+
+        {projectsOn && (
+          <Suspense fallback={<PanelSkeleton label="Loading your week" />}>
+            <YourWeekSection tenantId={tenant.id} role={role} />
+          </Suspense>
+        )}
 
         {(pipeline || reporting || showAttention) && (
           <section aria-labelledby="dashboard-work-heading" className="grid grid-cols-1 gap-3">
