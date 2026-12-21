@@ -1,9 +1,10 @@
 "use client";
 
-import { Fragment, useEffect, useState, type ReactNode, type Ref } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { EmptyState } from "@/components/shared/EmptyState";
@@ -81,6 +82,10 @@ export function AppointmentMonth({
   bookingLink,
   weekHref,
   editHref,
+  isLoading = false,
+  loadError = null,
+  onRetry,
+  onAppointmentSaved,
 }: {
   month: string;
   /** The month title and its two arrows, rendered above the grid. */
@@ -97,11 +102,26 @@ export function AppointmentMonth({
   weekHref: string;
   /** The calendar form for one visit, or undefined where nothing may write. */
   editHref?: (id: string) => string;
+  /** A month not yet in the client cache shows empty cells while it loads. */
+  isLoading?: boolean;
+  loadError?: string | null;
+  onRetry?: () => void;
+  onAppointmentSaved?: (appointment: Appointment) => void;
 }) {
   const { weeks, firstDay, lastDay } = monthRange(month);
   const [openDay, setOpenDay] = useState<string | null>(initialOpenDay ?? null);
+  const lastOpenSeed = useRef({ month, day: initialOpenDay });
   const isWide = useIsWide();
   const today = todayKey();
+
+  useEffect(() => {
+    const previous = lastOpenSeed.current;
+    if (previous.month === month && previous.day === initialOpenDay) return;
+    lastOpenSeed.current = { month, day: initialOpenDay };
+    setOpenDay(
+      initialOpenDay && initialOpenDay.startsWith(`${month}-`) ? initialOpenDay : null,
+    );
+  }, [month, initialOpenDay]);
 
   const byDay = new Map<string, Appointment[]>();
   for (const appointment of appointments) {
@@ -161,7 +181,7 @@ export function AppointmentMonth({
 
   return (
     <>
-      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <div className="grid items-start gap-4 xl:grid-cols-3" aria-busy={isLoading || undefined}>
         <div className="order-2 lg:order-1 xl:col-span-2">
           <Card>
             <CardBody flush>
@@ -175,49 +195,88 @@ export function AppointmentMonth({
                     </span>
                   ))}
                 </div>
+                {loadError ? (
+                  <p
+                    role="alert"
+                    className="mb-3 flex flex-wrap items-center gap-2 text-xs text-danger"
+                  >
+                    {loadError}
+                    {onRetry ? (
+                      <Button type="button" size="sm" variant="ghost" onClick={onRetry}>
+                        Retry
+                      </Button>
+                    ) : null}
+                  </p>
+                ) : null}
                 <div className="grid grid-cols-7 gap-1 md:gap-1.5">
                   {WEEKDAY_LABELS.map((label) => (
                     <span key={label} className="pb-1 text-center text-xs text-muted">
                       {label}
                     </span>
                   ))}
-                  {weeks.flat().map((day) => {
-                    const inMonth = day >= firstDay && day <= lastDay;
-                    if (!inMonth || !isWide) {
-                      return (
-                        <Fragment key={day}>
-                          {renderCell(day, {
-                            isOpen: openDay === day,
-                            onClick: () => setOpenDay(day),
-                          })}
-                        </Fragment>
-                      );
-                    }
-                    return (
-                      <Popover
-                        key={day}
-                        label={dayHeading(day)}
-                        width="20rem"
-                        className="relative block w-full"
-                        defaultOpen={day === initialOpenDay}
-                        trigger={({ ref, isOpen, toggle }) =>
-                          renderCell(day, { isOpen, onClick: toggle, buttonRef: ref })
+                  {isLoading
+                    ? weeks.flat().map((day) => {
+                        const inMonth = day >= firstDay && day <= lastDay;
+                        return (
+                          <div
+                            key={day}
+                            aria-hidden
+                            className={cn(
+                              "flex min-h-20 w-full flex-col items-start justify-between rounded-control border p-1 md:min-h-24 md:p-2",
+                              inMonth
+                                ? "border-hairline bg-surface motion-safe:animate-pulse"
+                                : "border-transparent",
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                "text-sm font-medium tabular-nums md:text-base",
+                                inMonth ? "text-muted/50" : "text-muted/30",
+                              )}
+                            >
+                              {Number(day.slice(8))}
+                            </span>
+                          </div>
+                        );
+                      })
+                    : weeks.flat().map((day) => {
+                        const inMonth = day >= firstDay && day <= lastDay;
+                        if (!inMonth || !isWide) {
+                          return (
+                            <Fragment key={day}>
+                              {renderCell(day, {
+                                isOpen: openDay === day,
+                                onClick: () => setOpenDay(day),
+                              })}
+                            </Fragment>
+                          );
                         }
-                      >
-                        <AppointmentDayPanel
-                          appointments={byDay.get(day) ?? []}
-                          names={names}
-                          timeZone={timeZone}
-                          weekHref={weekHref}
-                          bookingHref={bookingHref}
-                          editHref={editHref}
-                        />
-                      </Popover>
-                    );
-                  })}
+                        return (
+                          <Popover
+                            key={day}
+                            label={dayHeading(day)}
+                            width="20rem"
+                            className="relative block w-full"
+                            defaultOpen={day === initialOpenDay}
+                            trigger={({ ref, isOpen, toggle }) =>
+                              renderCell(day, { isOpen, onClick: toggle, buttonRef: ref })
+                            }
+                          >
+                            <AppointmentDayPanel
+                              appointments={byDay.get(day) ?? []}
+                              names={names}
+                              timeZone={timeZone}
+                              weekHref={weekHref}
+                              bookingHref={bookingHref}
+                              editHref={editHref}
+                              onAppointmentSaved={onAppointmentSaved}
+                            />
+                          </Popover>
+                        );
+                      })}
                 </div>
               </div>
-              {byDay.size === 0 ? (
+              {!isLoading && !loadError && byDay.size === 0 ? (
                 <div className="border-t border-hairline p-5">
                   <EmptyState
                     headingLevel={2}
@@ -238,8 +297,15 @@ export function AppointmentMonth({
 
         <Card className="order-1 lg:order-2">
           <CardHeader title="Upcoming bookings" />
-          <CardBody flush={upcoming.length > 0}>
-            {upcoming.length === 0 ? (
+          <CardBody flush={!isLoading && upcoming.length > 0}>
+            {isLoading ? (
+              <div className="p-5">
+                <div
+                  aria-hidden
+                  className="h-24 rounded-control border border-hairline bg-surface motion-safe:animate-pulse"
+                />
+              </div>
+            ) : upcoming.length === 0 ? (
               <div className="p-5">
                 <EmptyState
                   icon={CalendarDays}
@@ -290,6 +356,7 @@ export function AppointmentMonth({
             weekHref={weekHref}
             bookingHref={bookingHref}
             editHref={editHref}
+            onAppointmentSaved={onAppointmentSaved}
           />
         </Modal>
       ) : null}

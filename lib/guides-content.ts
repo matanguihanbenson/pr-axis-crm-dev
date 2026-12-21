@@ -4270,7 +4270,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Use the arrows to move by a week or month. Press **Today** to come back.",
-        see: "The date range changes with the bookings.",
+        see: "The date range changes with the bookings. In **Month**, the grid appears at once and a month you have not opened yet fills in with its bookings.",
       },
       {
         text: "Press a day to read its bookings.",

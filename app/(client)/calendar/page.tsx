@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { z } from "zod";
 import { dateInZone, wallClockValue, zonedTimeToUtc } from "@/lib/booking";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { AppointmentMonth } from "@/components/client/AppointmentMonth";
 import { VisitDialog } from "@/components/client/VisitDialog";
+import { CalendarMonthView } from "@/components/client/calendar/CalendarMonthView";
+import { CalendarTodayButton } from "@/components/client/calendar/CalendarTodayButton";
 import { WeekAgenda } from "@/components/client/calendar/CalendarContent";
 import { CopyButton } from "@/components/shared/CopyButton";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
@@ -14,7 +14,8 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Button } from "@/components/ui/Button";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
-import { getVisitForEdit, listAppointments } from "@/lib/db/appointments";
+import { getVisitForEdit } from "@/lib/db/appointments";
+import { getCalendarMonthData } from "@/lib/db/calendar-month";
 import { getCalendarWeek, weekDayKeys } from "@/lib/db/calendar-content";
 import { listContacts } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
@@ -22,20 +23,12 @@ import { listActiveServices } from "@/lib/db/services";
 import { getConnectionTokens } from "@/lib/db/connections";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { info as appointmentInfo } from "@/features/appointment/info";
-import { upcomingAppointments } from "@/features/appointment/schedule";
-import {
-  isDayKey,
-  isMonthKey,
-  monthRange,
-  shiftMonth,
-} from "@/lib/utils/calendar-week";
-import { formatMonth } from "@/lib/utils/format";
+import { isCalendarMonth, type CalendarMonthData } from "@/lib/calendar-month";
+import { isDayKey } from "@/lib/utils/calendar-week";
 import { workWords } from "@/lib/visit-words";
 import { workMethodFormValues } from "@/lib/visit-method";
 
 export const metadata: Metadata = { title: "Calendar" };
-
-const UPCOMING_LIMIT = 5;
 
 export default async function CalendarPage({
   searchParams,
@@ -67,7 +60,7 @@ export default async function CalendarPage({
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const now = new Date();
   const today = dateInZone(now, timeZone);
-  const month = isMonthKey(params.month) ? params.month : today.slice(0, 7);
+  const month = isCalendarMonth(params.month) ? params.month : today.slice(0, 7);
   const weekStart = z.iso.date().catch(today).parse(params.week);
   const dayKeys = weekDayKeys(zonedTimeToUtc(weekStart, "12:00", timeZone), timeZone);
   const selectedKey = isDayKey(params.day) && dayKeys.includes(params.day) ? params.day : dayKeys[0];
@@ -90,7 +83,6 @@ export default async function CalendarPage({
   };
   const closeHref = calendarHref();
   const addHref = calendarHref({ new: "1" });
-  const editHref = (id: string) => calendarHref({ edit: id });
   const editId = z.uuid().safeParse(params.edit).success ? (params.edit as string) : null;
 
   const [calendarTokens, enabled] = await Promise.all([
@@ -117,64 +109,13 @@ export default async function CalendarPage({
     return <ClientPageFailure error={week.error} tenantId={tenantId} module="appointment" />;
   }
 
-  let monthView: React.ReactNode = null;
+  let monthData: CalendarMonthData | null = null;
   if (view === "month") {
-    const range = monthRange(month);
-    const [appointments, contacts] = await Promise.all([
-      listAppointments(supabase, tenantId, { from: range.from, to: range.to }),
-      listContacts(supabase, tenantId),
-    ]);
-    if (!appointments.ok)
-      return <ClientPageFailure error={appointments.error} tenantId={tenantId} module="appointment" />;
-    if (!contacts.ok) return <ClientPageFailure error={contacts.error} tenantId={tenantId} />;
-
-    const names = new Map(contacts.data.map((contact) => [contact.id, contact.name]));
-    let pool = appointments.data;
-    if (upcomingAppointments(pool, today, UPCOMING_LIMIT).length < UPCOMING_LIMIT) {
-      const next = monthRange(shiftMonth(month, 1));
-      const extra = await listAppointments(supabase, tenantId, { from: next.from, to: next.to });
-      if (!extra.ok)
-        return <ClientPageFailure error={extra.error} tenantId={tenantId} module="appointment" />;
-      pool = [...pool, ...extra.data];
+    const loaded = await getCalendarMonthData(supabase, tenantId, month, today);
+    if (!loaded.ok) {
+      return <ClientPageFailure error={loaded.error} tenantId={tenantId} module="appointment" />;
     }
-    const monthHref = (value: string) => `/calendar?view=month&month=${value}`;
-    monthView = (
-      <AppointmentMonth
-        month={month}
-        monthNav={
-          <div className="mb-3 flex items-center gap-2">
-            <Button
-              size="sm"
-              href={monthHref(shiftMonth(month, -1))}
-              aria-label="Previous month"
-              iconOnly
-              icon={<ChevronLeft className="size-4" aria-hidden />}
-            />
-            <h2 className="min-w-0 flex-1 text-center text-sm font-semibold text-ink">
-              {formatMonth(month)}
-            </h2>
-            <Button
-              size="sm"
-              href={monthHref(shiftMonth(month, 1))}
-              aria-label="Next month"
-              iconOnly
-              icon={<ChevronRight className="size-4" aria-hidden />}
-            />
-          </div>
-        }
-        appointments={appointments.data}
-        upcoming={upcomingAppointments(pool, today, UPCOMING_LIMIT)}
-        names={names}
-        timeZone={timeZone}
-        initialOpenDay={
-          isDayKey(params.day) && params.day.startsWith(`${month}-`) ? params.day : undefined
-        }
-        bookingHref={bookingHref}
-        bookingLink={tenant.booking_link}
-        weekHref="/calendar"
-        editHref={editHref}
-      />
-    );
+    monthData = loaded.data;
   }
 
   // The form is one more fact on the visit, so it opens over the calendar and
@@ -233,6 +174,33 @@ export default async function CalendarPage({
     };
   }
 
+  const monthView =
+    view === "month" && monthData ? (
+      <CalendarMonthView
+        initialMonth={month}
+        initialData={monthData}
+        today={today}
+        timeZone={timeZone}
+        bookingHref={bookingHref}
+        bookingLink={tenant.booking_link}
+        initialOpenDay={
+          isDayKey(params.day) && params.day.startsWith(`${month}-`) ? params.day : undefined
+        }
+        workWord={tenant.work_word}
+        dialog={
+          formOpen && formData
+            ? {
+                visit: editingVisit,
+                contacts: formData.contacts,
+                services: formData.services,
+                people: formData.people,
+                defaultStartsAt: `${selectedKey ?? today}T09:00`,
+              }
+            : null
+        }
+      />
+    ) : null;
+
   return (
     <>
       <PageHeader
@@ -258,9 +226,17 @@ export default async function CalendarPage({
             <Button size="sm" variant="primary" href={addHref}>
               Add {words.lowerOne}
             </Button>
-            <Button size="sm" href={view === "month" ? `/calendar?view=month&month=${today.slice(0, 7)}&day=${today}` : "/calendar"}>
-              Today
-            </Button>
+            {view === "month" ? (
+              <CalendarTodayButton
+                href={`/calendar?view=month&month=${today.slice(0, 7)}&day=${today}`}
+                month={today.slice(0, 7)}
+                day={today}
+              />
+            ) : (
+              <Button size="sm" href="/calendar">
+                Today
+              </Button>
+            )}
             {bookingOpen && tenant.booking_link ? (
               <CopyButton value={tenant.booking_link} label="Copy booking link" />
             ) : null}
@@ -294,7 +270,7 @@ export default async function CalendarPage({
         />
       ) : monthView}
 
-      {formOpen && formData ? (
+      {view === "week" && formOpen && formData ? (
         <VisitDialog
           open
           visit={editingVisit}

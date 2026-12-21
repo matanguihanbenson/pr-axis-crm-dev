@@ -9,6 +9,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { loadCalendarWeekAction } from "@/app/(client)/calendar/actions";
 import { STATUS_TONE, statusLegendLabel } from "@/features/appointment/schedule";
 import { addDays } from "@/lib/booking";
+import { isPlainClick } from "@/lib/calendar-month";
 import { CALENDAR_EMPTY, freeSlotWords, type CalendarDay, type CalendarWeek } from "@/lib/db/calendar-content";
 import { formatDate } from "@/lib/utils/format";
 import { DEFAULT_WORK_WORD, workWords } from "@/lib/visit-words";
@@ -23,16 +24,6 @@ function weekHref(from: string) {
 
 function dayHref(from: string, key: string) {
   return `/calendar?week=${from}&day=${key}`;
-}
-
-function isPlainClick(event: {
-  button: number;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  shiftKey: boolean;
-  altKey: boolean;
-}) {
-  return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
 export function WeekAgenda({

@@ -6,6 +6,7 @@ import { Modal } from "@/components/shared/Modal";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
+import type { Appointment } from "@/lib/db/types";
 import { saveVisitAction } from "@/app/(client)/calendar/actions";
 import {
   DEFAULT_WORK_METHOD,
@@ -52,6 +53,8 @@ export function VisitDialog({
   defaultStartsAt,
   closeHref,
   workWord = DEFAULT_WORK_WORD,
+  onClose,
+  onSaved,
 }: {
   open: boolean;
   visit: VisitFormValues | null;
@@ -62,6 +65,13 @@ export function VisitDialog({
   /** The calendar URL without the form, used when the dialog closes. */
   closeHref: string;
   workWord?: unknown;
+  /** Closes the form in place when the calendar keeps the month in memory. */
+  onClose?: () => void;
+  /** Hands the saved rows back to the month cache instead of a page refresh. */
+  onSaved?: (result: {
+    appointments?: Appointment[];
+    contact?: { id: string; name: string };
+  }) => void;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -83,6 +93,10 @@ export function VisitDialog({
 
   function close() {
     if (pending) return;
+    if (onClose) {
+      onClose();
+      return;
+    }
     router.replace(closeHref);
   }
 
@@ -141,6 +155,10 @@ export function VisitDialog({
         return;
       }
       toast.success(editing ? `${words.one} saved` : weeks > 0 ? `${words.many} added` : `${words.one} added`);
+      if (onSaved) {
+        onSaved(result);
+        return;
+      }
       router.replace(closeHref);
       router.refresh();
     } finally {

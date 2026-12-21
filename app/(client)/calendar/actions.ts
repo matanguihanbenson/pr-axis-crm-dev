@@ -4,10 +4,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
-import { zonedTimeToUtc } from "@/lib/booking";
+import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { fireAutomationTrigger, fireVisitReminderRescheduled } from "@/lib/automations-hooks";
 import { setAppointmentStatus } from "@/lib/db/appointments";
+import { getCalendarMonthData } from "@/lib/db/calendar-month";
 import { getCalendarWeek, weekDayKeys, type CalendarWeek } from "@/lib/db/calendar-content";
+import type { Appointment } from "@/lib/db/types";
+import {
+  CALENDAR_MONTH_COPY,
+  isCalendarMonth,
+  type CalendarMonthRead,
+} from "@/lib/calendar-month";
 import { query } from "@/lib/db/result";
 import { recordAudit } from "@/lib/db/audit";
 import { AppError, toAppError } from "@/lib/errors";
@@ -68,7 +75,13 @@ export async function saveVisitAction(input: {
   place?: string;
   meetingLink?: string;
   phoneNumber?: string;
-}): Promise<{ error: string | null; appointmentId?: string; created?: number }> {
+}): Promise<{
+  error: string | null;
+  appointmentId?: string;
+  created?: number;
+  appointments?: Appointment[];
+  contact?: { id: string; name: string };
+}> {
   let word: WorkWord = DEFAULT_WORK_WORD;
   const parsed = VISIT_INPUT.safeParse(input);
   if (!parsed.success) return { error: "Check the fields, then try again." };
@@ -164,6 +177,7 @@ export async function saveVisitAction(input: {
     });
     let appointmentId: string | undefined;
     let createdAppointmentIds: string[] = [];
+    let savedRows: Appointment[] = [];
 
     if (existing) {
       const clash = await query<Array<{ id: string }>>(() =>
@@ -184,7 +198,7 @@ export async function saveVisitAction(input: {
         return { error: visitSlotTakenWords(visitMomentWords(start.toISOString(), zone), word) };
       }
 
-      const saved = await query<{ id: string }>(() =>
+      const saved = await query<Appointment>(() =>
         supabase
           .from("appointments")
           .update({
@@ -202,12 +216,13 @@ export async function saveVisitAction(input: {
           .eq("tenant_id", tenantId)
           .eq("id", existing.id)
           .is("deleted_at", null)
-          .select("id")
+          .select("*")
           .maybeSingle(),
       );
       if (!saved.ok) throw saved.error;
       if (!saved.data) return { error: `That ${words.lowerOne} was not found. Reload the calendar.` };
       appointmentId = saved.data.id;
+      savedRows = [saved.data];
     } else {
       const dates = repeatWeeks > 0 ? repeatDates(date, repeatWeeks, count) : [date];
       const starts = dates.map((day) => zonedTimeToUtc(day, time, zone));
@@ -234,6 +249,16 @@ export async function saveVisitAction(input: {
       createdAppointmentIds = saved.data ?? [];
       appointmentId = createdAppointmentIds[0];
       if (!appointmentId) return { error: `The ${words.lowerOne} was not saved. Try again.` };
+      const createdRows = await query<Appointment[]>(() =>
+        supabase
+          .from("appointments")
+          .select("*")
+          .eq("tenant_id", tenantId)
+          .in("id", createdAppointmentIds)
+          .order("starts_at", { ascending: true }),
+      );
+      if (!createdRows.ok) throw createdRows.error;
+      savedRows = createdRows.data ?? [];
     }
 
     if (existing) {
@@ -255,7 +280,13 @@ export async function saveVisitAction(input: {
     if (existing && existing.contact_id !== values.contactId) {
       revalidatePath(`/contacts/${existing.contact_id}`);
     }
-    return { error: null, appointmentId, created: visitCount };
+    return {
+      error: null,
+      appointmentId,
+      created: visitCount,
+      appointments: savedRows,
+      contact: { id: contact.data.id, name: contact.data.name },
+    };
   } catch (cause) {
     const error = toAppError(cause, "CRM_APPOINTMENT_UPDATE_FAILED");
     const thrown = String(error.detail.thrown ?? "");
@@ -275,6 +306,46 @@ export async function saveVisitAction(input: {
         visitCount > 1
           ? `The ${catchWords.lowerMany} were not saved. Check the fields, then try again.`
           : `The ${catchWords.lowerOne} was not saved. Check the fields, then try again.`,
+      ),
+    };
+  }
+}
+
+const MONTH_INPUT = z.object({ month: z.string() }).strict();
+
+/** Loads one month of visits for the client calendar, held to the session tenant. */
+export async function loadCalendarMonthAction(input: {
+  month: string;
+}): Promise<CalendarMonthRead> {
+  const parsed = MONTH_INPUT.safeParse(input);
+  if (!parsed.success || !isCalendarMonth(parsed.data.month)) {
+    return { ok: false, error: CALENDAR_MONTH_COPY.invalid };
+  }
+
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    const { tenant } = session.data;
+    tenantId = tenant.id;
+    await requireFeatureEnabled(tenantId, "appointment", "calendar");
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const timeZone = tenant.timezone ?? "Asia/Manila";
+    const today = dateInZone(new Date(), timeZone);
+    const result = await getCalendarMonthData(supabase, tenantId, parsed.data.month, today);
+    if (!result.ok) throw result.error;
+    return { ok: true, data: result.data };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_APPOINTMENT_READ_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "calendar" },
+        CALENDAR_MONTH_COPY.failed,
       ),
     };
   }
@@ -333,7 +404,7 @@ type AllowedStatus = (typeof ALLOWED)[number];
 export async function setAppointmentStatusAction(input: {
   appointmentId: string;
   status: string;
-}): Promise<{ error: string | null }> {
+}): Promise<{ error: string | null; appointment?: Appointment }> {
   const appointmentId = input.appointmentId;
   const status = input.status as AllowedStatus;
 
@@ -415,7 +486,7 @@ export async function setAppointmentStatusAction(input: {
 
     revalidatePath("/calendar");
     revalidatePath("/dashboard");
-    return { error: null };
+    return { error: null, appointment: result.data };
   } catch (cause) {
     const error = toAppError(cause, "CRM_APPOINTMENT_UPDATE_FAILED");
     return { error: await failAction(error, { tenantId, module: "calendar" }) };

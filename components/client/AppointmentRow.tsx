@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +20,7 @@ export function AppointmentRow({
   timeZone,
   readOnly = false,
   editHref,
+  onSaved,
 }: {
   appointment: Appointment;
   name: string;
@@ -26,8 +28,11 @@ export function AppointmentRow({
   readOnly?: boolean;
   /** The calendar form for this visit, or undefined where nothing may write. */
   editHref?: string;
+  /** Updates a cached month from the saved row instead of reloading the page. */
+  onSaved?: (appointment: Appointment) => void;
 }) {
   const router = useRouter();
+  const savedRef = useRef<Appointment | null>(null);
   const toast = useToast();
   const method = appointment.meeting_method ? workMethodDisplay(appointment.meeting_method) : null;
   const when = appointment.starts_at
@@ -49,6 +54,9 @@ export function AppointmentRow({
         appointmentId: appointment.id,
         status: next,
       });
+      savedRef.current = result.error
+        ? null
+        : (result.appointment ?? { ...appointment, status: next });
       return { error: result.error, value: next };
     },
     onError: (error) => {
@@ -59,6 +67,12 @@ export function AppointmentRow({
         next === "completed" ? "Appointment completed" : "Appointment marked no show",
         `${name} on ${when}.`,
       );
+      const saved = savedRef.current ?? { ...appointment, status: next };
+      savedRef.current = null;
+      if (onSaved) {
+        onSaved(saved);
+        return;
+      }
       router.refresh();
     },
   });
