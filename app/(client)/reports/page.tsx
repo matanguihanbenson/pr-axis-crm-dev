@@ -18,10 +18,19 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { requireModuleEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
+import { featureKey } from "@/lib/modules";
+import {
+  averageLateWords,
+  daysLateWords,
+  invoiceCountWords,
+  REPORT_OWED,
+} from "@/lib/report-owed";
+import { getReportOwed, OWED_MAX_ROWS, OWED_PAGE_SIZE, type ReportOwedData } from "@/lib/db/reports-owed";
 import { dateInZone } from "@/lib/booking";
 import {
   getReportClients,
@@ -526,6 +535,143 @@ function ClientsTab({
   );
 }
 
+function OwedTab({
+  data,
+  currency,
+  slug,
+  limit,
+}: {
+  data: ReportOwedData;
+  currency: string | null;
+  slug: ReportRangeSlug;
+  limit: number;
+}) {
+  const showMoreLimit = Math.min(OWED_MAX_ROWS, limit + OWED_PAGE_SIZE);
+  return (
+    <div className="grid min-w-0 grid-cols-1 gap-4">
+      <Card>
+        <CardHeader
+          title="Owed to you"
+          icon={<ReceiptText className="size-4" aria-hidden />}
+          description="Every sent invoice with a balance, aged by its due date in your business day."
+        />
+        <CardBody className="border-t border-hairline">
+          {data.count === 0 ? (
+            <EmptyState
+              compact
+              icon={ReceiptText}
+              title={REPORT_OWED.empty}
+            />
+          ) : (
+            <>
+              <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <Stat label={REPORT_OWED.total} value={money(data.owedCents, currency)} />
+                <Stat
+                  label={REPORT_OWED.late}
+                  value={
+                    <>
+                      {money(data.lateCents, currency)}
+                      <p className="mt-1 text-xs font-normal text-muted">
+                        {invoiceCountWords(data.lateCount)}
+                      </p>
+                    </>
+                  }
+                />
+                <Stat
+                  label={REPORT_OWED.averageLate}
+                  value={averageLateWords(data.averageLateDays)}
+                />
+              </dl>
+
+              <ul className="mt-4 divide-y divide-hairline border-t border-hairline">
+                {data.bands.map((band) => (
+                  <li
+                    key={band.key}
+                    className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+                  >
+                    <span className="min-w-0 text-ink">
+                      <span className="block font-medium">{band.label}</span>
+                      <span className="block text-xs text-muted">
+                        {invoiceCountWords(band.count)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right font-medium tabular-nums text-ink">
+                      {money(band.owedCents, currency)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-4 overflow-x-auto border-t border-hairline pt-4">
+                <table className="w-full min-w-[34rem] border-collapse text-sm">
+                  <thead>
+                    <tr className="text-xs text-muted">
+                      <th scope="col" className="px-1 py-2 text-left font-medium">
+                        Client
+                      </th>
+                      <th scope="col" className="px-1 py-2 text-left font-medium">
+                        Invoice
+                      </th>
+                      <th scope="col" className="px-1 py-2 text-left font-medium">
+                        Due
+                      </th>
+                      <th scope="col" className="px-1 py-2 text-right font-medium">
+                        Late
+                      </th>
+                      <th scope="col" className="px-1 py-2 text-right font-medium">
+                        Still owed
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline">
+                    {data.rows.map((row) => (
+                      <tr key={row.id}>
+                        <td className="px-1 py-2">
+                          <Link
+                            href={row.href}
+                            className="touch-target inline-flex min-w-0 items-center font-medium wrap-anywhere text-ink underline-offset-2 hover:text-accent hover:underline"
+                          >
+                            {row.name ?? REPORT_OWED.noInvoices}
+                          </Link>
+                        </td>
+                        <td className="px-1 py-2 text-muted">{row.number}</td>
+                        <td className="px-1 py-2 tabular-nums text-muted">
+                          {row.dueDate ?? "No due date"}
+                        </td>
+                        <td className="px-1 py-2 text-right tabular-nums text-muted">
+                          {daysLateWords(row.daysLate)}
+                        </td>
+                        <td className="px-1 py-2 text-right tabular-nums text-ink">
+                          {money(row.owedCents, currency)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {data.hasMore ? (
+                <div className="mt-4 border-t border-hairline pt-2">
+                  <Button
+                    href={`/reports?range=${slug}&view=owed&show=${showMoreLimit}`}
+                    variant="secondary"
+                    className="touch-target min-h-11"
+                  >
+                    {REPORT_OWED.showMore}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </CardBody>
+      </Card>
+      {data.count === 0 ? (
+        <ReportActionLink href="/invoices">{REPORT_OWED.emptyLink}</ReportActionLink>
+      ) : null}
+    </div>
+  );
+}
+
 function BookingsPipelineCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportRangeSlug }) {
   const { visits, bookings, deals, currency } = data;
   const isEmpty =
@@ -574,10 +720,16 @@ function BookingsPipelineCard({ data, rangeSlug }: { data: ReportData; rangeSlug
   );
 }
 
+function owedLimit(raw: string | undefined): number {
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) return OWED_PAGE_SIZE;
+  return Math.min(OWED_MAX_ROWS, Math.max(OWED_PAGE_SIZE, Math.ceil(value / OWED_PAGE_SIZE) * OWED_PAGE_SIZE));
+}
+
 export default async function ReportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string; view?: string }>;
+  searchParams: Promise<{ range?: string; view?: string; show?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -609,7 +761,26 @@ export default async function ReportsPage({
   const key = parsedSlug ? reportKeyForSlug(parsedSlug) : rangeKey.parse(params.range);
   const timeZone = tenant.timezone ?? "UTC";
   const today = dateInZone(new Date(), timeZone);
-  const view = params.view === "clients" ? "clients" : "overview";
+  const features = await getEnabledFeatureKeys(tenant.id);
+  const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
+  const view =
+    params.view === "clients"
+      ? "clients"
+      : params.view === "owed" && invoicesOn
+        ? "owed"
+        : "overview";
+  const limit = owedLimit(params.show);
+  const owedResult = view === "owed" ? await getReportOwed(supabase, tenant.id, { today, limit }) : null;
+  if (owedResult && !owedResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(owedResult.error, {
+          tenantId: tenant.id,
+          module: "reports",
+        })}
+      />
+    );
+  }
   const clientsResult =
     view === "clients"
       ? await getReportClients(supabase, tenant.id, { today })
@@ -626,7 +797,7 @@ export default async function ReportsPage({
   }
 
   const result =
-    view === "clients"
+    view !== "overview"
       ? null
       : await getReports(supabase, tenant.id, {
           key,
@@ -674,11 +845,30 @@ export default async function ReportsPage({
               href: `/reports?range=${slug}&view=clients`,
               isActive: view === "clients",
             },
+            ...(invoicesOn
+              ? [
+                  {
+                    value: "owed",
+                    label: REPORT_OWED.tab,
+                    href: `/reports?range=${slug}&view=owed`,
+                    isActive: view === "owed",
+                  },
+                ]
+              : []),
           ]}
         />
 
         {view === "clients" && clientsResult?.ok ? (
           <ClientsTab data={clientsResult.data} currency={tenant.currency_code} />
+        ) : null}
+
+        {view === "owed" && owedResult?.ok ? (
+          <OwedTab
+            data={owedResult.data}
+            currency={tenant.currency_code}
+            slug={slug}
+            limit={limit}
+          />
         ) : null}
 
         {view === "overview" && data ? (
