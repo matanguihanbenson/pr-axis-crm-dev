@@ -2,11 +2,10 @@
 
 import Link from "next/link";
 import { FollowUpEditor } from "./FollowUpEditor";
-import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent as ReactMouseEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from "react";
 import {
-  Archive, CalendarCheck, CalendarDays, CalendarX, CircleCheck, Columns3, Ellipsis,
-  Globe, Mail, MessageSquare, PencilLine, Phone, PhoneMissed, Plus, Reply,
+  Archive, ArrowRightLeft, CalendarCheck, CalendarDays, CalendarX, Check, CircleCheck, Columns3, Ellipsis,
+  Globe, GripVertical, Loader2, Mail, MessageSquare, PencilLine, Phone, PhoneMissed, Plus, Reply,
   Settings2, Star, Tag, Trash2, Upload, type LucideIcon,
 } from "lucide-react";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -21,7 +20,6 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { RowActions } from "@/components/shared/RowActions";
 import { SearchField } from "@/components/shared/SearchField";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
-import { useOptimisticMutation } from "@/components/shared/useOptimisticMutation";
 import { useToast } from "@/components/shared/useToast";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
@@ -47,7 +45,8 @@ import { fieldsWithValues, type FieldDef } from "@/lib/fields-words";
 import { formatDate, formatRelative, sourceLabel } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 import { cn } from "@/lib/utils/cn";
-import { toastFailed, toastNotSaved } from "@/lib/toast";
+import { toastFailed } from "@/lib/toast";
+import { DEAL_MOVE_COPY, applyDealMove, moveStageChoices, optimisticDealMove } from "@/lib/pipeline-move";
 import {
   bulkBatches,
   bulkConfirmSentence,
@@ -200,7 +199,6 @@ export function PipelineView({
   today: string;
   initialCreateOpen?: boolean;
 }) {
-  const router = useRouter();
   const toast = useToast();
   const [createStage, setCreateStage] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(initialCreateOpen);
@@ -210,7 +208,12 @@ export function PipelineView({
   const [closing, setClosing] = useState<{ card: OpportunityCard; dialog: LeadCloseDialog } | null>(null);
   const [dealAction, setDealAction] = useState<{ card: OpportunityCard; action: BulkAction } | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
+  const draggingRef = useRef<string | null>(null);
   const [target, setTarget] = useState<string | null>(null);
+  const [savingIds, setSavingIds] = useState<Set<string>>(() => new Set());
+  const savingIdsRef = useRef<Set<string>>(new Set());
+  const [pendingMoves, setPendingMoves] = useState<Record<string, string>>({});
+  const [moveError, setMoveError] = useState<string | null>(null);
   // A phone shows the search field and one Filters button, so the board starts
   // near the top of the screen instead of below four selects.
   const [showFilters, setShowFilters] = useState(false);
@@ -300,21 +303,10 @@ export function PipelineView({
     }
   }, [pipelines, state.pipelineId, applyState]);
 
-  const {
-    value: optimisticCards,
-    isPending,
-    mutate,
-  } = useOptimisticMutation<OpportunityCard[], { id: string; stageId: string; title: string; stage: string }>({
-    value: data.cards,
-    action: async (_next, args) => moveOpportunityAction(args.id, args.stageId),
-    onError: (_error, args) => {
-      toast.show(toastNotSaved(() => move(args.id, args.stageId)));
-    },
-    onSuccess: (_next, args) => {
-      toast.success("Stage changed", `${args.title} moved to ${args.stage}.`);
-      router.refresh();
-    },
-  });
+  const optimisticCards = useMemo(
+    () => optimisticDealMove(data.cards, pendingMoves),
+    [data.cards, pendingMoves],
+  );
 
   async function runOpportunityAction(
     action: BulkAction,
@@ -387,10 +379,60 @@ export function PipelineView({
     [boardCards, stages, today, currency],
   );
 
+  function setCardSaving(id: string, saving: boolean) {
+    if (saving) savingIdsRef.current.add(id);
+    else savingIdsRef.current.delete(id);
+    setSavingIds(new Set(savingIdsRef.current));
+  }
+
+  function stageAtPoint(clientX: number, clientY: number): PipelineStage | undefined {
+    if (typeof document === "undefined") return undefined;
+    const element = document.elementFromPoint(clientX, clientY);
+    const section = element?.closest<HTMLElement>("[data-stage-id]");
+    const id = section?.dataset.stageId;
+    return id ? stages.find((stage) => stage.id === id) : undefined;
+  }
+
+  function startPointerDrag(id: string) {
+    if (savingIdsRef.current.has(id)) return;
+    if (!optimisticCards.some((row) => row.id === id)) return;
+    draggingRef.current = id;
+    setDragging(id);
+    setTarget(null);
+    setMoveError(null);
+  }
+
+  function movePointerDrag(clientX: number, clientY: number) {
+    if (!draggingRef.current) return;
+    const stage = stageAtPoint(clientX, clientY);
+    if (!stage || ((stage.is_won || stage.is_lost) && !canClose)) {
+      setTarget(null);
+      return;
+    }
+    setTarget((current) => (current === stage.id ? current : stage.id));
+  }
+
+  function endPointerDrag(clientX: number, clientY: number) {
+    const id = draggingRef.current;
+    draggingRef.current = null;
+    const stage = stageAtPoint(clientX, clientY);
+    setDragging(null);
+    setTarget(null);
+    if (!id || !stage) return;
+    move(id, stage.id);
+  }
+
+  function cancelPointerDrag() {
+    draggingRef.current = null;
+    setDragging(null);
+    setTarget(null);
+  }
+
   function move(id: string, stageId: string) {
-    const card = boardCards.find((row) => row.id === id);
+    const card = optimisticCards.find((row) => row.id === id);
     const stage = stages.find((row) => row.id === stageId);
     if (!card || !stage) return;
+    draggingRef.current = null;
     setDragging(null);
     setTarget(null);
     if (stage.is_won || stage.is_lost) {
@@ -398,10 +440,35 @@ export function PipelineView({
       return;
     }
     if (card.stage_id === stageId) return;
-    mutate(
-      optimisticCards.map((row) => (row.id === id ? { ...row, stage_id: stageId } : row)),
-      { id, stageId, title: card.title, stage: stage.name },
-    );
+    if (savingIdsRef.current.has(id)) return;
+
+    const title = card.title;
+    setMoveError(null);
+    setCardSaving(id, true);
+    setPendingMoves((current) => ({ ...current, [id]: stageId }));
+
+    void (async () => {
+      try {
+        const result = await moveOpportunityAction(id, stageId);
+        const saved = result.deal;
+        if (result.error || !saved) {
+          setMoveError(DEAL_MOVE_COPY.failed);
+          return;
+        }
+        update((current) => ({ ...current, cards: applyDealMove(current.cards, saved) }));
+        toast.success("Stage changed", `${title} moved to ${stage.name}.`);
+      } catch {
+        setMoveError(DEAL_MOVE_COPY.failed);
+      } finally {
+        setPendingMoves((current) => {
+          if (!(id in current)) return current;
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+        setCardSaving(id, false);
+      }
+    })();
   }
 
   function closeCreate() {
@@ -611,6 +678,11 @@ export function PipelineView({
       </div>
 
       <PipelineValueHeader summary={summary} />
+      {moveError ? (
+        <p role="alert" className="text-xs text-danger">
+          {moveError}
+        </p>
+      ) : null}
       {loading ? (
         <p role="status" aria-live="polite" className="text-xs text-muted">
           Loading…
@@ -785,23 +857,14 @@ export function PipelineView({
             }
           />
         ) : (
-          <div className={cn("hidden gap-3 md:flex", isPending && "opacity-70")}>
+          <div className="hidden gap-3 md:flex">
             {stages.map((stage) => {
               if (stage.is_won || stage.is_lost) {
                 return (
                   <section
                     key={stage.id}
                     aria-label={stage.name}
-                    onDragOver={(event) => {
-                      if (!dragging || !canClose) return;
-                      event.preventDefault();
-                      setTarget(stage.id);
-                    }}
-                    onDragLeave={() => setTarget(current => current === stage.id ? null : current)}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      if (dragging && canClose) move(dragging, stage.id);
-                    }}
+                    data-stage-id={stage.id}
                     className={cn(
                       "min-w-0 flex-1 rounded-card border border-dashed p-3",
                       target === stage.id ? "border-accent" : "border-hairline",
@@ -820,15 +883,7 @@ export function PipelineView({
                 <section
                   key={stage.id}
                   aria-label={stage.name}
-                  onDragOver={(event: DragEvent<HTMLElement>) => {
-                    event.preventDefault();
-                    setTarget(stage.id);
-                  }}
-                  onDragLeave={() => setTarget((current) => (current === stage.id ? null : current))}
-                  onDrop={(event: DragEvent<HTMLElement>) => {
-                    event.preventDefault();
-                    if (dragging) move(dragging, stage.id);
-                  }}
+                  data-stage-id={stage.id}
                   className={cn(
                     "flex min-h-96 w-0 flex-1 flex-col rounded-card border bg-surface",
                     target === stage.id ? "border-accent/40" : "border-hairline",
@@ -864,13 +919,19 @@ export function PipelineView({
                           key={card.id}
                           card={card}
                           members={members}
+                          stages={stages}
+                          saving={savingIds.has(card.id)}
+                          dragging={dragging === card.id}
+                          onMoveToStage={(stageId) => move(card.id, stageId)}
                           onEdit={() => setEditing(card)}
                           onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
                           onArchive={() => setDealAction({ card, action: "archive" })}
                           onRemove={() => setDealAction({ card, action: "remove" })}
                           drag={{
-                            onStart: () => setDragging(card.id),
-                            onEnd: () => setDragging(null),
+                            onStart: () => startPointerDrag(card.id),
+                            onMove: movePointerDrag,
+                            onEnd: endPointerDrag,
+                            onCancel: cancelPointerDrag,
                           }}
                         />
                       ))
@@ -891,7 +952,11 @@ export function PipelineView({
               .sort((a, b) => a.position - b.position);
             const heading = columnOf(stage.id);
             return (
-              <section key={stage.id}>
+              <section
+                key={stage.id}
+                data-stage-id={stage.id}
+                className={cn("rounded-card", target === stage.id && "outline-2 outline-offset-2 outline-accent")}
+              >
                 <div className="mb-2">
                   <PipelineStageHeading
                     stageName={stage.name}
@@ -906,15 +971,25 @@ export function PipelineView({
                 ) : (
                   <div className="space-y-2">
                     {column.map((card) => (
-                                              <Card
-                          key={card.id}
-                          card={card}
-                          members={members}
-                          onEdit={() => setEditing(card)}
-                          onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
-                          onArchive={() => setDealAction({ card, action: "archive" })}
-                          onRemove={() => setDealAction({ card, action: "remove" })}
-                        />
+                      <Card
+                        key={card.id}
+                        card={card}
+                        members={members}
+                        stages={stages}
+                        saving={savingIds.has(card.id)}
+                        dragging={dragging === card.id}
+                        onMoveToStage={(stageId) => move(card.id, stageId)}
+                        onEdit={() => setEditing(card)}
+                        onCloseLead={canClose ? dialog => setClosing({ card, dialog }) : undefined}
+                        onArchive={() => setDealAction({ card, action: "archive" })}
+                        onRemove={() => setDealAction({ card, action: "remove" })}
+                        drag={{
+                          onStart: () => startPointerDrag(card.id),
+                          onMove: movePointerDrag,
+                          onEnd: endPointerDrag,
+                          onCancel: cancelPointerDrag,
+                        }}
+                      />
                     ))}
                   </div>
                 )}
@@ -938,7 +1013,7 @@ export function PipelineView({
                 canClose && openStages.length > 1 && {
                   label: "Move deal",
                   icon: "move",
-                  disabled: isPending,
+                  disabled: savingIds.has(card.id),
                   onSelect: () => setMoving({ id: card.id, stageId: card.stage_id }),
                 },
                 {
@@ -1004,7 +1079,11 @@ export function PipelineView({
           description={movingCard.title}
           confirmLabel="Move"
           destructive={false}
-          confirmDisabled={isPending || moving.stageId === movingCard.stage_id || !openStages.some((stage) => stage.id === moving.stageId)}
+          confirmDisabled={
+            savingIds.has(movingCard.id) ||
+            moving.stageId === movingCard.stage_id ||
+            !openStages.some((stage) => stage.id === moving.stageId)
+          }
           onConfirm={() => move(moving.id, moving.stageId)}
           onClose={() => setMoving(null)}
         >
@@ -1071,9 +1150,20 @@ export function PipelineView({
   );
 }
 
+type CardDrag = {
+  onStart: () => void;
+  onMove: (clientX: number, clientY: number) => void;
+  onEnd: (clientX: number, clientY: number) => void;
+  onCancel: () => void;
+};
+
 function Card({
   card,
   members,
+  stages,
+  saving,
+  dragging = false,
+  onMoveToStage,
   onEdit,
   onCloseLead,
   onArchive,
@@ -1082,11 +1172,15 @@ function Card({
 }: {
   card: OpportunityCard;
   members: Array<{ id: string; label: string }>;
+  stages: PipelineStage[];
+  saving: boolean;
+  dragging?: boolean;
+  onMoveToStage: (stageId: string) => void;
   onEdit: () => void;
   onCloseLead?: (dialog: LeadCloseDialog) => void;
   onArchive: () => void;
   onRemove: () => void;
-  drag?: { onStart: () => void; onEnd: () => void };
+  drag?: CardDrag;
 }) {
   const shownTags = card.tags.slice(0, 3);
   const extraTags = card.tags.length - shownTags.length;
@@ -1100,19 +1194,106 @@ function Card({
     card.contact.company?.name,
     card.contact.name === card.title ? null : card.contact.name,
   ].filter(Boolean).join(" · ");
+  const moveItems = moveStageChoices(stages, card.stage_id, { canClose: Boolean(onCloseLead) });
+  const dragSession = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    active: boolean;
+  } | null>(null);
+  const suppressClick = useRef(false);
+
+  function beginPointerDrag(event: ReactPointerEvent<HTMLElement>) {
+    if (!drag || saving) return;
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    suppressClick.current = false;
+    dragSession.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+    };
+  }
+
+  function onArticlePointerDown(event: ReactPointerEvent<HTMLElement>) {
+    if (event.pointerType === "touch") return;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("button, input, select, textarea, [role='menu'], [data-no-drag]")) return;
+    beginPointerDrag(event);
+  }
+
+  function onHandlePointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (!drag || saving) return;
+    beginPointerDrag(event);
+    if (dragSession.current) {
+      event.stopPropagation();
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // The handle still receives the drag through its parent article.
+      }
+    }
+  }
+
+  function onPointerMove(event: ReactPointerEvent<HTMLElement>) {
+    const session = dragSession.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    const distance = Math.hypot(event.clientX - session.startX, event.clientY - session.startY);
+    if (!session.active) {
+      if (distance < 6) return;
+      session.active = true;
+      drag?.onStart();
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // Capture can fail if the pointer already left the document.
+      }
+    }
+    event.preventDefault();
+    drag?.onMove(event.clientX, event.clientY);
+  }
+
+  function onPointerUp(event: ReactPointerEvent<HTMLElement>) {
+    const session = dragSession.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragSession.current = null;
+    if (!session.active) return;
+    suppressClick.current = true;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // The browser already released capture.
+    }
+    event.preventDefault();
+    drag?.onEnd(event.clientX, event.clientY);
+  }
+
+  function onPointerCancel(event: ReactPointerEvent<HTMLElement>) {
+    const session = dragSession.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragSession.current = null;
+    if (session.active) drag?.onCancel();
+  }
+
+  function onArticleClickCapture(event: ReactMouseEvent<HTMLElement>) {
+    if (!suppressClick.current) return;
+    suppressClick.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+  }
 
   return (
     <article
-      {...(drag
-        ? {
-            draggable: true,
-            onDragStart: drag.onStart,
-            onDragEnd: drag.onEnd,
-          }
-        : {})}
+      onPointerDown={drag ? onArticlePointerDown : undefined}
+      onPointerMove={drag ? onPointerMove : undefined}
+      onPointerUp={drag ? onPointerUp : undefined}
+      onPointerCancel={drag ? onPointerCancel : undefined}
+      onClickCapture={drag ? onArticleClickCapture : undefined}
+      onKeyDownCapture={drag ? () => { suppressClick.current = false; } : undefined}
       className={cn(
         "rounded-control border border-hairline bg-raised p-2.5",
-        drag && "cursor-grab active:cursor-grabbing",
+        drag && !saving && "cursor-grab active:cursor-grabbing",
+        dragging && "pointer-events-none opacity-50",
       )}
     >
       <div className="flex items-start gap-2">
@@ -1149,6 +1330,20 @@ function Card({
             </span>
           ) : null}
         </Link>
+        {drag ? (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`Drag ${card.title} to another stage`}
+            title="Drag to another stage"
+            disabled={saving}
+            draggable={false}
+            onPointerDown={onHandlePointerDown}
+            className="touch-target inline-flex shrink-0 touch-none items-center justify-center rounded-control text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
+          >
+            <GripVertical aria-hidden className="size-4" />
+          </button>
+        ) : null}
         <DropdownMenu
           items={[
             { id: "edit", label: "Edit deal", onClick: onEdit },
@@ -1211,7 +1406,41 @@ function Card({
             label={`Next appointment: ${formatDate(card.next_appointment)}`}
           />
         )}
+        <div className="ml-auto flex items-center gap-1">
+          <DropdownMenu
+            items={moveItems.map((item) => ({
+              id: item.id,
+              label: item.label,
+              icon: item.isCurrent ? <Check aria-hidden className="size-4" /> : undefined,
+              isDisabled: item.disabled || saving,
+              onClick: () => {
+                if (saving) return;
+                if (item.closes) onCloseLead?.(item.closes);
+                else onMoveToStage(item.id);
+              },
+            }))}
+            renderTrigger={(trigger) => (
+              <button
+                {...trigger}
+                type="button"
+                disabled={saving}
+                aria-label={`${DEAL_MOVE_COPY.menuLabel}: ${card.title}`}
+                title={DEAL_MOVE_COPY.menuLabel}
+                className="touch-target inline-flex items-center justify-center gap-1 rounded-control px-1.5 text-xs text-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
+              >
+                <ArrowRightLeft aria-hidden className="size-3.5" />
+                <span className="sr-only sm:not-sr-only">{DEAL_MOVE_COPY.menuLabel}</span>
+              </button>
+            )}
+          />
+        </div>
       </footer>
+      {saving ? (
+        <p role="status" className="mt-2 flex items-center gap-1.5 text-xs text-muted">
+          <Loader2 aria-hidden className="size-3.5 animate-spin" />
+          {DEAL_MOVE_COPY.saving}
+        </p>
+      ) : null}
     </article>
   );
 }

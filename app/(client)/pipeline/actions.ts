@@ -80,7 +80,9 @@ import {
 import { AppError, toAppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
-import type { Company } from "@/lib/db/types";
+import { query } from "@/lib/db/result";
+import type { Company, Opportunity } from "@/lib/db/types";
+import { dealMoveRefusal } from "@/lib/pipeline-move";
 
 const NOT_SAVED =
   "The change was not saved. Reload the page and try again. If it keeps happening, contact pr-axis.";
@@ -369,11 +371,12 @@ export async function updateOpportunityAction(
 export async function moveOpportunityAction(
   opportunityId: string,
   stageId: string,
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; deal?: Opportunity }> {
   let tenantId: string | undefined;
   try {
     const { session, supabase } = await context();
     tenantId = session.tenant.id;
+    await requireFeatureEnabled(tenantId, "core_crm", "pipeline");
     if (!z.string().uuid().safeParse(opportunityId).success || !z.string().uuid().safeParse(stageId).success) {
       return {
         error: await failAction(
@@ -381,6 +384,55 @@ export async function moveOpportunityAction(
           { tenantId, module: "pipeline" },
         ),
       };
+    }
+
+    const dealLookup = await query<{ id: string; pipeline_id: string } | null>(() =>
+      supabase
+        .from("opportunities")
+        .select("id, pipeline_id")
+        .eq("tenant_id", tenantId)
+        .eq("id", opportunityId)
+        .maybeSingle<{ id: string; pipeline_id: string }>(),
+    );
+    if (!dealLookup.ok) {
+      const logged = await failAction(dealLookup.error, { tenantId, module: "pipeline" }, STAGE_NOT_CHANGED);
+      return { error: logged };
+    }
+
+    const stageLookup = await query<{
+      id: string;
+      pipeline_id: string;
+      is_won: boolean;
+      is_lost: boolean;
+    } | null>(() =>
+      supabase
+        .from("pipeline_stages")
+        .select("id, pipeline_id, is_won, is_lost")
+        .eq("tenant_id", tenantId)
+        .eq("id", stageId)
+        .maybeSingle<{ id: string; pipeline_id: string; is_won: boolean; is_lost: boolean }>(),
+    );
+    if (!stageLookup.ok) {
+      const logged = await failAction(stageLookup.error, { tenantId, module: "pipeline" }, STAGE_NOT_CHANGED);
+      return { error: logged };
+    }
+
+    const refusal = dealMoveRefusal({
+      deal: dealLookup.data ? { pipeline_id: dealLookup.data.pipeline_id } : null,
+      stage: stageLookup.data
+        ? {
+            pipeline_id: stageLookup.data.pipeline_id,
+            is_won: stageLookup.data.is_won,
+            is_lost: stageLookup.data.is_lost,
+          }
+        : null,
+    });
+    if (refusal) {
+      await failAction(
+        new AppError("CRM_VALIDATION_FAILED", { detail: { field: "stage", reason: refusal } }),
+        { tenantId, module: "pipeline" },
+      );
+      return { error: refusal };
     }
 
     const result = await moveOpportunity(supabase, tenantId, opportunityId, stageId);
@@ -398,7 +450,7 @@ export async function moveOpportunityAction(
     });
 
     refresh();
-    return { error: null };
+    return { error: null, deal: result.data };
   } catch (cause) {
     return { error: await caught(cause, "pipeline", STAGE_NOT_CHANGED, tenantId) };
   }
