@@ -44,6 +44,7 @@ import { MoneyCard } from "@/components/client/MoneyCard";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { PanelSkeleton } from "@/components/shared/PanelSkeleton";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import {
   getDashboardSnapshot,
@@ -83,16 +84,6 @@ const CARD_COPY: Array<{
   { key: "bookingsToday", icon: CalendarDays, label: "Bookings today", module: "appointment", info: reportingInfo.bookings },
   { key: "jobsDoneThisWeek", icon: CheckCircle2, label: "Jobs done this week", module: null, info: reportingInfo.jobsDone },
 ];
-
-function PanelSkeleton({ label, compact = false }: { label: string; compact?: boolean }) {
-  return (
-    <section
-      className={cn("rounded-card border border-hairline bg-surface motion-safe:animate-pulse", compact ? "h-20" : "h-44")}
-      aria-busy="true"
-      aria-label={label}
-    />
-  );
-}
 
 function DashboardAreaHeading({
   id,

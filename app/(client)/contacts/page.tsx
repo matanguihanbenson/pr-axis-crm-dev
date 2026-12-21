@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import { Upload } from "lucide-react";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
@@ -7,6 +8,7 @@ import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { PanelSkeleton } from "@/components/shared/PanelSkeleton";
 import { parseSort } from "@/components/shared/DataTable";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
@@ -35,32 +37,20 @@ type SearchParams = {
   new?: string;
 };
 
-export default async function ContactsPage({
-  searchParams,
+async function ContactsData({
+  tenantId,
+  canExport,
+  params,
 }: {
-  searchParams: Promise<SearchParams>;
+  tenantId: string;
+  canExport: boolean;
+  params: SearchParams;
 }) {
-  const session = await getClientSession();
-  if (!session.ok) {
-    const failure = await logPageFailure(
-      session.error instanceof AppError
-        ? session.error
-        : new AppError("CRM_PAGE_LOAD_FAILED"),
-      { module: "contacts" },
-    );
-    return <PageError failure={failure} />;
-  }
-
-  const { tenant, role } = session.data;
-  await requireFeatureEnabled(tenant.id, "core_crm", "contacts");
   const supabase = await getServerSupabase();
   if (!supabase) {
-    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
-  await markNavLinkSeen(supabase, tenant.id, "contacts");
 
-  const params = await searchParams;
-  const tenantId = tenant.id;
   const showDeleted = params.deleted === "on";
   const showArchived = params.archived === "on";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
@@ -96,16 +86,67 @@ export default async function ContactsPage({
       ? null
       : await logPageFailure(
           failedFilter && !failedFilter.ok ? failedFilter.error : new AppError("CRM_PAGE_LOAD_FAILED"),
-          { tenantId: tenant.id, module: "contacts" },
+          { tenantId, module: "contacts" },
         );
   const contactsFailure = contacts.ok
     ? null
-    : await logPageFailure(contacts.error, { tenantId: tenant.id, module: "contacts" });
+    : await logPageFailure(contacts.error, { tenantId, module: "contacts" });
   const countFailure = !total.ok ? total.error : !allTotal.ok ? allTotal.error : null;
   const totalFailure =
     contacts.ok && countFailure
-      ? await logPageFailure(countFailure, { tenantId: tenant.id, module: "contacts" })
+      ? await logPageFailure(countFailure, { tenantId, module: "contacts" })
       : null;
+
+  return (
+    <ContactsBrowser
+      companies={companies.ok ? companies.data.map((company) => ({ id: company.id, name: company.name })) : []}
+      tags={tags.ok ? tags.data : []}
+      filtersFailure={filtersFailure}
+      contactsFailure={contactsFailure}
+      totalFailure={totalFailure}
+      limitLine={limitLine}
+      canExport={canExport}
+      initial={{
+        rows: contacts.ok ? contacts.data : [],
+        total: total.ok ? total.data : 0,
+        allTotal: allTotal.ok ? allTotal.data : total.ok ? total.data : 0,
+        q: params.q ?? "",
+        company: params.company ?? "",
+        tag: params.tag ?? "",
+        showDeleted,
+        showArchived,
+        page,
+        sort: parseSort(params, { key: "activity", direction: "desc" }),
+      }}
+    />
+  );
+}
+
+export default async function ContactsPage({
+  searchParams,
+}: {
+  searchParams: Promise<SearchParams>;
+}) {
+  const session = await getClientSession();
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError
+        ? session.error
+        : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "contacts" },
+    );
+    return <PageError failure={failure} />;
+  }
+
+  const { tenant, role } = session.data;
+  await requireFeatureEnabled(tenant.id, "core_crm", "contacts");
+  const supabase = await getServerSupabase();
+  if (!supabase) {
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+  }
+  await markNavLinkSeen(supabase, tenant.id, "contacts");
+
+  const params = await searchParams;
 
   return (
     <>
@@ -126,27 +167,9 @@ export default async function ContactsPage({
         }
       />
 
-      <ContactsBrowser
-        companies={companies.ok ? companies.data.map((company) => ({ id: company.id, name: company.name })) : []}
-        tags={tags.ok ? tags.data : []}
-        filtersFailure={filtersFailure}
-        contactsFailure={contactsFailure}
-        totalFailure={totalFailure}
-        limitLine={limitLine}
-        canExport={can(role, "data.export")}
-        initial={{
-          rows: contacts.ok ? contacts.data : [],
-          total: total.ok ? total.data : 0,
-          allTotal: allTotal.ok ? allTotal.data : total.ok ? total.data : 0,
-          q: params.q ?? "",
-          company: params.company ?? "",
-          tag: params.tag ?? "",
-          showDeleted,
-          showArchived,
-          page,
-          sort: parseSort(params, { key: "activity", direction: "desc" }),
-        }}
-      />
+      <Suspense fallback={<PanelSkeleton label="Loading contacts" />}>
+        <ContactsData tenantId={tenant.id} canExport={can(role, "data.export")} params={params} />
+      </Suspense>
     </>
   );
 }

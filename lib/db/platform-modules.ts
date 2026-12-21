@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cachedSettings, clearSettingsCache, forgetCachedSettings } from "@/lib/cache/settings";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import {
   MODULES,
@@ -43,8 +44,24 @@ export function platformFeatureKey(moduleId: string, featureId: string): string 
   return `${moduleId}:${featureId}`;
 }
 
-/** One read of both platform tables. A missing row means on, and the registry default. */
+const PLATFORM_SETTINGS_KEY = "platform-settings";
+
+/**
+ * One read of both platform tables. A missing row means on, and the registry
+ * default. The result is held for SETTINGS_CACHE_TTL_MS and cleared by every
+ * platform switch save, so a toggle shows on the next render.
+ */
 export async function readPlatformSettings(
+  admin: SupabaseClient,
+): Promise<Result<PlatformSettings>> {
+  const settings = await cachedSettings(PLATFORM_SETTINGS_KEY, () =>
+    readPlatformSettingsFromStore(admin),
+  );
+  if (!settings.ok) forgetCachedSettings(PLATFORM_SETTINGS_KEY);
+  return settings;
+}
+
+async function readPlatformSettingsFromStore(
   admin: SupabaseClient,
 ): Promise<Result<PlatformSettings>> {
   const [modules, features] = await Promise.all([
@@ -151,7 +168,7 @@ export async function setPlatformModuleEnabled(
   );
   if (!current.ok) return current;
 
-  return query<PlatformModuleRow>(() =>
+  const saved = await query<PlatformModuleRow>(() =>
     admin
       .from("platform_modules")
       .upsert(
@@ -167,6 +184,8 @@ export async function setPlatformModuleEnabled(
       .select("*")
       .single<PlatformModuleRow>(),
   );
+  if (saved.ok) clearSettingsCache();
+  return saved;
 }
 
 export async function setPlatformModuleDefault(
@@ -184,7 +203,7 @@ export async function setPlatformModuleDefault(
   );
   if (!current.ok) return current;
 
-  return query<PlatformModuleRow>(() =>
+  const saved = await query<PlatformModuleRow>(() =>
     admin
       .from("platform_modules")
       .upsert(
@@ -200,6 +219,8 @@ export async function setPlatformModuleDefault(
       .select("*")
       .single<PlatformModuleRow>(),
   );
+  if (saved.ok) clearSettingsCache();
+  return saved;
 }
 
 export async function setPlatformFeatureEnabled(
@@ -219,7 +240,7 @@ export async function setPlatformFeatureEnabled(
   );
   if (!current.ok) return current;
 
-  return query<PlatformFeatureRow>(() =>
+  const saved = await query<PlatformFeatureRow>(() =>
     admin
       .from("platform_module_features")
       .upsert(
@@ -236,6 +257,8 @@ export async function setPlatformFeatureEnabled(
       .select("*")
       .single<PlatformFeatureRow>(),
   );
+  if (saved.ok) clearSettingsCache();
+  return saved;
 }
 
 export async function setPlatformFeatureDefault(
@@ -255,7 +278,7 @@ export async function setPlatformFeatureDefault(
   );
   if (!current.ok) return current;
 
-  return query<PlatformFeatureRow>(() =>
+  const saved = await query<PlatformFeatureRow>(() =>
     admin
       .from("platform_module_features")
       .upsert(
@@ -272,6 +295,8 @@ export async function setPlatformFeatureDefault(
       .select("*")
       .single<PlatformFeatureRow>(),
   );
+  if (saved.ok) clearSettingsCache();
+  return saved;
 }
 
 export type TenantFeatureDefault = {

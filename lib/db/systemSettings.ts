@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AppError } from "@/lib/errors";
+import { cachedSettings, clearSettingsCache } from "@/lib/cache/settings";
 import { decryptCredential, encryptCredential } from "@/lib/utils/crypto";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
@@ -17,18 +18,35 @@ export type SettingSource = "settings" | "environment" | "none";
  * One settings store for the whole platform. Later settings add keys here, not
  * another table. Reads use the service role, so a missing key or an empty table
  * is a null, never an error.
+ *
+ * The rows a screen needs are read in one statement and kept for
+ * SETTINGS_CACHE_TTL_MS. A save clears that cache, so the next render shows the
+ * new value at once.
  */
+export async function getSystemSettings(
+  keys: readonly string[],
+): Promise<Map<string, string | null>> {
+  const wanted = [...new Set(keys)].sort();
+  if (wanted.length === 0) return new Map();
+
+  return cachedSettings(`system-settings:${wanted.join(",")}`, async () => {
+    const admin = getAdminSupabase();
+    if (!admin) return new Map<string, string | null>();
+
+    const { data } = await admin
+      .from("system_settings")
+      .select("key, value")
+      .in("key", wanted)
+      .returns<Array<{ key: string; value: string }>>();
+
+    const stored = new Map((data ?? []).map((row) => [row.key, row.value]));
+    return new Map(wanted.map((key) => [key, stored.get(key) ?? null]));
+  });
+}
+
 export async function getSystemSetting(key: string): Promise<string | null> {
-  const admin = getAdminSupabase();
-  if (!admin) return null;
-
-  const { data } = await admin
-    .from("system_settings")
-    .select("value")
-    .eq("key", key)
-    .maybeSingle<{ value: string }>();
-
-  return data?.value ?? null;
+  const values = await getSystemSettings([key]);
+  return values.get(key) ?? null;
 }
 
 /**
@@ -102,6 +120,7 @@ export async function setSystemSettingInternal(key: string, value: string): Prom
   if (error) {
     throw new AppError("CRM_VALIDATION_FAILED", { detail: { reason: error.message } });
   }
+  clearSettingsCache();
 }
 
 /**
@@ -139,6 +158,7 @@ export async function setSystemSetting(
     if (error) {
       throw new AppError("CRM_VALIDATION_FAILED", { detail: { reason: error.message } });
     }
+    clearSettingsCache();
     return null;
   }
 
@@ -160,5 +180,6 @@ export async function setSystemSetting(
     throw new AppError("CRM_VALIDATION_FAILED", { detail: { reason: error.message } });
   }
 
+  clearSettingsCache();
   return data;
 }

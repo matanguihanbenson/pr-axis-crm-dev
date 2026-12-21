@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getSystemSetting } from "@/lib/db/systemSettings";
+import { getSystemSettings } from "@/lib/db/systemSettings";
 import type { PaymentCatalog } from "./words";
 
 const KEYS = {
@@ -37,9 +37,7 @@ function parsePositive(raw: string | null): number | null {
 
 /** Every price and limit on the pay screen comes from system_settings at read time. */
 export async function readPaymentCatalog(): Promise<PaymentCatalog> {
-  const names = Object.values(KEYS);
-  const values = await Promise.all(names.map((key) => getSystemSetting(key)));
-  const settings = new Map(names.map((key, index) => [key, values[index] ?? null]));
+  const settings = await getSystemSettings(Object.values(KEYS));
 
   return {
     slotOnceCents: parsePositive(settings.get(KEYS.slotOnce) ?? null),

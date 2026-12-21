@@ -1,6 +1,7 @@
 import "server-only";
 
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
+import { cachedSettings, forgetCachedSettings } from "@/lib/cache/settings";
 import type {
   ModuleBilling,
   ModuleEntitlement,
@@ -59,11 +60,20 @@ function parseEntitlement(raw: unknown): ModuleEntitlement {
   };
 }
 
+const MODULE_PRODUCTS_KEY = "module-products";
+
 /**
  * Product catalog. Rows are platform settings, so every read uses the service
- * role and only the server returns prices to a screen.
+ * role and only the server returns prices to a screen. Held for
+ * SETTINGS_CACHE_TTL_MS, like the other platform price rows.
  */
 export async function readModuleProducts(): Promise<Result<ModuleProduct[]>> {
+  const products = await cachedSettings(MODULE_PRODUCTS_KEY, readModuleProductsFromStore);
+  if (!products.ok) forgetCachedSettings(MODULE_PRODUCTS_KEY);
+  return products;
+}
+
+async function readModuleProductsFromStore(): Promise<Result<ModuleProduct[]>> {
   try {
     const admin = getAdminSupabase();
     if (!admin) return { ok: false, error: new AppError("CRM_CONFIG_MISSING") };

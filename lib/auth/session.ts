@@ -98,19 +98,23 @@ async function loadClientSession(): Promise<Result<SessionContext>> {
   } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
-  if (await sessionIsRevoked(supabase)) redirect("/login");
 
-  const loaded = await loadProfile(supabase, user.id);
+  // One round trip for the revoked check, the profile and the memberships.
+  const [revoked, loaded, memberships] = await Promise.all([
+    sessionIsRevoked(supabase),
+    loadProfile(supabase, user.id),
+    // list_my_tenants leaves out suspended businesses and marks only the stored
+    // active one. No usable active business means the user must choose one; the
+    // database resolves no tenant and no other business is substituted.
+    listMyTenants(supabase),
+  ]);
+  if (revoked) redirect("/login");
   if (!loaded.ok) return loaded;
   const profile = loaded.data;
 
   if (profile.role === "praxis_admin") redirect("/admin");
   if (profile.closed_at) redirect("/login");
 
-  // list_my_tenants leaves out suspended businesses and marks only the stored
-  // active one. No usable active business means the user must choose one; the
-  // database resolves no tenant and no other business is substituted.
-  const memberships = await listMyTenants(supabase);
   if (!memberships.ok) return { ok: false, error: memberships.error };
 
   const active = memberships.data.find((business) => business.isActive);
@@ -141,7 +145,7 @@ async function loadClientSession(): Promise<Result<SessionContext>> {
   }
 
   let activeTenant = tenant;
-  const settled = await settleScheduledPlan(tenantId);
+  const settled = await settleScheduledPlan(tenantId, tenant);
   if (settled.ok && settled.data.changed) {
     const { data: reloaded } = await supabase
       .from("tenants")
@@ -250,9 +254,12 @@ async function loadAdminSession(): Promise<Result<AdminSession>> {
   } = await supabase.auth.getUser();
 
   if (!user) redirect("/login");
-  if (await sessionIsRevoked(supabase)) redirect("/login");
 
-  const loaded = await loadProfile(supabase, user.id);
+  const [revoked, loaded] = await Promise.all([
+    sessionIsRevoked(supabase),
+    loadProfile(supabase, user.id),
+  ]);
+  if (revoked) redirect("/login");
   if (!loaded.ok) return loaded;
   const profile = loaded.data;
 

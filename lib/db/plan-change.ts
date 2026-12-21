@@ -226,22 +226,38 @@ export async function schedulePaymentPlanDowngrade(
  */
 export async function settleScheduledPlan(
   tenantId: string,
+  known?: {
+    plan: string;
+    scheduled_plan?: string | null;
+    scheduled_plan_at?: string | null;
+  },
 ): Promise<Result<{ changed: boolean; plan: string }>> {
   try {
     const admin = getAdminSupabase();
     if (!admin) return { ok: true, data: { changed: false, plan: "" } };
 
-    // Service role read of the tenant's scheduled downgrade date for settlement on sign-in.
-    const { data, error } = await admin
-      .from("tenants")
-      .select("plan, scheduled_plan, scheduled_plan_at")
-      .eq("id", tenantId)
-      .maybeSingle<{ plan: string; scheduled_plan: string | null; scheduled_plan_at: string | null }>();
-    if (error) {
-      return {
-        ok: false,
-        error: new AppError("CRM_DATA_FAILED", { detail: databaseErrorDetail(error) }),
+    let data: { plan: string; scheduled_plan: string | null; scheduled_plan_at: string | null } | null;
+    if (known) {
+      // The session already read this row; skip the second read on every request.
+      data = {
+        plan: known.plan,
+        scheduled_plan: known.scheduled_plan ?? null,
+        scheduled_plan_at: known.scheduled_plan_at ?? null,
       };
+    } else {
+      // Service role read of the tenant's scheduled downgrade date for settlement on sign-in.
+      const read = await admin
+        .from("tenants")
+        .select("plan, scheduled_plan, scheduled_plan_at")
+        .eq("id", tenantId)
+        .maybeSingle<{ plan: string; scheduled_plan: string | null; scheduled_plan_at: string | null }>();
+      if (read.error) {
+        return {
+          ok: false,
+          error: new AppError("CRM_DATA_FAILED", { detail: databaseErrorDetail(read.error) }),
+        };
+      }
+      data = read.data;
     }
     if (!data?.scheduled_plan) return { ok: true, data: { changed: false, plan: data?.plan ?? "" } };
 

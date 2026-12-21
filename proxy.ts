@@ -7,8 +7,8 @@ import {
   isSessionActive,
   SESSION_MAX_AGE_SECONDS,
   sessionCookieOptions,
-  sessionIdFromAccessToken,
 } from "@/lib/auth/session-security";
+import { isSessionFreePath } from "@/lib/auth/public-paths";
 import {
   BOOKING_PAGE_LIMIT,
   BOOKING_PAGE_WINDOW_SECONDS,
@@ -21,10 +21,16 @@ import { buildContentSecurityPolicy } from "@/lib/security/csp";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 /**
- * Refreshes the Supabase session cookie on every navigation so a server
- * component never reads an expired token, and stamps each request with a fresh
- * Content Security Policy nonce. It makes no access decisions: those live in
- * lib/auth/session.ts and in RLS.
+ * Refreshes the Supabase session cookie on every protected navigation so a
+ * server component never reads an expired token, and stamps each request with
+ * a fresh Content Security Policy nonce. It makes no access decisions: those
+ * live in lib/auth/session.ts and in RLS.
+ *
+ * Public pages that read no session (the list in lib/auth/public-paths.ts)
+ * leave here before Auth, so the sign-in form and a customer's links never wait
+ * on a token check. One `getClaims()` call answers both questions the protected
+ * path used to ask with `getUser()` and `getSession()`: who is signed in, and
+ * which session issued the token.
  */
 
 function withPolicy(response: NextResponse, policy: string): NextResponse {
@@ -138,6 +144,10 @@ export async function proxy(request: NextRequest) {
     return withPolicy(NextResponse.next({ request }), contentSecurityPolicy);
   }
 
+  if (isSessionFreePath(pathname)) {
+    return withPolicy(NextResponse.next({ request }), contentSecurityPolicy);
+  }
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
@@ -172,18 +182,18 @@ export async function proxy(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // One call returns the verified claims, including `sub` and the `session_id`
+  // that issued the token.
+  const { data: verified } = await supabase.auth.getClaims();
+  const claims = verified?.claims;
+  const userId = typeof claims?.sub === "string" ? claims.sub : null;
+  const sessionId = typeof claims?.session_id === "string" ? claims.session_id : null;
 
   // SEC-101. A revoked session fails on this request, not when the cookie
-  // expires. The session id must still belong to the same member.
-  if (user) {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    const sessionId = sessionIdFromAccessToken(session?.access_token);
-    if (!sessionId || !(await isSessionActive(user.id, sessionId))) {
+  // expires. The session id must still belong to the same member. This is one
+  // extra query on a protected request, and it is not skipped.
+  if (userId) {
+    if (!sessionId || !(await isSessionActive(userId, sessionId))) {
       const signedOut = NextResponse.redirect(new URL("/login", request.url));
       for (const cookie of request.cookies.getAll()) {
         if (cookie.name.startsWith("sb-")) signedOut.cookies.delete(cookie.name);
