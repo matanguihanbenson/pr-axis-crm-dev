@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { processQueuedInvoiceReminders } from "@/lib/invoice-reminder-send";
+import { sendWeeklyRecaps } from "@/lib/weekly-recap-send";
 import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { platformFromAddress } from "@/lib/mail/test-message";
@@ -50,8 +51,14 @@ async function handleRequest(request: Request) {
   }
 
   const result = await processQueuedInvoiceReminders(admin, { from });
+
+  // The Monday recap rides this daily run: it checks each business time zone
+  // and sends only on a Monday at 8 or later, once per week. A recap refusal
+  // never fails the reminder run and never marks the week as sent.
+  const recap = await sendWeeklyRecaps(admin, { from });
+
   if (!result.ok) {
-    return NextResponse.json({ ok: false }, { status: 503 });
+    return NextResponse.json({ ok: false, recap }, { status: 503 });
   }
 
   return NextResponse.json({
@@ -59,6 +66,7 @@ async function handleRequest(request: Request) {
     sent: result.sent,
     skipped: result.skipped,
     failed: result.failed,
+    recap: { sent: recap.sent, skipped: recap.skipped, refused: recap.refused },
   });
 }
 

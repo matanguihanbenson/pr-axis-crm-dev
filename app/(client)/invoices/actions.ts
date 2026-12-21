@@ -24,6 +24,7 @@ import {
 } from "@/lib/db/customer-invoice-repeats";
 import { setCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
 import { INVOICE_FILE } from "@/lib/invoice-files";
+import { MAIL_FAILURE_WORDS } from "@/lib/mail-failure-words";
 import { sendCustomerInvoiceReminder } from "@/lib/invoice-reminder-send";
 import {
   INVOICE_REMINDER,
@@ -188,7 +189,7 @@ export async function sendInvoiceAction(invoiceId: string): Promise<{ error: str
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
     const from = platformFromAddress();
-    if (!from) return { error: INVOICE_SEND.failed };
+    if (!from) return { error: MAIL_FAILURE_WORDS.sender };
 
     const result = await sendInvoiceToCustomer(admin, {
       tenant: session.tenant,

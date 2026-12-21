@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Mail } from "lucide-react";
 import { EmailIdentityCard } from "@/components/client/EmailIdentityCard";
+import { WeeklyRecapCard } from "@/components/client/WeeklyRecapCard";
 import { EmailTemplatesWorkspace } from "@/components/client/EmailTemplatesWorkspace";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
@@ -8,6 +9,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { listEmailTemplates } from "@/lib/db/email-templates";
+import { readRecapEnabled } from "@/lib/db/weekly-recap";
 import { AppError } from "@/lib/errors";
 import { normalizeDomain } from "@/lib/mail/domain";
 import { readSendingDomainView } from "@/lib/mail/domain-check";
@@ -27,11 +29,13 @@ export default async function EmailTemplatesPage() {
   if (!supabase) return <ClientPageFailure error={new AppError("CRM_CONFIG_MISSING")} />;
 
   const admin = getAdminSupabase();
-  const [templates, sendingDomain] = await Promise.all([
+  const [templates, sendingDomain, recapEnabled] = await Promise.all([
     listEmailTemplates(supabase, session.data.tenant.id),
     admin ? readSendingDomainView(admin, session.data.tenant.id) : Promise.resolve(null),
+    readRecapEnabled(supabase, session.data.tenant.id),
   ]);
   if (!templates.ok) return <ClientPageFailure error={templates.error} />;
+  if (!recapEnabled.ok) return <ClientPageFailure error={recapEnabled.error} />;
 
   const businessDomainResult = normalizeDomain(
     session.data.tenant.contact_email ?? session.data.tenant.notify_email ?? "",
@@ -53,6 +57,13 @@ export default async function EmailTemplatesPage() {
           />
         }
       />
+
+      <div className="mb-4">
+        <WeeklyRecapCard
+          enabled={recapEnabled.data}
+          isOwner={session.data.role === "client_admin"}
+        />
+      </div>
 
       <div className="mb-4">
         <EmailIdentityCard

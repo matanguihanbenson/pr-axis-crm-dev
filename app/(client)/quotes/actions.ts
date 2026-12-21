@@ -17,6 +17,7 @@ import {
 } from "@/lib/quotes-words";
 import { copyQuote, createQuote, getQuote, markQuote, todayIn, updateQuote } from "@/lib/db/quotes";
 import { AppError, userMessage } from "@/lib/errors";
+import { MAIL_FAILURE_WORDS } from "@/lib/mail-failure-words";
 import { failAction } from "@/lib/errors/log";
 import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -300,7 +301,7 @@ async function sendQuote(
     const admin = getAdminSupabase();
     if (!admin) throw new AppError("CRM_CONFIG_MISSING");
     const from = platformFromAddress();
-    if (!from) return { error: QUOTE_SEND.failed };
+    if (!from) return { error: MAIL_FAILURE_WORDS.sender };
 
     const result = await sendQuoteToCustomer(admin, {
       tenant: session.tenant,
