@@ -188,6 +188,14 @@ export const GUARDED_ROUTES: readonly GuardedRoute[] = [
     windowSeconds: 60,
   },
   {
+    scope: "public-website-form",
+    match: /^\/f\/[^/]+\/?$/,
+    methods: ["GET", "POST"],
+    maxBytes: 8 * 1024,
+    limit: 20,
+    windowSeconds: 60,
+  },
+  {
     scope: "public-manage",
     match: /^\/manage\/[^/]+\/?$/,
     methods: ["GET", "POST"],

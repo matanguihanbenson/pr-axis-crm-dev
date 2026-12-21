@@ -1,5 +1,6 @@
 "use server";
 
+import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { can } from "@/lib/auth/roles";
@@ -7,6 +8,8 @@ import { getClientSession } from "@/lib/auth/session";
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { setCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
+import { clearWebsiteFormToken, saveWebsiteFormToken } from "@/lib/db/website-form";
+import { WEBSITE_FORM, websiteFormLink } from "@/lib/website-form";
 import { INVOICE_PAY_INSTRUCTIONS } from "@/lib/invoice-words";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -158,6 +161,63 @@ export async function updateSettingsAction(
       ),
       notice: null,
       fields: {},
+    };
+  }
+}
+
+/** The website form link, made once for the business and then reused. */
+export async function createWebsiteFormLinkAction(): Promise<{
+  link?: string;
+  error?: string;
+}> {
+  let tenantId: string | undefined;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") {
+      throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Only the owner can make the form link" } });
+    }
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const token = randomBytes(24).toString("hex");
+    const saved = await saveWebsiteFormToken(supabase, tenantId, token);
+    if (!saved.ok) throw saved.error;
+    if (!saved.data) return { error: WEBSITE_FORM.linkFailed };
+
+    revalidatePath("/settings/integrations");
+    return { link: websiteFormLink(saved.data) };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    return {
+      error: await failAction(error, { tenantId, module: "settings" }, WEBSITE_FORM.linkFailed),
+    };
+  }
+}
+
+/** Turning the form off removes the token, so the old link matches nothing. */
+export async function turnOffWebsiteFormAction(): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") {
+      throw new AppError("CRM_UNAUTHORIZED", { detail: { reason: "Only the owner can turn the form off" } });
+    }
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const cleared = await clearWebsiteFormToken(supabase, tenantId);
+    if (!cleared.ok) throw cleared.error;
+
+    revalidatePath("/settings/integrations");
+    return { error: null };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    return {
+      error: await failAction(error, { tenantId, module: "settings" }, WEBSITE_FORM.offFailed),
     };
   }
 }

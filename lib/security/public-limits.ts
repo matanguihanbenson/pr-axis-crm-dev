@@ -4,13 +4,19 @@
  * quoteAnswer: 10 accept or decline presses in 10 minutes.
  * loginAttempt: 30 sign-in submits in 10 minutes. This sits above the existing
  * 20-failure address lockout, so that lockout stays the tighter failure rule.
+ * websiteForm: 10 public form messages in 10 minutes.
  */
-export type PublicAbuseKind = "bookingSubmit" | "quoteAnswer" | "loginAttempt";
+export type PublicAbuseKind =
+  | "bookingSubmit"
+  | "quoteAnswer"
+  | "loginAttempt"
+  | "websiteForm";
 
 export const PUBLIC_ABUSE_LIMITS = {
   bookingSubmit: { scope: "public-booking-submit", limit: 10, windowSeconds: 10 * 60 },
   quoteAnswer: { scope: "public-quote-answer", limit: 10, windowSeconds: 10 * 60 },
   loginAttempt: { scope: "public-login", limit: 30, windowSeconds: 10 * 60 },
+  websiteForm: { scope: "public-website-form", limit: 10, windowSeconds: 10 * 60 },
 } as const;
 
 /** Small extra wait for repeated password failures on one email (D-510). */

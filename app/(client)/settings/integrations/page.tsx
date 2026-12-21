@@ -9,7 +9,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { getClientSession } from "@/lib/auth/session";
+import { WebsiteFormCard } from "@/components/client/WebsiteFormCard";
 import { readConnections } from "@/lib/db/integration-checks";
+import { getWebsiteFormToken } from "@/lib/db/website-form";
+import { getServerSupabase } from "@/lib/supabase/server";
+import { websiteFormLink } from "@/lib/website-form";
 import { CONNECTION_STATUS, readinessLine } from "@/lib/integration-checks";
 
 export const metadata: Metadata = { title: "Integrations" };
@@ -19,8 +23,12 @@ export default async function IntegrationsPage() {
   if (!session.ok) return <ClientPageFailure error={session.error} />;
   if (session.data.role !== "client_admin") notFound();
 
-  const rows = await readConnections();
+  const [rows, supabase] = await Promise.all([readConnections(), getServerSupabase()]);
   const line = readinessLine(rows);
+  const formToken = supabase
+    ? await getWebsiteFormToken(supabase, session.data.tenant.id)
+    : null;
+  const formLink = formToken?.ok && formToken.data ? websiteFormLink(formToken.data) : null;
 
   return (
     <>
@@ -87,6 +95,10 @@ export default async function IntegrationsPage() {
           )}
         </CardBody>
       </Card>
+
+      <div className="mt-3">
+        <WebsiteFormCard link={formLink} />
+      </div>
     </>
   );
 }

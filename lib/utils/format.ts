@@ -61,6 +61,6 @@ export function titleCase(value: string): string {
 export function sourceLabel(source: string): string {
   if (source === "missed_call") return "Missed call";
   if (source === "webchat") return "Web chat";
-  if (source === "form") return "Form";
+  if (source === "form") return "Website form";
   return titleCase(source);
 }
