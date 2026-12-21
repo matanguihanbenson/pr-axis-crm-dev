@@ -1,10 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import { CalendarDays, ChevronDown, CircleCheck, UserRound } from "lucide-react";
 import { RowActions } from "@/components/shared/RowActions";
+import { LogTimeDialog } from "@/components/client/time/LogTimeDialog";
+import { TaskTimerControl } from "@/components/client/tasks/TaskTimerControl";
+import { useTaskTimer } from "@/components/client/tasks/useTaskTimer";
 import { formatDate } from "@/lib/utils/format";
 import { taskCompletionAction, useTaskCompletion } from "@/components/client/tasks/useTaskCompletion";
+import { TIME_COPY, type RunningTimer } from "@/lib/time-entries";
 import {
   TASK_EMPTY,
   TASK_GROUPS,
@@ -23,6 +28,8 @@ export function TaskList({
   timeZone,
   canWrite,
   doneTotal,
+  runningTimer = null,
+  canTrackTime = false,
 }: {
   tasks: TaskListItem[];
   ownerLabels: Record<string, string>;
@@ -30,7 +37,12 @@ export function TaskList({
   timeZone: string;
   canWrite: boolean;
   doneTotal?: number;
+  runningTimer?: RunningTimer | null;
+  canTrackTime?: boolean;
 }) {
+  const timer = useTaskTimer(runningTimer);
+  const [logTask, setLogTask] = useState<{ id: string; title: string; projectId: string | null } | null>(null);
+  const showTime = canTrackTime && canWrite;
   const { value: rows, isPending, complete } = useTaskCompletion<TaskListItem[]>({
     value: tasks,
     nextValue: (current, request) => current.filter((row) => row.id !== request.taskId),
@@ -51,7 +63,7 @@ export function TaskList({
           const done = task.status === "done";
           const due = formatDate(task.due_date, "UTC");
           return (
-            <li key={task.id} className="flex items-center gap-3 px-4 py-3 hover:bg-raised">
+            <li key={task.id} className="flex flex-wrap items-center gap-3 px-4 py-3 hover:bg-raised">
               <article className="grid min-w-0 flex-1 items-center gap-x-4 gap-y-1 text-xs wrap-anywhere text-muted md:grid-cols-4">
                 <section className="md:col-span-2">
                   <h3 className="text-sm font-medium text-ink">
@@ -93,6 +105,27 @@ export function TaskList({
                     ...taskCompletionAction(done),
                     disabled: isPending,
                     onSelect: () => tick(task.id, done),
+                  },
+                  showTime && {
+                    label: "Timer",
+                    icon: "clock",
+                    control: (
+                      <TaskTimerControl
+                        taskId={task.id}
+                        taskTitle={task.title}
+                        running={timer.running}
+                        pendingTaskId={timer.pendingTaskId}
+                        stopping={timer.stopping}
+                        onStart={timer.start}
+                        onStop={timer.stop}
+                      />
+                    ),
+                  },
+                  showTime && {
+                    label: TIME_COPY.logTime,
+                    icon: "clock",
+                    onSelect: () =>
+                      setLogTask({ id: task.id, title: task.title, projectId: task.project_id }),
                   },
                 ]}
               />
@@ -156,6 +189,14 @@ export function TaskList({
           </section>
         );
       })}
+      {timer.confirmDialog}
+      <LogTimeDialog
+        open={logTask !== null}
+        onClose={() => setLogTask(null)}
+        projectId={logTask?.projectId ?? null}
+        taskId={logTask?.id ?? null}
+        today={today}
+      />
     </>
   );
 }

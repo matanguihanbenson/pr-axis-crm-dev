@@ -14,11 +14,13 @@ import { Card, CardHeader } from "@/components/ui/Card";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
 import { getContact } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { TASK_PAGE_SIZE, listTaskHistory, listTasks } from "@/lib/db/tasks";
+import { getRunningTimer } from "@/lib/db/time-entries";
+import { featureKey } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -69,13 +71,27 @@ export default async function TasksPage({
     return search.size ? `/tasks?${search}` : "/tasks";
   }
 
-  const [openTasks, doneTasks, historyEvents, members, person] = await Promise.all([
+  const features = await getEnabledFeatureKeys(tenant.id);
+  const canTrackTime = features.includes(featureKey("core_crm", "projects"));
+  const [openTasks, doneTasks, historyEvents, members, person, running] = await Promise.all([
     mode === "history" ? Promise.resolve(null) : listTasks(supabase, tenant.id, { personId, page }),
     mode === "history" ? Promise.resolve(null) : listTasks(supabase, tenant.id, { personId, history: true }),
     mode === "history" ? listTaskHistory(supabase, tenant.id, { personId, page }) : Promise.resolve(null),
     followUpAssignees(supabase),
     personId ? getContact(supabase, tenant.id, personId) : Promise.resolve(null),
+    mode === "history" || !canTrackTime
+      ? Promise.resolve(null)
+      : getRunningTimer(supabase, tenant.id, session.data.userId),
   ]);
+
+  if (running && !running.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(running.error, { tenantId: tenant.id, module: "tasks" })}
+      />
+    );
+  }
+  const runningTimer = running && running.ok ? running.data : null;
 
   if (personId && person && !person.ok) {
     return (
@@ -145,6 +161,8 @@ export default async function TasksPage({
             timeZone={timeZone}
             canWrite={canWrite}
             ownerLabels={Object.fromEntries(owners.map(({ id, label }) => [id, label]))}
+            runningTimer={runningTimer}
+            canTrackTime={canTrackTime}
           />
         ) : (
           <PanelError

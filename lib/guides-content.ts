@@ -3765,6 +3765,18 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "Press **Send test email** to check the email in your own inbox.",
         see: "A test email goes only to you, not to a customer. It goes to the address on your account from the saved sender name, which is your business name when the sender name is empty, and it carries the saved signature. The toast reads **Sending the test email...**, then **Test email sent** after the server confirms or **Test not sent** with the reason.",
       },
+      {
+        text: "Turn **Weekly recap email** on or off at the top of the page. It is on when your business starts.",
+        see: "The line **One short email each Monday morning with your week.** and the switch. The switch moves at once, the toast reads **Saving the recap setting...**, then **Recap setting saved** after the server confirms. If the save fails, the switch goes back and the toast reads **Not saved**. Only the owner can change it; staff read **Ask the business owner to change this setting.**",
+      },
+      {
+        text: "Read the recap email each Monday morning. It goes to the address on your account.",
+        see: "One short email with the range in words, such as **8 to 14 December**, then **New leads**, **Quotes sent**, **Quotes accepted** with their value, **Money paid**, **Still owed now**, **Late invoices** with their amount, and **Tasks due in the next 7 days**. One link at the end opens **Reports**. The email uses the same sender, reply-to and signature as your other emails.",
+      },
+      {
+        text: "If the Monday email is late, wait. The send tries again the next day that week.",
+        see: "The email goes only on a Monday at 8 in the morning or later in your business time zone. When sending is paused, the plan is used up or the sender address is not set, nothing is sent and the email tries again on the next daily run that week. It never sends twice for the same week.",
+      },
     ],
     ifThisDoesNotWork: [
       "If **Save template** or **Send test email** is disabled, read **Only the business owner can change email templates. You can read and preview them.**",
@@ -5626,7 +5638,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Projects",
     title: "One project",
     answer:
-      "Open one project to read its client, company, status, dates and value, then its money, tasks, visits, recent activity, quotes and notes. Change the stage in place or press **Edit project** to change the rest.",
+      "Open one project to read its client, company, status, dates and value, then its money, tasks, time, visits, recent activity, quotes and notes. Change the stage in place or press **Edit project** to change the rest.",
     steps: [
       {
         text: "Open **Projects** and press a project name.",
@@ -5643,6 +5655,22 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Read the **Tasks** card when Tasks is on.",
         see: "Tasks linked to this project in **Overdue**, **Today**, **This week**, **Later** and **Done** groups, or **No task is linked to this project yet.** Add a task from the card to link work to the project.",
+      },
+      {
+        text: "To start a timer, open a task row or the task panel and press **Start**. The row shows the running time and a **Stop** press.",
+        see: "The running time counts up. Press **Stop** to write the worked minutes and today's date to the task. If you are already timing another task, the app asks **You are already timing <task>. Stop it and start this one?** before it stops that timer and starts this one.",
+      },
+      {
+        text: "To log time by hand, press **Log time** on the **Time** card or choose **Log time** in a task row menu. Type the **Duration** like 1h 30m, 90m or 1.5h, check the **Date**, add a one-line **Note**, then press **Save**.",
+        see: "The **Date** defaults to today in your business time zone. While it saves the toast reads **Logging the time...**, then **Time logged** with the saved line.",
+      },
+      {
+        text: "Read the **Time** card on the project page: **Total logged** and **This week** show hours to one decimal, and the table lists the newest 20 entries with **Person**, **Task**, **Date**, **Duration** and **Note**. Press **Show more** to load the next 20.",
+        see: "A running timer shows on its task row or task panel, not as a logged entry until you press **Stop**. **Total logged** and **This week** include logged entries only.",
+      },
+      {
+        text: "To remove an entry, find it in the **Time** table and press its delete button. Confirm with **Delete entry**.",
+        see: "Anyone may delete their own entry, and an owner may delete any entry in the business. The entry leaves the table at once and the totals go down.",
       },
       {
         text: "Read the visits card for work linked to this project's client, newest first.",
@@ -5678,12 +5706,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the project page cannot be found, return to [[projects/the-projects-page]] and open it from the list.",
       "If **Edit project** does not save, read the line in the dialog. **Add a name for this project.**, **The due date must be on or after the start date.** or **Enter a value of zero or more.** tells you what to fix.",
       "If **Save notes** does not save, the notes stay as they were and a toast offers **Try again**.",
+      "If the time form reads **Type the time, like 1h 30m, 90m or 1.5h.** or **Use a time from 1 minute to 24 hours.**, check the duration and try again.",
+      "If a timer or **Log time** says **That project is not in this business.**, **That task is not in this business.**, **That task is not in this project.**, **That person is not in this business.** or **That company is not in this business.**, reload the page and open the record from your own business.",
+      "If deleting says **That time entry is not in this business.** or **You can only delete your own time entry.**, reload the page. Only the person who logged the time or an owner may delete it.",
+      "If a running timer cannot be changed, read **A running timer cannot be edited. Stop it first.** and press **Stop**.",
+      "If time tracking is off for your business, the **Time** card, timer and **Log time** do not appear. Ask pr-axis to turn on Projects.",
     ],
     whatHappensNext:
       "Read [[projects/the-projects-page]] to add another project, or [[contacts-companies/the-contact-page]] to see the project block on a person.",
     related: ["projects/the-projects-page", "contacts-companies/the-contact-page", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/projects/[id]/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectHeaderCard.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectVisitsCard.tsx; components/client/projects/ProjectActivityCard.tsx; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectStageSelect.tsx; components/client/projects/ProjectNotesForm.tsx; components/client/projects/ProjectsBlock.tsx; lib/projects.ts; lib/db/projects.ts; lib/db/contact-visits.ts; lib/db/timeline-shared.ts",
+      "app/(client)/projects/[id]/page.tsx; app/(client)/projects/actions.ts; app/(client)/time/actions.ts; components/client/projects/ProjectHeaderCard.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectVisitsCard.tsx; components/client/projects/ProjectActivityCard.tsx; components/client/projects/ProjectTimeCard.tsx; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectStageSelect.tsx; components/client/projects/ProjectNotesForm.tsx; components/client/projects/ProjectsBlock.tsx; components/client/tasks/TaskTimerControl.tsx; components/client/tasks/TaskTimerPanel.tsx; components/client/time/LogTimeDialog.tsx; lib/projects.ts; lib/time-entries.ts; lib/db/projects.ts; lib/db/time-entries.ts; lib/db/contact-visits.ts; lib/db/timeline-shared.ts; supabase/migrations/20261222100000_time_entries.sql",
     labels: [
       "Projects",
       "Client",
@@ -5710,6 +5743,36 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Later",
       "Done",
       "No task is linked to this project yet.",
+      "Time",
+      "Start",
+      "Stop",
+      "You are already timing",
+      "Stop it and start this one?",
+      "Log time",
+      "Duration",
+      "Date",
+      "Note",
+      "Save",
+      "Logging the time...",
+      "Time logged",
+      "Total logged",
+      "This week",
+      "Person",
+      "Task",
+      "Duration",
+      "Note",
+      "Show more",
+      "Delete entry",
+      "Type the time, like 1h 30m, 90m or 1.5h.",
+      "Use a time from 1 minute to 24 hours.",
+      "That project is not in this business.",
+      "That task is not in this business.",
+      "That task is not in this project.",
+      "That person is not in this business.",
+      "That company is not in this business.",
+      "That time entry is not in this business.",
+      "You can only delete your own time entry.",
+      "A running timer cannot be edited. Stop it first.",
       "Visits",
       "No visits on this project.",
       "Recent activity",
@@ -5737,7 +5800,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Enter a value of zero or more.",
       "The due date must be on or after the start date.",
     ],
-    routes: ["/projects/[id]", "/projects", "/invoices", "/companies/[id]", "/contacts/[id]", "/quotes"],
+    routes: ["/projects/[id]", "/projects", "/invoices", "/companies/[id]", "/contacts/[id]", "/quotes", "/tasks", "/tasks/[id]"],
   },
   {
     topic: "booking",

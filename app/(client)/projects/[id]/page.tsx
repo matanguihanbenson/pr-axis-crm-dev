@@ -14,6 +14,7 @@ import { ProjectHeaderCard } from "@/components/client/projects/ProjectHeaderCar
 import { ProjectMoneyCard } from "@/components/client/projects/ProjectMoneyCard";
 import { ProjectVisitsCard } from "@/components/client/projects/ProjectVisitsCard";
 import { ProjectActivityCard } from "@/components/client/projects/ProjectActivityCard";
+import { ProjectTimeCard } from "@/components/client/projects/ProjectTimeCard";
 import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -34,6 +35,7 @@ import {
   listProjectQuotes,
 } from "@/lib/db/projects";
 import { listTasks } from "@/lib/db/tasks";
+import { getProjectTimePage } from "@/lib/db/time-entries";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { featureKey } from "@/lib/modules";
@@ -45,6 +47,7 @@ import {
 } from "@/lib/projects";
 import { quoteTotalWords } from "@/lib/quotes-words";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { emptyProjectTime, TIME_PAGE_SIZE, weekStartDate } from "@/lib/time-entries";
 import { formatDate } from "@/lib/utils/format";
 
 export const metadata: Metadata = { title: "Project" };
@@ -91,6 +94,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const currency = tenant.currency_code ?? null;
   const now = new Date();
   const today = dateInZone(now, timeZone);
+  const weekStart = weekStartDate(today);
   const canWrite = can(role, "contacts.write");
   const [features, enabledModuleIds] = await Promise.all([
     getEnabledFeatureKeys(tenant.id),
@@ -125,8 +129,14 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
           contactId: project.contactId,
         })
       : Promise.resolve(null),
+    getProjectTimePage(supabase, tenant.id, {
+      projectId: project.id,
+      weekStart,
+      limit: TIME_PAGE_SIZE,
+      offset: 0,
+    }),
   ]);
-  const [events, notesSavedAt, money, visits, tasks, members, quotes] = resultList;
+  const [events, notesSavedAt, money, visits, tasks, members, quotes, timePage] = resultList;
   for (const item of resultList) {
     if (item && !item.ok) {
       return (
@@ -145,6 +155,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const owners = members && members.ok ? members.data : [];
   const ownerLabels = Object.fromEntries(owners.map((row) => [row.id, row.label]));
   const projectQuotes = quotes && quotes.ok ? quotes.data : [];
+  const projectTime = timePage && timePage.ok ? timePage.data : emptyProjectTime();
   const quotesHref = project.companyId
     ? `/quotes?company=${project.companyId}`
     : "/quotes";
@@ -209,10 +220,22 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
                 today={today}
                 timeZone={timeZone}
                 canWrite={canWrite}
+                runningTimer={projectTime.running}
+                canTrackTime
               />
             )}
           </CardBody>
         </Card>
+
+        <ProjectTimeCard
+          projectId={project.id}
+          summary={projectTime}
+          weekStart={weekStart}
+          currentUserId={session.data.userId}
+          isOwner={role === "client_admin"}
+          canWrite={canWrite}
+          today={today}
+        />
 
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
           <ProjectVisitsCard visits={projectVisits} workWord={tenant.work_word} />

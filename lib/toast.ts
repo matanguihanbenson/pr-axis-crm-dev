@@ -9,6 +9,7 @@ import {
   FlaskConical,
   Check,
   CheckCircle2,
+  Clock,
   Download,
   Eye,
   GitMerge,
@@ -333,6 +334,35 @@ export const TOAST_COPY = {
     title: "Task snoozed",
     message: "It is due tomorrow.",
     icon: CalendarCheck,
+  }),
+  timeLogging: (): ToastInput => ({
+    type: "loading",
+    title: "Logging the time...",
+    icon: Clock,
+    duration: null,
+  }),
+  timeLogged: (durationWords: string, dateWords: string): ToastInput => ({
+    type: "success",
+    title: "Time logged",
+    message: `${durationWords} on ${dateWords}.`,
+    icon: Clock,
+  }),
+  timeTimerStarted: (taskTitle: string): ToastInput => ({
+    type: "success",
+    title: "Timer started",
+    message: `Timing ${taskTitle}.`,
+    icon: Play,
+  }),
+  timeTimerStopped: (durationWords: string): ToastInput => ({
+    type: "success",
+    title: "Timer stopped",
+    message: `${durationWords} added to the project.`,
+    icon: CheckCircle2,
+  }),
+  timeEntryDeleted: (): ToastInput => ({
+    type: "success",
+    title: "Time entry deleted",
+    icon: Trash2,
   }),
   preferencesSaved: (): ToastInput => ({
     type: "success",
