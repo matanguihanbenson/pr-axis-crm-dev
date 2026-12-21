@@ -4,6 +4,7 @@ import { CalendarDays, CreditCard, History, ListChecks, Mail, Plug, ShieldCheck,
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { CloseAccountCard } from "@/components/client/CloseAccountCard";
+import { DataExportCard } from "@/components/client/settings/DataExportCard";
 import { EmailSendingDomainCard } from "@/components/client/EmailSendingDomainCard";
 import { HowToPayCard } from "@/components/client/HowToPayCard";
 import { PlanUsageCard } from "@/components/client/PlanUsageCard";
@@ -115,8 +116,8 @@ export default async function SettingsPage({
             </Card>
           ) : null}
           <p className="text-xs text-muted">
-            Automated workflow wording, pipeline stage editing, data export, and two factor
-            authentication are managed by pr-axis during setup in this phase.
+            Automated workflow wording, pipeline stage editing, and two factor authentication are
+            managed by pr-axis during setup in this phase.
           </p>
         </>
       ),
@@ -202,6 +203,9 @@ export default async function SettingsPage({
                 </CardBody>
               </Card>
             </>
+          ) : null}
+          {isClientRole(role) ? (
+            <DataExportCard canDownload={can(role, "data.export")} />
           ) : null}
           {isClientRole(role) ? <CloseAccountCard /> : null}
         </>

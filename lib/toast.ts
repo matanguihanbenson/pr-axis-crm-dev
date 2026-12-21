@@ -45,6 +45,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
+import { DATA_EXPORT_COPY } from "./data-export";
 
 export type ToastType = "success" | "error" | "warning" | "info" | "loading";
 
@@ -285,6 +286,18 @@ export const TOAST_COPY = {
     type: "success",
     title: "Contacts exported",
     message: `${filename} downloaded.`,
+    icon: Download,
+  }),
+  dataExportBuilding: (): ToastInput => ({
+    type: "loading",
+    title: DATA_EXPORT_COPY.loading,
+    icon: Download,
+    duration: null,
+  }),
+  dataExportReady: (filename: string): ToastInput => ({
+    type: "success",
+    title: DATA_EXPORT_COPY.readyTitle,
+    message: DATA_EXPORT_COPY.readyMessage(filename),
     icon: Download,
   }),
   taskCompleting: (): ToastInput => ({

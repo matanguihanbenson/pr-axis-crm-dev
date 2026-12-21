@@ -3514,6 +3514,53 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
   {
     topic: "account",
+    slug: "settings-data",
+    section: "Your business",
+    title: "Download your data",
+    answer:
+      "The business owner can download a copy of the business as one JSON file from the **Data** card in **Settings**. The file holds the records and settings for the business you are signed in to, and it never holds a password, key, or token.",
+    steps: [
+      {
+        text: "Open **Settings** and choose **Team**.",
+        see: "The **Data** card with **Download my data**. A Staff person sees **Only the business owner can download the data.** instead of the button.",
+      },
+      {
+        text: "Press **Download my data**.",
+        see: "The button shows a spinner and the toast **Building your file...** while the server builds the file. The file is not offered until the server answers.",
+      },
+      {
+        text: "Wait for the browser to save the file.",
+        see: "The file is named pr-axis-<business-slug>-<YYYY-MM-DD>.json and the toast reads **Data exported** with the file name. If the server could not make the file, no file is saved and the card shows **The file could not be made. Try again.**",
+      },
+      {
+        text: "Open the file in a text editor.",
+        see: "One object that starts with **exported_at** and **business**, then one array for each kind: **team**, **contacts**, **companies**, **deals**, **leads**, **quotes**, **invoices**, **payments**, **visits**, **tasks**, **projects**, **services**, **templates**, **custom_field_defs**, **custom_field_values**, **automations**, **modules_bought**, and **files**. Quotes and invoices carry their lines, and money carries its stored cents and currency. **leads** holds the people still in the lead pipeline, and **contacts** holds every person. Dates are ISO strings. No password, key, token, or file download link is in the file.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the card shows **The file could not be made. Try again.**, no file was saved. Press **Download my data** again.",
+      "If you are Staff, ask the business owner to download the data. Only the business owner can download the data.",
+      "If the file is missing a kind of record, check that the record was saved on its page in this business. The file covers only the business you are signed in to.",
+    ],
+    whatHappensNext:
+      "Keep the file somewhere safe. Read [[account/settings]] to change your business details, or [[account/team]] to manage who can sign in.",
+    related: ["account/settings", "account/team"],
+    source:
+      "app/(client)/settings/page.tsx; app/(client)/settings/data/export/route.ts; components/client/settings/DataExportCard.tsx; lib/data-export.ts; lib/db/tenant-data-export.ts; lib/toast.ts",
+    labels: [
+      "Settings",
+      "Team",
+      "Data",
+      "Download my data",
+      "Only the business owner can download the data.",
+      "Building your file...",
+      "Data exported",
+      "The file could not be made. Try again.",
+    ],
+    routes: ["/settings"],
+  },
+  {
+    topic: "account",
     slug: "team",
     section: "Your business",
     title: "Invite people and set roles",
