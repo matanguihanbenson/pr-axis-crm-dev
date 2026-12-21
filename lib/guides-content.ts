@@ -1769,7 +1769,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. Each empty section says there is nothing yet.",
+      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. When Projects is on, the **Time** block shows logged hours for this person. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
@@ -1790,6 +1790,18 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "If Projects is on, read **Projects** for the work linked to this person.",
         see: "Each project with its stage and due date, or **No project is set up for this person yet.** Press **Add project** to add one for this person, or **All projects** to open Projects.",
+      },
+      {
+        text: "If Projects is on, read **Time** below the existing blocks.",
+        see: "**Total logged** shows all logged hours on this account to one decimal. **This week** shows the hours logged Monday through today. Each row shows the date, project, task, person and duration. Press a project name to open its project page. Hours count entries on projects linked to this person or to the person's company. A running timer is not counted until you stop it.",
+      },
+      {
+        text: "Press **Show more** under **Time** to load the next 20 entries.",
+        see: "The block starts with the last 20 entries, newest first. **Show more** adds the next 20 entries from the server.",
+      },
+      {
+        text: "When no time is logged, read **No time on this account yet.**",
+        see: "A row appears after time is logged on a project linked to this person or to the person's company and the timer is stopped.",
       },
       {
         text: "Read **Next follow-up**.",
@@ -1863,6 +1875,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "Some sections appear only when your business uses that feature.",
       "If **Work with this person** does not show, your plan does not include any of those parts.",
+      "If **Time** reads **No time on this account yet.**, log time on a linked project and stop the timer, or check that the project names this person or the person's company.",
       "**Emails** and **Recent activity** show only to a user with mail access or the owner.",
       "If a deal is missing, clear the board filters, or open **Pipeline** and search the deal title.",
       "If you are not the owner, customer replies do not show on the contact timeline.",
@@ -1875,7 +1888,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/ContactStory.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/contact-story.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-490; D-511; D-514; D-521; D-526",
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/ContactStory.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/contact-story.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-490; D-511; D-514; D-521; D-526",
     labels: [
       "Contacts",
       "Contact",
@@ -1892,6 +1905,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Show older",
       "Nothing has happened with this contact yet.",
       "Projects",
+      "Time",
+      "Total logged",
+      "This week",
+      "Show more",
+      "No time on this account yet.",
       "No project is set up for this person yet.",
       "Add project",
       "All projects",

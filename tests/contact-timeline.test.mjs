@@ -657,6 +657,6 @@ test("the Timeline card uses day headings, Show older and the empty line, and th
   assert.ok(article.includes("**Today**"));
   assert.ok(article.includes("**Yesterday**"));
   assert.ok(article.includes("**Nothing has happened with this contact yet.**"));
-  assert.equal(article.includes("**Show more**"), false);
+  assert.ok(article.includes("**No time on this account yet.**"));
   assert.equal(article.includes("**Customer link**"), false);
 });
