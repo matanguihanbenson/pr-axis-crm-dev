@@ -13,6 +13,7 @@ import {
   writeQuoteLink,
 } from "@/lib/db/quote-links";
 import type { Tenant } from "@/lib/db/types";
+import { mailFailureLine, senderFailureLine } from "@/lib/mail-failure-words";
 import { newQuoteToken, sendQuoteMail } from "@/lib/mail/quote-send";
 import type { MailProvider } from "@/lib/mail/providers/types";
 
@@ -40,6 +41,9 @@ export async function sendQuoteToCustomer(
   input: SendQuoteInput,
 ): Promise<SendQuoteResult> {
   const now = input.now ?? new Date();
+  const missingSender = senderFailureLine(input.from);
+  if (missingSender) return { status: "failed", message: missingSender };
+
   const found = await getQuoteForSend(admin, input.tenant.id, input.quoteId);
   if (!found.ok) return { status: "failed", message: QUOTE_SEND.failed };
   if (!found.data) return { status: "failed", message: QUOTE_SEND.failed };
@@ -105,7 +109,7 @@ export async function sendQuoteToCustomer(
       },
       token,
     );
-    return { status: "failed", message: QUOTE_SEND.failed };
+    return { status: "failed", message: mailFailureLine(sent.message) };
   }
 
   return { status: "sent", message: QUOTE_SEND.sent };
