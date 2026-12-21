@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Trash2 } from "lucide-react";
+
 import { DateInput } from "@astryxdesign/core/DateInput";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { LineItemsFields, newDraftLine, type DraftLine } from "@/components/shared/LineItemsFields";
 import { SearchablePicker } from "@/components/shared/SearchablePicker";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
@@ -22,10 +23,9 @@ import {
 } from "@/lib/quotes-words";
 
 type Person = { id: string; label: string; description?: string };
-type DraftLine = { key: number; description: string; quantity: string; price: string };
 
 const NO_SERVICE = { value: "", label: "No service" };
-const NEW_LINE = (key: number): DraftLine => ({ key, description: "", quantity: "1", price: "" });
+const NEW_LINE = newDraftLine;
 
 /**
  * One form: who it is for, what the job is, the lines, and a total that follows
@@ -59,10 +59,6 @@ export function QuoteForm({
   );
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  function patchLine(key: number, patch: Partial<DraftLine>) {
-    setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
-  }
 
   function chooseService(value: string) {
     setServiceId(value);
@@ -224,56 +220,7 @@ export function QuoteForm({
           }
         />
         <CardBody className="space-y-4 border-t border-hairline">
-          {lines.map((line, index) => {
-            const quantity = Number(line.quantity);
-            const cents = parsePriceToCents(line.price);
-            const lineTotal =
-              Number.isFinite(quantity) && quantity > 0 && cents !== null
-                ? lineTotalCents(quantity, cents)
-                : 0;
-            return (
-              <div key={line.key} className="grid gap-3 sm:grid-cols-[1fr_7rem_9rem_auto]">
-                <Input
-                  label={index === 0 ? "Line" : `Line ${index + 1}`}
-                  value={line.description}
-                  onChange={(event) => patchLine(line.key, { description: event.target.value })}
-                  placeholder="Front brake pads"
-                  maxLength={200}
-                />
-                <Input
-                  label="Quantity"
-                  value={line.quantity}
-                  onChange={(event) => patchLine(line.key, { quantity: event.target.value })}
-                  inputMode="decimal"
-                  maxLength={8}
-                />
-                <Input
-                  label="Unit price"
-                  value={line.price}
-                  onChange={(event) => patchLine(line.key, { price: event.target.value })}
-                  placeholder="25.00"
-                  inputMode="decimal"
-                  maxLength={20}
-                />
-                <div className="flex items-end justify-between gap-2 pb-1">
-                  <span className="text-sm text-muted">{quotePriceWords(lineTotal, currency)}</span>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    iconOnly
-                    aria-label={`Remove line ${index + 1}`}
-                    icon={<Trash2 className="size-4" />}
-                    onClick={() =>
-                      setLines((current) =>
-                        current.length === 1 ? current : current.filter((row) => row.key !== line.key),
-                      )
-                    }
-                  />
-                </div>
-              </div>
-            );
-          })}
+          <LineItemsFields lines={lines} currency={currency} onChange={setLines} />
 
           <p className="border-t border-hairline pt-3 text-base font-semibold text-ink">
             Total {quoteTotalWords(totalCents, currency)}

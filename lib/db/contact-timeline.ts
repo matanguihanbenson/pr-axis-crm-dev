@@ -650,6 +650,17 @@ export async function getContactTimelinePage(
           currency: invoice ? (invoice.currency ?? currency) : null,
           href: invoice ? `/invoices/${invoice.id}` : null,
         });
+      } else if (row.action === "invoice.updated") {
+        const invoice = uniqueByLabel(invoiceMatches, label);
+        entries.push({
+          key: `activity-${row.id}`,
+          kind: "invoice",
+          at: row.created_at,
+          line: contactStoryLines.invoiceUpdated(invoice?.number ?? label),
+          amountCents: invoice ? Number(invoice.total_cents) : null,
+          currency: invoice ? (invoice.currency ?? currency) : null,
+          href: invoice ? `/invoices/${invoice.id}` : null,
+        });
       } else if (row.action === "invoice.sent") {
         const invoice = uniqueByLabel(invoiceMatches, label);
         if (invoice && invoiceSentIds.has(invoice.id)) continue;

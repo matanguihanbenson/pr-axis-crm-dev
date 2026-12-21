@@ -15,6 +15,7 @@ import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { InvoiceTrackedTime } from "@/components/client/invoices/InvoiceTrackedTime";
 import { InvoiceReminders } from "@/components/client/invoices/InvoiceReminders";
 import { InvoiceReminderProvider } from "@/components/client/invoices/InvoiceReminderProvider";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -220,13 +221,23 @@ export default async function InvoiceDetailPage({
             title={tenant.business_name}
             description="This is what your customer reads."
             action={
-              data.state === "draft" ? (
-                <InvoiceTrackedTime
-                  invoiceId={data.id}
-                  currency={currency}
-                  canWrite={canWrite}
-                  today={today}
-                />
+              data.state === "draft" && canWrite ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    href={`/invoices/${data.id}/edit`}
+                    size="sm"
+                    variant="secondary"
+                    className="min-h-11 sm:min-h-0"
+                  >
+                    Edit invoice
+                  </Button>
+                  <InvoiceTrackedTime
+                    invoiceId={data.id}
+                    currency={currency}
+                    canWrite={canWrite}
+                    today={today}
+                  />
+                </div>
               ) : null
             }
           />

@@ -5306,6 +5306,18 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The customer's name, or **No customer**, and **No lines are on this invoice.** when it has no lines. A sent invoice with money still owed shows **Overdue by 6 days** on its page and in the list.",
       },
       {
+        text: "On a **Draft** invoice, press **Edit invoice** beside **Add tracked time** to change the note, the dates and the lines.",
+        see: "The **Edit invoice** page with **Issue date**, **Due date**, **Note** and **Lines**. Staff who cannot change invoices sees no press.",
+      },
+      {
+        text: "Change the lines with **Add line**, the **Line**, **Quantity** and **Unit price** fields, and the remove button beside a line.",
+        see: "The total under the lines follows what you type. The server works out the final total from the lines, and the amount is rounded once per line. A line cannot be empty, a quantity must be more than zero, and a unit price takes up to two decimals such as 25.00.",
+      },
+      {
+        text: "Press **Save invoice**. The invoice keeps its number, and a removed line gives its tracked hours back to unused.",
+        see: "The loading toast **Saving the invoice...**, then **Invoice saved** only after the server confirms, and the invoice page with the new lines and total. If the save fails, the form goes back to the saved draft and a plain line says why. When someone else changed the invoice first, it reads **This invoice changed. Reload and try again.** A sent, paid or void invoice has no **Edit invoice** press and refuses the save on the server.",
+      },
+      {
         text: "When the business owner has set **How to pay**, read the small **How to pay** block beside **Total**.",
         see: "The block shows the same words the customer reads on the invoice link, with line breaks kept. It is hidden when no How to pay text is set.",
       },
@@ -6152,7 +6164,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Reports",
     title: "The Reports page",
     answer:
-      "**Reports** shows how the business is doing beyond today. Every block reads the records for this business, and money uses the business currency.",
+      "**Reports** shows how the business is doing beyond today. Every block reads the records for this business, and money uses the business currency. The **Time** tab shows logged hours by project and by person when Projects is on.",
     steps: [
       {
         text: "Open **Reports**.",
@@ -6185,6 +6197,18 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Read a row of the list under the bands.",
         see: "One row per unpaid invoice, oldest due first: the client or company name links to the invoice, then the invoice number, the due date, the days late and the amount still owed. A part payment lowers the amount still owed; an invoice paid in full and a cancelled or void invoice are not in the list. **Show more** loads the next 25 rows.",
+      },
+      {
+        text: "Press **Time** to read logged hours by project and by person. The tab shows when Projects is on.",
+        see: "Three numbers at the top: **Total hours**, **People with hours** and **Projects with hours**. Below them, **By project** lists each project with its hours to one decimal and the number of people who logged time. **By person** lists each person with their hours to one decimal and the number of projects. Each group is sorted by hours, highest first. Press a project name to open its project page.",
+      },
+      {
+        text: "Pick a range on **Time**: **This week**, **Last month** or **Custom dates**.",
+        see: "**This week** is the default and runs Monday through today in the business time zone. **Last month** is the whole calendar month before this one. **Custom dates** shows **Start date** and **End date** fields and an **Apply** button. Both dates are included. The dates show under the range buttons.",
+      },
+      {
+        text: "Press **Show more** under a group to load the next 25 rows.",
+        see: "Each group shows 25 rows at a time. **Show more** loads 25 more rows in that group on the server. When nothing was logged in the range, read **No time in this range.** and a line tells you to change the dates.",
       },
       {
         text: "Read the summary line under the range buttons.",
@@ -6231,6 +6255,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If a block shows its empty line, there are no matching records in that range. Pick another range to check a different period.",
       "**Still owed** always shows the balance as of today, so changing the range does not change it.",
       "**Clients** always covers the last 12 months and does not follow the range buttons.",
+      "If **Time** reads **No time in this range.**, pick **Last month** or **Custom dates** to check another period.",
       "If money shows in the wrong currency symbol, check the business currency in Settings.",
     ],
     whatHappensNext:
@@ -6241,12 +6266,23 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; D-460; D-493; D-520",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; D-460; D-493; D-520",
     labels: [
       "Reports",
       "Overview",
       "Clients",
       "Owed to you",
+      "Time",
+      "Total hours",
+      "People with hours",
+      "Projects with hours",
+      "By project",
+      "By person",
+      "Custom dates",
+      "Start date",
+      "End date",
+      "Apply",
+      "No time in this range.",
       "Total still owed",
       "Late",
       "Average days late",
