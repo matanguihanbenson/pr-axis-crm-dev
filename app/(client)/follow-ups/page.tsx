@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,6 +8,7 @@ import { FollowUpSearch } from "@/components/client/follow-ups/FollowUpSearch";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { PanelSkeleton } from "@/components/shared/PanelSkeleton";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Card } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -22,43 +24,35 @@ import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Follow-ups" };
 
-export default async function FollowUpsPage({
-  searchParams,
+async function FollowUps({
+  tenantId,
+  userId,
+  today,
+  search,
+  owner,
+  canWrite,
 }: {
-  searchParams: Promise<{ q?: string; owner?: string }>;
+  tenantId: string;
+  userId: string;
+  today: string;
+  search: string;
+  owner: "me" | null;
+  canWrite: boolean;
 }) {
-  const session = await getClientSession();
-  if (!session.ok) {
-    const failure = await logPageFailure(
-      session.error instanceof AppError ? session.error : new AppError("CRM_PAGE_LOAD_FAILED"),
-      { module: "tasks" },
-    );
-    return <PageError failure={failure} />;
-  }
-
-  const { tenant, role, userId } = session.data;
-  if (!isClientRole(role)) notFound();
-  await requireFeatureEnabled(tenant.id, "core_crm", "tasks");
-
   const supabase = await getServerSupabase();
   if (!supabase) {
     return (
       <PanelError
         failure={await logPageFailure(new AppError("CRM_CONFIG_MISSING"), {
-          tenantId: tenant.id,
+          tenantId,
           module: "tasks",
         })}
       />
     );
   }
 
-  const params = await searchParams;
-  const search = z.string().trim().max(80).catch("").parse(params.q);
-  const owner = params.owner === "me" ? "me" : null;
-  const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
-
   const [result, members] = await Promise.all([
-    listFollowUps(supabase, tenant.id, {
+    listFollowUps(supabase, tenantId, {
       today,
       ownerId: owner === "me" ? userId : null,
       search,
@@ -68,9 +62,7 @@ export default async function FollowUpsPage({
 
   if (!result.ok) {
     return (
-      <PanelError
-        failure={await logPageFailure(result.error, { tenantId: tenant.id, module: "tasks" })}
-      />
+      <PanelError failure={await logPageFailure(result.error, { tenantId, module: "tasks" })} />
     );
   }
 
@@ -81,18 +73,6 @@ export default async function FollowUpsPage({
 
   return (
     <>
-      <PageHeader
-        title="Follow-ups"
-        description="Every open task in one place, in the order it needs you."
-        info={
-          <InfoPopover
-            title="Follow-ups"
-            label="Follow-ups"
-            body="This page gathers every open task. Overdue work comes first, then today, this week, later, and tasks with no due date. Mark a task done to clear it from the list, or snooze it to tomorrow."
-          />
-        }
-      />
-
       <p className="text-sm font-medium tabular-nums text-ink">
         {FOLLOW_UP_SUMMARY.open(result.data.total, result.data.overdue)}
       </p>
@@ -121,11 +101,62 @@ export default async function FollowUpsPage({
           overdue={result.data.overdue}
           today={today}
           ownerLabels={ownerLabels}
-          canWrite={can(role, "contacts.write")}
+          canWrite={canWrite}
           filtered={filtered}
           clearHref="/follow-ups"
         />
       </Card>
+    </>
+  );
+}
+
+export default async function FollowUpsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; owner?: string }>;
+}) {
+  const session = await getClientSession();
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError ? session.error : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "tasks" },
+    );
+    return <PageError failure={failure} />;
+  }
+
+  const { tenant, role, userId } = session.data;
+  if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "tasks");
+
+  const params = await searchParams;
+  const search = z.string().trim().max(80).catch("").parse(params.q);
+  const owner = params.owner === "me" ? "me" : null;
+  const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
+
+  return (
+    <>
+      <PageHeader
+        title="Follow-ups"
+        description="Every open task in one place, in the order it needs you."
+        info={
+          <InfoPopover
+            title="Follow-ups"
+            label="Follow-ups"
+            body="This page gathers every open task. Overdue work comes first, then today, this week, later, and tasks with no due date. Mark a task done to clear it from the list, or snooze it to tomorrow."
+          />
+        }
+      />
+
+      <Suspense fallback={<PanelSkeleton label="Loading follow-ups" />}>
+        <FollowUps
+          tenantId={tenant.id}
+          userId={userId}
+          today={today}
+          search={search}
+          owner={owner}
+          canWrite={can(role, "contacts.write")}
+        />
+      </Suspense>
     </>
   );
 }

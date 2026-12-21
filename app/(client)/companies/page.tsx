@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -9,6 +10,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { PanelSkeleton } from "@/components/shared/PanelSkeleton";
 import { Pagination } from "@/components/shared/Pagination";
 import { AddCompanyDialog } from "@/components/client/AddCompanyDialog";
 import { CompanyListMark } from "@/components/client/companies/CompanyListMark";
@@ -32,52 +34,43 @@ export const metadata: Metadata = { title: "Companies" };
 
 const PAGE_SIZE = 50;
 
-export default async function CompaniesPage({
-  searchParams,
+type PageParams = { q?: string; page?: string; sort?: string; dir?: string; new?: string };
+
+async function CompaniesTable({
+  tenantId,
+  currency,
+  search,
+  page,
+  params,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; sort?: string; dir?: string; new?: string }>;
+  tenantId: string;
+  currency: string | null;
+  search: string;
+  page: number;
+  params: PageParams;
 }) {
-  const session = await getClientSession();
-  if (!session.ok) {
-    const failure = await logPageFailure(
-      session.error instanceof AppError
-        ? session.error
-        : new AppError("CRM_PAGE_LOAD_FAILED"),
-      { module: "companies" },
-    );
-    return <PageError failure={failure} />;
-  }
-
-  const { tenant, role } = session.data;
-  if (!isClientRole(role)) notFound();
-  await requireFeatureEnabled(tenant.id, "core_crm", "contacts");
-
   const supabase = await getServerSupabase();
   if (!supabase) {
-    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
+    return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
 
-  const params = await searchParams;
-  const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
-  const search = params.q?.trim() ?? "";
-
   const [companies, allCompanies, companyFields] = await Promise.all([
-    listCompaniesWithCounts(supabase, tenant.id, {
+    listCompaniesWithCounts(supabase, tenantId, {
       search,
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
     }),
-    countCompanies(supabase, tenant.id),
-    listFieldDefs(supabase, tenant.id, "company"),
+    countCompanies(supabase, tenantId),
+    listFieldDefs(supabase, tenantId, "company"),
   ]);
   if (companies.ok && !allCompanies.ok) {
-    await logPageFailure(allCompanies.error, { tenantId: tenant.id, module: "companies" });
+    await logPageFailure(allCompanies.error, { tenantId, module: "companies" });
   }
   const companyFieldValues =
     companyFields.ok && companies.ok && companies.data.rows.length
       ? await readFieldValuesForRecords(
           supabase,
-          tenant.id,
+          tenantId,
           companyFields.data.active.map((field) => field.id),
           companies.data.rows.map((row) => row.id),
         )
@@ -132,6 +125,137 @@ export default async function CompaniesPage({
   ];
 
   return (
+    <Card className="@container">
+      <CardBody flush className="divide-y divide-hairline">
+        <header className="flex flex-wrap items-end justify-between gap-3 px-4 py-3">
+          <LiveSearchField
+            param="q"
+            initial={search}
+            label="Search companies"
+            placeholder="Name or website"
+            showLabel
+            className="w-full max-w-md"
+          />
+          <div className="flex flex-wrap items-center gap-2">
+            {companies.ok ? (
+              <p role="status" className="pb-1 text-sm font-medium tabular-nums text-ink">
+                {listCountLine({
+                  shown: companies.data.total,
+                  total: allCompanies.ok ? allCompanies.data : companies.data.total,
+                  one: "company",
+                  many: "companies",
+                })}
+              </p>
+            ) : null}
+            {search ? (
+              <Button size="sm" variant="secondary" href="/companies">
+                Clear search
+              </Button>
+            ) : null}
+            <DownloadCsvButton
+              kind="companies"
+              params={{ q: search, sort: params.sort, dir: params.dir }}
+            />
+          </div>
+        </header>
+
+        {companies.ok ? (
+          <>
+            <DataTable
+            embedded
+            rowHref={(row) => `/companies/${row.id}`}
+              actions={(row) => (
+                <CompanyRowActions
+                  company={row}
+                  fields={
+                    companyFields.ok
+                      ? fieldsWithValues(
+                          companyFields.data.active,
+                          companyFieldValues?.ok ? companyFieldValues.data[row.id] : undefined,
+                        )
+                      : undefined
+                  }
+                  currency={currency}
+                />
+              )}
+              columns={columns}
+              rows={companies.data.rows}
+              getRowKey={(row) => row.id}
+              sort={parseSort(params, { key: "name", direction: "asc" })}
+              sortBasePath="/companies"
+              sortParams={{ q: params.q, page: params.page }}
+              empty={
+                <EmptyState
+                  headingLevel={2}
+                  icon={Building2}
+                  title={search ? "No companies match that search." : "No companies yet."}
+                  description={
+                    search
+                      ? "Try another name or website, or clear the search."
+                      : "Win a lead with a company, or add a company name to a person."
+                  }
+                  action={
+                    search ? (
+                      <Button size="sm" variant="secondary" href="/companies">
+                        Clear search
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" href="/leads?tab=found">
+                        Find clients
+                      </Button>
+                    )
+                  }
+                />
+              }
+            />
+            {pageCount > 1 && <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs tabular-nums text-muted">
+              <p>
+                {companies.data.total === 0
+                  ? "No companies"
+                  : `Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, companies.data.total)} of ${companies.data.total}`}
+              </p>
+              <Pagination page={page} pages={pageCount} href={pageHref} label="Company pages" />
+            </footer>}
+          </>
+        ) : (
+          <PanelError
+            failure={await logPageFailure(companies.error, {
+              tenantId,
+              module: "companies",
+            })}
+          />
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
+export default async function CompaniesPage({
+  searchParams,
+}: {
+  searchParams: Promise<PageParams>;
+}) {
+  const session = await getClientSession();
+  if (!session.ok) {
+    const failure = await logPageFailure(
+      session.error instanceof AppError
+        ? session.error
+        : new AppError("CRM_PAGE_LOAD_FAILED"),
+      { module: "companies" },
+    );
+    return <PageError failure={failure} />;
+  }
+
+  const { tenant, role } = session.data;
+  if (!isClientRole(role)) notFound();
+  await requireFeatureEnabled(tenant.id, "core_crm", "contacts");
+
+  const params = await searchParams;
+  const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+  const search = params.q?.trim() ?? "";
+  const canWrite = can(role, "contacts.write");
+
+  return (
     <>
       <PageHeader
         title="Companies"
@@ -144,7 +268,7 @@ export default async function CompaniesPage({
           />
         }
         actions={
-          can(role, "contacts.write") ? (
+          canWrite ? (
             <AddCompanyDialog
               defaultOpen={params.new === "1"}
               closeHref={params.new === "1" ? "/companies" : undefined}
@@ -153,108 +277,15 @@ export default async function CompaniesPage({
         }
       />
 
-      <Card className="@container">
-        <CardBody flush className="divide-y divide-hairline">
-          <header className="flex flex-wrap items-end justify-between gap-3 px-4 py-3">
-            <LiveSearchField
-              param="q"
-              initial={search}
-              label="Search companies"
-              placeholder="Name or website"
-              showLabel
-              className="w-full max-w-md"
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              {companies.ok ? (
-                <p role="status" className="pb-1 text-sm font-medium tabular-nums text-ink">
-                  {listCountLine({
-                    shown: companies.data.total,
-                    total: allCompanies.ok ? allCompanies.data : companies.data.total,
-                    one: "company",
-                    many: "companies",
-                  })}
-                </p>
-              ) : null}
-              {search ? (
-                <Button size="sm" variant="secondary" href="/companies">
-                  Clear search
-                </Button>
-              ) : null}
-              <DownloadCsvButton
-                kind="companies"
-                params={{ q: search, sort: params.sort, dir: params.dir }}
-              />
-            </div>
-          </header>
-
-          {companies.ok ? (
-            <>
-              <DataTable
-              embedded
-              rowHref={(row) => `/companies/${row.id}`}
-                actions={(row) => (
-                  <CompanyRowActions
-                    company={row}
-                    fields={
-                      companyFields.ok
-                        ? fieldsWithValues(
-                            companyFields.data.active,
-                            companyFieldValues?.ok ? companyFieldValues.data[row.id] : undefined,
-                          )
-                        : undefined
-                    }
-                    currency={tenant.currency_code ?? null}
-                  />
-                )}
-                columns={columns}
-                rows={companies.data.rows}
-                getRowKey={(row) => row.id}
-                sort={parseSort(params, { key: "name", direction: "asc" })}
-                sortBasePath="/companies"
-                sortParams={{ q: params.q, page: params.page }}
-                empty={
-                  <EmptyState
-                    headingLevel={2}
-                    icon={Building2}
-                    title={search ? "No companies match that search." : "No companies yet."}
-                    description={
-                      search
-                        ? "Try another name or website, or clear the search."
-                        : "Win a lead with a company, or add a company name to a person."
-                    }
-                    action={
-                      search ? (
-                        <Button size="sm" variant="secondary" href="/companies">
-                          Clear search
-                        </Button>
-                      ) : (
-                        <Button size="sm" variant="secondary" href="/leads?tab=found">
-                          Find clients
-                        </Button>
-                      )
-                    }
-                  />
-                }
-              />
-              {pageCount > 1 && <footer className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs tabular-nums text-muted">
-                <p>
-                  {companies.data.total === 0
-                    ? "No companies"
-                    : `Showing ${(page - 1) * PAGE_SIZE + 1} to ${Math.min(page * PAGE_SIZE, companies.data.total)} of ${companies.data.total}`}
-                </p>
-                <Pagination page={page} pages={pageCount} href={pageHref} label="Company pages" />
-              </footer>}
-            </>
-          ) : (
-            <PanelError
-              failure={await logPageFailure(companies.error, {
-                tenantId: tenant.id,
-                module: "companies",
-              })}
-            />
-          )}
-        </CardBody>
-      </Card>
+      <Suspense fallback={<PanelSkeleton label="Loading companies" />}>
+        <CompaniesTable
+          tenantId={tenant.id}
+          currency={tenant.currency_code ?? null}
+          search={search}
+          page={page}
+          params={params}
+        />
+      </Suspense>
     </>
   );
 }

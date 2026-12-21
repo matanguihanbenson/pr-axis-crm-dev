@@ -99,11 +99,12 @@ export default async function PipelinePage({
   // A "later" lead becomes a lead again before the board reads its cards, and
   // the reads around it do not depend on that write, so they share a round trip.
   const laterLeads = pickUpLaterLeads(supabase, tenantId);
-  const [members, allPipelines, currency, enabledModules] = await Promise.all([
+  const [members, allPipelines, currency, enabledModules, dealFields] = await Promise.all([
     followUpAssignees(supabase),
     listPipelines(supabase, tenantId, { includeArchived: true }),
     getTenantCurrency(supabase, tenantId),
     getEnabledModuleIds(tenantId),
+    listFieldDefs(supabase, tenantId, "deal"),
   ]);
   await laterLeads;
 
@@ -142,7 +143,6 @@ export default async function PipelinePage({
     { sort: single("sort"), dir: single("dir") },
     { key: "created", direction: "desc" },
   );
-  const dealFields = await listFieldDefs(supabase, tenantId, "deal");
   if (!dealFields.ok) return <ErrorBox error={dealFields.error} showCode={role === "praxis_admin"} />;
   const dealFieldValues = await readFieldValuesForRecords(
     supabase,

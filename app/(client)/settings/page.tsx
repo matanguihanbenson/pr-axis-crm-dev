@@ -61,11 +61,11 @@ export default async function SettingsPage({
     getEnabledModuleIds(tenant.id),
   ]);
   const bookingEnabled = enabled.includes("booking_page");
-  const bookingLink = bookingEnabled ? await readBookingLink(tenant.id) : null;
 
   const supabase = await getServerSupabase();
   const admin = getAdminSupabase();
-  const [reviewSettings, planState, paymentCatalog, sendingDomainView, howToPay] = await Promise.all([
+  const [bookingLink, reviewSettings, planState, paymentCatalog, sendingDomainView, howToPay] = await Promise.all([
+    bookingEnabled ? readBookingLink(tenant.id) : Promise.resolve(null),
     supabase ? getReviewSettings(supabase, tenant.id) : Promise.resolve(null),
     supabase ? readPlanLimitState(supabase, tenant.id) : Promise.resolve(null),
     readPaymentCatalog().catch(() => null),

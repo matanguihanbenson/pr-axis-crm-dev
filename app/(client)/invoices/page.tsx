@@ -113,7 +113,8 @@ export default async function InvoicesPage({
   const query = parseInvoiceSearch(params.q);
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
 
-  const [invoices, contactName] = await Promise.all([
+  // Five independent reads, so the page waits on one round trip, not five.
+  const [invoices, contactName, summary, reminderMode, invoiceLimitLine] = await Promise.all([
     listCustomerInvoices(supabase, tenant.id, today, {
       state: stateFilter,
       companyId,
@@ -126,6 +127,9 @@ export default async function InvoicesPage({
       sentWithBalance: report?.filter === "unpaid" ? true : undefined,
     }),
     readContactFilterName(supabase, tenant.id, contactId),
+    getCustomerInvoiceSummary(supabase, today),
+    getCustomerInvoiceReminderMode(supabase, tenant.id),
+    readPlanLimitLine(supabase, tenant.id, "invoices_month"),
   ]);
   if (!invoices.ok) {
     return (
@@ -141,7 +145,6 @@ export default async function InvoicesPage({
       />
     );
   }
-  const summary = await getCustomerInvoiceSummary(supabase, today);
   if (!summary.ok) {
     return (
       <PanelError
@@ -149,7 +152,6 @@ export default async function InvoicesPage({
       />
     );
   }
-  const reminderMode = await getCustomerInvoiceReminderMode(supabase, tenant.id);
   if (!reminderMode.ok) {
     return (
       <PanelError
@@ -157,7 +159,6 @@ export default async function InvoicesPage({
       />
     );
   }
-  const invoiceLimitLine = await readPlanLimitLine(supabase, tenant.id, "invoices_month");
   const canWrite = can(role, "settings.write");
 
   const visibleInvoices = filterInvoiceRows(invoices.data.rows, query);

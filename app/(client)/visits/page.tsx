@@ -91,7 +91,7 @@ export default async function VisitsPage({
     statusFilter,
   };
 
-  const [upcomingResult, earlierResult, people, services, contactName] = await Promise.all([
+  const [upcomingResult, earlierResult, people, services, contactName, enabledModules] = await Promise.all([
     getVisitsPage(
       supabase,
       tenant.id,
@@ -113,6 +113,7 @@ export default async function VisitsPage({
     followUpAssignees(supabase),
     listActiveServices(supabase, tenant.id),
     readContactFilterName(supabase, tenant.id, contactId ?? undefined),
+    getEnabledModuleIds(tenant.id),
   ]);
   if (!upcomingResult.ok) {
     return <ClientPageFailure error={upcomingResult.error} tenantId={tenant.id} module="appointment" />;
@@ -184,7 +185,7 @@ export default async function VisitsPage({
       }
     : upcoming.summary;
 
-  const bookingEnabled = (await getEnabledModuleIds(tenant.id)).includes("booking_page");
+  const bookingEnabled = enabledModules.includes("booking_page");
   const bookingLink = bookingEnabled ? await readBookingLink(tenant.id) : null;
 
   return (
