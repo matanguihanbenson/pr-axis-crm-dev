@@ -9,7 +9,9 @@ import {
   elapsedMinutes,
   emptyProjectTime,
   emptyTaskTime,
+  projectTimeTotalsByProject,
   type ProjectTimeData,
+  type ProjectTimeTotals,
   type RunningTimer,
   type TaskTimeData,
   type TimeEntryRow,
@@ -47,6 +49,12 @@ type RawProjectTime = {
 type RawTaskTime = {
   total_minutes?: unknown;
   running?: unknown;
+};
+
+type RawProjectTimeRow = {
+  project_id?: unknown;
+  minutes?: unknown;
+  spent_on?: unknown;
 };
 
 type RawTaskTimeRow = {
@@ -273,6 +281,40 @@ export async function getProjectTimePage(
   });
   if (!result.ok) return { ok: false, error: plainTimeError(result.error) };
   return { ok: true, data: mapProjectTime(result.data) };
+}
+
+/** One added query for the Projects list: totals for all rows shown at once. */
+export async function getProjectTimeTotals(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { projectIds: readonly string[]; weekStart: string },
+): Promise<Result<Record<string, ProjectTimeTotals>>> {
+  const ids = [...new Set(options.projectIds)].filter((id) => z.uuid().safeParse(id).success);
+  if (ids.length === 0) return { ok: true, data: {} };
+  const result = await query<RawProjectTimeRow[]>(async () => {
+    const { data, error } = await supabase
+      .from("time_entries")
+      .select("project_id, minutes, spent_on")
+      .eq("tenant_id", tenantId)
+      .in("project_id", ids)
+      .not("minutes", "is", null);
+    if (error) return { data: null, error };
+    return { data: (data ?? []) as RawProjectTimeRow[], error: null };
+  });
+  if (!result.ok) return { ok: false, error: plainTimeError(result.error) };
+  const rows = result.data.flatMap((row) => {
+    const projectId = typeof row.project_id === "string" ? row.project_id : null;
+    const spentOn = typeof row.spent_on === "string" ? row.spent_on : null;
+    if (!projectId || !spentOn) return [];
+    if (row.minutes === null || row.minutes === undefined) return [];
+    const minutes = typeof row.minutes === "number" ? row.minutes : Number(row.minutes);
+    if (!Number.isFinite(minutes)) return [];
+    return [{ projectId, minutes, spentOn }];
+  });
+  return {
+    ok: true,
+    data: projectTimeTotalsByProject(rows, ids, options.weekStart),
+  };
 }
 
 export async function findTaskForTime(

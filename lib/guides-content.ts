@@ -2602,7 +2602,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
+      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts. When Projects is on, **Your week** follows **Overview** with hours logged this week. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
     steps: [
       {
         text: "If this is a new business, start with **Set up your workspace** above **Today**.",
@@ -2627,6 +2627,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Beside **Money**, or across **Overview** when Quotes is off, read the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
         see: "A number on each card. The small question mark on a card explains what it counts.",
+      },
+      {
+        text: "Read **Your week** under **Overview** when Projects is on. **This week** runs Monday through today in the business time zone. It shows **Your hours** to one decimal and how they compare with last month's same week. An owner or admin also sees **Everyone's hours** in the business.",
+        see: "The **Your week** card with **Your hours** and the comparison line, such as **Same as last month's same week** or a change in hours. **Everyone's hours** shows beside your hours only for an owner or admin. A running timer does not count until you press **Stop**. The question mark explains the card.",
+      },
+      {
+        text: "Read **Top projects this week** in **Your week**. Press a project name to open the project, press **Show the rest** when more projects are loaded, press **See the time** to open **Projects**, or press **Start a timer** to open **Tasks**.",
+        see: "Project rows with the project name and its hours to one decimal. **Show the rest** opens the other rows already loaded. **See the time** opens **Projects** and **Start a timer** opens **Tasks**. When no time is logged, read **No time logged this week.**",
       },
       {
         text: "In **Follow-ups and leads**, work the **Follow-ups** card from top to bottom. It is grouped as **Overdue**, **Due today**, **Upcoming** and **No next action**.",
@@ -2654,7 +2662,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
     source:
-      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts",
+      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/YourWeekCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/dashboard-time.ts; lib/dashboard-time.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts; supabase/migrations/20261222140000_dashboard_time_week.sql",
     labels: [
       "Dashboard",
       "Today",
@@ -2721,6 +2729,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No leads this week",
       "Try again",
       "Money",
+      "Your week",
+      "Your hours",
+      "Everyone's hours",
+      "Top projects this week",
+      "No time logged this week.",
+      "See the time",
+      "Start a timer",
+      "Show the rest",
+      "This week",
+      "Same as last month's same week",
+      "vs last month's same week",
       "Invoices",
       "Still owed",
       "Unpaid invoices",
@@ -5555,15 +5574,19 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Projects",
     title: "The Projects page",
     answer:
-      "**Projects** lists work that runs for a while, with its stage and due date. Filter by stage, change a stage from the row, or press **Add project** to add one.",
+      "**Projects** lists work that runs for a while, with its stage, due date and hours logged. Filter by stage, change a stage from the row, or press **Add project** to add one.",
     steps: [
       {
         text: "Open **Projects**.",
         see: "**The work that runs for a while, with its stage and due date.** The stage filters show counts such as **All (3)** and **In progress (1)**, and **Add project** sits at the top.",
       },
       {
-        text: "Read a row: **Project**, **Company**, **Person**, **Stage**, **Value**, **Start** and **Due**.",
+        text: "Read a row: **Project**, **Company**, **Person**, **Stage**, **Value**, **Hours**, **Start** and **Due**.",
         see: "**No company**, **No person**, **No value**, **No start date** or **No due date** when that fact is empty. The stage shows as **Plan**, **In progress**, **Review**, **Done** or **Cancelled**.",
+      },
+      {
+        text: "Read **Hours** in a project row: the total logged hours and this week's hours, both to one decimal.",
+        see: "**No time yet** when the project has no logged time. When time is logged, the total shows beside this week's hours, such as **3.0 h total** and **2.5 h this week**. A running timer counts only after you stop it. Hours follow the stage filter and the page you are on. Open the project to read its **Time** card and press **Show more** for older entries.",
       },
       {
         text: "Choose a stage filter to see only projects in that stage, or choose **All** to see every project.",
@@ -5596,7 +5619,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[projects/one-project]] to open one project, or [[contacts-companies/the-companies-page]] to add a project from a company page.",
     related: ["projects/one-project", "contacts-companies/the-companies-page", "contacts-companies/the-contact-page"],
     source:
-      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/db/projects.ts",
+      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectHoursCell.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/db/projects.ts; lib/db/time-entries.ts; lib/time-entries.ts",
     labels: [
       "Projects",
       "The work that runs for a while, with its stage and due date.",
@@ -5613,6 +5636,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Person",
       "Stage",
       "Value",
+      "Hours",
+      "No time yet",
       "Start",
       "Due",
       "No company",

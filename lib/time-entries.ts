@@ -274,6 +274,37 @@ export function timeTotals(
   return { totalMinutes, weekMinutes };
 }
 
+export type ProjectTimeTotals = {
+  totalMinutes: number;
+  weekMinutes: number;
+};
+
+/**
+ * Group readable time rows by project for the Projects list. A running timer
+ * has minutes null and counts for nothing until it stops. The totals reuse the
+ * same week rule and arithmetic as the project Time card.
+ */
+export function projectTimeTotalsByProject(
+  rows: ReadonlyArray<{ projectId: string; minutes: number | null; spentOn: string }>,
+  projectIds: readonly string[],
+  weekStart: string,
+): Record<string, ProjectTimeTotals> {
+  const wanted = new Set(projectIds);
+  const grouped = new Map<string, Array<{ minutes: number; spentOn: string }>>();
+  for (const id of projectIds) grouped.set(id, []);
+  for (const row of rows) {
+    if (!wanted.has(row.projectId)) continue;
+    if (row.minutes === null || row.minutes === undefined) continue;
+    if (!Number.isFinite(row.minutes)) continue;
+    grouped.get(row.projectId)?.push({ minutes: row.minutes, spentOn: row.spentOn });
+  }
+  const totals: Record<string, ProjectTimeTotals> = {};
+  for (const id of projectIds) {
+    totals[id] = timeTotals(grouped.get(id) ?? [], weekStart);
+  }
+  return totals;
+}
+
 /** A person may delete their own entry; an owner may delete any in the business. */
 export function canDeleteTimeEntry(
   entry: { tenantId?: string | null; createdBy: string | null },

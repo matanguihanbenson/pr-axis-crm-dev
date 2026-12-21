@@ -12,15 +12,19 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Pagination } from "@/components/shared/Pagination";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { ProjectDialog } from "@/components/client/projects/ProjectDialog";
+import { ProjectHoursCell } from "@/components/client/projects/ProjectHoursCell";
 import { ProjectRowActions } from "@/components/client/projects/ProjectRowActions";
 import { ProjectStageSelect } from "@/components/client/projects/ProjectStageSelect";
+import { dateInZone } from "@/lib/booking";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import {
   listProjectsPage,
   PROJECT_PAGE_SIZE,
   type Project,
 } from "@/lib/db/projects";
+import { getProjectTimeTotals } from "@/lib/db/time-entries";
+import { featureKey } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
@@ -33,6 +37,7 @@ import {
   type ProjectStage,
 } from "@/lib/projects";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { weekStartDate } from "@/lib/time-entries";
 import { formatDate } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 
@@ -101,6 +106,26 @@ export default async function ProjectsPage({
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const currency = tenant.currency_code ?? null;
+  const showHours = (await getEnabledFeatureKeys(tenant.id)).includes(
+    featureKey("core_crm", "projects"),
+  );
+  const hoursResult = showHours && rows.length > 0
+    ? await getProjectTimeTotals(supabase, tenant.id, {
+        projectIds: rows.map((project) => project.id),
+        weekStart: weekStartDate(dateInZone(new Date(), timeZone)),
+      })
+    : null;
+  if (hoursResult && !hoursResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(hoursResult.error, {
+          tenantId: tenant.id,
+          module: "projects",
+        })}
+      />
+    );
+  }
+  const hoursByProject = hoursResult && hoursResult.ok ? hoursResult.data : {};
 
   const columns = [
     {
@@ -145,6 +170,17 @@ export default async function ProjectsPage({
         </span>
       ),
     },
+    ...(showHours
+      ? [
+          {
+            key: "hours",
+            header: "Hours",
+            render: (project: Project) => (
+              <ProjectHoursCell totals={hoursByProject[project.id]} />
+            ),
+          },
+        ]
+      : []),
     {
       key: "start",
       header: "Start",
