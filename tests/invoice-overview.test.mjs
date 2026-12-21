@@ -146,10 +146,10 @@ test("the empty states read as plain lines for payments, reminders and activity"
     emptyReminders,
     new RegExp(INVOICE_REMINDER.empty.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
   );
-  assert.doesNotMatch(emptyReminders, /Last reminder went out/);
+  assert.doesNotMatch(emptyReminders, /Last reminder:/);
 });
 
-test("reminders show the last send time and the count when any went out", () => {
+test("reminders show the last send time, the last three rows and who sent each", () => {
   const html = renderToStaticMarkup(
     createElement(InvoiceReminders, {
       reminders: [
@@ -161,15 +161,24 @@ test("reminders show the last send time and the count when any went out", () => 
           sentAt: "2026-12-18T08:00:00.000Z",
           createdBy: null,
         },
+        {
+          id: "r2",
+          stage: "auto_3_days",
+          reminderDay: "2026-12-19",
+          toEmail: "buyer@example.com",
+          sentAt: "2026-12-19T08:00:00.000Z",
+          createdBy: null,
+        },
       ],
       sentCount: 2,
-      lastSentAt: "2026-12-18T08:00:00.000Z",
+      lastSentAt: "2026-12-19T08:00:00.000Z",
       timeZone: "UTC",
     }),
   );
-  assert.match(html, /2 reminders were sent\./);
-  assert.match(html, /Last reminder went out Dec 18, 8:00 AM\./);
-  assert.match(html, /buyer@example\.com/);
+  assert.match(html, /Last reminder: Dec 19, 8:00 AM\./);
+  assert.match(html, /Sent by hand/);
+  assert.match(html, /Sent by automatic schedule/);
+  assert.equal((html.match(/<li/g) ?? []).length, 2);
 });
 
 test("the page loads server overview data, shows quote link and keeps one action card", () => {
@@ -206,11 +215,15 @@ test("the page loads server overview data, shows quote link and keeps one action
   assert.match(actions, /<InvoiceReminderSendButton/);
   assert.match(actions, /\{stateWords\}/);
 
-  for (const source of [stateButtons, recordButton, reminderButton, payments]) {
+  for (const source of [stateButtons, recordButton, payments]) {
     assert.match(source, /type: "loading"/);
     assert.match(source, /duration: null/);
     assert.match(source, /router\.refresh\(\)/);
   }
+  assert.match(reminderButton, /type: "loading"/);
+  assert.match(reminderButton, /duration: null/);
+  assert.match(reminderButton, /INVOICE_REMINDER\.sendingToast/);
+  assert.doesNotMatch(reminderButton, /router\.refresh\(\)/);
   assert.match(payments, /INVOICE_PAYMENT\.empty/);
   assert.match(payments, /INVOICE_PAYMENT\.paymentsTitle/);
   assert.match(payments, /INVOICE_PAYMENT\.recordedBy/);
@@ -229,7 +242,8 @@ test("the page loads server overview data, shows quote link and keeps one action
   assert.ok(article.labels.includes("Payment history"));
   assert.ok(article.labels.includes("Recorded by"));
   assert.ok(article.labels.includes("Actions"));
-  assert.ok(article.labels.includes("Last reminder went out"));
+  assert.ok(article.labels.includes("Last reminder:"));
+  assert.ok(article.labels.includes("Send a reminder now"));
   assert.match(article.source, /InvoiceActionsCard\.tsx/);
   assert.match(article.source, /lib\/db\/invoice-overview\.ts/);
   assert.ok(article.routes.includes("/invoices/[id]"));

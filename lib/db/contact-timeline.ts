@@ -640,6 +640,17 @@ export async function getContactTimelinePage(
           currency: invoice ? (invoice.currency ?? currency) : null,
           href: invoice ? `/invoices/${invoice.id}` : null,
         });
+      } else if (row.action === "invoice.reminded") {
+        const invoice = uniqueByLabel(invoiceMatches, label);
+        entries.push({
+          key: `activity-${row.id}`,
+          kind: "invoice",
+          at: row.created_at,
+          line: contactStoryLines.invoiceReminder(invoice?.number ?? label),
+          amountCents: invoice ? Number(invoice.total_cents) : null,
+          currency: invoice ? (invoice.currency ?? currency) : null,
+          href: invoice ? `/invoices/${invoice.id}` : null,
+        });
       } else if (row.action === "payment.recorded") {
         const invoice = uniqueByLabel(invoiceMatches, label);
         if (invoice && (paymentCountByInvoice.get(invoice.id) ?? 0) > 0) continue;

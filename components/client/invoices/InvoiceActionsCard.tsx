@@ -23,6 +23,9 @@ export function InvoiceActionsCard({
   owedCents,
   today,
   canRemind,
+  contactId,
+  contactEmail,
+  timeZone,
   clientLink,
   copyAction,
 }: {
@@ -34,6 +37,9 @@ export function InvoiceActionsCard({
   owedCents: number;
   today: string;
   canRemind: boolean;
+  contactId: string | null;
+  contactEmail: string | null;
+  timeZone: string;
   clientLink?: string | null;
   copyAction?: ReactNode;
 }) {
@@ -62,6 +68,11 @@ export function InvoiceActionsCard({
                 invoiceId={invoiceId}
                 canWrite={canWrite}
                 canRemind={canRemind}
+                contactId={contactId}
+                contactEmail={contactEmail}
+                currency={currency}
+                owedCents={owedCents}
+                timeZone={timeZone}
               />
             </div>
             <p className="border-t border-hairline pt-3 text-xs text-muted">

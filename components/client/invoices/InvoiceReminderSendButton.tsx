@@ -1,80 +1,89 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { useState } from "react";
 import { useToast } from "@/components/shared/useToast";
-import { LOADING_TOAST_DELAY_MS } from "@/components/shared/useOptimisticSave";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { useInvoiceReminderContext } from "@/components/client/invoices/InvoiceReminderProvider";
 import { Button } from "@/components/ui/Button";
 import { sendInvoiceReminderAction } from "@/app/(client)/invoices/actions";
-import { INVOICE_REMINDER } from "@/lib/invoice-reminders";
+import { INVOICE_REMINDER, reminderConfirmText } from "@/lib/invoice-reminders";
+import { invoiceMoneyWords } from "@/lib/invoice-words";
+import { formatDateTime } from "@/lib/utils/format";
 
 /**
- * Send one reminder for an overdue invoice. The reminder log and count change
- * only after the server confirms the mail went out.
+ * Chase one unpaid invoice by hand. The confirm names the email and what is
+ * still owed; the history and last reminder line change after the server
+ * confirms the mail provider accepted the message, with no page reload.
  */
 export function InvoiceReminderSendButton({
   invoiceId,
   canWrite,
   canRemind,
+  contactId,
+  contactEmail,
+  currency,
+  owedCents,
+  timeZone,
 }: {
   invoiceId: string;
   canWrite: boolean;
   canRemind: boolean;
+  contactId: string | null;
+  contactEmail: string | null;
+  currency: string;
+  owedCents: number;
+  timeZone: string;
 }) {
-  const router = useRouter();
   const toast = useToast();
+  const reminderContext = useInvoiceReminderContext();
+  const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const timers = useRef(new Set<number>());
-  const loadingIds = useRef(new Set<string>());
-
-  useEffect(() => {
-    const activeTimers = timers.current;
-    const activeIds = loadingIds.current;
-    return () => {
-      for (const timer of activeTimers) window.clearTimeout(timer);
-      for (const id of activeIds) toast.dismiss(id);
-      activeTimers.clear();
-      activeIds.clear();
-    };
-  }, [toast]);
 
   if (!canWrite || !canRemind) return null;
 
+  const email = contactEmail?.trim() || null;
+  const contactHref = contactId ? `/contacts/${contactId}` : null;
+  const owedWords = invoiceMoneyWords(owedCents, currency);
+
+  function openDialog() {
+    setError(null);
+    setOpen(true);
+  }
+
   async function sendReminder() {
+    if (!email) return;
     setError(null);
     setPending(true);
-    let loadingId: string | undefined;
-    const timer = window.setTimeout(() => {
-      timers.current.delete(timer);
-      loadingId = toast.show({
-        type: "loading",
-        title: INVOICE_REMINDER.sendingToast,
-        duration: null,
-      });
-      if (loadingId) loadingIds.current.add(loadingId);
-    }, LOADING_TOAST_DELAY_MS);
-    timers.current.add(timer);
+    const loadingId = toast.show({
+      type: "loading",
+      title: INVOICE_REMINDER.sendingToast,
+      duration: null,
+    });
     try {
       const result = await sendInvoiceReminderAction(invoiceId);
       if (result.error) {
         setError(result.error);
-        toast.error("Not sent", result.error);
         return;
       }
-      toast.success(INVOICE_REMINDER.sent, INVOICE_REMINDER.sentDetail);
-      router.refresh();
-    } catch {
-      const message = INVOICE_REMINDER.failed;
-      setError(message);
-      toast.error("Not sent", message);
-    } finally {
-      window.clearTimeout(timer);
-      timers.current.delete(timer);
-      if (loadingId) {
-        loadingIds.current.delete(loadingId);
-        toast.dismiss(loadingId);
+      const reminder = result.reminder;
+      if (reminder) {
+        reminderContext?.addReminder(reminder);
+        toast.success(
+          INVOICE_REMINDER.sentTo(reminder.toEmail),
+          formatDateTime(reminder.sentAt, timeZone),
+        );
+      } else {
+        toast.success(
+          INVOICE_REMINDER.sentTo(email),
+          formatDateTime(new Date().toISOString(), timeZone),
+        );
       }
+    } catch {
+      setError(INVOICE_REMINDER.failed);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
       setPending(false);
     }
   }
@@ -85,10 +94,10 @@ export function InvoiceReminderSendButton({
         type="button"
         size="sm"
         variant="primary"
-        className="min-h-11 sm:min-h-0"
+        className="min-h-11"
         disabled={pending}
         isLoading={pending}
-        onClick={() => void sendReminder()}
+        onClick={openDialog}
       >
         {pending ? INVOICE_REMINDER.sending : INVOICE_REMINDER.send}
       </Button>
@@ -98,6 +107,34 @@ export function InvoiceReminderSendButton({
           {error}
         </p>
       ) : null}
+
+      <ConfirmDialog
+        open={open}
+        title={INVOICE_REMINDER.send}
+        description={
+          email
+            ? reminderConfirmText(owedWords, email)
+            : INVOICE_REMINDER.noEmail
+        }
+        confirmLabel="Yes"
+        destructive={false}
+        confirmDisabled={!email || pending}
+        onConfirm={() => {
+          if (!email) return;
+          setOpen(false);
+          void sendReminder();
+        }}
+        onClose={() => setOpen(false)}
+      >
+        {!email && contactHref ? (
+          <Link
+            href={contactHref}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-2 hover:underline"
+          >
+            {INVOICE_REMINDER.openContact}
+          </Link>
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
 }

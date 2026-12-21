@@ -13,6 +13,7 @@ import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
 import { InvoiceRepeats } from "@/components/client/invoices/InvoiceRepeats";
 import { InvoiceReminders } from "@/components/client/invoices/InvoiceReminders";
+import { InvoiceReminderProvider } from "@/components/client/invoices/InvoiceReminderProvider";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -23,6 +24,7 @@ import { listCustomerInvoiceFiles } from "@/lib/db/customer-invoice-files";
 import { listCustomerInvoiceReminders } from "@/lib/db/customer-invoice-reminders";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { getCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
+import { readInvoiceReminderContact } from "@/lib/invoice-reminder-contact";
 import { getInvoiceOverview } from "@/lib/db/invoice-overview";
 import { hasPlanFeature, readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
@@ -90,16 +92,25 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
-  const [files, repeats, reminders, fileLimitLine, pdfAttachmentIncluded, howToPay, linkToken] =
-    await Promise.all([
-      listCustomerInvoiceFiles(supabase, tenant.id, data.id),
-      listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
-      listCustomerInvoiceReminders(supabase, tenant.id, data.id),
-      readPlanLimitLine(supabase, tenant.id, "files_mb"),
-      hasPlanFeature(supabase, tenant.id, "invoice_pdf_attachment"),
-      getCustomerInvoicePaymentInstructions(supabase, tenant.id),
-      getCustomerInvoiceLinkToken(supabase, tenant.id, data.id),
-    ]);
+  const [
+    files,
+    repeats,
+    reminders,
+    fileLimitLine,
+    pdfAttachmentIncluded,
+    howToPay,
+    linkToken,
+    reminderContact,
+  ] = await Promise.all([
+    listCustomerInvoiceFiles(supabase, tenant.id, data.id),
+    listCustomerInvoiceRepeats(supabase, tenant.id, { invoiceId: data.id }),
+    listCustomerInvoiceReminders(supabase, tenant.id, data.id),
+    readPlanLimitLine(supabase, tenant.id, "files_mb"),
+    hasPlanFeature(supabase, tenant.id, "invoice_pdf_attachment"),
+    getCustomerInvoicePaymentInstructions(supabase, tenant.id),
+    getCustomerInvoiceLinkToken(supabase, tenant.id, data.id),
+    readInvoiceReminderContact(supabase, tenant.id, data.contactId),
+  ]);
   if (!files.ok) {
     return (
       <PanelError
@@ -140,6 +151,16 @@ export default async function InvoiceDetailPage({
       />
     );
   }
+  if (!reminderContact.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(reminderContact.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
   const overview = await getInvoiceOverview(
     supabase,
     tenant.id,
@@ -169,6 +190,8 @@ export default async function InvoiceDetailPage({
     );
   }
   const canWrite = can(role, "settings.write");
+  const canRemind =
+    data.state !== "paid" && data.state !== "void" && data.owedCents > 0;
   const clientLink = linkToken.ok && linkToken.data ? invoiceLink(linkToken.data) : null;
   const currency = data.currency;
   const paidByHand = invoicePaidByHand(data.state, data.payments.length);
@@ -308,37 +331,42 @@ export default async function InvoiceDetailPage({
         </Card>
 
         <div className="space-y-4">
-          <InvoiceActionsCard
-            invoiceId={data.id}
-            state={data.state}
-            stateWords={data.stateWords}
-            canWrite={canWrite}
-            currency={currency}
-            owedCents={data.owedCents}
-            today={today}
-            canRemind={data.overdueDays !== null}
-            clientLink={clientLink}
-            copyAction={clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
-          />
-          <InvoiceHistoryCard entries={overview.data.activity} timeZone={timeZone} />
-          <InvoiceReminders
-            reminders={reminders.data}
-            sentCount={overview.data.reminderSummary.sentCount}
-            lastSentAt={overview.data.reminderSummary.lastSentAt}
-            timeZone={timeZone}
-          />
-          <InvoiceRepeats
-            repeats={repeats.data}
-            canWrite={canWrite}
-            context="invoice"
-            sourceInvoiceId={
-              data.state === "draft" || data.state === "sent" ? data.id : undefined
-            }
-            sourceCustomerName={data.customerName}
-            sourceTotalCents={data.totalCents}
-            sourceCurrency={currency}
-            today={today}
-          />
+          <InvoiceReminderProvider initialReminders={reminders.data}>
+            <InvoiceActionsCard
+              invoiceId={data.id}
+              state={data.state}
+              stateWords={data.stateWords}
+              canWrite={canWrite}
+              currency={currency}
+              owedCents={data.owedCents}
+              today={today}
+              canRemind={canRemind}
+              contactId={data.contactId}
+              contactEmail={reminderContact.data.email}
+              timeZone={timeZone}
+              clientLink={clientLink}
+              copyAction={clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
+            />
+            <InvoiceHistoryCard entries={overview.data.activity} timeZone={timeZone} />
+            <InvoiceReminders
+              reminders={reminders.data}
+              sentCount={overview.data.reminderSummary.sentCount}
+              lastSentAt={overview.data.reminderSummary.lastSentAt}
+              timeZone={timeZone}
+            />
+            <InvoiceRepeats
+              repeats={repeats.data}
+              canWrite={canWrite}
+              context="invoice"
+              sourceInvoiceId={
+                data.state === "draft" || data.state === "sent" ? data.id : undefined
+              }
+              sourceCustomerName={data.customerName}
+              sourceTotalCents={data.totalCents}
+              sourceCurrency={currency}
+              today={today}
+            />
+          </InvoiceReminderProvider>
         </div>
       </div>
       </div>

@@ -180,7 +180,18 @@ export async function sendInvoiceAction(invoiceId: string): Promise<{ error: str
 
 export async function sendInvoiceReminderAction(
   invoiceId: string,
-): Promise<{ error: string | null; sent?: boolean }> {
+): Promise<{
+  error: string | null;
+  sent?: boolean;
+  reminder?: {
+    id: string;
+    stage: "manual" | "auto_3_days";
+    reminderDay: string;
+    toEmail: string;
+    sentAt: string;
+    createdBy: string | null;
+  };
+}> {
   let tenantId: string | undefined;
   try {
     const { session } = await context();
@@ -202,9 +213,18 @@ export async function sendInvoiceReminderAction(
     });
     if (!result.ok) return { error: result.error, sent: false };
 
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "invoice.reminded",
+      targetType: "invoice",
+      targetLabel: result.invoiceNumber || "Unknown invoice",
+    });
+
     revalidatePath("/invoices");
     revalidatePath(`/invoices/${invoiceId}`);
-    return { error: null, sent: true };
+    if (result.contactId) revalidatePath(`/contacts/${result.contactId}`);
+    return { error: null, sent: true, reminder: result.reminder };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_REMINDER.failed, tenantId), sent: false };
   }
