@@ -167,6 +167,10 @@ export const PAYMENT_COPY = {
   cancelNotSaved: "Subscription not cancelled",
   stateSectionTitle: "Subscription",
   stateActiveTitle: "Subscription active",
+  statePaymongoBody: (planLabel: string, dateLabel: string | null) =>
+    `${planLabel} is paid through PayMongo${dateLabel ? ` until ${dateLabel}` : ""}. Stopping it is handled by the platform team. Reply to the email that sent your receipt to reach them.`,
+  stateNoProviderBody: (planLabel: string) =>
+    `${planLabel} has no live subscription here, so nothing will renew. Ask the platform team for help.`,
   stateActiveBody: (planLabel: string, dateLabel: string | null) =>
     dateLabel
       ? `${planLabel} is paid until ${dateLabel}. It renews on that date.`
@@ -340,6 +344,8 @@ export function paymentScreenModel(input: {
   timezone?: string | null;
   periodEnd?: string | null;
   planState?: PlanLimitState | null;
+  /** The provider that holds this business's paid subscription, when one does. */
+  paidProvider?: PaymentProviderId | null;
 }): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
@@ -509,8 +515,14 @@ export function paymentScreenModel(input: {
   const periodEndWords = periodEndIso
     ? dayMonthWords(periodEndIso, input.timezone ?? "Asia/Manila")
     : null;
+  const paidProvider: PaymentProviderId | null = input.paidProvider ?? null;
   const cancel = {
-    visible: input.currentPlan !== "starter" && scheduledChange === null,
+    // Only a Polar subscription has a cancel press. PayMongo stops are handled
+    // by the platform team, and a row with no provider has nothing to cancel.
+    visible:
+      input.currentPlan !== "starter" &&
+      scheduledChange === null &&
+      paidProvider === "polar",
     body: PAYMENT_COPY.cancelBody(PLAN_LABEL[input.currentPlan], periodEndWords),
   };
   const currentLabel = PLAN_LABEL[input.currentPlan];
@@ -523,8 +535,11 @@ export function paymentScreenModel(input: {
             visible: true,
             kind: "cancelled",
             title: PAYMENT_COPY.stateCancelledTitle,
-            body: PAYMENT_COPY.stateCancelledBody(currentLabel, scheduledDateLabel ?? periodEndWords),
-            canKeep: true,
+            body:
+              paidProvider === "polar"
+                ? PAYMENT_COPY.stateCancelledBody(currentLabel, scheduledDateLabel ?? periodEndWords)
+                : PAYMENT_COPY.statePaymongoBody(currentLabel, scheduledDateLabel ?? periodEndWords),
+            canKeep: paidProvider === "polar",
             canStay: false,
           }
         : scheduledPlan
@@ -544,7 +559,12 @@ export function paymentScreenModel(input: {
               visible: true,
               kind: "paid",
               title: PAYMENT_COPY.stateActiveTitle,
-              body: PAYMENT_COPY.stateActiveBody(currentLabel, periodEndWords),
+              body:
+                paidProvider === "polar"
+                  ? PAYMENT_COPY.stateActiveBody(currentLabel, periodEndWords)
+                  : paidProvider === "paymongo"
+                    ? PAYMENT_COPY.statePaymongoBody(currentLabel, periodEndWords)
+                    : PAYMENT_COPY.stateNoProviderBody(currentLabel),
               canKeep: false,
               canStay: false,
             };

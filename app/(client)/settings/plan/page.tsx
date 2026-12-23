@@ -8,6 +8,7 @@ import type { TenantPlan } from "@/lib/db/types";
 import { getClientSession } from "@/lib/auth/session";
 import { readPlanLimitState } from "@/lib/db/limits";
 import { readModuleProducts } from "@/lib/db/module-store";
+import { readTenantPolarIds } from "@/lib/db/billing-subscription";
 import { listTenantPaymentOrders, readPaymentGraceState } from "@/lib/db/payments";
 import { buildBillingHistoryRows } from "@/lib/payments/billing-history";
 import { readPaymentMethodViews } from "@/lib/payments/methods";
@@ -49,6 +50,14 @@ export default async function PlanPaymentPage() {
     ? Object.fromEntries(productsRead.data.map((product) => [product.code, product.name]))
     : {};
   const billingRows = buildBillingHistoryRows(ordersRead.data, moduleNames);
+  const paidPlanOrder = ordersRead.data.find(
+    (order) => order.status === "paid" && order.kind === "plan_upgrade",
+  );
+  const polarIds = admin ? await readTenantPolarIds(admin, session.data.tenant.id) : null;
+  const paidProvider =
+    polarIds?.ok && polarIds.data.subscriptionId
+      ? "polar"
+      : (paidPlanOrder?.provider ?? null);
 
   const graceInfo: PaymentGraceInfo | null =
     graceRead && graceRead.ok
@@ -74,6 +83,7 @@ export default async function PlanPaymentPage() {
     periodEnd: session.data.tenant.plan_period_end ?? null,
     timezone: session.data.tenant.timezone ?? null,
     planState: planStateRead.ok ? planStateRead.data : null,
+    paidProvider,
   });
 
   return (

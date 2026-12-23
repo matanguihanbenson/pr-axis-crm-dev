@@ -1166,6 +1166,7 @@ test("the state card says paid, cancelled with a keep button, or a scheduled cha
     methods,
     periodEnd,
     timezone: "Asia/Manila",
+    paidProvider: "polar",
   });
   assert.equal(paid.state.visible, true);
   assert.equal(paid.state.kind, "paid");
@@ -1181,6 +1182,7 @@ test("the state card says paid, cancelled with a keep button, or a scheduled cha
     scheduledPlan: "starter",
     scheduledPlanAt: periodEnd,
     timezone: "Asia/Manila",
+    paidProvider: "polar",
   });
   assert.equal(cancelled.state.kind, "cancelled");
   assert.equal(cancelled.state.canKeep, true);
@@ -1195,6 +1197,7 @@ test("the state card says paid, cancelled with a keep button, or a scheduled cha
     scheduledPlan: "full_automate",
     scheduledPlanAt: periodEnd,
     timezone: "Asia/Manila",
+    paidProvider: "polar",
   });
   assert.equal(scheduled.state.kind, "scheduled");
   assert.match(scheduled.state.body, new RegExp(`Agency starts on ${dateWords}`));
@@ -1202,4 +1205,31 @@ test("the state card says paid, cancelled with a keep button, or a scheduled cha
   assert.equal(scheduled.state.canStay, true, "a scheduled down-move can be undone");
   assert.equal(cancelled.state.canStay, false);
   assert.equal(paid.state.canStay, false);
+  assert.equal(paid.cancel.visible, true, "Polar keeps its cancel press");
+
+  const paymongo = paymentScreenModel({
+    currentPlan: "crm_system",
+    catalog,
+    configured: true,
+    methods,
+    periodEnd,
+    timezone: "Asia/Manila",
+    paidProvider: "paymongo",
+  });
+  assert.equal(paymongo.state.kind, "paid");
+  assert.match(paymongo.state.body, /paid through PayMongo until/);
+  assert.match(paymongo.state.body, /Reply to the email that sent your receipt/);
+  assert.equal(paymongo.cancel.visible, false, "no Polar cancel press for a PayMongo plan");
+
+  const none = paymentScreenModel({
+    currentPlan: "crm_system",
+    catalog,
+    configured: true,
+    methods,
+    timezone: "Asia/Manila",
+    paidProvider: null,
+  });
+  assert.equal(none.state.kind, "paid");
+  assert.match(none.state.body, /no live subscription here/);
+  assert.equal(none.cancel.visible, false);
 });
