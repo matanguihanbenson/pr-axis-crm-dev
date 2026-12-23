@@ -645,6 +645,8 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(project.ok, true, JSON.stringify(project));
     if (!project.ok) return;
 
+    // PostgREST fills a key a multi-row insert leaves out with NULL, before the
+    // column default applies, so every row names every key it needs.
     const base = {
       tenant_id: tenantA,
       company_id: payCompany,
@@ -652,6 +654,7 @@ if (!url || !anonKey || !serviceKey) {
       issue_date: "2026-12-01",
       due_date: "2026-12-31",
       currency: "USD",
+      paid_by_payments: false,
     };
     const invoices = await service
       .from("customer_invoices")
@@ -676,6 +679,7 @@ if (!url || !anonKey || !serviceKey) {
       state: "sent",
       total_cents: 50000,
       sent_at: "2026-12-01T10:00:00Z",
+      paid_by_payments: false,
     });
     assert.equal(other.error, null, String(other.error));
     const foreign = await service.from("customer_invoices").insert({
@@ -689,6 +693,7 @@ if (!url || !anonKey || !serviceKey) {
       state: "sent",
       total_cents: 60000,
       sent_at: "2026-12-01T10:00:00Z",
+      paid_by_payments: false,
     });
     assert.equal(foreign.error, null, String(foreign.error));
     const payments = await service.from("customer_invoice_payments").insert([
@@ -721,15 +726,23 @@ if (!url || !anonKey || !serviceKey) {
       assert.equal(otherMoney.data.invoiceCount, 1);
       assert.equal(otherMoney.data.owedCents, 50000);
     }
-    // The foreign invoice shares this company and contact id but sits in
-    // another business, so the business A totals above must not count it.
+    // The foreign invoice sits in business B and is a draft, so business B reads
+    // one invoice and no money. Business A's totals above must not count it.
     const foreignMoney = await getProjectMoney(ownerB.client, tenantB, {
       companyId: companyB,
       contactId: contactB,
       today: "2026-12-15",
     });
     assert.equal(foreignMoney.ok, true, JSON.stringify(foreignMoney));
-    if (foreignMoney.ok) assert.deepEqual(foreignMoney.data, PROJECT_MONEY_EMPTY);
+    if (foreignMoney.ok) {
+      assert.deepEqual(foreignMoney.data, {
+        invoiceCount: 1,
+        totalInvoicedCents: 0,
+        totalPaidCents: 0,
+        owedCents: 0,
+        currency: "USD",
+      });
+    }
 
     const visits = await service
       .from("appointments")
@@ -801,7 +814,10 @@ if (!url || !anonKey || !serviceKey) {
     });
     assert.equal(noFeature.ok, true);
     if (noFeature.ok) assert.deepEqual(noFeature.data, []);
-    assert.equal(project.data.name, `Money project ${stamp}`);
+    // createProject answers with the new id, so the name is read back.
+    const saved = await getProject(ownerA.client, tenantA, project.data.id);
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    if (saved.ok) assert.equal(saved.data?.name, `Money project ${stamp}`);
   });
 
   test("the project recent activity reads only the last five rows with who and when", async () => {
