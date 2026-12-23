@@ -95,7 +95,7 @@ test("no secret value reaches the page", () => {
 
   const page = readFileSync("app/(client)/settings/integrations/page.tsx", "utf8");
   assert.equal(page.includes("process.env"), false, "the page gets booleans, not keys");
-  assert.match(page, /row\.ready \? CONNECTION_STATUS\.ready : CONNECTION_STATUS\.missing/);
+  assert.match(page, /connectionBadge\(row, last\)/, "the badge comes from the shared helper");
   assert.match(page, /readinessLine\(rows\)/);
 });
 
