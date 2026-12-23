@@ -87,6 +87,7 @@ function parseOrder(raw: unknown): PaymentOrder {
     checkoutId: textOrNull(row.provider_checkout_id),
     checkoutUrl: textOrNull(row.checkout_url),
     paymentId: textOrNull(row.provider_payment_id),
+    reference: textOrNull(row.reference),
     paidAt: textOrNull(row.paid_at),
     failedAt: textOrNull(row.failed_at),
     customerEmail: textOrNull(row.customer_email),

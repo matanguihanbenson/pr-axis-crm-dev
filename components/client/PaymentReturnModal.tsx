@@ -80,6 +80,11 @@ export function PaymentReturnModal({ order }: { order: PaymentOrder | null }) {
         <p className="text-sm text-ink" role="status">
           {body}
         </p>
+        {order?.status === "paid" && order.reference ? (
+          <p className="text-xs tabular-nums text-muted">
+            {PAYMENT_COPY.returnReference(order.reference)}
+          </p>
+        ) : null}
         {checkingAgain ? (
           <p className="flex items-center gap-2 text-xs text-muted">
             <Loader2 className="size-4 animate-spin" aria-hidden />

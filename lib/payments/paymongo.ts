@@ -160,7 +160,7 @@ export const paymongoProvider: PaymentProvider = {
               payment_method_types: ["card", "gcash", "qrph"],
               success_url: input.successUrl,
               cancel_url: input.cancelUrl,
-              reference_number: input.orderId,
+              reference_number: input.reference ?? input.orderId,
               metadata: {
                 order_id: input.orderId,
                 tenant_id: input.tenantId,

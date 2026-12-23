@@ -81,10 +81,10 @@ export default async function ReceiptPage({
               <dt className="text-muted">Status</dt>
               <dd className="text-ink">{billingStatusLabel(order.status)}</dd>
             </div>
-            {order.paymentId ? (
+            {order.reference ? (
               <div className="flex flex-wrap justify-between gap-2">
                 <dt className="text-muted">Payment reference</dt>
-                <dd className="wrap-anywhere text-ink">{order.paymentId}</dd>
+                <dd className="wrap-anywhere text-ink">{order.reference}</dd>
               </div>
             ) : null}
           </dl>

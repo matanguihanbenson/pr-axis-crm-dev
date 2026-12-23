@@ -6,6 +6,7 @@ import { polarProvider } from "./polar";
 
 export type CreateCheckoutInput = {
   orderId: string;
+  reference?: string | null;
   tenantId: string;
   kind: PaymentKind;
   plan: string | null;

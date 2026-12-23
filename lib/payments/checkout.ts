@@ -25,6 +25,7 @@ export async function openHostedCheckout(
   const { order, tenantId } = input;
   const checkout = await provider.createCheckout({
     orderId: order.id,
+    reference: order.reference,
     tenantId: order.tenantId,
     kind: order.kind,
     plan: order.plan,

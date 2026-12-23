@@ -292,6 +292,8 @@ beforeAll(async () => {
   await db.unsafe(readFileSync("supabase/migrations/20261215013000_plan_prices.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261215021000_module_store.sql", "utf8"));
   await db.unsafe(readFileSync("supabase/migrations/20261216010000_polar_plan_change_receipts.sql", "utf8"));
+  // Later migrations must run after the older ones this suite re-applies.
+  await db.unsafe(readFileSync("supabase/migrations/20261223330000_payment_reference.sql", "utf8"));
   await db.unsafe("notify pgrst, 'reload schema'");
 
   for (const name of ENV_NAMES) {
@@ -535,7 +537,12 @@ test("a tampered browser amount is ignored, the server prices the order, and a d
   assert.equal(requestBody.data.attributes.line_items[0].amount, 145000);
   assert.equal(requestBody.data.attributes.line_items[0].currency, "PHP");
   assert.equal(requestBody.data.attributes.line_items[0].quantity, 1);
-  assert.equal(requestBody.data.attributes.reference_number, slotOrder.id);
+  assert.match(slotOrder.reference, /^TRX-\d{8}-[A-Z0-9]{8}$/);
+  assert.equal(
+    requestBody.data.attributes.reference_number,
+    slotOrder.reference,
+    "PayMongo carries the short reference, not the order id",
+  );
   assert.equal(requestBody.data.attributes.metadata.order_id, slotOrder.id);
   assert.match(requestBody.data.attributes.success_url, /\/settings\/plan\/return\?order=/);
   assert.ok(requestBody.data.attributes.payment_method_types.includes("card"));

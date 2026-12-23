@@ -27,6 +27,8 @@ export type PaymentOrder = {
   checkoutId: string | null;
   checkoutUrl: string | null;
   paymentId: string | null;
+  /** The short reference a person reads out or searches for. */
+  reference: string | null;
   paidAt: string | null;
   failedAt: string | null;
   customerEmail: string | null;

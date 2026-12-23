@@ -8,10 +8,12 @@ export const BILLING_HISTORY_COPY = {
   description: "Payments for this business: plan charges, extra business slots and module purchases.",
   empty: "No payments yet.",
   openReceipt: "Open receipt",
+  reference: "Reference",
 } as const;
 
 export type BillingHistoryRow = {
   id: string;
+  reference: string | null;
   dateIso: string;
   item: string;
   amount: string;
@@ -46,6 +48,7 @@ export function buildBillingHistoryRows(
 ): BillingHistoryRow[] {
   return orders.map((order) => ({
     id: order.id,
+    reference: order.reference,
     dateIso: order.paidAt ?? order.failedAt ?? order.createdAt,
     item: billingItemLabel(order, moduleNames),
     amount: paymentMoneyWithCurrency(order.amountCents, order.currency),

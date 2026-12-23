@@ -40,6 +40,11 @@ export function BillingHistory({
                     <p className="mt-0.5 text-xs text-muted">
                       {formatDate(row.dateIso, timeZone)} · {row.amount} · {row.statusLabel}
                     </p>
+                    {row.reference ? (
+                      <p className="mt-0.5 text-xs tabular-nums text-muted">
+                        {BILLING_HISTORY_COPY.reference} {row.reference}
+                      </p>
+                    ) : null}
                   </div>
                   {row.receiptHref ? (
                     <Link
