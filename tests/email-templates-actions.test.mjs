@@ -61,14 +61,23 @@ if (!url || !serviceKey) {
     duplicateEmailTemplateAction,
     previewEmailTemplateAction,
     sendEmailTemplateTestAction,
+    uploadEmailImageAction,
   } = await import("@/app/(client)/settings/emails/actions");
   const { listEmailTemplates } = await import("@/lib/db/email-templates");
   const { createTestProvider } = await import("@/lib/mail/providers/test");
 
   const stamp = Date.now();
   const tenants = [];
+  const uploadedImages = [];
   let tenantA;
   let tenantB;
+
+  function emailImagePath(url) {
+    const marker = "/storage/v1/object/public/email-images/";
+    const index = url.indexOf(marker);
+    if (index < 0) return null;
+    return decodeURIComponent(url.slice(index + marker.length).split("?")[0] ?? "");
+  }
 
   async function makeTenant(label) {
     const row = await service
@@ -140,6 +149,9 @@ if (!url || !serviceKey) {
   });
 
   afterAll(async () => {
+    if (uploadedImages.length > 0) {
+      await service.storage.from("email-images").remove(uploadedImages);
+    }
     for (const id of tenants) {
       await service.from("email_templates").delete().eq("tenant_id", id);
       await service.from("mail_outbox").delete().eq("tenant_id", id);
@@ -284,6 +296,93 @@ if (!url || !serviceKey) {
     assert.deepEqual(preview.missingFields, [
       { tag: "{{business.phone}}", label: "Business phone" },
     ]);
+  });
+
+  test("the owner uploads PNG, JPEG and WebP email images that load from public storage", async () => {
+    for (const [name, type] of [
+      ["photo.png", "image/png"],
+      ["photo.jpg", "image/jpeg"],
+      ["photo.webp", "image/webp"],
+    ]) {
+      const form = new FormData();
+      form.set("image", new File([new Uint8Array([1, 2, 3, 4])], name, { type }));
+      const uploaded = await uploadEmailImageAction(form);
+      assert.equal(uploaded.ok, true, JSON.stringify(uploaded));
+      if (!uploaded.ok) continue;
+      const path = emailImagePath(uploaded.url);
+      assert.ok(path, uploaded.url);
+      uploadedImages.push(path);
+      assert.match(uploaded.url, new RegExp(`/storage/v1/object/public/email-images/${tenantA.id}/emails/`));
+      const fetched = await fetch(uploaded.url);
+      assert.equal(fetched.ok, true, `public image fetch ${fetched.status}`);
+    }
+  });
+
+  test("email image upload refuses a wrong type, an oversized file and a member", async () => {
+    const gif = new FormData();
+    gif.set("image", new File([new Uint8Array([1, 2, 3])], "photo.gif", { type: "image/gif" }));
+    const badType = await uploadEmailImageAction(gif);
+    assert.equal(badType.ok, false);
+    if (!badType.ok) assert.match(badType.error, /PNG, JPEG or WebP/);
+
+    const huge = new FormData();
+    huge.set(
+      "image",
+      new File([new Uint8Array(2 * 1024 * 1024 + 1)], "huge.png", { type: "image/png" }),
+    );
+    const tooBig = await uploadEmailImageAction(huge);
+    assert.equal(tooBig.ok, false);
+    if (!tooBig.ok) assert.match(tooBig.error, /2 MB/);
+
+    actAs(tenantA, { role: "client_user" });
+    const memberForm = new FormData();
+    memberForm.set("image", new File([new Uint8Array([1, 2, 3])], "photo.png", { type: "image/png" }));
+    const member = await uploadEmailImageAction(memberForm);
+    assert.equal(member.ok, false);
+    actAs(tenantA);
+  });
+
+  test("a saved image and spacer template reloads with its picture, width and size", async () => {
+    const form = new FormData();
+    form.set("image", new File([new Uint8Array([1, 2, 3, 4])], "studio.webp", { type: "image/webp" }));
+    const uploaded = await uploadEmailImageAction(form);
+    assert.equal(uploaded.ok, true, JSON.stringify(uploaded));
+    if (!uploaded.ok) return;
+    const path = emailImagePath(uploaded.url);
+    assert.ok(path, uploaded.url);
+    uploadedImages.push(path);
+
+    const blocks = [
+      {
+        type: "image",
+        url: uploaded.url,
+        alt: "The studio team",
+        width: "half",
+        link: "https://example.com/visit",
+      },
+      { type: "spacer", size: "large" },
+      { type: "text", text: "See you soon." },
+    ];
+    const saved = await saveEmailTemplateAction(
+      draft({ name: `Photo template ${stamp}`, subject: "Studio news", blocks }),
+    );
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    if (!saved.ok) return;
+
+    const listed = await listEmailTemplates(service, tenantA.id);
+    assert.equal(listed.ok, true);
+    const reloaded = listed.ok ? listed.data.find((row) => row.id === saved.template.id) : null;
+    assert.ok(reloaded);
+    assert.deepEqual(reloaded.blocks, blocks);
+
+    const preview = await previewEmailTemplateAction(saved.template);
+    assert.equal(preview.ok, true, JSON.stringify(preview));
+    if (preview.ok) {
+      assert.ok(preview.html.includes(uploaded.url));
+      assert.ok(preview.html.includes('alt="The studio team"'));
+      assert.ok(preview.html.includes('href="https://example.com/visit"'));
+      assert.ok(preview.text.includes("The studio team: https://example.com/visit"));
+    }
   });
 
   test("a duplicate copies the saved template as Copy of its name in this business", async () => {

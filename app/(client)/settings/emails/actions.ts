@@ -23,6 +23,11 @@ import {
   type EmailTemplateRecord,
 } from "@/lib/email-templates";
 import { EMAIL_IDENTITY_COPY, emailIdentitySchema } from "@/lib/email-identity";
+import {
+  EMAIL_IMAGE_BUCKET,
+  EMAIL_IMAGE_COPY,
+  validateEmailImageFile,
+} from "@/lib/email-images";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction, logHealthEvent } from "@/lib/errors/log";
 import { addSendingDomain, checkSendingDomain, readSendingDomainView } from "@/lib/mail/domain-check";
@@ -33,6 +38,7 @@ import { sendEmailTemplateTest } from "@/lib/mail/email-template-test";
 import { platformFromAddress, testEmailFieldError } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { uploadTenantPublicImage } from "@/lib/tenant-images";
 
 export type EmailTemplateSaveResult =
   | { ok: true; template: EmailTemplateRecord }
@@ -64,6 +70,10 @@ export type EmailIdentitySaveResult =
 export type SendingDomainActionResult =
   | { ok: true; view: SendingDomainView | null }
   | { ok: false; error: string; view: SendingDomainView | null };
+
+export type EmailImageUploadResult =
+  | { ok: true; url: string }
+  | { ok: false; error: string };
 
 async function loadSendingDomainView(tenantId: string): Promise<SendingDomainView | null> {
   const admin = getAdminSupabase();
@@ -308,6 +318,54 @@ export async function sendEmailTemplateTestAction(
         error,
         { tenantId, module: "mail" },
         "The test email did not send. Check the sender address, then try again.",
+      ),
+    };
+  }
+}
+
+export async function uploadEmailImageAction(formData: FormData): Promise<EmailImageUploadResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) return { ok: false, error: "Your session ended. Sign in and try again." };
+    tenantId = session.data.tenant.id;
+    if (!can(session.data.role, "settings.write")) {
+      return { ok: false, error: EMAIL_IMAGE_COPY.staffOnly };
+    }
+
+    const file = formData.get("image");
+    if (!(file instanceof File)) return { ok: false, error: EMAIL_IMAGE_COPY.choose };
+    const checked = validateEmailImageFile(file);
+    if (!checked.ok) return { ok: false, error: checked.error };
+
+    const admin = getAdminSupabase();
+    if (!admin) return { ok: false, error: EMAIL_IMAGE_COPY.notConfigured };
+
+    const path = `${tenantId}/emails/${crypto.randomUUID()}.${checked.extension}`;
+    const url = await uploadTenantPublicImage(admin, {
+      bucket: EMAIL_IMAGE_BUCKET,
+      path,
+      file,
+    });
+    if (!url) {
+      const error = new AppError("CRM_DATA_FAILED", {
+        detail: { stage: "email-image-upload", reason: "storage" },
+      });
+      return {
+        ok: false,
+        error: await failAction(error, { tenantId, module: "settings" }, EMAIL_IMAGE_COPY.failed),
+      };
+    }
+
+    return { ok: true, url };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_EMAIL_TEMPLATE_SAVE_FAILED");
+    return {
+      ok: false,
+      error: await failAction(
+        error,
+        { tenantId, module: "settings" },
+        EMAIL_IMAGE_COPY.failed,
       ),
     };
   }

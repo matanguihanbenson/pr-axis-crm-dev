@@ -24,6 +24,7 @@ import { logHealthEvent } from "@/lib/errors/log";
 import { reviewLink } from "@/lib/onboarding";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { uploadTenantPublicImage } from "@/lib/tenant-images";
 
 export type CodeState = { error: string | null };
 export type StepSaveState = { error: string | null; fields: Record<string, string> };
@@ -183,10 +184,13 @@ export async function uploadLogoAction(
 
   const extension = file.type === "image/png" ? "png" : "jpg";
   const path = `${access.data.tenant.id}/logo.${extension}`;
-  const uploaded = await admin.storage
-    .from("tenant-logos")
-    .upload(path, file, { contentType: file.type, upsert: true });
-  if (uploaded.error) {
+  const publicUrl = await uploadTenantPublicImage(admin, {
+    bucket: "tenant-logos",
+    path,
+    file,
+    upsert: true,
+  });
+  if (!publicUrl) {
     return {
       url: null,
       error:
@@ -194,7 +198,6 @@ export async function uploadLogoAction(
     };
   }
 
-  const publicUrl = admin.storage.from("tenant-logos").getPublicUrl(path).data.publicUrl;
   return { url: publicUrl, error: null };
 }
 

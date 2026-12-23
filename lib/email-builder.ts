@@ -5,6 +5,8 @@ export const EMAIL_BLOCK_LABELS: Record<EmailBlockType, string> = {
   text: "Text",
   button: "Button",
   logo: "Logo",
+  image: "Image",
+  spacer: "Spacer",
   divider: "Divider",
   footer: "Footer",
 };
@@ -13,6 +15,10 @@ export function newEmailBlock(type: EmailBlockType): EmailBlock {
   if (type === "heading") return { type, text: "A heading" };
   if (type === "text") return { type, text: "Write your message here." };
   if (type === "button") return { type, label: "Open the link", url: "https://" };
+  if (type === "image") {
+    return { type, url: "", alt: "", width: "full", link: "" };
+  }
+  if (type === "spacer") return { type, size: "medium" };
   if (type === "footer") return { type, text: "You received this message from {{business.name}}." };
   return { type };
 }
@@ -92,5 +98,6 @@ export function editableBlockField(block: EmailBlock, index: number): string | n
     return `blocks.${index}.text`;
   }
   if (block.type === "button") return `blocks.${index}.label`;
+  if (block.type === "image") return `blocks.${index}.alt`;
   return null;
 }

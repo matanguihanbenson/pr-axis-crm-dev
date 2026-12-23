@@ -32,11 +32,33 @@ export const EMAIL_FONTS = [
 export const EMAIL_FONT_IDS = ["sans", "serif", "mono"] as const;
 export type EmailFont = (typeof EMAIL_FONT_IDS)[number];
 
+export const EMAIL_IMAGE_WIDTH_IDS = ["full", "half"] as const;
+export type EmailImageWidth = (typeof EMAIL_IMAGE_WIDTH_IDS)[number];
+export const EMAIL_IMAGE_WIDTHS = [
+  { id: "full", label: "Full width" },
+  { id: "half", label: "Half width" },
+] as const;
+
+export const EMAIL_SPACER_SIZE_IDS = ["small", "medium", "large"] as const;
+export type EmailSpacerSize = (typeof EMAIL_SPACER_SIZE_IDS)[number];
+export const EMAIL_SPACER_SIZES = [
+  { id: "small", label: "Small" },
+  { id: "medium", label: "Medium" },
+  { id: "large", label: "Large" },
+] as const;
+export const EMAIL_SPACER_HEIGHTS: Record<EmailSpacerSize, number> = {
+  small: 8,
+  medium: 16,
+  large: 32,
+};
+
 export const EMAIL_BLOCK_TYPES = [
   "heading",
   "text",
   "button",
   "logo",
+  "image",
+  "spacer",
   "divider",
   "footer",
 ] as const;
@@ -46,6 +68,14 @@ export type EmailHeadingBlock = { type: "heading"; text: string };
 export type EmailTextBlock = { type: "text"; text: string };
 export type EmailButtonBlock = { type: "button"; label: string; url: string };
 export type EmailLogoBlock = { type: "logo" };
+export type EmailImageBlock = {
+  type: "image";
+  url: string;
+  alt: string;
+  width: EmailImageWidth;
+  link: string;
+};
+export type EmailSpacerBlock = { type: "spacer"; size: EmailSpacerSize };
 export type EmailDividerBlock = { type: "divider" };
 export type EmailFooterBlock = { type: "footer"; text: string };
 
@@ -54,6 +84,8 @@ export type EmailBlock =
   | EmailTextBlock
   | EmailButtonBlock
   | EmailLogoBlock
+  | EmailImageBlock
+  | EmailSpacerBlock
   | EmailDividerBlock
   | EmailFooterBlock;
 
@@ -315,6 +347,31 @@ const blockSchema = z.discriminatedUnion("type", [
       .refine(isSafeButtonUrl, "Use a full link, starting with https://, mailto: or tel:."),
   }),
   z.object({ type: z.literal("logo") }),
+  z.object({
+    type: z.literal("image"),
+    url: z
+      .string()
+      .trim()
+      .min(1, "Choose a PNG, JPEG or WebP image.")
+      .max(1000, "The image link is too long.")
+      .refine(isSafeImageUrl, "The image link is not valid. Upload the image again."),
+    alt: z
+      .string()
+      .trim()
+      .min(1, "Write one line of alt text for the image.")
+      .max(160, "The alt text is too long.")
+      .refine((value) => !/[\r\n]/.test(value), "Keep the alt text to one line."),
+    width: z.enum(EMAIL_IMAGE_WIDTH_IDS),
+    link: z
+      .string()
+      .trim()
+      .max(500, "The image link is too long.")
+      .refine(
+        (value) => !value || isSafeButtonUrl(value),
+        "Use a full link, starting with https://, mailto: or tel:.",
+      ),
+  }),
+  z.object({ type: z.literal("spacer"), size: z.enum(EMAIL_SPACER_SIZE_IDS) }),
   z.object({ type: z.literal("divider") }),
   z.object({
     type: z.literal("footer"),
@@ -333,6 +390,14 @@ const previewBlockSchema = z.discriminatedUnion("type", [
     url: z.string().max(500, "The button link is too long."),
   }),
   z.object({ type: z.literal("logo") }),
+  z.object({
+    type: z.literal("image"),
+    url: z.string().max(1000, "The image link is too long."),
+    alt: z.string().max(160, "The alt text is too long."),
+    width: z.enum(EMAIL_IMAGE_WIDTH_IDS),
+    link: z.string().max(500, "The image link is too long."),
+  }),
+  z.object({ type: z.literal("spacer"), size: z.enum(EMAIL_SPACER_SIZE_IDS) }),
   z.object({ type: z.literal("divider") }),
   z.object({ type: z.literal("footer"), text: z.string().max(500, "The footer is too long.") }),
 ]);
@@ -465,6 +530,9 @@ export function emailTemplateBodyIsEmpty(
     if (block.type === "button") {
       return block.label.trim().length > 0 || block.url.trim().length > 0;
     }
+    if (block.type === "image") {
+      return block.url.trim().length > 0 || block.alt.trim().length > 0;
+    }
     return false;
   });
 }
@@ -480,6 +548,8 @@ function templateTexts(template: EmailTemplateDraft): string[] {
       texts.push(block.text);
     } else if (block.type === "button") {
       texts.push(block.label, block.url);
+    } else if (block.type === "image") {
+      texts.push(block.alt, block.link);
     }
   }
   return texts;
@@ -525,6 +595,17 @@ export function isSafeButtonUrl(value: string): boolean {
   try {
     const url = new URL(resolved);
     return ["http:", "https:", "mailto:", "tel:"].includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+export function isSafeImageUrl(value: string): boolean {
+  const raw = value.trim();
+  if (!raw) return false;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "http:" || url.protocol === "https:";
   } catch {
     return false;
   }
@@ -576,6 +657,28 @@ function blockMjml(
     const href = escapeHtml(url);
     return `<mj-button${attributes} href="${href}" background-color="${accentColor}" color="${contrastText(accentColor)}" border-radius="4px" font-size="15px" font-weight="600" inner-padding="12px 20px" padding="8px 0 16px 0">${label}</mj-button>`;
   }
+  if (block.type === "image") {
+    const url = block.url.trim();
+    const alt = fillMergeTags(escapeHtml(block.alt), values, "html")
+      .replace(/\r?\n/g, " ")
+      .trim();
+    const rawLink = fillMergeTags(block.link, values, "text").trim();
+    const link = rawLink && isSafeButtonUrl(rawLink) ? escapeHtml(rawLink) : "";
+    if (!url || !isSafeImageUrl(url)) {
+      const label = alt || "Image";
+      if (link) {
+        return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0"><a href="${link}" style="color:#17191D;">${label}</a></mj-text>`;
+      }
+      return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${label}</mj-text>`;
+    }
+    const width = block.width === "half" ? "268px" : "536px";
+    const href = link ? ` href="${link}"` : "";
+    return `<mj-image${attributes}${href} src="${escapeHtml(url)}" alt="${alt}" width="${width}" align="center" padding="0 0 16px 0" />`;
+  }
+  if (block.type === "spacer") {
+    const height = EMAIL_SPACER_HEIGHTS[block.size] ?? EMAIL_SPACER_HEIGHTS.medium;
+    return `<mj-spacer${attributes} height="${height}px" />`;
+  }
   if (block.type === "divider") {
     return `<mj-divider${attributes} border-color="#E5E7EB" padding="8px 0 16px 0" />`;
   }
@@ -618,6 +721,14 @@ export function buildEmailTemplate(
       const url = fillMergeTags(block.url, values, "text").trim();
       const label = fillMergeTags(block.label, values, "text");
       textParts.push(url ? `${label}: ${url}` : label);
+    } else if (block.type === "image") {
+      const alt = fillMergeTags(block.alt, values, "text").trim();
+      const rawLink = fillMergeTags(block.link, values, "text").trim();
+      const link = rawLink && isSafeButtonUrl(rawLink) ? rawLink : "";
+      const words = alt || "Image";
+      textParts.push(link ? `${words}: ${link}` : words);
+    } else if (block.type === "spacer") {
+      textParts.push("");
     } else {
       textParts.push("---");
     }

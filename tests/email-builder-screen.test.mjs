@@ -49,6 +49,24 @@ test("the email builder has a palette, drag handles and a block edit panel", () 
   assert.match(component, /touch-none/);
 });
 
+test("the email builder edits image and spacer blocks with touch and keyboard controls", () => {
+  assert.match(component, /EMAIL_IMAGE_COPY\.chooseImage/);
+  assert.match(component, /type="file"/);
+  assert.match(component, /accept=\{EMAIL_IMAGE_ACCEPT\}/);
+  assert.match(component, /uploadEmailImageAction\(form\)/);
+  assert.match(component, /label=\{EMAIL_IMAGE_COPY\.altLabel\}/);
+  assert.match(component, /label=\{EMAIL_IMAGE_COPY\.widthLabel\}/);
+  assert.match(component, /EMAIL_IMAGE_WIDTHS\.map/);
+  assert.match(component, /label=\{EMAIL_IMAGE_COPY\.linkLabel\}/);
+  assert.match(component, /label=\{EMAIL_IMAGE_COPY\.sizeLabel\}/);
+  assert.match(component, /EMAIL_SPACER_SIZES\.map/);
+  assert.match(component, /EMAIL_IMAGE_COPY\.missing/);
+  assert.match(component, /EMAIL_IMAGE_COPY\.noImage/);
+  assert.match(component, /onError=/);
+  assert.match(component, /EMAIL_BLOCK_LABELS/);
+  assert.match(component, /focus-within:ring-2/);
+});
+
 test("the page puts Sender, Templates and Recap in order as clear sections", () => {
   assert.match(sectionsComponent, /id: "sender"/);
   assert.match(sectionsComponent, /id: "templates"/);

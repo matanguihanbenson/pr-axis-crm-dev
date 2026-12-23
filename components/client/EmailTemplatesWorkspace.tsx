@@ -11,7 +11,9 @@ import {
   GripVertical,
   Heading as HeadingIcon,
   Image as ImageIcon,
+  ImagePlus,
   Link2,
+  MoveVertical,
   Minus,
   Save,
   Send,
@@ -24,6 +26,7 @@ import {
   previewEmailTemplateAction,
   saveEmailTemplateAction,
   sendEmailTemplateTestAction,
+  uploadEmailImageAction,
 } from "@/app/(client)/settings/emails/actions";
 import { TemplateList } from "@/components/client/email-templates/TemplateList";
 import { TemplatePreview } from "@/components/client/email-templates/TemplatePreview";
@@ -35,6 +38,8 @@ import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
   EMAIL_BLOCK_TYPES,
   EMAIL_FONTS,
+  EMAIL_IMAGE_WIDTHS,
+  EMAIL_SPACER_SIZES,
   EMAIL_SUBJECT_HINT,
   EMAIL_SUBJECT_LONG_NOTE,
   EMAIL_SUBJECT_MAX_LENGTH,
@@ -56,8 +61,10 @@ import {
   type EmailTemplateDraft,
   type EmailTemplatePreviewData,
   type EmailTemplateRecord,
+  type EmailSpacerSize,
   type SampleEmailTemplate,
 } from "@/lib/email-templates";
+import { EMAIL_IMAGE_ACCEPT, EMAIL_IMAGE_COPY } from "@/lib/email-images";
 import {
   EMAIL_BLOCK_LABELS,
   clampInsertIndex,
@@ -82,8 +89,16 @@ const BLOCK_ICONS: Record<EmailBlockType, LucideIcon> = {
   text: Type,
   button: Link2,
   logo: ImageIcon,
+  image: ImagePlus,
+  spacer: MoveVertical,
   divider: Minus,
   footer: AlignLeft,
+};
+
+const SPACER_PREVIEW_CLASS: Record<EmailSpacerSize, string> = {
+  small: "h-2",
+  medium: "h-4",
+  large: "h-8",
 };
 
 type DragSource =
@@ -108,6 +123,17 @@ function blockSummary(block: EmailBlock, business: EmailBusinessFacts): string {
   }
   if (block.type === "logo") {
     return business.logoUrl ? "Your saved logo." : "Your business name.";
+  }
+  if (block.type === "image") {
+    const alt = block.alt.trim() || "No alt text yet.";
+    const width =
+      EMAIL_IMAGE_WIDTHS.find((option) => option.id === block.width)?.label ?? "Full width";
+    return `${alt} · ${width}`;
+  }
+  if (block.type === "spacer") {
+    const size =
+      EMAIL_SPACER_SIZES.find((option) => option.id === block.size)?.label ?? "Medium";
+    return `${size} space.`;
   }
   return "A thin line.";
 }
@@ -156,6 +182,8 @@ export function EmailTemplatesWorkspace({
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [uploadingBlock, setUploadingBlock] = useState<number | null>(null);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingSample, setPendingSample] = useState<SampleEmailTemplate | null>(null);
   const [pendingCaret, setPendingCaret] = useState<{ field: string; position: number } | null>(null);
@@ -291,6 +319,21 @@ export function EmailTemplatesWorkspace({
         if (block.type === "button" && (field === "label" || field === "url")) {
           return { ...block, [field]: value };
         }
+        if (block.type === "image") {
+          if (field === "alt") return { ...block, alt: value };
+          if (field === "link") return { ...block, link: value };
+          if (field === "url") return { ...block, url: value };
+          if (field === "width" && (value === "full" || value === "half")) {
+            return { ...block, width: value };
+          }
+        }
+        if (
+          block.type === "spacer" &&
+          field === "size" &&
+          (value === "small" || value === "medium" || value === "large")
+        ) {
+          return { ...block, size: value };
+        }
         return block;
       }),
     }));
@@ -334,6 +377,45 @@ export function EmailTemplatesWorkspace({
 
   function addBlock(type: EmailBlockType) {
     insertBlock(type, draft.blocks.length);
+  }
+
+  async function chooseImage(index: number, file: File | null) {
+    if (!file || uploadingBlock !== null || !canWrite) return;
+    setUploadingBlock(index);
+    setError(null);
+    setFields({});
+    const loadingId = toast.show({
+      type: "loading",
+      title: EMAIL_IMAGE_COPY.uploading,
+      duration: null,
+    });
+    try {
+      const form = new FormData();
+      form.set("image", file);
+      const result = await uploadEmailImageAction(form);
+      if (loadingId) toast.dismiss(loadingId);
+      if (!result.ok) {
+        setError(result.error);
+        toast.error(EMAIL_IMAGE_COPY.uploadFailed, result.error);
+        return;
+      }
+      updateBlockField(index, "url", result.url);
+      setFailedImages((current) => {
+        if (!current[result.url]) return current;
+        const next = { ...current };
+        delete next[result.url];
+        return next;
+      });
+      toast.success(EMAIL_IMAGE_COPY.uploaded, EMAIL_IMAGE_COPY.uploadedDetail);
+    } catch {
+      const message = EMAIL_IMAGE_COPY.failed;
+      if (loadingId) toast.dismiss(loadingId);
+      setError(message);
+      toast.error(EMAIL_IMAGE_COPY.uploadFailed, message);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      setUploadingBlock(null);
+    }
   }
 
   function applyDrop(source: DragSource, gapIndex: number) {
@@ -461,6 +543,10 @@ export function EmailTemplatesWorkspace({
       if (key === "label") return block.label;
       if (key === "url") return block.url;
     }
+    if (block.type === "image") {
+      if (key === "alt") return block.alt;
+      if (key === "link") return block.link;
+    }
     return null;
   }
 
@@ -470,7 +556,8 @@ export function EmailTemplatesWorkspace({
       selected && selectedBlock !== null ? editableBlockField(selected, selectedBlock) : null;
     if (selectedField) return selectedField;
     const first = draft.blocks.findIndex(
-      (block) => block.type !== "logo" && block.type !== "divider",
+      (block) =>
+        block.type !== "logo" && block.type !== "divider" && block.type !== "spacer",
     );
     if (first >= 0) {
       const block = draft.blocks[first];
@@ -885,6 +972,52 @@ export function EmailTemplatesWorkspace({
                                 </button>
                               </div>
                             </div>
+                            {block.type === "image" ? (
+                              <div className="mt-2">
+                                {block.url && !failedImages[block.url] ? (
+                                  <div
+                                    className={cn(
+                                      "overflow-hidden rounded-control border border-hairline bg-surface",
+                                      block.width === "half" ? "w-1/2" : "w-full",
+                                    )}
+                                  >
+                                    <img
+                                      src={block.url}
+                                      alt={block.alt.trim() || "Image"}
+                                      loading="lazy"
+                                      className="block h-auto max-h-48 w-full object-contain"
+                                      onError={() =>
+                                        setFailedImages((current) => ({
+                                          ...current,
+                                          [block.url]: true,
+                                        }))
+                                      }
+                                    />
+                                  </div>
+                                ) : (
+                                  <div className="flex flex-col items-center justify-center gap-1 rounded-control border border-dashed border-hairline bg-surface px-3 py-3 text-center text-xs text-muted">
+                                    <ImagePlus className="size-4" aria-hidden />
+                                    <span className="font-medium text-ink">
+                                      {block.url ? EMAIL_IMAGE_COPY.missing : EMAIL_IMAGE_COPY.noImage}
+                                    </span>
+                                    <span>
+                                      {block.url
+                                        ? EMAIL_IMAGE_COPY.missingDetail
+                                        : EMAIL_IMAGE_COPY.noImageDetail}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            ) : null}
+                            {block.type === "spacer" ? (
+                              <div
+                                aria-hidden
+                                className={cn(
+                                  "mt-2 rounded-control border border-dashed border-hairline bg-surface",
+                                  SPACER_PREVIEW_CLASS[block.size],
+                                )}
+                              />
+                            ) : null}
                           </div>
                           {drag?.targetIndex === index + 1 ? <DropLine /> : null}
                         </Fragment>
@@ -1000,6 +1133,113 @@ export function EmailTemplatesWorkspace({
                         ? "The saved business logo shows here."
                         : "No logo is saved yet, so your business name shows here."}
                     </p>
+                  ) : null}
+                  {activeBlock?.type === "image" && selectedBlock !== null ? (
+                    <div className="grid gap-3">
+                      <div className="flex flex-wrap items-start gap-3">
+                        <div className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-control border border-hairline bg-surface">
+                          {activeBlock.url && !failedImages[activeBlock.url] ? (
+                            <img
+                              src={activeBlock.url}
+                              alt={activeBlock.alt.trim() || "Image"}
+                              className="size-full object-contain"
+                              onError={() =>
+                                setFailedImages((current) => ({
+                                  ...current,
+                                  [activeBlock.url]: true,
+                                }))
+                              }
+                            />
+                          ) : (
+                            <ImagePlus className="size-5 text-muted" aria-hidden />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <label
+                            className={cn(
+                              "touch-target inline-flex min-h-11 cursor-pointer items-center justify-center rounded-control border border-hairline bg-surface px-3 text-sm font-medium text-ink hover:bg-raised focus-within:ring-2 focus-within:ring-accent",
+                              uploadingBlock !== null || !canWrite
+                                ? "pointer-events-none opacity-50"
+                                : "",
+                            )}
+                          >
+                            <span>{EMAIL_IMAGE_COPY.chooseImage}</span>
+                            <input
+                              type="file"
+                              accept={EMAIL_IMAGE_ACCEPT}
+                              className="sr-only"
+                              disabled={uploadingBlock !== null || !canWrite}
+                              aria-label={EMAIL_IMAGE_COPY.chooseImage}
+                              onChange={(event) => {
+                                const file = event.target.files?.[0] ?? null;
+                                event.target.value = "";
+                                if (selectedBlock !== null) void chooseImage(selectedBlock, file);
+                              }}
+                            />
+                          </label>
+                          {uploadingBlock === selectedBlock ? (
+                            <p role="status" className="text-xs text-muted">
+                              {EMAIL_IMAGE_COPY.uploading}
+                            </p>
+                          ) : null}
+                          {!activeBlock.url ? (
+                            <p className="text-xs text-muted">{EMAIL_IMAGE_COPY.noImageDetail}</p>
+                          ) : failedImages[activeBlock.url] ? (
+                            <p className="text-xs text-muted">{EMAIL_IMAGE_COPY.missingDetail}</p>
+                          ) : null}
+                        </div>
+                      </div>
+                      <Input
+                        label={EMAIL_IMAGE_COPY.altLabel}
+                        value={activeBlock.alt}
+                        maxLength={160}
+                        hint={EMAIL_IMAGE_COPY.altHint}
+                        onFocus={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.alt`, event.currentTarget)
+                        }
+                        onSelect={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.alt`, event.currentTarget)
+                        }
+                        onChange={(event) =>
+                          updateBlockField(selectedBlock, "alt", event.target.value)
+                        }
+                      />
+                      <Select
+                        label={EMAIL_IMAGE_COPY.widthLabel}
+                        value={activeBlock.width}
+                        options={EMAIL_IMAGE_WIDTHS.map((option) => ({
+                          value: option.id,
+                          label: option.label,
+                        }))}
+                        onChange={(value) => updateBlockField(selectedBlock, "width", value)}
+                      />
+                      <Input
+                        label={EMAIL_IMAGE_COPY.linkLabel}
+                        value={activeBlock.link}
+                        maxLength={500}
+                        hint={EMAIL_IMAGE_COPY.linkHint}
+                        onFocus={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.link`, event.currentTarget)
+                        }
+                        onSelect={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.link`, event.currentTarget)
+                        }
+                        onChange={(event) =>
+                          updateBlockField(selectedBlock, "link", event.target.value)
+                        }
+                      />
+                    </div>
+                  ) : null}
+                  {activeBlock?.type === "spacer" && selectedBlock !== null ? (
+                    <Select
+                      label={EMAIL_IMAGE_COPY.sizeLabel}
+                      value={activeBlock.size}
+                      options={EMAIL_SPACER_SIZES.map((option) => ({
+                        value: option.id,
+                        label: option.label,
+                      }))}
+                      onChange={(value) => updateBlockField(selectedBlock, "size", value)}
+                    />
                   ) : null}
                   {activeBlock?.type === "divider" ? (
                     <p className="text-sm text-muted">

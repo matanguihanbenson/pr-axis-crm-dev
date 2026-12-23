@@ -1,6 +1,7 @@
 import { mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import {
+  EMAIL_BLOCK_TYPES,
   EMAIL_FONTS,
   EMAIL_PREVIEW_EMPTY,
   EMAIL_PREVIEW_SAMPLE_LINE,
@@ -148,6 +149,30 @@ test("empty subject, empty body and no selected template have plain guidance", (
     false,
   );
   assert.equal(emailTemplateBodyIsEmpty({ blocks: [{ type: "heading", text: "Hi" }] }), false);
+  assert.equal(
+    emailTemplateBodyIsEmpty({ blocks: [{ type: "spacer", size: "large" }] }),
+    true,
+  );
+  assert.equal(
+    emailTemplateBodyIsEmpty({
+      blocks: [{ type: "image", url: "", alt: "", width: "full", link: "" }],
+    }),
+    true,
+  );
+  assert.equal(
+    emailTemplateBodyIsEmpty({
+      blocks: [
+        {
+          type: "image",
+          url: "https://cdn.example.com/email/photo.png",
+          alt: "The shop",
+          width: "full",
+          link: "",
+        },
+      ],
+    }),
+    false,
+  );
 });
 
 test("a duplicate name starts with Copy of and stays inside the name limit", () => {
@@ -202,9 +227,7 @@ test("every sample template validates and uses only allowed blocks", () => {
     const parsed = emailTemplateDraftSchema.safeParse(applied);
     assert.equal(parsed.success, true, `${sample.name}: ${JSON.stringify(parsed.error?.issues)}`);
     assert.ok(
-      applied.blocks.every((block) =>
-        ["heading", "text", "button", "logo", "divider", "footer"].includes(block.type),
-      ),
+      applied.blocks.every((block) => EMAIL_BLOCK_TYPES.includes(block.type)),
     );
   }
 });
@@ -333,6 +356,73 @@ test("payment receipt merge tags fill the amount, plan name and date without esc
   assert.ok(built.text.includes("Plan: Growth"));
   assert.ok(built.text.includes("Date: 16 December 2026"));
   assert.equal(built.mjml.includes("{{payment."), false);
+});
+
+test("image and spacer blocks render in the HTML and text, and a missing image does not break the send", async () => {
+  const imageDraft = {
+    ...draft,
+    blocks: [
+      {
+        type: "image",
+        url: "https://cdn.example.com/email/photo.webp",
+        alt: "The studio team",
+        width: "full",
+        link: "https://example.com/visit",
+      },
+      { type: "spacer", size: "medium" },
+      {
+        type: "image",
+        url: "https://cdn.example.com/email/deleted.png",
+        alt: "Old workshop photo",
+        width: "half",
+        link: "",
+      },
+    ],
+  };
+  const rendered = await renderEmailTemplate(imageDraft, business, customer);
+  assert.ok(rendered.html.includes('src="https://cdn.example.com/email/photo.webp"'));
+  assert.ok(rendered.html.includes('alt="The studio team"'));
+  assert.ok(rendered.html.includes('href="https://example.com/visit"'));
+  assert.ok(rendered.html.includes('alt="Old workshop photo"'));
+  assert.ok(rendered.text.includes("The studio team: https://example.com/visit"));
+  assert.ok(rendered.text.includes("Old workshop photo"));
+  assert.ok(rendered.html.includes("32px"));
+
+  const missing = await renderEmailTemplate(
+    {
+      ...draft,
+      blocks: [
+        {
+          type: "image",
+          url: "",
+          alt: "Studio front door",
+          width: "full",
+          link: "",
+        },
+        { type: "spacer", size: "large" },
+      ],
+    },
+    business,
+    customer,
+  );
+  assert.ok(missing.html.includes("Studio front door"));
+  assert.equal(missing.html.includes("<img"), false);
+  assert.ok(missing.text.includes("Studio front door"));
+});
+
+test("image and spacer blocks can be preview marked without changing the send render", async () => {
+  const markedDraft = {
+    ...draft,
+    blocks: [
+      { type: "image", url: "https://cdn.example.com/a.png", alt: "A", width: "half", link: "" },
+      { type: "spacer", size: "small" },
+    ],
+  };
+  const plain = await renderEmailTemplate(markedDraft, business, customer);
+  const marked = await renderEmailTemplate(markedDraft, business, customer, {}, { markBlocks: true });
+  assert.ok(marked.html.includes("email-block-0"));
+  assert.ok(marked.html.includes("email-block-1"));
+  assert.equal(marked.text, plain.text);
 });
 
 test("MJML renders the HTML version with no raw customer markup", async () => {

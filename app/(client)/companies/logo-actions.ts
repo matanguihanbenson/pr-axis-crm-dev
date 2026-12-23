@@ -7,6 +7,7 @@ import { getClientSession } from "@/lib/auth/session";
 import { getCompanyLogo, setCompanyLogo } from "@/lib/db/companies";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { tenantImagePathFromUrl, uploadTenantPublicImage } from "@/lib/tenant-images";
 
 const LOGO_TYPES = ["image/png", "image/jpeg"];
 const LOGO_LIMIT = 2 * 1024 * 1024;
@@ -18,16 +19,6 @@ export type CompanyLogoResult = {
   value?: string | null;
   logoUrl?: string | null;
 };
-
-function storagePathFromUrl(url: string | null, tenantId: string): string | null {
-  if (!url) return null;
-  const marker = `/storage/v1/object/public/${LOGO_BUCKET}/`;
-  const index = url.indexOf(marker);
-  if (index < 0) return null;
-  const path = decodeURIComponent(url.slice(index + marker.length).split("?")[0] ?? "");
-  if (!path || !path.startsWith(`${tenantId}/`) || path.includes("..")) return null;
-  return path;
-}
 
 function refreshCompany(companyId: string) {
   revalidatePath("/companies");
@@ -67,19 +58,20 @@ export async function uploadCompanyLogoAction(
 
   const extension = file.type === "image/png" ? "png" : "jpg";
   const path = `${tenantId}/companies/${companyId}/${crypto.randomUUID()}.${extension}`;
-  const uploaded = await admin.storage
-    .from(LOGO_BUCKET)
-    .upload(path, file, { contentType: file.type, upsert: false });
-  if (uploaded.error) return { error: NOT_SAVED };
+  const publicUrl = await uploadTenantPublicImage(admin, {
+    bucket: LOGO_BUCKET,
+    path,
+    file,
+  });
+  if (!publicUrl) return { error: NOT_SAVED };
 
-  const publicUrl = admin.storage.from(LOGO_BUCKET).getPublicUrl(path).data.publicUrl;
   const saved = await setCompanyLogo(supabase, tenantId, companyId, publicUrl);
   if (!saved.ok) {
     await admin.storage.from(LOGO_BUCKET).remove([path]);
     return { error: NOT_SAVED };
   }
 
-  const oldPath = storagePathFromUrl(existing.data.logo_url, tenantId);
+  const oldPath = tenantImagePathFromUrl(existing.data.logo_url, LOGO_BUCKET, tenantId);
   if (oldPath && oldPath !== path) {
     await admin.storage.from(LOGO_BUCKET).remove([oldPath]);
   }
@@ -106,7 +98,7 @@ export async function removeCompanyLogoAction(companyId: string): Promise<Compan
   const saved = await setCompanyLogo(supabase, tenantId, companyId, null);
   if (!saved.ok) return { error: NOT_SAVED };
 
-  const oldPath = storagePathFromUrl(existing.data.logo_url, tenantId);
+  const oldPath = tenantImagePathFromUrl(existing.data.logo_url, LOGO_BUCKET, tenantId);
   if (oldPath) {
     await admin.storage.from(LOGO_BUCKET).remove([oldPath]);
   }
