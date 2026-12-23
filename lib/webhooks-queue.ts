@@ -13,7 +13,14 @@ const SENT_EVENTS = new Set<string>(WEBHOOK_EVENTS);
  */
 export async function emitWebhookEvent(
   admin: SupabaseClient,
-  input: { tenantId: string; event: string; recordId: string | null; data: Record<string, unknown> },
+  input: {
+    tenantId: string;
+    event: string;
+    recordId: string | null;
+    /** The activity row that caused this event, so a repeat is not a duplicate. */
+    occurrenceId?: string | null;
+    data: Record<string, unknown>;
+  },
 ): Promise<void> {
   if (!SENT_EVENTS.has(input.event)) return;
   try {
@@ -28,6 +35,7 @@ export async function emitWebhookEvent(
       p_tenant: input.tenantId,
       p_event: input.event,
       p_record: input.recordId,
+      p_occurrence: input.occurrenceId ?? null,
       p_payload: payload,
     });
     if (error) throw error;

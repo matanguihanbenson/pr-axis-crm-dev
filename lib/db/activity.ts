@@ -85,7 +85,9 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
 
   try {
     // Service-role insert: the action's business is named by the server session or link, and only the Owner reads it back.
-    const { error } = await admin.from("activity_log").insert({
+    const { data: row, error } = await admin
+      .from("activity_log")
+      .insert({
       tenant_id: input.tenantId,
       actor_user_id: input.actor.userId,
       actor_name: input.actor.name,
@@ -93,8 +95,10 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
       target_type: input.targetType,
       target_label: input.targetLabel.slice(0, 240),
       target_id: input.targetId ?? null,
-      reason: input.reason?.trim().slice(0, 240) || null,
-    });
+        reason: input.reason?.trim().slice(0, 240) || null,
+      })
+      .select("id")
+      .maybeSingle<{ id: string }>();
     if (error) {
       await reportActivityFailure(
         input,
@@ -108,11 +112,13 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
     }
 
     // The activity row is the business event a webhook sends, so the queue is
-    // filled here once instead of at every call site.
+    // filled here once instead of at every call site. Its own id is the
+    // occurrence, so two payments on one invoice are two events.
     await emitWebhookEvent(admin, {
       tenantId: input.tenantId,
       event: input.action,
       recordId: input.targetId ?? null,
+      occurrenceId: row?.id ?? null,
       data: {
         actor: input.actor.name,
         target_type: input.targetType,

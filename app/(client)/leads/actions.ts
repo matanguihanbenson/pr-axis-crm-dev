@@ -96,9 +96,13 @@ export async function createLeadAction(input: z.infer<typeof newLead>): Promise<
 
     let companyWarning = "";
     let createdCompany: string | null = null;
+    let createdCompanyId: string | null = null;
     if (parsed.data.company) {
       const company = await createCompany(supabase, tenantId, { name: parsed.data.company });
-      if (company.ok && !company.data.existing) createdCompany = company.data.company.name;
+      if (company.ok && !company.data.existing) {
+        createdCompany = company.data.company.name;
+        createdCompanyId = company.data.company.id;
+      }
       const linked = company.ok
         ? await setContactCompany(supabase, tenantId, result.data.contact.id, company.data.company.id)
         : company;
@@ -123,6 +127,7 @@ export async function createLeadAction(input: z.infer<typeof newLead>): Promise<
         action: "company.created",
         targetType: "company",
         targetLabel: createdCompany,
+        targetId: createdCompanyId,
       });
     }
 

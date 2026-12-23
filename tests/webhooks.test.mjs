@@ -16,6 +16,10 @@ const recordIds = readFileSync(
   "supabase/migrations/20261223150000_activity_record_ids.sql",
   "utf8",
 );
+const occurrenceKey = readFileSync(
+  "supabase/migrations/20261223220000_webhook_event_occurrence.sql",
+  "utf8",
+);
 
 test("only a public https address is accepted", () => {
   assert.equal(webhookUrlProblem("https://hooks.zapier.com/x"), null);
@@ -66,7 +70,7 @@ test("the queue guards one copy per event and caps the hour", () => {
   assert.ok(migration.includes("unique (endpoint_id, event_key)"));
   assert.ok(migration.includes("on conflict (endpoint_id, event_key) do nothing"));
   assert.ok(migration.includes("v_recent >= 200"));
-  assert.ok(migration.includes("p_event || ':' || coalesce(p_record, '-')"));
+  assert.ok(occurrenceKey.includes("coalesce(p_record, '-')"));
   assert.ok(migration.includes("url ~ '^https://"));
   assert.ok(migration.includes("for update of d skip locked"));
   assert.ok(migration.includes("d.attempts < 5"));
@@ -96,6 +100,22 @@ test("a final failure writes one activity row and the endpoint says why", () => 
   assert.ok(migration.includes("set last_sent_at = now(), last_failure_reason = null"));
   const activity = readFileSync("lib/activity.ts", "utf8");
   assert.ok(activity.includes("Webhook ${label} could not be sent."));
+});
+
+test("the key carries the activity row, so a repeat event is not a duplicate", () => {
+  // One row per occurrence: two part payments on one invoice are two events.
+  assert.ok(
+    occurrenceKey.includes("p_occurrence::text, gen_random_uuid()::text"),
+    "the occurrence completes the key, and a missing one keeps the event",
+  );
+  assert.ok(occurrenceKey.includes("drop function if exists public.enqueue_tenant_webhook_event(uuid, text, text, jsonb)"));
+  assert.ok(migration.includes("unique (endpoint_id, event_key)"), "true duplicates still stop");
+
+  const reader = readFileSync("lib/db/activity.ts", "utf8");
+  assert.match(reader, /\.select\("id"\)\s*\.maybeSingle<\{ id: string \}>/);
+  assert.match(reader, /occurrenceId: row\?\.id \?\? null/);
+  const queue = readFileSync("lib/webhooks-queue.ts", "utf8");
+  assert.match(queue, /p_occurrence: input\.occurrenceId \?\? null/);
 });
 
 test("the activity row carries the record id and the webhook sends it", () => {
