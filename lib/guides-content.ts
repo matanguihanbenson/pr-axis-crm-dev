@@ -6042,11 +6042,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Add project** and fill the project form.",
-        see: "**Project name**, **Company**, **Person**, **Value**, **Stage**, **Start date**, **Due date** and **Notes**. The description reads **The work, where it stands and when it is due.**",
+        see: "**Project name**, **Start from a template**, **Company**, **Person**, **Value**, **Stage**, **Start date**, **Due date** and **Notes**. The description reads **The work, where it stands and when it is due.**",
+      },
+      {
+        text: "Choose **Start from a template** to add its steps with the project, or leave **No template**.",
+        see: "**No template** adds no tasks and is the default. **Website project** adds Brief, Deposit invoice, Design, Build, Content, Review, Launch and Handover. **Social media month** adds Content plan, Shoot or assets, Schedule, Publish and Report. **Maintenance retainer** adds Monthly check, Updates, Backup and Report. Each task is due after the one before, starting on the project start date or today. The hint lists the tasks the chosen template adds.",
       },
       {
         text: "Press **Add project** in the dialog to save.",
-        see: "The toast **Project added** and the new row in the list.",
+        see: "The toast **Project added** and the new row in the list. With a template, the project page opens with its tasks already in the list and the toast says the project was added with its tasks. If the project saves but its tasks do not, the dialog reads **The project was made without its steps.** and offers **Add the steps again**.",
       },
       {
         text: "Use the row menu for **Open project** or **Edit project**.",
@@ -6058,12 +6062,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the form reads **Add a name for this project.**, type a project name before you save.",
       "If the form reads **The due date must be on or after the start date.**, choose an earlier due date or a later start date.",
       "If the form reads **Enter a value of zero or more.**, clear the value or type zero or more.",
+      "If the project saves but the steps do not, read **The project was made without its steps.** in the dialog and press **Add the steps again**. If you close the dialog first, open the project and use the actions on the empty Tasks card.",
     ],
     whatHappensNext:
       "Read [[projects/one-project]] to open one project, or [[contacts-companies/the-companies-page]] to add a project from a company page.",
     related: ["projects/one-project", "contacts-companies/the-companies-page", "contacts-companies/the-contact-page"],
     source:
-      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectHoursCell.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/db/projects.ts; lib/db/time-entries.ts; lib/time-entries.ts",
+      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectHoursCell.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/project-templates.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/time-entries.ts; lib/time-entries.ts",
     labels: [
       "Projects",
       "The work that runs for a while, with its stage and due date.",
@@ -6107,6 +6112,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Project added",
       "Project updated",
       "Stage changed",
+      "Add the steps for a website project",
+      "Add the steps for a social media month",
+      "Add the steps for a maintenance retainer",
+      "Add steps",
+      "Tasks added",
+      "This project already has tasks, so the steps were not added.",
       "Job profit",
       "Invoiced",
       "Paid",
@@ -6117,6 +6128,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Add a name for this project.",
       "Enter a value of zero or more.",
       "The due date must be on or after the start date.",
+      "Start from a template",
+      "No template",
+      "Website project",
+      "Social media month",
+      "Maintenance retainer",
+      "The project was made without its steps.",
+      "Add the steps again",
     ],
     routes: ["/projects"],
   },
@@ -6155,6 +6173,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Read the **Tasks** card when Tasks is on.",
         see: "Tasks linked to this project in **Overdue**, **Today**, **This week**, **Later** and **Done** groups, or **No task is linked to this project yet.** Add a task from the card to link work to the project.",
+      },
+      {
+        text: "When the task list is empty, choose **Add the steps for a website project**, **Add the steps for a social media month** or **Add the steps for a maintenance retainer**.",
+        see: "Each action adds the template's tasks to this project. A confirm asks first with **Add steps**, then the toast **Tasks added** and the new tasks in their due groups. The tasks are due one after the other, starting on the project start date or today. If the project already has tasks, the app refuses with **This project already has tasks, so the steps were not added.**",
       },
       {
         text: "To start a timer, open a task row or the task panel and press **Start**. The row shows the running time and a **Stop** press.",
@@ -6206,6 +6228,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the project page cannot be found, return to [[projects/the-projects-page]] and open it from the list.",
       "If **Edit project** does not save, read the line in the dialog. **Add a name for this project.**, **The due date must be on or after the start date.** or **Enter a value of zero or more.** tells you what to fix.",
       "If **Save notes** does not save, the notes stay as they were and a toast offers **Try again**.",
+      "If **Add steps** says **This project already has tasks, so the steps were not added.**, reload the page to see the tasks already linked to the project.",
       "If the time form reads **Type the time, like 1h 30m, 90m or 1.5h.** or **Use a time from 1 minute to 24 hours.**, check the duration and try again.",
       "If a timer or **Log time** says **That project is not in this business.**, **That task is not in this business.**, **That task is not in this project.**, **That person is not in this business.** or **That company is not in this business.**, reload the page and open the record from your own business.",
       "If deleting says **That time entry is not in this business.** or **You can only delete your own time entry.**, reload the page. Only the person who logged the time or an owner may delete it.",
@@ -6217,7 +6240,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[projects/the-projects-page]] to add another project, or [[contacts-companies/the-contact-page]] to see the project block on a person.",
     related: ["projects/the-projects-page", "contacts-companies/the-contact-page", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/projects/[id]/page.tsx; app/(client)/projects/actions.ts; app/(client)/time/actions.ts; components/client/projects/ProjectHeaderCard.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectVisitsCard.tsx; components/client/projects/ProjectActivityCard.tsx; components/client/projects/ProjectTimeCard.tsx; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectStageSelect.tsx; components/client/projects/ProjectNotesForm.tsx; components/client/projects/ProjectsBlock.tsx; components/client/tasks/TaskTimerControl.tsx; components/client/tasks/TaskTimerPanel.tsx; components/client/time/LogTimeDialog.tsx; lib/projects.ts; lib/time-entries.ts; lib/db/projects.ts; lib/db/time-entries.ts; lib/db/contact-visits.ts; lib/db/timeline-shared.ts; supabase/migrations/20261222100000_time_entries.sql",
+      "app/(client)/projects/[id]/page.tsx; app/(client)/projects/actions.ts; app/(client)/time/actions.ts; components/client/projects/ProjectHeaderCard.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectVisitsCard.tsx; components/client/projects/ProjectActivityCard.tsx; components/client/projects/ProjectTimeCard.tsx; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectTemplateActions.tsx; components/client/projects/ProjectStageSelect.tsx; components/client/projects/ProjectNotesForm.tsx; components/client/projects/ProjectsBlock.tsx; components/client/tasks/TaskTimerControl.tsx; components/client/tasks/TaskTimerPanel.tsx; components/client/time/LogTimeDialog.tsx; lib/projects.ts; lib/project-templates.ts; lib/time-entries.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/time-entries.ts; lib/db/contact-visits.ts; lib/db/timeline-shared.ts; supabase/migrations/20261222100000_time_entries.sql",
     labels: [
       "Projects",
       "Client",
