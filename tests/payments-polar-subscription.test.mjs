@@ -119,6 +119,7 @@ let tenantJ;
 let tenantK;
 let tenantL;
 let tenantN;
+let tenantO;
 
 let server;
 let baseUrl;
@@ -439,6 +440,10 @@ beforeAll(async () => {
     polar_subscription_id: "sub_cancel_n",
     polar_customer_id: "cus_n",
   });
+  tenantO = await makeTenant("o", {
+    polar_subscription_id: "sub_live_o",
+    polar_customer_id: "cus_o",
+  });
 
   subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
@@ -458,6 +463,7 @@ beforeAll(async () => {
   subs.set("sub_live_k", subscription("sub_live_k", "cus_k", tenantK.id, "prod_agency_fake"));
   subs.set("sub_live_l", subscription("sub_live_l", "cus_l", tenantL.id, "prod_agency_fake"));
   subs.set("sub_cancel_n", subscription("sub_cancel_n", "cus_n", tenantN.id));
+  subs.set("sub_live_o", subscription("sub_live_o", "cus_o", tenantO.id));
 });
 
 afterAll(async () => {
@@ -822,7 +828,11 @@ test("a refused Polar change leaves the down-move unscheduled with one plain lin
   assert.equal(row.plan, "full_automate");
   assert.equal(row.scheduled_plan, null, "nothing was scheduled");
   assert.equal(row.scheduled_plan_at, null);
-  assert.equal(row.plan_period_end, before.plan_period_end);
+  assert.equal(
+    new Date(row.plan_period_end).getTime(),
+    new Date(subs.get("sub_live_l").current_period_end).getTime(),
+    "the live period end is saved even when the move is refused",
+  );
 });
 
 test("a cancel Polar already holds finishes without a second DELETE", async () => {
@@ -890,6 +900,73 @@ test("a subscription.canceled webhook alone schedules Starter on its period end"
   assert.equal(row.scheduled_plan, "starter");
   assert.equal(new Date(row.scheduled_plan_at).getTime(), new Date(endIso).getTime());
   assert.equal(new Date(row.plan_period_end).getTime(), new Date(endIso).getTime());
+});
+
+test("a resolve stores the live period end on the business", async () => {
+  const { resolveTenantSubscription } = await import("@/lib/db/billing-subscription");
+  await service.from("tenants").update({ plan_period_end: null }).eq("id", tenantG.id);
+
+  const resolved = await resolveTenantSubscription(service, tenantG.id);
+  assert.equal(resolved.ok, true, JSON.stringify(resolved));
+
+  const row = await tenantRow(tenantG.id);
+  assert.equal(
+    new Date(row.plan_period_end).getTime(),
+    new Date(subs.get("sub_live_g").current_period_end).getTime(),
+    "the live period end is stored on resolve",
+  );
+});
+
+test("a cancel on any day schedules Starter for the stored period end", async () => {
+  currentSession = sessionFor(ownerI, tenantO);
+  const liveEnd = subs.get("sub_live_o").current_period_end;
+
+  const result = await cancelSubscriptionAction({});
+  assert.equal(result.error, null, JSON.stringify(result));
+
+  const row = await tenantRow(tenantO.id);
+  assert.equal(row.scheduled_plan, "starter");
+  assert.equal(
+    new Date(row.scheduled_plan_at).getTime(),
+    new Date(liveEnd).getTime(),
+    "Starter starts at the paid period end, not today",
+  );
+  assert.notEqual(
+    new Date(row.scheduled_plan_at).toISOString().slice(0, 10),
+    new Date().toISOString().slice(0, 10),
+  );
+});
+
+test("a subscription.updated event moves the stored period end", async () => {
+  const endIso = new Date(Date.now() + 25 * 86_400_000).toISOString();
+  const raw = JSON.stringify({
+    type: "subscription.updated",
+    data: {
+      id: "sub_update_d",
+      status: "active",
+      current_period_end: endIso,
+      customer: { id: "cus_update_d", external_id: tenantD.id },
+      metadata: { tenant_id: tenantD.id },
+    },
+  });
+  const signed = sign(raw);
+  const response = await POST(
+    new Request("http://localhost:3000/api/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": signed.id,
+        "webhook-timestamp": signed.timestamp,
+        "webhook-signature": signed.signature,
+      },
+      body: raw,
+    }),
+  );
+  assert.equal(response.status, 202);
+
+  const row = await tenantRow(tenantD.id);
+  assert.equal(new Date(row.plan_period_end).getTime(), new Date(endIso).getTime());
+  assert.equal(row.polar_subscription_id, "sub_update_d");
 });
 
 test("the signed webhook fills both Polar ids on the business", async () => {

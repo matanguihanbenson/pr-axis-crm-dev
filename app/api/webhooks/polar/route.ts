@@ -395,6 +395,7 @@ export async function POST(request: Request) {
     await saveTenantPolarIds(admin, tenantId, {
       subscriptionId: event.resourceId,
       customerId: event.customerId ?? null,
+      periodEnd: event.currentPeriodEnd ?? null,
     });
     const restored = await restorePaymentGrace(admin, { tenantId, plan: null });
     if (!restored.ok) {
@@ -608,6 +609,7 @@ export async function POST(request: Request) {
     await saveTenantPolarIds(admin, tenantId, {
       subscriptionId: event.subscriptionId,
       customerId: event.customerId ?? null,
+      periodEnd: event.currentPeriodEnd ?? null,
     });
     await restoreGraceForPaid(
       fulfilled.data.kind === "plan_upgrade" ? fulfilled.data.plan : null,

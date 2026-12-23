@@ -49,6 +49,7 @@ export type PaymentWebhookEvent =
       metadataKind?: string | null;
       plan?: string | null;
       subscriptionId?: string | null;
+      currentPeriodEnd?: string | null;
       customerId?: string | null;
       billing?: string | null;
       moduleCode?: string | null;
@@ -82,6 +83,7 @@ export type PaymentWebhookEvent =
       orderId: string | null;
       resourceId?: string | null;
       customerId?: string | null;
+      currentPeriodEnd?: string | null;
       occurredAt?: string | null;
     }
   | {

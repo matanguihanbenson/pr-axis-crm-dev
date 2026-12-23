@@ -222,6 +222,11 @@ export async function resolveTenantSubscription(
     const live = await readPolarSubscription(ids.data.subscriptionId);
     if (live.ok) {
       if (live.data.status === "active" || live.data.status === "trialing") {
+        // Keep the paid-period end, so a later downgrade or cancel lands on the
+        // real renewal date and not in the middle of a paid month.
+        await saveTenantPolarIds(admin, tenantId, {
+          periodEnd: live.data.currentPeriodEnd ?? ids.data.periodEnd,
+        });
         return {
           ok: true,
           data: {
