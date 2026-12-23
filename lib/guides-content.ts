@@ -1646,11 +1646,19 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "The Contacts page",
     answer:
-      "**Contacts** lists the people who won, each with the company behind them and their phone and email. Use it to find a customer, filter the list by company or tag, add a person by hand, take the list out as a spreadsheet, or press **Archived** to see and restore archived people.",
+      "**Contacts** lists the people who won, each with the company behind them and their phone and email. The four cards at the top show how many live contacts you have and the companies behind them, how many are new in the last 30 days, what contacts still owe per currency, and how many have no tags yet. Use it to find a customer, filter the list by company or tag, add a person by hand, take the list out as a spreadsheet, or press **Archived** to see and restore archived people.",
     steps: [
       {
         text: "Open **Contacts**. The description reads **The people you work with, and the company behind each one.**",
-        see: "The count at the top, such as 24 contacts, **Search contacts**, the **Company** and **Tag** filters, **Show deleted**, **Archived**, **Import people**, **Add person**, and one row for each customer.",
+        see: "The four cards at the top, **Contacts in**, **New this 30 days**, **Owed by contacts** and **No tags yet**, then the count, such as 24 contacts, **Search contacts**, the **Company** and **Tag** filters, **Show deleted**, **Archived**, **Import people**, **Add person**, and one row for each customer.",
+      },
+      {
+        text: "Read the four cards at the top of the page. **Contacts in** counts every live contact, with the number of companies under them. **New this 30 days** counts contacts created in the last 30 days and compares them with the 30 days before as more, fewer or same. **Owed by contacts** adds the unpaid balance on sent invoices per currency. **No tags yet** counts contacts with no tags.",
+        see: "The four numbers, with **0 companies** or **Same as the 30 days before** when there is nothing to count, and each currency that has money owed. The day and month boundaries use your business time zone.",
+      },
+      {
+        text: "Press a card to filter the list.",
+        see: "The list shows only the contacts for that card, the filter stays in the address so a reload keeps it, and the card is marked as active. A line under the cards reads **Showing:** with the filter name and **clear the filter**. Press the active card again or press **clear the filter** to show every contact.",
       },
       {
         text: "Read a row: the **Name**, the **Company**, the **Phone** and the **Email**.",
@@ -1695,6 +1703,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "An empty list reads **No contacts yet.**, with **Go to the Pipeline**. Win a lead on **Pipeline**, or press **Add person**.",
       "If a search finds nothing, read **No contacts match that search.** Press **Clear search** or **Clear filters** to see every contact again.",
+      "If a card filter is on, read **Showing:** above the list. Press the active card again or **clear the filter** to show every contact.",
+      "When a card has no contacts, read **No contacts are new in the last 30 days.**, **No contacts owe money.** or **No contacts without tags.** Press **Clear filters** or **clear the filter** to see every contact.",
       "A customer you expect is missing. Clear the **Company** and **Tag** filters, read **Show deleted**, or press **Archived** to check the archived list.",
       "An empty archived list reads **No archived contacts.**, with **Back to contacts** to return to **Contacts**.",
       "If the panel reads **This person is already on your list**, press **Open the record** to read the person. Do not make a second record.",
@@ -1707,9 +1717,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-companies-page",
     ],
     source:
-      "app/(client)/contacts/page.tsx; app/(client)/contacts/archived/page.tsx; app/(client)/contacts/archived/actions.ts; components/client/ArchivedContactsBrowser.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactCsvButton.tsx; app/(client)/contacts/export/route.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/list-count.ts",
+      "app/(client)/contacts/page.tsx; app/(client)/contacts/archived/page.tsx; app/(client)/contacts/archived/actions.ts; components/client/ArchivedContactsBrowser.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactsListSummary.tsx; components/client/contacts/ContactCsvButton.tsx; app/(client)/contacts/export/route.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/db/contacts-summary.ts; lib/contacts-list.ts; lib/list-count.ts; supabase/migrations/20261223350000_contacts_strip_summary.sql",
     labels: [
       "Contacts",
+      "Contacts in",
+      "New this 30 days",
+      "Owed by contacts",
+      "No tags yet",
+      "Same as the 30 days before",
+      "Showing:",
+      "clear the filter",
+      "No contacts are new in the last 30 days.",
+      "No contacts owe money.",
+      "No contacts without tags.",
       "Archived",
       "Archived contacts",
       "Search archived contacts",
