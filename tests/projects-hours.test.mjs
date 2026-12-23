@@ -10,23 +10,27 @@ import {
   weekStartDate,
 } from "@/lib/time-entries";
 
-test("project hours use the shared week maths and leave running timers out", () => {
-  const weekStart = weekStartDate("2026-12-23");
+test("project hours use the shared Monday-to-today week and leave running timers out", () => {
+  const today = "2026-12-23";
+  const weekStart = weekStartDate(today);
   const totals = projectTimeTotalsByProject(
     [
       { projectId: "a", minutes: 90, spentOn: "2026-12-21" },
       { projectId: "a", minutes: 60, spentOn: "2026-12-27" },
       { projectId: "a", minutes: 30, spentOn: "2026-12-20" },
+      { projectId: "a", minutes: 40, spentOn: "2026-12-23" },
+      { projectId: "a", minutes: 10, spentOn: "2026-12-24" },
       { projectId: "a", minutes: null, spentOn: "2026-12-21" },
       { projectId: "b", minutes: null, spentOn: "2026-12-22" },
       { projectId: "outside", minutes: 60, spentOn: "2026-12-21" },
     ],
     ["a", "b", "zero"],
     weekStart,
+    today,
   );
 
   assert.deepEqual(totals, {
-    a: { totalMinutes: 180, weekMinutes: 150 },
+    a: { totalMinutes: 230, weekMinutes: 130 },
     b: { totalMinutes: 0, weekMinutes: 0 },
     zero: { totalMinutes: 0, weekMinutes: 0 },
   });
@@ -75,4 +79,9 @@ test("an empty project list returns no rows and the list reader asks one batched
   assert.match(page, /getProjectTimeTotals\(supabase, tenant\.id/);
   assert.match(page, /header: "Hours"/);
   assert.match(page, /\.\.\.\(showHours/);
+  assert.match(page, /const today = dateInZone\(new Date\(\), timeZone\)/);
+  assert.match(page, /weekStart: weekStartDate\(today\),[\s\S]*?today,/);
+
+  const card = readFileSync("components/client/projects/ProjectTimeCard.tsx", "utf8");
+  assert.match(card, /isDateInWeek\(entry\.spentOn, weekStart, today\)/);
 });

@@ -59,7 +59,7 @@ export default async function TasksPage({
 
   const params = await searchParams;
   const personId = z.uuid().safeParse(params.person).success ? params.person : undefined;
-  const timeZone = tenant.timezone ?? "UTC";
+  const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = dateInZone(new Date(), timeZone);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const mode = z.enum(["open", "history"]).catch("open").parse(params.view);

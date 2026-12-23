@@ -167,6 +167,8 @@ test("the Time tab shows one-decimal rows, links projects, and pages each group 
   );
 
   const page = readFileSync("app/(client)/reports/page.tsx", "utf8");
+  assert.match(page, /const timeZone = tenant\.timezone \?\? "Asia\/Manila";/);
+  assert.equal(page.includes('tenant.timezone ?? "UTC"'), false);
   assert.ok(page.includes("REPORT_TIME_COPY.tab"));
   assert.ok(page.includes('featureKey("core_crm", "projects")'));
   assert.ok(page.includes('params.view === "time" && projectsOn'));
@@ -175,4 +177,8 @@ test("the Time tab shows one-decimal rows, links projects, and pages each group 
   const reader = readFileSync("lib/db/reports-time.ts", "utf8");
   assert.equal((reader.match(/\.rpc\("reports_time"/g) ?? []).length, 1);
   assert.equal(reader.includes("p_tenant"), false);
+
+  const tasksPage = readFileSync("app/(client)/tasks/page.tsx", "utf8");
+  assert.match(tasksPage, /const timeZone = tenant\.timezone \?\? "Asia\/Manila";/);
+  assert.equal(tasksPage.includes('tenant.timezone ?? "UTC"'), false);
 });

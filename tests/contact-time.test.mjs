@@ -54,12 +54,17 @@ test("contact time drops running timers and keeps one-decimal totals from the ra
   assert.equal(formatHours(data.totalMinutes), "2.5 h");
   assert.equal(formatHours(data.weekMinutes), "1.5 h");
 
-  const sql = readFileSync("supabase/migrations/20261223020000_contact_time.sql", "utf8");
+  const all = readFileSync("supabase/migrations/20261223130000_time_week_fixes.sql", "utf8");
+  const start = all.indexOf("function public.time_entries_contact_page");
+  assert.ok(start >= 0);
+  const sql = all.slice(start);
   assert.match(sql, /e\.minutes is not null/);
   assert.match(sql, /p\.contact_id = p_contact/);
   assert.match(sql, /p\.company_id = v_company/);
   assert.match(sql, /order by m\.spent_on desc, m\.created_at desc, m\.id desc/);
-  assert.match(sql, /v_week_start and m\.spent_on < v_week_start \+ 7/);
+  assert.match(sql, /m\.spent_on >= v_week_start/);
+  assert.match(sql, /m\.spent_on <= least\(v_today, v_week_start \+ 6\)/);
+  assert.equal(sql.includes("v_week_start + 7"), false);
 });
 
 test("contact time shows the empty state with no rows and no Show more", () => {
@@ -165,7 +170,8 @@ test("contact time is gated on Projects, uses one session-scoped read, and stays
   const page = readFileSync("app/(client)/contacts/[id]/page.tsx", "utf8");
   const reader = readFileSync("lib/db/contact-time.ts", "utf8");
   const component = readFileSync("components/client/contacts/ContactTimeCard.tsx", "utf8");
-  const sql = readFileSync("supabase/migrations/20261223020000_contact_time.sql", "utf8");
+  const allSql = readFileSync("supabase/migrations/20261223130000_time_week_fixes.sql", "utf8");
+  const sql = allSql.slice(allSql.indexOf("function public.time_entries_contact_page"));
 
   assert.match(page, /hasProjects/);
   assert.match(page, /page && hasProjects\s*\n\s*\? getContactTimePage\(supabase/);

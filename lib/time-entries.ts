@@ -255,21 +255,30 @@ export function weekEndDate(weekStart: string): string {
   return addCalendarDays(weekStart, 6);
 }
 
-export function isDateInWeek(spentOn: string, weekStart: string): boolean {
+/**
+ * The week starts Monday. With today given, the week stops at today in the
+ * business date, the same Monday-through-today rule the readers use. Without
+ * today it covers the whole Monday-to-Sunday week.
+ */
+export function isDateInWeek(spentOn: string, weekStart: string, today?: string): boolean {
   const nextStart = addCalendarDays(weekStart, 7);
-  return spentOn >= weekStart && spentOn < nextStart;
+  const last = today && today >= weekStart && today < nextStart
+    ? today
+    : addCalendarDays(weekStart, 6);
+  return spentOn >= weekStart && spentOn <= last;
 }
 
 export function timeTotals(
   entries: ReadonlyArray<{ minutes: number; spentOn: string }>,
   weekStart: string,
+  today?: string,
 ): { totalMinutes: number; weekMinutes: number } {
   let totalMinutes = 0;
   let weekMinutes = 0;
   for (const entry of entries) {
     if (!Number.isFinite(entry.minutes)) continue;
     totalMinutes += entry.minutes;
-    if (isDateInWeek(entry.spentOn, weekStart)) weekMinutes += entry.minutes;
+    if (isDateInWeek(entry.spentOn, weekStart, today)) weekMinutes += entry.minutes;
   }
   return { totalMinutes, weekMinutes };
 }
@@ -288,6 +297,7 @@ export function projectTimeTotalsByProject(
   rows: ReadonlyArray<{ projectId: string; minutes: number | null; spentOn: string }>,
   projectIds: readonly string[],
   weekStart: string,
+  today?: string,
 ): Record<string, ProjectTimeTotals> {
   const wanted = new Set(projectIds);
   const grouped = new Map<string, Array<{ minutes: number; spentOn: string }>>();
@@ -300,7 +310,7 @@ export function projectTimeTotalsByProject(
   }
   const totals: Record<string, ProjectTimeTotals> = {};
   for (const id of projectIds) {
-    totals[id] = timeTotals(grouped.get(id) ?? [], weekStart);
+    totals[id] = timeTotals(grouped.get(id) ?? [], weekStart, today);
   }
   return totals;
 }

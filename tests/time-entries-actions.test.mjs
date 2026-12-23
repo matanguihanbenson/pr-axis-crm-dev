@@ -1,9 +1,10 @@
 import { beforeEach, mock, test } from "bun:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 mock.module("server-only", () => ({}));
 mock.module("next/cache", () => ({
-  revalidatePath: (path) => revalidated.push(path),
+  revalidatePath: (path, type) => revalidated.push(type ? `${path}:${type}` : path),
   revalidateTag: () => {},
 }));
 mock.module("@/lib/errors/log", () => ({
@@ -459,4 +460,66 @@ test("time actions refuse when the projects feature is off", async () => {
     logTimeAction({ projectId: PROJECT_1, duration: "1h", spentOn: "2026-12-21" }),
   );
   assert.equal(store.time_entries.length, 0);
+});
+
+test("the task list hides its time dialogs when the projects feature is off", () => {
+  const list = readFileSync("components/client/tasks/TaskList.tsx", "utf8");
+  assert.match(list, /\{showTime \? timer\.confirmDialog : null\}/);
+  assert.match(list, /\{showTime \? \(\s*<LogTimeDialog/);
+  assert.match(list, /const showTime = canTrackTime && canWrite;/);
+});
+
+test("time writes refresh every surface, including a replaced timer's old task and project", async () => {
+  const all = ["/tasks", "/projects", "/dashboard", "/reports", "/contacts/[id]:page"];
+
+  const logged = await logTimeAction({ projectId: PROJECT_1, duration: "1h", spentOn: "2026-12-22" });
+  assert.equal(logged.error, null);
+  for (const path of all) assert.ok(revalidated.includes(path), `log refreshes ${path}`);
+  assert.ok(revalidated.includes(`/projects/${PROJECT_1}`));
+
+  revalidated = [];
+  store = makeStore();
+  store.time_entries.push({
+    id: ENTRY_OWN,
+    tenant_id: TENANT_A,
+    project_id: PROJECT_1,
+    task_id: TASK_1,
+    contact_id: CONTACT_1,
+    company_id: COMPANY_1,
+    note: null,
+    minutes: 30,
+    spent_on: "2026-12-22",
+    created_by: USER_1,
+    started_at: null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+  const deleted = await deleteTimeEntryAction(ENTRY_OWN);
+  assert.equal(deleted.error, null);
+  for (const path of all) assert.ok(revalidated.includes(path), `delete refreshes ${path}`);
+  assert.ok(revalidated.includes(`/tasks/${TASK_1}`));
+
+  revalidated = [];
+  store = makeStore();
+  store.time_entries.push({
+    id: ENTRY_MINE,
+    tenant_id: TENANT_A,
+    project_id: PROJECT_1,
+    task_id: TASK_1,
+    contact_id: CONTACT_1,
+    company_id: COMPANY_1,
+    note: null,
+    minutes: null,
+    spent_on: "2026-12-22",
+    created_by: USER_1,
+    started_at: new Date(Date.now() - 120_000).toISOString(),
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+  const replaced = await startTimerAction({ taskId: TASK_2, stopExisting: true });
+  assert.equal(replaced.error, null);
+  assert.ok(revalidated.includes(`/tasks/${TASK_1}`), "the stopped timer's task refreshes");
+  assert.ok(revalidated.includes(`/projects/${PROJECT_1}`));
+  assert.ok(revalidated.includes(`/tasks/${TASK_2}`));
+  for (const path of all) assert.ok(revalidated.includes(path), `start refreshes ${path}`);
 });

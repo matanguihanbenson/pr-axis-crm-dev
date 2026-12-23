@@ -87,7 +87,7 @@ export function ProjectTimeCard({
 
     setEntries((current) => current.filter((row) => row.id !== entry.id));
     setTotalMinutes((current) => Math.max(0, current - entry.minutes));
-    if (isDateInWeek(entry.spentOn, weekStart)) {
+    if (isDateInWeek(entry.spentOn, weekStart, today)) {
       setWeekMinutes((current) => Math.max(0, current - entry.minutes));
     }
     setError(null);

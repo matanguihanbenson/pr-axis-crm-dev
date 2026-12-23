@@ -105,6 +105,7 @@ export default async function ProjectsPage({
   if (currentPage > 1 && currentPage > pageCount) redirect(href(pageCount));
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = dateInZone(new Date(), timeZone);
   const currency = tenant.currency_code ?? null;
   const showHours = (await getEnabledFeatureKeys(tenant.id)).includes(
     featureKey("core_crm", "projects"),
@@ -112,7 +113,8 @@ export default async function ProjectsPage({
   const hoursResult = showHours && rows.length > 0
     ? await getProjectTimeTotals(supabase, tenant.id, {
         projectIds: rows.map((project) => project.id),
-        weekStart: weekStartDate(dateInZone(new Date(), timeZone)),
+        weekStart: weekStartDate(today),
+        today,
       })
     : null;
   if (hoursResult && !hoursResult.ok) {

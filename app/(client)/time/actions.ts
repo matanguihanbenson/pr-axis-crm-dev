@@ -101,13 +101,37 @@ function timeZoneOf(session: { tenant: { timezone: string | null } }): string {
   return session.tenant.timezone ?? "Asia/Manila";
 }
 
+/** Every surface that shows logged hours, so a cached page never shows old totals. */
+function revalidateTimeSurfaces(options: {
+  taskIds?: Array<string | null | undefined>;
+  projectIds?: Array<string | null | undefined>;
+} = {}): void {
+  revalidatePath("/tasks");
+  revalidatePath("/projects");
+  revalidatePath("/dashboard");
+  revalidatePath("/reports");
+  revalidatePath("/contacts/[id]", "page");
+  for (const taskId of new Set(options.taskIds ?? [])) {
+    if (taskId) revalidatePath(`/tasks/${taskId}`);
+  }
+  for (const projectId of new Set(options.projectIds ?? [])) {
+    if (projectId) revalidatePath(`/projects/${projectId}`);
+  }
+}
+
 const startSchema = z.object({
   taskId: z.uuid(),
   stopExisting: z.boolean().optional().default(false),
 });
 
 type StartOutcome =
-  | { ok: true; data: RunningTimer; projectId: string | null }
+  | {
+      ok: true;
+      data: RunningTimer;
+      projectId: string | null;
+      stoppedTaskId?: string | null;
+      stoppedProjectId?: string | null;
+    }
   | { ok: false; error: AppError; needsConfirm?: boolean; runningTaskTitle?: string | null };
 
 export async function startTimerAction(input: unknown): Promise<TimerActionResult> {
@@ -175,9 +199,13 @@ export async function startTimerAction(input: unknown): Promise<TimerActionResul
 
         const timeZone = timeZoneOf(session);
         const now = new Date();
+        let stoppedTaskId: string | null = null;
+        let stoppedProjectId: string | null = null;
         if (existing && decision.kind === "confirm") {
           const stopped = await stopTimer(supabase, tenantId!, existing.id, session.userId, now, timeZone);
           if (!stopped.ok) return { ok: false, error: stopped.error };
+          stoppedTaskId = stopped.data.taskId;
+          stoppedProjectId = stopped.data.projectId;
         }
 
         const inserted = await insertRunningTimer(supabase, tenantId!, {
@@ -194,6 +222,8 @@ export async function startTimerAction(input: unknown): Promise<TimerActionResul
           ok: true,
           data: { ...inserted.data, taskTitle: taskRow.title },
           projectId: taskRow.projectId,
+          stoppedTaskId,
+          stoppedProjectId,
         };
       },
     );
@@ -212,9 +242,10 @@ export async function startTimerAction(input: unknown): Promise<TimerActionResul
       return { error: await caught(value.error, NOT_CHANGED, tenantId) };
     }
 
-    revalidatePath("/tasks");
-    revalidatePath(`/tasks/${parsed.data.taskId}`);
-    if (value.projectId) revalidatePath(`/projects/${value.projectId}`);
+    revalidateTimeSurfaces({
+      taskIds: [parsed.data.taskId, value.stoppedTaskId],
+      projectIds: [value.projectId, value.stoppedProjectId],
+    });
     return { error: null, timer: value.data };
   } catch (cause) {
     return { error: await caught(cause, NOT_CHANGED, tenantId) };
@@ -246,9 +277,10 @@ export async function stopTimerAction(entryId: string): Promise<StopTimerActionR
     const result = guarded.value;
     if (!result.ok) return { error: await caught(result.error, NOT_CHANGED, tenantId) };
 
-    revalidatePath("/tasks");
-    if (result.data.taskId) revalidatePath(`/tasks/${result.data.taskId}`);
-    if (result.data.projectId) revalidatePath(`/projects/${result.data.projectId}`);
+    revalidateTimeSurfaces({
+      taskIds: [result.data.taskId],
+      projectIds: [result.data.projectId],
+    });
     return {
       error: null,
       id: result.data.id,
@@ -362,9 +394,10 @@ export async function logTimeAction(input: unknown): Promise<LogTimeActionResult
     const result = guarded.value;
     if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
 
-    if (result.data.projectId) revalidatePath(`/projects/${result.data.projectId}`);
-    if (parsed.data.taskId) revalidatePath(`/tasks/${parsed.data.taskId}`);
-    revalidatePath("/tasks");
+    revalidateTimeSurfaces({
+      taskIds: [parsed.data.taskId],
+      projectIds: [result.data.projectId],
+    });
     return {
       error: null,
       id: result.data.id,
@@ -430,9 +463,10 @@ export async function deleteTimeEntryAction(entryId: string): Promise<DeleteTime
     const result = guarded.value;
     if (!result.ok) return { error: await caught(result.error, NOT_CHANGED, tenantId) };
 
-    if (result.data.taskId) revalidatePath(`/tasks/${result.data.taskId}`);
-    if (result.data.projectId) revalidatePath(`/projects/${result.data.projectId}`);
-    revalidatePath("/tasks");
+    revalidateTimeSurfaces({
+      taskIds: [result.data.taskId],
+      projectIds: [result.data.projectId],
+    });
     return { error: null, id: result.data.id };
   } catch (cause) {
     return { error: await caught(cause, NOT_CHANGED, tenantId) };

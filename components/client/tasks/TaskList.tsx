@@ -189,14 +189,16 @@ export function TaskList({
           </section>
         );
       })}
-      {timer.confirmDialog}
-      <LogTimeDialog
-        open={logTask !== null}
-        onClose={() => setLogTask(null)}
-        projectId={logTask?.projectId ?? null}
-        taskId={logTask?.id ?? null}
-        today={today}
-      />
+      {showTime ? timer.confirmDialog : null}
+      {showTime ? (
+        <LogTimeDialog
+          open={logTask !== null}
+          onClose={() => setLogTask(null)}
+          projectId={logTask?.projectId ?? null}
+          taskId={logTask?.id ?? null}
+          today={today}
+        />
+      ) : null}
     </>
   );
 }

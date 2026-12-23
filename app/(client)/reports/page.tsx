@@ -771,7 +771,7 @@ export default async function ReportsPage({
   const params = await searchParams;
   const parsedSlug = parseReportRangeSlug(params.range);
   const key = parsedSlug ? reportKeyForSlug(parsedSlug) : rangeKey.parse(params.range);
-  const timeZone = tenant.timezone ?? "UTC";
+  const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = dateInZone(new Date(), timeZone);
   const features = await getEnabledFeatureKeys(tenant.id);
   const invoicesOn = features.includes(featureKey("core_crm", "quotes"));

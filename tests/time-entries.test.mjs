@@ -134,6 +134,28 @@ test("week is Monday first and totals split total from this week", () => {
   assert.deepEqual(totals, { totalMinutes: 225, weekMinutes: 120 });
 });
 
+test("this week stops at today when the business date is given", () => {
+  assert.equal(isDateInWeek("2026-12-21", "2026-12-21", "2026-12-23"), true);
+  assert.equal(isDateInWeek("2026-12-23", "2026-12-21", "2026-12-23"), true);
+  assert.equal(isDateInWeek("2026-12-24", "2026-12-21", "2026-12-23"), false);
+  assert.equal(isDateInWeek("2026-12-27", "2026-12-21", "2026-12-23"), false);
+  assert.equal(isDateInWeek("2026-12-20", "2026-12-21", "2026-12-23"), false);
+
+  const totals = timeTotals(
+    [
+      { minutes: 60, spentOn: "2026-12-20" },
+      { minutes: 90, spentOn: "2026-12-21" },
+      { minutes: 30, spentOn: "2026-12-23" },
+      { minutes: 45, spentOn: "2026-12-24" },
+      { minutes: 30, spentOn: "2026-12-27" },
+      { minutes: 45, spentOn: "2026-12-28" },
+    ],
+    "2026-12-21",
+    "2026-12-23",
+  );
+  assert.deepEqual(totals, { totalMinutes: 300, weekMinutes: 120 });
+});
+
 test("only the person or an owner deletes an entry, and only in the same business", () => {
   const entry = { tenantId: "tenant-a", createdBy: "user-1" };
   const staff = { tenantId: "tenant-a", userId: "user-1", isOwner: false };

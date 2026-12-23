@@ -16,7 +16,7 @@ const {
 const { getDashboardTimeWeek } = await import("@/lib/db/dashboard-time");
 const { YourWeekCard } = await import("@/components/client/YourWeekCard");
 
-const MIGRATION = "supabase/migrations/20261222140000_dashboard_time_week.sql";
+const MIGRATION = "supabase/migrations/20261223130000_time_week_fixes.sql";
 
 test("the current week runs Monday through today in the business date", () => {
   assert.deepEqual(dashboardWeekRange("2026-12-21"), { start: "2026-12-21", end: "2026-12-21" });
@@ -31,14 +31,18 @@ test("the current week runs Monday through today in the business date", () => {
 
 test("a running timer with no minutes is left out of every total", async () => {
   const sql = readFileSync(MIGRATION, "utf8");
+  const start = sql.indexOf("function public.dashboard_time_week");
+  const end = sql.indexOf("function public.time_entries_project_page", start);
+  assert.ok(start >= 0 && end > start);
+  const dash = sql.slice(start, end);
   assert.equal(
-    (sql.match(/e\.minutes is not null/g) ?? []).length,
+    (dash.match(/e\.minutes is not null/g) ?? []).length,
     2,
     "both the current-week and last-month reads require logged minutes",
   );
-  assert.match(sql, /this_week as \([\s\S]*?e\.minutes is not null[\s\S]*?\)/);
-  assert.match(sql, /last_month as \([\s\S]*?e\.minutes is not null[\s\S]*?\)/);
-  assert.match(sql, /limit 5/);
+  assert.match(dash, /this_week as \([\s\S]*?e\.minutes is not null[\s\S]*?\)/);
+  assert.match(dash, /last_month as \([\s\S]*?e\.minutes is not null[\s\S]*?\)/);
+  assert.match(dash, /limit 5/);
 
   const mapped = mapDashboardWeek(
     {
@@ -54,6 +58,28 @@ test("a running timer with no minutes is left out of every total", async () => {
   );
   assert.equal(mapped.ownMinutes, 90);
   assert.deepEqual(mapped.projects, [{ id: "p1", name: "Landing page", minutes: 90 }]);
+});
+
+test("staff top projects follow their own hours and the project week stops at today", () => {
+  const sql = readFileSync(MIGRATION, "utf8");
+  const start = sql.indexOf("function public.dashboard_time_week");
+  const proj = sql.indexOf("function public.time_entries_project_page", start);
+  const con = sql.indexOf("function public.time_entries_contact_page", proj);
+  const dash = sql.slice(start, proj);
+  const projectSql = sql.slice(proj, con);
+  const contactSql = sql.slice(con);
+
+  assert.match(
+    dash,
+    /top_projects as \([\s\S]*?and \(v_role = 'client_admin' or e\.created_by = v_user\)[\s\S]*?limit 5/,
+  );
+  for (const body of [projectSql, contactSql]) {
+    assert.match(body, /v_today := \(now\(\) at time zone v_timezone\)::date/);
+    assert.match(body, /spent_on <= least\(v_today, v_week_start \+ 6\)/);
+    assert.match(body, /coalesce\(nullif\(btrim\(t\.timezone\), ''\), 'Asia\/Manila'\)/);
+  }
+  assert.equal(projectSql.includes("v_week_start + 7"), false);
+  assert.equal(contactSql.includes("v_week_start + 7"), false);
 });
 
 test("only an owner gets the team total and the comparison formats one decimal", async () => {

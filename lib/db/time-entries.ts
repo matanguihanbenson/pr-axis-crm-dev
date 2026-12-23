@@ -287,7 +287,7 @@ export async function getProjectTimePage(
 export async function getProjectTimeTotals(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { projectIds: readonly string[]; weekStart: string },
+  options: { projectIds: readonly string[]; weekStart: string; today?: string },
 ): Promise<Result<Record<string, ProjectTimeTotals>>> {
   const ids = [...new Set(options.projectIds)].filter((id) => z.uuid().safeParse(id).success);
   if (ids.length === 0) return { ok: true, data: {} };
@@ -313,7 +313,7 @@ export async function getProjectTimeTotals(
   });
   return {
     ok: true,
-    data: projectTimeTotalsByProject(rows, ids, options.weekStart),
+    data: projectTimeTotalsByProject(rows, ids, options.weekStart, options.today),
   };
 }
 
