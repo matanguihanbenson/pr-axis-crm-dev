@@ -200,6 +200,20 @@ if (!url || !anonKey || !serviceKey) {
     return made.data.id;
   }
 
+  // A quote makes one invoice, so any test that needs another invoice makes a
+  // fresh accepted quote for the same customer.
+  async function makeExtraInvoice(label, note = null, issueDate = TODAY) {
+    const quoteId = await makeAcceptedQuote(
+      clientA,
+      tenantA.id,
+      personA,
+      [{ description: `Extra line ${label} ${stamp}`, quantity: 1, unitPriceCents: 20000 }],
+      `Extra quote ${label} ${stamp}`,
+      note,
+    );
+    return createInvoiceFromQuote(clientA, tenantA.id, quoteId, issueDate);
+  }
+
   beforeAll(async () => {
     tenantA = await makeTenant("a");
     tenantB = await makeTenant("b");
@@ -409,7 +423,10 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(quoteAfter.data.lines.length, quoteBefore.data.lines.length);
     assert.equal(quoteAfter.data.answeredAt, quoteBefore.data.answeredAt);
 
-    const repeated = await createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY);
+    const again = await createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY);
+    assert.equal(again.ok, false, "a quote makes one invoice only");
+
+    const repeated = await makeExtraInvoice("second");
     assert.equal(repeated.ok, true, JSON.stringify(repeated));
     if (!repeated.ok) return;
     invoiceA2 = repeated.data;
@@ -417,10 +434,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.notEqual(repeated.data.id, invoiceA.id);
     const repeatedDetail = await getCustomerInvoice(clientA, tenantA.id, repeated.data.id, TODAY);
     assert.equal(repeatedDetail.ok, true, JSON.stringify(repeatedDetail));
-    if (repeatedDetail.ok && repeatedDetail.data) {
-      assert.equal(repeatedDetail.data.totalCents, 20000);
-      assert.equal(repeatedDetail.data.quoteId, quoteA);
-    }
+    if (repeatedDetail.ok && repeatedDetail.data) assert.equal(repeatedDetail.data.totalCents, 20000);
     const quoteStill = await getQuote(clientA, tenantA.id, quoteA, TODAY);
     assert.equal(quoteStill.ok && quoteStill.data?.status, "accepted");
   });
@@ -435,9 +449,23 @@ if (!url || !anonKey || !serviceKey) {
     const existing = new Set((before.data ?? []).map((row) => row.number));
     assert.equal(existing.size, before.data.length, "numbers already stored are unique");
 
+    const quoteOne = await makeAcceptedQuote(
+      clientA,
+      tenantA.id,
+      personA,
+      [{ description: `Number one ${stamp}`, quantity: 1, unitPriceCents: 10000 }],
+      `Number one ${stamp}`,
+    );
+    const quoteTwo = await makeAcceptedQuote(
+      clientA,
+      tenantA.id,
+      personA,
+      [{ description: `Number two ${stamp}`, quantity: 1, unitPriceCents: 10000 }],
+      `Number two ${stamp}`,
+    );
     const [one, two] = await Promise.all([
-      createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY),
-      createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY),
+      createInvoiceFromQuote(clientA, tenantA.id, quoteOne, TODAY),
+      createInvoiceFromQuote(clientA, tenantA.id, quoteTwo, TODAY),
     ]);
     assert.equal(one.ok, true, JSON.stringify(one));
     assert.equal(two.ok, true, JSON.stringify(two));
@@ -458,16 +486,35 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(new Set(numbers).size, numbers.length, "every stored number is distinct");
 
     // A draft may be removed, but its number is not handed out again.
-    const draft = await createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY);
+    const draft = await makeExtraInvoice("removed draft");
     assert.equal(draft.ok, true, JSON.stringify(draft));
     if (!draft.ok) return;
     const removed = await service.from("customer_invoices").delete().eq("id", draft.data.id);
     assert.equal(removed.error, null, String(removed.error));
-    const next = await createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY);
+    const next = await makeExtraInvoice("after removal");
     assert.equal(next.ok, true, JSON.stringify(next));
     if (!next.ok) return;
     assert.notEqual(next.data.number, draft.data.number, "a removed draft number is not reused");
     assert.equal(numbers.includes(next.data.number), false);
+  });
+
+  test("an invoice keeps the quote's own note, and stays empty when the quote has none", async () => {
+    const withNote = await makeExtraInvoice("note copy", "Website redesign, 3 pages, hosting first year");
+    assert.equal(withNote.ok, true, JSON.stringify(withNote));
+    if (!withNote.ok) return;
+    const noted = await getCustomerInvoice(clientA, tenantA.id, withNote.data.id, TODAY);
+    assert.equal(noted.ok, true, JSON.stringify(noted));
+    if (noted.ok && noted.data) {
+      assert.equal(noted.data.note, "Website redesign, 3 pages, hosting first year");
+      assert.equal(noted.data.note?.startsWith("Q-"), false, "the quote number is not the note");
+    }
+
+    const withoutNote = await makeExtraInvoice("no note");
+    assert.equal(withoutNote.ok, true, JSON.stringify(withoutNote));
+    if (!withoutNote.ok) return;
+    const plain = await getCustomerInvoice(clientA, tenantA.id, withoutNote.data.id, TODAY);
+    assert.equal(plain.ok, true, JSON.stringify(plain));
+    if (plain.ok && plain.data) assert.equal(plain.data.note, null);
   });
 
   test("another business never sees or changes this invoice", async () => {
@@ -638,6 +685,22 @@ if (!url || !anonKey || !serviceKey) {
       [{ description: "Void work", quantity: 1, unitPriceCents: 40000 }],
       "Void invoice quote",
     );
+    // A quote makes one invoice, so the past sent row and the old draft row use
+    // two more quotes for the same customer.
+    const quotePastSent = await makeAcceptedQuote(
+      clientC,
+      tenantC.id,
+      null,
+      [{ description: "Past sent work", quantity: 1, unitPriceCents: 20000 }],
+      "Past sent invoice quote",
+    );
+    const quoteOldDraft = await makeAcceptedQuote(
+      clientC,
+      tenantC.id,
+      null,
+      [{ description: "Old draft work", quantity: 1, unitPriceCents: 10000 }],
+      "Old draft invoice quote",
+    );
 
     const draft = await createInvoiceFromQuote(clientC, tenantC.id, quoteDraft, TODAY);
     const sent = await createInvoiceFromQuote(clientC, tenantC.id, quoteSent, TODAY);
@@ -655,7 +718,7 @@ if (!url || !anonKey || !serviceKey) {
     const sentState = await setCustomerInvoiceState(clientC, tenantC.id, sent.data.id, "sent");
     assert.equal(sentState.ok, true, JSON.stringify(sentState));
 
-    const pastSent = await createInvoiceFromQuote(clientC, tenantC.id, quoteSent, "2026-11-01");
+    const pastSent = await createInvoiceFromQuote(clientC, tenantC.id, quotePastSent, "2026-11-01");
     assert.equal(pastSent.ok, true, JSON.stringify(pastSent));
     if (!pastSent.ok) return;
     const pastState = await setCustomerInvoiceState(clientC, tenantC.id, pastSent.data.id, "sent");
@@ -665,7 +728,7 @@ if (!url || !anonKey || !serviceKey) {
     const voidState = await setCustomerInvoiceState(clientC, tenantC.id, voided.data.id, "void");
     assert.equal(voidState.ok, true, JSON.stringify(voidState));
 
-    const oldDraft = await createInvoiceFromQuote(clientC, tenantC.id, quoteDraft, "2026-11-01");
+    const oldDraft = await createInvoiceFromQuote(clientC, tenantC.id, quoteOldDraft, "2026-11-01");
     assert.equal(oldDraft.ok, true, JSON.stringify(oldDraft));
     if (!oldDraft.ok) return;
 
@@ -734,7 +797,20 @@ if (!url || !anonKey || !serviceKey) {
   });
 
   test("Send this invoice emails the link, marks it sent and cannot send it twice", async () => {
-    const made = await createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY);
+    // The same two lines and note as quote A, from its own quote, so the PDF
+    // reads the same words the customer agreed to.
+    const sendQuote = await makeAcceptedQuote(
+      clientA,
+      tenantA.id,
+      personA,
+      [
+        { description: `Brake pads ${stamp}`, quantity: 2, unitPriceCents: 2500 },
+        { description: "Labour", quantity: 1.5, unitPriceCents: 10000 },
+      ],
+      "Brakes and discs",
+      "Parts arrive on Monday.",
+    );
+    const made = await createInvoiceFromQuote(clientA, tenantA.id, sendQuote, TODAY);
     assert.equal(made.ok, true, JSON.stringify(made));
     if (!made.ok) return;
 
@@ -873,7 +949,7 @@ if (!url || !anonKey || !serviceKey) {
   });
 
   test("a refused invoice mail keeps the draft and the failed mail, and a later try sends once", async () => {
-    const made = await createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY);
+    const made = await makeExtraInvoice("refused mail");
     assert.equal(made.ok, true, JSON.stringify(made));
     if (!made.ok) return;
 
@@ -1010,7 +1086,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(JSON.stringify(viewA.data).includes(tenantB.business_name), false);
     assert.equal(JSON.stringify(viewA.data).includes(`Secret work ${stamp}`), false);
 
-    const madeVoid = await createInvoiceFromQuote(clientA, tenantA.id, quoteA, TODAY);
+    const madeVoid = await makeExtraInvoice("void link");
     assert.equal(madeVoid.ok, true, JSON.stringify(madeVoid));
     if (!madeVoid.ok) return;
     const sentState = await setCustomerInvoiceState(clientA, tenantA.id, madeVoid.data.id, "sent");

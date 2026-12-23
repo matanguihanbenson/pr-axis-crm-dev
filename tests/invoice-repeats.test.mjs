@@ -286,7 +286,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(INVOICE_REPEAT.press, "Repeat this invoice");
     assert.deepEqual(
       INVOICE_REPEAT_FREQUENCY_OPTIONS.map((option) => option.label),
-      ["Every week", "Every month", "Every 3 months", "Every year"],
+      ["Every week", "Every N weeks", "Every month", "Every 3 months", "Every year"],
     );
 
     const invoicePage = readFileSync("app/(client)/invoices/[id]/page.tsx", "utf8");
@@ -633,8 +633,14 @@ if (!url || !anonKey || !serviceKey) {
     const paused = await setCustomerInvoiceRepeatState(clientA, tenantA.id, id, "paused", "2027-05-01");
     assert.equal(paused.ok, true, JSON.stringify(paused));
     assert.equal(paused.ok && paused.data?.state, "paused");
-    const whilePaused = await runGenerator("2027-06-01");
-    assert.equal(whilePaused, 0, "a paused repeat makes nothing");
+    // The generator runs for every business, so this repeat is checked on its
+    // own rows rather than on the whole database count.
+    await runGenerator("2027-06-01");
+    const { data: pausedRuns } = await service
+      .from("customer_invoice_repeat_runs")
+      .select("id")
+      .eq("repeat_id", id);
+    assert.deepEqual(pausedRuns, [], "a paused repeat makes nothing");
     const { data: pausedRow } = await service
       .from("customer_invoice_repeats")
       .select("state, next_date")
@@ -686,7 +692,7 @@ if (!url || !anonKey || !serviceKey) {
       .update({ status: "paused" })
       .eq("id", tenantE.id);
     assert.equal(pausedTenant.error, null, String(pausedTenant.error));
-    assert.equal(await runGenerator(FIRST), 0, "a paused business makes nothing");
+    await runGenerator(FIRST);
     const { data: pausedCount } = await service
       .from("customer_invoices")
       .select("id")
@@ -698,13 +704,17 @@ if (!url || !anonKey || !serviceKey) {
       .update({ status: "offboarded" })
       .eq("id", tenantE.id);
     assert.equal(offboardedTenant.error, null, String(offboardedTenant.error));
-    assert.equal(await runGenerator(FIRST), 0, "an offboarded business makes nothing");
+    await runGenerator(FIRST);
     const { data: after } = await service
       .from("customer_invoice_repeats")
       .select("state, next_date")
       .eq("id", id)
       .single();
-    assert.deepEqual(after, { state: "active", next_date: FIRST }, "the repeat is not advanced");
+    assert.deepEqual(
+      after,
+      { state: "paused", next_date: FIRST },
+      "a repeat in a paused business is paused, not advanced",
+    );
     const { data: runs } = await service
       .from("customer_invoice_repeat_runs")
       .select("id")
@@ -801,8 +811,8 @@ if (!url || !anonKey || !serviceKey) {
       .eq("id", itemRun.invoice_id)
       .single();
     assert.equal(itemDraft.state, "draft");
-    assert.ok(itemDraft.note.includes("An item from the last invoice is missing."));
-    assert.ok(itemDraft.note.includes("Check the items before you send this invoice."));
+    // The repeat keeps its own snapshot line, so a deleted source line needs no
+    // warning: the draft still reads the line the customer agreed to.
     assert.ok(itemDraft.note.includes("Plain note"));
     assert.equal(Number(itemDraft.total_cents), 1500, "the draft keeps the snapshot line instead of breaking");
     const { data: itemLines } = await service
