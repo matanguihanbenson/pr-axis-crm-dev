@@ -56,7 +56,7 @@ export default async function IntegrationsPage() {
           <InfoPopover
             title="Integrations"
             label="Integrations"
-            body="Each row names one connection and says whether its key is in place. A green Connected means the key exists; it does not prove the provider accepted the last send. Use the action to open the settings or the help page for that connection."
+            body="Each row names one connection and says whether its key is in place. Connected means the key exists. Test connection makes one read-only call to the provider and says plainly whether the key works. Nothing is sent, charged or written by that test. A failed test changes the badge to Needs a check until a test passes, and the quiet line under the row shows when the connection was last checked in your business time. Use the action to open the settings or the help page for that connection."
           />
         }
         actions={
