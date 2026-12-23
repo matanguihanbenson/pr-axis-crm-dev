@@ -2379,7 +2379,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "Download a list as a CSV file",
     answer:
-      "On **Contacts**, **Companies**, **Pipeline**, **Invoices**, **Visits**, **Quotes** and **Services**, the **Download CSV** button next to the list controls saves the records you can see as a spreadsheet file.",
+      "On **Contacts**, **Companies**, **Pipeline**, **Invoices**, **Visits**, **Quotes**, **Services** and **Expenses**, the **Download CSV** button next to the list controls saves the records you can see as a spreadsheet file.",
     steps: [
       {
         text: "Open the list and set its search, filters and sort. On **Pipeline**, pick the pipeline first.",
@@ -5460,6 +5460,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Add a receipt if you have one, then press **Save expense**.",
         see: "A PDF, PNG, JPEG or CSV up to 10 MB. The toast **Expense saved** appears only after the server agrees. A refusal keeps the dialog open with the plain reason.",
+      },
+      {
+        text: "Press **Open receipt** on a row to read the file in a new tab.",
+        see: "A short-lived link opens the file. Press **Download** to save it with a plain name like **receipt-2026-12-23-hosting.pdf**. If the file is gone from storage, the row says **The receipt file is gone from storage. Add it again on this expense.** Only people who may change money see these presses.",
+      },
+      {
+        text: "Press **Export** above the list to save every expense as a spreadsheet file.",
+        see: "One row per expense with the date, paid to, category, project, customer, amount, currency, note and receipt file name. The file lands the same way the other list downloads do, and a toast names the file.",
       },
       {
         text: "Read the list: date, who you paid, the category, the project or customer, and the amount.",
