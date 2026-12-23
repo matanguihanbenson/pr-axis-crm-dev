@@ -225,5 +225,5 @@ test("the card sits above the plan link and the switcher opens the Money tab", (
   assert.doesNotMatch(switcher, /router\.push\("\/settings\/plan"\)/);
 
   const planPage = readFileSync("app/(client)/settings/plan/page.tsx", "utf8");
-  assert.match(planPage, /PlanPaymentPanel/);
+  assert.match(planPage, /PlanLiveCard/);
 });

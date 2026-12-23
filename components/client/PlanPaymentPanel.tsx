@@ -27,7 +27,13 @@ type ConfirmState = {
   preview: PaymentPlanChangePreview;
 };
 
-export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
+export function PlanPaymentPanel({
+  model,
+  onRetryProvider,
+}: {
+  model: PaymentScreenModel;
+  onRetryProvider?: () => void;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [pending, setPending] = useState<string | null>(null);
@@ -442,6 +448,16 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
               description={model.cancel.body}
             />
             <CardBody className="border-t border-hairline pt-4">
+              {model.providerCheck.unknown && onRetryProvider ? (
+                <Button
+                  variant="secondary"
+                  className="mb-3"
+                  disabled={pending !== null}
+                  onClick={onRetryProvider}
+                >
+                  {PAYMENT_COPY.checkProviderAgain}
+                </Button>
+              ) : null}
               <Button
                 variant="secondary"
                 disabled={pending !== null || model.cancel.disabled}

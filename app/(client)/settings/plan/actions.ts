@@ -9,6 +9,7 @@ import {
   clearScheduledDownMove,
   keepTenantSubscription,
 } from "@/lib/db/billing-subscription";
+import { readTenantPolarIds } from "@/lib/db/billing-subscription";
 import { startPaymentOrder } from "@/lib/db/payments";
 import {
   readPaymentPlanChangePreview,
@@ -30,6 +31,7 @@ import {
   type PaymentPlanChangePreview,
 } from "@/lib/payments/plan-change";
 import { readPaymentCatalog } from "@/lib/payments/prices";
+import { readPlanProviderState } from "@/lib/payments/plan-provider";
 import { getPaymentProvider } from "@/lib/payments/provider";
 import type { PaymentKind, PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
@@ -57,6 +59,27 @@ export type SubscriptionChangeResult = {
   notice?: string;
   checkoutUrl?: string;
 };
+
+/** The live provider answer the plan card fills in after it paints. */
+export async function checkPlanProviderAction(): Promise<{
+  provider: PaymentProviderId | null;
+  periodEnd: string | null;
+  checked: boolean;
+} | null> {
+  const session = await getClientSession();
+  if (!session.ok) return null;
+  const admin = getAdminSupabase();
+  const ids = admin ? await readTenantPolarIds(admin, session.data.tenant.id) : null;
+  const subscriptionId = ids?.ok ? (ids.data.subscriptionId ?? null) : null;
+  return readPlanProviderState(
+    admin,
+    {
+      provider: subscriptionId ? "polar" : null,
+      periodEnd: session.data.tenant.plan_period_end ?? null,
+    },
+    subscriptionId,
+  );
+}
 
 const startSchema = z.object({
   kind: z.enum(["plan_upgrade", "slot"]),

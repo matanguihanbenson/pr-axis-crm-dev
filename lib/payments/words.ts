@@ -81,6 +81,8 @@ export type PaymentScreenModel = {
     canStay: boolean;
   };
   cancel: { visible: boolean; disabled: boolean; body: string };
+  /** The live provider check: still running, or failed and open to a retry. */
+  providerCheck: { pending: boolean; unknown: boolean };
   methods: PaymentMethodView[];
   showUsd: boolean;
   showPhp: boolean;
@@ -170,6 +172,7 @@ export const PAYMENT_COPY = {
   stateSectionTitle: "Subscription",
   stateActiveTitle: "Subscription active",
   stateNoProviderTitle: "No live subscription",
+  checkProviderAgain: "Check again",
   stateCheckingTitle: "Checking the provider",
   stateCheckingBody: (planLabel: string, dateLabel: string | null) =>
     `${planLabel} is on record${dateLabel ? ` until ${dateLabel}` : ""}. We are checking with the payment provider now.`,
@@ -341,7 +344,7 @@ function purchaseLabel(input: {
   return null;
 }
 
-export function paymentScreenModel(input: {
+export type PaymentScreenModelInput = {
   currentPlan: TenantPlan;
   catalog: PaymentCatalog;
   configured: boolean;
@@ -358,7 +361,9 @@ export function paymentScreenModel(input: {
   providerPending?: boolean;
   /** True when the live provider read failed, so the stored answer is only a guess. */
   providerUnknown?: boolean;
-}): PaymentScreenModel {
+};
+
+export function paymentScreenModel(input: PaymentScreenModelInput): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
   const methods: PaymentMethodView[] = (
@@ -621,6 +626,7 @@ export function paymentScreenModel(input: {
     scheduledChange,
     state,
     cancel,
+    providerCheck: { pending: providerPending, unknown: providerUnknown },
     methods,
     showUsd,
     showPhp,

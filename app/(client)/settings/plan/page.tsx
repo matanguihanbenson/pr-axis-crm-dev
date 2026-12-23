@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { Suspense } from "react";
 import { BillingHistory } from "@/components/client/BillingHistory";
-import { PlanPaymentPanel } from "@/components/client/PlanPaymentPanel";
+import { PlanLiveCard } from "@/components/client/PlanLiveCard";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { PageHeader } from "@/components/shared/PageHeader";
 import type { TenantPlan } from "@/lib/db/types";
@@ -13,10 +12,9 @@ import { readTenantPolarIds } from "@/lib/db/billing-subscription";
 import { listTenantPaymentOrders, readPaymentGraceState } from "@/lib/db/payments";
 import { buildBillingHistoryRows } from "@/lib/payments/billing-history";
 import { readPaymentMethodViews } from "@/lib/payments/methods";
-import { readPlanProviderState } from "@/lib/payments/plan-provider";
 import { readPlanPageInputs } from "@/lib/payments/plan-page";
 import { readPaymentCatalog } from "@/lib/payments/prices";
-import { PAYMENT_COPY, paymentScreenModel, type PaymentCatalog } from "@/lib/payments/words";
+import { PAYMENT_COPY, type PaymentCatalog } from "@/lib/payments/words";
 import type { PaymentGraceInfo } from "@/lib/payments/grace";
 import type { PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
 import type { PlanLimitState } from "@/lib/limits";
@@ -101,10 +99,6 @@ export default async function PlanPaymentPage() {
     storedProvider,
   };
 
-  // The stored plan paints at once, with the cancel press disabled, while the
-  // live provider answer streams in and settles the card.
-  const storedModel = paymentScreenModel({ ...cardInput, paidProvider: storedProvider, providerPending: true });
-
   return (
     <>
       <PageHeader
@@ -112,15 +106,7 @@ export default async function PlanPaymentPage() {
         description={PAYMENT_COPY.description}
         backHref="/settings"
       />
-      <Suspense fallback={<PlanPaymentPanel model={storedModel} />}>
-        <LivePlanCard
-          input={cardInput}
-          admin={admin}
-          subscriptionId={
-            polarIds?.ok ? (polarIds.data.subscriptionId ?? null) : null
-          }
-        />
-      </Suspense>
+      <PlanLiveCard input={cardInput} />
       <div className="mt-4">
         <BillingHistory
           rows={billingRows}
@@ -129,27 +115,4 @@ export default async function PlanPaymentPage() {
       </div>
     </>
   );
-}
-
-async function LivePlanCard({
-  input,
-  admin,
-  subscriptionId,
-}: {
-  input: PlanCardInput;
-  admin: ReturnType<typeof getAdminSupabase>;
-  subscriptionId: string | null;
-}) {
-  const live = await readPlanProviderState(
-    admin,
-    { provider: input.storedProvider, periodEnd: input.periodEnd },
-    subscriptionId,
-  );
-  const model = paymentScreenModel({
-    ...input,
-    paidProvider: live.provider,
-    periodEnd: live.periodEnd,
-    providerUnknown: !live.checked,
-  });
-  return <PlanPaymentPanel model={model} />;
 }
