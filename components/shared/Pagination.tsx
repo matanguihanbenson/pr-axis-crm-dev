@@ -1,7 +1,7 @@
 import Link from "next/link";
 
-const LINK_CLASS = "rounded-control border border-hairline px-3 py-1.5 text-ink hover:bg-raised";
-const OFF_CLASS = "rounded-control border border-hairline px-3 py-1.5 opacity-50";
+const LINK_CLASS = "touch-target inline-flex items-center rounded-control border border-hairline px-3 py-1.5 text-ink hover:bg-raised";
+const OFF_CLASS = "touch-target inline-flex items-center rounded-control border border-hairline px-3 py-1.5 opacity-50";
 
 export function Pagination({
   page,
