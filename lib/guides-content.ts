@@ -6119,6 +6119,18 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**No time yet** when the project has no logged time. When time is logged, the total shows beside this week's hours, such as **3.0 h total** and **2.5 h this week**. A running timer counts only after you stop it. Hours follow the stage filter and the page you are on. Open the project to read its **Time** card and press **Show more** for older entries.",
       },
       {
+        text: "Read the four-number strip above the list: **Active**, **Hours this week**, **Job profit this month** and **Over estimate**.",
+        see: "**Active** counts the projects in progress. **Hours this week** shows the hours tracked Monday through today in the business time zone and how many people tracked them. **Job profit this month** adds the **Left** figure from each project's **Job profit** card for projects that start this month, in the business currency. **Over estimate** counts projects whose logged hours are above their estimated hours.",
+      },
+      {
+        text: "Press a number in the strip to filter the list, or press the same number again to clear the filter.",
+        see: "The list narrows to that filter and the address keeps the filter, so a reload shows the same list. A line under the strip reads **Showing:** with the active filter and **clear the filter**. Press **clear the filter** to show all projects. When nothing matches, read the plain line: **No projects are in progress.**, **No time tracked this week.**, **No job profit this month.** or **No project is over its estimate.**",
+      },
+      {
+        text: "Read the quiet line under a project name.",
+        see: "**Over estimate:** shows when the project's logged hours are above its **Estimated hours**. **Job profit:** shows the project's **Left** figure when the project has invoices or costs. A row with neither shows no line.",
+      },
+      {
         text: "Choose a stage filter to see only projects in that stage, or choose **All** to see every project.",
         see: "The list narrows to that stage. When nothing matches, read **No matching projects** and **Choose another stage or open all projects.** Press **All projects**.",
       },
@@ -6128,7 +6140,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Add project** and fill the project form.",
-        see: "**Project name**, **Start from a template**, **Company**, **Person**, **Value**, **Stage**, **Start date**, **Due date** and **Notes**. The description reads **The work, where it stands and when it is due.**",
+        see: "**Project name**, **Start from a template**, **Company**, **Person**, **Value**, **Estimated hours**, **Stage**, **Start date**, **Due date** and **Notes**. The description reads **The work, where it stands and when it is due.** **Estimated hours** is optional and reads **Optional. The hours you expect the job to take.**",
       },
       {
         text: "Choose **Start from a template** to add its steps with the project, or leave **No template**.",
@@ -6148,13 +6160,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the form reads **Add a name for this project.**, type a project name before you save.",
       "If the form reads **The due date must be on or after the start date.**, choose an earlier due date or a later start date.",
       "If the form reads **Enter a value of zero or more.**, clear the value or type zero or more.",
+      "If the form reads **Enter an estimate above zero.**, clear **Estimated hours** or type an estimate above zero.",
       "If the project saves but the steps do not, read **The project was made without its steps.** in the dialog and press **Add the steps again**. If you close the dialog first, open the project and use the actions on the empty Tasks card.",
     ],
     whatHappensNext:
       "Read [[projects/one-project]] to open one project, or [[contacts-companies/the-companies-page]] to add a project from a company page.",
     related: ["projects/one-project", "contacts-companies/the-companies-page", "contacts-companies/the-contact-page"],
     source:
-      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectHoursCell.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/project-templates.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/time-entries.ts; lib/time-entries.ts",
+      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectHoursCell.tsx; components/client/projects/ProjectListSummary.tsx; components/client/projects/ProjectRowLine.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/project-list.ts; lib/project-templates.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/time-entries.ts; lib/db/reports-time.ts; lib/time-entries.ts; lib/report-time.ts; supabase/migrations/20261223310000_project_strip.sql",
     labels: [
       "Projects",
       "The work that runs for a while, with its stage and due date.",
@@ -6221,6 +6234,22 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Maintenance retainer",
       "The project was made without its steps.",
       "Add the steps again",
+      "Active",
+      "Hours this week",
+      "Job profit this month",
+      "Over estimate",
+      "Showing:",
+      "Press the filter again to clear it, or",
+      "clear the filter",
+      "No projects are in progress.",
+      "No time tracked this week.",
+      "No job profit this month.",
+      "No project is over its estimate.",
+      "Over estimate:",
+      "Job profit:",
+      "Estimated hours",
+      "Optional. The hours you expect the job to take.",
+      "Enter an estimate above zero.",
     ],
     routes: ["/projects"],
   },
