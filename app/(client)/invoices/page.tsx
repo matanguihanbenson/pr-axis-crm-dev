@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
+import { InvoicesListSummary } from "@/components/client/invoices/InvoicesListSummary";
 import { InvoicesSearch } from "@/components/client/invoices/InvoicesSearch";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -28,6 +29,7 @@ import {
   listCustomerInvoices,
 } from "@/lib/db/customer-invoices";
 import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
+import { getInvoicesStripSummary } from "@/lib/db/invoices-summary";
 import { readContactFilterName } from "@/lib/db/contact-filter";
 import { readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
@@ -39,7 +41,12 @@ import {
   INVOICE_LIST_EMPTY,
   invoiceDueDateLabel,
   invoiceListHref,
+  invoiceStripEmptyLine,
+  invoiceStripLabel,
+  invoiceStripWindow,
+  isInvoiceStripFilter,
   parseInvoiceSearch,
+  type InvoiceStripFilter,
 } from "@/lib/invoice-list";
 import {
   INVOICE_EMPTY,
@@ -106,15 +113,22 @@ export default async function InvoicesPage({
   const report = reportQuery
     ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
     : null;
-  const state = report?.filter === "unpaid" ? ("sent" as const) : parsedState;
+  const stripFilter = !reportQuery && isInvoiceStripFilter(params.filter) ? params.filter : null;
+  const stripWindow = invoiceStripWindow(today, timeZone);
+  const state =
+    report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+      ? ("sent" as const)
+      : stripFilter === "drafts"
+        ? ("draft" as const)
+        : parsedState;
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
   const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const query = parseInvoiceSearch(params.q);
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
 
-  // Five independent reads, so the page waits on one round trip, not five.
-  const [invoices, contactName, summary, reminderMode, invoiceLimitLine] = await Promise.all([
+  // Six independent reads, so the page waits on one round trip, not six.
+  const [invoices, contactName, summary, stripSummary, reminderMode, invoiceLimitLine] = await Promise.all([
     listCustomerInvoices(supabase, tenant.id, today, {
       state: stateFilter,
       companyId,
@@ -123,11 +137,18 @@ export default async function InvoicesPage({
       paymentRange:
         report?.filter === "payments"
           ? { from: report.range.from, to: report.range.to }
+          : stripFilter === "paid-month"
+            ? { from: stripWindow.monthStart, to: stripWindow.paidMonthEnd }
+            : undefined,
+      sentWithBalance:
+        report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+          ? true
           : undefined,
-      sentWithBalance: report?.filter === "unpaid" ? true : undefined,
+      overdueBefore: stripFilter === "overdue" ? today : undefined,
     }),
     readContactFilterName(supabase, tenant.id, contactId),
     getCustomerInvoiceSummary(supabase, today),
+    getInvoicesStripSummary(supabase, tenant.id, { today, timeZone }),
     getCustomerInvoiceReminderMode(supabase, tenant.id),
     readPlanLimitLine(supabase, tenant.id, "invoices_month"),
   ]);
@@ -152,6 +173,13 @@ export default async function InvoicesPage({
       />
     );
   }
+  if (!stripSummary.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(stripSummary.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
   if (!reminderMode.ok) {
     return (
       <PanelError
@@ -160,6 +188,9 @@ export default async function InvoicesPage({
     );
   }
   const canWrite = can(role, "settings.write");
+  const stripLabel = stripFilter ? invoiceStripLabel(stripFilter) : null;
+  const stripEmpty = stripFilter ? invoiceStripEmptyLine(stripFilter) : null;
+  const clearStripHref = invoiceListHref({ query, state: parsedState, companyId, contactId });
 
   const visibleInvoices = filterInvoiceRows(invoices.data.rows, query);
   const searching = Boolean(query);
@@ -178,6 +209,7 @@ export default async function InvoicesPage({
     nextQuery?: string;
     page?: number;
     report?: typeof report;
+    strip?: InvoiceStripFilter | null;
   }) => {
     const nextReport = options.report === undefined ? report : options.report;
     return invoiceListHref({
@@ -186,11 +218,17 @@ export default async function InvoicesPage({
       companyId: options.nextCompanyId,
       contactId: options.nextContactId === undefined ? contactId : options.nextContactId,
       range: nextReport?.slug,
-      filter: nextReport?.filter,
+      filter: nextReport?.filter ?? options.strip ?? undefined,
       page: options.page,
     });
   };
-  const href = (index: number) => hrefFor({ nextState: state, nextCompanyId: companyId, page: index });
+  const href = (index: number) =>
+    hrefFor({
+      nextState: stripFilter ? parsedState : state,
+      nextCompanyId: companyId,
+      page: index,
+      strip: stripFilter,
+    });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
 
   const viewItems = views.map((value) => ({
@@ -199,29 +237,47 @@ export default async function InvoicesPage({
     href: hrefFor({ nextState: value, nextCompanyId: companyId, report: null }),
     isActive: value === state,
   }));
-  const hasFilter = state !== "all" || Boolean(companyId) || Boolean(contactId) || Boolean(report);
+  const hasFilter =
+    state !== "all" ||
+    Boolean(companyId) ||
+    Boolean(contactId) ||
+    Boolean(report) ||
+    Boolean(stripFilter);
+  const listState = stripFilter ? parsedState : state;
+  const listFilter = report?.filter ?? stripFilter ?? undefined;
   const clearContactHref = invoiceListHref({
     query,
-    state,
+    state: listState,
     companyId,
     range: report?.slug,
-    filter: report?.filter,
+    filter: listFilter,
   });
-  const clearReportHref = invoiceListHref({ query, state, companyId, contactId });
+  const clearCompanyHref = invoiceListHref({
+    query,
+    state: listState,
+    contactId,
+    range: report?.slug,
+    filter: listFilter,
+  });
+  const clearReportHref = invoiceListHref({ query, state: listState, companyId, contactId });
   const emptyTitle = searching
     ? INVOICE_LIST_EMPTY.search
     : contactId
       ? INVOICE_LIST_EMPTY.contact
-      : hasFilter
-        ? "No matching invoices"
-        : "No invoices yet";
+      : stripEmpty
+        ? stripEmpty
+        : hasFilter
+          ? "No matching invoices"
+          : "No invoices yet";
   const emptyDescription = searching
     ? "Try another invoice number or customer name, or clear the search."
     : contactId
       ? "Open all invoices to see every invoice."
-      : hasFilter
-        ? INVOICE_EMPTY.filtered
-        : INVOICE_EMPTY.list;
+      : stripFilter
+        ? "No invoice matches this filter. Press the filter again to clear it."
+        : hasFilter
+          ? INVOICE_EMPTY.filtered
+          : INVOICE_EMPTY.list;
 
   return (
     <>
@@ -231,7 +287,7 @@ export default async function InvoicesPage({
         actions={
           <div className="flex items-center gap-2">
             {companyId ? (
-              <Button href={hrefFor({ nextState: state, report })} variant="ghost" size="sm">
+              <Button href={clearCompanyHref} variant="ghost" size="sm">
                 Clear company
               </Button>
             ) : null}
@@ -241,19 +297,39 @@ export default async function InvoicesPage({
           </div>
         }
       />
-      {report ? (
-        <div className="mb-4">
-          <ReportRangeLine
-            title={report.range.title}
-            clearHref={clearReportHref}
-            filter={{
-              label: report.filter === "payments" ? "Payments in range" : "Sent with a balance",
-              href: clearReportHref,
-            }}
-          />
-        </div>
-      ) : null}
       <div className="space-y-4">
+      <InvoicesListSummary
+        summary={stripSummary.data}
+        currency={tenant.currency_code ?? null}
+        activeFilter={stripFilter}
+        query={query}
+        companyId={companyId}
+        contactId={contactId}
+      />
+      {stripFilter && stripLabel ? (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+          <span>
+            Showing: <span className="font-semibold">{stripLabel}</span>
+          </span>
+          <span className="text-muted">Press the filter again to clear it, or</span>
+          <Link
+            href={clearStripHref}
+            className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            clear the filter
+          </Link>
+        </p>
+      ) : null}
+      {report ? (
+        <ReportRangeLine
+          title={report.range.title}
+          clearHref={clearReportHref}
+          filter={{
+            label: report.filter === "payments" ? "Payments in range" : "Sent with a balance",
+            href: clearReportHref,
+          }}
+        />
+      ) : null}
       <InvoiceReminderSetting
         mode={reminderMode.data}
         canWrite={canWrite}
@@ -266,11 +342,11 @@ export default async function InvoicesPage({
             <DownloadCsvButton
               kind="invoices"
               params={{
-                state,
+                state: listState,
                 company: companyId,
                 contact: contactId,
                 range: report?.slug,
-                filter: report?.filter,
+                filter: listFilter,
               }}
             />
           </div>
@@ -280,11 +356,11 @@ export default async function InvoicesPage({
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
             <InvoicesSearch
               query={query}
-              state={state}
+              state={listState}
               companyId={companyId}
               contactId={contactId}
               range={report?.slug}
-              filter={report?.filter}
+              filter={listFilter}
             />
             <div className="space-y-1 sm:text-right">
               <p role="status" aria-live="polite" className="text-sm font-medium tabular-nums text-ink">

@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dateInZone } from "@/lib/booking";
 import { INVOICE_STATES, type CustomerInvoiceState } from "@/lib/invoice-words";
+import { invoiceStripWindow, isInvoiceStripFilter } from "@/lib/invoice-list";
 import { toDownloadCsv } from "@/lib/utils/csv";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
@@ -400,7 +401,14 @@ async function readInvoicesExport(
   const report = reportQuery
     ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
     : null;
-  const state = report?.filter === "unpaid" ? ("sent" as const) : parsedState;
+  const stripFilter = !reportQuery && isInvoiceStripFilter(params.filter) ? params.filter : null;
+  const stripWindow = invoiceStripWindow(today, timeZone);
+  const state =
+    report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+      ? ("sent" as const)
+      : stripFilter === "drafts"
+        ? ("draft" as const)
+        : parsedState;
   const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
   const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const invoices = await listCustomerInvoicesForExport(supabase, tenant.id, today, {
@@ -410,8 +418,14 @@ async function readInvoicesExport(
     paymentRange:
       report?.filter === "payments"
         ? { from: report.range.from, to: report.range.to }
+        : stripFilter === "paid-month"
+          ? { from: stripWindow.monthStart, to: stripWindow.paidMonthEnd }
+          : undefined,
+    sentWithBalance:
+      report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+        ? true
         : undefined,
-    sentWithBalance: report?.filter === "unpaid" ? true : undefined,
+    overdueBefore: stripFilter === "overdue" ? today : undefined,
   });
   if (!invoices.ok) return invoices;
 

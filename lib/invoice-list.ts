@@ -1,9 +1,150 @@
+import { addDays } from "@/lib/booking";
+import { listCountLine } from "@/lib/list-count";
+import { quoteListMonthRange } from "@/lib/quote-list";
+import { stripMoneyValues } from "@/lib/strip-money";
+import { isValidDateString } from "@/lib/time-entries";
 import { formatDate } from "@/lib/utils/format";
 
 export const INVOICE_LIST_EMPTY = {
   search: "No invoices match that search.",
   contact: "No invoices for this contact.",
+  waiting: "No invoices are waiting for payment.",
+  overdue: "No invoices are overdue.",
+  "paid-month": "No payments were received this month.",
+  drafts: "No draft invoices.",
 } as const;
+
+export const INVOICE_STRIP = [
+  { key: "waiting", label: "Waiting for payment" },
+  { key: "overdue", label: "Overdue" },
+  { key: "paid-month", label: "Paid this month" },
+  { key: "drafts", label: "Drafts" },
+] as const;
+
+export type InvoiceStripFilter = (typeof INVOICE_STRIP)[number]["key"];
+
+export const INVOICE_STRIP_FILTERS = [
+  "waiting",
+  "overdue",
+  "paid-month",
+  "drafts",
+] as const;
+
+export function isInvoiceStripFilter(value: unknown): value is InvoiceStripFilter {
+  return typeof value === "string" && (INVOICE_STRIP_FILTERS as readonly string[]).includes(value);
+}
+
+export function invoiceStripLabel(filter: InvoiceStripFilter): string {
+  return INVOICE_STRIP.find((entry) => entry.key === filter)?.label ?? "";
+}
+
+export function invoiceStripEmptyLine(filter: InvoiceStripFilter): string {
+  return INVOICE_LIST_EMPTY[filter];
+}
+
+/** The business month bounds and today, all in the business's own time zone. */
+export function invoiceStripWindow(today: string, timeZone: string): {
+  today: string;
+  month: string;
+  monthStart: string;
+  nextMonthStart: string;
+  paidMonthEnd: string;
+  startIso: string;
+  endIso: string;
+} {
+  const safe = isValidDateString(today) ? today : "1970-01-01";
+  const month = quoteListMonthRange(safe, timeZone);
+  return {
+    today: safe,
+    month: month.month,
+    monthStart: month.monthStart,
+    nextMonthStart: month.monthEnd,
+    paidMonthEnd: addDays(month.monthEnd, -1),
+    startIso: month.startIso,
+    endIso: month.endIso,
+  };
+}
+
+export function invoiceCountWords(count: number): string {
+  return listCountLine({ shown: count, total: null, one: "invoice", many: "invoices" });
+}
+
+export type InvoiceStripCurrencyRow = { currency: string; cents: number };
+
+export type InvoiceStripBucketRaw = {
+  count?: number | string | null;
+  totals?: Array<{
+    currency?: string | null;
+    cents?: number | string | null;
+  }> | null;
+};
+
+export type InvoiceStripRaw = {
+  waiting?: InvoiceStripBucketRaw | null;
+  overdue?: InvoiceStripBucketRaw | null;
+  paidMonth?: Pick<InvoiceStripBucketRaw, "totals"> | null;
+  drafts?: InvoiceStripBucketRaw | null;
+};
+
+export type InvoiceStripSummary = {
+  waitingCount: number;
+  waitingTotals: InvoiceStripCurrencyRow[];
+  overdueCount: number;
+  overdueTotals: InvoiceStripCurrencyRow[];
+  paidMonthTotals: InvoiceStripCurrencyRow[];
+  draftCount: number;
+  draftTotals: InvoiceStripCurrencyRow[];
+};
+
+function whole(value: number | string | null | undefined): number {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+}
+
+function count(value: number | string | null | undefined): number {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount) && amount > 0 ? Math.floor(amount) : 0;
+}
+
+function normalizeTotals(
+  rows: InvoiceStripBucketRaw["totals"],
+): InvoiceStripCurrencyRow[] {
+  const totals = new Map<string, number>();
+  for (const row of rows ?? []) {
+    const currency = (row.currency ?? "").trim().toUpperCase();
+    const cents = whole(row.cents);
+    if (currency && cents > 0) totals.set(currency, cents);
+  }
+  return [...totals.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([currency, cents]) => ({ currency, cents }));
+}
+
+export function buildInvoiceStripSummary(raw: InvoiceStripRaw): InvoiceStripSummary {
+  return {
+    waitingCount: count(raw.waiting?.count),
+    waitingTotals: normalizeTotals(raw.waiting?.totals),
+    overdueCount: count(raw.overdue?.count),
+    overdueTotals: normalizeTotals(raw.overdue?.totals),
+    paidMonthTotals: normalizeTotals(raw.paidMonth?.totals),
+    draftCount: count(raw.drafts?.count),
+    draftTotals: normalizeTotals(raw.drafts?.totals),
+  };
+}
+
+export function invoiceStripMoneyValues(
+  totals: ReadonlyArray<InvoiceStripCurrencyRow>,
+  currency: string | null | undefined,
+): string[] {
+  return stripMoneyValues(totals, currency);
+}
+
+export function invoiceStripDraftBillLines(
+  totals: ReadonlyArray<InvoiceStripCurrencyRow>,
+  currency: string | null | undefined,
+): string[] {
+  return stripMoneyValues(totals, currency).map((value) => `Would bill ${value}`);
+}
 
 export type InvoiceSearchRow = {
   number: string;
@@ -57,10 +198,34 @@ export function invoiceListHref({
   if (range && filter) {
     params.set("range", range);
     params.set("filter", filter);
+  } else if (filter) {
+    params.set("filter", filter);
   }
   if (page && page > 1) params.set("page", String(page));
   const text = params.toString();
   return text ? `/invoices?${text}` : "/invoices";
+}
+
+/** A strip press filters the list; a second press on the active filter clears it. */
+export function invoiceStripHref({
+  filter,
+  active,
+  query,
+  companyId,
+  contactId,
+}: {
+  filter: InvoiceStripFilter;
+  active: boolean;
+  query?: string;
+  companyId?: string;
+  contactId?: string;
+}): string {
+  return invoiceListHref({
+    query,
+    companyId,
+    contactId,
+    filter: active ? undefined : filter,
+  });
 }
 
 export function invoiceDueDateLabel(dueDate: string, timeZone: string): string {

@@ -1,6 +1,6 @@
 import { addDays, zonedTimeToUtc } from "@/lib/booking";
 import { isValidDateString } from "@/lib/time-entries";
-import { formatMoney } from "@/lib/utils/money";
+import { stripMoneyValues } from "@/lib/strip-money";
 import type { Contact } from "./db/types";
 
 export const CONTACTS_PAGE_SIZE = 50;
@@ -145,8 +145,10 @@ export function contactStripOwedValues(
   owed: ReadonlyArray<ContactsStripOwedRow>,
   currency: string | null | undefined,
 ): string[] {
-  const rows = owed.length > 0 ? owed : [{ currency: currency || "USD", owedCents: 0 }];
-  return rows.map((row) => formatMoney(row.owedCents / 100, row.currency));
+  return stripMoneyValues(
+    owed.map((row) => ({ currency: row.currency, cents: row.owedCents })),
+    currency,
+  );
 }
 
 /** A strip press filters the list; a second press on the active filter clears it. */
