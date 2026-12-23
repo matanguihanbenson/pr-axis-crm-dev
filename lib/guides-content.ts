@@ -2050,6 +2050,79 @@ export const ARTICLES: readonly HelpArticle[] = [
 
   {
     topic: "contacts-companies",
+    slug: "the-client-page",
+    section: "The record",
+    title: "The client page",
+    answer:
+      "The client page is the read-only page a customer opens from one link, without signing in. It shows their details, what they still owe, and a **Quotes and invoices** list with the state of each row and a way to open it.",
+    steps: [
+      {
+        text: "Open the contact and find the **Client page** card under the overview.",
+        see: "The card explains that one link shows this person their quotes, invoices and projects. Press **Make client link** to create it, then press **Copy client link** to copy the link and send it to the customer. The copied line reads **Link copied**.",
+      },
+      {
+        text: "The customer opens the link in a browser, with no sign-in.",
+        see: "The page shows the business name, the person's name and **Still to pay**, then the **Quotes**, **Invoices**, **Projects** and **Quotes and invoices** sections.",
+      },
+      {
+        text: "Read the **Quotes and invoices** list below the other sections.",
+        see: "Each row shows the quote or invoice number, its amount, a plain state word and its date, newest first. Press a row to open that quote or invoice in the same tab. Quotes that were sent, accepted, declined or expired appear. Invoices that were sent, paid, part paid or void appear. A draft quote or an invoice that was never sent never appears, and no other customer's row appears.",
+      },
+      {
+        text: "Press **Show more** when the list is long.",
+        see: "The first page shows five rows. **Show more** loads the next page of rows from the server.",
+      },
+      {
+        text: "When there is nothing yet, read **Nothing here yet.**",
+        see: "The line shows when the customer has no sent quote and no visible invoice.",
+      },
+      {
+        text: "To stop the page, press **Turn the link off** on the card.",
+        see: "A confirmation reads **Turn the link off** and **This link will stop working. Make a new one later if you need it.** Press **Turn off**. The old link then shows **This page is not available.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page reads **This page is not available.**, the link is wrong or the owner turned it off. Make a new link on the contact page.",
+      "If a quote or invoice is missing from **Quotes and invoices**, check that the quote was sent or answered and the invoice was marked sent. Drafts stay hidden.",
+      "A void invoice still shows its state if it had a public link. Opening it can show that the invoice is no longer available.",
+    ],
+    whatHappensNext:
+      "Read [[contacts-companies/the-contact-page]] to see the contact card, [[calendar-reviews/quotes-page]] to send a quote, or [[calendar-reviews/invoices-page]] to send an invoice.",
+    related: [
+      "contacts-companies/the-contact-page",
+      "calendar-reviews/quotes-page",
+      "calendar-reviews/invoices-page",
+    ],
+    source:
+      "app/c/[token]/page.tsx; components/client-page/ClientPageView.tsx; lib/client-page.ts; lib/db/client-page.ts; components/client/contacts/ContactClientLink.tsx; components/client/quotes/CopyClientLinkButton.tsx; lib/quote-client-link.ts; lib/http/guarded-routes.ts",
+    labels: [
+      "Client page",
+      "Make client link",
+      "Copy client link",
+      "Link copied",
+      "Quotes and invoices",
+      "Nothing here yet.",
+      "Show more",
+      "Still to pay",
+      "Quotes",
+      "Invoices",
+      "Projects",
+      "Sent",
+      "Accepted",
+      "Paid",
+      "Part paid",
+      "Void",
+      "Expired",
+      "This page is not available.",
+      "Turn the link off",
+      "This link will stop working. Make a new one later if you need it.",
+      "Turn off",
+    ],
+    routes: ["/c/[token]"],
+  },
+
+  {
+    topic: "contacts-companies",
     slug: "company-and-person",
     section: "Company",
     title: "Company and person",
