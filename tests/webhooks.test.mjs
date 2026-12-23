@@ -102,5 +102,9 @@ test("the sender is the activity row, so no call site forgets it", () => {
   assert.match(queue, /business_id: input\.tenantId/);
   const cron = readFileSync("app/api/cron/webhooks/route.ts", "utf8");
   assert.match(cron, /deliverDueWebhooks\(admin, 20\)/);
-  assert.match(readFileSync("vercel.json", "utf8"), /"\/api\/cron\/webhooks"/);
+  // Vercel Hobby allows one run a day, so cron-job.org calls this route.
+  assert.match(cron, /export async function GET\(request: Request\)/);
+  assert.match(cron, /export async function POST\(request: Request\)/);
+  assert.match(cron, /Bearer \$\{cronSecret\}|`Bearer \$\{cronSecret\}`/);
+  assert.equal(readFileSync("vercel.json", "utf8").includes("/api/cron/webhooks"), false);
 });
