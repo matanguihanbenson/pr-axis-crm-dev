@@ -3748,18 +3748,18 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Write an email template",
     answer:
-      "**Email templates** holds the emails your business sends, with your logo, accent color and font. Above the templates, **How your emails look** sets the sender name, the reply-to address and the signature on client emails. Pick a kind, start from a template or write your own, check the preview of the saved template at phone or desktop width, or press **Duplicate template** to make a copy. Then press **Save template**. A test email goes only to you.",
+      "**Email templates** has three parts: **Sender**, **Templates** and **Recap**. **Sender** sets the sender name, the reply-to address and the signature. **Templates** holds **Your templates**, **Start from a sample** and the builder. Drag blocks into the email, click a block to edit its words in **Edit block**, and check the live **Preview** at phone or desktop width. **Recap** turns the Monday recap email on or off. A test email goes only to you.",
     steps: [
       {
         text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
-        see: "The **Email templates** page with **How your emails look**, **Your templates**, **Start from a sample**, the editor, and the **Preview** beside the editor.",
+        see: "The **Email templates** page with three tabs in order: **Sender**, **Templates** and **Recap**. **Templates** opens first. Each tab has a short heading and one line of help.",
       },
       {
-        text: "Read **How your emails look** and type the **Sender name**, the **Reply-to address** and the **Signature**.",
-        see: "The sender name is the name a client sees in the mail app. Leave it empty to use the business name. The reply-to address takes answers from clients; leave it empty for no reply-to. The signature is plain lines added at the foot of each client email.",
+        text: "Open the **Sender** tab, read **How your emails look** and type the **Sender name**, the **Reply-to address** and the **Signature**.",
+        see: "The **Sender** tab holds the card **How your emails look**. The sender name is the name a client sees in the mail app. Leave it empty to use the business name. The reply-to address takes answers from clients; leave it empty for no reply-to. The signature is plain lines added at the foot of each client email.",
       },
       {
-        text: "Check the preview beside the fields: **From line** and **Signature at the foot**.",
+        text: "Check the **From line** and **Signature at the foot** in the same card.",
         see: "The From line in the shape a mail app shows, such as **Maria Santos <hello@northline.studio>**, and the signature lines as they will sit at the foot of an email. When the sender name is empty, the From line uses the business name.",
       },
       {
@@ -3783,16 +3783,24 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Subject** has a short hint and a character count. Keep it short, about 60 characters or fewer; the count turns into a warning with **Long subject. Shorten it if you can.** when it is too long. **Accent color** takes a hex color such as #60a5fa. The **Logo** block uses the logo saved on your business profile, or the business name when no logo is saved.",
       },
       {
-        text: "Change the **Blocks**: **Heading**, **Text**, **Button**, **Logo**, **Divider** and **Footer**.",
-        see: "Press a block button to add one. Use the arrow buttons to move a block and the trash button to remove it. **Button label** and **Button link** set the button words and where it goes; the link can be a full link or a merge field such as {{business.booking_link}}.",
+        text: "Drag a block from **Blocks** into the email body, or press a block to add it at the end. The blocks are **Heading**, **Text**, **Button**, **Logo**, **Divider** and **Footer**.",
+        see: "A drop line shows where the block will land. Each block is one small row with its icon and name. Press **New template** first to start from an empty template without replacing the one you have open.",
       },
       {
-        text: "Put the cursor in **Subject** or a block and press **Insert** beside a merge field under **Merge fields**.",
+        text: "Drag a block by its handle to reorder it, or use the arrow buttons to move it up or down. Press the trash button to remove a block.",
+        see: "The drop line shows the new place before you let go. The arrow buttons and the trash button stay for keyboard and touch users, with 44 px targets. Each body card shows the block name and a short line of its words.",
+      },
+      {
+        text: "Click a block in the email body or in **Preview** to open **Edit block** on the right.",
+        see: "**Heading text**, **Text**, **Button label**, **Button link** and **Footer** edit the words of the selected block. **Button label** and **Button link** set the button words and where it goes; the link can be a full link or a merge field such as {{business.booking_link}}. Logo and Divider have no words.",
+      },
+      {
+        text: "Put the cursor in **Subject** or a field in **Edit block** and press **Insert** beside a merge field under **Merge fields**.",
         see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan** and **Payment date**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with sample details and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
       },
       {
-        text: "Check the **Preview** beside the editor at **Phone** or **Desktop** width. It shows the saved template, so press **Save template** to see your edits.",
-        see: "The heading **Preview**, the line **Subject and body from the saved template.**, and the sample line **Sample details are used: Maria Santos, Northline Studio.** above the body. The preview shows the subject and body. When a merge field has no value, a plain line starts with **No value for** and says the field shows blank. When no template is picked, it reads **No template selected.** When the body has no words, it reads **This template is empty.** The loading toast reads **Saving the email template...** until the server confirms, then **Template saved**.",
+        text: "Check the live **Preview** beside the builder at **Phone** or **Desktop** width. It updates as you type and as you drag a block.",
+        see: "The heading **Preview**, the line **Subject and body update as you edit. Click a block in the preview to edit it.**, and the sample line **Sample details are used: Maria Santos, Northline Studio.** above the body. The preview shows the subject and body. Click a block in the preview to open it in **Edit block**. When a merge field has no value, a plain line starts with **No value for** and says the field shows blank. When the body has no words, it reads **This template is empty.** The preview stays on screen while you edit on a desktop. The loading toast reads **Saving the email template...** until the server confirms, then **Template saved**.",
       },
       {
         text: "Press **Duplicate template** to make a copy of the saved template.",
@@ -3803,7 +3811,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A test email goes only to you, not to a customer. It goes to the address on your account from the saved sender name, which is your business name when the sender name is empty, and it carries the saved signature. The toast reads **Sending the test email...**, then **Test email sent** after the server confirms or **Test not sent** with the reason.",
       },
       {
-        text: "Turn **Weekly recap email** on or off at the top of the page. It is on when your business starts.",
+        text: "Open the **Recap** tab and turn **Weekly recap email** on or off. It is on when your business starts.",
         see: "The line **One short email each Monday morning with your week.** and the switch. The switch moves at once, the toast reads **Saving the recap setting...**, then **Recap setting saved** after the server confirms. If the save fails, the switch goes back and the toast reads **Not saved**. Only the owner can change it; staff read **Ask the business owner to change this setting.**",
       },
       {
@@ -3820,7 +3828,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the name is taken, read **You already have a template with this name.** and choose another name.",
       "If the preview fails, read **The email preview could not be built. Check the template and try again.**",
       "If a tag is not in the list, it stays as typed and the preview flags it. Check the spelling or press **Insert** beside a merge field under **Merge fields**.",
-      "If the preview reads **No template selected.**, press a saved template in **Your templates** or save the template first.",
+      "If the body has no blocks, read **No blocks yet. Drag a block here to start.** and drag a block from **Blocks** into the email body.",
       "If the preview reads **This template is empty.**, add words to a Heading, Text, Button or Footer block, then press **Save template**.",
       "If a merge field has no value, the preview shows a line that starts with **No value for** and names the field.",
       "If **Duplicate template** fails, read the plain line in the editor. No copy is made. If the name is taken, read **You already have a template with this name.**",
@@ -3836,7 +3844,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
     related: ["account/settings", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailIdentityCard.tsx; components/client/EmailTemplatesWorkspace.tsx; lib/email-identity.ts; lib/mail/identity.ts; lib/mail/send.ts; supabase/migrations/20261221010000_email_identity.sql; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
+      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailIdentityCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/EmailSettingsSections.tsx; lib/email-identity.ts; lib/email-builder.ts; lib/mail/identity.ts; lib/mail/send.ts; supabase/migrations/20261221010000_email_identity.sql; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
     labels: [
       "Settings",
       "Email",
@@ -3868,6 +3876,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Subject",
       "Accent color",
       "Font",
+      "Sender",
+      "Templates",
+      "Recap",
+      "Edit block",
+      "Heading text",
       "Blocks",
       "Heading",
       "Text",
@@ -3897,7 +3910,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Deleting the email template...",
       "Template deleted",
       "Long subject. Shorten it if you can.",
-      "Subject and body from the saved template.",
+      "Subject and body update as you edit. Click a block in the preview to edit it.",
       "Sample details are used: Maria Santos, Northline Studio.",
       "No value for",
       "No template selected.",
