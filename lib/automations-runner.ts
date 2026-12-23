@@ -34,6 +34,7 @@ import { resolveMailProvider } from "@/lib/mail/providers";
 import { sendMail } from "@/lib/mail/send";
 import type { MailProvider } from "@/lib/mail/providers/types";
 import { platformFromAddress } from "@/lib/mail/test-message";
+import { workflowRunAllowed } from "@/lib/workflows";
 
 export type AutomationTriggerEvent = {
   tenantId: string;
@@ -100,7 +101,7 @@ async function eligibleTenant(
   if (tenant.data.status !== "active") {
     return { ok: false, reason: "The business is not active." };
   }
-  if (tenant.data.workflows_paused) {
+  if (!workflowRunAllowed(tenant.data)) {
     return { ok: false, reason: "Automations are paused for this business." };
   }
   const featureRefusal = await planFeatureRefusal(admin, tenantId, "automations");

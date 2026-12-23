@@ -2,7 +2,12 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
-import { WORKFLOWS } from "@/lib/workflows";
+import {
+  findWorkflow,
+  parseWorkflowSwitches,
+  setWorkflowSwitchValue,
+  workflowSwitchIsOn,
+} from "@/lib/workflows";
 import { query, type Result } from "./result";
 
 export type WorkflowRunRow = {
@@ -24,9 +29,9 @@ export type WorkflowOverview = {
 };
 
 /**
- * One page read: the last ten runs and the newest run for each workflow. The
- * session's tenant id is always the first filter, and workflow_runs RLS also
- * limits a client to its own rows.
+ * Two page reads only: the recent runs list and one latest-per-workflow read
+ * for every card. No query runs per card. The session's tenant id is always
+ * the first filter, and workflow_runs RLS also limits a client to its own rows.
  */
 export async function readWorkflowOverview(
   supabase: SupabaseClient,
@@ -43,32 +48,23 @@ export async function readWorkflowOverview(
         .limit(limit)
         .returns<WorkflowRunRow[]>(),
     ),
-    Promise.all(
-      WORKFLOWS.map((workflow) =>
-        query<WorkflowRunRow | null>(() =>
-          supabase
-            .from("workflow_runs")
-            .select(RUN_COLUMNS)
-            .eq("tenant_id", tenantId)
-            .in("workflow", workflow.runWorkflows)
-            .order("created_at", { ascending: false })
-            .limit(1)
-            .maybeSingle<WorkflowRunRow>(),
-        ),
-      ),
-    ),
+    query<WorkflowRunRow[]>(async () => {
+      const { data, error } = await supabase.rpc("latest_workflow_runs", {
+        p_tenant_id: tenantId,
+      });
+      return {
+        data: Array.isArray(data) ? (data as WorkflowRunRow[]) : null,
+        error,
+      };
+    }),
   ]);
   if (!recent.ok) return recent;
-  const latestRuns: WorkflowRunRow[] = [];
-  for (const result of latest) {
-    if (!result.ok) return result;
-    if (result.data) latestRuns.push(result.data);
-  }
+  if (!latest.ok) return latest;
   return {
     ok: true,
     data: {
       recentRuns: recent.data ?? [],
-      latestRuns,
+      latestRuns: latest.data ?? [],
     },
   };
 }
@@ -118,4 +114,78 @@ export async function setWorkflowsPaused(
     };
   }
   return { ok: true, data: saved.data.workflows_paused === true };
+}
+
+export type WorkflowSwitchWrite = {
+  workflowId: string;
+  enabled: boolean;
+};
+
+/**
+ * Write one per-workflow switch on the tenant row beside workflows_paused. The
+ * stored key is the workflow's main registry id; other stored switches stay
+ * intact. The caller has already proved the owner session, and the update is
+ * filtered by the session's tenant id.
+ */
+export async function setWorkflowEnabled(
+  admin: SupabaseClient,
+  tenantId: string,
+  workflowId: string,
+  enabled: boolean,
+): Promise<Result<WorkflowSwitchWrite>> {
+  const entry = findWorkflow(workflowId);
+  if (!entry) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        detail: { tenantId, stage: "workflow_switch", workflowId },
+      }),
+    };
+  }
+
+  const current = await query<{ workflow_switches: unknown } | null>(() =>
+    admin
+      .from("tenants")
+      .select("workflow_switches")
+      .eq("id", tenantId)
+      .maybeSingle<{ workflow_switches: unknown }>(),
+  );
+  if (!current.ok) return current;
+  if (!current.data) {
+    return {
+      ok: false,
+      error: new AppError("CRM_TENANT_NOT_FOUND", {
+        detail: { tenantId, stage: "workflow_switch" },
+      }),
+    };
+  }
+
+  const key = entry.workflow;
+  const next = setWorkflowSwitchValue(current.data.workflow_switches, key, enabled);
+  const saved = await query<{ workflow_switches: unknown } | null>(() =>
+    admin
+      .from("tenants")
+      .update({ workflow_switches: next, updated_at: new Date().toISOString() })
+      .eq("id", tenantId)
+      .select("workflow_switches")
+      .maybeSingle<{ workflow_switches: unknown }>(),
+  );
+  if (!saved.ok) return saved;
+  if (!saved.data) {
+    return {
+      ok: false,
+      error: new AppError("CRM_TENANT_NOT_FOUND", {
+        detail: { tenantId, stage: "workflow_switch" },
+      }),
+    };
+  }
+
+  const stored = parseWorkflowSwitches(saved.data.workflow_switches);
+  return {
+    ok: true,
+    data: {
+      workflowId: key,
+      enabled: workflowSwitchIsOn(stored, key),
+    },
+  };
 }

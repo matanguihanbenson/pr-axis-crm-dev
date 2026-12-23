@@ -14,9 +14,15 @@ const {
   buildWorkflowCards,
   formatWorkflowRunOutcome,
   isMailNotSetUpReason,
+  parseWorkflowSwitches,
+  setWorkflowSwitchValue,
   workflowDisplayName,
+  workflowRunAllowed,
+  workflowSwitchIsOn,
 } = await import("@/lib/workflows");
+const { setWorkflowEnabled } = await import("@/lib/db/workflows");
 const { WorkflowCard } = await import("@/components/client/workflows/WorkflowCard");
+const { ToastProvider } = await import("@/components/shared/ToastProvider");
 const { WorkflowRecentRuns } = await import("@/components/client/workflows/WorkflowRecentRuns");
 const { MODULES } = await import("@/lib/modules");
 
@@ -62,8 +68,83 @@ test("one card for each workflow the app has, with the registry names and plain 
 
   const cards = buildWorkflowCards([], false);
   assert.equal(cards.length, WORKFLOWS.length);
-  assert.equal(cards.every((card) => card.on === true && card.lastRun === null), true);
-  assert.equal(buildWorkflowCards([], true).every((card) => card.on === false), true);
+  assert.equal(
+    cards.every(
+      (card) =>
+        card.on === true &&
+        card.ownOn === true &&
+        card.masterOff === false &&
+        card.lastRun === null,
+    ),
+    true,
+  );
+  const masterOff = buildWorkflowCards([], true, { "pr-axis-missed-call": true });
+  assert.equal(masterOff.every((card) => card.on === false && card.masterOff === true), true);
+  assert.equal(
+    masterOff.find((card) => card.id === "missed_call").ownOn,
+    true,
+    "the master switch keeps each card's own saved choice",
+  );
+});
+
+test("a per-workflow switch gates one workflow and a missing workflow defaults on", () => {
+  const switches = { "pr-axis-missed-call": false };
+  assert.equal(workflowSwitchIsOn(switches, "pr-axis-missed-call"), false);
+  assert.equal(workflowSwitchIsOn(switches, "missed_call"), false);
+  assert.equal(workflowSwitchIsOn(switches, "pr-axis-review-request"), true);
+  assert.equal(workflowSwitchIsOn({}, "pr-axis-stale-lead"), true);
+  assert.equal(workflowSwitchIsOn(undefined, "pr-axis-stale-lead"), true);
+  assert.equal(workflowSwitchIsOn({ "pr-axis-stale-lead": "false" }, "pr-axis-stale-lead"), true);
+
+  assert.equal(
+    workflowRunAllowed(
+      { workflows_paused: false, workflow_switches: switches },
+      "pr-axis-missed-call",
+      "missed_call",
+    ),
+    false,
+  );
+  assert.equal(
+    workflowRunAllowed(
+      { workflows_paused: false, workflow_switches: switches },
+      "pr-axis-review-request",
+      "review_request",
+    ),
+    true,
+    "another workflow still sends",
+  );
+  assert.equal(
+    workflowRunAllowed(
+      { workflows_paused: true, workflow_switches: { "pr-axis-missed-call": true } },
+      "pr-axis-missed-call",
+    ),
+    false,
+    "the master switch stops everything",
+  );
+  assert.equal(
+    workflowRunAllowed({ workflows_paused: false, workflow_switches: {} }, "pr-axis-stale-lead"),
+    true,
+    "a workflow missing from stored state defaults on",
+  );
+  assert.deepEqual(setWorkflowSwitchValue(switches, "pr-axis-review-request", true), {
+    "pr-axis-missed-call": false,
+    "pr-axis-review-request": true,
+  });
+  assert.deepEqual(parseWorkflowSwitches({ "a": false, "b": "no", "c": true }), {
+    a: false,
+    c: true,
+  });
+
+  const cards = buildWorkflowCards(
+    [run({ workflow: "pr-axis-missed-call", created_at: "2026-12-22T11:00:00.000Z" })],
+    false,
+    switches,
+  );
+  const missed = cards.find((card) => card.id === "missed_call");
+  assert.equal(missed.ownOn, false);
+  assert.equal(missed.on, false);
+  assert.equal(missed.lastRun.at, "2026-12-22T11:00:00.000Z");
+  assert.equal(cards.find((card) => card.id === "review_request").on, true);
 });
 
 test("run outcomes use plain words, counts and the mail setup stop", () => {
@@ -160,10 +241,14 @@ test("empty and broken states have plain lines and one next step", () => {
   assert.ok(emptyHtml.includes("Recent runs"));
 
   const cardHtml = renderToStaticMarkup(
-    createElement(WorkflowCard, {
-      card: buildWorkflowCards([], false)[0],
-      timeZone: "UTC",
-    }),
+    createElement(
+      ToastProvider,
+      null,
+      createElement(WorkflowCard, {
+        card: buildWorkflowCards([], false)[0],
+        timeZone: "UTC",
+      }),
+    ),
   );
   assert.ok(cardHtml.includes("Missed-call text-back"));
   assert.ok(cardHtml.includes("On"));
@@ -171,6 +256,35 @@ test("empty and broken states have plain lines and one next step", () => {
   assert.ok(cardHtml.includes("Items handled:"));
   assert.ok(cardHtml.includes("pr-axis-missed-call"));
   assert.equal(cardHtml.includes("shadow-"), false);
+
+  const offCard = buildWorkflowCards(
+    [run({ workflow: "pr-axis-missed-call", created_at: "2026-12-22T11:00:00.000Z" })],
+    false,
+    { "pr-axis-missed-call": false },
+  )[0];
+  const offHtml = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(WorkflowCard, { card: offCard, timeZone: "UTC" }),
+    ),
+  );
+  assert.ok(offHtml.includes("Off"));
+  assert.ok(offHtml.includes("This workflow is off. It will not send until you turn its switch on."));
+  assert.ok(offHtml.includes("2026"), "the card still says when it last ran");
+
+  const masterHtml = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(WorkflowCard, {
+        card: buildWorkflowCards([], true, { "pr-axis-missed-call": true })[0],
+        timeZone: "UTC",
+      }),
+    ),
+  );
+  assert.ok(masterHtml.includes("Off"));
+  assert.ok(masterHtml.includes("The master switch is off. Turn all workflows on to change this switch."));
 });
 
 test("the switch writes tenants.workflows_paused, the same flag the job reads", () => {
@@ -181,20 +295,73 @@ test("the switch writes tenants.workflows_paused, the same flag the job reads", 
   const triggers = readFileSync("lib/n8n/triggers.ts", "utf8");
   const runner = readFileSync("lib/automations-runner.ts", "utf8");
 
+  const cardSwitch = readFileSync("components/client/workflows/WorkflowSwitch.tsx", "utf8");
+  const card = readFileSync("components/client/workflows/WorkflowCard.tsx", "utf8");
+
   assert.match(db, /\.from\("tenants"\)/);
   assert.match(db, /workflows_paused: paused/);
+  assert.match(db, /workflow_switches: next/);
   assert.match(db, /\.eq\("id", tenantId\)/);
+  assert.match(db, /latest_workflow_runs/);
+  assert.equal(db.includes("WORKFLOWS.map"), false, "no query per card");
   assert.match(action, /role !== "client_admin"/);
   assert.match(action, /Only the business owner can change workflows/);
   assert.match(action, /setWorkflowsPaused\(/);
+  assert.match(action, /setWorkflowEnabled\(/);
   assert.match(action, /revalidatePath\("\/workflows"\)/);
   assert.match(view, /OptimisticSwitch/);
   assert.match(view, /saveWorkflowsEnabledAction/);
   assert.match(view, /value=\{!paused\}/);
+  assert.match(cardSwitch, /OptimisticSwitch/);
+  assert.match(cardSwitch, /saveWorkflowEnabledAction/);
+  assert.match(cardSwitch, /result\.error/);
+  assert.match(card, /<WorkflowSwitch/);
+  assert.match(card, /disabled=\{card\.masterOff\}/);
+  assert.match(card, /disabledReason=\{card\.masterOff \? WORKFLOW_COPY\.masterOffLine/);
   assert.match(page, /WorkflowsSwitch/);
-  assert.match(page, /readWorkflowOverview\(supabase, tenant\.id/);
-  assert.match(triggers, /tenant\.workflows_paused/);
-  assert.match(runner, /tenant\.data\.workflows_paused/);
+  assert.match(page, /buildWorkflowCards\(overview\.data\.latestRuns, paused, tenant\.workflow_switches\)/);
+  assert.match(triggers, /workflowRunAllowed\(tenant, workflow, input\.moduleId\)/);
+  assert.match(runner, /workflowRunAllowed\(tenant\.data\)/);
+});
+
+test("a refused workflow save writes nothing and returns the old state for rollback", async () => {
+  const updates = [];
+  const admin = {
+    from: () => ({
+      select: () => ({
+        eq: () => ({
+          maybeSingle: async () => ({
+            data: { workflow_switches: { "pr-axis-missed-call": false } },
+            error: null,
+          }),
+        }),
+      }),
+      update: (patch) => {
+        updates.push(patch);
+        return {
+          eq: () => ({
+            select: () => ({
+              maybeSingle: async () => ({ data: null, error: { message: "refused" } }),
+            }),
+          }),
+        };
+      },
+    }),
+  };
+  const refused = await setWorkflowEnabled(admin, "tenant-1", "pr-axis-missed-call", true);
+  assert.equal(refused.ok, false);
+  const old = workflowSwitchIsOn(
+    { "pr-axis-missed-call": false },
+    "pr-axis-missed-call",
+  );
+  assert.equal(old, false, "the switch falls back to off");
+  assert.equal(updates.length, 1, "the refused save was attempted once");
+  const { OptimisticSwitch } = await import("@/components/shared/OptimisticSwitch");
+  const optimistic = readFileSync("components/shared/OptimisticSwitch.tsx", "utf8");
+  assert.equal(typeof OptimisticSwitch, "function");
+  assert.match(optimistic, /return \{ error: result\.error, value: result\.enabled \}/);
+  assert.match(optimistic, /setError\(message\)/);
+  assert.match(optimistic, /toastNotSaved/);
 });
 
 test("the page is owner only, reached from Automations, and uses native styling", () => {

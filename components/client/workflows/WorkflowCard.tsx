@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
 import { WORKFLOW_COPY, type WorkflowCardModel } from "@/lib/workflows";
 import { formatDateTime } from "@/lib/utils/format";
+import { WorkflowSwitch } from "./WorkflowSwitch";
 
 const OUTCOME_TONE = {
   neutral: "text-muted",
@@ -24,12 +25,26 @@ export function WorkflowCard({
     <Card className="h-full">
       <CardBody className="flex h-full flex-col gap-3">
         <div className="min-w-0 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 className="min-w-0 text-base font-semibold wrap-anywhere text-ink">
-              {card.name}
-            </h3>
-            <Badge tone={card.on ? "ok" : "neutral"}>{card.on ? "On" : "Off"}</Badge>
+          <div className="flex min-w-0 items-start justify-between gap-3">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h3 className="min-w-0 text-base font-semibold wrap-anywhere text-ink">
+                {card.name}
+              </h3>
+              <Badge tone={card.on ? "ok" : "neutral"}>{card.on ? "On" : "Off"}</Badge>
+            </div>
+            <div className="flex min-h-11 min-w-11 shrink-0 items-start justify-end">
+              <WorkflowSwitch
+                workflowId={card.workflow}
+                name={card.name}
+                on={card.ownOn}
+                disabled={card.masterOff}
+                disabledReason={card.masterOff ? WORKFLOW_COPY.masterOffLine : undefined}
+              />
+            </div>
           </div>
+          {!card.masterOff && !card.ownOn ? (
+            <p className="text-xs wrap-anywhere text-muted">{WORKFLOW_COPY.workflowOffLine}</p>
+          ) : null}
           {card.featureName !== card.name ? (
             <p className="text-xs wrap-anywhere text-muted">{card.featureName}</p>
           ) : null}

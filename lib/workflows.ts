@@ -67,6 +67,76 @@ export function getWorkflow(id: string): WorkflowCatalogEntry | undefined {
   return WORKFLOWS.find((workflow) => workflow.id === id);
 }
 
+/** Find a card by module id, primary workflow id or owned workflow id. */
+export function findWorkflow(id: string): WorkflowCatalogEntry | undefined {
+  const wanted = id.trim();
+  if (!wanted) return undefined;
+  return WORKFLOWS.find(
+    (workflow) =>
+      workflow.id === wanted ||
+      workflow.workflow === wanted ||
+      workflow.workflows.includes(wanted) ||
+      workflow.runWorkflows.includes(wanted),
+  );
+}
+
+export type WorkflowSwitchMap = Record<string, boolean>;
+
+/** Keep only stored boolean workflow entries. Missing keys mean on. */
+export function parseWorkflowSwitches(value: unknown): WorkflowSwitchMap {
+  const source = record(value);
+  const switches: WorkflowSwitchMap = {};
+  for (const [key, entry] of Object.entries(source)) {
+    const id = key.trim();
+    if (id && typeof entry === "boolean") switches[id] = entry;
+  }
+  return switches;
+}
+
+function switchIds(workflowId: string | null | undefined): string[] {
+  const wanted = typeof workflowId === "string" ? workflowId.trim() : "";
+  if (!wanted) return [];
+  const entry = findWorkflow(wanted);
+  return entry ? [wanted, entry.id, entry.workflow] : [wanted];
+}
+
+/** A missing workflow key defaults to on; only an explicit false turns it off. */
+export function workflowSwitchIsOn(
+  switches: unknown,
+  workflowId: string | null | undefined,
+): boolean {
+  const map = parseWorkflowSwitches(switches);
+  return !switchIds(workflowId).some((id) => map[id] === false);
+}
+
+/** Store one workflow switch, keeping every other workflow entry intact. */
+export function setWorkflowSwitchValue(
+  switches: unknown,
+  workflowId: string,
+  enabled: boolean,
+): WorkflowSwitchMap {
+  return { ...parseWorkflowSwitches(switches), [workflowId]: enabled };
+}
+
+/**
+ * The one gate for a workflow run. The shared master switch wins; then the
+ * per-workflow switch applies, and a workflow missing from the stored map is on.
+ */
+export function workflowRunAllowed(
+  tenant: { workflows_paused?: unknown; workflow_switches?: unknown },
+  workflowId?: string | null,
+  alias?: string | null,
+): boolean {
+  if (tenant.workflows_paused === true) return false;
+  if (!workflowId && !alias) return true;
+  const map = parseWorkflowSwitches(tenant.workflow_switches);
+  const ids = new Set([...switchIds(workflowId), ...switchIds(alias)]);
+  for (const id of ids) {
+    if (map[id] === false) return false;
+  }
+  return true;
+}
+
 export type WorkflowRunTone = "neutral" | "ok" | "warn" | "danger";
 
 export type WorkflowRunOutcome = {
@@ -85,6 +155,11 @@ export type WorkflowRunInput = {
 };
 
 export type WorkflowCardModel = WorkflowCatalogEntry & {
+  /** The card's own switch, before the master switch is applied. */
+  ownOn: boolean;
+  /** True when the shared master switch is off. */
+  masterOff: boolean;
+  /** Effective state: on only when the master and this card are both on. */
   on: boolean;
   lastRun: {
     at: string | null;
@@ -107,7 +182,15 @@ export const WORKFLOW_COPY = {
   switchHeading: "All workflows",
   switchLabel: "Turn all workflows on or off",
   switchHint:
-    "One switch controls every workflow. Turning it off stops all workflows and the daily job from sending.",
+    "This master switch controls every workflow. Turning it off stops all workflows and the daily job from sending.",
+  workflowOffLine: "This workflow is off. It will not send until you turn its switch on.",
+  masterOffLine:
+    "The master switch is off. Turn all workflows on to change this switch.",
+  workflowOnTitle: "Workflow turned on",
+  workflowOnMessage: "It will run again when its trigger happens.",
+  workflowOffTitle: "Workflow turned off",
+  workflowOffMessage: "It will not send until you turn it back on.",
+  workflowNotSaved: "The workflow was not changed. Reload the page and try again.",
   switchOnTitle: "Workflows turned on",
   switchOnMessage: "Workflows will run again when their trigger happens.",
   switchOffTitle: "Workflows turned off",
@@ -122,7 +205,7 @@ export const WORKFLOW_COPY = {
   pausedBody: "Nothing sends while workflows are off. Turn them on with the switch below.",
   cardsHeading: "Workflows",
   cardsHint:
-    "One card for each workflow the app has. Every card follows the switch above, so they turn on and off together.",
+    "One card for each workflow the app has. Use each card's switch, or turn every workflow off with the master switch above.",
   lastRunPrefix: "Last run: ",
   neverRun: "Has not run yet.",
   itemsLabel: "Items handled: ",
@@ -277,16 +360,22 @@ export function latestRunForWorkflow<T extends WorkflowRunInput>(
   );
 }
 
-/** One card for every workflow, with its last run and shared on/off state. */
+/** One card for every workflow, with its last run and its own and master state. */
 export function buildWorkflowCards(
   runs: readonly WorkflowRunInput[],
   paused: boolean,
+  switches: unknown = {},
 ): WorkflowCardModel[] {
+  const map = parseWorkflowSwitches(switches);
+  const masterOff = paused === true;
   return WORKFLOWS.map((workflow) => {
     const last = latestRunForWorkflow(workflow, runs);
+    const ownOn = !switchIds(workflow.workflow).some((id) => map[id] === false);
     return {
       ...workflow,
-      on: !paused,
+      ownOn,
+      masterOff,
+      on: !masterOff && ownOn,
       lastRun: last
         ? {
             at: text(last.created_at),

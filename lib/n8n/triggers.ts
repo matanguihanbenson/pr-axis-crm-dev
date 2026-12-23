@@ -5,6 +5,7 @@ import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { readFeatureEnabled } from "@/lib/db/module-features";
 import type { ModuleId } from "@/lib/modules";
+import { workflowRunAllowed } from "@/lib/workflows";
 import { parentWorkflow, postTrigger, readTriggerTarget } from "./client";
 import { resolveN8nWebhookUrl, type N8nWebhookPath } from "./config";
 import { triggerRunId } from "./run-id";
@@ -30,7 +31,7 @@ const CONTACT_COLUMNS =
   "id, name, phone, email, source, last_activity_at, replied, booked, no_show, job_done, review_left";
 
 const TENANT_COLUMNS =
-  "id, slug, business_name, booking_link, review_link, message_name, business_phone, timezone, provider, phone_number, status, workflows_paused, deleted_at";
+  "id, slug, business_name, booking_link, review_link, message_name, business_phone, timezone, provider, phone_number, status, workflows_paused, workflow_switches, deleted_at";
 
 type TriggerContact = {
   id: string;
@@ -59,6 +60,7 @@ type TriggerTenant = {
   phone_number: string | null;
   status: string;
   workflows_paused: boolean;
+  workflow_switches: unknown;
   deleted_at: string | null;
 };
 
@@ -182,13 +184,17 @@ async function dispatch(admin: SupabaseClient, input: DispatchInput): Promise<Tr
       input.tenantId,
     );
     if (!tenant) return { delivered: false, reason: "That tenant does not exist." };
-    if (
-      tenant.deleted_at ||
-      tenant.status === "offboarded" ||
-      tenant.status === "paused" ||
-      tenant.workflows_paused
-    ) {
+    if (tenant.deleted_at || tenant.status === "offboarded" || tenant.status === "paused") {
       return { delivered: false, reason: "Workflows are off for this tenant." };
+    }
+    // One gate for the master switch and this workflow's own switch.
+    if (!workflowRunAllowed(tenant, workflow, input.moduleId)) {
+      return {
+        delivered: false,
+        reason: tenant.workflows_paused
+          ? "Workflows are off for this tenant."
+          : `${workflow} is off for this tenant.`,
+      };
     }
 
     const contact = await loadOne<TriggerContact>(

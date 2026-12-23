@@ -73,6 +73,7 @@ export type Tenant = {
   phone_number: string | null;
   a2p_status: A2pStatus;
   workflows_paused: boolean;
+  workflow_switches?: Record<string, boolean> | null;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;

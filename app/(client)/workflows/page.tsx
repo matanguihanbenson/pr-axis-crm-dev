@@ -82,7 +82,7 @@ export default async function WorkflowsPage() {
   const paused = tenant.workflows_paused === true;
   const mailReady = platformFromAddress() !== null;
   const timeZone = tenant.timezone ?? "UTC";
-  const cards = buildWorkflowCards(overview.data.latestRuns, paused);
+  const cards = buildWorkflowCards(overview.data.latestRuns, paused, tenant.workflow_switches);
   const recentRuns = buildRecentWorkflowRuns(
     overview.data.recentRuns,
     RECENT_WORKFLOW_RUN_LIMIT,
@@ -173,8 +173,8 @@ export default async function WorkflowsPage() {
       <WorkflowRecentRuns runs={recentRuns} timeZone={timeZone} />
 
       <p className="sr-only">
-        {WORKFLOWS.length} workflows are listed. The shared switch writes the workflows paused flag
-        the daily job reads.
+        {WORKFLOWS.length} workflows are listed. Each card has its own switch, and the master switch
+        writes the workflows paused flag the daily job and triggers read.
       </p>
     </div>
   );
