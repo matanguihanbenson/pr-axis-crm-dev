@@ -5,6 +5,7 @@ import { zonedTimeToUtc } from "@/lib/booking";
 import { invoiceOverdueDays } from "@/lib/invoice-words";
 import { invoicePaidCents } from "@/lib/money-paid";
 import { quoteTotalCents } from "@/lib/quotes-words";
+import { nextBusinessDay } from "@/lib/money-month";
 import { buildReportClients, type ReportClientsData } from "@/lib/report-clients";
 import { query, queryPage, type Result } from "./result";
 
@@ -708,9 +709,15 @@ function oneYearBefore(today: string): string {
 export async function getReportClients(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { today: string },
+  options: { today: string; timeZone?: string },
 ): Promise<Result<ReportClientsData>> {
+  const timeZone = options.timeZone ?? "Asia/Manila";
   const from = oneYearBefore(options.today);
+  // paid_at is a timestamp. The window starts at midnight of the first day and
+  // ends at midnight after today, both in the business's own zone, so an
+  // invoice marked paid today after 00:00 UTC is inside the window.
+  const fromIso = zonedTimeToUtc(from, "00:00", timeZone).toISOString();
+  const endExclusive = zonedTimeToUtc(nextBusinessDay(options.today), "00:00", timeZone).toISOString();
 
   const [paidResult, handPaidResult, owedResult, countResult] = await Promise.all([
     query<ClientPaidRow[]>(() =>
@@ -730,8 +737,8 @@ export async function getReportClients(
         .select("contact_id, total_cents, paid_at, payments:customer_invoice_payments(amount_cents)")
         .eq("tenant_id", tenantId)
         .eq("state", "paid")
-        .gte("paid_at", from)
-        .lte("paid_at", options.today),
+        .gte("paid_at", fromIso)
+        .lt("paid_at", endExclusive),
     ),
     query<ClientOwedRow[]>(() =>
       supabase

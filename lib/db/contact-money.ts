@@ -33,6 +33,7 @@ export async function getContactMoney(
   contactId: string,
   options: {
     today: string;
+    timeZone?: string;
     currency?: string | null;
     page?: number | string;
   },
@@ -55,6 +56,7 @@ export async function getContactMoney(
     ok: true,
     data: mapContactMoney(result.data, {
       today: options.today,
+      timeZone: options.timeZone,
       currency: options.currency ?? null,
       page: options.page,
     }),

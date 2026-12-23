@@ -116,7 +116,8 @@ if (!url || !anonKey || !serviceKey) {
         state: options.state,
         total_cents: options.totalCents,
         sent_at: options.state === "sent" || options.state === "paid" ? `${options.issueDate}T00:00:00Z` : null,
-        paid_at: options.state === "paid" ? `${options.issueDate}T00:00:00Z` : null,
+        paid_at:
+          options.paidAt ?? (options.state === "paid" ? `${options.issueDate}T00:00:00Z` : null),
         voided_at: options.state === "void" ? `${options.issueDate}T00:00:00Z` : null,
       })
       .select("id")
@@ -193,6 +194,18 @@ if (!url || !anonKey || !serviceKey) {
     });
     await makePayment(tenantA, lastMonth, 5000, "2026-11-20");
 
+    // Marked paid by hand at 10:00 on 15 Dec in Manila, saved as a real
+    // timestamp, so the card must count it today and not tomorrow.
+    await makeInvoice(tenantA, "MONTH-0006", {
+      state: "paid",
+      companyId: companyA,
+      contactId: contactA,
+      issueDate: "2026-12-14",
+      dueDate: "2026-12-14",
+      totalCents: 12000,
+      paidAt: "2026-12-15T02:00:00Z",
+    });
+
     const other = await makeInvoice(tenantB, "MONTH-0001", {
       state: "sent",
       companyId: companyB,
@@ -211,13 +224,17 @@ if (!url || !anonKey || !serviceKey) {
   });
 
   test("the reader returns this month's totals, the next unpaid rows and six months for one business only", async () => {
-    const result = await getMoneyThisMonth(clientA, tenantA, TODAY);
+    const result = await getMoneyThisMonth(clientA, tenantA, TODAY, "Asia/Manila");
     assert.equal(result.ok, true, result.ok ? "" : JSON.stringify(result.error));
     if (!result.ok) return;
     const data = result.data;
 
-    assert.equal(data.invoicedCents, 60000, "sent and paid invoices issued this month only");
-    assert.equal(data.paidCents, 30000, "recorded payments this month only, part payment once");
+    assert.equal(data.invoicedCents, 72000, "sent and paid invoices issued this month only");
+    assert.equal(
+      data.paidCents,
+      42000,
+      "recorded payments this month plus the invoice marked paid today",
+    );
     assert.equal(data.owedCents, 55000, "sent balances include last month's unpaid invoice");
     assert.equal(data.hasInvoices, true);
     assert.equal(data.rows.length, 2, "only the two sent unpaid invoices are listed");
@@ -234,11 +251,11 @@ if (!url || !anonKey || !serviceKey) {
         ["Sep", 0],
         ["Oct", 0],
         ["Nov", 5000],
-        ["Dec", 30000],
+        ["Dec", 42000],
       ],
     );
 
-    const other = await getMoneyThisMonth(clientB, tenantB, TODAY);
+    const other = await getMoneyThisMonth(clientB, tenantB, TODAY, "Asia/Manila");
     assert.equal(other.ok, true);
     if (other.ok) {
       assert.equal(other.data.invoicedCents, 500000);

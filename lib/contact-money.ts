@@ -4,7 +4,7 @@ import {
   INVOICE_STATE_TONE,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
-import { dashboardDueDayWords, dashboardDueWords } from "@/lib/money-month";
+import { businessDayIn, dashboardDueDayWords, dashboardDueWords } from "@/lib/money-month";
 import { invoicePaidCents } from "@/lib/money-paid";
 import { formatDate } from "@/lib/utils/format";
 
@@ -58,6 +58,7 @@ export type ContactMoneyData = {
 
 export type ContactMoneyOptions = {
   today: string;
+  timeZone?: string;
   currency?: string | null;
   page?: number | string;
 };
@@ -162,6 +163,7 @@ function parsePayments(value: unknown): ParsedPayment[] {
  */
 export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): ContactMoneyData {
   const today = dayText(options.today) ?? new Date().toISOString().slice(0, 10);
+  const timeZone = options.timeZone ?? "Asia/Manila";
   const list = Array.isArray(raw) ? raw : [];
   const parsed: ParsedInvoice[] = [];
 
@@ -192,7 +194,8 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
       issueDate,
       dueDate,
       createdAt: optionalText(row.created_at) ?? "",
-      paidAt: dayText(row.paid_at),
+      // paid_at is a timestamp; the Money rules need the business's own day.
+      paidAt: businessDayIn(optionalText(row.paid_at), timeZone),
       payments: parsePayments(row.payments),
     });
   }

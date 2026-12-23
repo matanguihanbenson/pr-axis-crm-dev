@@ -805,7 +805,7 @@ export default async function ReportsPage({
   }
   const clientsResult =
     view === "clients"
-      ? await getReportClients(supabase, tenant.id, { today })
+      ? await getReportClients(supabase, tenant.id, { today, timeZone })
       : null;
   if (clientsResult && !clientsResult.ok) {
     return (

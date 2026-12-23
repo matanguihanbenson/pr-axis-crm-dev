@@ -32,6 +32,7 @@ let tenantB;
 let personA;
 let emptyPersonA;
 let personB;
+let handPersonA;
 
 async function makeTenant(label, suffix) {
   const { data, error } = await service
@@ -43,7 +44,7 @@ async function makeTenant(label, suffix) {
       plan: "crm_system",
       provider: "plivo",
       phone_number: `+1555${String(stamp).slice(-5)}${suffix}`,
-      timezone: "UTC",
+      timezone: "Asia/Manila",
       currency_code: "USD",
       a2p_status: "not_required",
     })
@@ -74,6 +75,7 @@ beforeAll(async () => {
   personA = await makePerson(tenantA, "Money Person", "1");
   emptyPersonA = await makePerson(tenantA, "Empty Money Person", "2");
   personB = await makePerson(tenantB, "Other Money Person", "3");
+  handPersonA = await makePerson(tenantA, "Hand Paid Person", "4");
 
   const invoices = await service
     .from("customer_invoices")
@@ -125,6 +127,21 @@ beforeAll(async () => {
         state: "void",
         voided_at: "2026-12-14T10:00:00.000Z",
         created_at: "2026-12-12T10:00:00.000Z",
+      },
+      {
+        // Marked paid by hand, with a real timestamp: 02:00 on 20 Dec in Manila,
+        // which is still 19 Dec in UTC. The Money block must read the Manila day.
+        tenant_id: tenantA,
+        contact_id: handPersonA,
+        number: `INV-CM-${stamp}-5`,
+        issue_date: "2026-12-18",
+        due_date: "2026-12-19",
+        total_cents: 3000,
+        currency: "USD",
+        state: "paid",
+        sent_at: "2026-12-18T02:00:00.000Z",
+        paid_at: "2026-12-19T18:00:00.000Z",
+        created_at: "2026-12-19T18:00:00.000Z",
       },
       {
         tenant_id: tenantB,
@@ -249,4 +266,20 @@ test("the contact money reader gives the empty block and never crosses businesse
     assert.equal(ownB.data.rows.length, 1);
     assert.equal(ownB.data.rows[0].dueWords, "due today");
   }
+});
+
+test("an invoice marked paid today in the business zone counts today, from a real timestamp", async () => {
+  const result = await getContactMoney(service, tenantA, handPersonA, {
+    today: TODAY,
+    currency: "USD",
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  if (!result.ok) return;
+  const data = result.data;
+
+  assert.equal(data.invoicedCents, 3000);
+  assert.equal(data.paidCents, 3000, "a hand-marked paid invoice adds its full total");
+  assert.equal(data.lastPaymentOn, "2026-12-20", "paid_at reads as the Manila day, not the UTC one");
+  assert.equal(data.rows.length, 1);
+  assert.equal(data.rows[0].stateWords, "Paid");
 });

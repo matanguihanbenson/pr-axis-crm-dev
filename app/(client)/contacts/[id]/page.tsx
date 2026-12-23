@@ -145,6 +145,7 @@ export default async function ContactDetailPage({
     page && hasQuotes
       ? getContactMoney(supabase, tenantId, id, {
           today,
+          timeZone,
           currency: tenant.currency_code ?? null,
           page: moneyPage,
         })

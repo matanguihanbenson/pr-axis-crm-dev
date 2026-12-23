@@ -2,6 +2,8 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  businessDayIn,
+  businessDayStartIso,
   dashboardDueLineWords,
   moneyMonthTotals,
   monthsFor,
@@ -56,11 +58,27 @@ const INVOICE_STATES = new Set<MoneyMonthInvoice["state"]>(["draft", "sent", "pa
  * invoiced, paid and strip totals. Draft and void invoices and all amounts
  * are resolved by the shared pure money rules.
  */
+/** The business's own zone, so a timestamp becomes the day the owner saw. */
+async function readTenantTimeZone(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<string> {
+  const { data } = await supabase
+    .from("tenants")
+    .select("timezone")
+    .eq("id", tenantId)
+    .maybeSingle<{ timezone: string | null }>();
+  const zone = data?.timezone?.trim();
+  return zone || "Asia/Manila";
+}
+
 export async function getMoneyThisMonth(
   supabase: SupabaseClient,
   tenantId: string,
   today: string,
+  timeZone?: string,
 ): Promise<Result<MoneyThisMonth>> {
+  const zone = timeZone ?? (await readTenantTimeZone(supabase, tenantId));
   const { monthStart, monthEnd } = monthBounds(today);
   const monthsRange = monthsFor(today);
   const sixMonthStart = monthsRange[0]?.startDate ?? `${today.slice(0, 7)}-01`;
@@ -74,7 +92,9 @@ export async function getMoneyThisMonth(
           "state, issue_date, total_cents, currency, paid_by_payments, paid_at, payments:customer_invoice_payments(amount_cents)",
         )
         .eq("tenant_id", tenantId)
-        .or(`issue_date.gte.${sixMonthStart},paid_at.gte.${sixMonthStart}`);
+        .or(
+          `issue_date.gte.${sixMonthStart},paid_at.gte.${businessDayStartIso(sixMonthStart, zone)}`,
+        );
       return { data: (data as RawMonthInvoice[] | null) ?? [], error };
     }),
     query<RawPayment[]>(async () => {
@@ -104,7 +124,8 @@ export async function getMoneyThisMonth(
         totalCents: Number(row.total_cents ?? 0),
         paidCents,
         paidByPayments: Boolean(row.paid_by_payments),
-        paidAt: row.paid_at ?? null,
+        // paid_at is a timestamp; the month rules need the business's own day.
+        paidAt: businessDayIn(row.paid_at, zone),
         currency: row.currency,
       },
     ];

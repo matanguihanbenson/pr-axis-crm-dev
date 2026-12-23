@@ -219,3 +219,74 @@ export function moneyMonthTotals({
 
   return { invoicedCents, paidCents, months };
 }
+
+const DAY_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * A database timestamp, read as the business's own calendar day. An invoice
+ * marked paid at 23:00 in Manila is paid that Manila day, not the next UTC one.
+ * A value that is already a plain day is returned unchanged.
+ */
+export function businessDayIn(
+  value: string | null | undefined,
+  timeZone: string,
+): string | null {
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!text) return null;
+  if (DAY_KEY.test(text)) return text;
+  const instant = new Date(text);
+  if (Number.isNaN(instant.getTime())) return null;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(instant);
+}
+
+/** The plain day after an ISO day. */
+export function nextBusinessDay(day: string): string {
+  const date = new Date(`${day}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return day;
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+}
+
+/** The offset of one time zone at one instant, in milliseconds. */
+function zoneOffsetMs(instant: Date, timeZone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(instant);
+  const pick = (type: string): number =>
+    Number(parts.find((part) => part.type === type)?.value ?? "0");
+  const asUtc = Date.UTC(
+    pick("year"),
+    pick("month") - 1,
+    pick("day"),
+    pick("hour"),
+    pick("minute"),
+    pick("second"),
+  );
+  return asUtc - instant.getTime();
+}
+
+/**
+ * The exact UTC instant where a business day starts. A query on a timestamp
+ * column uses this, so a row saved after midnight in the business's own zone
+ * is inside the day it belongs to.
+ */
+export function businessDayStartIso(day: string, timeZone: string): string {
+  const guess = new Date(`${day}T00:00:00.000Z`);
+  if (Number.isNaN(guess.getTime())) return `${day}T00:00:00.000Z`;
+  const first = guess.getTime() - zoneOffsetMs(guess, timeZone);
+  const second = guess.getTime() - zoneOffsetMs(new Date(first), timeZone);
+  return new Date(second).toISOString();
+}
