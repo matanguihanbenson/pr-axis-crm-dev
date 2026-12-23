@@ -36,9 +36,9 @@ export async function answerQuoteAction(
     // Service-role read: the public token names the quote, so this finds its business for the activity log entry.
     const quote = await admin
       .from("quotes")
-      .select("tenant_id, number, title")
+      .select("id, tenant_id, number, title")
       .eq("token", token)
-      .maybeSingle<{ tenant_id: string; number: string; title: string }>();
+      .maybeSingle<{ id: string; tenant_id: string; number: string; title: string }>();
     if (quote.data) {
       await recordActivity({
         tenantId: quote.data.tenant_id,
@@ -46,6 +46,7 @@ export async function answerQuoteAction(
         action: parsed.data === "accepted" ? "quote.accepted" : "quote.declined",
         targetType: "quote",
         targetLabel: quote.data.number || quote.data.title,
+        targetId: quote.data.id,
       });
     }
     return { error: null, saved: parsed.data };

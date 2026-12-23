@@ -193,6 +193,7 @@ type ActivityRow = {
   action: string;
   target_type: string | null;
   target_label: string;
+  target_id?: string | null;
   created_at: string;
 };
 
@@ -709,6 +710,36 @@ export async function getContactTimelinePage(
         });
       }
     }
+  }
+
+  // The lead and form rows name this contact directly through target_id. Task
+  // done and quote sent already come from their own tables above, so their
+  // activity rows are not read here and cannot appear twice.
+  const ownRows = await query<ActivityRow[]>(() =>
+    supabase
+      .from("activity_log")
+      .select("id, action, target_type, target_id, target_label, created_at")
+      .eq("tenant_id", tenantId)
+      .in("action", ["lead.created", "form.submitted"])
+      .eq("target_id", contactId)
+      .order("created_at", { ascending: false })
+      .limit(BULK_LIMIT),
+  );
+  if (!ownRows.ok) return ownRows;
+
+  for (const row of ownRows.data) {
+    entries.push({
+      key: `activity-${row.id}`,
+      kind: "note",
+      at: row.created_at,
+      line:
+        row.action === "form.submitted"
+          ? contactStoryLines.formSubmitted(row.target_label)
+          : contactStoryLines.leadAdded(row.target_label),
+      amountCents: null,
+      currency: null,
+      href: `/contacts/${contactId}`,
+    });
   }
 
   const sorted = sortContactStory(entries);

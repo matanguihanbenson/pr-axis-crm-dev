@@ -102,6 +102,7 @@ export async function updateInvoiceDraftAction(
       action: "invoice.updated",
       targetType: "invoice",
       targetLabel: draft.data.number,
+      targetId: draft.data.id,
     });
 
     revalidatePath(`/invoices/${draft.data.id}`);

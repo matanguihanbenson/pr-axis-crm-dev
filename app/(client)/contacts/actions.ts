@@ -26,7 +26,7 @@ async function applyCompany(
   tenantId: string,
   contactId: string,
   companyName: string | null,
-): Promise<{ name: string; created: boolean } | null> {
+): Promise<{ id: string; name: string; created: boolean } | null> {
   if (companyName === null) {
     await setContactCompany(supabase, tenantId, contactId, null);
     return null;
@@ -34,7 +34,7 @@ async function applyCompany(
   const company = await createCompany(supabase, tenantId, { name: companyName });
   if (!company.ok) return null;
   await setContactCompany(supabase, tenantId, contactId, company.data.company.id);
-  return { name: company.data.company.name, created: !company.data.existing };
+  return { id: company.data.company.id, name: company.data.company.name, created: !company.data.existing };
 }
 
 async function context() {
@@ -104,9 +104,13 @@ export async function createPersonAction(input: {
 
     let companyError: string | undefined;
     let createdCompany: string | null = null;
+    let createdCompanyId: string | null = null;
     if (company) {
       const linked = await createCompany(supabase, session.tenant.id, { name: company });
-      if (linked.ok && !linked.data.existing) createdCompany = linked.data.company.name;
+      if (linked.ok && !linked.data.existing) {
+        createdCompany = linked.data.company.name;
+        createdCompanyId = linked.data.company.id;
+      }
       const set = linked.ok
         ? await setContactCompany(supabase, session.tenant.id, person.data.id, linked.data.company.id)
         : linked;
@@ -131,6 +135,7 @@ export async function createPersonAction(input: {
         action: "company.created",
         targetType: "company",
         targetLabel: createdCompany,
+        targetId: createdCompanyId,
       });
     }
 
@@ -206,6 +211,7 @@ export async function updateContactAction(
       action: "contact.updated",
       targetType: "contact",
       targetLabel: parsed.data.name,
+      targetId: contactId,
     });
     if (linkedCompany?.created) {
       await recordActivity({
@@ -214,6 +220,7 @@ export async function updateContactAction(
         action: "company.created",
         targetType: "company",
         targetLabel: linkedCompany.name,
+        targetId: linkedCompany.id,
       });
     }
 
@@ -266,6 +273,7 @@ export async function setContactDeletedAction(
         action: "contact.deleted",
         targetType: "contact",
         targetLabel: existing?.ok && existing.data ? existing.data.name : "Unknown contact",
+        targetId: contactId,
       });
     }
 

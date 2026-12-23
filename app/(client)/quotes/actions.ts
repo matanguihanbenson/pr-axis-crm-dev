@@ -109,6 +109,7 @@ export async function createQuoteAction(input: unknown): Promise<QuoteActionResu
         savedQuote.ok && savedQuote.data
           ? savedQuote.data.number || savedQuote.data.title
           : parsed.data.title,
+      targetId: result.data.id,
     });
 
     revalidatePath("/quotes");
@@ -192,6 +193,7 @@ export async function updateQuoteAction(
       action: "quote.updated",
       targetType: "quote",
       targetLabel: current.data.number || current.data.title,
+      targetId: current.data.id,
     });
 
     revalidatePath("/quotes");
@@ -224,6 +226,7 @@ export async function copyQuoteAction(quoteId: string): Promise<QuoteActionResul
       action: "quote.created",
       targetType: "quote",
       targetLabel: copied.ok && copied.data ? copied.data.number || copied.data.title : "Unknown quote",
+      targetId: result.data.id,
     });
 
     revalidatePath("/quotes");
@@ -277,6 +280,7 @@ export async function markQuoteAction(
         action: "quote.accepted",
         targetType: "quote",
         targetLabel: quote.data.number || quote.data.title,
+        targetId: quoteId,
       });
     }
 

@@ -135,10 +135,14 @@ export const contactStoryLines = {
   fileAdded: (name: string) => `File added: ${name}`,
   dealMoved: (title: string, stageName: string) => `Deal moved to ${stageName}: ${title}`,
   noteAdded: (preview: string) => `Note added: ${preview}`,
+  leadAdded: (name: string) => `Lead added: ${name}`,
+  formSubmitted: (name: string) => `Website form submitted by ${name}`,
 } as const;
 
 /** Which activity log actions the Timeline reads, and what each one says. */
 export const CONTACT_STORY_ACTIONS = [
+  "lead.created",
+  "form.submitted",
   "quote.updated",
   "quote.accepted",
   "quote.declined",

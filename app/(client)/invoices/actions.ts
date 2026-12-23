@@ -167,6 +167,7 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
       action: "invoice.created",
       targetType: "invoice",
       targetLabel: result.data.number || "Unknown invoice",
+      targetId: result.data.id,
     });
 
     revalidatePath("/invoices");
@@ -204,6 +205,7 @@ export async function sendInvoiceAction(invoiceId: string): Promise<{ error: str
       action: "invoice.sent",
       targetType: "invoice",
       targetLabel: invoiceNumber ?? "Unknown invoice",
+      targetId: invoiceId,
     });
 
     revalidatePath("/invoices");
@@ -255,6 +257,7 @@ export async function sendInvoiceReminderAction(
       action: "invoice.reminded",
       targetType: "invoice",
       targetLabel: result.invoiceNumber || "Unknown invoice",
+      targetId: invoiceId,
     });
 
     revalidatePath("/invoices");
@@ -314,6 +317,7 @@ export async function markInvoiceStateAction(
       action,
       targetType: "invoice",
       targetLabel: invoiceNumber ?? "Unknown invoice",
+      targetId: invoiceId,
     });
 
     revalidatePath("/invoices");
@@ -368,6 +372,7 @@ export async function recordInvoicePaymentAction(
       action: "payment.recorded",
       targetType: "invoice",
       targetLabel: invoiceNumber ?? "Unknown invoice",
+      targetId: invoiceId,
     });
 
     revalidatePath("/invoices");

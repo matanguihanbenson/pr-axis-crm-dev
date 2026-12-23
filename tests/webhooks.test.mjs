@@ -140,6 +140,48 @@ test("each new event records one row with its own id", () => {
   }
 });
 
+test("the older call sites name their record too", () => {
+  const cases = [
+    ["app/(client)/companies/actions.ts", 'action: "company.updated",[\\s\\S]{0,160}?targetId: id,', 1],
+    ["app/(client)/contacts/actions.ts", 'action: "contact\\.updated",[\\s\\S]{0,160}?targetId: contactId,', 1],
+    ["app/(client)/invoices/actions.ts", 'targetId: invoiceId,', 4],
+    ["app/(client)/invoices/actions.ts", 'action: "invoice\\.created",[\\s\\S]{0,160}?targetId: result\\.data\\.id,', 1],
+    ["app/(client)/invoices/edit-actions.ts", 'targetId: draft\\.data\\.id,', 1],
+    ["app/(client)/pipeline/actions.ts", 'targetId: result\\.data\\.id,', 2],
+    ["app/(client)/pipeline/actions.ts", 'action: "company\\.updated",[\\s\\S]{0,160}?targetId: companyId,', 1],
+    ["app/(client)/quotes/actions.ts", 'action: "quote\\.created",[\\s\\S]{0,400}?targetId: result\\.data\\.id,', 2],
+    ["app/(client)/quotes/actions.ts", 'action: "quote\\.updated",[\\s\\S]{0,160}?targetId: current\\.data\\.id,', 1],
+    ["app/(client)/bulk/actions.ts", 'targetId: id,', 2],
+    ["app/q/[token]/actions.ts", 'targetId: quote\\.data\\.id,', 1],
+  ];
+  for (const [file, pattern, count] of cases) {
+    const text = readFileSync(file, "utf8");
+    assert.equal(
+      text.split(new RegExp(pattern)).length - 1 >= count,
+      true,
+      `${file} carries ${pattern}`,
+    );
+  }
+  // Plan and module rows have no single business record, so they stay null.
+  const plan = readFileSync("lib/db/plan-change.ts", "utf8");
+  assert.equal(plan.includes("targetId"), false);
+});
+
+test("the contact Timeline reads the lead and form rows once", () => {
+  const story = readFileSync("lib/contact-story.ts", "utf8");
+  assert.ok(story.includes('"lead.created"'));
+  assert.ok(story.includes('"form.submitted"'));
+  assert.ok(story.includes("Lead added:"));
+  assert.ok(story.includes("Website form submitted by"));
+  const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
+  assert.ok(timeline.includes('.in("action", ["lead.created", "form.submitted"])'));
+  assert.ok(timeline.includes('.eq("target_id", contactId)'));
+  assert.ok(timeline.includes("href: `/contacts/${contactId}`"));
+  // Task done and quote sent already have a row from their own table.
+  assert.equal(timeline.includes('"task.completed"'), false);
+  assert.equal(timeline.includes('"quote.sent"'), false);
+});
+
 test("the sender is the activity row, so no call site forgets it", () => {
   const activity = readFileSync("lib/db/activity.ts", "utf8");
   assert.match(activity, /await emitWebhookEvent\(admin, \{/);

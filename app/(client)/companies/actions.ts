@@ -79,6 +79,7 @@ export async function updateCompanyAction(
     action: "company.updated",
     targetType: "company",
     targetLabel: parsed.data.name,
+    targetId: id,
   });
 
   revalidatePath("/companies");

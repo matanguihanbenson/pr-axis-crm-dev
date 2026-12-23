@@ -138,6 +138,7 @@ export async function setContactsDeletedAction(input: {
             action: "contact.deleted",
             targetType: "contact",
             targetLabel: names.get(id) ?? "Unknown contact",
+            targetId: id,
           });
         }
       } else if (refused(result.error)) {
@@ -255,6 +256,7 @@ export async function setOpportunitiesDeletedAction(input: {
             action: "deal.deleted",
             targetType: "deal",
             targetLabel: titles.get(id) ?? "Unknown deal",
+            targetId: id,
           });
         }
       } else if (refused(result.error)) {

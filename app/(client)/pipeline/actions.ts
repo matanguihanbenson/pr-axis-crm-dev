@@ -289,6 +289,7 @@ export async function createOpportunityAction(
       action: "deal.created",
       targetType: "deal",
       targetLabel: result.data.title || parsed.data.title,
+      targetId: result.data.id,
     });
 
     refresh();
@@ -358,6 +359,7 @@ export async function updateOpportunityAction(
       action: "deal.updated",
       targetType: "deal",
       targetLabel: result.data.title || parsed.data.title || "Unknown deal",
+      targetId: result.data.id,
     });
 
     refresh();
@@ -447,6 +449,7 @@ export async function moveOpportunityAction(
       action: "deal.updated",
       targetType: "deal",
       targetLabel: result.data.title || "Unknown deal",
+      targetId: result.data.id,
     });
 
     refresh();
@@ -778,6 +781,7 @@ export async function createCompanyAction(
         action: "company.created",
         targetType: "company",
         targetLabel: result.data.company.name,
+        targetId: result.data.company.id,
       });
     }
     refresh();
@@ -816,6 +820,7 @@ export async function updateCompanyAction(
       action: "company.updated",
       targetType: "company",
       targetLabel: parsed.data,
+      targetId: companyId,
     });
     refresh();
     return { error: null };
@@ -895,6 +900,7 @@ export async function createContactInlineAction(
       action: "contact.created",
       targetType: "contact",
       targetLabel: result.data.contact.name,
+      targetId: result.data.contact.id,
     });
     refresh();
     return {
