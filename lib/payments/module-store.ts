@@ -43,6 +43,7 @@ export const MODULE_PRODUCT_CODES = [
 export const MODULE_STORE_COPY = {
   keptForGood: "This module is yours for good on this account.",
   includedInPlan: "Included in your plan.",
+  includedInPlanName: (planName: string) => `Included in the ${planName} plan.`,
   boughtOnce: "Bought once and kept for good.",
   oneTimePrice: "One-time price",
   staysAfterPlanChange: "Stays yours after a plan downgrade.",

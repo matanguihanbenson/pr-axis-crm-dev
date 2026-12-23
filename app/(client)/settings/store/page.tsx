@@ -10,6 +10,7 @@ import { buildModuleStoreItems, MODULE_STORE_PAGE } from "@/lib/module-store";
 import { planModuleIds } from "@/lib/modules";
 import { readPaymentMethodViews } from "@/lib/payments/methods";
 import { PAYMENT_COPY } from "@/lib/payments/words";
+import { PLAN_LABEL } from "@/lib/plans";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: MODULE_STORE_PAGE.title };
@@ -55,6 +56,7 @@ export default async function ModuleStorePage() {
     products: products.data,
     ownedCodes: entitlements.data.map((entitlement) => entitlement.moduleCode),
     includedCodes: planModuleIds(),
+    planName: PLAN_LABEL[tenant.plan],
     planRefusal,
     paymentMethodLine,
   });
