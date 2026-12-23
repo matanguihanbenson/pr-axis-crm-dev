@@ -32,6 +32,7 @@ async function bulkContext() {
 
 function refreshContacts() {
   revalidatePath("/contacts");
+  revalidatePath("/contacts/archived");
   revalidatePath("/leads");
   revalidatePath("/pipeline");
   revalidatePath("/dashboard");

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { Upload } from "lucide-react";
+import { redirect } from "next/navigation";
+import { Archive, Upload } from "lucide-react";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
 import { ContactsBrowser } from "@/components/client/ContactsBrowser";
 import { Button } from "@/components/ui/Button";
@@ -13,7 +14,7 @@ import { parseSort } from "@/components/shared/DataTable";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { CONTACTS_PAGE_SIZE } from "@/lib/contacts-list";
+import { CONTACTS_PAGE_SIZE, contactsArchivedRedirect } from "@/lib/contacts-list";
 import { countContacts, listContacts, listContactTags } from "@/lib/db/contacts";
 import { listCompanies } from "@/lib/db/companies";
 import { readPlanLimitLine } from "@/lib/db/limits";
@@ -52,12 +53,11 @@ async function ContactsData({
   }
 
   const showDeleted = params.deleted === "on";
-  const showArchived = params.archived === "on";
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const visibility = {
     lifecycle: "won" as const,
     includeDeleted: showDeleted,
-    includeArchived: showArchived,
+    includeArchived: false,
   };
   const filters = {
     ...visibility,
@@ -114,7 +114,6 @@ async function ContactsData({
         company: params.company ?? "",
         tag: params.tag ?? "",
         showDeleted,
-        showArchived,
         page,
         sort: parseSort(params, { key: "activity", direction: "desc" }),
       }}
@@ -144,9 +143,15 @@ export default async function ContactsPage({
   if (!supabase) {
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} showCode={role === "praxis_admin"} />;
   }
-  await markNavLinkSeen(supabase, tenant.id, "contacts");
-
   const params = await searchParams;
+  const archivedHref = contactsArchivedRedirect(params);
+  if (archivedHref) redirect(archivedHref);
+
+  const [archivedCount] = await Promise.all([
+    countContacts(supabase, tenant.id, { onlyArchived: true }),
+    markNavLinkSeen(supabase, tenant.id, "contacts"),
+  ]);
+  const archivedLabel = archivedCount.ok ? `Archived (${archivedCount.data})` : "Archived";
 
   return (
     <>
@@ -156,6 +161,13 @@ export default async function ContactsPage({
         info={<InfoPopover title={coreInfo.title} label="Contacts" body={coreInfo.body} />}
         actions={
           <>
+            <Button
+              variant="secondary"
+              href="/contacts/archived"
+              icon={<Archive className="size-4" aria-hidden />}
+            >
+              {archivedLabel}
+            </Button>
             <Button variant="secondary" href="/contacts/import" icon={<Upload className="size-4" aria-hidden />}>
               Import people
             </Button>

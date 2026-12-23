@@ -7,7 +7,11 @@ export type ContactsListQuery = {
   company: string;
   tag: string;
   showDeleted: boolean;
-  showArchived: boolean;
+  page: number;
+};
+
+export type ArchivedContactsQuery = {
+  q: string;
   page: number;
 };
 
@@ -16,3 +20,8 @@ export type ContactsListData = {
   total: number;
   allTotal: number;
 };
+
+/** Old bookmarked archived links now open the Archived contacts page. */
+export function contactsArchivedRedirect(params: { archived?: string }): string | null {
+  return params.archived === "on" ? "/contacts/archived" : null;
+}

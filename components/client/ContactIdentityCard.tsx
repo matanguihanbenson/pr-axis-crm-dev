@@ -54,7 +54,11 @@ export function ContactIdentityCard({
               )}
               <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
                 {sourceLabel(contact.source)} · {contact.last_activity_at ? `Last activity ${formatRelative(contact.last_activity_at)}` : "No activity"}
-                {contact.deleted_at && <Badge tone="warn">Deleted</Badge>}
+                {contact.deleted_at ? (
+                  <Badge tone="warn">Deleted</Badge>
+                ) : contact.archived_at ? (
+                  <Badge tone="warn">Archived</Badge>
+                ) : null}
               </p>
             </header>
           </section>

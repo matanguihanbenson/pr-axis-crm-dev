@@ -296,7 +296,6 @@ const contactsListQuery = z.object({
   company: z.string().trim().max(200),
   tag: z.string().trim().max(200),
   showDeleted: z.boolean(),
-  showArchived: z.boolean().default(false),
   page: z.number().int().positive().max(1_000_000),
 });
 
@@ -321,7 +320,7 @@ export async function loadContactsPageAction(
     const visibility = {
       lifecycle: "won" as const,
       includeDeleted: parsed.data.showDeleted,
-      includeArchived: parsed.data.showArchived,
+      includeArchived: false,
     };
     const filters = {
       ...visibility,

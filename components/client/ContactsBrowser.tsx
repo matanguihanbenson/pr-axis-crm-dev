@@ -39,7 +39,6 @@ type ContactsView = {
   company: string;
   tag: string;
   showDeleted: boolean;
-  showArchived: boolean;
   page: number;
   sort: ContactSort;
 };
@@ -47,14 +46,13 @@ type ContactsView = {
 type ContactActionKind = BulkAction | "restore-archived" | "restore-deleted";
 
 function contactsKey(
-  view: Pick<ContactsView, "q" | "company" | "tag" | "showDeleted" | "showArchived" | "page">,
+  view: Pick<ContactsView, "q" | "company" | "tag" | "showDeleted" | "page">,
 ) {
   return JSON.stringify({
     q: view.q,
     company: view.company,
     tag: view.tag,
     showDeleted: view.showDeleted,
-    showArchived: view.showArchived,
     page: view.page,
   });
 }
@@ -65,7 +63,6 @@ function contactsHref(view: ContactsView) {
   if (view.company) params.set("company", view.company);
   if (view.tag) params.set("tag", view.tag);
   if (view.showDeleted) params.set("deleted", "on");
-  if (view.showArchived) params.set("archived", "on");
   if (view.sort.key !== DEFAULT_SORT.key || view.sort.direction !== DEFAULT_SORT.direction) {
     params.set("sort", view.sort.key);
     params.set("dir", view.sort.direction);
@@ -83,7 +80,6 @@ function contactsViewFromSearch(search: string | URLSearchParams): ContactsView 
     company: params.get("company") ?? "",
     tag: params.get("tag") ?? "",
     showDeleted: params.get("deleted") === "on",
-    showArchived: params.get("archived") === "on",
     page: Number.isFinite(page) && page > 0 ? Math.min(page, 1_000_000) : 1,
     sort:
       parseSort(
@@ -118,7 +114,6 @@ export function ContactsBrowser({
     company: string;
     tag: string;
     showDeleted: boolean;
-    showArchived: boolean;
     page: number;
     sort: SortState;
   };
@@ -129,7 +124,6 @@ export function ContactsBrowser({
     company: initial.company,
     tag: initial.tag,
     showDeleted: initial.showDeleted,
-    showArchived: initial.showArchived,
     page: initial.page,
     sort: initial.sort ?? DEFAULT_SORT,
   };
@@ -165,14 +159,13 @@ export function ContactsBrowser({
         // A key that is not a contacts view keeps its rows.
       }
       const showDeleted = parsed.showDeleted === true;
-      const showArchived = parsed.showArchived === true;
       const hide =
         kind === "archive"
-          ? !showArchived
+          ? true
           : kind === "remove"
             ? !showDeleted
             : kind === "restore-archived"
-              ? showArchived
+              ? false
               : showDeleted;
       if (!hide) return current;
       const rows = current.rows.filter((row) => !idSet.has(row.id));
@@ -303,8 +296,8 @@ export function ContactsBrowser({
   useEffect(() => {
     const pageCount = Math.max(1, Math.ceil(data.total / CONTACTS_PAGE_SIZE));
     if (view.page < pageCount) prefetch(contactsKey({ ...view, page: view.page + 1 }));
-    if (view.q || view.company || view.tag || view.showDeleted || view.showArchived) {
-      prefetch(contactsKey({ q: "", company: "", tag: "", showDeleted: false, showArchived: false, page: 1 }));
+    if (view.q || view.company || view.tag || view.showDeleted) {
+      prefetch(contactsKey({ q: "", company: "", tag: "", showDeleted: false, page: 1 }));
     }
   }, [view, data, prefetch]);
 
@@ -339,7 +332,6 @@ export function ContactsBrowser({
         company: "",
         tag: "",
         showDeleted: false,
-        showArchived: false,
         page: 1,
       },
       "replace",
@@ -396,14 +388,13 @@ export function ContactsBrowser({
 
   const searching = Boolean(view.q.trim());
   const filtering = Boolean(view.q || view.company || view.tag);
-  const hasFilters = Boolean(filtering || view.showDeleted || view.showArchived);
+  const hasFilters = Boolean(filtering || view.showDeleted);
   const pageCount = Math.max(1, Math.ceil(data.total / CONTACTS_PAGE_SIZE));
   const tableParams: TableParams = {
     q: view.q || undefined,
     company: view.company || undefined,
     tag: view.tag || undefined,
     deleted: view.showDeleted ? "on" : undefined,
-    archived: view.showArchived ? "on" : undefined,
     page: view.page > 1 ? String(view.page) : undefined,
     ...(view.sort.key !== DEFAULT_SORT.key || view.sort.direction !== DEFAULT_SORT.direction
       ? { sort: view.sort.key, dir: view.sort.direction }
@@ -420,7 +411,6 @@ export function ContactsBrowser({
         company: view.company,
         tag: view.tag,
         showDeleted: view.showDeleted,
-        showArchived: view.showArchived,
       }}
       search={searchText}
       onSearchChange={setSearchText}
@@ -432,7 +422,6 @@ export function ContactsBrowser({
             company: next.company,
             tag: next.tag,
             showDeleted: next.showDeleted,
-            showArchived: next.showArchived,
             page: 1,
           },
           "replace",
@@ -524,33 +513,29 @@ export function ContactsBrowser({
               empty={
                 <EmptyState
                   headingLevel={2}
-                  icon={view.showDeleted || view.showArchived ? ArchiveRestore : Users}
+                  icon={view.showDeleted ? ArchiveRestore : Users}
                   title={
                     searching
                       ? "No contacts match that search."
                       : filtering
                         ? "No contacts match these filters."
-                        : view.showArchived
-                          ? "No archived contacts."
-                          : view.showDeleted
-                            ? "No deleted contacts."
-                            : "No contacts yet."
+                        : view.showDeleted
+                          ? "No deleted contacts."
+                          : "No contacts yet."
                   }
                   description={
                     searching
                       ? "Try another name, company, email or phone, or clear the search."
                       : filtering
                         ? "Try another filter or clear the filters."
-                        : view.showArchived
-                          ? "Archived contacts are hidden from your lists and keep their data."
-                          : view.showDeleted
-                            ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                            : "Win a lead on the Pipeline page, and the person appears here."
+                        : view.showDeleted
+                          ? "Deleted contacts stay here for 30 days and can be restored from their record."
+                          : "Win a lead on the Pipeline page, and the person appears here."
                   }
                   action={
                     hasFilters ? (
                       <Button onClick={clearFilters}>{searching ? "Clear search" : "Clear filters"}</Button>
-                    ) : view.showDeleted || view.showArchived ? undefined : (
+                    ) : view.showDeleted ? undefined : (
                       <Button href="/pipeline">Go to the Pipeline</Button>
                     )
                   }
@@ -579,11 +564,6 @@ export function ContactsBrowser({
           {!contactsFailure && view.showDeleted && data.rows.length > 0 ? (
             <p className="px-4 py-3 text-xs text-muted">
               Open a deleted contact to restore it. Deleted contacts keep their history.
-            </p>
-          ) : null}
-          {!contactsFailure && view.showArchived && data.rows.length > 0 ? (
-            <p className="px-4 py-3 text-xs text-muted">
-              Open an archived contact to restore it. Archived contacts keep their data.
             </p>
           ) : null}
         </CardBody>

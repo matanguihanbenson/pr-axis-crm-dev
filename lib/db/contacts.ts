@@ -14,6 +14,7 @@ export type ContactFilters = {
   tag?: string;
   includeDeleted?: boolean;
   includeArchived?: boolean;
+  onlyArchived?: boolean;
 };
 
 export type ContactListOptions = ContactFilters & {
@@ -23,6 +24,7 @@ export type ContactListOptions = ContactFilters & {
 
 type ContactFilterRequest = {
   is(column: string, value: null): ContactFilterRequest;
+  not(column: string, operator: string, value: null): ContactFilterRequest;
   eq(column: string, value: string): ContactFilterRequest;
   contains(column: string, value: string[]): ContactFilterRequest;
   or(filter: string): ContactFilterRequest;
@@ -49,7 +51,8 @@ function applyContactFilters<T>(
 ): T {
   let next = request as unknown as ContactFilterRequest;
   if (!filters.includeDeleted) next = next.is("deleted_at", null);
-  if (!filters.includeArchived) next = next.is("archived_at", null);
+  if (filters.onlyArchived) next = next.not("archived_at", "is", null);
+  else if (!filters.includeArchived) next = next.is("archived_at", null);
   if (filters.lifecycle) next = next.eq("lifecycle", filters.lifecycle);
   if (filters.companyId) next = next.eq("company_id", filters.companyId);
   if (filters.tag) next = next.contains("tags", [filters.tag]);

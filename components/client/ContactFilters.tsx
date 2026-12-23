@@ -17,14 +17,14 @@ export function ContactFilters({
 }: {
   companies: { id: string; name: string }[];
   tags: string[];
-  value: { company: string; tag: string; showDeleted: boolean; showArchived: boolean };
+  value: { company: string; tag: string; showDeleted: boolean };
   search: string;
   onSearchChange: (value: string) => void;
-  onChange: (value: { company: string; tag: string; showDeleted: boolean; showArchived: boolean }) => void;
+  onChange: (value: { company: string; tag: string; showDeleted: boolean }) => void;
   onClear: () => void;
 }) {
   const activeFilters = Boolean(
-    search.trim() || value.company || value.tag || value.showDeleted || value.showArchived,
+    search.trim() || value.company || value.tag || value.showDeleted,
   );
   return (
     <fieldset aria-label="Search contacts" className="grid min-w-0 grid-cols-1 items-end gap-3 @sm:grid-cols-2 @4xl:grid-cols-6">
@@ -64,13 +64,6 @@ export function ContactFilters({
             name="deleted"
             defaultChecked={value.showDeleted}
             onChange={(showDeleted) => onChange({ ...value, showDeleted })}
-          />
-          <Checkbox
-            key={String(value.showArchived)}
-            label="Show archived"
-            name="archived"
-            defaultChecked={value.showArchived}
-            onChange={(showArchived) => onChange({ ...value, showArchived })}
           />
         </div>
         <div className="flex flex-wrap items-center gap-x-3">

@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarPlus, FileText, ReceiptText, StickyNote } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { CalendarPlus, FileText, ReceiptText, RotateCcw, StickyNote } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { useToast } from "@/components/shared/useToast";
 import { useContactDeletion } from "@/components/client/contacts/useContactDeletion";
+import { setContactsArchivedAction } from "@/app/(client)/bulk/actions";
 import type { Contact } from "@/lib/db/types";
 
 export function ContactDetailActions({
@@ -17,7 +20,37 @@ export function ContactDetailActions({
   hasCalendar?: boolean;
 }) {
   const [confirming, setConfirming] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
+  const router = useRouter();
+  const toast = useToast();
   const { deleted, toggleDeleted } = useContactDeletion(contact);
+  const archived = Boolean(contact.archived_at) && !deleted;
+
+  async function restoreArchived() {
+    if (restoring) return;
+    setRestoring(true);
+    setRestoreError(null);
+    const loadingId = toast.show({ type: "loading", title: "Restoring contact...", duration: null });
+    try {
+      const result = await setContactsArchivedAction({ ids: [contact.id], archived: false });
+      if (result.error) {
+        setRestoreError(result.error);
+        return;
+      }
+      if (result.changed === 0) {
+        setRestoreError("The contact could not be restored. Try again.");
+        return;
+      }
+      toast.success("Restored to contacts.");
+      router.refresh();
+    } catch {
+      setRestoreError("The contact could not be restored. Try again.");
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      setRestoring(false);
+    }
+  }
 
   return (
     <>
@@ -58,6 +91,18 @@ export function ContactDetailActions({
         >
           Log a note
         </Button>
+        {archived ? (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={<RotateCcw className="size-4" aria-hidden />}
+            disabled={restoring}
+            isLoading={restoring}
+            onClick={() => void restoreArchived()}
+          >
+            Restore contact
+          </Button>
+        ) : null}
         <Button
           size="sm"
           variant={deleted ? "secondary" : "ghost"}
@@ -66,6 +111,11 @@ export function ContactDetailActions({
           {deleted ? "Restore contact" : "Delete contact"}
         </Button>
       </div>
+      {restoreError ? (
+        <p role="alert" className="max-w-full text-xs wrap-anywhere text-danger">
+          {restoreError}
+        </p>
+      ) : null}
 
       <ConfirmDialog
         open={confirming}
