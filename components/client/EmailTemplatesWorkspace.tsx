@@ -28,6 +28,7 @@ import {
   sendEmailTemplateTestAction,
   uploadEmailImageAction,
 } from "@/app/(client)/settings/emails/actions";
+import { StarterDesigns } from "@/components/client/email-templates/StarterDesigns";
 import { TemplateList } from "@/components/client/email-templates/TemplateList";
 import { TemplatePreview } from "@/components/client/email-templates/TemplatePreview";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
@@ -65,6 +66,13 @@ import {
   type SampleEmailTemplate,
 } from "@/lib/email-templates";
 import { EMAIL_IMAGE_ACCEPT, EMAIL_IMAGE_COPY } from "@/lib/email-images";
+import {
+  EMAIL_STARTER_DESIGNS,
+  EMAIL_STARTER_DESIGNS_COPY,
+  applyEmailStarterDesign,
+  starterDesignNeedsConfirm,
+  type EmailStarterDesign,
+} from "@/lib/email-starter-designs";
 import {
   EMAIL_BLOCK_LABELS,
   clampInsertIndex,
@@ -186,6 +194,7 @@ export function EmailTemplatesWorkspace({
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingSample, setPendingSample] = useState<SampleEmailTemplate | null>(null);
+  const [pendingDesign, setPendingDesign] = useState<EmailStarterDesign | null>(null);
   const [pendingCaret, setPendingCaret] = useState<{ field: string; position: number } | null>(null);
   const [drag, setDrag] = useState<{ source: DragSource; targetIndex: number | null } | null>(null);
   const previewRequest = useRef(0);
@@ -268,6 +277,7 @@ export function EmailTemplatesWorkspace({
     setPreview(null);
     setPreviewError(null);
     setPendingSample(null);
+    setPendingDesign(null);
     setError(null);
     setFields({});
     setNotice(null);
@@ -280,6 +290,7 @@ export function EmailTemplatesWorkspace({
     setPreview(null);
     setPreviewError(null);
     setPendingSample(null);
+    setPendingDesign(null);
     setError(null);
     setFields({});
     setNotice("New template. Choose a sample or write your own.");
@@ -306,6 +317,22 @@ export function EmailTemplatesWorkspace({
       return;
     }
     applySample(sample);
+  }
+
+  function applyDesign(design: EmailStarterDesign) {
+    setDraft((current) => applyEmailStarterDesign(current, design));
+    setSelectedBlock(0);
+    setError(null);
+    setFields({});
+    setNotice(EMAIL_STARTER_DESIGNS_COPY.notice(design.name));
+  }
+
+  function requestDesign(design: EmailStarterDesign) {
+    if (starterDesignNeedsConfirm(draft.blocks)) {
+      setPendingDesign(design);
+      return;
+    }
+    applyDesign(design);
   }
 
   function updateBlockField(index: number, field: string, value: string) {
@@ -840,6 +867,8 @@ export function EmailTemplatesWorkspace({
             </p>
           </div>
 
+          <StarterDesigns designs={EMAIL_STARTER_DESIGNS} onUse={requestDesign} />
+
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.9fr)] xl:grid-cols-[9.5rem_minmax(0,1fr)_minmax(19.5rem,0.95fr)]">
             <div className="contents lg:col-start-1 lg:row-start-1 lg:grid lg:grid-cols-[8.5rem_minmax(0,1fr)] lg:gap-4 xl:contents">
               <Card className="xl:col-start-1 xl:row-start-1">
@@ -1351,6 +1380,18 @@ export function EmailTemplatesWorkspace({
           if (pendingSample) applySample(pendingSample);
         }}
         onClose={() => setPendingSample(null)}
+      />
+
+      <ConfirmDialog
+        open={pendingDesign !== null}
+        title="Replace the blocks?"
+        description="This replaces the blocks in the editor. Your template name, kind and subject stay as they are. Your saved template stays as it is until you press Save template. Any unsaved changes in the blocks are replaced."
+        confirmLabel="Replace blocks"
+        destructive={false}
+        onConfirm={() => {
+          if (pendingDesign) applyDesign(pendingDesign);
+        }}
+        onClose={() => setPendingDesign(null)}
       />
 
       <ConfirmDialog

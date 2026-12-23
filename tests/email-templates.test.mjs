@@ -70,7 +70,7 @@ test("the editor offers general message, new leads notice, payment receipt and i
   assert.ok(EMAIL_FONTS.every((font) => !font.stack.includes("<") && !font.stack.includes(">")));
 });
 
-test("the tag list gives one plain line per tag and has no unsubscribe or invoice tag", () => {
+test("the tag list gives one plain line per tag and has no unsubscribe tag", () => {
   assert.deepEqual(
     MERGE_TAGS.map((tag) => tag.tag),
     [
@@ -83,12 +83,18 @@ test("the tag list gives one plain line per tag and has no unsubscribe or invoic
       "{{payment.amount}}",
       "{{payment.plan}}",
       "{{payment.date}}",
+      "{{invoice.number}}",
+      "{{invoice.amount}}",
+      "{{invoice.link}}",
+      "{{quote.number}}",
+      "{{quote.amount}}",
+      "{{quote.link}}",
     ],
   );
   for (const tag of MERGE_TAGS) {
     assert.ok(tag.description.trim().length > 8, `${tag.tag} needs a plain description`);
     assert.equal(tag.description.includes("{{"), false);
-    assert.equal(/\b(unsubscribe|invoice)\b/i.test(tag.tag), false);
+    assert.equal(/\bunsubscribe\b/i.test(tag.tag), false);
   }
 });
 

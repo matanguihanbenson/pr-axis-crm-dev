@@ -238,6 +238,42 @@ export const MERGE_TAGS = [
     label: "Payment date",
     description: "The day the payment was confirmed.",
   },
+  {
+    tag: "{{invoice.number}}",
+    key: "invoice.number",
+    label: "Invoice number",
+    description: "The invoice number, such as INV-1042.",
+  },
+  {
+    tag: "{{invoice.amount}}",
+    key: "invoice.amount",
+    label: "Invoice amount",
+    description: "The invoice total, with currency.",
+  },
+  {
+    tag: "{{invoice.link}}",
+    key: "invoice.link",
+    label: "Invoice link",
+    description: "The customer's public invoice link.",
+  },
+  {
+    tag: "{{quote.number}}",
+    key: "quote.number",
+    label: "Quote number",
+    description: "The quote number, such as QT-2048.",
+  },
+  {
+    tag: "{{quote.amount}}",
+    key: "quote.amount",
+    label: "Quote amount",
+    description: "The quote total, with currency.",
+  },
+  {
+    tag: "{{quote.link}}",
+    key: "quote.link",
+    label: "Quote link",
+    description: "The customer's public quote link.",
+  },
 ] as const;
 
 export type MergeTag = (typeof MERGE_TAGS)[number];
@@ -266,7 +302,7 @@ export const SAMPLE_TEMPLATES: readonly SampleEmailTemplate[] = [
       {
         type: "button",
         label: "View invoice",
-        url: "https://example.com/i/your-invoice-link",
+        url: "{{invoice.link}}",
       },
       { type: "footer", text: "You received this invoice from {{business.name}}." },
     ],
@@ -471,6 +507,18 @@ export const SAMPLE_RECEIPT_VALUES: Record<string, string> = {
   "payment.date": "16 December 2026",
 };
 
+export const SAMPLE_INVOICE_VALUES: Record<string, string> = {
+  "invoice.number": "INV-1042",
+  "invoice.amount": "$1,250",
+  "invoice.link": "https://example.com/i/sample-invoice",
+};
+
+export const SAMPLE_QUOTE_VALUES: Record<string, string> = {
+  "quote.number": "QT-2048",
+  "quote.amount": "$2,400",
+  "quote.link": "https://example.com/q/sample-quote",
+};
+
 export function mergeValues(
   business: EmailBusinessFacts,
   customer: EmailCustomerSample = SAMPLE_CUSTOMER,
@@ -484,6 +532,8 @@ export function mergeValues(
     "business.email": business.email,
     "business.booking_link": business.bookingLink,
     ...SAMPLE_RECEIPT_VALUES,
+    ...SAMPLE_INVOICE_VALUES,
+    ...SAMPLE_QUOTE_VALUES,
     ...extraValues,
   };
 }
