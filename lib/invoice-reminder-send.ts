@@ -3,10 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AUTOMATIC_ACTOR, recordActivity } from "@/lib/db/activity";
 import {
-  claimCustomerInvoiceSend,
   getCustomerInvoiceForSend,
-  markCustomerInvoiceSent,
-  releaseCustomerInvoiceSend,
   type CustomerInvoiceForSend,
 } from "@/lib/db/customer-invoice-links";
 import { planFeatureRefusal, planLimitRefusal } from "@/lib/db/limits";
@@ -140,18 +137,18 @@ async function validateTarget(
   if (invoice.state === "void") {
     return { ok: false, error: INVOICE_REMINDER.void, retryable: false };
   }
-  if (options.mode === "auto") {
-    if (invoice.state === "draft") {
-      return { ok: false, error: INVOICE_REMINDER.draft, retryable: false };
-    }
-    if (invoice.state !== "sent") {
-      return { ok: false, error: INVOICE_REMINDER.notFound, retryable: false };
-    }
-    if (!(invoice.dueDate < day)) {
-      return { ok: false, error: INVOICE_REMINDER.notOverdue, retryable: false };
-    }
-  } else if (invoice.state !== "draft" && invoice.state !== "sent") {
+  // A reminder never goes out for a draft: the customer has not received the
+  // invoice yet. This holds for a manual press and for the automatic job.
+  if (invoice.state === "draft") {
+    return { ok: false, error: INVOICE_REMINDER.draft, retryable: false };
+  }
+  if (invoice.state !== "sent") {
     return { ok: false, error: INVOICE_REMINDER.notFound, retryable: false };
+  }
+  // A reminder is for a late invoice. A press before the due day is refused too,
+  // so the customer never reads "late" on an invoice that is not late.
+  if (!(invoice.dueDate < day)) {
+    return { ok: false, error: INVOICE_REMINDER.notOverdue, retryable: false };
   }
   if (invoice.owedCents <= 0) {
     return { ok: false, error: INVOICE_REMINDER.noMoney, retryable: false };
@@ -319,33 +316,25 @@ export async function sendCustomerInvoiceReminder(
   if (!target.ok) return { ok: false, error: target.error };
 
   let issuedToken: string | null = null;
-  let promoteDraft = false;
   const invoice = target.data.invoice;
   if (!target.data.token) {
+    // A sent invoice made before links existed gets one now, so the mail can
+    // carry the same link the customer will open.
     const token = newInvoiceToken();
-    if (invoice.state === "draft") {
-      const claimed = await claimCustomerInvoiceSend(admin, input.tenantId, invoice.id, token);
-      if (!claimed.ok) return { ok: false, error: INVOICE_REMINDER.failed };
-      if (!claimed.data) return { ok: false, error: INVOICE_REMINDER.notFound };
-      issuedToken = token;
-      promoteDraft = true;
-      target.data.token = token;
-    } else if (invoice.state === "sent") {
-      const updated = await admin
-        .from("customer_invoices")
-        .update({ token })
-        .eq("tenant_id", input.tenantId)
-        .eq("id", invoice.id)
-        .eq("state", "sent")
-        .is("token", null)
-        .select("id");
-      if (updated.error) return { ok: false, error: INVOICE_REMINDER.failed };
-      if (!updated.data || updated.data.length !== 1) {
-        return { ok: false, error: INVOICE_REMINDER.notFound };
-      }
-      issuedToken = token;
-      target.data.token = token;
+    const updated = await admin
+      .from("customer_invoices")
+      .update({ token })
+      .eq("tenant_id", input.tenantId)
+      .eq("id", invoice.id)
+      .eq("state", "sent")
+      .is("token", null)
+      .select("id");
+    if (updated.error) return { ok: false, error: INVOICE_REMINDER.failed };
+    if (!updated.data || updated.data.length !== 1) {
+      return { ok: false, error: INVOICE_REMINDER.notFound };
     }
+    issuedToken = token;
+    target.data.token = token;
   }
 
   const claimed = await admin
@@ -364,17 +353,13 @@ export async function sendCustomerInvoiceReminder(
 
   if (claimed.error) {
     if (issuedToken) {
-      if (promoteDraft) {
-        await releaseCustomerInvoiceSend(admin, input.tenantId, invoice.id, issuedToken);
-      } else {
-        await admin
-          .from("customer_invoices")
-          .update({ token: null })
-          .eq("tenant_id", input.tenantId)
-          .eq("id", invoice.id)
-          .eq("state", "sent")
-          .eq("token", issuedToken);
-      }
+      await admin
+        .from("customer_invoices")
+        .update({ token: null })
+        .eq("tenant_id", input.tenantId)
+        .eq("id", invoice.id)
+        .eq("state", "sent")
+        .eq("token", issuedToken);
     }
     if (claimed.error.code === "23505") {
       return { ok: false, error: INVOICE_REMINDER.tooSoon };
@@ -387,7 +372,9 @@ export async function sendCustomerInvoiceReminder(
   const delivered = await deliverClaimedReminder(admin, {
     rowId,
     target: target.data,
-    messageKey: `invoice-reminder:${invoice.id}:manual:${rowId}`,
+    // One outbox row per invoice, stage and day, so the key can be read by hand
+    // and a failed row is taken again on the same day's retry.
+    messageKey: `invoice-reminder:${invoice.id}:manual:${input.day}`,
     from: input.from,
     now,
     provider: input.provider,
@@ -400,23 +387,15 @@ export async function sendCustomerInvoiceReminder(
       .eq("id", rowId)
       .eq("tenant_id", input.tenantId);
     if (issuedToken) {
-      if (promoteDraft) {
-        await releaseCustomerInvoiceSend(admin, input.tenantId, invoice.id, issuedToken);
-      } else {
-        await admin
-          .from("customer_invoices")
-          .update({ token: null })
-          .eq("tenant_id", input.tenantId)
-          .eq("id", invoice.id)
-          .eq("state", "sent")
-          .eq("token", issuedToken);
-      }
+      await admin
+        .from("customer_invoices")
+        .update({ token: null })
+        .eq("tenant_id", input.tenantId)
+        .eq("id", invoice.id)
+        .eq("state", "sent")
+        .eq("token", issuedToken);
     }
     return { ok: false, error: delivered.error };
-  }
-
-  if (promoteDraft && issuedToken) {
-    await markCustomerInvoiceSent(admin, input.tenantId, invoice.id, issuedToken, now);
   }
 
   const sentAt = now.toISOString();
