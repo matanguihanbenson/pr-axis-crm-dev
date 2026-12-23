@@ -127,6 +127,7 @@ export async function askForReview(
     {
       tenantId: input.tenant.id,
       reason: REVIEW_REASON,
+      workflowId: "pr-axis-review-request",
       messageKey: `review:${contactId}:${today}`,
       draft: {
         from: { address: input.from, name: input.tenant.business_name },

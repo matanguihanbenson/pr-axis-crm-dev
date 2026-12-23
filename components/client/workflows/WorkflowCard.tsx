@@ -39,11 +39,15 @@ export function WorkflowCard({
                 on={card.ownOn}
                 disabled={card.masterOff}
                 disabledReason={card.masterOff ? WORKFLOW_COPY.masterOffLine : undefined}
+                scheduledInN8n={card.scheduledInN8n}
               />
             </div>
           </div>
-          {!card.masterOff && !card.ownOn ? (
+          {!card.masterOff && !card.ownOn && !card.scheduledInN8n ? (
             <p className="text-xs wrap-anywhere text-muted">{WORKFLOW_COPY.workflowOffLine}</p>
+          ) : null}
+          {card.scheduledInN8n ? (
+            <p className="text-xs wrap-anywhere text-muted">{WORKFLOW_COPY.n8nScheduleLine}</p>
           ) : null}
           {card.featureName !== card.name ? (
             <p className="text-xs wrap-anywhere text-muted">{card.featureName}</p>

@@ -34,7 +34,7 @@ import { resolveMailProvider } from "@/lib/mail/providers";
 import { sendMail } from "@/lib/mail/send";
 import type { MailProvider } from "@/lib/mail/providers/types";
 import { platformFromAddress } from "@/lib/mail/test-message";
-import { workflowRunAllowed } from "@/lib/workflows";
+import { workflowIdForAutomationTrigger, workflowRunAllowed } from "@/lib/workflows";
 
 export type AutomationTriggerEvent = {
   tenantId: string;
@@ -92,6 +92,7 @@ function failed(error: string): StepOutcome {
 async function eligibleTenant(
   admin: SupabaseClient,
   tenantId: string,
+  workflowId?: string | null,
 ): Promise<{ ok: true; tenant: Tenant } | { ok: false; reason: string }> {
   const tenant = await getTenantById(admin, tenantId);
   if (!tenant.ok) return { ok: false, reason: "The business could not be read." };
@@ -101,8 +102,13 @@ async function eligibleTenant(
   if (tenant.data.status !== "active") {
     return { ok: false, reason: "The business is not active." };
   }
-  if (!workflowRunAllowed(tenant.data)) {
-    return { ok: false, reason: "Automations are paused for this business." };
+  if (!workflowRunAllowed(tenant.data, workflowId)) {
+    return {
+      ok: false,
+      reason: tenant.data.workflows_paused
+        ? "Automations are paused for this business."
+        : "This workflow is off for this business.",
+    };
   }
   const featureRefusal = await planFeatureRefusal(admin, tenantId, "automations");
   if (featureRefusal) return { ok: false, reason: featureRefusal };
@@ -257,6 +263,7 @@ async function runSendEmail(
     {
       tenantId: run.tenantId,
       reason: "automation",
+      workflowId: workflowIdForAutomationTrigger(run.triggerType),
       messageKey: `automation:${run.automationId}:${run.sourceRecordId}:${run.stepIndex}`,
       draft: {
         from: { address: from, name: tenant.business_name },
@@ -445,7 +452,11 @@ export async function runAutomationsForTrigger(
 ): Promise<AutomationRunSummary> {
   const summary: AutomationRunSummary = { created: 0, ok: 0, skipped: 0, failed: 0 };
   try {
-    const eligible = await eligibleTenant(admin, event.tenantId);
+    const eligible = await eligibleTenant(
+      admin,
+      event.tenantId,
+      workflowIdForAutomationTrigger(event.triggerType),
+    );
     if (!eligible.ok) return summary;
 
     if (event.triggerType === "visit_coming_up") {
@@ -574,7 +585,11 @@ export async function processDueAutomationRuns(
   if (!due.ok) return { ...summary, ran: false };
 
   for (const run of due.data) {
-    const eligible = await eligibleTenant(admin, run.tenantId);
+    const eligible = await eligibleTenant(
+      admin,
+      run.tenantId,
+      workflowIdForAutomationTrigger(run.triggerType),
+    );
     if (!eligible.ok) {
       const claimed = await claimAutomationRun(admin, run.tenantId, run.id);
       if (claimed.ok && claimed.data) {

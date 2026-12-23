@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError, userMessage, type ErrorCode } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { query, type Result } from "@/lib/db/result";
+import { workflowRunAllowed } from "@/lib/workflows";
 
 /**
  * The outbound cap (T-105). The database holds the counters and applies the
@@ -18,6 +19,7 @@ export type MailRefusalReason =
   | MailCap
   | "paused_tenant"
   | "paused_global"
+  | "paused_workflow"
   | "config"
   | "unknown_tenant"
   | "store";
@@ -57,8 +59,17 @@ const CAP_CODES: Record<MailCap, ErrorCode> = {
   global_day: "CRM_MAIL_OVER_PLAN",
 };
 
+const WORKFLOW_OFF_MESSAGE =
+  "This workflow is off. Nothing was sent. Turn its switch on, then run it again.";
+
 function refusalCode(reason: MailRefusalReason): ErrorCode {
-  if (reason === "paused_tenant" || reason === "paused_global") return "CRM_MAIL_PAUSED";
+  if (
+    reason === "paused_tenant" ||
+    reason === "paused_global" ||
+    reason === "paused_workflow"
+  ) {
+    return "CRM_MAIL_PAUSED";
+  }
   if (reason === "config" || reason === "store" || reason === "unknown_tenant") {
     return "CRM_MAIL_LIMIT_FAILED";
   }
@@ -77,7 +88,47 @@ export async function reserveMailSend(
   admin: SupabaseClient,
   tenantId: string,
   costMicros?: number,
+  workflowId?: string | null,
 ): Promise<MailSendDecision> {
+  if (workflowId) {
+    let tenant: { workflows_paused?: unknown; workflow_switches?: unknown } | null = null;
+    let tenantError: string | null = null;
+    try {
+      const result = await admin
+        .from("tenants")
+        .select("workflows_paused, workflow_switches")
+        .eq("id", tenantId)
+        .maybeSingle<{ workflows_paused?: unknown; workflow_switches?: unknown }>();
+      if (result.error) tenantError = result.error.message;
+      else tenant = result.data;
+    } catch (cause) {
+      tenantError = cause instanceof Error ? cause.message : String(cause);
+    }
+    if (tenantError || !tenant) {
+      await logHealthEvent(
+        admin,
+        new AppError("CRM_MAIL_LIMIT_FAILED", {
+          detail: {
+            stage: "mail-reserve-workflow",
+            tenantId,
+            workflowId,
+            thrown: tenantError ?? "tenant not found",
+          },
+        }),
+        { tenantId, module: "mail" },
+      );
+      return refusal("store");
+    }
+    if (!workflowRunAllowed(tenant, workflowId)) {
+      if (tenant.workflows_paused === true) return refusal("paused_tenant");
+      return {
+        allowed: false,
+        reason: "paused_workflow",
+        message: WORKFLOW_OFF_MESSAGE,
+      };
+    }
+  }
+
   let row: ReserveRow | null = null;
   let thrown: string | null = null;
 

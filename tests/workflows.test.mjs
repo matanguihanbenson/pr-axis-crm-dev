@@ -17,6 +17,7 @@ const {
   parseWorkflowSwitches,
   setWorkflowSwitchValue,
   workflowDisplayName,
+  workflowIdForAutomationTrigger,
   workflowRunAllowed,
   workflowSwitchIsOn,
 } = await import("@/lib/workflows");
@@ -287,6 +288,59 @@ test("empty and broken states have plain lines and one next step", () => {
   assert.ok(masterHtml.includes("The master switch is off. Turn all workflows on to change this switch."));
 });
 
+test("cards whose sends run on an n8n schedule say so instead of promising a stop", () => {
+  const byId = new Map(WORKFLOWS.map((workflow) => [workflow.id, workflow]));
+  assert.equal(byId.get("missed_call").scheduledInN8n, false);
+  assert.equal(byId.get("instant_reply").scheduledInN8n, false);
+  for (const id of ["nurture", "appointment", "no_show", "stale_lead", "review_request"]) {
+    assert.equal(byId.get(id).scheduledInN8n, true, id);
+  }
+  assert.equal(workflowIdForAutomationTrigger("new_lead"), "instant_reply");
+  assert.equal(workflowIdForAutomationTrigger("booking_created"), "appointment");
+  assert.equal(workflowIdForAutomationTrigger("visit_coming_up"), "appointment");
+  assert.equal(workflowIdForAutomationTrigger("quote_accepted"), null);
+
+  const followUp = buildWorkflowCards([], false).find((card) => card.id === "nurture");
+  assert.ok(followUp);
+  const followOnHtml = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(WorkflowCard, { card: followUp, timeZone: "UTC" }),
+    ),
+  );
+  assert.ok(followOnHtml.includes(WORKFLOW_COPY.n8nScheduleLine));
+  assert.ok(followOnHtml.includes("Scheduled sends run in n8n."));
+  assert.equal(followOnHtml.includes(WORKFLOW_COPY.workflowOffLine), false);
+
+  const followOff = buildWorkflowCards([], false, { "sub-nurture": false }).find(
+    (card) => card.id === "nurture",
+  );
+  const followOffHtml = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(WorkflowCard, { card: followOff, timeZone: "UTC" }),
+    ),
+  );
+  assert.ok(followOffHtml.includes("Off"));
+  assert.ok(followOffHtml.includes(WORKFLOW_COPY.n8nScheduleLine));
+  assert.equal(followOffHtml.includes(WORKFLOW_COPY.workflowOffLine), false);
+
+  const missedOff = buildWorkflowCards([], false, { "pr-axis-missed-call": false }).find(
+    (card) => card.id === "missed_call",
+  );
+  const missedOffHtml = renderToStaticMarkup(
+    createElement(
+      ToastProvider,
+      null,
+      createElement(WorkflowCard, { card: missedOff, timeZone: "UTC" }),
+    ),
+  );
+  assert.ok(missedOffHtml.includes(WORKFLOW_COPY.workflowOffLine));
+  assert.equal(missedOffHtml.includes(WORKFLOW_COPY.n8nScheduleLine), false);
+});
+
 test("the switch writes tenants.workflows_paused, the same flag the job reads", () => {
   const db = readFileSync("lib/db/workflows.ts", "utf8");
   const action = readFileSync("app/(client)/workflows/actions.ts", "utf8");
@@ -321,7 +375,13 @@ test("the switch writes tenants.workflows_paused, the same flag the job reads", 
   assert.match(page, /WorkflowsSwitch/);
   assert.match(page, /buildWorkflowCards\(overview\.data\.latestRuns, paused, tenant\.workflow_switches\)/);
   assert.match(triggers, /workflowRunAllowed\(tenant, workflow, input\.moduleId\)/);
-  assert.match(runner, /workflowRunAllowed\(tenant\.data\)/);
+  assert.match(runner, /workflowRunAllowed\(tenant\.data, workflowId\)/);
+  assert.match(runner, /workflowIdForAutomationTrigger\(run\.triggerType\)/);
+  const send = readFileSync("lib/mail/send.ts", "utf8");
+  const limits = readFileSync("lib/mail/limits.ts", "utf8");
+  assert.match(send, /workflowId\?: string \| null/);
+  assert.match(limits, /workflowRunAllowed\(tenant, workflowId\)/);
+  assert.match(limits, /p_workflow_id|workflowId/);
 });
 
 test("a refused workflow save writes nothing and returns the old state for rollback", async () => {

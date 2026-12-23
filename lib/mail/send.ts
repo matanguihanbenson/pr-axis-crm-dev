@@ -21,6 +21,8 @@ export type MailSendReason = "forward" | "reply" | "test" | "automation";
 export type MailIntent = {
   tenantId: string;
   reason: MailSendReason;
+  /** The workflow this send belongs to, when known, for its own switch. */
+  workflowId?: string | null;
   /** The retry key. The same key calls the provider once. */
   messageKey: string;
   draft: OutboundDraft;
@@ -77,10 +79,17 @@ export async function sendMail(
     return failed("config", SEND_FAILED());
   }
 
-  const reservation = await reserveMailSend(admin, intent.tenantId);
+  const reservation = await reserveMailSend(
+    admin,
+    intent.tenantId,
+    undefined,
+    intent.workflowId ?? null,
+  );
   if (!reservation.allowed) {
     const paused =
-      reservation.reason === "paused_tenant" || reservation.reason === "paused_global";
+      reservation.reason === "paused_tenant" ||
+      reservation.reason === "paused_global" ||
+      reservation.reason === "paused_workflow";
     return failed(paused ? "paused" : "cap", reservation.message);
   }
 

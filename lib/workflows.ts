@@ -20,6 +20,8 @@ export type WorkflowCatalogEntry = {
   does: string;
   /** The trigger in plain words. */
   trigger: string;
+  /** True when part of this workflow runs on a schedule inside n8n. */
+  scheduledInN8n: boolean;
 };
 
 const TRIGGER_COPY: Partial<Record<ModuleId, string>> = {
@@ -31,6 +33,15 @@ const TRIGGER_COPY: Partial<Record<ModuleId, string>> = {
   stale_lead: "When a lead has no activity for 7 days.",
   review_request: "When a job is marked done, with retries on day 1 and day 3.",
 };
+
+/** Workflows with delayed or repeating sends that n8n schedules on its own. */
+const SCHEDULED_IN_N8N: ReadonlySet<ModuleId> = new Set([
+  "nurture",
+  "appointment",
+  "no_show",
+  "stale_lead",
+  "review_request",
+]);
 
 /**
  * The workflows the app actually runs, built from the module registry so the
@@ -60,6 +71,7 @@ export const WORKFLOWS: WorkflowCatalogEntry[] = MODULES.filter(
     runWorkflows,
     does: module.description,
     trigger: TRIGGER_COPY[module.id]!,
+    scheduledInN8n: SCHEDULED_IN_N8N.has(module.id),
   };
 });
 
@@ -68,6 +80,17 @@ export function getWorkflow(id: string): WorkflowCatalogEntry | undefined {
 }
 
 /** Find a card by module id, primary workflow id or owned workflow id. */
+/** Find the workflow card that a custom automation trigger belongs to, if any. */
+export function workflowIdForAutomationTrigger(
+  triggerType: string | null | undefined,
+): string | null {
+  if (triggerType === "new_lead") return "instant_reply";
+  if (triggerType === "booking_created" || triggerType === "visit_coming_up") {
+    return "appointment";
+  }
+  return null;
+}
+
 export function findWorkflow(id: string): WorkflowCatalogEntry | undefined {
   const wanted = id.trim();
   if (!wanted) return undefined;
@@ -184,12 +207,16 @@ export const WORKFLOW_COPY = {
   switchHint:
     "This master switch controls every workflow. Turning it off stops all workflows and the daily job from sending.",
   workflowOffLine: "This workflow is off. It will not send until you turn its switch on.",
+  n8nScheduleLine:
+    "Scheduled sends run in n8n. This switch only stops the app from starting them; it does not stop sends that n8n runs on its own schedule.",
   masterOffLine:
     "The master switch is off. Turn all workflows on to change this switch.",
   workflowOnTitle: "Workflow turned on",
   workflowOnMessage: "It will run again when its trigger happens.",
   workflowOffTitle: "Workflow turned off",
   workflowOffMessage: "It will not send until you turn it back on.",
+  n8nWorkflowOffMessage:
+    "The app will not start it while it is off. Scheduled sends in n8n are not stopped yet.",
   workflowNotSaved: "The workflow was not changed. Reload the page and try again.",
   switchOnTitle: "Workflows turned on",
   switchOnMessage: "Workflows will run again when their trigger happens.",

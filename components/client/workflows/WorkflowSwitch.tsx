@@ -15,12 +15,14 @@ export function WorkflowSwitch({
   on,
   disabled = false,
   disabledReason,
+  scheduledInN8n = false,
 }: {
   workflowId: string;
   name: string;
   on: boolean;
   disabled?: boolean;
   disabledReason?: string;
+  scheduledInN8n?: boolean;
 }) {
   return (
     <OptimisticSwitch
@@ -42,7 +44,11 @@ export function WorkflowSwitch({
           : {
               type: "success",
               title: WORKFLOW_COPY.workflowOffTitle,
-              message: `${name} is off. ${WORKFLOW_COPY.workflowOffMessage}`,
+              message: `${name} is off. ${
+                scheduledInN8n
+                  ? WORKFLOW_COPY.n8nWorkflowOffMessage
+                  : WORKFLOW_COPY.workflowOffMessage
+              }`,
             }
       }
     />
