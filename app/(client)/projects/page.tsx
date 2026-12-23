@@ -117,6 +117,7 @@ export default async function ProjectsPage({
     page,
     filter,
     today,
+    weekStart: weekStartDate(today),
   });
   if (!projects.ok) {
     return (

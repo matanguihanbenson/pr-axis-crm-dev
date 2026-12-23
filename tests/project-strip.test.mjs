@@ -222,7 +222,7 @@ test("the Projects page reuses the report, project and job profit readers and ke
   assert.match(page, /Showing:/);
   assert.match(page, /clear the filter/);
   assert.match(page, /stripEmpty/);
-  assert.match(page, /listProjectsPage\(supabase, tenant\.id, \{[\s\S]*?filter,/);
+  assert.match(page, /listProjectsPage\(supabase, tenant\.id, \{[\s\S]*?filter,[\s\S]*?weekStart: weekStartDate\(today\),/);
   assert.match(db, /if \(options\.filter === "active"\)/);
   assert.match(db, /if \(options\.filter === "profit-month"\)/);
   assert.match(db, /options\.filter === "over-estimate"/);
@@ -492,6 +492,48 @@ if (!url || !anonKey || !serviceKey) {
     if (profitList.ok) {
       assert.deepEqual(profitList.data.rows.map((row) => row.id), [projectId]);
       assert.equal(profitList.data.rows.some((row) => row.id === otherProjectId), false);
+    }
+  });
+
+  test("the page's Hours this week filter counts the whole business week, not only today", async () => {
+    const today = "2026-12-23";
+    const week = projectStripWeek(today);
+    const earlierThisWeek = await service.from("time_entries").insert({
+      tenant_id: tenantId,
+      project_id: projectId,
+      spent_on: week.from,
+      minutes: 45,
+      created_by: owner.userId,
+    });
+    assert.equal(earlierThisWeek.error, null, String(earlierThisWeek.error));
+    const lastWeek = await service.from("time_entries").insert({
+      tenant_id: tenantId,
+      project_id: otherProjectId,
+      spent_on: "2026-12-14",
+      minutes: 90,
+      created_by: owner.userId,
+    });
+    assert.equal(lastWeek.error, null, String(lastWeek.error));
+
+    const report = await getReportTime(owner.client, { range: reportTimeRange("this_week", today) });
+    assert.equal(report.ok, true, JSON.stringify(report));
+    if (report.ok) assert.equal(report.data.totalMinutes, 125, "the whole week is counted");
+
+    // The page passes today and weekStartDate(today), so the filter counts Monday to today.
+    const pageList = await listProjectsPage(owner.client, tenantId, {
+      stage: null,
+      page: 1,
+      filter: "hours-week",
+      today,
+      weekStart: weekStartDate(today),
+    });
+    assert.equal(pageList.ok, true, JSON.stringify(pageList));
+    if (pageList.ok) {
+      assert.deepEqual(
+        pageList.data.rows.map((row) => row.id),
+        [projectId],
+        "hours on Monday count and only last week's project is left out",
+      );
     }
   });
 }
