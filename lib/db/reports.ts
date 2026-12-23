@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { zonedTimeToUtc } from "@/lib/booking";
 import { invoiceOverdueDays } from "@/lib/invoice-words";
+import { invoicePaidCents } from "@/lib/money-paid";
 import { quoteTotalCents } from "@/lib/quotes-words";
 import { buildReportClients, type ReportClientsData } from "@/lib/report-clients";
 import { query, queryPage, type Result } from "./result";
@@ -680,6 +681,13 @@ type ClientPaidRow = {
   invoice: Joined<{ contact_id: string | null; tenant_id: string }>;
 };
 
+type ClientHandPaidRow = {
+  contact_id: string | null;
+  total_cents: number | string;
+  paid_at: string | null;
+  payments: Array<{ amount_cents: number | string }> | null;
+};
+
 type ClientOwedRow = {
   contact_id: string | null;
   total_cents: number | string;
@@ -704,7 +712,7 @@ export async function getReportClients(
 ): Promise<Result<ReportClientsData>> {
   const from = oneYearBefore(options.today);
 
-  const [paidResult, owedResult, countResult] = await Promise.all([
+  const [paidResult, handPaidResult, owedResult, countResult] = await Promise.all([
     query<ClientPaidRow[]>(() =>
       supabase
         .from("customer_invoice_payments")
@@ -713,6 +721,17 @@ export async function getReportClients(
         .gte("paid_on", from)
         .lte("paid_on", options.today)
         .eq("invoice.tenant_id", tenantId),
+    ),
+    // An invoice marked paid by hand has no payment row, so the Clients tab reads
+    // it here and adds the rest of its total on its own paid day.
+    query<ClientHandPaidRow[]>(() =>
+      supabase
+        .from("customer_invoices")
+        .select("contact_id, total_cents, paid_at, payments:customer_invoice_payments(amount_cents)")
+        .eq("tenant_id", tenantId)
+        .eq("state", "paid")
+        .gte("paid_at", from)
+        .lte("paid_at", options.today),
     ),
     query<ClientOwedRow[]>(() =>
       supabase
@@ -729,6 +748,7 @@ export async function getReportClients(
     ),
   ]);
   if (!paidResult.ok) return paidResult;
+  if (!handPaidResult.ok) return handPaidResult;
   if (!owedResult.ok) return owedResult;
   if (!countResult.ok) return countResult;
 
@@ -769,10 +789,26 @@ export async function getReportClients(
   return {
     ok: true,
     data: buildReportClients({
-      paid: paidResult.data.map((row) => ({
-        contactId: one(row.invoice)?.contact_id ?? null,
-        amountCents: wholeCents(row.amount_cents),
-      })),
+      paid: [
+        ...paidResult.data.map((row) => ({
+          contactId: one(row.invoice)?.contact_id ?? null,
+          amountCents: wholeCents(row.amount_cents),
+        })),
+        ...handPaidResult.data.map((row) => {
+          const recorded = (row.payments ?? []).reduce(
+            (sum, payment) => sum + wholeCents(payment.amount_cents),
+            0,
+          );
+          return {
+            contactId: row.contact_id,
+            amountCents: Math.max(
+              0,
+              invoicePaidCents({ state: "paid", totalCents: wholeCents(row.total_cents), paidCents: recorded }) -
+                recorded,
+            ),
+          };
+        }),
+      ],
       owed,
       invoices,
       names,

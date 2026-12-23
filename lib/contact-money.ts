@@ -5,6 +5,7 @@ import {
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
 import { dashboardDueDayWords, dashboardDueWords } from "@/lib/money-month";
+import { invoicePaidCents } from "@/lib/money-paid";
 import { formatDate } from "@/lib/utils/format";
 
 export const CONTACT_MONEY_PAGE_SIZE = 3;
@@ -26,7 +27,7 @@ export const CONTACT_MONEY_COPY = {
   partPaid: "Part paid",
   infoTitle: "Money",
   infoBody:
-    "Invoiced adds sent and paid invoices. Paid adds the payments you recorded, so a part payment counts once. Still owed is what sent invoices still have a balance today. Draft and void invoices are not invoiced money.",
+    "Invoiced adds sent and paid invoices. Paid adds the payments you recorded, so a part payment counts once, and an invoice you marked paid by hand adds its full total on the day you marked it. Still owed is what sent invoices still have a balance today. Draft and void invoices are not invoiced money.",
 } as const;
 
 export type ContactMoneyTone = "neutral" | "ok" | "warn" | "danger";
@@ -115,6 +116,7 @@ type RawContactMoneyInvoice = {
   issue_date?: unknown;
   due_date?: unknown;
   created_at?: unknown;
+  paid_at?: unknown;
   payments?: unknown;
 };
 
@@ -137,6 +139,7 @@ type ParsedInvoice = {
   issueDate: string;
   dueDate: string;
   createdAt: string;
+  paidAt: string | null;
   payments: ParsedPayment[];
 };
 
@@ -154,8 +157,8 @@ function parsePayments(value: unknown): ParsedPayment[] {
 /**
  * Turn the one contact invoice read into the Money block numbers, the newest
  * invoices and the first/last days. The rules match the Dashboard Money this
- * month card: sent and paid invoices add to Invoiced, recorded payments add
- * once to Paid, and only sent invoices with a balance add to Still owed.
+ * month card: sent and paid invoices add to Invoiced, Paid follows the one rule
+ * in lib/money-paid.ts, and only sent invoices with a balance add to Still owed.
  */
 export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): ContactMoneyData {
   const today = dayText(options.today) ?? new Date().toISOString().slice(0, 10);
@@ -189,6 +192,7 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
       issueDate,
       dueDate,
       createdAt: optionalText(row.created_at) ?? "",
+      paidAt: dayText(row.paid_at),
       payments: parsePayments(row.payments),
     });
   }
@@ -206,11 +210,25 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
 
   for (const invoice of parsed) {
     const paidAllCents = invoice.payments.reduce((sum, payment) => sum + payment.amountCents, 0);
-    const paidToDateCents = invoice.payments.reduce(
+    const recordedToDateCents = invoice.payments.reduce(
       (sum, payment) =>
         payment.paidOn && payment.paidOn <= today ? sum + payment.amountCents : sum,
       0,
     );
+    const handMarked = invoice.state === "paid" && paidAllCents < invoice.totalCents;
+    // A recorded part payment counts its own amount; a hand-marked paid invoice
+    // adds only the rest of its total, on the day it was marked.
+    const paidToDateCents = handMarked
+      ? invoice.paidAt && invoice.paidAt <= today
+        ? recordedToDateCents +
+          (invoicePaidCents({
+            state: invoice.state,
+            totalCents: invoice.totalCents,
+            paidCents: paidAllCents,
+          }) -
+            paidAllCents)
+        : recordedToDateCents
+      : recordedToDateCents;
     const rowOwedCents =
       invoice.state === "sent" ? Math.max(invoice.totalCents - paidAllCents, 0) : 0;
 
@@ -226,6 +244,9 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
       if (payment.paidOn && payment.paidOn <= today && payment.paidOn > (lastPaymentOn ?? "")) {
         lastPaymentOn = payment.paidOn;
       }
+    }
+    if (handMarked && invoice.paidAt && invoice.paidAt <= today && invoice.paidAt > (lastPaymentOn ?? "")) {
+      lastPaymentOn = invoice.paidAt;
     }
   }
 

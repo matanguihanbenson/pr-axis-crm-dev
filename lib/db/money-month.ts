@@ -19,6 +19,7 @@ type RawMonthInvoice = {
   total_cents: number | string;
   currency: string | null;
   paid_by_payments: boolean | null;
+  paid_at: string | null;
   payments: Array<{ amount_cents: number | string }> | null;
 };
 
@@ -70,11 +71,10 @@ export async function getMoneyThisMonth(
       const { data, error } = await supabase
         .from("customer_invoices")
         .select(
-          "state, issue_date, total_cents, currency, paid_by_payments, payments:customer_invoice_payments(amount_cents)",
+          "state, issue_date, total_cents, currency, paid_by_payments, paid_at, payments:customer_invoice_payments(amount_cents)",
         )
         .eq("tenant_id", tenantId)
-        .gte("issue_date", monthStart)
-        .lte("issue_date", monthEnd);
+        .or(`issue_date.gte.${sixMonthStart},paid_at.gte.${sixMonthStart}`);
       return { data: (data as RawMonthInvoice[] | null) ?? [], error };
     }),
     query<RawPayment[]>(async () => {
@@ -104,6 +104,7 @@ export async function getMoneyThisMonth(
         totalCents: Number(row.total_cents ?? 0),
         paidCents,
         paidByPayments: Boolean(row.paid_by_payments),
+        paidAt: row.paid_at ?? null,
         currency: row.currency,
       },
     ];

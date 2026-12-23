@@ -1,4 +1,5 @@
 import { daysLateWords } from "@/lib/money-words";
+import { handMarkedPaidAt, invoicePaidCents } from "@/lib/money-paid";
 import { projectMoneyTotals, type ProjectInvoiceMoneyRow } from "@/lib/projects";
 import { formatDate } from "@/lib/utils/format";
 
@@ -17,7 +18,7 @@ export const MONEY_THIS_MONTH = {
   noCustomer: "No customer",
   infoTitle: "Money this month",
   infoBody:
-    "Invoiced adds the sent and paid invoices issued this month. Paid adds the payments you recorded this month, so a part payment counts once. Still owed is what sent invoices still have a balance today. Draft and void invoices are not invoiced money. Months and late days use your business time zone.",
+    "Invoiced adds the sent and paid invoices issued this month. Paid adds the payments you recorded, so a part payment counts once, and an invoice you marked paid by hand adds its full total on the day you marked it. Still owed is what sent invoices still have a balance today. Draft and void invoices are not invoiced money. Months and late days use your business time zone.",
 } as const;
 
 const SHORT_MONTHS = [
@@ -47,6 +48,7 @@ export type MoneyMonthInvoice = {
   totalCents: number;
   paidCents: number;
   paidByPayments: boolean;
+  paidAt: string | null;
   currency: string | null;
 };
 
@@ -143,9 +145,9 @@ export function dashboardDueLineWords(today: string, dueDate: string): string {
 
 /**
  * Invoiced follows the project money rule: sent and paid invoices count their
- * total, and draft or void invoices count nothing. Paid follows recorded
- * payments only, each payment in its paid_on month, so a part payment counts
- * once. Still owed comes from the existing money summary.
+ * total, and draft or void invoices count nothing. Paid follows the one rule in
+ * lib/money-paid.ts, each amount in its own paid_on month or, for a hand-marked
+ * invoice, its paid_at month. Still owed comes from the existing money summary.
  */
 export function moneyMonthTotals({
   today,
@@ -185,6 +187,32 @@ export function moneyMonthTotals({
     const bar = barByMonth.get(key);
     if (!bar) continue;
     const amount = Math.max(0, Math.round(payment.amountCents));
+    bar.paidCents += amount;
+    if (key === currentKey) paidCents += amount;
+  }
+
+  // An invoice marked paid by hand has no payment row, so it adds its total in
+  // the month the owner marked it paid.
+  for (const invoice of invoices) {
+    const paidOn = handMarkedPaidAt({
+      state: invoice.state,
+      paidByPayments: invoice.paidByPayments,
+      totalCents: invoice.totalCents,
+      paidCents: invoice.paidCents,
+      paidAt: invoice.paidAt,
+    });
+    if (!paidOn || paidOn > today) continue;
+    const key = paidOn.slice(0, 7);
+    const bar = barByMonth.get(key);
+    if (!bar) continue;
+    // Only the jump to full counts here: a recorded part payment already added
+    // its own amount in its own month above.
+    const full = invoicePaidCents({
+      state: invoice.state,
+      totalCents: invoice.totalCents,
+      paidCents: invoice.paidCents,
+    });
+    const amount = Math.max(0, full - Math.min(invoice.paidCents, full));
     bar.paidCents += amount;
     if (key === currentKey) paidCents += amount;
   }

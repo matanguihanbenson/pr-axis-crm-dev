@@ -16,6 +16,8 @@ type RawContactMoneyInvoice = {
   issue_date: string;
   due_date: string;
   created_at: string;
+  paid_at: string | null;
+  paid_by_payments: boolean | null;
   payments: Array<{ amount_cents: number | string; paid_on: string }> | null;
 };
 
@@ -39,7 +41,7 @@ export async function getContactMoney(
     const { data, error } = await supabase
       .from("customer_invoices")
       .select(
-        "id, number, state, total_cents, currency, issue_date, due_date, created_at, payments:customer_invoice_payments(amount_cents, paid_on)",
+        "id, number, state, total_cents, currency, issue_date, due_date, created_at, paid_at, paid_by_payments, payments:customer_invoice_payments(amount_cents, paid_on)",
       )
       .eq("tenant_id", tenantId)
       .eq("contact_id", contactId)

@@ -3,6 +3,8 @@
  * no database call, so a client component and a server page share the words.
  */
 
+import { invoicePaidCents } from "@/lib/money-paid";
+
 export const PROJECT_STAGES = ["plan", "in_progress", "review", "done", "cancelled"] as const;
 
 export type ProjectStage = (typeof PROJECT_STAGES)[number];
@@ -181,11 +183,11 @@ export function projectMoneyTotals(invoices: ReadonlyArray<ProjectInvoiceMoneyRo
     if (invoice.state === "sent" || invoice.state === "paid") {
       totalInvoicedCents += invoice.totalCents;
     }
-    if (invoice.state === "paid" && !invoice.paidByPayments) {
-      totalPaidCents += invoice.totalCents;
-    } else if (invoice.state === "sent" || invoice.state === "paid") {
-      totalPaidCents += invoice.paidCents;
-    }
+    totalPaidCents += invoicePaidCents({
+      state: invoice.state,
+      totalCents: invoice.totalCents,
+      paidCents: invoice.paidCents,
+    });
     if (invoice.state === "sent") owedCents += invoice.owedCents;
   }
   return {
