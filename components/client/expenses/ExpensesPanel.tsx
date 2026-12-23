@@ -27,6 +27,7 @@ import {
   nextRepeatDate,
   type ExpenseCategory,
 } from "@/lib/expenses";
+import { expenseListHref, type ExpenseStripFilter } from "@/lib/expense-list";
 import { INVOICE_FILE_ACCEPT, INVOICE_FILE } from "@/lib/invoice-files";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { formatDate } from "@/lib/utils/format";
@@ -44,6 +45,8 @@ export function ExpensesPanel({
   currency,
   today,
   summary,
+  filter = null,
+  emptyLine,
   projects,
   contacts,
   projectsTotal,
@@ -58,10 +61,10 @@ export function ExpensesPanel({
   currency: string;
   today: string;
   summary: {
-    thisMonthCents: number;
-    lastMonthCents: number;
     top: Array<{ category: ExpenseCategory; totalCents: number }>;
   };
+  filter?: ExpenseStripFilter | null;
+  emptyLine?: string;
   projects: Choice[];
   contacts: Choice[];
   projectsTotal: number;
@@ -234,39 +237,24 @@ export function ExpensesPanel({
   return (
     <div className="space-y-4">
       <Card>
-        <CardHeader title={EXPENSE.thisMonth} description={EXPENSE.title} />
-        <CardBody className="grid gap-3 border-t border-hairline pt-4 sm:grid-cols-3">
-          <div>
-            <p className="text-xs text-muted">{EXPENSE.thisMonth}</p>
-            <p className="text-sm font-medium tabular-nums text-ink">
-              {invoiceMoneyWords(summary.thisMonthCents, currency)}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-muted">{EXPENSE.lastMonth}</p>
-            <p className="text-sm font-medium tabular-nums text-ink">
-              {invoiceMoneyWords(summary.lastMonthCents, currency)}
-            </p>
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs text-muted">{EXPENSE.topCategories}</p>
-            {summary.top.length === 0 ? (
-              <p className="text-sm text-muted">{EXPENSE.noTopCategories}</p>
-            ) : (
-              <ul className="space-y-1">
-                {summary.top.map((row) => (
-                  <li key={row.category} className="flex flex-wrap justify-between gap-2 text-sm">
-                    <span className="min-w-0 wrap-anywhere text-muted">
-                      {EXPENSE_CATEGORY_LABEL[row.category]}
-                    </span>
-                    <span className="tabular-nums text-ink">
-                      {invoiceMoneyWords(row.totalCents, currency)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+        <CardHeader title={EXPENSE.topCategories} description={EXPENSE.title} />
+        <CardBody className="border-t border-hairline pt-4">
+          {summary.top.length === 0 ? (
+            <p className="text-sm text-muted">{EXPENSE.noTopCategories}</p>
+          ) : (
+            <ul className="space-y-1">
+              {summary.top.map((row) => (
+                <li key={row.category} className="flex flex-wrap justify-between gap-2 text-sm">
+                  <span className="min-w-0 wrap-anywhere text-muted">
+                    {EXPENSE_CATEGORY_LABEL[row.category]}
+                  </span>
+                  <span className="tabular-nums text-ink">
+                    {invoiceMoneyWords(row.totalCents, currency)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </CardBody>
       </Card>
 
@@ -287,7 +275,7 @@ export function ExpensesPanel({
         />
         <CardBody flush className="border-t border-hairline">
           {visible.length === 0 ? (
-            <p className="p-4 text-sm text-muted">{EXPENSE.empty}</p>
+            <p className="p-4 text-sm text-muted">{emptyLine ?? EXPENSE.empty}</p>
           ) : (
             <ul className="divide-y divide-hairline">
               {visible.map((expense) => (
@@ -385,7 +373,7 @@ export function ExpensesPanel({
         </CardBody>
         {pages > 1 ? (
           <footer className="flex justify-center border-t border-hairline py-3 text-xs">
-            <Pagination page={page} pages={pages} href={(index) => `/expenses?page=${index}`} />
+            <Pagination page={page} pages={pages} href={(index) => expenseListHref({ filter, page: index })} />
           </footer>
         ) : null}
       </Card>

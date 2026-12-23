@@ -1,32 +1,45 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
+import { ExpenseListSummary } from "@/components/client/expenses/ExpenseListSummary";
 import { ExpensesPanel } from "@/components/client/expenses/ExpensesPanel";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { listExpenseMonthTotals, listExpenseTotals, listExpenses } from "@/lib/db/expenses";
+import {
+  listExpenseMonthTotals,
+  listExpenseMissingReceiptTotals,
+  listExpenseRepeatRules,
+  listExpenseTotals,
+  listExpenses,
+} from "@/lib/db/expenses";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
   EXPENSE_PAGE_SIZE,
   EXPENSE_PICKER_LIMIT,
-  expenseMonthTotalCents,
   expenseTopCategories,
-  previousMonth,
 } from "@/lib/expenses";
+import {
+  EXPENSE_STRIP_FILTERS,
+  expenseListHref,
+  expenseStripEmptyLine,
+  expenseStripLabel,
+  expenseStripSummary,
+  type ExpenseStripFilter,
+} from "@/lib/expense-list";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Expenses" };
-
 export default async function ExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; filter?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -55,10 +68,22 @@ export default async function ExpensesPage({
 
   const params = await searchParams;
   const page = z.coerce.number().int().positive().max(100000).catch(1).parse(params.page);
+  const filter = (EXPENSE_STRIP_FILTERS as readonly string[]).includes(params.filter ?? "")
+    ? (params.filter as ExpenseStripFilter)
+    : null;
+  const currency = tenant.currency_code ?? "USD";
+  const today = todayIn(tenant.timezone ?? "Asia/Manila");
   const zoom = await Promise.all([
-    listExpenses(supabase, tenant.id, { page, pageSize: EXPENSE_PAGE_SIZE }),
+    listExpenses(supabase, tenant.id, {
+      page,
+      pageSize: EXPENSE_PAGE_SIZE,
+      filter: filter ?? undefined,
+      today,
+    }),
     listExpenseMonthTotals(supabase, tenant.id),
     listExpenseTotals(supabase, tenant.id),
+    listExpenseMissingReceiptTotals(supabase, tenant.id),
+    listExpenseRepeatRules(supabase, tenant.id),
     supabase
       .from("projects")
       .select("id, name", { count: "exact" })
@@ -73,7 +98,7 @@ export default async function ExpensesPage({
       .order("name", { ascending: true })
       .limit(EXPENSE_PICKER_LIMIT),
   ]);
-  const [expenses, summary, totals, projects, contacts] = zoom;
+  const [expenses, summary, totals, missing, repeats, projects, contacts] = zoom;
   if (!expenses.ok) {
     return (
       <PanelError
@@ -95,13 +120,34 @@ export default async function ExpensesPage({
       />
     );
   }
+  if (!missing.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(missing.error, { tenantId: tenant.id, module: "expenses" })}
+      />
+    );
+  }
+  if (!repeats.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(repeats.error, { tenantId: tenant.id, module: "expenses" })}
+      />
+    );
+  }
 
-  const currency = tenant.currency_code ?? "USD";
-  const today = todayIn(tenant.timezone ?? "Asia/Manila");
   const thisMonth = today.slice(0, 7);
-  const lastMonth = previousMonth(thisMonth);
   const pages = Math.max(1, Math.ceil(expenses.data.total / EXPENSE_PAGE_SIZE));
-  if (page > 1 && page > pages) redirect(`/expenses?page=${pages}`);
+  if (page > 1 && page > pages) redirect(expenseListHref({ filter, page: pages }));
+  const stripSummary = expenseStripSummary({
+    monthRows: summary.data,
+    missingReceiptRows: missing.data,
+    repeatRows: repeats.data,
+    today,
+    currency,
+  });
+  const stripLabel = filter ? expenseStripLabel(filter) : null;
+  const stripEmpty = filter ? expenseStripEmptyLine(filter) : null;
+  const clearStripHref = expenseListHref({});
 
   return (
     <>
@@ -109,28 +155,52 @@ export default async function ExpensesPage({
         title="Expenses"
         description="What you paid out, so every job shows what it really earned."
       />
-      <ExpensesPanel
-        canWrite={can(role, "settings.write")}
-        rows={expenses.data.rows}
-        total={expenses.data.total}
-        page={page}
-        pages={pages}
-        currency={currency}
-        today={today}
-        summary={{
-          thisMonthCents: expenseMonthTotalCents(summary.data, thisMonth, currency),
-          lastMonthCents: expenseMonthTotalCents(summary.data, lastMonth, currency),
-          top: expenseTopCategories(summary.data, thisMonth, currency),
-        }}
-        projects={(projects.data ?? []).map((row) => ({ id: row.id, label: row.name }))}
-        contacts={(contacts.data ?? []).map((row) => ({ id: row.id, label: row.name }))}
-        projectsTotal={projects.count ?? (projects.data ?? []).length}
-        contactsTotal={contacts.count ?? (contacts.data ?? []).length}
-        totalsLine={invoiceMoneyWords(
-          totals.data.find((row) => row.currency === currency)?.totalCents ?? 0,
-          currency,
-        )}
-      />
+      <div className="space-y-4">
+        <ExpenseListSummary
+          summary={stripSummary}
+          currency={currency}
+          activeFilter={filter}
+        />
+        {filter && stripLabel ? (
+          <p
+            role="status"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink"
+          >
+            <span>
+              Showing: <span className="font-semibold">{stripLabel}</span>
+            </span>
+            <span className="text-muted">Press the filter again to clear it, or</span>
+            <Link
+              href={clearStripHref}
+              className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              clear the filter
+            </Link>
+          </p>
+        ) : null}
+        <ExpensesPanel
+          canWrite={can(role, "settings.write")}
+          rows={expenses.data.rows}
+          total={expenses.data.total}
+          page={page}
+          pages={pages}
+          currency={currency}
+          today={today}
+          filter={filter}
+          emptyLine={stripEmpty ?? undefined}
+          summary={{
+            top: expenseTopCategories(summary.data, thisMonth, currency),
+          }}
+          projects={(projects.data ?? []).map((row) => ({ id: row.id, label: row.name }))}
+          contacts={(contacts.data ?? []).map((row) => ({ id: row.id, label: row.name }))}
+          projectsTotal={projects.count ?? (projects.data ?? []).length}
+          contactsTotal={contacts.count ?? (contacts.data ?? []).length}
+          totalsLine={invoiceMoneyWords(
+            totals.data.find((row) => row.currency === currency)?.totalCents ?? 0,
+            currency,
+          )}
+        />
+      </div>
     </>
   );
 }

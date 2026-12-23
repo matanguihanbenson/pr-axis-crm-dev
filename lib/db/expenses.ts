@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ExpenseCategory } from "@/lib/expenses";
+import { expenseStripMonths, type ExpenseStripFilter } from "@/lib/expense-list";
 import { AppError } from "@/lib/errors";
 import { query, type Result } from "./result";
 
@@ -75,7 +76,13 @@ function mapExpense(row: ExpenseRow): Expense {
 export async function listExpenses(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { page: number; pageSize: number; projectId?: string },
+  options: {
+    page: number;
+    pageSize: number;
+    projectId?: string;
+    filter?: ExpenseStripFilter;
+    today?: string;
+  },
 ): Promise<Result<{ rows: Expense[]; total: number }>> {
   const page = Math.max(1, Math.floor(options.page));
   const pageSize = Math.max(1, Math.floor(options.pageSize));
@@ -87,6 +94,22 @@ export async function listExpenses(
       .select(EXPENSE_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId);
     if (options.projectId) request = request.eq("project_id", options.projectId);
+    if (options.filter) {
+      const months = expenseStripMonths(options.today ?? new Date().toISOString().slice(0, 10));
+      if (options.filter === "this-month") {
+        request = request
+          .gte("spent_on", months.thisMonthStart)
+          .lt("spent_on", months.nextMonthStart);
+      } else if (options.filter === "last-month") {
+        request = request
+          .gte("spent_on", months.lastMonthStart)
+          .lt("spent_on", months.thisMonthStart);
+      } else if (options.filter === "missing-receipt") {
+        request = request.is("receipt_key", null);
+      } else if (options.filter === "recurring") {
+        request = request.eq("repeat_monthly", true).is("repeat_source_id", null);
+      }
+    }
     const { data, error, count } = await request
       .order("spent_on", { ascending: false })
       .order("id", { ascending: false })
@@ -136,15 +159,22 @@ export async function listExpenseMonthTotals(
       category: ExpenseCategory;
       currency: string;
       amountCents: number;
+      rowCount: number;
     }>
   >
 > {
   const rows = await query<
-    Array<{ month_start: string; category: ExpenseCategory; currency: string; total_cents: number | string }>
+    Array<{
+      month_start: string;
+      category: ExpenseCategory;
+      currency: string;
+      total_cents: number | string;
+      row_count: number | string;
+    }>
   >(() =>
     supabase
       .from("expense_month_category_totals")
-      .select("month_start, category, currency, total_cents")
+      .select("month_start, category, currency, total_cents, row_count")
       .eq("tenant_id", tenantId),
   );
   if (!rows.ok) return rows;
@@ -155,6 +185,55 @@ export async function listExpenseMonthTotals(
       category: row.category,
       currency: row.currency,
       amountCents: Number(row.total_cents ?? 0),
+      rowCount: Number(row.row_count ?? 0),
+    })),
+  };
+}
+
+/** Whole-set total of expenses with no receipt attached, one line per currency. */
+export async function listExpenseMissingReceiptTotals(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<Array<{ currency: string; totalCents: number; rowCount: number }>>> {
+  const rows = await query<
+    Array<{ currency: string; total_cents: number | string; row_count: number | string }>
+  >(() =>
+    supabase
+      .from("expense_missing_receipt_totals")
+      .select("currency, total_cents, row_count")
+      .eq("tenant_id", tenantId),
+  );
+  if (!rows.ok) return rows;
+  return {
+    ok: true,
+    data: rows.data.map((row) => ({
+      currency: row.currency,
+      totalCents: Number(row.total_cents ?? 0),
+      rowCount: Number(row.row_count ?? 0),
+    })),
+  };
+}
+
+/** The active monthly repeat rules per currency, counted and summed by the database. */
+export async function listExpenseRepeatRules(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<Array<{ currency: string; ruleCount: number; monthlyCents: number }>>> {
+  const rows = await query<
+    Array<{ currency: string; rule_count: number | string; monthly_cents: number | string }>
+  >(() =>
+    supabase
+      .from("expense_repeat_totals")
+      .select("currency, rule_count, monthly_cents")
+      .eq("tenant_id", tenantId),
+  );
+  if (!rows.ok) return rows;
+  return {
+    ok: true,
+    data: rows.data.map((row) => ({
+      currency: row.currency,
+      ruleCount: Number(row.rule_count ?? 0),
+      monthlyCents: Number(row.monthly_cents ?? 0),
     })),
   };
 }
