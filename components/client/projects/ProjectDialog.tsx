@@ -93,6 +93,7 @@ export function ProjectDialog({
         dueDate: placed(project.dueDate),
         stage: project.stage,
         notes: project.notes ?? "",
+        estimatedHours: project.estimatedMinutes == null ? null : project.estimatedMinutes / 60,
         template: "none" as ProjectTemplateId,
       };
     }
@@ -105,6 +106,7 @@ export function ProjectDialog({
       dueDate: placed(defaults?.dueDate),
       stage: defaults?.stage ?? ("plan" as ProjectStage),
       notes: defaults?.notes ?? "",
+      estimatedHours: null as number | null,
       template: "none" as ProjectTemplateId,
     };
   }
@@ -139,6 +141,10 @@ export function ProjectDialog({
       setError("Enter a value of zero or more.");
       return;
     }
+    if (form.estimatedHours != null && form.estimatedHours <= 0) {
+      setError("Enter an estimate above zero.");
+      return;
+    }
     if (form.startDate && form.dueDate && form.dueDate < form.startDate) {
       setError("The due date must be on or after the start date.");
       return;
@@ -153,6 +159,8 @@ export function ProjectDialog({
       dueDate: form.dueDate || null,
       stage: form.stage,
       notes: form.notes.trim() || null,
+      estimatedMinutes:
+        form.estimatedHours == null ? null : Math.max(1, Math.round(form.estimatedHours * 60)),
       template: form.template,
     };
 
@@ -350,6 +358,17 @@ export function ProjectDialog({
             onChange={(value) => setForm((current) => ({ ...current, value }))}
             placeholder="Optional"
             description={currency ? `In ${currency}. Optional.` : "Optional."}
+          />
+
+          <NumberInput
+            label="Estimated hours"
+            min={0}
+            step={0.5}
+            hasClear
+            value={form.estimatedHours}
+            onChange={(value) => setForm((current) => ({ ...current, estimatedHours: value }))}
+            placeholder="Optional"
+            description="Optional. The hours you expect the job to take."
           />
 
           <Select

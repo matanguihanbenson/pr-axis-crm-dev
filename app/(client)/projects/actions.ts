@@ -83,6 +83,7 @@ const projectSchema = z
     dueDate: dateSchema.nullable().default(null),
     stage: z.enum(PROJECT_STAGES),
     notes: z.string().trim().max(4000).nullable().default(null),
+    estimatedMinutes: z.number().int().min(1).max(1_000_000).nullable().default(null),
     template: z.enum(PROJECT_TEMPLATE_IDS).default("none"),
   })
   .refine((data) => !data.startDate || !data.dueDate || data.dueDate >= data.startDate, {
@@ -99,6 +100,7 @@ function toInput(data: z.infer<typeof projectSchema>): ProjectInput {
     dueDate: data.dueDate,
     stage: data.stage,
     notes: data.notes?.trim() ? data.notes.trim() : null,
+    estimatedMinutes: data.estimatedMinutes,
   };
 }
 

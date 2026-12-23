@@ -4,21 +4,25 @@ import { query, type Result } from "./result";
 import {
   PROJECT_STAGES,
   isProjectStage,
+  jobProfit,
   projectMoneyTotals,
+  type JobProfit,
   type ProjectChoice,
   type ProjectEventKind,
   type ProjectMoney,
   type ProjectStage,
   type ProjectVisit,
 } from "@/lib/projects";
+import { projectStripMonths, type ProjectStripFilter } from "@/lib/project-list";
 import { QUOTE_STATUS, quoteTotalCents, type QuoteStatus } from "@/lib/quotes-words";
 import { getContactVisits, visitStatusWords } from "./contact-visits";
+import { listExpenses } from "./expenses";
 import { readInvoices } from "./timeline-shared";
 
 export const PROJECT_PAGE_SIZE = 50;
 
 const PROJECT_SELECT =
-  "id, name, company_id, contact_id, value_cents, start_date, due_date, stage, notes, updated_at, company:companies(id, name), contact:contacts(id, name)";
+  "id, name, company_id, contact_id, value_cents, start_date, due_date, stage, notes, estimated_minutes, updated_at, company:companies(id, name), contact:contacts(id, name)";
 
 type Relation = { id: string; name: string } | Relation[] | null;
 
@@ -32,6 +36,7 @@ type RawProject = {
   due_date: string | null;
   stage: string;
   notes: string | null;
+  estimated_minutes: number | string | null;
   updated_at: string;
   company: Relation;
   contact: Relation;
@@ -49,6 +54,7 @@ export type Project = {
   dueDate: string | null;
   stage: ProjectStage;
   notes: string | null;
+  estimatedMinutes: number | null;
   updatedAt: string;
 };
 
@@ -61,6 +67,7 @@ export type ProjectInput = {
   dueDate: string | null;
   stage: ProjectStage;
   notes: string | null;
+  estimatedMinutes?: number | null;
 };
 
 export type ProjectCounts = Record<ProjectStage, number>;
@@ -115,6 +122,7 @@ function toProject(row: RawProject): Project {
   const company = firstRelation(row.company);
   const contact = firstRelation(row.contact);
   const value = row.value_cents == null ? null : Number(row.value_cents);
+  const estimated = row.estimated_minutes == null ? null : Number(row.estimated_minutes);
   return {
     id: row.id,
     name: row.name,
@@ -127,6 +135,7 @@ function toProject(row: RawProject): Project {
     dueDate: row.due_date,
     stage: isProjectStage(row.stage) ? row.stage : "plan",
     notes: row.notes,
+    estimatedMinutes: estimated != null && Number.isFinite(estimated) ? estimated : null,
     updatedAt: row.updated_at,
   };
 }
@@ -141,6 +150,7 @@ function projectRow(input: ProjectInput) {
     due_date: input.dueDate,
     stage: input.stage,
     notes: input.notes,
+    ...(input.estimatedMinutes !== undefined ? { estimated_minutes: input.estimatedMinutes } : {}),
   };
 }
 
@@ -222,9 +232,16 @@ export async function getProject(
 export async function listProjectsPage(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { stage?: ProjectStage | null; page?: number } = {},
+  options: {
+    stage?: ProjectStage | null;
+    page?: number;
+    filter?: ProjectStripFilter | null;
+    today?: string;
+    weekStart?: string;
+  } = {},
 ): Promise<Result<{ rows: Project[]; total: number; counts: ProjectCounts; page: number; pageCount: number }>> {
   const page = Math.max(1, Math.floor(options.page ?? 1));
+  const today = options.today ?? new Date().toISOString().slice(0, 10);
   return query(async () => {
     const countResults = await Promise.all(
       PROJECT_STAGES.map(async (stage) => {
@@ -243,11 +260,44 @@ export async function listProjectsPage(
       countResults.map((row) => [row.stage, row.count]),
     ) as ProjectCounts;
 
+    let filterIds: string[] | null = null;
+    if (options.filter === "over-estimate") {
+      const ids = await listProjectOverEstimateIds(supabase, tenantId);
+      if (!ids.ok) return { data: null, error: ids.error };
+      filterIds = ids.data;
+    } else if (options.filter === "hours-week") {
+      const from = options.weekStart ?? today;
+      const ids = await listProjectWeekProjectIds(supabase, from, today);
+      if (!ids.ok) return { data: null, error: ids.error };
+      filterIds = ids.data;
+    }
+
+    if (filterIds && filterIds.length === 0) {
+      return {
+        data: {
+          rows: [],
+          total: 0,
+          counts,
+          page,
+          pageCount: 1,
+        },
+        error: null,
+      };
+    }
+
     let request = supabase
       .from("projects")
       .select(PROJECT_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId);
     if (options.stage) request = request.eq("stage", options.stage);
+    if (options.filter === "active") request = request.eq("stage", "in_progress");
+    if (options.filter === "profit-month") {
+      const months = projectStripMonths(today);
+      request = request
+        .gte("start_date", months.thisMonthStart)
+        .lt("start_date", months.nextMonthStart);
+    }
+    if (filterIds) request = request.in("id", filterIds);
     const from = (page - 1) * PROJECT_PAGE_SIZE;
     const { data, error, count } = await request
       .order("updated_at", { ascending: false })
@@ -528,4 +578,127 @@ export async function getProjectLastNotesSavedAt(
   );
   if (!result.ok) return result;
   return { ok: true, data: result.data?.created_at ?? null };
+}
+
+export type ProjectStripBase = {
+  id: string;
+  stage: ProjectStage;
+  startDate: string | null;
+  companyId: string | null;
+  contactId: string | null;
+  estimatedMinutes: number | null;
+};
+
+type RawProjectStripBase = {
+  id: string;
+  stage: string;
+  start_date: string | null;
+  company_id: string | null;
+  contact_id: string | null;
+  estimated_minutes: number | string | null;
+};
+
+/** Every project's strip facts in the business, for the whole-set counts. */
+export async function listProjectStripBase(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<ProjectStripBase[]>> {
+  const result = await query<RawProjectStripBase[]>(() =>
+    supabase
+      .from("projects")
+      .select("id, stage, start_date, company_id, contact_id, estimated_minutes")
+      .eq("tenant_id", tenantId),
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  return {
+    ok: true,
+    data: result.data.map((row) => {
+      const estimated = row.estimated_minutes == null ? null : Number(row.estimated_minutes);
+      return {
+        id: row.id,
+        stage: isProjectStage(row.stage) ? row.stage : "plan",
+        startDate: row.start_date,
+        companyId: row.company_id,
+        contactId: row.contact_id,
+        estimatedMinutes: estimated != null && Number.isFinite(estimated) ? estimated : null,
+      };
+    }),
+  };
+}
+
+/** The ids of every project whose logged hours are above its estimate. */
+export async function listProjectOverEstimateIds(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<string[]>> {
+  const result = await query<Array<{ project_id: string }>>(() =>
+    supabase
+      .from("project_over_estimate_projects")
+      .select("project_id")
+      .eq("tenant_id", tenantId),
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  return { ok: true, data: result.data.map((row) => row.project_id) };
+}
+
+/** The ids of every project with logged time between two business days. */
+export async function listProjectWeekProjectIds(
+  supabase: SupabaseClient,
+  from: string,
+  to: string,
+): Promise<Result<string[]>> {
+  const result = await query<Array<{ project_id?: unknown } | string>>(() =>
+    supabase.rpc("project_strip_week_projects", { p_from: from, p_to: to }),
+  );
+  if (!result.ok) return { ok: false, error: result.error };
+  const ids: string[] = [];
+  for (const row of result.data ?? []) {
+    const id = typeof row === "string" ? row : typeof row?.project_id === "string" ? row.project_id : null;
+    if (id && z.uuid().safeParse(id).success) ids.push(id);
+  }
+  return { ok: true, data: [...new Set(ids)] };
+}
+
+/**
+ * Each project's Job profit from the same readers the project page uses: the
+ * invoice money reader by company and person, and that project's expenses.
+ */
+export async function getProjectJobProfits(
+  supabase: SupabaseClient,
+  tenantId: string,
+  projects: ReadonlyArray<{ id: string; companyId: string | null; contactId: string | null }>,
+  options: { today: string; currency: string | null; includeCosts: boolean },
+): Promise<Result<Record<string, JobProfit>>> {
+  const unique = new Map<string, { id: string; companyId: string | null; contactId: string | null }>();
+  for (const project of projects) {
+    if (!unique.has(project.id)) unique.set(project.id, project);
+  }
+  const moneyByLink = new Map<string, ProjectMoney>();
+  const profits: Record<string, JobProfit> = {};
+  for (const project of unique.values()) {
+    const key = `${project.companyId ?? ""}|${project.contactId ?? ""}`;
+    let money = moneyByLink.get(key);
+    if (!money) {
+      const moneyResult = await getProjectMoney(supabase, tenantId, {
+        companyId: project.companyId,
+        contactId: project.contactId,
+        today: options.today,
+      });
+      if (!moneyResult.ok) return { ok: false, error: moneyResult.error };
+      money = moneyResult.data;
+      moneyByLink.set(key, money);
+    }
+    let costs: Array<{ amountCents: number; currency: string }> = [];
+    if (options.includeCosts) {
+      const costResult = await listExpenses(supabase, tenantId, {
+        page: 1,
+        pageSize: 2000,
+        projectId: project.id,
+      });
+      if (!costResult.ok) return { ok: false, error: costResult.error };
+      costs = costResult.data.rows;
+    }
+    profits[project.id] = jobProfit(money, costs, options.currency ?? "USD");
+  }
+  return { ok: true, data: profits };
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { FolderKanban } from "lucide-react";
 import { z } from "zod";
@@ -13,16 +14,26 @@ import { Pagination } from "@/components/shared/Pagination";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { ProjectDialog } from "@/components/client/projects/ProjectDialog";
 import { ProjectHoursCell } from "@/components/client/projects/ProjectHoursCell";
+import { ProjectListSummary } from "@/components/client/projects/ProjectListSummary";
 import { ProjectRowActions } from "@/components/client/projects/ProjectRowActions";
+import { ProjectRowLine } from "@/components/client/projects/ProjectRowLine";
 import { ProjectStageSelect } from "@/components/client/projects/ProjectStageSelect";
 import { dateInZone } from "@/lib/booking";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import {
+  getClientSession,
+  getEnabledFeatureKeys,
+  getEnabledModuleIds,
+} from "@/lib/auth/session";
+import {
+  getProjectJobProfits,
+  listProjectOverEstimateIds,
+  listProjectStripBase,
   listProjectsPage,
   PROJECT_PAGE_SIZE,
   type Project,
 } from "@/lib/db/projects";
+import { getReportTime } from "@/lib/db/reports-time";
 import { getProjectTimeTotals } from "@/lib/db/time-entries";
 import { featureKey } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
@@ -36,6 +47,18 @@ import {
   projectStageTone,
   type ProjectStage,
 } from "@/lib/projects";
+import {
+  isProjectStripFilter,
+  projectInMonth,
+  projectListHref,
+  projectMonthProfitCents,
+  projectRowFacts,
+  projectStripEmptyLine,
+  projectStripLabel,
+  projectStripSummary,
+  type ProjectStripFilter,
+} from "@/lib/project-list";
+import { reportTimeRange } from "@/lib/report-time";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { weekStartDate } from "@/lib/time-entries";
 import { formatDate } from "@/lib/utils/format";
@@ -48,7 +71,7 @@ const views = ["all", ...PROJECT_STAGES] as const;
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string; page?: string }>;
+  searchParams: Promise<{ stage?: string; page?: string; filter?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -80,11 +103,20 @@ export default async function ProjectsPage({
   const params = await searchParams;
   const stage = z.enum(views).catch("all").parse(params.stage);
   const page = z.coerce.number().int().positive().max(1_000_000).catch(1).parse(params.page);
+  const filter: ProjectStripFilter | null = isProjectStripFilter(params.filter)
+    ? params.filter
+    : null;
   const stageFilter = stage === "all" ? null : (stage as ProjectStage);
+
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = dateInZone(new Date(), timeZone);
+  const currency = tenant.currency_code ?? null;
 
   const projects = await listProjectsPage(supabase, tenant.id, {
     stage: stageFilter,
     page,
+    filter,
+    today,
   });
   if (!projects.ok) {
     return (
@@ -95,21 +127,15 @@ export default async function ProjectsPage({
   }
 
   const { rows, total, counts, page: currentPage, pageCount } = projects.data;
-  const href = (index: number) => {
-    const query = new URLSearchParams();
-    if (stage !== "all") query.set("stage", stage);
-    if (index > 1) query.set("page", String(index));
-    const text = query.toString();
-    return text ? `/projects?${text}` : "/projects";
-  };
+  const href = (index: number) =>
+    projectListHref({ filter, stage, page: index });
   if (currentPage > 1 && currentPage > pageCount) redirect(href(pageCount));
 
-  const timeZone = tenant.timezone ?? "Asia/Manila";
-  const today = dateInZone(new Date(), timeZone);
-  const currency = tenant.currency_code ?? null;
-  const showHours = (await getEnabledFeatureKeys(tenant.id)).includes(
-    featureKey("core_crm", "projects"),
-  );
+  const [features, enabledModuleIds] = await Promise.all([
+    getEnabledFeatureKeys(tenant.id),
+    getEnabledModuleIds(tenant.id),
+  ]);
+  const showHours = features.includes(featureKey("core_crm", "projects"));
   const hoursResult = showHours && rows.length > 0
     ? await getProjectTimeTotals(supabase, tenant.id, {
         projectIds: rows.map((project) => project.id),
@@ -129,12 +155,103 @@ export default async function ProjectsPage({
   }
   const hoursByProject = hoursResult && hoursResult.ok ? hoursResult.data : {};
 
+  const [weekReport, overIds, stripBase] = await Promise.all([
+    getReportTime(supabase, { range: reportTimeRange("this_week", today) }),
+    listProjectOverEstimateIds(supabase, tenant.id),
+    listProjectStripBase(supabase, tenant.id),
+  ]);
+  if (!weekReport.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(weekReport.error, { tenantId: tenant.id, module: "projects" })}
+      />
+    );
+  }
+  if (!overIds.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(overIds.error, { tenantId: tenant.id, module: "projects" })}
+      />
+    );
+  }
+  if (!stripBase.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(stripBase.error, { tenantId: tenant.id, module: "projects" })}
+      />
+    );
+  }
+
+  const monthProjects = stripBase.data.filter((project) => projectInMonth(project.startDate, today));
+  const profitTargets = new Map<string, { id: string; companyId: string | null; contactId: string | null }>();
+  for (const project of monthProjects) {
+    profitTargets.set(project.id, {
+      id: project.id,
+      companyId: project.companyId,
+      contactId: project.contactId,
+    });
+  }
+  for (const project of rows) {
+    if (!profitTargets.has(project.id)) {
+      profitTargets.set(project.id, {
+        id: project.id,
+        companyId: project.companyId,
+        contactId: project.contactId,
+      });
+    }
+  }
+  const includeCosts =
+    enabledModuleIds.includes("expenses") || features.includes(featureKey("core_crm", "quotes"));
+  const profitsResult = await getProjectJobProfits(
+    supabase,
+    tenant.id,
+    [...profitTargets.values()],
+    { today, currency, includeCosts },
+  );
+  if (!profitsResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(profitsResult.error, {
+          tenantId: tenant.id,
+          module: "projects",
+        })}
+      />
+    );
+  }
+  const profits = profitsResult.data;
+  const summary = projectStripSummary({
+    activeCount: counts.in_progress,
+    weekMinutes: weekReport.data.totalMinutes,
+    weekPeopleCount: weekReport.data.peopleCount,
+    monthProfitCents: projectMonthProfitCents(
+      monthProjects.map((project) => ({
+        startDate: project.startDate,
+        leftCents: profits[project.id]?.leftCents ?? 0,
+      })),
+      today,
+    ),
+    overEstimateCount: overIds.data.length,
+  });
+  const stripLabel = filter ? projectStripLabel(filter) : null;
+  const stripEmpty = filter ? projectStripEmptyLine(filter) : null;
+  const clearHref = projectListHref({ stage: stage === "all" ? undefined : stage });
+
   const columns = [
     {
       key: "name",
       header: "Project",
       render: (project: Project) => (
-        <span className="font-medium text-ink">{project.name}</span>
+        <span className="min-w-0">
+          <span className="block font-medium text-ink">{project.name}</span>
+          <ProjectRowLine
+            facts={projectRowFacts({
+              totalMinutes: hoursByProject[project.id]?.totalMinutes ?? 0,
+              estimatedMinutes: project.estimatedMinutes,
+              profit: profits[project.id] ?? null,
+              currency,
+            })}
+          />
+        </span>
       ),
     },
     {
@@ -217,6 +334,26 @@ export default async function ProjectsPage({
           />
         }
       />
+      <div className="mb-4 space-y-2">
+        <ProjectListSummary summary={summary} currency={currency} activeFilter={filter} />
+        {filter && stripLabel ? (
+          <p
+            role="status"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink"
+          >
+            <span>
+              Showing: <span className="font-semibold">{stripLabel}</span>
+            </span>
+            <span className="text-muted">Press the filter again to clear it, or</span>
+            <Link
+              href={clearHref}
+              className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              clear the filter
+            </Link>
+          </p>
+        ) : null}
+      </div>
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
           <ViewSwitcher label="Project stage" items={projectStageFilterItems(counts, stage)} />
@@ -226,24 +363,28 @@ export default async function ProjectsPage({
         </header>
         <CardBody flush className="border-t border-hairline">
           {rows.length === 0 ? (
-            <EmptyState
-              icon={FolderKanban}
-              headingLevel={2}
-              title={stage === "all" ? PROJECTS_EMPTY.title : PROJECTS_EMPTY.filteredTitle}
-              description={stage === "all" ? PROJECTS_EMPTY.list : PROJECTS_EMPTY.filtered}
-              action={
-                stage === "all" ? (
-                  <ProjectDialog
-                    currency={currency}
-                    triggerLabel="Add project"
-                    triggerVariant="primary"
-                    triggerSize="sm"
-                  />
-                ) : (
-                  <Button href="/projects">All projects</Button>
-                )
-              }
-            />
+            stripEmpty ? (
+              <p className="p-4 text-sm text-muted">{stripEmpty}</p>
+            ) : (
+              <EmptyState
+                icon={FolderKanban}
+                headingLevel={2}
+                title={stage === "all" ? PROJECTS_EMPTY.title : PROJECTS_EMPTY.filteredTitle}
+                description={stage === "all" ? PROJECTS_EMPTY.list : PROJECTS_EMPTY.filtered}
+                action={
+                  stage === "all" ? (
+                    <ProjectDialog
+                      currency={currency}
+                      triggerLabel="Add project"
+                      triggerVariant="primary"
+                      triggerSize="sm"
+                    />
+                  ) : (
+                    <Button href="/projects">All projects</Button>
+                  )
+                }
+              />
+            )
           ) : (
             <DataTable
               embedded
