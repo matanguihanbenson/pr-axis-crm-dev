@@ -3,7 +3,9 @@ import { notFound } from "next/navigation";
 import { PaymentReturnModal } from "@/components/client/PaymentReturnModal";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { getClientSession } from "@/lib/auth/session";
+import { resolveTenantSubscription } from "@/lib/db/billing-subscription";
 import { readPaymentOrder } from "@/lib/db/payments";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import type { PaymentOrder } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -46,6 +48,16 @@ export default async function PaymentReturnPage({
       );
     }
     order = result.data;
+  }
+
+  // A paid plan checkout must leave the business with its subscription id. The
+  // signed webhook normally stores it first; this read covers the order that
+  // arrives before the webhook does, or one whose webhook was missed.
+  if (order?.status === "paid" && order.kind === "plan_upgrade") {
+    const admin = getAdminSupabase();
+    if (admin) {
+      await resolveTenantSubscription(admin, session.data.tenant.id, undefined, session.data.tenant.id);
+    }
   }
 
   return <PaymentReturnModal order={order} />;

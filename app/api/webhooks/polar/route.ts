@@ -13,6 +13,7 @@ import { getPaymentProvider } from "@/lib/payments/provider";
 import { resolvePolarProduct } from "@/lib/payments/polar";
 import { sendPaymentReceipt } from "@/lib/payments/receipt";
 import type { ModuleBilling, PaymentKind } from "@/lib/payments/types";
+import { saveTenantPolarIds } from "@/lib/db/billing-subscription";
 import { recordSubscriptionHistory } from "@/lib/db/subscription-history";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
@@ -292,6 +293,10 @@ export async function POST(request: Request) {
         { status: 202 },
       );
     }
+    await saveTenantPolarIds(admin, tenantId, {
+      subscriptionId: event.resourceId,
+      customerId: event.customerId ?? null,
+    });
     const kind = event.type === "subscription_canceled" ? "cancellation" : "revocation";
     const historyKey = historyBaseKey(webhookId, event.eventType, [
       event.resourceId,
@@ -320,6 +325,10 @@ export async function POST(request: Request) {
         { status: 202 },
       );
     }
+    await saveTenantPolarIds(admin, tenantId, {
+      subscriptionId: event.resourceId,
+      customerId: event.customerId ?? null,
+    });
     const started = await startPaymentGrace(admin, {
       tenantId,
       failedAt: event.failedAt,
@@ -372,6 +381,10 @@ export async function POST(request: Request) {
         { status: 202 },
       );
     }
+    await saveTenantPolarIds(admin, tenantId, {
+      subscriptionId: event.resourceId,
+      customerId: event.customerId ?? null,
+    });
     const restored = await restorePaymentGrace(admin, { tenantId, plan: null });
     if (!restored.ok) {
       const error = new AppError("CRM_PAYMENT_FULFILL_FAILED", {
@@ -581,6 +594,10 @@ export async function POST(request: Request) {
   }
 
   if (!fulfilled.data.duplicate && tenantId) {
+    await saveTenantPolarIds(admin, tenantId, {
+      subscriptionId: event.subscriptionId,
+      customerId: event.customerId ?? null,
+    });
     await restoreGraceForPaid(
       fulfilled.data.kind === "plan_upgrade" ? fulfilled.data.plan : null,
     );
