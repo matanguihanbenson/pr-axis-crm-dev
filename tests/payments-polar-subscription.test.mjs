@@ -119,7 +119,11 @@ let tenantJ;
 let tenantK;
 let tenantL;
 let tenantN;
+let tenantS;
 let tenantO;
+let tenantP;
+let tenantQ;
+let tenantR;
 
 let server;
 let baseUrl;
@@ -130,6 +134,7 @@ const sharedEmail = `polar-shared-owner-${stamp}@example.com`;
 const patchAmounts = new Map();
 const deletePeriodEnds = new Map();
 const failPatch = new Set();
+const failUncancel = new Set();
 const calls = [];
 
 async function setSetting(key, value) {
@@ -318,6 +323,9 @@ function startFakePolar() {
         const row = subs.get(id);
         if (!row) return send(404, { detail: "Not Found" });
         if (failPatch.has(id)) return send(500, { detail: "polar write refused" });
+        if (body?.cancel_at_period_end === false && failUncancel.has(id)) {
+          return send(500, { detail: "uncancel refused" });
+        }
         const next =
           body?.cancel_at_period_end === false
             ? { ...row, cancel_at_period_end: false, canceled_at: null, ends_at: null }
@@ -444,6 +452,28 @@ beforeAll(async () => {
     polar_subscription_id: "sub_live_o",
     polar_customer_id: "cus_o",
   });
+  tenantP = await makeTenant("p", {
+    polar_subscription_id: "sub_live_p",
+    polar_customer_id: "cus_p",
+    scheduled_plan: "starter",
+    scheduled_plan_at: new Date(Date.now() + 9 * 86_400_000).toISOString(),
+  });
+  tenantQ = await makeTenant("q", {
+    polar_subscription_id: "sub_live_q",
+    polar_customer_id: "cus_q",
+    scheduled_plan: "starter",
+    scheduled_plan_at: new Date(Date.now() + 11 * 86_400_000).toISOString(),
+  });
+  tenantR = await makeTenant("r", {
+    polar_subscription_id: "sub_live_r",
+    polar_customer_id: "cus_r",
+    scheduled_plan: "starter",
+    scheduled_plan_at: new Date(Date.now() + 13 * 86_400_000).toISOString(),
+  });
+  tenantS = await makeTenant("s", {
+    scheduled_plan: "starter",
+    scheduled_plan_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
+  });
 
   subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
@@ -464,6 +494,15 @@ beforeAll(async () => {
   subs.set("sub_live_l", subscription("sub_live_l", "cus_l", tenantL.id, "prod_agency_fake"));
   subs.set("sub_cancel_n", subscription("sub_cancel_n", "cus_n", tenantN.id));
   subs.set("sub_live_o", subscription("sub_live_o", "cus_o", tenantO.id));
+  subs.set("sub_live_p", {
+    ...subscription("sub_live_p", "cus_p", tenantP.id),
+    cancel_at_period_end: true,
+  });
+  subs.set("sub_live_q", subscription("sub_live_q", "cus_q", tenantQ.id));
+  subs.set("sub_live_r", {
+    ...subscription("sub_live_r", "cus_r", tenantR.id),
+    cancel_at_period_end: true,
+  });
 });
 
 afterAll(async () => {
@@ -967,6 +1006,107 @@ test("a subscription.updated event moves the stored period end", async () => {
   const row = await tenantRow(tenantD.id);
   assert.equal(new Date(row.plan_period_end).getTime(), new Date(endIso).getTime());
   assert.equal(row.polar_subscription_id, "sub_update_d");
+});
+
+test("an upgrade after a cancel clears the Starter move and un-cancels at Polar", async () => {
+  currentSession = sessionFor(ownerI, tenantP);
+  const uncancels = () =>
+    calls.filter((call) => call.method === "PATCH" && call.body?.cancel_at_period_end === false).length;
+  const beforeUncancel = uncancels();
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.doesNotMatch(result.notice ?? "", /old ending could not be removed/);
+  assert.equal(uncancels(), beforeUncancel + 1, "one uncancel PATCH was sent");
+
+  const row = await tenantRow(tenantP.id);
+  assert.equal(row.plan, "full_automate");
+  assert.equal(row.scheduled_plan, null, "the move to Starter is cleared");
+  assert.equal(row.scheduled_plan_at, null);
+  assert.equal(subs.get("sub_live_p").cancel_at_period_end, false, "Polar no longer ends it");
+});
+
+test("an upgrade clears a lower scheduled plan even when Polar holds no cancel", async () => {
+  currentSession = sessionFor(ownerI, tenantQ);
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, null, JSON.stringify(result));
+
+  const row = await tenantRow(tenantQ.id);
+  assert.equal(row.plan, "full_automate");
+  assert.equal(row.scheduled_plan, null, "the old scheduled move is cleared");
+  assert.equal(row.scheduled_plan_at, null);
+});
+
+test("a refused uncancel keeps the plan, says so plainly and leaves the row honest", async () => {
+  failUncancel.add("sub_live_r");
+  currentSession = sessionFor(ownerI, tenantR);
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.match(result.notice ?? "", /old ending could not be removed at Polar/);
+
+  const row = await tenantRow(tenantR.id);
+  assert.equal(row.plan, "full_automate", "the paid plan still starts");
+  assert.equal(row.scheduled_plan, "starter", "the row keeps the ending Polar still holds");
+  assert.equal(subs.get("sub_live_r").cancel_at_period_end, true);
+});
+
+test("a paid order.paid upgrade also clears an old scheduled move", async () => {
+  const inserted = await service
+    .from("payment_orders")
+    .insert({
+      tenant_id: tenantS.id,
+      user_id: ownerI.id,
+      provider: "polar",
+      kind: "plan_upgrade",
+      plan: "full_automate",
+      amount_cents: 4900,
+      currency: "USD",
+      status: "pending",
+    })
+    .select("id")
+    .single();
+  assert.equal(inserted.error, null, String(inserted.error));
+  const order = inserted.data;
+
+  const raw = JSON.stringify({
+    type: "order.paid",
+    data: {
+      id: `evt_upgrade_${stamp}`,
+      metadata: {
+        order_id: order.id,
+        tenant_id: tenantS.id,
+        kind: "plan_upgrade",
+        plan: "full_automate",
+      },
+      subtotal_amount: 4900,
+      total_amount: 4900,
+      currency: "usd",
+      product_id: "prod_agency_fake",
+      customer: { id: `cus_upgrade_${stamp}`, external_id: tenantS.id },
+      external_customer_id: tenantS.id,
+      subscription_id: `sub_upgrade_${stamp}`,
+    },
+  });
+  const signed = sign(raw);
+  const response = await POST(
+    new Request("http://localhost:3000/api/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": signed.id,
+        "webhook-timestamp": signed.timestamp,
+        "webhook-signature": signed.signature,
+      },
+      body: raw,
+    }),
+  );
+  assert.equal(response.status, 200);
+
+  const row = await tenantRow(tenantS.id);
+  assert.equal(row.plan, "full_automate");
+  assert.equal(row.scheduled_plan, null, "the old schedule is cleared on the paid path");
 });
 
 test("the signed webhook fills both Polar ids on the business", async () => {

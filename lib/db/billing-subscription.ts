@@ -6,7 +6,7 @@ import { logHealthEvent } from "@/lib/errors/log";
 import { AUTOMATIC_ACTOR, recordActivity } from "./activity";
 import { fulfillPaymentOrder, startPaymentOrder } from "./payments";
 import { schedulePaymentPlanDowngrade } from "./plan-change";
-import { changeTenantPlan } from "./tenant-plan";
+import { changeTenantPlan, settleUpgradeEnding } from "./tenant-plan";
 import {
   changePolarSubscription,
   cancelPolarSubscription,
@@ -37,6 +37,8 @@ export type SubscriptionChange = {
   amountCents: number | null;
   orderId: string | null;
   amountPending: boolean;
+  /** True when an old cancel or schedule could not be removed at Polar. */
+  endingKept: boolean;
 };
 
 export type SubscriptionCancellation = {
@@ -379,6 +381,7 @@ export async function changeTenantSubscription(
           amountCents: 0,
           orderId: null,
           amountPending: false,
+          endingKept: false,
         },
       };
     }
@@ -433,6 +436,8 @@ export async function changeTenantSubscription(
     }
   }
 
+  const settled = await settleUpgradeEnding(admin, { tenantId: input.tenantId, plan });
+
   return {
     ok: true,
     data: {
@@ -442,6 +447,7 @@ export async function changeTenantSubscription(
       amountCents,
       orderId,
       amountPending,
+      endingKept: settled.endingKept,
     },
   };
 }

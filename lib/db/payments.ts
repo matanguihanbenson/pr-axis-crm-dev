@@ -12,6 +12,7 @@ import type {
 } from "@/lib/payments/types";
 import { AUTOMATIC_ACTOR, recordActivity } from "./activity";
 import { readModuleProduct } from "./module-store";
+import { settleUpgradeEnding } from "./tenant-plan";
 import type { Result } from "./result";
 
 export type StartedPaymentOrder = {
@@ -342,6 +343,8 @@ export async function fulfillPaymentOrder(
             targetType: "plan",
             targetLabel: planActivityLabel(fulfilled.plan),
           });
+          // A paid upgrade removes any old ending, so no later move drops the plan.
+          await settleUpgradeEnding(admin, { tenantId, plan: fulfilled.plan });
         } else if (fulfilled.kind === "module_purchase" && fulfilled.moduleCode) {
           const product = await readModuleProduct(fulfilled.moduleCode);
           await recordActivity({

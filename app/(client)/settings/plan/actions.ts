@@ -355,7 +355,12 @@ export async function changeSubscriptionAction(
                   nextWords,
                   dateWords,
                 );
-        return { error: null, notice };
+        return {
+          error: null,
+          notice: changed.data.endingKept
+            ? `${notice} ${PAYMENT_COPY.upgradeEndingKept}`
+            : notice,
+        };
       },
     );
 

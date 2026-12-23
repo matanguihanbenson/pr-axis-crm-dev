@@ -5,7 +5,11 @@ import { MODULES, planModuleIds } from "@/lib/modules";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { downgradeConfirmationLine, type PlanChangeImpact } from "@/lib/plan-change";
+import { planRank } from "@/lib/payments/plan-change";
+import { readPolarSubscription, uncancelPolarSubscription } from "@/lib/payments/polar";
+import { logHealthEvent } from "@/lib/errors/log";
 import { PLAN_LABEL } from "@/lib/plans";
+import { AUTOMATIC_ACTOR, recordActivity } from "./activity";
 import { query, type Result } from "./result";
 import type { TenantPlan } from "./types";
 
@@ -237,4 +241,103 @@ export async function changeTenantPlan(
       confirmation: preview.data.confirmation,
     },
   };
+}
+
+/**
+ * After a paid upgrade, remove the old ending: un-cancel the Polar subscription
+ * and clear a lower scheduled plan. The upgrade itself never fails here; when
+ * Polar refuses, the row keeps the real cancel and the caller says so plainly.
+ */
+export async function settleUpgradeEnding(
+  admin: SupabaseClient,
+  input: { tenantId: string; plan: string },
+): Promise<{ ok: boolean; endingKept: boolean }> {
+  const row = await query<{
+    scheduled_plan: string | null;
+    polar_subscription_id: string | null;
+  } | null>(() =>
+    admin
+      .from("tenants")
+      .select("scheduled_plan, polar_subscription_id")
+      .eq("id", input.tenantId)
+      .maybeSingle<{ scheduled_plan: string | null; polar_subscription_id: string | null }>(),
+  );
+  if (!row.ok || !row.data) return { ok: false, endingKept: true };
+
+  let changed = false;
+  let endingKept = false;
+
+  // Try Polar first. When the uncancel fails, Polar still ends the subscription,
+  // so the row must keep its scheduled move rather than deny the real ending.
+  if (row.data.polar_subscription_id) {
+    const live = await readPolarSubscription(row.data.polar_subscription_id);
+    if (live.ok && live.data.cancelAtPeriodEnd) {
+      const keptPeriodEnd = live.data.currentPeriodEnd;
+      const kept = await uncancelPolarSubscription(row.data.polar_subscription_id);
+      if (!kept.ok) {
+        endingKept = true;
+        await logHealthEvent(
+          admin,
+          new AppError("CRM_PAYMENT_START_FAILED", {
+            detail: {
+              reason: "polar_uncancel_failed",
+              status: kept.status,
+              subscriptionId: row.data.polar_subscription_id,
+            },
+            module: "payments",
+          }),
+          { tenantId: input.tenantId, module: "payments" },
+        );
+        // The cancel is real at Polar, so the row says so until it can be removed.
+        await admin
+          .from("tenants")
+          .update({
+            scheduled_plan: "starter",
+            scheduled_plan_at: keptPeriodEnd,
+            ...(keptPeriodEnd ? { plan_period_end: keptPeriodEnd } : {}),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", input.tenantId);
+        return { ok: true, endingKept };
+      }
+      changed = true;
+      if (kept.data.currentPeriodEnd) {
+        await admin
+          .from("tenants")
+          .update({
+            plan_period_end: kept.data.currentPeriodEnd,
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", input.tenantId);
+      }
+    }
+  }
+
+  if (
+    row.data.scheduled_plan &&
+    planRank(input.plan) > planRank(row.data.scheduled_plan)
+  ) {
+    const cleared = await admin
+      .from("tenants")
+      .update({
+        scheduled_plan: null,
+        scheduled_plan_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", input.tenantId);
+    if (cleared.error) return { ok: false, endingKept: true };
+    changed = true;
+  }
+
+  if (changed) {
+    await recordActivity({
+      tenantId: input.tenantId,
+      actor: AUTOMATIC_ACTOR,
+      action: "plan.changed",
+      targetType: "plan",
+      targetLabel: PLAN_LABEL[input.plan as keyof typeof PLAN_LABEL] ?? input.plan,
+    });
+  }
+
+  return { ok: true, endingKept };
 }
