@@ -25,6 +25,9 @@ type RepeatRow = {
   first_date: string;
   next_date: string;
   state: InvoiceRepeatState;
+  copies_made: number | string;
+  ends_after: number | string | null;
+  paused_reason: string | null;
   currency: string;
   note: string | null;
   total_cents: number | string;
@@ -45,6 +48,9 @@ export type CustomerInvoiceRepeat = {
   firstDate: string;
   nextDate: string;
   state: InvoiceRepeatState;
+  copiesMade: number;
+  endsAfter: number | null;
+  pausedReason: string | null;
   currency: string;
   note: string | null;
   totalCents: number;
@@ -54,7 +60,7 @@ export type CustomerInvoiceRepeat = {
 };
 
 const REPEAT_SELECT =
-  "id, source_invoice_id, contact_id, company_id, customer_name, frequency, first_date, next_date, state, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
+  "id, source_invoice_id, contact_id, company_id, customer_name, frequency, first_date, next_date, state, copies_made, ends_after, paused_reason, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
 
 function mapRepeat(row: RepeatRow): CustomerInvoiceRepeat {
   return {
@@ -68,6 +74,9 @@ function mapRepeat(row: RepeatRow): CustomerInvoiceRepeat {
     firstDate: row.first_date,
     nextDate: row.next_date,
     state: row.state,
+    copiesMade: Number(row.copies_made ?? 0),
+    endsAfter: row.ends_after === null ? null : Number(row.ends_after),
+    pausedReason: row.paused_reason,
     currency: row.currency,
     note: row.note,
     totalCents: Number(row.total_cents),
@@ -117,7 +126,7 @@ export async function createCustomerInvoiceRepeat(
   supabase: SupabaseClient,
   tenantId: string,
   invoiceId: string,
-  input: { frequency: InvoiceRepeatFrequency; firstDate: string },
+  input: { frequency: InvoiceRepeatFrequency; firstDate: string; endsAfter?: number | null },
 ): Promise<Result<{ id: string }>> {
   const made = await query<string | null>(async () => {
     const { data, error } = await supabase.rpc("create_customer_invoice_repeat", {
@@ -125,6 +134,7 @@ export async function createCustomerInvoiceRepeat(
       p_invoice: invoiceId,
       p_frequency: input.frequency,
       p_first_date: input.firstDate,
+      p_ends_after: input.endsAfter ?? null,
     });
     return { data: (data as string | null) ?? null, error };
   });

@@ -55,7 +55,89 @@ export const INVOICE_REPEAT = {
   stoppedToast: "Repeat stopped",
   stoppedDetail: "This repeat will make no more drafts.",
   stateFailed: "The repeat was not changed. Try again.",
+  endsAfter: "Last copy (optional)",
+  endsAfterHint: "Leave it empty to repeat until you stop it.",
+  badEnds: "The last copy must be a whole number from 1 to 999.",
+  copies: (count: number) => (count === 1 ? "1 copy made." : `${count} copies made.`),
+  pausedReasonTitle: "Why it paused",
 } as const;
+
+const DAY = 86_400_000;
+
+function toUtc(date: string): number {
+  return Date.UTC(
+    Number(date.slice(0, 4)),
+    Number(date.slice(5, 7)) - 1,
+    Number(date.slice(8, 10)),
+  );
+}
+
+function toDate(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** The first day of the month, and the last day of the same month. */
+function monthBounds(date: string): { first: string; last: string } {
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const first = `${date.slice(0, 7)}-01`;
+  const last = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+  return { first, last };
+}
+
+/**
+ * The next copy date, the same rule the database uses: weekly adds 7 days, and
+ * monthly, quarterly and yearly keep the first day's day-of-month, clamped to
+ * the last day of a short month, so 31 January monthly is 28 February.
+ */
+export function repeatNextDate(
+  frequency: InvoiceRepeatFrequency,
+  from: string,
+  first: string,
+): string {
+  if (frequency === "weekly") return toDate(toUtc(from) + 7 * DAY);
+  const months = frequency === "monthly" ? 1 : frequency === "quarterly" ? 3 : 12;
+  const anchorDay = Number(first.slice(8, 10));
+  const startFirst = monthBounds(from).first;
+  const targetFirst = new Date(
+    Date.UTC(
+      Number(startFirst.slice(0, 4)),
+      Number(startFirst.slice(5, 7)) - 1 + months,
+      1,
+    ),
+  )
+    .toISOString()
+    .slice(0, 10);
+  const last = monthBounds(targetFirst).last;
+  return `${targetFirst.slice(0, 7)}-${String(Math.min(anchorDay, Number(last.slice(8, 10)))).padStart(2, "0")}`;
+}
+
+export type RepeatSummary = {
+  frequency: InvoiceRepeatFrequency;
+  nextDate: string;
+  state: InvoiceRepeatState;
+  copiesMade: number;
+  endsAfter: number | null;
+};
+
+const FREQUENCY_WORDS: Record<InvoiceRepeatFrequency, string> = {
+  weekly: "weekly",
+  monthly: "monthly",
+  quarterly: "every 3 months",
+  yearly: "yearly",
+};
+
+/** The quiet line: "Repeats monthly. Next copy on 2027-01-22." */
+export function repeatSummaryWords(summary: RepeatSummary): string {
+  const head = `Repeats ${FREQUENCY_WORDS[summary.frequency]}.`;
+  const made = summary.copiesMade > 0 ? ` ${INVOICE_REPEAT.copies(summary.copiesMade)}` : "";
+  if (summary.state === "paused") return `${head} Paused.${made}`;
+  if (summary.state === "stopped") {
+    const limit = summary.endsAfter ? ` after ${summary.endsAfter} copies` : "";
+    return `${head} Stopped${limit}.${made}`;
+  }
+  return `${head} Next copy on ${summary.nextDate}.${made}`;
+}
 
 export function isInvoiceRepeatFrequency(value: string): value is InvoiceRepeatFrequency {
   return (INVOICE_REPEAT_FREQUENCIES as readonly string[]).includes(value);

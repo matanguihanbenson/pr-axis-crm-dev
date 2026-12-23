@@ -11,7 +11,7 @@ import { useToast } from "@/components/shared/useToast";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Select } from "@/components/ui/Input";
+import { Input, Select } from "@/components/ui/Input";
 import {
   createInvoiceRepeatAction,
   setInvoiceRepeatStateAction,
@@ -23,6 +23,7 @@ import {
   isInvoiceRepeatFrequency,
   isValidIsoDay,
   repeatRuleWords,
+  repeatSummaryWords,
   type InvoiceRepeatFrequency,
   type InvoiceRepeatState,
 } from "@/lib/invoice-repeats";
@@ -52,6 +53,7 @@ export function InvoiceRepeats({
   const [open, setOpen] = useState(false);
   const [frequency, setFrequency] = useState<InvoiceRepeatFrequency>("monthly");
   const [firstDate, setFirstDate] = useState(today ?? "");
+  const [endsAfter, setEndsAfter] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [stopRepeat, setStopRepeat] = useState<CustomerInvoiceRepeat | null>(null);
@@ -59,6 +61,7 @@ export function InvoiceRepeats({
   function openDialog() {
     setFrequency("monthly");
     setFirstDate(today ?? "");
+    setEndsAfter("");
     setError(null);
     setOpen(true);
   }
@@ -74,11 +77,17 @@ export function InvoiceRepeats({
       setError(INVOICE_REPEAT.pastDay);
       return;
     }
+    const limit = endsAfter.trim() === "" ? null : Number(endsAfter);
+    if (limit !== null && (!Number.isInteger(limit) || limit < 1 || limit > 999)) {
+      setError(INVOICE_REPEAT.badEnds);
+      return;
+    }
     setPending("save");
     try {
       const result = await createInvoiceRepeatAction(sourceInvoiceId, {
         frequency,
         firstDate,
+        endsAfter: limit,
       });
       if (result.error) {
         setError(result.error);
@@ -166,6 +175,20 @@ export function InvoiceRepeats({
                           firstDate: repeat.firstDate,
                         })}
                       </p>
+                      <p className="text-xs tabular-nums text-muted">
+                        {repeatSummaryWords({
+                          frequency: repeat.frequency,
+                          nextDate: repeat.nextDate,
+                          state: repeat.state,
+                          copiesMade: repeat.copiesMade,
+                          endsAfter: repeat.endsAfter,
+                        })}
+                      </p>
+                      {repeat.pausedReason ? (
+                        <p className="text-xs text-muted wrap-anywhere">
+                          {INVOICE_REPEAT.pausedReasonTitle}: {repeat.pausedReason}
+                        </p>
+                      ) : null}
                     </div>
                     <Badge
                       tone={
@@ -280,6 +303,14 @@ export function InvoiceRepeats({
               label={INVOICE_REPEAT.firstDay}
               value={(firstDate || undefined) as ISODateString | undefined}
               onChange={(value) => setFirstDate(value ?? "")}
+            />
+            <Input
+              label={INVOICE_REPEAT.endsAfter}
+              value={endsAfter}
+              onChange={(event) => setEndsAfter(event.target.value)}
+              inputMode="numeric"
+              maxLength={3}
+              hint={INVOICE_REPEAT.endsAfterHint}
             />
             {showPreview ? (
               <p className="text-sm text-muted">

@@ -438,7 +438,7 @@ export async function removeInvoiceFileAction(
 
 export async function createInvoiceRepeatAction(
   invoiceId: string,
-  input: { frequency: string; firstDate: string },
+  input: { frequency: string; firstDate: string; endsAfter?: number | null },
 ): Promise<{ error: string | null }> {
   let tenantId: string | undefined;
   try {
@@ -449,10 +449,15 @@ export async function createInvoiceRepeatAction(
     if (!isValidIsoDay(input.firstDate)) return { error: INVOICE_REPEAT.badDay };
     const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
     if (input.firstDate < today) return { error: INVOICE_REPEAT.pastDay };
+    const endsAfter = input.endsAfter ?? null;
+    if (endsAfter !== null && (!Number.isInteger(endsAfter) || endsAfter < 1 || endsAfter > 999)) {
+      return { error: INVOICE_REPEAT.badEnds };
+    }
 
     const result = await createCustomerInvoiceRepeat(supabase, tenantId, invoiceId, {
       frequency: input.frequency,
       firstDate: input.firstDate,
+      endsAfter,
     });
     if (!result.ok) return { error: await caught(result.error, INVOICE_REPEAT.failed, tenantId) };
 

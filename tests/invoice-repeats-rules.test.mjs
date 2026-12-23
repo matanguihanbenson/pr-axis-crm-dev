@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import { repeatNextDate, repeatSummaryWords, INVOICE_REPEAT } from "../lib/invoice-repeats.ts";
+
+const rules = readFileSync("supabase/migrations/20261222160000_invoice_repeat_rules.sql", "utf8");
+const base = readFileSync("supabase/migrations/20261215013000_customer_invoice_repeats.sql", "utf8");
+
+test("the next date keeps the first day and clamps a short month", () => {
+  assert.equal(repeatNextDate("monthly", "2024-01-31", "2024-01-31"), "2024-02-29");
+  assert.equal(repeatNextDate("monthly", "2026-01-31", "2026-01-31"), "2026-02-28");
+  assert.equal(repeatNextDate("monthly", "2024-02-29", "2024-01-31"), "2024-03-31");
+  assert.equal(repeatNextDate("monthly", "2028-02-29", "2028-02-29"), "2028-03-29");
+  assert.equal(repeatNextDate("weekly", "2026-12-28", "2026-12-28"), "2027-01-04");
+  assert.equal(repeatNextDate("quarterly", "2026-11-30", "2026-11-30"), "2027-02-28");
+  assert.equal(repeatNextDate("yearly", "2028-02-29", "2028-02-29"), "2029-02-28");
+});
+
+test("the quiet line says the rule, the next copy and the count", () => {
+  assert.equal(
+    repeatSummaryWords({
+      frequency: "monthly",
+      nextDate: "2027-01-22",
+      state: "active",
+      copiesMade: 0,
+      endsAfter: null,
+    }),
+    "Repeats monthly. Next copy on 2027-01-22.",
+  );
+  assert.equal(
+    repeatSummaryWords({
+      frequency: "weekly",
+      nextDate: "2026-12-28",
+      state: "active",
+      copiesMade: 3,
+      endsAfter: 12,
+    }),
+    "Repeats weekly. Next copy on 2026-12-28. 3 copies made.",
+  );
+  assert.equal(
+    repeatSummaryWords({
+      frequency: "monthly",
+      nextDate: "2027-01-22",
+      state: "paused",
+      copiesMade: 1,
+      endsAfter: null,
+    }),
+    "Repeats monthly. Paused. 1 copy made.",
+  );
+  assert.equal(
+    repeatSummaryWords({
+      frequency: "monthly",
+      nextDate: "2027-01-22",
+      state: "stopped",
+      copiesMade: 6,
+      endsAfter: 6,
+    }),
+    "Repeats monthly. Stopped after 6 copies. 6 copies made.",
+  );
+  assert.equal(INVOICE_REPEAT.press, "Repeat this invoice");
+});
+
+test("one copy per period, never a sent one", () => {
+  assert.ok(base.includes("unique (repeat_id, period_date)"));
+  assert.ok(base.includes("on conflict (repeat_id, period_date) do nothing"));
+  assert.ok(base.includes("'draft',"));
+  assert.ok(base.includes("v_repeat.currency,\n          v_note,\n          'draft',"));
+  assert.ok(rules.includes("on conflict (repeat_id, period_date) do nothing"));
+});
+
+test("a paused rule is skipped, and a void or gone invoice pauses it", () => {
+  assert.ok(rules.includes("where state = 'active' and next_date <= v_today"));
+  assert.ok(rules.includes("The business is not active. The repeat is paused."));
+  assert.ok(
+    rules.includes(
+      "The source invoice is void. Resume the repeat after you choose a valid invoice.",
+    ),
+  );
+  assert.ok(
+    rules.includes("The source invoice is gone. Set up the repeat again from a saved invoice."),
+  );
+  assert.ok(
+    rules.includes("The source invoice has no lines. Add lines to the repeat, then resume it."),
+  );
+  assert.ok(rules.includes("set state = 'paused',"));
+});
+
+test("the last copy stops the rule and counts the copies", () => {
+  assert.ok(rules.includes("v_repeat.copies_made >= v_repeat.ends_after"));
+  assert.ok(rules.includes("set state = 'stopped', stopped_at = coalesce(stopped_at, now())"));
+  assert.ok(rules.includes("set copies_made = copies_made + 1"));
+  assert.ok(rules.includes("ends_after between 1 and 999"));
+  // The loop stops before it makes a copy past the limit.
+  const guard = rules.indexOf("-- The last copy already exists");
+  const make = rules.indexOf("v_run_id := null;");
+  assert.ok(guard > 0 && make > guard);
+});
+
+test("the copy keeps the customer, note, lines, prices, currency and gap", () => {
+  assert.ok(rules.includes("v_repeat.currency,"));
+  assert.ok(rules.includes("v_repeat.note"));
+  assert.ok(
+    rules.includes("v_gap := greatest(coalesce(v_source.due_date - v_source.issue_date, 14), 0);"),
+  );
+  assert.ok(rules.includes("v_period + v_gap"));
+  assert.ok(rules.includes("rl.description, rl.quantity,"));
+  assert.ok(rules.includes("rl.unit_price_cents, rl.amount_cents, rl.position"));
+  assert.ok(rules.includes("insert into public.activity_log"));
+  assert.ok(rules.includes("'invoice.repeated'"));
+});
+
+test("the copy reaches the Activity page and the contact Timeline", () => {
+  const activity = readFileSync("lib/activity.ts", "utf8");
+  const story = readFileSync("lib/contact-story.ts", "utf8");
+  const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
+  assert.ok(activity.includes('"invoice.repeated"'));
+  assert.ok(activity.includes("made a repeat draft invoice"));
+  assert.ok(story.includes('"invoice.repeated"'));
+  assert.ok(story.includes("Repeat draft invoice"));
+  assert.ok(timeline.includes('row.action === "invoice.repeated"'));
+});

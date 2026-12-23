@@ -21,6 +21,7 @@ export const ACTIVITY_ACTIONS = [
   "quote.declined",
   "invoice.created",
   "invoice.updated",
+  "invoice.repeated",
   "invoice.sent",
   "invoice.paid",
   "invoice.voided",
@@ -108,6 +109,8 @@ export function activitySentence(entry: ActivityWords): string {
       return `${actor} created invoice ${label}.`;
     case "invoice.updated":
       return `${actor} updated invoice ${label}.`;
+    case "invoice.repeated":
+      return `${actor} made a repeat draft invoice ${label}.`;
     case "invoice.sent":
       return `${actor} sent invoice ${label}.`;
     case "invoice.paid":

@@ -57,6 +57,10 @@ async function handleRequest(request: Request) {
   // never fails the reminder run and never marks the week as sent.
   const recap = await sendWeeklyRecaps(admin, { from });
 
+  // The repeat generator is idempotent per period, so this daily call only
+  // covers a day the hourly database job missed; it never doubles a copy.
+  const repeats = await admin.rpc("generate_due_customer_invoice_repeats", {});
+
   if (!result.ok) {
     return NextResponse.json({ ok: false, recap }, { status: 503 });
   }
@@ -67,6 +71,7 @@ async function handleRequest(request: Request) {
     skipped: result.skipped,
     failed: result.failed,
     recap: { sent: recap.sent, skipped: recap.skipped, refused: recap.refused },
+    repeats: { created: typeof repeats.data === "number" ? repeats.data : 0, ok: !repeats.error },
   });
 }
 
