@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { listEmailTemplates } from "@/lib/db/email-templates";
 import { readModuleProduct } from "@/lib/db/module-store";
 import type { Tenant } from "@/lib/db/types";
-import type { EmailTemplateDraft } from "@/lib/email-templates";
+import { draftFromTemplate } from "@/lib/email-templates";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { emailBusinessFacts } from "@/lib/mail/email-template-facts";
@@ -148,14 +148,7 @@ export async function sendPaymentReceipt(
     : undefined;
   if (template) {
     try {
-      const draft: EmailTemplateDraft = {
-        name: template.name,
-        kind: template.kind,
-        subject: template.subject,
-        blocks: template.blocks,
-        accentColor: template.accentColor,
-        font: template.font,
-      };
+      const draft = draftFromTemplate(template);
       const rendered = await renderEmailTemplate(
         draft,
         business,

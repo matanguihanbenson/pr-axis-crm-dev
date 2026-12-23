@@ -3,6 +3,7 @@ import { AppError } from "@/lib/errors";
 import {
   copyEmailTemplateName,
   draftFromTemplate,
+  resolveEmailDesign,
   type EmailBlock,
   type EmailTemplateRecord,
   type EmailTemplateSaveInput,
@@ -10,7 +11,7 @@ import {
 import { query, type Result } from "./result";
 
 const COLUMNS =
-  "id, tenant_id, name, kind, subject, blocks, accent_color, font, created_at, updated_at";
+  "id, tenant_id, name, kind, subject, blocks, page_background, content_background, text_color, accent_color, font, width, created_at, updated_at";
 
 type EmailTemplateRow = {
   id: string;
@@ -19,13 +20,25 @@ type EmailTemplateRow = {
   kind: EmailTemplateRecord["kind"];
   subject: string;
   blocks: unknown;
+  page_background: string | null;
+  content_background: string | null;
+  text_color: string | null;
   accent_color: string;
   font: EmailTemplateRecord["font"];
+  width: string | null;
   created_at: string;
   updated_at: string;
 };
 
 function toRecord(row: EmailTemplateRow): EmailTemplateRecord {
+  const design = resolveEmailDesign({
+    pageBackground: row.page_background,
+    contentBackground: row.content_background,
+    textColor: row.text_color,
+    accentColor: row.accent_color,
+    font: row.font,
+    width: row.width,
+  });
   return {
     id: row.id,
     tenantId: row.tenant_id,
@@ -33,8 +46,7 @@ function toRecord(row: EmailTemplateRow): EmailTemplateRecord {
     kind: row.kind,
     subject: row.subject,
     blocks: Array.isArray(row.blocks) ? (row.blocks as EmailBlock[]) : [],
-    accentColor: row.accent_color,
-    font: row.font,
+    ...design,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -83,13 +95,18 @@ export async function saveEmailTemplate(
   tenantId: string,
   input: EmailTemplateSaveInput,
 ): Promise<Result<EmailTemplateRecord>> {
+  const design = resolveEmailDesign(input);
   const values = {
     name: input.name,
     kind: input.kind,
     subject: input.subject,
     blocks: input.blocks,
-    accent_color: input.accentColor,
-    font: input.font,
+    page_background: design.pageBackground,
+    content_background: design.contentBackground,
+    text_color: design.textColor,
+    accent_color: design.accentColor,
+    font: design.font,
+    width: design.width,
     updated_at: new Date().toISOString(),
   };
 

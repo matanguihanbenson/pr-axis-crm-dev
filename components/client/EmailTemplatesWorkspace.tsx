@@ -28,6 +28,7 @@ import {
   sendEmailTemplateTestAction,
   uploadEmailImageAction,
 } from "@/app/(client)/settings/emails/actions";
+import { DesignPanel } from "@/components/client/email-templates/DesignPanel";
 import { StarterDesigns } from "@/components/client/email-templates/StarterDesigns";
 import { TemplateList } from "@/components/client/email-templates/TemplateList";
 import { TemplatePreview } from "@/components/client/email-templates/TemplatePreview";
@@ -38,7 +39,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
   EMAIL_BLOCK_TYPES,
-  EMAIL_FONTS,
   EMAIL_IMAGE_WIDTHS,
   EMAIL_SPACER_SIZES,
   EMAIL_SUBJECT_HINT,
@@ -48,6 +48,7 @@ import {
   EMAIL_TEMPLATE_KIND_LABELS,
   MERGE_TAGS,
   SAMPLE_TEMPLATES,
+  defaultEmailDesign,
   draftFromTemplate,
   emailSubjectCountLabel,
   emailSubjectIsLong,
@@ -89,8 +90,6 @@ const KIND_OPTIONS = EMAIL_TEMPLATE_KINDS.map((kind) => ({
   value: kind,
   label: EMAIL_TEMPLATE_KIND_LABELS[kind],
 }));
-
-const FONT_OPTIONS = EMAIL_FONTS.map((font) => ({ value: font.id, label: font.label }));
 
 const BLOCK_ICONS: Record<EmailBlockType, LucideIcon> = {
   heading: HeadingIcon,
@@ -297,14 +296,13 @@ export function EmailTemplatesWorkspace({
   }
 
   function applySample(sample: SampleEmailTemplate) {
-    setDraft({
+    setDraft((current) => ({
+      ...current,
       name: sample.name,
       kind: sample.kind,
       subject: sample.subject,
       blocks: sample.blocks.map((block) => ({ ...block })),
-      accentColor: draft.accentColor,
-      font: draft.font,
-    });
+    }));
     setSelectedBlock(0);
     setError(null);
     setFields({});
@@ -840,23 +838,6 @@ export function EmailTemplatesWorkspace({
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Input
-              label="Accent color"
-              value={draft.accentColor}
-              maxLength={7}
-              error={fields.accentColor}
-              hint="Use a hex color, such as #60a5fa."
-              onChange={(event) => change({ accentColor: event.target.value })}
-            />
-            <Select
-              label="Font"
-              value={draft.font}
-              options={FONT_OPTIONS}
-              onChange={(value) => change({ font: value as EmailTemplateDraft["font"] })}
-            />
-          </div>
-
           <div className="rounded-control border border-hairline p-3">
             <p className="text-xs text-muted">
               Your logo comes from your business profile. If it is empty, your business name shows
@@ -868,6 +849,13 @@ export function EmailTemplatesWorkspace({
           </div>
 
           <StarterDesigns designs={EMAIL_STARTER_DESIGNS} onUse={requestDesign} />
+
+          <DesignPanel
+            draft={draft}
+            fields={fields}
+            onChange={change}
+            onReset={() => change(defaultEmailDesign(defaultAccentColor))}
+          />
 
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.9fr)] xl:grid-cols-[9.5rem_minmax(0,1fr)_minmax(19.5rem,0.95fr)]">
             <div className="contents lg:col-start-1 lg:row-start-1 lg:grid lg:grid-cols-[8.5rem_minmax(0,1fr)] lg:gap-4 xl:contents">

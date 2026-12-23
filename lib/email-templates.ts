@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { defaultBrandColor, themeIds, themeLabels, themes } from "@/lib/themes";
 
 export const EMAIL_TEMPLATE_KINDS = ["general", "new_leads", "receipt", "invoice"] as const;
 export type EmailTemplateKind = (typeof EMAIL_TEMPLATE_KINDS)[number];
@@ -27,10 +28,83 @@ export const EMAIL_FONTS = [
     label: "Mono",
     stack: "'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace",
   },
+  {
+    id: "rounded",
+    label: "Rounded sans",
+    stack: "'Arial Rounded MT Bold', 'Trebuchet MS', Verdana, Arial, sans-serif",
+  },
 ] as const;
 
-export const EMAIL_FONT_IDS = ["sans", "serif", "mono"] as const;
+export const EMAIL_FONT_IDS = ["sans", "serif", "mono", "rounded"] as const;
 export type EmailFont = (typeof EMAIL_FONT_IDS)[number];
+
+export const EMAIL_WIDTH_IDS = ["narrow", "wide"] as const;
+export type EmailWidth = (typeof EMAIL_WIDTH_IDS)[number];
+export const EMAIL_WIDTHS = [
+  { id: "narrow", label: "Narrow (600)", width: 600 },
+  { id: "wide", label: "Wide (640)", width: 640 },
+] as const;
+export const EMAIL_WIDTH_PX: Record<EmailWidth, number> = { narrow: 600, wide: 640 };
+
+export type EmailColorSettingKey =
+  | "pageBackground"
+  | "contentBackground"
+  | "textColor"
+  | "accentColor";
+
+export const EMAIL_COLOR_SETTINGS = [
+  { key: "pageBackground", label: "Page background" },
+  { key: "contentBackground", label: "Content background" },
+  { key: "textColor", label: "Text colour" },
+  { key: "accentColor", label: "Button colour" },
+] as const satisfies ReadonlyArray<{
+  key: EmailColorSettingKey;
+  label: string;
+}>;
+
+export type EmailColorSwatch = { label: string; value: string };
+
+export const EMAIL_DESIGN_DEFAULTS = {
+  pageBackground: "#F4F5F6",
+  contentBackground: "#FFFFFF",
+  textColor: "#17191D",
+  accentColor: defaultBrandColor,
+  font: "sans",
+  width: "narrow",
+} as const;
+
+export const EMAIL_DESIGN_SWATCHES: Record<
+  EmailColorSettingKey,
+  readonly EmailColorSwatch[]
+> = {
+  pageBackground: [
+    { label: "Light page", value: themes.charcoal.light.bg },
+    { label: "White", value: themes.charcoal.light.surface },
+    { label: "Dark page", value: themes.charcoal.dark.bg },
+    { label: "Dark surface", value: themes.charcoal.dark.surface },
+  ],
+  contentBackground: [
+    { label: "White", value: themes.charcoal.light.surface },
+    { label: "Light page", value: themes.charcoal.light.bg },
+    { label: "Dark surface", value: themes.charcoal.dark.surface },
+    { label: "Dark raised", value: themes.charcoal.dark.raised },
+  ],
+  textColor: [
+    { label: "Charcoal text", value: themes.charcoal.light.text },
+    { label: "Muted text", value: themes.charcoal.light.muted },
+    { label: "Light text", value: themes.charcoal.dark.text },
+    { label: "White", value: themes.charcoal.light.surface },
+  ],
+  accentColor: themeIds.map((id) => ({ label: themeLabels[id], value: themes[id].light.accent })),
+};
+
+export const EMAIL_DESIGN_COPY = {
+  title: "Design",
+  description:
+    "Set the colours, font and width for this whole email. These settings save with the template and show in the preview and sent email.",
+  reset: "Reset to default",
+  lowContrast: "The text may be hard to read on the content background.",
+} as const;
 
 export const EMAIL_IMAGE_WIDTH_IDS = ["full", "half"] as const;
 export type EmailImageWidth = (typeof EMAIL_IMAGE_WIDTH_IDS)[number];
@@ -94,8 +168,12 @@ export type EmailTemplateDraft = {
   kind: EmailTemplateKind;
   subject: string;
   blocks: EmailBlock[];
+  pageBackground: string;
+  contentBackground: string;
+  textColor: string;
   accentColor: string;
   font: EmailFont;
+  width: EmailWidth;
 };
 
 export type EmailTemplateRecord = EmailTemplateDraft & {
@@ -438,6 +516,11 @@ const previewBlockSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("footer"), text: z.string().max(500, "The footer is too long.") }),
 ]);
 
+const emailColorSchema = z
+  .string()
+  .trim()
+  .regex(/^#[0-9a-fA-F]{6}$/, "Choose a color in the format #60a5fa.");
+
 export const emailTemplateDraftSchema = z.object({
   name: z.string().trim().min(1, "Name the template.").max(80, "The template name is too long."),
   kind: z.enum(EMAIL_TEMPLATE_KINDS),
@@ -451,11 +534,12 @@ export const emailTemplateDraftSchema = z.object({
     .array(blockSchema)
     .min(1, "Add at least one block.")
     .max(20, "An email can have at most 20 blocks."),
-  accentColor: z
-    .string()
-    .trim()
-    .regex(/^#[0-9a-fA-F]{6}$/, "Choose a color in the format #60a5fa."),
+  accentColor: emailColorSchema,
   font: z.enum(EMAIL_FONT_IDS),
+  pageBackground: emailColorSchema.default(EMAIL_DESIGN_DEFAULTS.pageBackground),
+  contentBackground: emailColorSchema.default(EMAIL_DESIGN_DEFAULTS.contentBackground),
+  textColor: emailColorSchema.default(EMAIL_DESIGN_DEFAULTS.textColor),
+  width: z.enum(EMAIL_WIDTH_IDS).default(EMAIL_DESIGN_DEFAULTS.width),
 });
 
 export const emailTemplatePreviewSchema = z.object({
@@ -466,11 +550,12 @@ export const emailTemplatePreviewSchema = z.object({
     .max(EMAIL_SUBJECT_MAX_LENGTH, "The subject is too long.")
     .refine((value) => !/[\r\n]/.test(value), "The subject must be one line."),
   blocks: z.array(previewBlockSchema).max(20, "An email can have at most 20 blocks."),
-  accentColor: z
-    .string()
-    .trim()
-    .regex(/^#[0-9a-fA-F]{6}$/, "Choose a color in the format #60a5fa."),
+  accentColor: emailColorSchema,
   font: z.enum(EMAIL_FONT_IDS),
+  pageBackground: emailColorSchema.default(EMAIL_DESIGN_DEFAULTS.pageBackground),
+  contentBackground: emailColorSchema.default(EMAIL_DESIGN_DEFAULTS.contentBackground),
+  textColor: emailColorSchema.default(EMAIL_DESIGN_DEFAULTS.textColor),
+  width: z.enum(EMAIL_WIDTH_IDS).default(EMAIL_DESIGN_DEFAULTS.width),
 });
 
 export const emailTemplateSaveSchema = emailTemplateDraftSchema.extend({
@@ -661,6 +746,93 @@ export function isSafeImageUrl(value: string): boolean {
   }
 }
 
+export const EMAIL_TEXT_MIN_CONTRAST = 4.5;
+
+export type ResolvedEmailDesign = {
+  pageBackground: string;
+  contentBackground: string;
+  textColor: string;
+  accentColor: string;
+  font: EmailFont;
+  width: EmailWidth;
+};
+
+function safeEmailColor(value: string | null | undefined, fallback: string): string {
+  if (typeof value !== "string") return fallback;
+  const trimmed = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : fallback;
+}
+
+export function isEmailHexColor(value: string): boolean {
+  return /^#[0-9a-fA-F]{6}$/.test(value.trim());
+}
+
+function colorChannel(value: number): number {
+  const channel = value / 255;
+  return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function relativeLuminance(hex: string): number {
+  const trimmed = hex.trim();
+  const red = colorChannel(Number.parseInt(trimmed.slice(1, 3), 16));
+  const green = colorChannel(Number.parseInt(trimmed.slice(3, 5), 16));
+  const blue = colorChannel(Number.parseInt(trimmed.slice(5, 7), 16));
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+export function emailTextContrastRatio(textColor: string, contentBackground: string): number {
+  if (!isEmailHexColor(textColor) || !isEmailHexColor(contentBackground)) return 21;
+  const first = relativeLuminance(textColor);
+  const second = relativeLuminance(contentBackground);
+  const lighter = Math.max(first, second);
+  const darker = Math.min(first, second);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function emailTextTooClose(textColor: string, contentBackground: string): boolean {
+  return emailTextContrastRatio(textColor, contentBackground) < EMAIL_TEXT_MIN_CONTRAST;
+}
+
+export function resolveEmailDesign(template: {
+  pageBackground?: string | null;
+  contentBackground?: string | null;
+  textColor?: string | null;
+  accentColor?: string | null;
+  font?: string | null;
+  width?: string | null;
+}): ResolvedEmailDesign {
+  const font = (EMAIL_FONT_IDS as readonly string[]).includes(template.font ?? "")
+    ? (template.font as EmailFont)
+    : EMAIL_DESIGN_DEFAULTS.font;
+  return {
+    pageBackground: safeEmailColor(
+      template.pageBackground,
+      EMAIL_DESIGN_DEFAULTS.pageBackground,
+    ),
+    contentBackground: safeEmailColor(
+      template.contentBackground,
+      EMAIL_DESIGN_DEFAULTS.contentBackground,
+    ),
+    textColor: safeEmailColor(template.textColor, EMAIL_DESIGN_DEFAULTS.textColor),
+    accentColor: safeEmailColor(template.accentColor, EMAIL_DESIGN_DEFAULTS.accentColor),
+    font,
+    width: template.width === "wide" ? "wide" : "narrow",
+  };
+}
+
+export function defaultEmailDesign(
+  accentColor: string = EMAIL_DESIGN_DEFAULTS.accentColor,
+): ResolvedEmailDesign {
+  return {
+    pageBackground: EMAIL_DESIGN_DEFAULTS.pageBackground,
+    contentBackground: EMAIL_DESIGN_DEFAULTS.contentBackground,
+    textColor: EMAIL_DESIGN_DEFAULTS.textColor,
+    accentColor: safeEmailColor(accentColor, EMAIL_DESIGN_DEFAULTS.accentColor),
+    font: EMAIL_DESIGN_DEFAULTS.font,
+    width: EMAIL_DESIGN_DEFAULTS.width,
+  };
+}
+
 function contrastText(hex: string): string {
   const red = Number.parseInt(hex.slice(1, 3), 16);
   const green = Number.parseInt(hex.slice(3, 5), 16);
@@ -679,33 +851,38 @@ function textBlock(text: string, values: Record<string, string>): string {
   return fillMergeTags(escapeHtml(text), values, "html").replace(/\r?\n/g, "<br />");
 }
 
+type EmailRenderDesign = ResolvedEmailDesign & {
+  contentWidth: number;
+  footerColor: string;
+};
+
 function blockMjml(
   block: EmailBlock,
   values: Record<string, string>,
   business: EmailBusinessFacts,
-  accentColor: string,
+  design: EmailRenderDesign,
   attributes = "",
 ): string {
   if (block.type === "logo") {
     if (business.logoUrl) {
       return `<mj-image${attributes} src="${escapeHtml(business.logoUrl)}" alt="${escapeHtml(business.name)}" width="120px" align="left" padding="0 0 16px 0" />`;
     }
-    return `<mj-text${attributes} font-size="18px" font-weight="700" color="#17191D" padding="0 0 16px 0">${escapeHtml(business.name)}</mj-text>`;
+    return `<mj-text${attributes} font-size="18px" font-weight="700" color="${design.textColor}" padding="0 0 16px 0">${escapeHtml(business.name)}</mj-text>`;
   }
   if (block.type === "heading") {
-    return `<mj-text${attributes} font-size="24px" font-weight="700" line-height="1.3" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
+    return `<mj-text${attributes} font-size="24px" font-weight="700" line-height="1.3" color="${design.textColor}" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
   }
   if (block.type === "text") {
-    return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
+    return `<mj-text${attributes} font-size="15px" line-height="1.6" color="${design.textColor}" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
   }
   if (block.type === "button") {
     const url = fillMergeTags(block.url, values, "text").trim();
     const label = textBlock(block.label, values);
     if (!url || !isSafeButtonUrl(url)) {
-      return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${label}</mj-text>`;
+      return `<mj-text${attributes} font-size="15px" line-height="1.6" color="${design.textColor}" padding="0 0 12px 0">${label}</mj-text>`;
     }
     const href = escapeHtml(url);
-    return `<mj-button${attributes} href="${href}" background-color="${accentColor}" color="${contrastText(accentColor)}" border-radius="4px" font-size="15px" font-weight="600" inner-padding="12px 20px" padding="8px 0 16px 0">${label}</mj-button>`;
+    return `<mj-button${attributes} href="${href}" background-color="${design.accentColor}" color="${contrastText(design.accentColor)}" border-radius="4px" font-size="15px" font-weight="600" inner-padding="12px 20px" padding="8px 0 16px 0">${label}</mj-button>`;
   }
   if (block.type === "image") {
     const url = block.url.trim();
@@ -717,11 +894,11 @@ function blockMjml(
     if (!url || !isSafeImageUrl(url)) {
       const label = alt || "Image";
       if (link) {
-        return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0"><a href="${link}" style="color:#17191D;">${label}</a></mj-text>`;
+        return `<mj-text${attributes} font-size="15px" line-height="1.6" color="${design.textColor}" padding="0 0 12px 0"><a href="${link}" style="color:${design.textColor};">${label}</a></mj-text>`;
       }
-      return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${label}</mj-text>`;
+      return `<mj-text${attributes} font-size="15px" line-height="1.6" color="${design.textColor}" padding="0 0 12px 0">${label}</mj-text>`;
     }
-    const width = block.width === "half" ? "268px" : "536px";
+    const width = block.width === "half" ? `${Math.round(design.contentWidth / 2)}px` : `${design.contentWidth}px`;
     const href = link ? ` href="${link}"` : "";
     return `<mj-image${attributes}${href} src="${escapeHtml(url)}" alt="${alt}" width="${width}" align="center" padding="0 0 16px 0" />`;
   }
@@ -732,7 +909,7 @@ function blockMjml(
   if (block.type === "divider") {
     return `<mj-divider${attributes} border-color="#E5E7EB" padding="8px 0 16px 0" />`;
   }
-  return `<mj-text${attributes} font-size="12px" line-height="1.5" color="#5B5F66" align="center" padding="16px 0 0 0">${textBlock(block.text, values)}</mj-text>`;
+  return `<mj-text${attributes} font-size="12px" line-height="1.5" color="${design.footerColor}" align="center" padding="16px 0 0 0">${textBlock(block.text, values)}</mj-text>`;
 }
 
 export type EmailTemplateBuildOptions = { markBlocks?: boolean };
@@ -746,20 +923,30 @@ export function buildEmailTemplate(
 ): { subject: string; text: string; mjml: string } {
   const values = mergeValues(business, customer, extraValues);
   const subject = fillMergeTags(template.subject, values, "subject");
-  const stack = fontStack(template.font);
+  const resolved = resolveEmailDesign(template);
+  const widthPx = EMAIL_WIDTH_PX[resolved.width];
+  const design: EmailRenderDesign = {
+    ...resolved,
+    contentWidth: widthPx - 64,
+    footerColor:
+      resolved.textColor.toLowerCase() === EMAIL_DESIGN_DEFAULTS.textColor.toLowerCase()
+        ? "#5B5F66"
+        : resolved.textColor,
+  };
+  const stack = fontStack(design.font);
   const blocks = template.blocks
     .map((block, index) =>
       blockMjml(
         block,
         values,
         business,
-        template.accentColor,
+        design,
         options.markBlocks ? ` css-class="email-block-${index}"` : "",
       ),
     )
     .join("");
 
-  const mjml = `<mjml><mj-head><mj-attributes><mj-all font-family="${escapeHtml(stack)}" /></mj-attributes></mj-head><mj-body background-color="#F4F5F6" width="600px"><mj-section background-color="#FFFFFF" padding="32px 32px 24px 32px"><mj-column>${blocks}</mj-column></mj-section></mj-body></mjml>`;
+  const mjml = `<mjml><mj-head><mj-attributes><mj-all font-family="${escapeHtml(stack)}" /></mj-attributes></mj-head><mj-body background-color="${design.pageBackground}" width="${widthPx}px"><mj-section background-color="${design.contentBackground}" padding="32px 32px 24px 32px"><mj-column>${blocks}</mj-column></mj-section></mj-body></mjml>`;
 
   const textParts: string[] = [];
   for (const block of template.blocks) {
@@ -788,13 +975,13 @@ export function buildEmailTemplate(
 }
 
 export function draftFromTemplate(template: EmailTemplateRecord): EmailTemplateDraft {
+  const design = resolveEmailDesign(template);
   return {
     name: template.name,
     kind: template.kind,
     subject: template.subject,
     blocks: template.blocks.map((block) => ({ ...block })),
-    accentColor: template.accentColor,
-    font: template.font,
+    ...design,
   };
 }
 
@@ -804,7 +991,6 @@ export function newEmailTemplateDraft(accentColor: string): EmailTemplateDraft {
     kind: "general",
     subject: "",
     blocks: DEFAULT_EMAIL_BLOCKS.map((block) => ({ ...block })),
-    accentColor,
-    font: "sans",
+    ...defaultEmailDesign(accentColor),
   };
 }

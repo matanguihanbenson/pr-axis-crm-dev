@@ -484,6 +484,65 @@ if (!url || !serviceKey) {
     assert.equal(sentCalls.length, 0);
   });
 
+  test("design settings reach the preview and the test email, and low contrast still saves", async () => {
+    const designed = draft({
+      pageBackground: "#101820",
+      contentBackground: "#222222",
+      textColor: "#F8FAFC",
+      accentColor: "#22c55e",
+      font: "rounded",
+      width: "wide",
+      blocks: [
+        ...draft().blocks,
+        { type: "button", label: "Open", url: "https://example.com" },
+      ],
+    });
+    const preview = await previewEmailTemplateAction(designed);
+    assert.equal(preview.ok, true, JSON.stringify(preview));
+    if (preview.ok) {
+      for (const value of ["#101820", "#222222", "#F8FAFC", "#22c55e", "Arial Rounded", "640px"]) {
+        assert.ok(
+          preview.html.toLowerCase().includes(value.toLowerCase()),
+          `the live preview carries ${value}`,
+        );
+      }
+      assert.ok(preview.text.includes("Hello"));
+      for (const value of ["#101820", "#222222", "#F8FAFC", "#22c55e"]) {
+        assert.equal(preview.text.includes(value), false, "the plain text carries no colours");
+      }
+    }
+
+    const sent = await sendEmailTemplateTestAction(designed);
+    assert.equal(sent.ok, true, JSON.stringify(sent));
+    assert.equal(sentCalls.length, 1);
+    const call = sentCalls[0];
+    for (const value of ["#101820", "#222222", "#F8FAFC", "#22c55e", "Arial Rounded", "640px"]) {
+      assert.ok(
+        call.html.toLowerCase().includes(value.toLowerCase()),
+        `the sent email carries ${value}`,
+      );
+    }
+    assert.equal(call.text.includes("#101820"), false);
+    assert.equal(call.text.includes("font-family"), false);
+
+    const saved = await saveEmailTemplateAction(
+      draft({
+        name: `Low contrast ${stamp}`,
+        textColor: "#FFFFFF",
+        contentBackground: "#FFFFFF",
+        pageBackground: "#101820",
+        width: "wide",
+        font: "rounded",
+      }),
+    );
+    assert.equal(saved.ok, true, JSON.stringify(saved));
+    assert.equal(saved.template.pageBackground, "#101820");
+    assert.equal(saved.template.contentBackground, "#FFFFFF");
+    assert.equal(saved.template.textColor, "#FFFFFF");
+    assert.equal(saved.template.width, "wide");
+    assert.equal(saved.template.font, "rounded");
+  });
+
   test("the one test send helper uses the shared mail path and carries HTML beside plain text", async () => {
     const provider = createTestProvider({ ok: true, providerMessageId: "test-email-template-1" });
     const result = await realSendEmailTemplateTest(service, {
