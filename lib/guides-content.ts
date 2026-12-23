@@ -3575,7 +3575,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The Workflows page",
     title: "The Workflows page",
     answer:
-      "**Workflows** is the owner's page for the automations the app runs on its own. It shows one card for each workflow the app has: **Missed-call text-back**, **Instant reply**, **Follow-up**, **Booking and reminders**, **No-show follow-up**, **Stale-lead alert** and **Review request**. Each card says what the workflow does in one plain sentence, when it triggers, whether it is on or off, when it last ran and how it went, and how many items it handled on that run. Each card has its own switch, so one workflow can be off while another still runs. **All workflows** has the master switch for every workflow. Turning the master switch off stops all workflows and the daily job from sending, and every card then reads **Off** with its own switch disabled. **Recent runs** lists the last ten runs, newest first, with the day, the time, the workflow and the outcome in plain words such as **Sent 4**, **Nothing to send** or **Stopped: mail is not set up**. The page is for the business owner only.",
+      "**Workflows** is the owner's page for the automations the app runs on its own. It shows one card for each workflow the app has: **Missed-call text-back**, **Instant reply**, **Follow-up**, **Booking and reminders**, **No-show follow-up**, **Stale-lead alert** and **Review request**. Each card says what the workflow does in one plain sentence, when it triggers, whether it is on or off, when it last ran and how it went, and how many items it handled on that run. Each card has its own switch, so one workflow can be off while another still runs. The app checks the switch when it starts an app send or posts a trigger. Five workflows also send later on a schedule inside n8n: **Follow-up**, **Booking and reminders**, **No-show follow-up**, **Stale-lead alert** and **Review request**. Their cards say that scheduled sends run in n8n and that this switch does not stop those sends yet. **All workflows** has the master switch for every workflow. Turning the master switch off stops all workflows and the daily job from sending, and every card then reads **Off** with its own switch disabled. **Recent runs** lists the last ten runs, newest first, with the day, the time, the workflow and the outcome in plain words such as **Sent 4**, **Nothing to send** or **Stopped: mail is not set up**. The page is for the business owner only.",
     steps: [
       {
         text: "Open **Automations** and press **Workflows**.",
@@ -3583,11 +3583,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the workflow cards under **Workflows**.",
-        see: "Each card shows the workflow name, **On** or **Off**, its own switch, one plain sentence about what it does, **Trigger**, **Last run**, **Items handled** and the workflow name the code uses. When a workflow has not run, **Last run** reads **Has not run yet.** and **Items handled** reads 0. When a workflow is off, its card still says when it last ran and reads **This workflow is off. It will not send until you turn its switch on.**",
+        see: "Each card shows the workflow name, **On** or **Off**, its own switch, one plain sentence about what it does, **Trigger**, **Last run**, **Items handled** and the workflow name the code uses. When a workflow has not run, **Last run** reads **Has not run yet.** and **Items handled** reads 0. When **Missed-call text-back** or **Instant reply** is off, its card still says when it last ran and reads **This workflow is off. It will not send until you turn its switch on.** The other five cards always say **Scheduled sends run in n8n. This switch only stops the app from starting them; it does not stop sends that n8n runs on its own schedule.**",
       },
       {
         text: "Use the switch on one workflow card to turn that workflow on or off.",
-        see: "The switch label reads **Turn Missed-call text-back on or off**, using the workflow name. The change shows at once, and the toast reads **Workflow turned on** or **Workflow turned off** after the server saves it. The line reads **It will run again when its trigger happens.** or **It will not send until you turn it back on.** A workflow turned off never sends while another workflow still runs. If the save is refused, the switch rolls back and the line reads **The workflow was not changed. Reload the page and try again.**",
+        see: "The switch label reads **Turn Missed-call text-back on or off**, using the workflow name. The change shows at once, and the toast reads **Workflow turned on** or **Workflow turned off** after the server saves it. The line reads **It will run again when its trigger happens.** For **Missed-call text-back** and **Instant reply**, the off toast reads **It will not send until you turn it back on.** For the other five cards, the off toast reads **The app will not start it while it is off. Scheduled sends in n8n are not stopped yet.** A workflow turned off sends nothing from the app while another workflow still sends. If the save is refused, the switch rolls back and the line reads **The workflow was not changed. Reload the page and try again.**",
       },
       {
         text: "Use the switch in **All workflows** to turn all workflows on or off.",
@@ -3614,12 +3614,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the page reads **Mail is not set up**, ask pr-axis to add the sender address in Settings, Email. Press **Open Email settings** to go there.",
       "If the page reads **No workflows on this plan**, ask pr-axis to change your plan or press **See plans**.",
       "If a run records no count, **Items handled** shows the number the run log has. It does not guess a batch total.",
+      "If a card reads that scheduled sends run in n8n, its switch stops the app from starting that workflow. Sends that n8n already runs on its own schedule can still go out until the n8n workflow checks the switch too. Ask pr-axis to add that check.",
     ],
     whatHappensNext:
       "Read [[automations/automations-page]] to add your own automations, or [[account/email-templates]] to write the template email an automation sends.",
     related: ["automations/automations-page", "account/email-templates"],
     source:
-      "app/(client)/workflows/page.tsx; app/(client)/workflows/actions.ts; components/client/workflows/WorkflowCard.tsx; components/client/workflows/WorkflowRecentRuns.tsx; components/client/workflows/WorkflowsSwitch.tsx; lib/workflows.ts; lib/db/workflows.ts; lib/modules.ts; lib/n8n/triggers.ts; lib/automations-runner.ts; app/(client)/automations/page.tsx; supabase/migrations/20261128000000_admin_actions.sql; owner request 23 Dec 2026; commit 21f0022",
+      "app/(client)/workflows/page.tsx; app/(client)/workflows/actions.ts; components/client/workflows/WorkflowCard.tsx; components/client/workflows/WorkflowSwitch.tsx; components/client/workflows/WorkflowRecentRuns.tsx; components/client/workflows/WorkflowsSwitch.tsx; lib/workflows.ts; lib/db/workflows.ts; lib/modules.ts; lib/n8n/triggers.ts; lib/automations-runner.ts; lib/mail/send.ts; lib/mail/limits.ts; app/(client)/reviews/ask.ts; app/(client)/automations/page.tsx; supabase/migrations/20261128000000_admin_actions.sql; owner request 23 Dec 2026; commit 21f0022",
     labels: [
       "Workflows",
       "Automations",
@@ -3651,6 +3652,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Stale-lead alert",
       "Review request",
       "Only the business owner can change workflows.",
+      "Scheduled sends run in n8n. This switch only stops the app from starting them; it does not stop sends that n8n runs on its own schedule.",
+      "The app will not start it while it is off. Scheduled sends in n8n are not stopped yet.",
     ],
     routes: ["/workflows", "/automations", "/settings/emails", "/settings/plan"],
   },
