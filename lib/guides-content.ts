@@ -1063,12 +1063,16 @@ export const ARTICLES: readonly HelpArticle[] = [
     stepsTitle: "What each part shows",
     steps: [
       {
-        text: "The strip under the title counts the leads from each source. The biggest count comes first.",
-        see: "One line for each source, such as **From a form, 12**. When no lead is saved yet, it reads **No leads yet.**",
+        text: "The strip under the title shows where your leads come from for the chosen period. Use **7 days**, **30 days**, **90 days** or **All time**. The page starts on **30 days**, and the address keeps the chosen period on reload.",
+        see: "**Leads in** counts leads created in the period and compares it with the period before, such as **12 more than the 30 days before**. **Won** counts leads marked won in the period and shows the win rate, such as **3 of 9, 33%**. **Best source** names the source with the most wins, joining two tied sources with **and**. **Average days to win** shows the rounded average from created to won, or **None** when the period has none to average.",
+      },
+      {
+        text: "The source table below the tiles lists **Source**, **Leads**, **Won** and **Win rate**, highest wins first, then the totals line. Leads with no source show as **Added by hand**.",
+        see: "Rows such as **From a form**, **From a call** and **Added by hand**. Press **Show more** when more sources are hidden. When the period has no leads, the strip reads **No leads in this period.** and the period buttons still work.",
       },
       {
         text: "The Leads page shows cards for leads in the last 7 days, leads not yet followed up, and leads converted in the last 7 days.",
-        see: "**Leads · Last 7 days**, **Not yet followed up**, and **Converted · Last 7 days**. The strip above the cards says where every lead came from.",
+        see: "**Leads · Last 7 days**, **Not yet followed up**, and **Converted · Last 7 days**.",
       },
       {
         text: "Every person who fills your form, books, calls, sends a message, or is added by hand appears below, on one row grouped by source.",
@@ -1095,14 +1099,14 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If a person you expect is not on the list, clear the search or **Source**, or open **All**. A search, filter or another tab can hide the row.",
-      "If the strip reads **No leads yet.**, no lead is saved for this business.",
+      "If the strip reads **No leads in this period.**, no lead was created in the chosen period. Pick another period to see other leads.",
       "If the **Leads** page does not open at all, the page gives a short reference. Send that reference to pr-axis support.",
     ],
     whatHappensNext:
       "Read [[leads/add-a-lead-by-hand]] to put a person on the list yourself, and [[leads/tabs-filters-and-search]] to find one fast.",
     related: ["leads/add-a-lead-by-hand", "leads/tabs-filters-and-search"],
     source:
-      "app/(client)/leads/page.tsx; components/client/leads/LeadsBand.tsx; components/client/leads/LeadSourceStrip.tsx; components/client/leads/LeadsList.tsx; lib/db/leads-content.ts; lib/leads.ts; agents/specs/leads-companies.md section 0 and step 2; D-527",
+      "app/(client)/leads/page.tsx; components/client/leads/LeadsBand.tsx; components/client/leads/LeadSourceSummary.tsx; components/client/leads/LeadsList.tsx; lib/db/lead-source-summary.ts; lib/lead-source-summary.ts; lib/db/leads-content.ts; lib/leads.ts; agents/specs/leads-companies.md section 0 and step 2; D-527",
     labels: [
       "Leads",
       "All",
@@ -1110,12 +1114,22 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Revisit set",
       "Not contacted",
       "Find clients",
+      "Where your leads come from",
+      "7 days",
+      "30 days",
+      "90 days",
+      "All time",
+      "Leads in",
+      "Won",
+      "Best source",
+      "Average days to win",
+      "Win rate",
+      "Show more",
+      "No leads in this period.",
       "From a form",
       "From a call",
       "Added by hand",
       "Source",
-      "Where the leads come from",
-      "No leads yet.",
       "Last touch",
       "Today",
       "3 days ago",
@@ -1225,7 +1239,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the list is empty, read the plain line: **No leads match that search.** means no lead matches the search. **No leads came from that source.** means no lead came from the chosen **Source**. Clear the search or choose **All sources**.",
       "**No lead has arrived yet. A form, a call or a booking page inquiry appears here.** means no person has come in.",
       "**No lead is waiting for a first reply.**, **No lead has a revisit date.** and **Every lead has been contacted.** mean the selected tab is empty, not the list.",
-      "If the strip reads **No leads yet.**, no lead is saved for this business.",
+      "If the strip reads **No leads in this period.**, no lead was created in the chosen period.",
     ],
     whatHappensNext:
       "Clear the search or choose **All sources** to bring the list back. The search keeps the words until you clear the box.",
@@ -1253,7 +1267,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Find clients",
       "View contact",
       "No lead has arrived yet. A form, a call or a booking page inquiry appears here.",
-      "No leads yet.",
       "No lead is waiting for a first reply.",
       "No lead has a revisit date.",
       "Every lead has been contacted.",
