@@ -264,6 +264,13 @@ function startFakePolar() {
       if (method === "GET" && path === "/v1/customers/") {
         return send(200, { items: [] });
       }
+      if (method === "GET" && path === "/v1/products/") {
+        return send(200, { items: [] });
+      }
+      if (method === "POST" && path === "/v1/checkouts/") {
+        const id = `chk_first_${calls.length}`;
+        return send(200, { id, url: `https://checkout.polar.test/${id}` });
+      }
       if (method === "GET" && path === "/v1/orders/") {
         const subscriptionId = parsed.searchParams.get("subscription_id");
         const amount = patchAmounts.get(subscriptionId);
@@ -368,7 +375,7 @@ beforeAll(async () => {
     polar_customer_id: "cus_a",
   });
   ownerA = await makeUser(tenantA, "owner-a");
-  tenantB = await makeTenant("b");
+  tenantB = await makeTenant("b", { plan: "starter" });
   ownerB = await makeUser(tenantB, "owner-b");
   tenantC = await makeTenant("c", {
     polar_subscription_id: "sub_dead_c",
@@ -491,18 +498,71 @@ test("a business Polar already bills on the target plan is synced, with no secon
   assert.match(result.notice ?? "", /Nothing extra was charged today/);
 });
 
-test("a business with no subscription anywhere gets the plain line and no Polar write", async () => {
+test("a Starter up-move starts a first checkout, and the paid webhook ends on the higher plan", async () => {
   currentSession = sessionFor(ownerB, tenantB);
+  const beforeCheckout = countCalls("POST", "/v1/checkouts");
   const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
   const beforeDelete = countCalls("DELETE", "/v1/subscriptions/");
   const beforeOrders = (await ordersFor(tenantB.id)).length;
 
   const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
-  assert.equal(result.error, PAYMENT_COPY.changeUnavailable);
-  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch);
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.ok(
+    result.checkoutUrl?.startsWith("https://checkout.polar.test/"),
+    "a first purchase checkout was opened",
+  );
+  assert.equal(countCalls("POST", "/v1/checkouts"), beforeCheckout + 1, "one checkout was opened");
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch, "no subscription to change");
   assert.equal(countCalls("DELETE", "/v1/subscriptions/"), beforeDelete);
-  assert.equal((await ordersFor(tenantB.id)).length, beforeOrders);
-  assert.equal((await tenantRow(tenantB.id)).plan, "crm_system");
+
+  const orders = (await ordersFor(tenantB.id)).filter((row) => row.kind === "plan_upgrade");
+  assert.equal(orders.length, beforeOrders + 1, "one pending order was recorded");
+  const order = orders.at(-1);
+  assert.equal(order.status, "pending", "nothing is granted before payment");
+  assert.equal(order.amount_cents, 4900, "the order charges the target plan price");
+  assert.equal(order.currency, "USD");
+  assert.equal(order.provider, "polar");
+  assert.equal((await tenantRow(tenantB.id)).plan, "starter", "the plan waits for the payment");
+
+  const subscriptionId = `sub_first_${stamp}`;
+  const raw = JSON.stringify({
+    type: "order.paid",
+    data: {
+      id: `evt_first_${stamp}`,
+      metadata: {
+        order_id: order.id,
+        tenant_id: tenantB.id,
+        kind: "plan_upgrade",
+        plan: "full_automate",
+      },
+      subtotal_amount: 4900,
+      total_amount: 4900,
+      currency: "usd",
+      product_id: "prod_agency_fake",
+      customer: { id: `cus_first_${stamp}`, external_id: tenantB.id },
+      external_customer_id: tenantB.id,
+      subscription_id: subscriptionId,
+    },
+  });
+  const signed = sign(raw);
+  const response = await POST(
+    new Request("http://localhost:3000/api/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": signed.id,
+        "webhook-timestamp": signed.timestamp,
+        "webhook-signature": signed.signature,
+      },
+      body: raw,
+    }),
+  );
+  assert.equal(response.status, 200, "the payment was fulfilled");
+
+  const row = await tenantRow(tenantB.id);
+  assert.equal(row.plan, "full_automate", "the higher plan starts after payment");
+  assert.equal(row.polar_subscription_id, subscriptionId);
+  assert.equal((await ordersFor(tenantB.id)).filter((item) => item.status === "paid").length, 1);
 });
 
 test("cancel sends DELETE, keeps the plan until the end date, and the shared move to Starter runs then", async () => {

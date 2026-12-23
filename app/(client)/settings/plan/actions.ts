@@ -29,7 +29,7 @@ import {
 } from "@/lib/payments/plan-change";
 import { readPaymentCatalog } from "@/lib/payments/prices";
 import { getPaymentProvider } from "@/lib/payments/provider";
-import type { PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
+import type { PaymentKind, PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
 import { PLAN_LABEL } from "@/lib/plans";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -53,6 +53,7 @@ export type SchedulePlanChangeResult = {
 export type SubscriptionChangeResult = {
   error: string | null;
   notice?: string;
+  checkoutUrl?: string;
 };
 
 const startSchema = z.object({
@@ -82,6 +83,67 @@ function noMethodLine(views: PaymentMethodView[]): string {
   const enabledMissing = views.find((view) => view.enabled && view.missingLine);
   if (enabledMissing?.missingLine) return enabledMissing.missingLine;
   return PAYMENT_COPY.noMethod;
+}
+
+async function openCheckout(
+  admin: NonNullable<ReturnType<typeof getAdminSupabase>>,
+  input: {
+    tenantId: string;
+    userId: string;
+    providerId: PaymentProviderId;
+    kind: PaymentKind;
+    plan: string | null;
+  },
+): Promise<StartPaymentResult> {
+  const started = await startPaymentOrder(admin, {
+    tenantId: input.tenantId,
+    userId: input.userId,
+    provider: input.providerId,
+    kind: input.kind,
+    plan: input.plan,
+  });
+  if (!started.ok) {
+    const priceLine = planPriceMissing(started.error);
+    if (priceLine) return { error: priceLine };
+    if (started.error.detail.reason === "not_upgrade") {
+      return { error: PAYMENT_COPY.notUpgrade };
+    }
+    if (started.error.code === "CRM_UNAUTHORIZED") {
+      return { error: PAYMENT_COPY.onlyOwner };
+    }
+    throw started.error;
+  }
+
+  const { order, reused } = started.data;
+  if (reused && order.checkoutUrl) {
+    return { error: null, checkoutUrl: order.checkoutUrl };
+  }
+
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") ?? "";
+  if (!appUrl) {
+    const error = new AppError("CRM_CONFIG_MISSING", {
+      detail: { stage: "checkout-start", missing: ["NEXT_PUBLIC_APP_URL"] },
+      module: "payments",
+    });
+    await logHealthEvent(admin, error, { tenantId: input.tenantId, module: "payments" });
+    return { error: PAYMENT_COPY.startFailed };
+  }
+
+  const productName =
+    order.kind === "plan_upgrade" && order.plan
+      ? `Plan upgrade to ${PLAN_LABEL[order.plan as "crm_system" | "full_automate"]}`
+      : "Extra business slot";
+
+  const opened = await openHostedCheckout(admin, {
+    order,
+    tenantId: input.tenantId,
+    productName,
+    appUrl,
+  });
+  if (!opened.ok) {
+    return { error: PAYMENT_COPY.startFailed };
+  }
+  return { error: null, checkoutUrl: opened.checkoutUrl };
 }
 
 function chooseProvider(
@@ -172,55 +234,13 @@ export async function startPaymentAction(input: unknown): Promise<StartPaymentRe
           return { error: PAYMENT_COPY.startFailed };
         }
 
-        const started = await startPaymentOrder(admin, {
+        return openCheckout(admin, {
           tenantId: session.data.tenant.id,
           userId,
-          provider: providerId,
+          providerId,
           kind,
           plan,
         });
-        if (!started.ok) {
-          const priceLine = planPriceMissing(started.error);
-          if (priceLine) return { error: priceLine };
-          if (started.error.detail.reason === "not_upgrade") {
-            return { error: PAYMENT_COPY.notUpgrade };
-          }
-          if (started.error.code === "CRM_UNAUTHORIZED") {
-            return { error: PAYMENT_COPY.onlyOwner };
-          }
-          throw started.error;
-        }
-
-        const { order, reused } = started.data;
-        if (reused && order.checkoutUrl) {
-          return { error: null, checkoutUrl: order.checkoutUrl };
-        }
-
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") ?? "";
-        if (!appUrl) {
-          const error = new AppError("CRM_CONFIG_MISSING", {
-            detail: { stage: "checkout-start", missing: ["NEXT_PUBLIC_APP_URL"] },
-            module: "payments",
-          });
-          await logHealthEvent(admin, error, { tenantId, module: "payments" });
-          return { error: PAYMENT_COPY.startFailed };
-        }
-
-        const productName =
-          order.kind === "plan_upgrade" && order.plan
-            ? `Plan upgrade to ${PLAN_LABEL[order.plan as "crm_system" | "full_automate"]}`
-            : "Extra business slot";
-
-        const opened = await openHostedCheckout(admin, {
-          order,
-          tenantId: session.data.tenant.id,
-          productName,
-          appUrl,
-        });
-        if (!opened.ok) {
-          return { error: PAYMENT_COPY.startFailed };
-        }
-        return { error: null, checkoutUrl: opened.checkoutUrl };
       },
     );
 
@@ -290,6 +310,17 @@ export async function changeSubscriptionAction(
         });
         if (!changed.ok) {
           const reason = String(changed.error.detail.reason ?? "");
+          // A Starter business has no subscription to change. Its first paid
+          // plan starts with a normal checkout, like buying a plan the first time.
+          if (reason === "no_subscription" && session.data.tenant.plan === "starter") {
+            return openCheckout(admin, {
+              tenantId: tenantId as string,
+              userId: session.data.userId,
+              providerId: "polar",
+              kind: "plan_upgrade",
+              plan,
+            });
+          }
           if (reason === "price_missing") {
             return { error: PAYMENT_COPY.planPriceNotSet(plan) };
           }

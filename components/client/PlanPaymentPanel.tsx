@@ -119,6 +119,11 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
           toast.error(PAYMENT_COPY.planChangeNotSaved, result.error);
           return;
         }
+        if (result.checkoutUrl) {
+          setConfirm(null);
+          window.location.assign(result.checkoutUrl);
+          return;
+        }
         const notice = result.notice ?? PAYMENT_COPY.planChangedTitle;
         setNotice(notice);
         toast.success(PAYMENT_COPY.planChangedTitle, notice);
