@@ -9,6 +9,10 @@
     {
       "path": "/api/cron/security-cleanup",
       "schedule": "15 16 * * *"
+    },
+    {
+      "path": "/api/cron/webhooks",
+      "schedule": "*/10 * * * *"
     }
   ]
 }

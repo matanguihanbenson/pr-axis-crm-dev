@@ -32,6 +32,10 @@ export const ACTIVITY_ACTIONS = [
   "team.removed",
   "plan.changed",
   "module.bought",
+  "webhook.created",
+  "webhook.paused",
+  "webhook.resumed",
+  "webhook.failed",
 ] as const;
 
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
@@ -45,6 +49,7 @@ export const ACTIVITY_TARGET_TYPES = [
   "team",
   "plan",
   "module",
+  "webhook",
 ] as const;
 
 export type ActivityTargetType = (typeof ACTIVITY_TARGET_TYPES)[number];
@@ -75,7 +80,9 @@ export function activitySentence(entry: ActivityWords): string {
         ? "plan"
         : entry.targetType === "module"
           ? "module"
-          : entry.targetType;
+          : entry.targetType === "webhook"
+            ? "webhook"
+            : entry.targetType;
   const label = cleanLabel(entry.targetLabel, noun);
 
   switch (entry.action) {
@@ -131,6 +138,14 @@ export function activitySentence(entry: ActivityWords): string {
       return `${actor} changed the plan to ${label}.`;
     case "module.bought":
       return `${actor} bought module ${label}.`;
+    case "webhook.created":
+      return `${actor} added webhook ${label}.`;
+    case "webhook.paused":
+      return `${actor} turned webhook ${label} off.`;
+    case "webhook.resumed":
+      return `${actor} turned webhook ${label} on.`;
+    case "webhook.failed":
+      return `Webhook ${label} could not be sent.`;
   }
 }
 

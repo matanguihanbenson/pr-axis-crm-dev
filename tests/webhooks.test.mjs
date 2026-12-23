@@ -1,0 +1,106 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import {
+  WEBHOOK,
+  WEBHOOK_EVENTS,
+  WEBHOOK_EVENT_LABELS,
+  WEBHOOK_SIGNATURE_HEADER,
+  webhookFailureWords,
+  webhookUrlProblem,
+} from "../lib/webhooks.ts";
+
+const migration = readFileSync("supabase/migrations/20261223140000_tenant_webhooks.sql", "utf8");
+
+test("only a public https address is accepted", () => {
+  assert.equal(webhookUrlProblem("https://hooks.zapier.com/x"), null);
+  assert.equal(webhookUrlProblem("https://example.com/hook"), null);
+  for (const bad of [
+    "http://example.com/hook",
+    "https://localhost/hook",
+    "https://127.0.0.1/hook",
+    "https://10.0.0.5/hook",
+    "https://172.16.4.4/hook",
+    "https://172.31.9.9/hook",
+    "https://192.168.1.10/hook",
+    "https://169.254.1.1/hook",
+    "https://[::1]/hook",
+    "https://0.0.0.0/hook",
+    "https://box.internal/hook",
+    "https://user:pass@example.com/hook",
+    "not a url",
+  ]) {
+    assert.equal(webhookUrlProblem(bad), WEBHOOK.badUrl, bad);
+  }
+  // 172.32 is outside the private block.
+  assert.equal(webhookUrlProblem("https://172.32.0.1/hook"), null);
+});
+
+test("the events are the ones the app records today", () => {
+  const activity = readFileSync("lib/activity.ts", "utf8");
+  for (const event of WEBHOOK_EVENTS) {
+    assert.ok(activity.includes(`"${event}"`), `${event} is an activity action`);
+    assert.ok(WEBHOOK_EVENT_LABELS[event].length > 0);
+  }
+  assert.equal(WEBHOOK_EVENTS.includes("task.completed"), false);
+  assert.equal(WEBHOOK_EVENTS.includes("form.submitted"), false);
+  assert.ok(WEBHOOK.missingEvents.includes("Tasks"));
+  assert.equal(WEBHOOK_SIGNATURE_HEADER, "X-PrAxis-Signature");
+});
+
+test("the signature is an HMAC-SHA256 of the body in hex", () => {
+  const delivery = readFileSync("lib/webhooks-delivery.ts", "utf8");
+  assert.match(delivery, /createHmac\("sha256", secret\)\.update\(body, "utf8"\)\.digest\("hex"\)/);
+  assert.match(delivery, /AbortSignal\.timeout\(WEBHOOK_TIMEOUT_MS\)/);
+  assert.equal(webhookFailureWords(null), WEBHOOK.noFailure);
+  assert.equal(webhookFailureWords("The receiver answered 500."), "The receiver answered 500.");
+});
+
+test("the queue guards one copy per event and caps the hour", () => {
+  assert.ok(migration.includes("unique (endpoint_id, event_key)"));
+  assert.ok(migration.includes("on conflict (endpoint_id, event_key) do nothing"));
+  assert.ok(migration.includes("v_recent >= 200"));
+  assert.ok(migration.includes("p_event || ':' || coalesce(p_record, '-')"));
+  assert.ok(migration.includes("url ~ '^https://"));
+  assert.ok(migration.includes("for update of d skip locked"));
+  assert.ok(migration.includes("d.attempts < 5"));
+  assert.ok(migration.includes("set status = 'sending', next_attempt_at = now() + interval '5 minutes'"));
+  assert.ok(migration.includes("and e.is_active"));
+});
+
+test("the secret is encrypted at rest and never read by the page", () => {
+  const writer = readFileSync("lib/db/webhooks.ts", "utf8");
+  assert.match(writer, /secret: sealWebhookSecret\(input\.secret\)/);
+  assert.match(
+    writer,
+    /const ENDPOINT_SELECT = "id, name, url, events, is_active, last_sent_at, last_failure_reason"/,
+    "the list select leaves the secret out",
+  );
+  const card = readFileSync("components/client/settings/WebhooksCard.tsx", "utf8");
+  assert.equal(card.includes("secret="), false);
+  const page = readFileSync("app/(client)/settings/integrations/page.tsx", "utf8");
+  assert.match(page, /WebhooksCard endpoints=\{webhookRows\}/);
+});
+
+test("a final failure writes one activity row and the endpoint says why", () => {
+  const delivery = readFileSync("lib/webhooks-delivery.ts", "utf8");
+  assert.match(delivery, /action: "webhook\.failed"/);
+  assert.match(delivery, /delivery\.attempts \+ 1 >= WEBHOOK_MAX_ATTEMPTS/);
+  assert.ok(migration.includes("set last_failure_reason = left(coalesce("));
+  assert.ok(migration.includes("set last_sent_at = now(), last_failure_reason = null"));
+  const activity = readFileSync("lib/activity.ts", "utf8");
+  assert.ok(activity.includes("Webhook ${label} could not be sent."));
+});
+
+test("the sender is the activity row, so no call site forgets it", () => {
+  const activity = readFileSync("lib/db/activity.ts", "utf8");
+  assert.match(activity, /await emitWebhookEvent\(admin, \{/);
+  assert.match(activity, /event: input\.action/);
+  const queue = readFileSync("lib/webhooks-queue.ts", "utf8");
+  assert.match(queue, /enqueue_tenant_webhook_event/);
+  assert.match(queue, /business_id: input\.tenantId/);
+  const cron = readFileSync("app/api/cron/webhooks/route.ts", "utf8");
+  assert.match(cron, /deliverDueWebhooks\(admin, 20\)/);
+  assert.match(readFileSync("vercel.json", "utf8"), /"\/api\/cron\/webhooks"/);
+});

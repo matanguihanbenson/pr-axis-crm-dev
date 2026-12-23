@@ -6,6 +6,7 @@ import type { ActivityAction, ActivityTargetType } from "@/lib/activity";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { emitWebhookEvent } from "@/lib/webhooks-queue";
 import { query, type Result } from "./result";
 
 export type ActivityActor = {
@@ -99,7 +100,21 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
         }),
         admin,
       );
+      return;
     }
+
+    // The activity row is the business event a webhook sends, so the queue is
+    // filled here once instead of at every call site.
+    await emitWebhookEvent(admin, {
+      tenantId: input.tenantId,
+      event: input.action,
+      recordId: null,
+      data: {
+        actor: input.actor.name,
+        target_type: input.targetType,
+        target_label: input.targetLabel.slice(0, 240),
+      },
+    });
   } catch (cause) {
     await reportActivityFailure(
       input,

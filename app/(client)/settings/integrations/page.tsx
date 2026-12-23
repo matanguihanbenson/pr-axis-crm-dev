@@ -10,7 +10,10 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { getClientSession } from "@/lib/auth/session";
 import { WebsiteFormCard } from "@/components/client/WebsiteFormCard";
+import { WebhooksCard } from "@/components/client/settings/WebhooksCard";
 import { readConnections } from "@/lib/db/integration-checks";
+import { listTenantWebhookEndpoints } from "@/lib/db/webhooks";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getWebsiteFormToken } from "@/lib/db/website-form";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { websiteFormLink } from "@/lib/website-form";
@@ -25,6 +28,11 @@ export default async function IntegrationsPage() {
 
   const [rows, supabase] = await Promise.all([readConnections(), getServerSupabase()]);
   const line = readinessLine(rows);
+  const admin = getAdminSupabase();
+  const endpoints = admin
+    ? await listTenantWebhookEndpoints(admin, session.data.tenant.id)
+    : { ok: false as const };
+  const webhookRows = endpoints.ok ? endpoints.data : [];
   const formToken = supabase
     ? await getWebsiteFormToken(supabase, session.data.tenant.id)
     : null;
@@ -98,6 +106,10 @@ export default async function IntegrationsPage() {
 
       <div className="mt-3">
         <WebsiteFormCard link={formLink} />
+      </div>
+
+      <div className="mt-3">
+        <WebhooksCard endpoints={webhookRows} />
       </div>
     </>
   );
