@@ -3564,7 +3564,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The Workflows page",
     title: "The Workflows page",
     answer:
-      "**Workflows** is the owner's page for the automations the app runs on its own. It shows one card for each workflow the app has: **Missed-call text-back**, **Instant reply**, **Follow-up**, **Booking and reminders**, **No-show follow-up**, **Stale-lead alert** and **Review request**. Each card says what the workflow does in one plain sentence, when it triggers, whether it is on or off, when it last ran and how it went, and how many items it handled on that run. **All workflows** has one switch for every workflow, because the app has one pause flag for all of them. Turning the switch off stops all workflows and the daily job from sending. **Recent runs** lists the last ten runs, newest first, with the day, the time, the workflow and the outcome in plain words such as **Sent 4**, **Nothing to send** or **Stopped: mail is not set up**. The page is for the business owner only.",
+      "**Workflows** is the owner's page for the automations the app runs on its own. It shows one card for each workflow the app has: **Missed-call text-back**, **Instant reply**, **Follow-up**, **Booking and reminders**, **No-show follow-up**, **Stale-lead alert** and **Review request**. Each card says what the workflow does in one plain sentence, when it triggers, whether it is on or off, when it last ran and how it went, and how many items it handled on that run. Each card has its own switch, so one workflow can be off while another still runs. **All workflows** has the master switch for every workflow. Turning the master switch off stops all workflows and the daily job from sending, and every card then reads **Off** with its own switch disabled. **Recent runs** lists the last ten runs, newest first, with the day, the time, the workflow and the outcome in plain words such as **Sent 4**, **Nothing to send** or **Stopped: mail is not set up**. The page is for the business owner only.",
     steps: [
       {
         text: "Open **Automations** and press **Workflows**.",
@@ -3572,11 +3572,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the workflow cards under **Workflows**.",
-        see: "Each card shows the workflow name, **On** or **Off**, one plain sentence about what it does, **Trigger**, **Last run**, **Items handled** and the workflow name the code uses. When a workflow has not run, **Last run** reads **Has not run yet.** and **Items handled** reads 0.",
+        see: "Each card shows the workflow name, **On** or **Off**, its own switch, one plain sentence about what it does, **Trigger**, **Last run**, **Items handled** and the workflow name the code uses. When a workflow has not run, **Last run** reads **Has not run yet.** and **Items handled** reads 0. When a workflow is off, its card still says when it last ran and reads **This workflow is off. It will not send until you turn its switch on.**",
+      },
+      {
+        text: "Use the switch on one workflow card to turn that workflow on or off.",
+        see: "The switch label reads **Turn Missed-call text-back on or off**, using the workflow name. The change shows at once, and the toast reads **Workflow turned on** or **Workflow turned off** after the server saves it. The line reads **It will run again when its trigger happens.** or **It will not send until you turn it back on.** A workflow turned off never sends while another workflow still runs. If the save is refused, the switch rolls back and the line reads **The workflow was not changed. Reload the page and try again.**",
       },
       {
         text: "Use the switch in **All workflows** to turn all workflows on or off.",
-        see: "The switch label reads **Turn all workflows on or off**. The line reads **One switch controls every workflow. Turning it off stops all workflows and the daily job from sending.** The toast reads **Workflows turned on** or **Workflows turned off**. When the switch is off, the page reads **Workflows are off** and **Nothing sends while workflows are off. Turn them on with the switch below.**",
+        see: "The switch label reads **Turn all workflows on or off**. The line reads **This master switch controls every workflow. Turning it off stops all workflows and the daily job from sending.** The toast reads **Workflows turned on** or **Workflows turned off**. When the master switch is off, every card reads **Off**, its own switch is disabled, and the line reads **The master switch is off. Turn all workflows on to change this switch.** The page also reads **Workflows are off** and **Nothing sends while workflows are off. Turn them on with the switch below.**",
       },
       {
         text: "Read **Recent runs** for the last ten runs, newest first.",
@@ -3593,7 +3597,9 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If you do not see the **Workflows** button on **Automations**, ask the business owner. Only the owner can open **Workflows** and change the switch.",
-      "If the page reads **Workflows are off**, nothing sends until you turn **All workflows** on with the switch.",
+      "If the page reads **Workflows are off**, nothing sends until you turn **All workflows** on with the master switch.",
+      "If a card switch is disabled and the line reads **The master switch is off. Turn all workflows on to change this switch.**, turn **All workflows** on first.",
+      "If a card switch rolls back, the line reads **The workflow was not changed. Reload the page and try again.** Reload the page and try the switch again.",
       "If the page reads **Mail is not set up**, ask pr-axis to add the sender address in Settings, Email. Press **Open Email settings** to go there.",
       "If the page reads **No workflows on this plan**, ask pr-axis to change your plan or press **See plans**.",
       "If a run records no count, **Items handled** shows the number the run log has. It does not guess a batch total.",
