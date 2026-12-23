@@ -53,6 +53,7 @@ export type QuoteSendRow = {
   contactName: string | null;
   contactEmail: string | null;
   sentAt: string | null;
+  lastChasedAt: string | null;
   updatedAt: string;
   totalCents: number;
   lines: QuoteLineView[];
@@ -69,13 +70,14 @@ type SendRowRaw = {
   answer_source: QuoteAnswerSource | null;
   contact_id: string | null;
   sent_at: string | null;
+  last_chased_at: string | null;
   updated_at: string;
   contact: { name: string; email: string | null } | { name: string; email: string | null }[] | null;
   lines: LineRow[] | null;
 };
 
 const SEND_SELECT =
-  "id, number, title, status, valid_until, token, token_used_at, answer_source, contact_id, sent_at, updated_at, contact:contacts(name, email), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, token, token_used_at, answer_source, contact_id, sent_at, last_chased_at, updated_at, contact:contacts(name, email), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 /** The quote a send needs: the person's address and the money the mail names. */
 export async function getQuoteForSend(
@@ -112,6 +114,7 @@ export async function getQuoteForSend(
       contactName: person?.name ?? null,
       contactEmail: person?.email ?? null,
       sentAt: data.sent_at,
+      lastChasedAt: data.last_chased_at,
       updatedAt: data.updated_at,
       totalCents: lines.reduce((sum, line) => sum + line.lineTotalCents, 0),
       lines,

@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { ChaseItButton } from "@/components/client/quotes/ChaseItButton";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
 import { QuoteListSummary } from "@/components/client/quotes/QuoteListSummary";
 import { QuotesSearch } from "@/components/client/quotes/QuotesSearch";
@@ -22,22 +23,27 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { readContactFilterName } from "@/lib/db/contact-filter";
-import { listQuotes, todayIn, QUOTE_PAGE_SIZE } from "@/lib/db/quotes";
+import { listQuoteSummaryRows, listQuotes, todayIn, QUOTE_PAGE_SIZE } from "@/lib/db/quotes";
 import {
   QUOTE_COPY,
   QUOTE_EMPTY,
   QUOTE_NUDGE,
   QUOTE_STATUS,
   QUOTE_STATUS_TONE,
+  quoteChasedWords,
   quoteNudgeChip,
   quoteTotalWords,
   quoteWaitingWords,
 } from "@/lib/quotes-words";
 import {
   QUOTE_LIST_EMPTY,
+  QUOTE_STRIP_FILTERS,
   quoteListDateLabel,
   quoteListHref,
   quoteListSummary,
+  quoteStripEmptyLine,
+  quoteStripLabel,
+  type QuoteStripFilter,
 } from "@/lib/quote-list";
 import { listCountLine } from "@/lib/list-count";
 import { AppError } from "@/lib/errors";
@@ -47,7 +53,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "Quotes" };
 
 const views = ["all", "draft", "sent", "accepted", "declined", "expired"] as const;
-const statuses = [...views, "nudge"] as const;
+const statuses = [...views, "nudge", ...QUOTE_STRIP_FILTERS] as const;
 
 export default async function QuotesPage({ searchParams }: {
   searchParams: Promise<{ status?: string; page?: string; company?: string; contact?: string; q?: string }>;
@@ -85,7 +91,7 @@ export default async function QuotesPage({ searchParams }: {
   const companyId = z.string().uuid().optional().catch(() => undefined).parse(params.company);
   const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
-  const [quotes, contactName] = await Promise.all([
+  const [quotes, summaryRows, contactName] = await Promise.all([
     listQuotes(supabase, tenant.id, today, {
       page,
       status: status === "all" ? undefined : status,
@@ -94,12 +100,20 @@ export default async function QuotesPage({ searchParams }: {
       contactId,
       search: query || undefined,
     }),
+    listQuoteSummaryRows(supabase, tenant.id, today, { timeZone, companyId, contactId }),
     readContactFilterName(supabase, tenant.id, contactId),
   ]);
   if (!quotes.ok) {
     return (
       <PanelError
         failure={await logPageFailure(quotes.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  if (!summaryRows.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(summaryRows.error, { tenantId: tenant.id, module: "quotes" })}
       />
     );
   }
@@ -118,14 +132,20 @@ export default async function QuotesPage({ searchParams }: {
     quoteListHref({ query, status, companyId, contactId, page: index });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
-  const summary = quoteListSummary(quotes.data);
+  const summary = quoteListSummary(summaryRows.data, { today, timeZone });
   const hasQuotes = allTotal > 0;
+  const stripFilter = (QUOTE_STRIP_FILTERS as readonly string[]).includes(status)
+    ? (status as QuoteStripFilter)
+    : null;
+  const stripLabel = stripFilter ? quoteStripLabel(stripFilter) : null;
+  const stripEmpty = stripFilter ? quoteStripEmptyLine(stripFilter) : null;
   const canWrite = can(role, "settings.write");
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
   const viewHref = (value: string) =>
     quoteListHref({ query, status: value, companyId, contactId });
   const clearContactHref = quoteListHref({ query, status, companyId });
   const searching = Boolean(query);
+  const clearStripHref = quoteListHref({ query, companyId, contactId });
   const viewItems = [
     ...views.map((value) => ({
       value,
@@ -153,7 +173,32 @@ export default async function QuotesPage({ searchParams }: {
         ) : undefined}
       />
       <div className="space-y-4">
-        <QuoteListSummary summary={summary} currency={currency} hasQuotes={hasQuotes} />
+        <QuoteListSummary
+          summary={summary}
+          currency={currency}
+          hasQuotes={hasQuotes}
+          activeFilter={stripFilter}
+          query={query}
+          companyId={companyId}
+          contactId={contactId}
+        />
+        {stripFilter && stripLabel ? (
+          <p
+            role="status"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink"
+          >
+            <span>
+              Showing: <span className="font-semibold">{stripLabel}</span>
+            </span>
+            <span className="text-muted">Press the filter again to clear it, or</span>
+            <Link
+              href={clearStripHref}
+              className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              clear the filter
+            </Link>
+          </p>
+        ) : null}
         <Card>
         <header className="space-y-3 px-4 py-3">
           <div className="flex flex-wrap items-center justify-between gap-2 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
@@ -188,11 +233,13 @@ export default async function QuotesPage({ searchParams }: {
                   ? QUOTE_LIST_EMPTY.search
                   : contactId
                     ? QUOTE_LIST_EMPTY.contact
-                    : status === "all"
-                      ? "No quotes yet"
-                      : status === "nudge"
-                        ? "No quotes need a nudge"
-                        : "No matching quotes"
+                    : stripEmpty
+                      ? stripEmpty
+                      : status === "all"
+                        ? "No quotes yet"
+                        : status === "nudge"
+                          ? "No quotes need a nudge"
+                          : "No matching quotes"
               }
               headingLevel={2}
               description={
@@ -200,11 +247,13 @@ export default async function QuotesPage({ searchParams }: {
                   ? "Try another quote number, title or contact name, or clear the search."
                   : contactId
                     ? "Open all quotes to see every quote."
-                    : status === "all"
-                      ? QUOTE_EMPTY.list
-                      : status === "nudge"
-                        ? QUOTE_NUDGE.empty
-                        : "Choose another status or open all quotes."
+                    : stripFilter
+                      ? "No quote matches this filter. Press the filter again to clear it."
+                      : status === "all"
+                        ? QUOTE_EMPTY.list
+                        : status === "nudge"
+                          ? QUOTE_NUDGE.empty
+                          : "Choose another status or open all quotes."
               }
               action={
                 (searching || Boolean(contactId) || (status !== "all" && status !== "nudge")) && (
@@ -237,28 +286,38 @@ export default async function QuotesPage({ searchParams }: {
                   key: "title",
                   header: "Quote",
                   render: (quote) => (
-                    <Link
-                      href={`/quotes/${quote.id}`}
-                      className="flex min-h-11 flex-col justify-center text-left font-medium text-ink underline-offset-2 hover:underline focus-visible:underline wrap-anywhere"
-                    >
-                      <small className="text-xs font-normal tabular-nums text-muted">{quote.number}</small>
-                      {quote.title}
-                      {status === "nudge" && quote.nudge ? (
-                        <span className="text-xs font-normal tabular-nums text-muted">
-                          {quote.nudge.words}
-                        </span>
-                      ) : (
-                        <span className="text-xs font-normal tabular-nums text-muted">
-                          {quoteWaitingWords({
-                            status: quote.status,
-                            sentAt: quote.sentAt,
-                            answeredAt: quote.answeredAt,
-                            today,
-                            timeZone,
-                          })}
-                        </span>
-                      )}
-                    </Link>
+                    <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-1">
+                      <Link
+                        href={`/quotes/${quote.id}`}
+                        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center text-left font-medium text-ink underline-offset-2 hover:underline focus-visible:underline wrap-anywhere"
+                      >
+                        <small className="text-xs font-normal tabular-nums text-muted">{quote.number}</small>
+                        {quote.title}
+                        {status === "nudge" && quote.nudge ? (
+                          <span className="text-xs font-normal tabular-nums text-muted">
+                            {quote.nudge.words}
+                          </span>
+                        ) : (
+                          <span className="text-xs font-normal tabular-nums text-muted">
+                            {quoteWaitingWords({
+                              status: quote.status,
+                              sentAt: quote.sentAt,
+                              answeredAt: quote.answeredAt,
+                              today,
+                              timeZone,
+                            })}
+                          </span>
+                        )}
+                        {quote.lastChasedAt ? (
+                          <span className="text-xs font-normal tabular-nums text-muted">
+                            {quoteChasedWords(quote.lastChasedAt, today, timeZone)}
+                          </span>
+                        ) : null}
+                      </Link>
+                      {canWrite && quote.status === "sent" ? (
+                        <ChaseItButton quoteId={quote.id} />
+                      ) : null}
+                    </div>
                   ),
                 },
                 {

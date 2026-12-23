@@ -15,7 +15,12 @@ import {
   type QuoteStatus,
   type QuoteSummary,
 } from "@/lib/quotes-words";
-import { quoteSearchOrFilter } from "@/lib/quote-list";
+import {
+  quoteListMonthRange,
+  quoteSearchOrFilter,
+  type QuoteListSummaryRow,
+  type QuoteStripFilter,
+} from "@/lib/quote-list";
 import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { query, queryPage, type Result } from "./result";
 
@@ -23,8 +28,9 @@ export type QuoteListRow = QuoteSummary & {
   nudge: QuoteNudge | null;
   createdAt: string;
   contactId: string | null;
+  lastChasedAt: string | null;
 };
-export type QuoteListStatus = QuoteStatus | "nudge";
+export type QuoteListStatus = QuoteStatus | "nudge" | QuoteStripFilter;
 
 export type QuoteInput = {
   title: string;
@@ -71,6 +77,7 @@ type ListRow = {
   valid_until: string | null;
   decided_at: string | null;
   sent_at: string | null;
+  last_chased_at: string | null;
   answer_source: QuoteAnswerSource | null;
   created_at: string;
   contact: Link;
@@ -107,7 +114,7 @@ function one<T>(value: T | T[] | null): T | null {
 }
 
 const LIST_SELECT =
-  "id, number, title, status, valid_until, decided_at, sent_at, answer_source, created_at, contact:contacts(id, name), lines:quote_lines(quantity, unit_price_cents)";
+  "id, number, title, status, valid_until, decided_at, sent_at, last_chased_at, answer_source, created_at, contact:contacts(id, name), lines:quote_lines(quantity, unit_price_cents)";
 
 const DETAIL_SELECT =
   "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, contact_id, service_id, created_at, updated_at, contact:contacts(name, company_id, company:companies(id, name)), service:services(id, name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
@@ -155,6 +162,7 @@ export async function listQuotes(
   } = {},
 ): Promise<Result<QuoteListRow[]> & { total?: number; allTotal?: number; nudgeCount?: number }> {
   const searchText = (search ?? "").trim().slice(0, 80);
+  const month = quoteListMonthRange(today, timeZone);
   const select = companyId
     ? LIST_SELECT.replace("contact:contacts(id, name)", "contact:contacts!inner(id, name)")
     : LIST_SELECT;
@@ -187,6 +195,26 @@ export async function listQuotes(
       request = request.or(`status.eq.expired,and(status.in.(draft,sent),valid_until.lt.${today})`);
     } else if (status === "nudge") {
       request = request.in("status", ["draft", "sent"]).or(nudgeOr(today, timeZone));
+    } else if (status === "waiting") {
+      request = request
+        .eq("status", "sent")
+        .or(`valid_until.is.null,valid_until.gte.${today}`);
+    } else if (status === "accepted-month") {
+      request = request
+        .eq("status", "accepted")
+        .gte("decided_at", month.startIso)
+        .lt("decided_at", month.endIso);
+    } else if (status === "declined-expired-month") {
+      request = request.or(
+        [
+          `and(status.eq.declined,decided_at.gte.${month.startIso},decided_at.lt.${month.endIso})`,
+          `and(status.in.(draft,sent,expired),valid_until.gte.${month.monthStart},valid_until.lt.${today})`,
+        ].join(","),
+      );
+    } else if (status === "drafts") {
+      request = request
+        .eq("status", "draft")
+        .or(`valid_until.is.null,valid_until.gte.${today}`);
     } else if (status) {
       request = request.eq("status", status);
       if (status === "draft" || status === "sent") request = request.or(`valid_until.is.null,valid_until.gte.${today}`);
@@ -266,6 +294,55 @@ export async function listQuotes(
           timeZone,
         }),
         createdAt: row.created_at,
+        lastChasedAt: row.last_chased_at ?? null,
+      };
+    }),
+  };
+}
+
+type SummaryRow = {
+  status: QuoteStatus;
+  valid_until: string | null;
+  decided_at: string | null;
+  answer_source: QuoteAnswerSource | null;
+  lines: Array<{ quantity: number; unit_price_cents: number }> | null;
+};
+
+/** Every quote in the strip's scope, so the four numbers do not change with the page or filter. */
+export async function listQuoteSummaryRows(
+  client: SupabaseClient,
+  tenantId: string,
+  today: string,
+  {
+    companyId,
+    contactId,
+  }: { timeZone?: string; companyId?: string; contactId?: string } = {},
+): Promise<Result<QuoteListSummaryRow[]>> {
+  const select = companyId
+    ? "status, valid_until, decided_at, answer_source, contact:contacts!inner(id), lines:quote_lines(quantity, unit_price_cents)"
+    : "status, valid_until, decided_at, answer_source, lines:quote_lines(quantity, unit_price_cents)";
+  const rows = await query<SummaryRow[]>(() => {
+    let request = client.from("quotes").select(select).eq("tenant_id", tenantId);
+    if (companyId) request = request.eq("contacts.company_id", companyId);
+    if (contactId) request = request.eq("contact_id", contactId);
+    return request.returns<SummaryRow[]>();
+  });
+  if (!rows.ok) return rows;
+  return {
+    ok: true,
+    data: rows.data.map((row) => {
+      const view = quoteView(row.status, row.valid_until, today, row.answer_source);
+      return {
+        status: view.status,
+        totalCents: quoteTotalCents(
+          (row.lines ?? []).map((line) => ({
+            description: "",
+            quantity: Number(line.quantity),
+            unitPriceCents: line.unit_price_cents,
+          })),
+        ),
+        validUntil: row.valid_until,
+        answeredAt: row.decided_at,
       };
     }),
   };

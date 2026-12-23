@@ -176,6 +176,24 @@ export const QUOTE_SEND = {
   failed: "The quote did not send. Try again in a minute.",
 } as const;
 
+export const QUOTE_CHASE = {
+  press: "Chase it",
+  chasing: "Sending the follow-up email…",
+  chasingShort: "Chasing…",
+  sent: "Follow-up email sent to the customer.",
+  notChased: "Not chased",
+  sameDay: "This quote was already chased today. Try again tomorrow.",
+  answered: "This quote is already answered. It cannot be chased.",
+  expired: "This quote has expired. It cannot be chased.",
+  notSent: "Only a sent quote can be chased.",
+  noEmail: "This person has no email address. Add one before you chase.",
+  noLink: "This quote has no link yet. Send the quote to the customer first.",
+  changed: "This quote changed before the chase. Reload the page and check it, then try again.",
+  failed: "The follow-up email did not send. Try again in a minute.",
+  lastChasedToday: "Last chased today",
+  lastChased: (dateWords: string) => `Last chased ${dateWords}`,
+} as const;
+
 export const QUOTE_COPY = {
   press: "Make a copy",
   toast: "Quote copied",
@@ -204,7 +222,7 @@ export const QUOTE_WAITING = {
 
 export type QuoteNudge = { kind: "past" | "sent"; days: number; words: string };
 
-function dayInZone(instant: string, timeZone: string): string {
+export function dayInZone(instant: string, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -217,6 +235,16 @@ function dayGap(from: string, to: string): number {
   const start = Date.parse(`${from}T00:00:00Z`);
   const end = Date.parse(`${to}T00:00:00Z`);
   return Math.round((end - start) / 86_400_000);
+}
+
+/** The quiet row line that says when the quote was last chased. */
+export function quoteChasedWords(
+  lastChasedAt: string,
+  today: string,
+  timeZone: string,
+): string {
+  if (dayInZone(lastChasedAt, timeZone) === today) return QUOTE_CHASE.lastChasedToday;
+  return QUOTE_CHASE.lastChased(dayWords(lastChasedAt, timeZone));
 }
 
 /** The muted line on a quote row that says where the wait stands. */

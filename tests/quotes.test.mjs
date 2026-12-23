@@ -445,11 +445,11 @@ if (!url || !anonKey || !serviceKey) {
     if (!listA.ok || !listB.ok) return;
     assert.deepEqual(listA.data.map((row) => row.id), [mine.data.id]);
     assert.deepEqual(listB.data.map((row) => row.id), [theirs.data.id]);
-    const summaryA = quoteListSummary(listA.data);
-    const summaryB = quoteListSummary(listB.data);
+    const summaryA = quoteListSummary(listA.data, { today, timeZone: "Asia/Manila" });
+    const summaryB = quoteListSummary(listB.data, { today, timeZone: "Asia/Manila" });
     assert.equal(summaryA.waitingCount, 1);
     assert.equal(summaryA.waitingCents, 7000);
-    assert.equal(summaryA.acceptedCents, 0);
+    assert.equal(summaryA.acceptedMonthCents, 0);
     assert.equal(summaryB.waitingCount, 1);
     assert.equal(summaryB.waitingCents, 90000);
     assert.equal(summaryA.waitingCents === summaryB.waitingCents, false);

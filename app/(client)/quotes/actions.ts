@@ -9,6 +9,7 @@ import { recordActivity, userActor } from "@/lib/db/activity";
 import { listContactChoices } from "@/lib/db/contacts";
 import {
   QUOTE_ANSWERED,
+  QUOTE_CHASE,
   QUOTE_CUSTOMER,
   QUOTE_REFUSED,
   QUOTE_SEND,
@@ -22,6 +23,7 @@ import { failAction } from "@/lib/errors/log";
 import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { chaseQuoteToCustomer } from "./chase";
 import { sendQuoteToCustomer } from "./send";
 
 const NOT_SAVED =
@@ -345,6 +347,37 @@ export async function sendQuoteAction(quoteId: string): Promise<{ error: string 
 /** The explicit new-link press replaces a live link with a fresh one. */
 export async function makeNewQuoteLinkAction(quoteId: string): Promise<{ error: string | null }> {
   return sendQuote(quoteId, true);
+}
+
+/** One press sends one follow-up on a sent quote, at most once per day. */
+export async function chaseQuoteAction(quoteId: string): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(quoteId).success) return { error: QUOTE_REFUSED.notFound };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const from = platformFromAddress();
+    if (!from) return { error: MAIL_FAILURE_WORDS.sender };
+    const timeZone = session.tenant.timezone ?? "Asia/Manila";
+
+    const result = await chaseQuoteToCustomer(admin, {
+      tenant: session.tenant,
+      quoteId,
+      from,
+      today: todayIn(timeZone),
+      timeZone,
+    });
+    if (result.status === "failed") return { error: result.message };
+
+    revalidatePath("/quotes");
+    revalidatePath(`/quotes/${quoteId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, QUOTE_CHASE.failed, tenantId) };
+  }
 }
 
 /** The person picker on the new quote form. */
