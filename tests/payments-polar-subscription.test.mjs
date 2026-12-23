@@ -9,9 +9,11 @@ import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
 /**
  * Polar subscription changes against a local fake Polar API, not the real one.
  * Proves: a stored subscription is changed with PATCH and one order at Polar's
- * amount; no subscription gets the plain line and no write; cancel asks for the
- * period end and the shared move to Starter runs on that date; a dead stored id
- * gets one fallback then the plain line; the webhook fills both ids.
+ * amount; no subscription gets the plain line and no write; a business with no
+ * stored ids is found through its customer's external id; a dead stored id gets
+ * one fallback then the plain line; cancel asks for the period end and the
+ * shared move to Starter runs on that date; keep undoes the cancellation; the
+ * webhook fills both ids; the state card words match the row.
  */
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -42,11 +44,11 @@ mock.module("@/lib/payments/receipt", () => ({
   },
 }));
 
-const { changeSubscriptionAction, cancelSubscriptionAction } = await import(
+const { changeSubscriptionAction, cancelSubscriptionAction, keepSubscriptionAction } = await import(
   "@/app/(client)/settings/plan/actions"
 );
 const { POST } = await import("@/app/api/webhooks/polar/route");
-const { PAYMENT_COPY } = await import("@/lib/payments/words");
+const { PAYMENT_COPY, paymentScreenModel } = await import("@/lib/payments/words");
 const { settleScheduledPlan } = await import("@/lib/db/plan-change");
 const { dayMonthWords } = await import("@/lib/payments/plan-change");
 
@@ -94,12 +96,17 @@ let ownerB;
 let tenantC;
 let ownerC;
 let tenantD;
+let tenantE;
+let ownerE;
+let tenantF;
+let ownerF;
+let tenantG;
+let ownerG;
 
 let server;
 let baseUrl;
 
 const subs = new Map();
-const customers = new Map();
 const patchAmounts = new Map();
 const deletePeriodEnds = new Map();
 const calls = [];
@@ -202,21 +209,24 @@ async function ordersFor(tenantId) {
 async function tenantRow(tenantId) {
   const { data, error } = await service
     .from("tenants")
-    .select("plan, plan_period_end, scheduled_plan, scheduled_plan_at, polar_subscription_id, polar_customer_id")
+    .select(
+      "plan, plan_period_end, scheduled_plan, scheduled_plan_at, polar_subscription_id, polar_customer_id",
+    )
     .eq("id", tenantId)
     .single();
   assert.equal(error, null, String(error));
   return data;
 }
 
-function subscription(id, customerId, days = 20) {
+function subscription(id, customerId, externalId, productId = "prod_growth_fake", days = 20) {
   return {
     id,
     status: "active",
-    customer: { id: customerId },
-    product_id: "prod_growth_fake",
+    customer: { id: customerId, external_id: externalId },
+    product_id: productId,
     current_period_end: new Date(Date.now() + days * 86_400_000).toISOString(),
     cancel_at_period_end: false,
+    metadata: { tenant_id: externalId },
   };
 }
 
@@ -240,11 +250,10 @@ function startFakePolar() {
 
       if (method === "GET" && path === "/v1/subscriptions/") {
         const customerId = parsed.searchParams.get("customer_id");
-        const items = [...subs.values()].filter(
-          (row) =>
-            row.customer?.id === customerId &&
-            (row.status === "active" || row.status === "trialing"),
+        let items = [...subs.values()].filter(
+          (row) => row.status === "active" || row.status === "trialing",
         );
+        if (customerId) items = items.filter((row) => row.customer?.id === customerId);
         return send(200, { items });
       }
       if (method === "GET" && path.startsWith("/v1/subscriptions/")) {
@@ -253,24 +262,21 @@ function startFakePolar() {
         return row ? send(200, row) : send(404, { detail: "Not Found" });
       }
       if (method === "GET" && path === "/v1/customers/") {
-        const externalId = parsed.searchParams.get("external_id");
-        const customerId = customers.get(externalId);
-        return send(200, { items: customerId ? [{ id: customerId }] : [] });
+        return send(200, { items: [] });
       }
       if (method === "GET" && path === "/v1/orders/") {
         const subscriptionId = parsed.searchParams.get("subscription_id");
-        const customer = subs.get(subscriptionId)?.customer?.id ?? null;
         const amount = patchAmounts.get(subscriptionId);
         const items =
-          amount === undefined && customer === null
+          amount === undefined
             ? []
             : [
                 {
                   id: `ord_proration_${subscriptionId}`,
                   subscription_id: subscriptionId,
-                  subtotal_amount: amount ?? 0,
-                  total_amount: amount ?? 0,
-                  amount: amount ?? 0,
+                  subtotal_amount: amount,
+                  total_amount: amount,
+                  amount,
                   currency: "usd",
                   created_at: new Date().toISOString(),
                 },
@@ -281,11 +287,14 @@ function startFakePolar() {
         const id = decodeURIComponent(path.slice("/v1/subscriptions/".length));
         const row = subs.get(id);
         if (!row) return send(404, { detail: "Not Found" });
-        const next = {
-          ...row,
-          product_id: body?.product_id ?? row.product_id,
-          charge_amount: patchAmounts.get(id) ?? null,
-        };
+        const next =
+          body?.cancel_at_period_end === false
+            ? { ...row, cancel_at_period_end: false, canceled_at: null, ends_at: null }
+            : {
+                ...row,
+                product_id: body?.product_id ?? row.product_id,
+                charge_amount: patchAmounts.get(id) ?? null,
+              };
         subs.set(id, next);
         return send(200, next);
       }
@@ -314,8 +323,9 @@ function countCalls(method, prefix) {
 function sign(rawBody, options = {}) {
   const id = options.id ?? `wh_${stamp}_${Math.random().toString(36).slice(2)}`;
   const timestamp = String(options.timestamp ?? Math.floor(Date.now() / 1000));
-  const key = WEBHOOK_KEY;
-  const value = createHmac("sha256", key).update(`${id}.${timestamp}.${rawBody}`).digest("base64");
+  const value = createHmac("sha256", WEBHOOK_KEY)
+    .update(`${id}.${timestamp}.${rawBody}`)
+    .digest("base64");
   return { id, timestamp, signature: `v1,${value}` };
 }
 
@@ -367,8 +377,22 @@ beforeAll(async () => {
   ownerC = await makeUser(tenantC, "owner-c");
   tenantD = await makeTenant("d");
 
-  subs.set("sub_live_a", subscription("sub_live_a", "cus_a"));
+  tenantE = await makeTenant("e");
+  ownerE = await makeUser(tenantE, "owner-e");
+  tenantF = await makeTenant("f", { polar_subscription_id: "sub_keep_f" });
+  ownerF = await makeUser(tenantF, "owner-f");
+  tenantG = await makeTenant("g");
+  ownerG = await makeUser(tenantG, "owner-g");
+
+  subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
+  subs.set("sub_live_e", subscription("sub_live_e", "cus_e", tenantE.id));
+  patchAmounts.set("sub_live_e", 1500);
+  subs.set("sub_keep_f", subscription("sub_keep_f", "cus_f", tenantF.id));
+  subs.set(
+    "sub_live_g",
+    subscription("sub_live_g", "cus_g", tenantG.id, "prod_agency_fake"),
+  );
 });
 
 afterAll(async () => {
@@ -432,17 +456,51 @@ test("a stored subscription is changed with PATCH, not a checkout, and one order
   assert.equal(receiptCalls.length, 0, "no checkout receipt is sent for a change");
 });
 
-test("a business with no stored subscription gets the plain line and no Polar write", async () => {
+test("a business with no stored ids is found through its customer's external id, then changed", async () => {
+  currentSession = sessionFor(ownerE, tenantE);
+  const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+  const beforeOrders = (await ordersFor(tenantE.id)).length;
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch + 1, "one PATCH was sent");
+
+  const row = await tenantRow(tenantE.id);
+  assert.equal(row.polar_subscription_id, "sub_live_e", "the found id is stored");
+  assert.equal(row.polar_customer_id, "cus_e");
+  assert.equal(row.plan, "full_automate");
+
+  const orders = (await ordersFor(tenantE.id)).filter((order) => order.kind === "plan_upgrade");
+  assert.equal(orders.length, beforeOrders + 1);
+  assert.equal(orders.at(-1).amount_cents, 1500);
+});
+
+test("a business Polar already bills on the target plan is synced, with no second change and no charge", async () => {
+  currentSession = sessionFor(ownerG, tenantG);
+  const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+  const beforeOrders = (await ordersFor(tenantG.id)).length;
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch, "no Polar write");
+  assert.equal((await ordersFor(tenantG.id)).length, beforeOrders, "no order");
+
+  const row = await tenantRow(tenantG.id);
+  assert.equal(row.plan, "full_automate", "the paid plan is reflected");
+  assert.equal(row.polar_subscription_id, "sub_live_g");
+  assert.match(result.notice ?? "", /Nothing extra was charged today/);
+});
+
+test("a business with no subscription anywhere gets the plain line and no Polar write", async () => {
   currentSession = sessionFor(ownerB, tenantB);
   const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
-  const beforeCancel = countCalls("DELETE", "/v1/subscriptions/");
+  const beforeDelete = countCalls("DELETE", "/v1/subscriptions/");
   const beforeOrders = (await ordersFor(tenantB.id)).length;
 
   const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
   assert.equal(result.error, PAYMENT_COPY.changeUnavailable);
-  assert.doesNotMatch(result.error, /poloar|subscription not found|Polar/i);
   assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch);
-  assert.equal(countCalls("DELETE", "/v1/subscriptions/"), beforeCancel);
+  assert.equal(countCalls("DELETE", "/v1/subscriptions/"), beforeDelete);
   assert.equal((await ordersFor(tenantB.id)).length, beforeOrders);
   assert.equal((await tenantRow(tenantB.id)).plan, "crm_system");
 });
@@ -487,10 +545,34 @@ test("cancel sends DELETE, keeps the plan until the end date, and the shared mov
   assert.equal((await tenantRow(tenantA.id)).plan, "starter", "the account is Starter on that date");
 });
 
+test("keep my subscription sends the uncancel PATCH, clears the move, and keeps the plan", async () => {
+  const cancelIso = new Date(Date.now() + 15 * 86_400_000).toISOString();
+  deletePeriodEnds.set("sub_keep_f", cancelIso);
+  currentSession = sessionFor(ownerF, tenantF);
+  const canceled = await cancelSubscriptionAction({});
+  assert.equal(canceled.error, null, JSON.stringify(canceled));
+  assert.equal((await tenantRow(tenantF.id)).scheduled_plan, "starter");
+
+  const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+  const result = await keepSubscriptionAction({});
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch + 1);
+  const patch = calls.filter((call) => call.method === "PATCH").at(-1);
+  assert.equal(patch.path, "/v1/subscriptions/sub_keep_f");
+  assert.deepEqual(patch.body, { cancel_at_period_end: false });
+
+  const row = await tenantRow(tenantF.id);
+  assert.equal(row.plan, "crm_system", "the plan stays");
+  assert.equal(row.scheduled_plan, null, "the move to Starter is removed");
+  assert.equal(row.scheduled_plan_at, null);
+  assert.match(result.notice ?? "", /Subscription kept/);
+});
+
 test("a dead stored subscription id is not trusted: one fallback, then the plain line", async () => {
   currentSession = sessionFor(ownerC, tenantC);
   const beforeDeadRead = countCalls("GET", "/v1/subscriptions/sub_dead_c");
-  const beforeList = countCalls("GET", "/v1/subscriptions/?");
+  const beforeList = countCalls("GET", "/v1/subscriptions/?limit=100&page=1");
+  const beforeCustomerList = countCalls("GET", "/v1/subscriptions/?customer_id=cus_c");
   const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
   const beforeOrders = (await ordersFor(tenantC.id)).length;
 
@@ -498,9 +580,14 @@ test("a dead stored subscription id is not trusted: one fallback, then the plain
   assert.equal(result.error, PAYMENT_COPY.changeUnavailable);
   assert.equal(countCalls("GET", "/v1/subscriptions/sub_dead_c"), beforeDeadRead + 1);
   assert.equal(
-    countCalls("GET", "/v1/subscriptions/?"),
+    countCalls("GET", "/v1/subscriptions/?limit=100&page=1"),
     beforeList + 1,
-    "the customer lookup is the one fallback",
+    "the subscription list is scanned once",
+  );
+  assert.equal(
+    countCalls("GET", "/v1/subscriptions/?customer_id=cus_c"),
+    beforeCustomerList + 1,
+    "the customer fallback runs once",
   );
   assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch, "no Polar write");
   assert.equal((await ordersFor(tenantC.id)).length, beforeOrders);
@@ -537,4 +624,64 @@ test("the signed webhook fills both Polar ids on the business", async () => {
   const row = await tenantRow(tenantD.id);
   assert.equal(row.polar_subscription_id, subscriptionId);
   assert.equal(row.polar_customer_id, customerId);
+});
+
+test("the state card says paid, cancelled with a keep button, or a scheduled change", () => {
+  const catalog = {
+    slotOnceCents: null,
+    slotMonthlyCents: null,
+    slotOncePhpCentavos: null,
+    slotMonthlyPhpCentavos: null,
+    plans: {
+      starter: { limit: 1, staffLimit: 1, priceCents: 0, pricePhpCentavos: 0 },
+      crm_system: { limit: 3, staffLimit: 3, priceCents: 1900, pricePhpCentavos: 109900 },
+      full_automate: { limit: 10, staffLimit: 10, priceCents: 4900, pricePhpCentavos: 279900 },
+    },
+  };
+  const methods = [
+    { id: "polar", label: "Polar", enabled: true, configured: true, available: true, missingLine: null },
+  ];
+  const periodEnd = "2026-12-27T20:11:15.693Z";
+  const dateWords = dayMonthWords(periodEnd, "Asia/Manila");
+
+  const paid = paymentScreenModel({
+    currentPlan: "crm_system",
+    catalog,
+    configured: true,
+    methods,
+    periodEnd,
+    timezone: "Asia/Manila",
+  });
+  assert.equal(paid.state.visible, true);
+  assert.equal(paid.state.kind, "paid");
+  assert.equal(paid.state.body, `Growth is paid until ${dateWords}. It renews on that date.`);
+  assert.equal(paid.state.canKeep, false);
+
+  const cancelled = paymentScreenModel({
+    currentPlan: "crm_system",
+    catalog,
+    configured: true,
+    methods,
+    periodEnd,
+    scheduledPlan: "starter",
+    scheduledPlanAt: periodEnd,
+    timezone: "Asia/Manila",
+  });
+  assert.equal(cancelled.state.kind, "cancelled");
+  assert.equal(cancelled.state.canKeep, true);
+  assert.match(cancelled.state.body, new RegExp(`stays on until ${dateWords}`));
+
+  const scheduled = paymentScreenModel({
+    currentPlan: "crm_system",
+    catalog,
+    configured: true,
+    methods,
+    periodEnd,
+    scheduledPlan: "full_automate",
+    scheduledPlanAt: periodEnd,
+    timezone: "Asia/Manila",
+  });
+  assert.equal(scheduled.state.kind, "scheduled");
+  assert.match(scheduled.state.body, new RegExp(`Agency starts on ${dateWords}`));
+  assert.equal(scheduled.state.canKeep, false);
 });

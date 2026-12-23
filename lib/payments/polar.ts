@@ -414,6 +414,8 @@ export async function resolvePolarProduct(
 export type PolarSubscription = {
   id: string;
   customerId: string | null;
+  customerExternalId: string | null;
+  metadataTenantId: string | null;
   productId: string | null;
   status: string | null;
   currentPeriodEnd: string | null;
@@ -431,6 +433,8 @@ function parseSubscription(raw: unknown): PolarSubscription | null {
   return {
     id,
     customerId: text(record(data.customer).id) ?? text(data.customer_id),
+    customerExternalId: text(record(data.customer).external_id),
+    metadataTenantId: text(record(data.metadata).tenant_id),
     productId: text(data.product_id) ?? text(record(data.product).id),
     status: text(data.status),
     currentPeriodEnd: timestampText(data.current_period_end),
@@ -606,6 +610,124 @@ async function readChangeCharge(
     return { amountCents: newest.amountCents, orderId: newest.id };
   } catch {
     return { amountCents: null, orderId: null };
+  }
+}
+
+/**
+ * The live subscription of one business, found without the customers scope.
+ * Each subscription carries its customer's external id and our tenant id in
+ * its metadata, so an exact match is safe. Nothing is guessed.
+ */
+export async function findPolarSubscriptionByExternalId(
+  externalId: string,
+): Promise<ApiResult<PolarSubscription | null>> {
+  const access = polarAccess();
+  if (!access) return { ok: false, reason: "not_configured", status: null, detail: null };
+  const wanted = externalId.trim();
+  if (!wanted) return { ok: true, data: null };
+  try {
+    for (let page = 1; page <= 5; page += 1) {
+      const response = await fetch(
+        `${access.baseUrl}/subscriptions/?limit=100&page=${page}`,
+        {
+          method: "GET",
+          headers: { Authorization: `Bearer ${access.token}` },
+          signal: AbortSignal.timeout(15_000),
+        },
+      );
+      if (!response.ok) {
+        return { ok: false, reason: "provider_error", status: response.status, detail: null };
+      }
+      const json = await response.json().catch(() => null);
+      const items = Array.isArray(record(json).items) ? (record(json).items as unknown[]) : [];
+      for (const raw of items) {
+        const subscription = parseSubscription(raw);
+        if (!subscription) continue;
+        if (subscription.status !== "active" && subscription.status !== "trialing") continue;
+        if (
+          subscription.customerExternalId !== wanted &&
+          subscription.metadataTenantId !== wanted
+        ) {
+          continue;
+        }
+        return { ok: true, data: subscription };
+      }
+      if (items.length < 100) break;
+    }
+    return { ok: true, data: null };
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: "provider_error",
+      status: null,
+      detail: cause instanceof Error ? cause.message : String(cause),
+    };
+  }
+}
+
+/** A Polar customer by email, only when exactly one customer matches. */
+export async function findPolarCustomerIdByEmail(
+  email: string,
+): Promise<ApiResult<string | null>> {
+  const access = polarAccess();
+  if (!access) return { ok: false, reason: "not_configured", status: null, detail: null };
+  try {
+    const response = await fetch(
+      `${access.baseUrl}/customers/?email=${encodeURIComponent(email)}&limit=2`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${access.token}` },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!response.ok) {
+      return { ok: false, reason: "provider_error", status: response.status, detail: null };
+    }
+    const json = await response.json().catch(() => null);
+    const items = Array.isArray(record(json).items) ? (record(json).items as unknown[]) : [];
+    if (items.length !== 1) return { ok: true, data: null };
+    return { ok: true, data: text(record(items[0]).id) };
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: "provider_error",
+      status: null,
+      detail: cause instanceof Error ? cause.message : String(cause),
+    };
+  }
+}
+
+/** Undo a scheduled cancellation, so the subscription renews as before. */
+export async function uncancelPolarSubscription(
+  subscriptionId: string,
+): Promise<ApiResult<PolarSubscription>> {
+  const access = polarAccess();
+  if (!access) return { ok: false, reason: "not_configured", status: null, detail: null };
+  try {
+    const response = await fetch(
+      `${access.baseUrl}/subscriptions/${encodeURIComponent(subscriptionId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${access.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ cancel_at_period_end: false }),
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const subscription = await readSubscriptionBody(response);
+    if (!response.ok || !subscription) {
+      return { ok: false, reason: "provider_error", status: response.status, detail: null };
+    }
+    return { ok: true, data: subscription };
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: "provider_error",
+      status: null,
+      detail: cause instanceof Error ? cause.message : String(cause),
+    };
   }
 }
 

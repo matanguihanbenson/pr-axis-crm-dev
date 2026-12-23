@@ -6,6 +6,7 @@ import { Check } from "lucide-react";
 import {
   cancelSubscriptionAction,
   changeSubscriptionAction,
+  keepSubscriptionAction,
   previewPlanChangeAction,
   schedulePlanChangeAction,
   startPaymentAction,
@@ -33,6 +34,7 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [keepOpen, setKeepOpen] = useState(false);
   const loadingToastId = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -166,6 +168,30 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
     }
   }
 
+  async function keepSubscription() {
+    if (pending) return;
+    setError(null);
+    setNotice(null);
+    setPending("keep");
+    try {
+      const result = await keepSubscriptionAction({});
+      if (result.error) {
+        setError(result.error);
+        toast.error(PAYMENT_COPY.keepNotSaved, result.error);
+        return;
+      }
+      const notice = result.notice ?? PAYMENT_COPY.keepDoneTitle;
+      setNotice(notice);
+      toast.success(PAYMENT_COPY.keepDoneTitle, notice);
+      router.refresh();
+    } catch {
+      setError(PAYMENT_COPY.changeUnavailable);
+      toast.error(PAYMENT_COPY.keepNotSaved, PAYMENT_COPY.changeUnavailable);
+    } finally {
+      setPending(null);
+    }
+  }
+
   async function cancelSubscription() {
     if (pending) return;
     setError(null);
@@ -216,6 +242,31 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
         >
           {notice}
         </p>
+      ) : null}
+
+      {model.state.visible ? (
+        <section aria-label={PAYMENT_COPY.stateSectionTitle} className="space-y-2">
+          <h2 className="text-sm font-semibold text-ink">{PAYMENT_COPY.stateSectionTitle}</h2>
+          <Card>
+            <CardHeader title={model.state.title} description={model.state.body} />
+            {model.state.canKeep ? (
+              <CardBody className="border-t border-hairline pt-4">
+                <Button
+                  variant="secondary"
+                  disabled={pending !== null}
+                  isLoading={pending === "keep"}
+                  onClick={() => {
+                    setError(null);
+                    setNotice(null);
+                    setKeepOpen(true);
+                  }}
+                >
+                  {PAYMENT_COPY.keepButton}
+                </Button>
+              </CardBody>
+            ) : null}
+          </Card>
+        </section>
       ) : null}
 
       <section aria-label={PAYMENT_COPY.planSectionTitle} className="space-y-2">
@@ -383,6 +434,19 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
         destructive={false}
         onConfirm={cancelSubscription}
         onClose={() => setCancelOpen(false)}
+      />
+
+      <ConfirmDialog
+        open={keepOpen}
+        title={PAYMENT_COPY.keepTitle}
+        description={PAYMENT_COPY.keepConfirm(
+          model.currentPlanLabel,
+          model.scheduledChange?.dateLabel ?? null,
+        )}
+        confirmLabel={PAYMENT_COPY.keepButton}
+        destructive={false}
+        onConfirm={keepSubscription}
+        onClose={() => setKeepOpen(false)}
       />
     </div>
   );

@@ -72,6 +72,13 @@ export type PaymentScreenModel = {
   setupLine: string | null;
   upgradeRule: string;
   scheduledChange: { planLabel: string; dateLabel: string } | null;
+  state: {
+    visible: boolean;
+    kind: "paid" | "cancelled" | "scheduled";
+    title: string;
+    body: string;
+    canKeep: boolean;
+  };
   cancel: { visible: boolean; body: string };
   methods: PaymentMethodView[];
   showUsd: boolean;
@@ -148,6 +155,34 @@ export const PAYMENT_COPY = {
       ? `Subscription cancelled. ${planLabel} stays on until ${dateLabel}. Then the account becomes Starter.`
       : `Subscription cancelled. ${planLabel} stays on until the end of the paid month. Then the account becomes Starter.`,
   cancelNotSaved: "Subscription not cancelled",
+  stateSectionTitle: "Subscription",
+  stateActiveTitle: "Subscription active",
+  stateActiveBody: (planLabel: string, dateLabel: string | null) =>
+    dateLabel
+      ? `${planLabel} is paid until ${dateLabel}. It renews on that date.`
+      : `${planLabel} is paid. The next bill date is not known yet.`,
+  stateCancelledTitle: "Subscription cancelled",
+  stateCancelledBody: (planLabel: string, dateLabel: string | null) =>
+    dateLabel
+      ? `${planLabel} stays on until ${dateLabel}. On that day the account becomes Starter.`
+      : `${planLabel} stays on until the end of the paid month. Then the account becomes Starter.`,
+  stateScheduledTitle: "Plan change scheduled",
+  stateScheduledBody: (planLabel: string, targetLabel: string, dateLabel: string | null) =>
+    dateLabel
+      ? `${targetLabel} starts on ${dateLabel}. ${planLabel} stays on until then.`
+      : `${targetLabel} starts at the end of the paid month. ${planLabel} stays on until then.`,
+  keepButton: "Keep my subscription",
+  keepTitle: "Keep my subscription?",
+  keepConfirm: (planLabel: string, dateLabel: string | null) =>
+    dateLabel
+      ? `The subscription will renew as before. ${planLabel} stays on after ${dateLabel}.`
+      : `The subscription will renew as before. ${planLabel} stays on after the paid month.`,
+  keepDoneTitle: "Subscription kept",
+  keepDone: (planLabel: string, dateLabel: string | null) =>
+    dateLabel
+      ? `Subscription kept. ${planLabel} renews as before after ${dateLabel}.`
+      : `Subscription kept. ${planLabel} renews as before.`,
+  keepNotSaved: "Subscription not kept",
   checkoutOpened: "Checkout opened",
   checkoutOpenedBody: (planLabel: string) =>
     `Finish the payment in the new tab to move to ${planLabel}.`,
@@ -468,6 +503,38 @@ export function paymentScreenModel(input: {
     visible: input.currentPlan !== "starter" && scheduledChange === null,
     body: PAYMENT_COPY.cancelBody(PLAN_LABEL[input.currentPlan], periodEndWords),
   };
+  const currentLabel = PLAN_LABEL[input.currentPlan];
+  const scheduledDateLabel = scheduledChange?.dateLabel ?? null;
+  const state: PaymentScreenModel["state"] =
+    input.currentPlan === "starter"
+      ? { visible: false, kind: "paid", title: "", body: "", canKeep: false }
+      : scheduledPlan === "starter"
+        ? {
+            visible: true,
+            kind: "cancelled",
+            title: PAYMENT_COPY.stateCancelledTitle,
+            body: PAYMENT_COPY.stateCancelledBody(currentLabel, scheduledDateLabel ?? periodEndWords),
+            canKeep: true,
+          }
+        : scheduledPlan
+          ? {
+              visible: true,
+              kind: "scheduled",
+              title: PAYMENT_COPY.stateScheduledTitle,
+              body: PAYMENT_COPY.stateScheduledBody(
+                currentLabel,
+                PLAN_LABEL[scheduledPlan],
+                scheduledDateLabel,
+              ),
+              canKeep: false,
+            }
+          : {
+              visible: true,
+              kind: "paid",
+              title: PAYMENT_COPY.stateActiveTitle,
+              body: PAYMENT_COPY.stateActiveBody(currentLabel, periodEndWords),
+              canKeep: false,
+            };
 
   const slotOncePhp = catalog.slotOncePhpCentavos;
   const slotMonthlyPhp = catalog.slotMonthlyPhpCentavos;
@@ -495,6 +562,7 @@ export function paymentScreenModel(input: {
     setupLine,
     upgradeRule: PAYMENT_COPY.upgradeRule,
     scheduledChange,
+    state,
     cancel,
     methods,
     showUsd,
