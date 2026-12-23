@@ -2,10 +2,11 @@ import type { Metadata } from "next";
 import { z } from "zod";
 import { notFound, redirect } from "next/navigation";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
+import { LeadSourceSummary } from "@/components/client/leads/LeadSourceSummary";
 import { LeadsList } from "@/components/client/leads/LeadsList";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
-import { PageError } from "@/components/shared/PageError";
+import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
@@ -14,7 +15,12 @@ import { dateInZone } from "@/lib/booking";
 import { getLeadsPage, isLeadSourceKey, LEAD_TABS, LEAD_PAGE_SIZE, type LeadTabKey } from "@/lib/db/leads-content";
 import { withLastTouch } from "@/lib/db/lead-touches";
 import { listLeadSources, pickUpLaterLeads } from "@/lib/db/leads";
+import { getLeadSourceSummary } from "@/lib/db/lead-source-summary";
 import { readPlanLimitState } from "@/lib/db/limits";
+import {
+  leadSourceShowLimit,
+  parseLeadSourcePeriod,
+} from "@/lib/lead-source-summary";
 import { AppError } from "@/lib/errors";
 import { foundRowLimitLine } from "@/lib/found-leads";
 import { planLimitLine } from "@/lib/limits";
@@ -26,7 +32,15 @@ export const metadata: Metadata = { title: "Leads" };
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; page?: string; new?: string; q?: string; source?: string }>;
+  searchParams: Promise<{
+    tab?: string;
+    page?: string;
+    new?: string;
+    q?: string;
+    source?: string;
+    period?: string;
+    show?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -53,18 +67,31 @@ export default async function LeadsPage({
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
   const source =
     typeof params.source === "string" && isLeadSourceKey(params.source) ? params.source : "";
+  const period = parseLeadSourcePeriod(params.period);
+  const showLimit = leadSourceShowLimit(params.show);
   await pickUpLaterLeads(supabase, tenant.id);
 
   const day = dateInZone(new Date(), timeZone);
-  const [page, sources, plan] = await Promise.all([
+  const [page, sources, plan, sourceSummary] = await Promise.all([
     getLeadsPage(supabase, tenant.id, tab, timeZone, new Date(), index, { search, source }),
     listLeadSources(supabase, tenant.id),
     readPlanLimitState(supabase, tenant.id, { day }),
+    getLeadSourceSummary(supabase, tenant.id, period, day, timeZone),
   ]);
   if (!page.ok) {
     return (
       <PageError
         failure={await logPageFailure(page.error, { tenantId: tenant.id, module: "leads" })}
+      />
+    );
+  }
+  if (!sourceSummary.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(sourceSummary.error, {
+          tenantId: tenant.id,
+          module: "leads",
+        })}
       />
     );
   }
@@ -107,9 +134,20 @@ export default async function LeadsPage({
         }
       />
 
+      <LeadSourceSummary
+        summary={sourceSummary.data}
+        period={period}
+        showLimit={showLimit}
+        tab={tab}
+        page={index}
+        search={search}
+        source={source}
+      />
+
       <LeadsList
         initialTab={tab}
         initialPage={index}
+        initialPeriod={period}
         initialSearch={search}
         initialSource={source}
         initialData={leadsData}

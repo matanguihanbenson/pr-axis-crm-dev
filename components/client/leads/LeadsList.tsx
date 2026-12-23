@@ -10,7 +10,6 @@ import { BulkActionBar, type BulkProgress } from "@/components/client/BulkAction
 import { LeadRowActions } from "@/components/client/leads/LeadRowActions";
 import { FoundLeads } from "@/components/client/leads/FoundLeads";
 import { LeadsBand } from "@/components/client/leads/LeadsBand";
-import { LeadSourceStrip } from "@/components/client/leads/LeadSourceStrip";
 import { MarkContactedButton } from "@/components/client/leads/MarkContactedButton";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { SelectionProvider, SelectAllCheckbox, SelectRowCheckbox } from "@/components/shared/DataTableSelection";
@@ -23,6 +22,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Select } from "@/components/ui/Input";
 import { bulkBatches, bulkCountWord, type BulkAction, type BulkOutcome } from "@/lib/bulk";
+import {
+  leadSourceHref,
+  parseLeadSourcePeriod,
+  type LeadSourcePeriod,
+} from "@/lib/lead-source-summary";
 import type { PlanLimitLineModel } from "@/lib/limits";
 import { toastFailed } from "@/lib/toast";
 import {
@@ -61,20 +65,26 @@ const SOURCE_OPTIONS = [
   ...SOURCE_ORDER.map((key) => ({ value: key, label: sourceBucket(key).label })),
 ];
 
-type LeadsState = { tab: LeadTabKey; page: number; search: string; source: string };
+type LeadsState = {
+  tab: LeadTabKey;
+  page: number;
+  search: string;
+  source: string;
+  period: LeadSourcePeriod;
+};
 
 function leadsKey(state: LeadsState) {
   return `${state.tab}:${state.page}:${encodeURIComponent(state.search)}:${state.source}`;
 }
 
 function leadsHref(state: LeadsState) {
-  const params = new URLSearchParams();
-  if (state.tab !== "all") params.set("tab", state.tab);
-  if (state.page > 1) params.set("page", String(state.page));
-  if (state.search.trim()) params.set("q", state.search.trim());
-  if (state.source) params.set("source", state.source);
-  const query = params.toString();
-  return query ? `/leads?${query}` : "/leads";
+  return leadSourceHref({
+    period: state.period,
+    tab: state.tab,
+    page: state.page,
+    search: state.search,
+    source: state.source,
+  });
 }
 
 function leadsStateFromSearch(search: string): LeadsState {
@@ -86,7 +96,7 @@ function leadsStateFromSearch(search: string): LeadsState {
   const searchText = (params.get("q") ?? "").slice(0, 80);
   const requestedSource = params.get("source") ?? "";
   const source = isLeadSourceKey(requestedSource) ? requestedSource : "";
-  return { tab, page, search: searchText, source };
+  return { tab, page, search: searchText, source, period: parseLeadSourcePeriod(params.get("period")) };
 }
 
 export function LeadsList({
@@ -94,6 +104,7 @@ export function LeadsList({
   initialPage,
   initialSearch = "",
   initialSource = "",
+  initialPeriod,
   initialData,
   limitLine = null,
   searchLine = null,
@@ -103,6 +114,7 @@ export function LeadsList({
   initialPage: number;
   initialSearch?: string;
   initialSource?: string;
+  initialPeriod: LeadSourcePeriod;
   initialData: LeadsPage;
   limitLine?: PlanLimitLineModel | null;
   searchLine?: PlanLimitLineModel | null;
@@ -114,6 +126,7 @@ export function LeadsList({
     page: initialPage,
     search: initialSearch,
     source: initialSource,
+    period: initialPeriod,
   };
   const [state, setState] = useState<LeadsState>(initialState);
   const stateRef = useRef(state);
@@ -250,6 +263,13 @@ export function LeadsList({
     setSearchText(state.search);
   }, [state.search]);
 
+  useEffect(() => {
+    if (stateRef.current.period === initialPeriod) return;
+    const next = { ...stateRef.current, period: initialPeriod };
+    stateRef.current = next;
+    setState(next);
+  }, [initialPeriod]);
+
   useEffect(
     () => () => {
       if (searchTimer.current) clearTimeout(searchTimer.current);
@@ -338,7 +358,6 @@ export function LeadsList({
         <FoundLeads searchLine={searchLine} rowLine={rowLine} />
       ) : (
         <>
-          <LeadSourceStrip sources={data.sources} />
           <LeadsBand band={data.band} />
           {loading ? (
             <p role="status" aria-live="polite" className="mb-2 text-xs text-muted">
