@@ -229,7 +229,7 @@ test("the dashboard adds Money this month inside Overview, after the existing ca
     /\{invoicesOn && \(\s*<Suspense fallback=\{<PanelSkeleton label="Loading money this month" compact \/>\}/,
     "the card is gated on the invoices feature",
   );
-  assert.match(page, /getMoneyThisMonth\(db, tenantId, today\)/);
+  assert.match(page, /getMoneyThisMonth\(db, tenantId, today, timeZone\)/);
   assert.match(page, /const timeZone = tenant\.timezone \?\? "Asia\/Manila";/);
   assert.match(page, /const today = dateInZone\(asOf, timeZone\);/);
   assert.match(card, /description=\{MONEY_THIS_MONTH\.description\}/);
