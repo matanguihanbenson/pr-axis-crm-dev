@@ -35,6 +35,11 @@ if (!url || !anonKey || !serviceKey) {
     setProjectStage,
     updateProject,
   } = await import("@/lib/db/projects");
+  const { addTemplateToProject, createProjectWithTemplate } = await import(
+    "@/lib/db/project-templates"
+  );
+  const { listTasks } = await import("@/lib/db/tasks");
+  const { PROJECT_TEMPLATES } = await import("@/lib/project-templates");
   const {
     PROJECT_HEADER_EMPTY,
     PROJECT_MONEY_EMPTY,
@@ -961,6 +966,133 @@ if (!url || !anonKey || !serviceKey) {
     if (events.ok) assert.deepEqual(events.data, []);
     const pageSource = readFileSync("app/(client)/projects/[id]/page.tsx", "utf8");
     assert.match(pageSource, /if \(!project\) notFound\(\);/);
+  });
+
+  test("each project template creates its tasks in due order and No template creates none", async () => {
+    for (const template of PROJECT_TEMPLATES) {
+      const created = await createProjectWithTemplate(
+        ownerA.client,
+        tenantA,
+        {
+          name: `${template.name} ${stamp}`,
+          companyId: companyA1,
+          contactId: contactA1,
+          valueCents: null,
+          startDate: "2027-01-04",
+          dueDate: "2027-03-01",
+          stage: "plan",
+          notes: null,
+        },
+        template.id,
+        "2026-12-23",
+      );
+      assert.equal(created.ok, true, JSON.stringify(created));
+      if (!created.ok) return;
+      assert.equal(created.data.tasksAdded, template.steps.length);
+      assert.equal(created.data.tasksError, null);
+      const listed = await listTasks(ownerA.client, tenantA, {
+        projectId: created.data.id,
+      });
+      assert.equal(listed.ok, true, JSON.stringify(listed));
+      if (!listed.ok) return;
+      assert.deepEqual(
+        listed.data.rows.map((row) => row.title),
+        template.steps.map((step) => step.title),
+      );
+      assert.equal(
+        listed.data.rows.every((row) => row.project?.id === created.data.id),
+        true,
+      );
+      const dueDates = listed.data.rows.map((row) => row.due_date);
+      assert.equal(
+        dueDates.every((date, index) => index === 0 || date > dueDates[index - 1]),
+        true,
+        `${template.name} tasks are due in order`,
+      );
+    }
+
+    const none = await createProjectWithTemplate(
+      ownerA.client,
+      tenantA,
+      {
+        name: `No template ${stamp}`,
+        companyId: companyA1,
+        contactId: contactA1,
+        valueCents: null,
+        startDate: null,
+        dueDate: null,
+        stage: "plan",
+        notes: null,
+      },
+      "none",
+      "2026-12-23",
+    );
+    assert.equal(none.ok, true, JSON.stringify(none));
+    if (!none.ok) return;
+    assert.equal(none.data.tasksAdded, 0);
+    assert.equal(none.data.tasksError, null);
+    const noneTasks = await listTasks(ownerA.client, tenantA, { projectId: none.data.id });
+    assert.equal(noneTasks.ok, true);
+    if (noneTasks.ok) assert.equal(noneTasks.data.total, 0);
+  });
+
+  test("adding a template to an empty project fills it once and refuses when tasks already exist", async () => {
+    const created = await createProject(ownerA.client, tenantA, {
+      name: `Fill project ${stamp}`,
+      companyId: companyA1,
+      contactId: contactA1,
+      valueCents: null,
+      startDate: "2027-02-01",
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    assert.equal(created.ok, true, JSON.stringify(created));
+    if (!created.ok) return;
+    const projectId = created.data.id;
+
+    const added = await addTemplateToProject(
+      ownerA.client,
+      tenantA,
+      projectId,
+      "maintenance",
+      "2026-12-23",
+    );
+    assert.equal(added.ok, true, JSON.stringify(added));
+    if (added.ok) assert.equal(added.data.tasksAdded, 4);
+
+    const refused = await addTemplateToProject(
+      ownerA.client,
+      tenantA,
+      projectId,
+      "website",
+      "2026-12-23",
+    );
+    assert.equal(refused.ok, false, "a project with tasks already is refused");
+    if (!refused.ok) {
+      assert.equal(refused.error.code, "CRM_VALIDATION_FAILED");
+      assert.match(refused.error.message, /already has tasks/i);
+    }
+    const listed = await listTasks(ownerA.client, tenantA, { projectId });
+    assert.equal(listed.ok, true, JSON.stringify(listed));
+    if (listed.ok) {
+      assert.equal(listed.data.total, 4, "the refused fill added no rows");
+      assert.deepEqual(
+        listed.data.rows.map((row) => row.title),
+        ["Monthly check", "Updates", "Backup", "Report"],
+      );
+      const dueDates = listed.data.rows.map((row) => row.due_date);
+      assert.equal(dueDates.every((date, index) => index === 0 || date > dueDates[index - 1]), true);
+    }
+
+    const foreign = await addTemplateToProject(
+      ownerB.client,
+      tenantB,
+      projectId,
+      "website",
+      "2026-12-23",
+    );
+    assert.equal(foreign.ok, false, "another business cannot fill this project");
   });
 
   test("Projects has its own feature key and menu entry", async () => {

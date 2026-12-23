@@ -5,10 +5,14 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { dateInZone } from "@/lib/booking";
 import { listCompanyChoices } from "@/lib/db/companies";
 import { listContactChoices } from "@/lib/db/contacts";
 import {
-  createProject,
+  addTemplateToProject,
+  createProjectWithTemplate,
+} from "@/lib/db/project-templates";
+import {
   saveProjectNotes,
   setProjectStage,
   updateProject,
@@ -17,7 +21,16 @@ import {
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
-import { PROJECT_STAGES, type ProjectStage } from "@/lib/projects";
+import {
+  PROJECT_STAGES,
+  type ProjectStage,
+} from "@/lib/projects";
+import {
+  PROJECT_TEMPLATE_COPY,
+  PROJECT_TEMPLATE_IDS,
+  getProjectTemplate,
+  type ProjectTemplateId,
+} from "@/lib/project-templates";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 const NOT_SAVED =
@@ -28,8 +41,15 @@ const NOT_CHANGED =
 
 const PROJECT_NOT_FOUND = "That project is not in this business.";
 
-export type ProjectActionResult = { error: string | null; id?: string };
+export type ProjectActionResult = {
+  error: string | null;
+  id?: string;
+  tasksAdded?: number;
+  tasksFailed?: boolean;
+  template?: ProjectTemplateId;
+};
 export type ProjectStageActionResult = { error: string | null; stage?: ProjectStage };
+export type ProjectTemplateActionResult = { error: string | null; added?: number };
 
 async function context() {
   const session = await getClientSession();
@@ -63,6 +83,7 @@ const projectSchema = z
     dueDate: dateSchema.nullable().default(null),
     stage: z.enum(PROJECT_STAGES),
     notes: z.string().trim().max(4000).nullable().default(null),
+    template: z.enum(PROJECT_TEMPLATE_IDS).default("none"),
   })
   .refine((data) => !data.startDate || !data.dueDate || data.dueDate >= data.startDate, {
     path: ["dueDate"],
@@ -96,6 +117,12 @@ export async function createProjectAction(input: unknown): Promise<ProjectAction
       };
     }
 
+    const templateId = parsed.data.template;
+    if (templateId !== "none") {
+      await requireFeatureEnabled(tenantId, "core_crm", "tasks");
+    }
+    const today = dateInZone(new Date(), session.tenant.timezone ?? "UTC");
+
     const guarded = await guardAction(
       {
         scope: "project",
@@ -104,16 +131,44 @@ export async function createProjectAction(input: unknown): Promise<ProjectAction
         windowMs: 60_000,
         maxBytes: 8 * 1024,
         payload: parsed.data,
-        timeoutMs: 15_000,
+        timeoutMs: 20_000,
       },
-      () => createProject(supabase, tenantId!, toInput(parsed.data)),
+      () =>
+        createProjectWithTemplate(
+          supabase,
+          tenantId!,
+          toInput(parsed.data),
+          templateId,
+          today,
+        ),
     );
     if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_SAVED, tenantId) };
     const result = guarded.value;
     if (!result.ok) return { error: await caught(result.error, NOT_SAVED, tenantId) };
 
     revalidatePath("/projects");
-    return { error: null, id: result.data.id };
+    revalidatePath(`/projects/${result.data.id}`);
+    if (result.data.tasksError) {
+      await failAction(
+        result.data.tasksError,
+        { tenantId, module: "projects" },
+        PROJECT_TEMPLATE_COPY.partial,
+      );
+      return {
+        error: null,
+        id: result.data.id,
+        tasksAdded: 0,
+        tasksFailed: true,
+        template: templateId,
+      };
+    }
+    return {
+      error: null,
+      id: result.data.id,
+      tasksAdded: result.data.tasksAdded,
+      tasksFailed: false,
+      template: templateId,
+    };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
   }
@@ -222,6 +277,53 @@ export async function updateProjectStageAction(
     return { error: null, stage: result.data.stage };
   } catch (cause) {
     return { error: await caught(cause, NOT_CHANGED, tenantId) };
+  }
+}
+
+export async function applyProjectTemplateAction(
+  projectId: string,
+  templateId: ProjectTemplateId,
+): Promise<ProjectTemplateActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    await requireFeatureEnabled(tenantId, "core_crm", "tasks");
+    if (!z.uuid().safeParse(projectId).success) return { error: PROJECT_NOT_FOUND };
+    const parsed = z.enum(PROJECT_TEMPLATE_IDS).safeParse(templateId);
+    const template = parsed.success ? getProjectTemplate(parsed.data) : null;
+    if (!template) return { error: PROJECT_TEMPLATE_COPY.chooseTemplate };
+    const today = dateInZone(new Date(), session.tenant.timezone ?? "UTC");
+
+    const guarded = await guardAction(
+      {
+        scope: "project",
+        key: session.userId,
+        limit: 30,
+        windowMs: 60_000,
+        maxBytes: 2 * 1024,
+        payload: { projectId, templateId: template.id },
+        timeoutMs: 20_000,
+      },
+      () => addTemplateToProject(supabase, tenantId!, projectId, template.id, today),
+    );
+    if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_SAVED, tenantId) };
+    const result = guarded.value;
+    if (!result.ok) {
+      await failAction(result.error, { tenantId, module: "projects" });
+      return {
+        error:
+          result.error.code === "CRM_VALIDATION_FAILED"
+            ? result.error.message
+            : NOT_SAVED,
+      };
+    }
+
+    revalidatePath("/projects");
+    revalidatePath(`/projects/${projectId}`);
+    return { error: null, added: result.data.tasksAdded };
+  } catch (cause) {
+    return { error: await caught(cause, NOT_SAVED, tenantId) };
   }
 }
 

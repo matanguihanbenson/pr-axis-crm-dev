@@ -286,32 +286,54 @@ function plainTaskReason(error: AppError): AppError {
   return error;
 }
 
+export async function createTasks(
+  supabase: SupabaseClient,
+  tenantId: string,
+  inputs: readonly NewTask[],
+): Promise<Result<Task[]>> {
+  if (inputs.length === 0) return { ok: true, data: [] };
+  const result = await query<Task[]>(
+    () =>
+      supabase
+        .from("tasks")
+        .insert(
+          inputs.map((input) => ({
+            tenant_id: tenantId,
+            title: input.title,
+            note: input.note ?? null,
+            due_date: input.dueDate,
+            owner: input.owner ?? null,
+            contact_id: input.contactId ?? null,
+            company_id: input.companyId ?? null,
+            opportunity_id: input.opportunityId ?? null,
+            project_id: input.projectId ?? null,
+          })),
+        )
+        .select("*"),
+    "CRM_VALIDATION_FAILED",
+  );
+  if (!result.ok) return { ok: false, error: plainTaskReason(result.error) };
+  return { ok: true, data: result.data ?? [] };
+}
+
 export async function createTask(
   supabase: SupabaseClient,
   tenantId: string,
   input: NewTask,
 ): Promise<Result<Task>> {
-  const result = await query<Task>(
-    () =>
-      supabase
-        .from("tasks")
-        .insert({
-          tenant_id: tenantId,
-          title: input.title,
-          note: input.note ?? null,
-          due_date: input.dueDate,
-          owner: input.owner ?? null,
-          contact_id: input.contactId ?? null,
-          company_id: input.companyId ?? null,
-          opportunity_id: input.opportunityId ?? null,
-          project_id: input.projectId ?? null,
-        })
-        .select("*")
-        .single<Task>(),
-    "CRM_VALIDATION_FAILED",
-  );
-  if (!result.ok) return { ok: false, error: plainTaskReason(result.error) };
-  return result;
+  const result = await createTasks(supabase, tenantId, [input]);
+  if (!result.ok) return result;
+  const task = result.data[0];
+  if (!task) {
+    return {
+      ok: false,
+      error: new AppError("CRM_VALIDATION_FAILED", {
+        detail: { reason: "The task was not saved." },
+        message: "The task was not saved. Reload the page and try again.",
+      }),
+    };
+  }
+  return { ok: true, data: task };
 }
 
 export async function editTask(

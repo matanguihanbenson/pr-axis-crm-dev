@@ -16,6 +16,7 @@ import { ProjectVisitsCard } from "@/components/client/projects/ProjectVisitsCar
 import { ProjectActivityCard } from "@/components/client/projects/ProjectActivityCard";
 import { ProjectTimeCard } from "@/components/client/projects/ProjectTimeCard";
 import { ProjectProfitCard } from "@/components/client/projects/ProjectProfitCard";
+import { ProjectTemplateActions } from "@/components/client/projects/ProjectTemplateActions";
 import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -240,7 +241,11 @@ export default async function ProjectPage({
           />
           <CardBody flush className="border-t border-hairline">
             {projectTasks.length === 0 ? (
-              <p className="p-4 text-sm text-muted">{PROJECTS_EMPTY.tasks}</p>
+              hasTasks && canWrite ? (
+                <ProjectTemplateActions projectId={project.id} />
+              ) : (
+                <p className="p-4 text-sm text-muted">{PROJECTS_EMPTY.tasks}</p>
+              )
             ) : (
               <TaskList
                 tasks={projectTasks}
