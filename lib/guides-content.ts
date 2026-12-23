@@ -1633,11 +1633,11 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "The Contacts page",
     answer:
-      "**Contacts** lists the people who won, each with the company behind them and their phone and email. Use it to find a customer, filter the list by company or tag, add a person by hand, or take the list out as a spreadsheet.",
+      "**Contacts** lists the people who won, each with the company behind them and their phone and email. Use it to find a customer, filter the list by company or tag, add a person by hand, take the list out as a spreadsheet, or press **Archived** to see and restore archived people.",
     steps: [
       {
         text: "Open **Contacts**. The description reads **The people you work with, and the company behind each one.**",
-        see: "The count at the top, such as 24 contacts, **Search contacts**, the **Company** and **Tag** filters, **Show deleted**, **Add person**, and one row for each customer.",
+        see: "The count at the top, such as 24 contacts, **Search contacts**, the **Company** and **Tag** filters, **Show deleted**, **Archived**, **Import people**, **Add person**, and one row for each customer.",
       },
       {
         text: "Read a row: the **Name**, the **Company**, the **Phone** and the **Email**.",
@@ -1653,7 +1653,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Tick one or more rows to archive or remove them together.",
-        see: "The bar offers **Archive**, **Remove**, and **Clear selection**. **Archive** hides the contacts from the list and keeps their data. **Remove** moves them to the bin for 30 days. Archived contacts do not count toward your contact limit.",
+        see: "The bar offers **Archive**, **Remove**, and **Clear selection**. **Archive** moves the contacts off this list to the **Archived** page and keeps their data. **Remove** moves them to the bin for 30 days. Archived contacts do not count toward your contact limit.",
+      },
+      {
+        text: "Press **Archived** in the header row, next to **Import people** and **Add person**, to open the archived list.",
+        see: "The **Archived contacts** page. The button shows the count, such as **Archived (3)**. The page lists archived people only, with **Search archived contacts**, **Name**, **Company**, **Phone and email**, **Tags**, **Archived** and **Back to contacts**.",
+      },
+      {
+        text: "Press **Restore** on a row, or tick several rows and press **Restore** in the bar, to send archived people back.",
+        see: "The loading toast **Restoring contact...**, then **Restored to contacts.** The row leaves **Archived** and the person is back on **Contacts**. If the restore fails, a plain line says so and the row stays on the page.",
+      },
+      {
+        text: "Press a name on **Archived** to open the contact page.",
+        see: "The contact page with the **Archived** mark and the **Restore contact** button. Press **Restore contact** to send the person back to **Contacts**.",
       },
       {
         text: "Press **Show deleted** to read the people removed in the last 30 days. Each deleted name carries a **Deleted** mark.",
@@ -1670,7 +1682,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "An empty list reads **No contacts yet.**, with **Go to the Pipeline**. Win a lead on **Pipeline**, or press **Add person**.",
       "If a search finds nothing, read **No contacts match that search.** Press **Clear search** or **Clear filters** to see every contact again.",
-      "A customer you expect is missing. Clear the **Company** and **Tag** filters, and read **Show deleted**.",
+      "A customer you expect is missing. Clear the **Company** and **Tag** filters, read **Show deleted**, or press **Archived** to check the archived list.",
+      "An empty archived list reads **No archived contacts.**, with **Back to contacts** to return to **Contacts**.",
       "If the panel reads **This person is already on your list**, press **Open the record** to read the person. Do not make a second record.",
     ],
     whatHappensNext:
@@ -1681,9 +1694,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-companies-page",
     ],
     source:
-      "app/(client)/contacts/page.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactCsvButton.tsx; app/(client)/contacts/export/route.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/list-count.ts",
+      "app/(client)/contacts/page.tsx; app/(client)/contacts/archived/page.tsx; app/(client)/contacts/archived/actions.ts; components/client/ArchivedContactsBrowser.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactCsvButton.tsx; app/(client)/contacts/export/route.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/list-count.ts",
     labels: [
       "Contacts",
+      "Archived",
+      "Archived contacts",
+      "Search archived contacts",
+      "Back to contacts",
+      "Restored to contacts.",
+      "Restoring contact...",
+      "No archived contacts.",
+      "Restore",
       "Search contacts",
       "Company",
       "All companies",
@@ -1714,7 +1735,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Contacts exported",
       "The file could not be made. Try again.",
     ],
-    routes: ["/contacts", "/contacts/import"],
+    routes: ["/contacts", "/contacts/archived", "/contacts/import"],
   },
 
   {
@@ -1805,7 +1826,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Use the buttons in the page header.",
-        see: "**Edit details** opens the edit form. **New quote** opens a new quote. **New invoice** opens the accepted quotes to bill. **Book a visit** opens the calendar on a new visit when the calendar is on. **Log a note** jumps to the note under **Notes and tags**. **Delete contact** hides the person and keeps the history.",
+        see: "**Edit details** opens the edit form. **New quote** opens a new quote. **New invoice** opens the accepted quotes to bill. **Book a visit** opens the calendar on a new visit when the calendar is on. **Log a note** jumps to the note under **Notes and tags**. When the person is archived, the header shows the **Archived** mark and **Restore contact**; press it to send the person back to **Contacts**. **Delete contact** hides the person and keeps the history.",
       },
       {
         text: "Read the **Timeline** under the header.",
@@ -2472,7 +2493,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the list rules.",
-        see: "A field with no value is blank. Deals include open deals in the selected pipeline only. Contacts include deleted or archived people only when **Show deleted** or **Show archived** is on. Quotes use the business currency because a quote has no currency of its own. Active is **Yes** or **No**. Duration is in minutes.",
+        see: "A field with no value is blank. Deals include open deals in the selected pipeline only. Contacts include deleted people only when **Show deleted** is on; archived contacts are on the **Archived** page. Quotes use the business currency because a quote has no currency of its own. Active is **Yes** or **No**. Duration is in minutes.",
       },
       {
         text: "Open the file in a spreadsheet.",
@@ -2505,7 +2526,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Pipeline",
       "Invoices",
       "Show deleted",
-      "Show archived",
+      "Archived",
       "Name",
       "Email",
       "Phone",
