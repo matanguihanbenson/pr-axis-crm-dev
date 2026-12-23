@@ -113,6 +113,11 @@ function dayMonthWords(value: string): string {
   }).format(new Date(parsed));
 }
 
+/** Plain "due 30 Dec" words for a day, with no late or today words. */
+export function dashboardDueDayWords(dueDate: string): string {
+  return `due ${dayMonthWords(dueDate)}`;
+}
+
 /** Plain words for an unpaid invoice due day, counted on the business calendar date. */
 export function dashboardDueWords(today: string, dueDate: string): string {
   const todayMs = Date.parse(`${today}T00:00:00.000Z`);
@@ -122,7 +127,7 @@ export function dashboardDueWords(today: string, dueDate: string): string {
   if (days < 0) return daysLateWords(-days);
   if (days === 0) return "due today";
   if (days === 1) return "due tomorrow";
-  return `due ${dayMonthWords(dueDate)}`;
+  return dashboardDueDayWords(dueDate);
 }
 
 /**

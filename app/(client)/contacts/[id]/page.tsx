@@ -12,6 +12,7 @@ import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
 import { ContactTimelinePanel } from "@/components/client/ContactTimeline";
 import { ContactTabs } from "@/components/client/ContactTabs";
 import { ContactVisits } from "@/components/client/ContactVisits";
+import { ContactMoneyCard } from "@/components/client/contacts/ContactMoneyCard";
 import { ContactTimeCard } from "@/components/client/contacts/ContactTimeCard";
 import { ContactWorkSummary } from "@/components/client/contacts/ContactWorkSummary";
 import { RecordFiles } from "@/components/client/files/RecordFiles";
@@ -23,8 +24,10 @@ import { can } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { clientPageLink } from "@/lib/client-page";
 import { getClientPageToken } from "@/lib/db/client-page";
+import { contactMoneyPage } from "@/lib/contact-money";
 import { contactTimePage } from "@/lib/contact-time";
 import { getContactPage } from "@/lib/db/contact-page";
+import { getContactMoney } from "@/lib/db/contact-money";
 import { getContactTimePage } from "@/lib/db/contact-time";
 import { getContactWorkSummary } from "@/lib/db/contact-work";
 import {
@@ -60,6 +63,7 @@ export default async function ContactDetailPage({
     after?: string;
     tl?: string;
     timePage?: string;
+    moneyPage?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -107,6 +111,7 @@ export default async function ContactDetailPage({
     Math.max(1, Number.parseInt(options.tl ?? "1", 10) || 1),
   );
   const timePage = contactTimePage(options.timePage);
+  const moneyPage = contactMoneyPage(options.moneyPage);
   const page = active === "overview"
     ? await getContactPage(supabase, tenantId, id, enabled, timeZone, now, {
         hasMessages,
@@ -124,7 +129,7 @@ export default async function ContactDetailPage({
   const clientToken = canWrite ? await getClientPageToken(supabase, tenantId, id) : null;
   const clientLink = clientToken?.ok && clientToken.data ? clientPageLink(clientToken.data) : null;
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity, projects, contactTime, repeats, company, contactWork, timeline, files] = await Promise.all([
+  const [peers, fields, visits, activity, projects, contactTime, contactMoney, repeats, company, contactWork, timeline, files] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
@@ -135,6 +140,13 @@ export default async function ContactDetailPage({
           contactId: id,
           weekStart: timeWeekStart,
           page: timePage,
+        })
+      : null,
+    page && hasQuotes
+      ? getContactMoney(supabase, tenantId, id, {
+          today,
+          currency: tenant.currency_code ?? null,
+          page: moneyPage,
         })
       : null,
     page && hasQuotes ? listCustomerInvoiceRepeats(supabase, tenantId, { contactId: id }) : null,
@@ -171,7 +183,7 @@ export default async function ContactDetailPage({
       : null,
     page ? listRecordFiles(supabase, tenantId, { kind: "contact", id }) : null,
   ]);
-  for (const result of [fields, visits, activity, projects, contactTime, repeats, timeline, company, contactWork]) {
+  for (const result of [fields, visits, activity, projects, contactTime, contactMoney, repeats, timeline, company, contactWork]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
 
@@ -227,6 +239,9 @@ export default async function ContactDetailPage({
           {fields?.ok && <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />}
         </ContactPageBlocks>
       )}
+      {page?.data && hasQuotes && contactMoney?.ok ? (
+        <ContactMoneyCard data={contactMoney.data} contactId={record.id} />
+      ) : null}
       {page?.data && hasProjects && contactTime?.ok ? (
         <ContactTimeCard data={contactTime.data} contactId={record.id} />
       ) : null}
