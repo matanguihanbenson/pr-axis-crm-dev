@@ -23,8 +23,10 @@ import { getQuote, todayIn } from "@/lib/db/quotes";
 import { getQuoteLinkToken, quoteHasLiveLink } from "@/lib/db/quote-links";
 import { buildQuoteHistory } from "@/lib/quote-history";
 import {
+  QUOTE_CUSTOMER,
   QUOTE_EMPTY,
   QUOTE_SEND,
+  dayWords,
   quantityWords,
   quoteClosed,
   quotePriceWords,
@@ -227,6 +229,21 @@ export default async function QuoteDetailPage({
                   ? `The customer answered this quote on ${answeredWords}.`
                   : `You answered this quote on ${answeredWords}.`}
               </p>
+            ) : null}
+            {data.signature ? (
+              <div className="space-y-2 border-t border-hairline pt-3">
+                <p className="text-xs text-muted">
+                  {QUOTE_CUSTOMER.signedLine(
+                    data.signature.name,
+                    dayWords(data.signature.signedAt, timeZone),
+                  )}
+                </p>
+                <img
+                  src={data.signature.image}
+                  alt=""
+                  className="max-h-28 w-auto max-w-full rounded-control border border-hairline bg-white p-1"
+                />
+              </div>
             ) : null}
             {data.serviceName ? (
               <p className="text-xs text-muted">Service: {data.serviceName}</p>

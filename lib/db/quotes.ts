@@ -100,6 +100,10 @@ type DetailRow = {
   updated_at: string;
   contact: ContactRow | ContactRow[] | null;
   service: { id: string; name: string } | { id: string; name: string }[] | null;
+  signature:
+    | { signer_name: string; signature_image: string; accepted_at: string }
+    | Array<{ signer_name: string; signature_image: string; accepted_at: string }>
+    | null;
   lines: Array<{
     id: string;
     description: string;
@@ -117,7 +121,7 @@ const LIST_SELECT =
   "id, number, title, status, valid_until, decided_at, sent_at, last_chased_at, answer_source, created_at, contact:contacts(id, name), lines:quote_lines(quantity, unit_price_cents)";
 
 const DETAIL_SELECT =
-  "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, contact_id, service_id, created_at, updated_at, contact:contacts(name, company_id, company:companies(id, name)), service:services(id, name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, note, sent_at, decided_at, answer_source, contact_id, service_id, created_at, updated_at, contact:contacts(name, company_id, company:companies(id, name)), service:services(id, name), signature:quote_signatures(signer_name, signature_image, accepted_at), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 /** The day it is where the business is, as the dates on screen use it. */
 export function todayIn(timeZone: string, now: Date = new Date()): string {
@@ -409,6 +413,7 @@ export async function getQuote(
   const view = quoteView(data.status, data.valid_until, today, data.answer_source);
   const contact = one(data.contact);
   const company = contact ? one(contact.company) : null;
+  const signature = one(data.signature);
 
   return {
     ok: true,
@@ -435,6 +440,13 @@ export async function getQuote(
       serviceName: one(data.service)?.name ?? null,
       note: data.note,
       decidedAt: data.decided_at,
+      signature: signature
+        ? {
+            name: signature.signer_name,
+            image: signature.signature_image,
+            signedAt: signature.accepted_at,
+          }
+        : null,
       lines,
     },
   };

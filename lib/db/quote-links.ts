@@ -239,9 +239,16 @@ export async function restoreQuoteBeforeSend(
     .is("token_used_at", null);
 }
 
+export type QuoteSignature = {
+  signerName: string;
+  signatureImage: string;
+  acceptedAt: string;
+};
+
 export type QuoteTokenView = {
   state: "open" | "used" | "ended" | "unknown";
   answer: QuoteSheetState;
+  signature: QuoteSignature | null;
   number: string | null;
   title: string | null;
   businessName: string | null;
@@ -284,15 +291,20 @@ type TokenRow = {
       }[]
     | null;
   contact: { name: string } | { name: string }[] | null;
+  signature:
+    | { signer_name: string; signature_image: string; accepted_at: string }
+    | Array<{ signer_name: string; signature_image: string; accepted_at: string }>
+    | null;
   lines: LineRow[] | null;
 };
 
 const TOKEN_SELECT =
-  "id, number, title, status, valid_until, sent_at, token_used_at, answer_source, created_at, decided_at, note, tenant:tenants(business_name, logo_url, currency_code, timezone), contact:contacts(name), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
+  "id, number, title, status, valid_until, sent_at, token_used_at, answer_source, created_at, decided_at, note, tenant:tenants(business_name, logo_url, currency_code, timezone), contact:contacts(name), signature:quote_signatures(signer_name, signature_image, accepted_at), lines:quote_lines(id, description, quantity, unit_price_cents, position)";
 
 const EMPTY_VIEW: QuoteTokenView = {
   state: "unknown",
   answer: "open",
+  signature: null,
   number: null,
   title: null,
   businessName: null,
@@ -343,10 +355,18 @@ function tokenView(row: TokenRow, today: string): QuoteTokenView {
 
   const lines = lineViews(row.lines);
   const business = one(row.tenant);
+  const signature = one(row.signature);
 
   return {
     state,
     answer,
+    signature: signature
+      ? {
+          signerName: signature.signer_name,
+          signatureImage: signature.signature_image,
+          acceptedAt: signature.accepted_at,
+        }
+      : null,
     number: row.number,
     title: row.title,
     businessName: business?.business_name ?? null,
@@ -386,6 +406,65 @@ export async function getQuoteByToken(
   if (!row.data) return { ok: true, data: EMPTY_VIEW };
   const zone = one(row.data.tenant)?.timezone ?? "UTC";
   return { ok: true, data: tokenView(row.data, today ?? todayIn(zone)) };
+}
+
+export type QuoteAcceptResult =
+  | "saved"
+  | "used"
+  | "unknown"
+  | "ended"
+  | "name_required"
+  | "signature_required";
+
+/**
+ * The customer's acceptance with a name and a signature. One database function
+ * checks the token, the open state and the end date, and writes the signature
+ * and the accepted status together, so a saved acceptance never lacks its proof.
+ */
+export async function acceptQuoteByToken(
+  admin: SupabaseClient,
+  token: string,
+  input: { signerName: string; signatureImage: string },
+  today?: string,
+  now: Date = new Date(),
+): Promise<Result<QuoteAcceptResult>> {
+  const day = today ?? now.toISOString().slice(0, 10);
+  const saved = await query<Record<string, unknown>>(() =>
+    admin.rpc("accept_quote_with_signature", {
+      p_token: token,
+      p_signer_name: input.signerName,
+      p_signature_image: input.signatureImage,
+      p_now: now.toISOString(),
+      p_today: day,
+    }),
+  );
+  if (!saved.ok) return saved;
+
+  const state = saved.data.state;
+  if (state === "saved") {
+    const quoteId = typeof saved.data.quote_id === "string" ? saved.data.quote_id : null;
+    const tenantId = typeof saved.data.tenant_id === "string" ? saved.data.tenant_id : null;
+    const contactId = typeof saved.data.contact_id === "string" ? saved.data.contact_id : null;
+    if (quoteId && tenantId && contactId) {
+      await fireAutomationTrigger({
+        tenantId,
+        triggerType: "quote_accepted",
+        sourceRecordId: quoteId,
+        contactId,
+      });
+    }
+    return { ok: true, data: "saved" };
+  }
+  if (
+    state === "used" ||
+    state === "unknown" ||
+    state === "ended" ||
+    state === "name_required" ||
+    state === "signature_required"
+  ) {
+    return { ok: true, data: state };
+  }
+  return { ok: true, data: "unknown" };
 }
 
 export type QuoteAnswer = "accepted" | "declined";

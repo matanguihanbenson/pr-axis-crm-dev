@@ -7,8 +7,8 @@ import { answerQuoteAction } from "@/app/q/[token]/actions";
 import { QUOTE_CUSTOMER } from "@/lib/quotes-words";
 
 /**
- * The customer's two choices. A choice opens a plain confirm first, and the
- * server action alone decides the saved status.
+ * The customer's two choices. Accept asks for a name and a signature first, and
+ * the server action alone decides the saved status.
  */
 export function QuoteAnswer({
   token,
@@ -24,6 +24,8 @@ export function QuoteAnswer({
   const router = useRouter();
   const [step, setStep] = useState<QuoteAnswerStep>("choose");
   const [choice, setChoice] = useState<QuoteAnswerChoice | null>(null);
+  const [signerName, setSignerName] = useState("");
+  const [signature, setSignature] = useState<string | null>(null);
   const [saved, setSaved] = useState<QuoteAnswerChoice | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -31,9 +33,22 @@ export function QuoteAnswer({
     setError(null);
     setStep("sending");
     try {
-      const result = await answerQuoteAction(token, next);
+      const result =
+        next === "accepted"
+          ? await answerQuoteAction(token, next, {
+              signerName: signerName.trim(),
+              signatureImage: signature ?? "",
+            })
+          : await answerQuoteAction(token, next);
       if (result.error) {
         setError(result.error);
+        if (
+          result.error === QUOTE_CUSTOMER.nameRequired ||
+          result.error === QUOTE_CUSTOMER.signatureRequired
+        ) {
+          setStep("sign");
+          return;
+        }
         setStep("choose");
         setChoice(null);
         if (
@@ -60,6 +75,19 @@ export function QuoteAnswer({
     }
   }
 
+  function sign() {
+    if (!signerName.trim()) {
+      setError(QUOTE_CUSTOMER.nameRequired);
+      return;
+    }
+    if (!signature) {
+      setError(QUOTE_CUSTOMER.signatureRequired);
+      return;
+    }
+    setError(null);
+    setStep("confirm");
+  }
+
   if (saved) {
     return (
       <p role="status" className="mt-5 text-sm text-ink" data-print-hide>
@@ -82,17 +110,22 @@ export function QuoteAnswer({
         step={step}
         choice={choice}
         totalWords={totalWords}
+        signerName={signerName}
         error={error}
         onChoose={(next) => {
           setError(null);
           setChoice(next);
-          setStep("confirm");
+          setStep(next === "accepted" ? "sign" : "confirm");
         }}
+        onSignerName={setSignerName}
+        onSignature={setSignature}
+        onSign={sign}
         onConfirm={() => {
           if (choice) void submit(choice);
         }}
         onCancel={() => {
           setChoice(null);
+          setError(null);
           setStep("choose");
         }}
       />

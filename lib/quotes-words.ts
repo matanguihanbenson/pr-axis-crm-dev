@@ -68,6 +68,7 @@ export type QuoteDetail = QuoteSummary & {
   note: string | null;
   sentAt: string | null;
   decidedAt: string | null;
+  signature: { name: string; image: string; signedAt: string } | null;
   lines: QuoteLineView[];
 };
 
@@ -335,6 +336,19 @@ export const QUOTE_CUSTOMER = {
   yes: "Yes",
   no: "No",
   sending: "Sending your answer...",
+  signHeading: "Sign to accept",
+  nameLabel: "Your full name",
+  signatureLabel: "Your signature",
+  signatureHint: "Draw with your finger or the mouse, or type your name instead.",
+  useTyped: "Type my name instead",
+  useDrawn: "Draw my signature instead",
+  clearSignature: "Clear",
+  signContinue: "Continue",
+  signBack: "Back",
+  nameRequired: "Enter your full name to accept this quote.",
+  signatureRequired: "Add your signature to accept this quote.",
+  signedLine: (name: string, dateWords: string) => `Signed by ${name} on ${dateWords}`,
+  signedHeading: "Accepted by",
   thanks: (businessName: string) => `Thank you. Your answer is with ${businessName}.`,
   saveFailed: "Your answer was not saved. Try again.",
   invalid: "This quote is not available.",

@@ -12,9 +12,11 @@ mock.module("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} })
 
 let abuseDecision = { ok: true };
 let answerResult = { ok: true, data: "saved" };
-let quoteLookup = { tenant_id: "tenant-a", number: "Q-100", title: "Fix the door" };
+let acceptResult = { ok: true, data: "saved" };
+let quoteLookup = { id: "quote-1", tenant_id: "tenant-a", number: "Q-100", title: "Fix the door" };
 const abuseCalls = [];
 const answerCalls = [];
+const acceptCalls = [];
 const activityCalls = [];
 const quoteQueries = [];
 let adminCalls = 0;
@@ -62,6 +64,10 @@ mock.module("@/lib/db/quote-links", () => ({
     answerCalls.push({ token, answer });
     return answerResult;
   },
+  acceptQuoteByToken: async (client, token, input) => {
+    acceptCalls.push({ token, ...input });
+    return acceptResult;
+  },
 }));
 mock.module("@/lib/supabase/admin", () => ({
   getAdminSupabase: () => admin,
@@ -73,12 +79,17 @@ const { QUOTE_CUSTOMER } = await import("@/lib/quotes-words");
 const { PUBLIC_ABUSE_LIMITS } = await import("@/lib/security/public-limits");
 const { activitySentence } = await import("@/lib/activity");
 
+const SIGNATURE = `data:image/png;base64,${"A".repeat(64)}`;
+const DETAILS = { signerName: "Ana Cruz", signatureImage: SIGNATURE };
+
 beforeEach(() => {
   abuseDecision = { ok: true };
   answerResult = { ok: true, data: "saved" };
-  quoteLookup = { tenant_id: "tenant-a", number: "Q-100", title: "Fix the door" };
+  acceptResult = { ok: true, data: "saved" };
+  quoteLookup = { id: "quote-1", tenant_id: "tenant-a", number: "Q-100", title: "Fix the door" };
   abuseCalls.length = 0;
   answerCalls.length = 0;
+  acceptCalls.length = 0;
   activityCalls.length = 0;
   quoteQueries.length = 0;
   adminCalls = 0;
@@ -111,12 +122,12 @@ test("the answer action is rate limited before any token or database work", asyn
 test("a wrong token cannot answer and writes no activity row", async () => {
   answerResult = { ok: true, data: "unknown" };
   const wrong = "0".repeat(48);
-  const result = await answerQuoteAction(wrong, "accepted");
+  const result = await answerQuoteAction(wrong, "declined");
   assert.equal(result.saved, null);
   assert.equal(result.error, QUOTE_CUSTOMER.invalid);
   assert.equal(answerCalls.length, 1);
   assert.equal(answerCalls[0].token, wrong);
-  assert.equal(answerCalls[0].answer, "accepted");
+  assert.equal(answerCalls[0].answer, "declined");
   assert.equal(activityCalls.length, 0);
   assert.equal(adminCalls, 0, "an unknown token never reads quote details for activity");
 
@@ -136,7 +147,8 @@ test("a stale second answer is refused with a plain line and writes nothing", as
   assert.equal(adminCalls, 0);
 
   answerResult = { ok: true, data: "ended" };
-  const ended = await answerQuoteAction("a".repeat(48), "accepted");
+  acceptResult = { ok: true, data: "ended" };
+  const ended = await answerQuoteAction("a".repeat(48), "accepted", DETAILS);
   assert.equal(ended.saved, null);
   assert.equal(ended.error, QUOTE_CUSTOMER.endedAnswer);
   assert.equal(ended.error, "This quote has ended. Ask the business for a new one.");
@@ -145,10 +157,16 @@ test("a stale second answer is refused with a plain line and writes nothing", as
 
 test("a saved answer writes one activity row for accept or decline and uses only the token", async () => {
   answerResult = { ok: true, data: "saved" };
+  acceptResult = { ok: true, data: "saved" };
   const token = "a".repeat(48);
-  const accepted = await answerQuoteAction(token, "accepted");
+  const accepted = await answerQuoteAction(token, "accepted", DETAILS);
   assert.equal(accepted.error, null);
   assert.equal(accepted.saved, "accepted");
+  assert.deepEqual(acceptCalls[0], {
+    token,
+    signerName: "Ana Cruz",
+    signatureImage: SIGNATURE,
+  });
   assert.equal(activityCalls.length, 1);
   assert.deepEqual(activityCalls[0], {
     tenantId: "tenant-a",
@@ -156,6 +174,7 @@ test("a saved answer writes one activity row for accept or decline and uses only
     action: "quote.accepted",
     targetType: "quote",
     targetLabel: "Q-100",
+    targetId: "quote-1",
   });
   assert.equal(quoteQueries.length, 1);
   assert.deepEqual(quoteQueries[0].filters, [["token", token]]);
@@ -180,6 +199,60 @@ test("a saved answer writes one activity row for accept or decline and uses only
   );
 });
 
+test("accept refuses an empty name and an empty signature with one plain line each", async () => {
+  const token = "a".repeat(48);
+  const noName = await answerQuoteAction(token, "accepted", {
+    signerName: "  ",
+    signatureImage: SIGNATURE,
+  });
+  assert.equal(noName.saved, null);
+  assert.equal(noName.error, QUOTE_CUSTOMER.nameRequired);
+  assert.equal(noName.error, "Enter your full name to accept this quote.");
+  assert.equal(acceptCalls.length, 0, "no write without a name");
+  assert.equal(activityCalls.length, 0);
+
+  const noSignature = await answerQuoteAction(token, "accepted", {
+    signerName: "Ana Cruz",
+    signatureImage: "",
+  });
+  assert.equal(noSignature.saved, null);
+  assert.equal(noSignature.error, QUOTE_CUSTOMER.signatureRequired);
+  assert.equal(noSignature.error, "Add your signature to accept this quote.");
+  assert.equal(acceptCalls.length, 0, "no write without a signature");
+
+  const noDetails = await answerQuoteAction(token, "accepted");
+  assert.equal(noDetails.error, QUOTE_CUSTOMER.nameRequired);
+  assert.equal(acceptCalls.length, 0);
+
+  assert.equal(QUOTE_CUSTOMER.signedLine("Ana Cruz", "Dec 14, 2026"), "Signed by Ana Cruz on Dec 14, 2026");
+});
+
+test("the answer panel asks for a name and a signature before the accept question", () => {
+  const sign = renderToStaticMarkup(
+    createElement(QuoteAnswerPanel, {
+      step: "sign",
+      choice: "accepted",
+      totalWords: "$120.00",
+      signerName: "",
+      error: null,
+      onChoose: () => {},
+      onSignerName: () => {},
+      onSignature: () => {},
+      onSign: () => {},
+      onConfirm: () => {},
+      onCancel: () => {},
+    }),
+  );
+  assert.match(sign, /Your full name/);
+  assert.match(sign, /Your signature/);
+  assert.match(sign, /<canvas/);
+  assert.match(sign, /Type my name instead/);
+  assert.match(sign, /min-h-11/g, "the clear, continue and back targets are 44px");
+  assert.match(sign, />Continue</);
+  assert.match(sign, />Back</);
+  assert.doesNotMatch(sign, /Accept this quote for/, "the accept question comes after the signature");
+});
+
 test("the answer panel shows two 44px buttons, then asks once before saving", () => {
   assert.equal(QUOTE_CUSTOMER.accept, "Accept this quote");
   assert.equal(QUOTE_CUSTOMER.decline, "Not this one");
@@ -189,8 +262,12 @@ test("the answer panel shows two 44px buttons, then asks once before saving", ()
       step: "choose",
       choice: null,
       totalWords: "$120.00",
+      signerName: "",
       error: null,
       onChoose: () => {},
+      onSignerName: () => {},
+      onSignature: () => {},
+      onSign: () => {},
       onConfirm: () => {},
       onCancel: () => {},
     }),
@@ -206,8 +283,12 @@ test("the answer panel shows two 44px buttons, then asks once before saving", ()
       step: "confirm",
       choice: "accepted",
       totalWords: "$120.00",
+      signerName: "Ana Cruz",
       error: null,
       onChoose: () => {},
+      onSignerName: () => {},
+      onSignature: () => {},
+      onSign: () => {},
       onConfirm: () => {},
       onCancel: () => {},
     }),
@@ -222,8 +303,12 @@ test("the answer panel shows two 44px buttons, then asks once before saving", ()
       step: "confirm",
       choice: "declined",
       totalWords: "$120.00",
+      signerName: "",
       error: null,
       onChoose: () => {},
+      onSignerName: () => {},
+      onSignature: () => {},
+      onSign: () => {},
       onConfirm: () => {},
       onCancel: () => {},
     }),

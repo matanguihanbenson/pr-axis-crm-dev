@@ -1,5 +1,5 @@
 import { BusinessLogo } from "@/components/shared/BusinessLogo";
-import { QUOTE_SHEET } from "@/lib/quotes-words";
+import { QUOTE_CUSTOMER, QUOTE_SHEET } from "@/lib/quotes-words";
 import type { QuoteSheet } from "@/lib/quote-sheet";
 
 /**
@@ -65,6 +65,19 @@ export function QuoteSheetView({ sheet }: { sheet: QuoteSheet }) {
       </p>
 
       {sheet.note ? <p className="mt-3 text-sm text-muted wrap-anywhere">{sheet.note}</p> : null}
+
+      {sheet.signature ? (
+        <div className="mt-4 border-t border-hairline pt-3">
+          <p className="text-sm font-medium text-ink">
+            {QUOTE_CUSTOMER.signedLine(sheet.signature.name, sheet.signature.dateWords)}
+          </p>
+          <img
+            src={sheet.signature.image}
+            alt=""
+            className="mt-2 max-h-28 w-auto max-w-full rounded-control border border-hairline bg-white p-1"
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

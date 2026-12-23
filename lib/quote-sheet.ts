@@ -15,9 +15,16 @@ import {
 
 export type QuoteSheetState = "open" | "accepted" | "declined" | "expired";
 
+export type QuoteSheetSignature = {
+  name: string;
+  dateWords: string;
+  image: string;
+};
+
 export type QuoteSheetSource = {
   state: "open" | "used" | "ended" | "unknown";
   answer: QuoteSheetState;
+  signature?: { signerName: string; signatureImage: string; acceptedAt: string } | null;
   number: string | null;
   title: string | null;
   businessName: string | null;
@@ -54,6 +61,7 @@ export type QuoteSheet = {
   lines: QuoteSheetLine[];
   totalWords: string;
   note: string | null;
+  signature: QuoteSheetSignature | null;
 };
 
 /**
@@ -94,5 +102,12 @@ export function quoteSheet(view: QuoteSheetSource): QuoteSheet | null {
     })),
     totalWords: quoteTotalWords(view.totalCents, view.currency),
     note: view.note,
+    signature: view.signature
+      ? {
+          name: view.signature.signerName,
+          dateWords: dayWords(view.signature.acceptedAt, zone),
+          image: view.signature.signatureImage,
+        }
+      : null,
   };
 }

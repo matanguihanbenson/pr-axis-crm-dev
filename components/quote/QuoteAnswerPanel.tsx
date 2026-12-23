@@ -1,23 +1,33 @@
 import { Button } from "@/components/ui/Button";
+import { SignaturePad } from "@/components/quote/SignaturePad";
+import { Input } from "@/components/ui/Input";
 import { QUOTE_CUSTOMER } from "@/lib/quotes-words";
 
 export type QuoteAnswerChoice = "accepted" | "declined";
-export type QuoteAnswerStep = "choose" | "confirm" | "sending";
+export type QuoteAnswerStep = "choose" | "sign" | "confirm" | "sending";
 
 export function QuoteAnswerPanel({
   step,
   choice,
   totalWords,
+  signerName,
   error,
   onChoose,
+  onSignerName,
+  onSignature,
+  onSign,
   onConfirm,
   onCancel,
 }: {
   step: QuoteAnswerStep;
   choice: QuoteAnswerChoice | null;
   totalWords: string;
+  signerName: string;
   error: string | null;
   onChoose: (choice: QuoteAnswerChoice) => void;
+  onSignerName: (value: string) => void;
+  onSignature: (value: string | null) => void;
+  onSign: () => void;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -26,6 +36,34 @@ export function QuoteAnswerPanel({
       <p role="status" className="text-sm text-ink">
         {QUOTE_CUSTOMER.sending}
       </p>
+    );
+  }
+
+  if (step === "sign" && choice === "accepted") {
+    return (
+      <div className="space-y-3">
+        <p className="text-sm font-medium text-ink">{QUOTE_CUSTOMER.signHeading}</p>
+        <Input
+          label={QUOTE_CUSTOMER.nameLabel}
+          value={signerName}
+          maxLength={120}
+          onChange={(event) => onSignerName(event.target.value)}
+        />
+        <SignaturePad typedName={signerName} onChange={onSignature} />
+        {error ? (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        ) : null}
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="primary" className="min-h-11" onClick={onSign}>
+            {QUOTE_CUSTOMER.signContinue}
+          </Button>
+          <Button type="button" variant="ghost" className="min-h-11" onClick={onCancel}>
+            {QUOTE_CUSTOMER.signBack}
+          </Button>
+        </div>
+      </div>
     );
   }
 
