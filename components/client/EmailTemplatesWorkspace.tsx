@@ -1,15 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useRouter } from "next/navigation";
+import type { LucideIcon } from "lucide-react";
 import {
+  AlignLeft,
   ArrowDown,
   ArrowUp,
   Copy,
-  Plus,
+  GripVertical,
+  Heading as HeadingIcon,
+  Image as ImageIcon,
+  Link2,
+  Minus,
   Save,
   Send,
   Trash2,
+  Type,
 } from "lucide-react";
 import {
   deleteEmailTemplateAction,
@@ -26,6 +33,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
+  EMAIL_BLOCK_TYPES,
   EMAIL_FONTS,
   EMAIL_SUBJECT_HINT,
   EMAIL_SUBJECT_LONG_NOTE,
@@ -50,15 +58,17 @@ import {
   type EmailTemplateRecord,
   type SampleEmailTemplate,
 } from "@/lib/email-templates";
-
-const BLOCK_LABELS: Record<EmailBlockType, string> = {
-  heading: "Heading",
-  text: "Text",
-  button: "Button",
-  logo: "Logo",
-  divider: "Divider",
-  footer: "Footer",
-};
+import {
+  EMAIL_BLOCK_LABELS,
+  clampInsertIndex,
+  editableBlockField,
+  indexAfterEmailBlockMove,
+  insertEmailBlock,
+  moveEmailBlock,
+  moveEmailBlockBy,
+  removeEmailBlock,
+} from "@/lib/email-builder";
+import { cn } from "@/lib/utils/cn";
 
 const KIND_OPTIONS = EMAIL_TEMPLATE_KINDS.map((kind) => ({
   value: kind,
@@ -67,12 +77,49 @@ const KIND_OPTIONS = EMAIL_TEMPLATE_KINDS.map((kind) => ({
 
 const FONT_OPTIONS = EMAIL_FONTS.map((font) => ({ value: font.id, label: font.label }));
 
-function newBlock(type: EmailBlockType): EmailBlock {
-  if (type === "heading") return { type, text: "A heading" };
-  if (type === "text") return { type, text: "Write your message here." };
-  if (type === "button") return { type, label: "Open the link", url: "https://" };
-  if (type === "footer") return { type, text: "You received this message from {{business.name}}." };
-  return { type };
+const BLOCK_ICONS: Record<EmailBlockType, LucideIcon> = {
+  heading: HeadingIcon,
+  text: Type,
+  button: Link2,
+  logo: ImageIcon,
+  divider: Minus,
+  footer: AlignLeft,
+};
+
+type DragSource =
+  | { kind: "new"; blockType: EmailBlockType }
+  | { kind: "existing"; index: number };
+
+type DragSession = {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  active: boolean;
+  source: DragSource;
+};
+
+function blockSummary(block: EmailBlock, business: EmailBusinessFacts): string {
+  if (block.type === "heading" || block.type === "text" || block.type === "footer") {
+    return block.text.trim() || "No words yet.";
+  }
+  if (block.type === "button") {
+    const parts = [block.label.trim(), block.url.trim()].filter(Boolean);
+    return parts.join(" · ") || "No button words yet.";
+  }
+  if (block.type === "logo") {
+    return business.logoUrl ? "Your saved logo." : "Your business name.";
+  }
+  return "A thin line.";
+}
+
+function DropLine() {
+  return (
+    <div
+      aria-hidden
+      data-email-drop-line
+      className="h-1 rounded-full bg-accent"
+    />
+  );
 }
 
 export function EmailTemplatesWorkspace({
@@ -99,7 +146,7 @@ export function EmailTemplatesWorkspace({
   const [draft, setDraft] = useState<EmailTemplateDraft>(() =>
     initialTemplate ? draftFromTemplate(initialTemplate) : newEmailTemplateDraft(defaultAccentColor),
   );
-  const [savedTemplate, setSavedTemplate] = useState<EmailTemplateRecord | null>(initialTemplate);
+  const [selectedBlock, setSelectedBlock] = useState<number | null>(0);
   const [preview, setPreview] = useState<EmailTemplatePreviewData | null>(null);
   const [previewPending, setPreviewPending] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -112,18 +159,16 @@ export function EmailTemplatesWorkspace({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [pendingSample, setPendingSample] = useState<SampleEmailTemplate | null>(null);
   const [pendingCaret, setPendingCaret] = useState<{ field: string; position: number } | null>(null);
+  const [drag, setDrag] = useState<{ source: DragSource; targetIndex: number | null } | null>(null);
   const previewRequest = useRef(0);
   const fieldElements = useRef(new Map<string, HTMLInputElement | HTMLTextAreaElement>());
   const lastCaret = useRef<{ field: string; start: number; end: number } | null>(null);
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  const dragSession = useRef<DragSession | null>(null);
+  const suppressClick = useRef(false);
 
   useEffect(() => {
-    if (!savedTemplate) {
-      setPreview(null);
-      setPreviewError(null);
-      setPreviewPending(false);
-      return;
-    }
-    const source = draftFromTemplate(savedTemplate);
+    const source = draft;
     if (emailTemplateBodyIsEmpty(source)) {
       setPreview(null);
       setPreviewError(null);
@@ -140,34 +185,37 @@ export function EmailTemplatesWorkspace({
     const requestId = ++previewRequest.current;
     setPreviewPending(true);
     setPreviewError(null);
-    void (async () => {
-      try {
-        const result = await previewEmailTemplateAction(source);
-        if (requestId !== previewRequest.current) return;
-        if (!result.ok) {
-          setPreviewError(result.error);
-          return;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const result = await previewEmailTemplateAction(source);
+          if (requestId !== previewRequest.current) return;
+          if (!result.ok) {
+            setPreviewError(result.error);
+            return;
+          }
+          setPreview({
+            subject: result.subject,
+            html: result.html,
+            text: result.text,
+            unknownTags: result.unknownTags,
+            missingFields: result.missingFields,
+          });
+        } catch {
+          if (requestId === previewRequest.current) {
+            setPreviewError("The email preview could not be built. Check the template and try again.");
+          }
+        } finally {
+          if (requestId === previewRequest.current) setPreviewPending(false);
         }
-        setPreview({
-          subject: result.subject,
-          html: result.html,
-          text: result.text,
-          unknownTags: result.unknownTags,
-          missingFields: result.missingFields,
-        });
-      } catch {
-        if (requestId === previewRequest.current) {
-          setPreviewError("The email preview could not be built. Check the template and try again.");
-        }
-      } finally {
-        if (requestId === previewRequest.current) setPreviewPending(false);
-      }
-    })();
+      })();
+    }, 200);
 
     return () => {
+      window.clearTimeout(timer);
       previewRequest.current += 1;
     };
-  }, [savedTemplate]);
+  }, [draft]);
 
   useEffect(() => {
     if (!pendingCaret) return;
@@ -188,7 +236,7 @@ export function EmailTemplatesWorkspace({
   function selectTemplate(template: EmailTemplateRecord) {
     setSelectedId(template.id);
     setDraft(draftFromTemplate(template));
-    setSavedTemplate(template);
+    setSelectedBlock(0);
     setPreview(null);
     setPreviewError(null);
     setPendingSample(null);
@@ -200,7 +248,7 @@ export function EmailTemplatesWorkspace({
   function startNew() {
     setSelectedId(null);
     setDraft(newEmailTemplateDraft(defaultAccentColor));
-    setSavedTemplate(null);
+    setSelectedBlock(0);
     setPreview(null);
     setPreviewError(null);
     setPendingSample(null);
@@ -218,6 +266,7 @@ export function EmailTemplatesWorkspace({
       accentColor: draft.accentColor,
       font: draft.font,
     });
+    setSelectedBlock(0);
     setError(null);
     setFields({});
     setNotice("Sample applied. Press Save template to keep it.");
@@ -229,15 +278,6 @@ export function EmailTemplatesWorkspace({
       return;
     }
     applySample(sample);
-  }
-
-  function updateBlock(index: number, next: EmailBlock) {
-    setDraft((current) => ({
-      ...current,
-      blocks: current.blocks.map((block, at) => (at === index ? next : block)),
-    }));
-    setFields({});
-    setError(null);
   }
 
   function updateBlockField(index: number, field: string, value: string) {
@@ -258,27 +298,144 @@ export function EmailTemplatesWorkspace({
     setError(null);
   }
 
-  function moveBlock(index: number, direction: -1 | 1) {
-    const target = index + direction;
-    if (target < 0 || target >= draft.blocks.length) return;
-    setDraft((current) => {
-      const blocks = [...current.blocks];
-      const [moved] = blocks.splice(index, 1);
-      if (!moved) return current;
-      blocks.splice(target, 0, moved);
-      return { ...current, blocks };
-    });
+  function moveBlockBy(index: number, direction: -1 | 1) {
+    const result = moveEmailBlockBy(draft.blocks, index, direction);
+    if (result.blocks === draft.blocks) return;
+    setDraft((current) => ({ ...current, blocks: result.blocks }));
+    if (selectedBlock === index) setSelectedBlock(result.index);
+    else if (selectedBlock === result.index) setSelectedBlock(index);
+    setFields({});
+    setError(null);
   }
 
   function removeBlock(index: number) {
-    setDraft((current) => ({
-      ...current,
-      blocks: current.blocks.filter((_, at) => at !== index),
-    }));
+    const blocks = removeEmailBlock(draft.blocks, index);
+    if (blocks === draft.blocks) return;
+    setDraft((current) => ({ ...current, blocks }));
+    if (selectedBlock !== null) {
+      if (selectedBlock === index) {
+        setSelectedBlock(blocks.length > 0 ? Math.min(index, blocks.length - 1) : null);
+      } else if (selectedBlock > index) {
+        setSelectedBlock(selectedBlock - 1);
+      }
+    }
+    setFields({});
+    setError(null);
+  }
+
+  function insertBlock(type: EmailBlockType, atIndex: number) {
+    const at = clampInsertIndex(atIndex, draft.blocks.length);
+    const blocks = insertEmailBlock(draft.blocks, type, at);
+    setDraft((current) => ({ ...current, blocks }));
+    setSelectedBlock(at);
+    setFields({});
+    setError(null);
   }
 
   function addBlock(type: EmailBlockType) {
-    setDraft((current) => ({ ...current, blocks: [...current.blocks, newBlock(type)] }));
+    insertBlock(type, draft.blocks.length);
+  }
+
+  function applyDrop(source: DragSource, gapIndex: number) {
+    if (source.kind === "new") {
+      insertBlock(source.blockType, gapIndex);
+      return;
+    }
+    const result = moveEmailBlock(draft.blocks, source.index, gapIndex);
+    if (result.blocks === draft.blocks) return;
+    setDraft((current) => ({ ...current, blocks: result.blocks }));
+    if (selectedBlock !== null) {
+      setSelectedBlock(indexAfterEmailBlockMove(selectedBlock, source.index, result.index));
+    }
+    setFields({});
+    setError(null);
+  }
+
+  function gapAtPoint(clientX: number, clientY: number): number | null {
+    const stack = stackRef.current;
+    if (!stack) return null;
+    const rect = stack.getBoundingClientRect();
+    if (
+      clientX < rect.left - 48 ||
+      clientX > rect.right + 48 ||
+      clientY < rect.top - 32 ||
+      clientY > rect.bottom + 32
+    ) {
+      return null;
+    }
+    const cards = Array.from(stack.querySelectorAll<HTMLElement>("[data-email-block-card]"));
+    if (cards.length === 0) return 0;
+    for (let index = 0; index < cards.length; index += 1) {
+      const card = cards[index];
+      if (!card) continue;
+      const cardRect = card.getBoundingClientRect();
+      if (clientY < cardRect.top + cardRect.height / 2) return index;
+    }
+    return cards.length;
+  }
+
+  function beginPointerDrag(
+    event: ReactPointerEvent<HTMLButtonElement>,
+    source: DragSource,
+  ) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    suppressClick.current = false;
+    dragSession.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      active: false,
+      source,
+    };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // The handle still receives the drag through its parent.
+    }
+  }
+
+  function onDragMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const session = dragSession.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    if (!session.active) {
+      const distance = Math.hypot(event.clientX - session.startX, event.clientY - session.startY);
+      if (distance < 6) return;
+      session.active = true;
+    }
+    event.preventDefault();
+    setDrag({ source: session.source, targetIndex: gapAtPoint(event.clientX, event.clientY) });
+  }
+
+  function onDragEnd(event: ReactPointerEvent<HTMLButtonElement>) {
+    const session = dragSession.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragSession.current = null;
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // The browser already released capture.
+    }
+    if (!session.active) return;
+    suppressClick.current = true;
+    const targetIndex = gapAtPoint(event.clientX, event.clientY);
+    setDrag(null);
+    event.preventDefault();
+    if (targetIndex !== null) applyDrop(session.source, targetIndex);
+  }
+
+  function onDragCancel(event: ReactPointerEvent<HTMLButtonElement>) {
+    const session = dragSession.current;
+    if (!session || session.pointerId !== event.pointerId) return;
+    dragSession.current = null;
+    setDrag(null);
+  }
+
+  function onPaletteClick(type: EmailBlockType) {
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      return;
+    }
+    addBlock(type);
   }
 
   function trackCaret(field: string, element: HTMLElement) {
@@ -308,8 +465,21 @@ export function EmailTemplatesWorkspace({
   }
 
   function defaultInsertField(): string {
-    const firstText = draft.blocks.findIndex((block) => block.type === "text");
-    return firstText >= 0 ? `blocks.${firstText}.text` : "subject";
+    const selected = selectedBlock !== null ? draft.blocks[selectedBlock] : null;
+    const selectedField =
+      selected && selectedBlock !== null ? editableBlockField(selected, selectedBlock) : null;
+    if (selectedField) return selectedField;
+    const first = draft.blocks.findIndex(
+      (block) => block.type !== "logo" && block.type !== "divider",
+    );
+    if (first >= 0) {
+      const block = draft.blocks[first];
+      if (block) {
+        const field = editableBlockField(block, first);
+        if (field) return field;
+      }
+    }
+    return "subject";
   }
 
   function insertTag(tag: string) {
@@ -360,7 +530,6 @@ export function EmailTemplatesWorkspace({
       }
       setSelectedId(result.template.id);
       setDraft(draftFromTemplate(result.template));
-      setSavedTemplate(result.template);
       setNotice("Template saved.");
       toast.success("Template saved", "Your email template is saved.");
       router.refresh();
@@ -419,7 +588,7 @@ export function EmailTemplatesWorkspace({
       }
       setSelectedId(result.template.id);
       setDraft(draftFromTemplate(result.template));
-      setSavedTemplate(result.template);
+      setSelectedBlock(0);
       setPreview(null);
       setPreviewError(null);
       setNotice(`Copied as ${result.template.name}.`);
@@ -447,13 +616,13 @@ export function EmailTemplatesWorkspace({
       if (loadingId) toast.dismiss(loadingId);
       if (!result.ok) {
         setError(result.error ?? "The email template was not deleted. Try again.");
-        toast.error("Not deleted", result.error ?? "The email template was not deleted.");
+        toast.error("Not deleted", result.error ?? "The email template was not deleted. Try again.");
         return;
       }
       toast.success("Template deleted", "The email template was deleted.");
       setSelectedId(null);
       setDraft(newEmailTemplateDraft(defaultAccentColor));
-      setSavedTemplate(null);
+      setSelectedBlock(0);
       setPreview(null);
       setPreviewError(null);
       setNotice("Template deleted.");
@@ -467,6 +636,10 @@ export function EmailTemplatesWorkspace({
     }
   }
 
+  const activeBlock =
+    selectedBlock !== null ? (draft.blocks[selectedBlock] ?? null) : null;
+  const dragging = drag !== null;
+
   return (
     <div className="space-y-4">
       {!canWrite ? (
@@ -478,315 +651,455 @@ export function EmailTemplatesWorkspace({
         <p className="text-xs text-muted">{sendingDomainFallbackLine(businessDomain)}</p>
       ) : null}
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] xl:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.15fr)]">
-        <div className="min-w-0 space-y-4">
-          <TemplateList
-            templates={templates}
-            selectedId={selectedId}
-            onSelect={selectTemplate}
-            onCreate={startNew}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <TemplateList
+          templates={templates}
+          selectedId={selectedId}
+          onSelect={selectTemplate}
+          onCreate={startNew}
+        />
+
+        <Card>
+          <CardHeader
+            title="Start from a sample"
+            description="One press fills the editor. Change anything before you save."
           />
-
-          <Card>
-            <CardHeader
-              title="Start from a sample"
-              description="One press fills the editor. Change anything before you save."
-            />
-            <CardBody className="space-y-2 border-t border-hairline">
-              {SAMPLE_TEMPLATES.map((sample) => (
-                <div
-                  key={sample.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline px-3 py-2"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink">{sample.name}</p>
-                    <p className="text-xs text-muted">{EMAIL_TEMPLATE_KIND_LABELS[sample.kind]}</p>
-                  </div>
-                  <Button size="sm" variant="secondary" onClick={() => requestSample(sample)}>
-                    Use this template
-                  </Button>
+          <CardBody className="space-y-2 border-t border-hairline">
+            {SAMPLE_TEMPLATES.map((sample) => (
+              <div
+                key={sample.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline px-3 py-2"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-ink">{sample.name}</p>
+                  <p className="text-xs text-muted">{EMAIL_TEMPLATE_KIND_LABELS[sample.kind]}</p>
                 </div>
-              ))}
-            </CardBody>
-          </Card>
-        </div>
-
-        <div className="space-y-4 xl:contents">
-          <Card>
-            <CardHeader
-              title={selectedId ? "Edit template" : "New template"}
-              description="The subject and the body can hold merge fields. The list below says what each one fills in."
-            />
-            <CardBody className="space-y-4 border-t border-hairline">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  label="Template name"
-                  value={draft.name}
-                  maxLength={80}
-                  error={fields.name}
-                  onChange={(event) => change({ name: event.target.value })}
-                />
-                <Select
-                  label="Kind"
-                  value={draft.kind}
-                  options={KIND_OPTIONS}
-                  onChange={(value) => change({ kind: value as EmailTemplateDraft["kind"] })}
-                />
-              </div>
-
-              <div className="space-y-1">
-                <Input
-                  label="Subject"
-                  value={draft.subject}
-                  maxLength={EMAIL_SUBJECT_MAX_LENGTH}
-                  error={fields.subject}
-                  hint={EMAIL_SUBJECT_HINT}
-                  onFocus={(event) => trackCaret("subject", event.currentTarget)}
-                  onSelect={(event) => trackCaret("subject", event.currentTarget)}
-                  onChange={(event) => change({ subject: event.target.value })}
-                />
-                <p
-                  className={`text-xs ${
-                    emailSubjectIsLong(draft.subject) ? "text-warn" : "text-muted"
-                  }`}
-                >
-                  {emailSubjectCountLabel(draft.subject)}
-                  {emailSubjectIsLong(draft.subject) ? ` ${EMAIL_SUBJECT_LONG_NOTE}` : null}
-                </p>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Input
-                  label="Accent color"
-                  value={draft.accentColor}
-                  maxLength={7}
-                  error={fields.accentColor}
-                  hint="Use a hex color, such as #60a5fa."
-                  onChange={(event) => change({ accentColor: event.target.value })}
-                />
-                <Select
-                  label="Font"
-                  value={draft.font}
-                  options={FONT_OPTIONS}
-                  onChange={(value) => change({ font: value as EmailTemplateDraft["font"] })}
-                />
-              </div>
-
-              <div className="rounded-control border border-hairline p-3">
-                <p className="text-xs text-muted">
-                  Your logo comes from your business profile. If it is empty, your business name shows
-                  in its place.
-                </p>
-                <p className="mt-1 text-xs text-muted">
-                  {business.logoUrl ? "Your saved logo will show in the logo block." : "No logo is saved yet."}
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-ink">Blocks</h3>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(["heading", "text", "button", "logo", "divider", "footer"] as const).map((type) => (
-                      <Button
-                        key={type}
-                        size="sm"
-                        variant="secondary"
-                        icon={<Plus className="size-3.5" aria-hidden />}
-                        onClick={() => addBlock(type)}
-                      >
-                        {BLOCK_LABELS[type]}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
-
-                {draft.blocks.map((block, index) => (
-                  <div key={`${block.type}-${index}`} className="rounded-control border border-hairline p-3">
-                    <div className="mb-2 flex items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-ink">
-                        {index + 1}. {BLOCK_LABELS[block.type]}
-                      </p>
-                      <div className="flex items-center gap-1">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          iconOnly
-                          aria-label={`Move ${BLOCK_LABELS[block.type]} up`}
-                          icon={<ArrowUp className="size-4" aria-hidden />}
-                          disabled={index === 0}
-                          onClick={() => moveBlock(index, -1)}
-                        />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          iconOnly
-                          aria-label={`Move ${BLOCK_LABELS[block.type]} down`}
-                          icon={<ArrowDown className="size-4" aria-hidden />}
-                          disabled={index === draft.blocks.length - 1}
-                          onClick={() => moveBlock(index, 1)}
-                        />
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          iconOnly
-                          aria-label={`Remove ${BLOCK_LABELS[block.type]}`}
-                          icon={<Trash2 className="size-4" aria-hidden />}
-                          onClick={() => removeBlock(index)}
-                        />
-                      </div>
-                    </div>
-
-                    {block.type === "heading" ? (
-                      <Input
-                        label="Heading"
-                        value={block.text}
-                        maxLength={160}
-                        onFocus={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
-                        onSelect={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
-                        onChange={(event) => updateBlockField(index, "text", event.target.value)}
-                      />
-                    ) : null}
-                    {block.type === "text" ? (
-                      <Textarea
-                        label="Text"
-                        value={block.text}
-                        maxLength={4000}
-                        rows={4}
-                        onFocus={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
-                        onSelect={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
-                        onChange={(event) => updateBlockField(index, "text", event.target.value)}
-                      />
-                    ) : null}
-                    {block.type === "button" ? (
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        <Input
-                          label="Button label"
-                          value={block.label}
-                          maxLength={80}
-                          onFocus={(event) => trackCaret(`blocks.${index}.label`, event.currentTarget)}
-                          onSelect={(event) => trackCaret(`blocks.${index}.label`, event.currentTarget)}
-                          onChange={(event) => updateBlockField(index, "label", event.target.value)}
-                        />
-                        <Input
-                          label="Button link"
-                          value={block.url}
-                          maxLength={500}
-                          hint="Use a full link, or a merge field such as {{business.booking_link}}."
-                          onFocus={(event) => trackCaret(`blocks.${index}.url`, event.currentTarget)}
-                          onSelect={(event) => trackCaret(`blocks.${index}.url`, event.currentTarget)}
-                          onChange={(event) => updateBlockField(index, "url", event.target.value)}
-                        />
-                      </div>
-                    ) : null}
-                    {block.type === "footer" ? (
-                      <Textarea
-                        label="Footer"
-                        value={block.text}
-                        maxLength={500}
-                        rows={2}
-                        onFocus={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
-                        onSelect={(event) => trackCaret(`blocks.${index}.text`, event.currentTarget)}
-                        onChange={(event) => updateBlockField(index, "text", event.target.value)}
-                      />
-                    ) : null}
-                    {block.type === "logo" ? (
-                      <p className="text-xs text-muted">The saved business logo shows here.</p>
-                    ) : null}
-                    {block.type === "divider" ? (
-                      <p className="text-xs text-muted">A thin line separates the parts of the email.</p>
-                    ) : null}
-                  </div>
-                ))}
-              </div>
-
-              <div className="space-y-2 rounded-control border border-hairline p-3">
-                <h3 className="text-sm font-semibold text-ink">Merge fields</h3>
-                <p className="text-xs text-muted">
-                  Put the cursor in the subject or a block, then press Insert. The preview uses
-                  sample details and your saved business facts.
-                </p>
-                <ul className="divide-y divide-hairline">
-                  {MERGE_TAGS.map((tag) => (
-                    <li key={tag.tag} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-ink">{tag.label}</p>
-                        <code className="text-xs text-muted wrap-anywhere">{tag.tag}</code>
-                        <p className="text-xs text-muted wrap-anywhere">{tag.description}</p>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Insert ${tag.label}`}
-                        onClick={() => insertTag(tag.tag)}
-                      >
-                        Insert
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              {error ? (
-                <p role="alert" className="text-sm text-danger wrap-anywhere">
-                  {error}
-                </p>
-              ) : null}
-              {notice ? <p className="text-sm text-ok">{notice}</p> : null}
-
-              <div className="flex flex-wrap justify-end gap-2">
-                {selectedId && canWrite ? (
-                  <>
-                    <Button
-                      variant="ghost"
-                      icon={<Copy className="size-4" aria-hidden />}
-                      onClick={duplicateTemplate}
-                      disabled={duplicatePending}
-                    >
-                      {duplicatePending ? "Copying" : "Duplicate template"}
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      icon={<Trash2 className="size-4" aria-hidden />}
-                      onClick={() => setDeleteOpen(true)}
-                      disabled={duplicatePending}
-                    >
-                      Delete template
-                    </Button>
-                  </>
-                ) : null}
-                <Button
-                  variant="secondary"
-                  icon={<Send className="size-4" aria-hidden />}
-                  onClick={sendTest}
-                  disabled={!canWrite || testPending || duplicatePending}
-                >
-                  {testPending ? "Sending" : "Send test email"}
-                </Button>
-                <Button
-                  variant="primary"
-                  icon={<Save className="size-4" aria-hidden />}
-                  onClick={save}
-                  disabled={!canWrite || savePending || duplicatePending}
-                >
-                  {savePending ? "Saving" : "Save template"}
+                <Button size="sm" variant="secondary" onClick={() => requestSample(sample)}>
+                  Use this template
                 </Button>
               </div>
-              <p className="text-xs text-muted">
-                A test email goes only to you, not to a customer. It goes to {senderEmail} from
-                PR-AXIS with your business name.
-              </p>
-            </CardBody>
-          </Card>
-
-          <TemplatePreview
-            selected={Boolean(selectedId && savedTemplate)}
-            bodyEmpty={Boolean(savedTemplate && emailTemplateBodyIsEmpty(savedTemplate))}
-            preview={preview}
-            pending={previewPending}
-            error={previewError}
-          />
-        </div>
+            ))}
+          </CardBody>
+        </Card>
       </div>
+
+      <Card>
+        <CardHeader
+          title={selectedId ? "Edit template" : "New template"}
+          description="Write the name and subject, then build the email with blocks. Changes show in the preview; press Save template to keep them."
+        />
+        <CardBody className="space-y-4 border-t border-hairline">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label="Template name"
+              value={draft.name}
+              maxLength={80}
+              error={fields.name}
+              onChange={(event) => change({ name: event.target.value })}
+            />
+            <Select
+              label="Kind"
+              value={draft.kind}
+              options={KIND_OPTIONS}
+              onChange={(value) => change({ kind: value as EmailTemplateDraft["kind"] })}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <Input
+              label="Subject"
+              value={draft.subject}
+              maxLength={EMAIL_SUBJECT_MAX_LENGTH}
+              error={fields.subject}
+              hint={EMAIL_SUBJECT_HINT}
+              onFocus={(event) => trackCaret("subject", event.currentTarget)}
+              onSelect={(event) => trackCaret("subject", event.currentTarget)}
+              onChange={(event) => change({ subject: event.target.value })}
+            />
+            <p
+              className={`text-xs ${
+                emailSubjectIsLong(draft.subject) ? "text-warn" : "text-muted"
+              }`}
+            >
+              {emailSubjectCountLabel(draft.subject)}
+              {emailSubjectIsLong(draft.subject) ? ` ${EMAIL_SUBJECT_LONG_NOTE}` : null}
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label="Accent color"
+              value={draft.accentColor}
+              maxLength={7}
+              error={fields.accentColor}
+              hint="Use a hex color, such as #60a5fa."
+              onChange={(event) => change({ accentColor: event.target.value })}
+            />
+            <Select
+              label="Font"
+              value={draft.font}
+              options={FONT_OPTIONS}
+              onChange={(value) => change({ font: value as EmailTemplateDraft["font"] })}
+            />
+          </div>
+
+          <div className="rounded-control border border-hairline p-3">
+            <p className="text-xs text-muted">
+              Your logo comes from your business profile. If it is empty, your business name shows
+              in its place.
+            </p>
+            <p className="mt-1 text-xs text-muted">
+              {business.logoUrl ? "Your saved logo will show in the logo block." : "No logo is saved yet."}
+            </p>
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,0.9fr)] xl:grid-cols-[9.5rem_minmax(0,1fr)_minmax(19.5rem,0.95fr)]">
+            <div className="contents lg:col-start-1 lg:row-start-1 lg:grid lg:grid-cols-[8.5rem_minmax(0,1fr)] lg:gap-4 xl:contents">
+              <Card className="xl:col-start-1 xl:row-start-1">
+                <CardHeader
+                  title="Blocks"
+                  description="Drag a block into the email, or press to add it at the end."
+                />
+                <CardBody className="border-t border-hairline p-2">
+                  <div className="flex flex-col gap-1">
+                    {EMAIL_BLOCK_TYPES.map((type) => {
+                      const Icon = BLOCK_ICONS[type];
+                      const label = EMAIL_BLOCK_LABELS[type];
+                      return (
+                        <button
+                          key={type}
+                          type="button"
+                          aria-label={`Add ${label} block`}
+                          onClick={() => onPaletteClick(type)}
+                          onPointerDown={(event) =>
+                            beginPointerDrag(event, { kind: "new", blockType: type })
+                          }
+                          onPointerMove={onDragMove}
+                          onPointerUp={onDragEnd}
+                          onPointerCancel={onDragCancel}
+                          onKeyDown={() => {
+                            suppressClick.current = false;
+                          }}
+                          className="touch-target flex min-h-11 w-full cursor-grab touch-none items-center gap-2 rounded-control border border-hairline bg-surface px-2.5 py-2 text-left text-sm text-ink hover:bg-raised active:cursor-grabbing"
+                        >
+                          <Icon className="size-4 shrink-0 text-muted" aria-hidden />
+                          <span className="min-w-0 truncate">{label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </CardBody>
+              </Card>
+
+              <Card className="min-w-0 xl:col-start-2 xl:row-start-1">
+                <CardHeader
+                  title="Email body"
+                  description="Drag a block to reorder it. Click a block to edit its words."
+                />
+                <CardBody className="space-y-2 border-t border-hairline">
+                  {dragging ? (
+                    <p role="status" className="text-xs text-accent">
+                      {drag.targetIndex === null
+                        ? "Move over the email to choose a place."
+                        : `Drop at position ${drag.targetIndex + 1}.`}
+                    </p>
+                  ) : null}
+                  <div ref={stackRef} className="space-y-2">
+                    {drag?.targetIndex === 0 ? <DropLine /> : null}
+                    {draft.blocks.length === 0 ? (
+                      <p className="rounded-control border border-dashed border-hairline p-4 text-center text-sm text-muted">
+                        No blocks yet. Drag a block here to start.
+                      </p>
+                    ) : null}
+                    {draft.blocks.map((block, index) => {
+                      const label = EMAIL_BLOCK_LABELS[block.type];
+                      const Icon = BLOCK_ICONS[block.type];
+                      const isSelected = selectedBlock === index;
+                      const isDragging =
+                        drag?.source.kind === "existing" && drag.source.index === index;
+                      return (
+                        <Fragment key={`${block.type}-${index}`}>
+                          <div
+                            data-email-block-card
+                            className={cn(
+                              "rounded-control border p-2",
+                              isSelected ? "border-accent bg-raised" : "border-hairline bg-surface",
+                              isDragging ? "opacity-60" : "",
+                            )}
+                          >
+                            <div className="flex flex-wrap items-center gap-1">
+                              <button
+                                type="button"
+                                aria-label={`Drag ${label}`}
+                                title={`Drag ${label}`}
+                                onPointerDown={(event) =>
+                                  beginPointerDrag(event, { kind: "existing", index })
+                                }
+                                onPointerMove={onDragMove}
+                                onPointerUp={onDragEnd}
+                                onPointerCancel={onDragCancel}
+                                className="touch-target inline-flex size-11 shrink-0 cursor-grab touch-none items-center justify-center rounded-control text-muted hover:bg-raised hover:text-ink active:cursor-grabbing"
+                              >
+                                <GripVertical className="size-4" aria-hidden />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setSelectedBlock(index)}
+                                aria-current={isSelected ? "true" : undefined}
+                                className="touch-target flex min-h-11 min-w-32 flex-1 items-center gap-2 rounded-control px-1.5 py-1 text-left hover:bg-raised"
+                              >
+                                <Icon className="size-4 shrink-0 text-muted" aria-hidden />
+                                <span className="min-w-0">
+                                  <span className="block text-sm font-medium text-ink">{label}</span>
+                                  <span className="block truncate text-xs text-muted">
+                                    {blockSummary(block, business)}
+                                  </span>
+                                </span>
+                              </button>
+                              <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                                <button
+                                  type="button"
+                                  aria-label={`Move ${label} up`}
+                                  disabled={index === 0}
+                                  onClick={() => moveBlockBy(index, -1)}
+                                  className="touch-target inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+                                >
+                                  <ArrowUp className="size-4" aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Move ${label} down`}
+                                  disabled={index === draft.blocks.length - 1}
+                                  onClick={() => moveBlockBy(index, 1)}
+                                  className="touch-target inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-ink disabled:pointer-events-none disabled:opacity-40"
+                                >
+                                  <ArrowDown className="size-4" aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label={`Remove ${label}`}
+                                  onClick={() => removeBlock(index)}
+                                  className="touch-target inline-flex size-11 items-center justify-center rounded-control text-muted hover:bg-raised hover:text-danger"
+                                >
+                                  <Trash2 className="size-4" aria-hidden />
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                          {drag?.targetIndex === index + 1 ? <DropLine /> : null}
+                        </Fragment>
+                      );
+                    })}
+                  </div>
+                </CardBody>
+              </Card>
+            </div>
+
+            <div className="contents lg:sticky lg:top-4 lg:col-start-2 lg:row-start-1 lg:flex lg:h-[calc(100vh-2rem)] lg:max-h-[56rem] lg:min-h-[32rem] lg:flex-col lg:gap-4 lg:self-start xl:col-start-3 xl:row-start-1">
+              <Card className="min-w-0 shrink-0">
+                <CardHeader
+                  title="Edit block"
+                  description={
+                    activeBlock
+                      ? `${EMAIL_BLOCK_LABELS[activeBlock.type]} block`
+                      : "Click a block in the email body or the preview."
+                  }
+                />
+                <CardBody className="space-y-3 border-t border-hairline">
+                  {!activeBlock || selectedBlock === null ? (
+                    <p className="text-sm text-muted">
+                      Click a block in the email body or the preview to edit its words.
+                    </p>
+                  ) : null}
+                  {activeBlock?.type === "heading" ? (
+                    <Input
+                      label="Heading text"
+                      value={activeBlock.text}
+                      maxLength={160}
+                      onFocus={(event) =>
+                        trackCaret(`blocks.${selectedBlock}.text`, event.currentTarget)
+                      }
+                      onSelect={(event) =>
+                        trackCaret(`blocks.${selectedBlock}.text`, event.currentTarget)
+                      }
+                      onChange={(event) =>
+                        updateBlockField(selectedBlock ?? 0, "text", event.target.value)
+                      }
+                    />
+                  ) : null}
+                  {activeBlock?.type === "text" ? (
+                    <Textarea
+                      label="Text"
+                      value={activeBlock.text}
+                      maxLength={4000}
+                      rows={5}
+                      onFocus={(event) =>
+                        trackCaret(`blocks.${selectedBlock}.text`, event.currentTarget)
+                      }
+                      onSelect={(event) =>
+                        trackCaret(`blocks.${selectedBlock}.text`, event.currentTarget)
+                      }
+                      onChange={(event) =>
+                        updateBlockField(selectedBlock ?? 0, "text", event.target.value)
+                      }
+                    />
+                  ) : null}
+                  {activeBlock?.type === "button" ? (
+                    <div className="grid gap-3">
+                      <Input
+                        label="Button label"
+                        value={activeBlock.label}
+                        maxLength={80}
+                        onFocus={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.label`, event.currentTarget)
+                        }
+                        onSelect={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.label`, event.currentTarget)
+                        }
+                        onChange={(event) =>
+                          updateBlockField(selectedBlock ?? 0, "label", event.target.value)
+                        }
+                      />
+                      <Input
+                        label="Button link"
+                        value={activeBlock.url}
+                        maxLength={500}
+                        hint="Use a full link, or a merge field such as {{business.booking_link}}."
+                        onFocus={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.url`, event.currentTarget)
+                        }
+                        onSelect={(event) =>
+                          trackCaret(`blocks.${selectedBlock}.url`, event.currentTarget)
+                        }
+                        onChange={(event) =>
+                          updateBlockField(selectedBlock ?? 0, "url", event.target.value)
+                        }
+                      />
+                    </div>
+                  ) : null}
+                  {activeBlock?.type === "footer" ? (
+                    <Textarea
+                      label="Footer"
+                      value={activeBlock.text}
+                      maxLength={500}
+                      rows={3}
+                      onFocus={(event) =>
+                        trackCaret(`blocks.${selectedBlock}.text`, event.currentTarget)
+                      }
+                      onSelect={(event) =>
+                        trackCaret(`blocks.${selectedBlock}.text`, event.currentTarget)
+                      }
+                      onChange={(event) =>
+                        updateBlockField(selectedBlock ?? 0, "text", event.target.value)
+                      }
+                    />
+                  ) : null}
+                  {activeBlock?.type === "logo" ? (
+                    <p className="text-sm text-muted">
+                      {business.logoUrl
+                        ? "The saved business logo shows here."
+                        : "No logo is saved yet, so your business name shows here."}
+                    </p>
+                  ) : null}
+                  {activeBlock?.type === "divider" ? (
+                    <p className="text-sm text-muted">
+                      A thin line separates the parts of the email. It has no words.
+                    </p>
+                  ) : null}
+                </CardBody>
+              </Card>
+
+              <TemplatePreview
+                selected
+                bodyEmpty={emailTemplateBodyIsEmpty(draft)}
+                preview={preview}
+                pending={previewPending}
+                error={previewError}
+                onSelectBlock={(index) => {
+                  if (index >= 0 && index < draft.blocks.length) setSelectedBlock(index);
+                }}
+              />
+            </div>
+
+            <div className="min-w-0 space-y-2 rounded-control border border-hairline p-3 lg:col-span-2 lg:row-start-2 xl:col-start-1 xl:col-end-3 xl:row-start-2">
+              <h3 className="text-sm font-semibold text-ink">Merge fields</h3>
+              <p className="text-xs text-muted">
+                Put the cursor in the subject or a block, then press Insert. The preview uses
+                sample details and your saved business facts.
+              </p>
+              <ul className="divide-y divide-hairline">
+                {MERGE_TAGS.map((tag) => (
+                  <li key={tag.tag} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-ink">{tag.label}</p>
+                      <code className="text-xs text-muted wrap-anywhere">{tag.tag}</code>
+                      <p className="text-xs text-muted wrap-anywhere">{tag.description}</p>
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Insert ${tag.label}`}
+                      onClick={() => insertTag(tag.tag)}
+                    >
+                      Insert
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+
+          {error ? (
+            <p role="alert" className="text-sm text-danger wrap-anywhere">
+              {error}
+            </p>
+          ) : null}
+          {notice ? <p className="text-sm text-ok">{notice}</p> : null}
+
+          <div className="flex flex-wrap justify-end gap-2">
+            {selectedId && canWrite ? (
+              <>
+                <Button
+                  variant="ghost"
+                  icon={<Copy className="size-4" aria-hidden />}
+                  onClick={duplicateTemplate}
+                  disabled={duplicatePending}
+                >
+                  {duplicatePending ? "Copying" : "Duplicate template"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  icon={<Trash2 className="size-4" aria-hidden />}
+                  onClick={() => setDeleteOpen(true)}
+                  disabled={duplicatePending}
+                >
+                  Delete template
+                </Button>
+              </>
+            ) : null}
+            <Button
+              variant="secondary"
+              icon={<Send className="size-4" aria-hidden />}
+              onClick={sendTest}
+              disabled={!canWrite || testPending || duplicatePending}
+            >
+              {testPending ? "Sending" : "Send test email"}
+            </Button>
+            <Button
+              variant="primary"
+              icon={<Save className="size-4" aria-hidden />}
+              onClick={save}
+              disabled={!canWrite || savePending || duplicatePending}
+            >
+              {savePending ? "Saving" : "Save template"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted">
+            A test email goes only to you, not to a customer. It goes to {senderEmail} from
+            PR-AXIS with your business name.
+          </p>
+        </CardBody>
+      </Card>
 
       <ConfirmDialog
         open={pendingSample !== null}

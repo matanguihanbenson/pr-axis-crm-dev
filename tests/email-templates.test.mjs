@@ -343,4 +343,15 @@ test("MJML renders the HTML version with no raw customer markup", async () => {
   assert.ok(rendered.html.includes("Mia &lt;script&gt;"));
   assert.ok(rendered.text.length > 0);
   assert.ok(rendered.html.includes("https://example.com/book?a=1&amp;b=2"));
+  assert.equal(rendered.html.includes("email-block-"), false);
+});
+
+test("the preview can mark each block for click editing without changing the send render", async () => {
+  const plain = await renderEmailTemplate(draft, business, customer);
+  const marked = await renderEmailTemplate(draft, business, customer, {}, { markBlocks: true });
+  assert.equal(plain.html.includes("email-block-"), false);
+  assert.ok(marked.html.includes("email-block-0"));
+  assert.ok(marked.html.includes("email-block-5"));
+  assert.equal(marked.subject, plain.subject);
+  assert.equal(marked.text, plain.text);
 });

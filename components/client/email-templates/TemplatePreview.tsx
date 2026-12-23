@@ -19,26 +19,55 @@ export function TemplatePreview({
   preview,
   pending,
   error,
+  onSelectBlock,
 }: {
   selected: boolean;
   bodyEmpty: boolean;
   preview: EmailTemplatePreviewData | null;
   pending: boolean;
   error: string | null;
+  onSelectBlock?: (index: number) => void;
 }) {
   const [previewWidth, setPreviewWidth] = useState<EmailPreviewWidth>("desktop");
   const previewFrame =
     EMAIL_PREVIEW_WIDTHS.find((option) => option.id === previewWidth) ?? EMAIL_PREVIEW_WIDTHS[1];
   const missingLine = preview ? emailPreviewMissingLine(preview.missingFields) : null;
 
+  function attachPreviewClicks(frame: HTMLIFrameElement) {
+    if (!onSelectBlock) return;
+    let document: Document | null = null;
+    try {
+      document = frame.contentDocument;
+    } catch {
+      return;
+    }
+    if (!document) return;
+    document.addEventListener("click", (event) => {
+      const target = event.target as { closest?: (selector: string) => Element | null } | null;
+      const holder =
+        target && typeof target.closest === "function"
+          ? target.closest("[class*='email-block-']")
+          : null;
+      const match = /(?:^|\s)email-block-(\d+)(?:\s|$)/.exec(holder?.getAttribute("class") ?? "");
+      if (!match) return;
+      event.preventDefault();
+      const index = Number(match[1]);
+      if (Number.isInteger(index)) onSelectBlock(index);
+    });
+  }
+
   return (
-    <Card className="xl:sticky xl:top-4 xl:self-start">
+    <Card className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       <CardHeader
         title="Preview"
-        description={selected ? "Subject and body from the saved template." : undefined}
+        description={
+          selected
+            ? "Subject and body update as you edit. Click a block in the preview to edit it."
+            : undefined
+        }
         action={pending ? <span className="text-xs text-muted">Updating...</span> : undefined}
       />
-      <CardBody className="space-y-2 border-t border-hairline">
+      <CardBody className="space-y-2 border-t border-hairline lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         {!selected ? (
           <p className="text-sm text-muted">{EMAIL_PREVIEW_EMPTY.noSelection}</p>
         ) : (
@@ -101,19 +130,20 @@ export function TemplatePreview({
                     ? `Subject: ${preview.subject}`
                     : EMAIL_PREVIEW_EMPTY.noSubject}
                 </p>
-                <div className="overflow-x-auto rounded-control border border-hairline bg-white">
+                <div className="overflow-x-auto rounded-control border border-hairline bg-white lg:min-h-0 lg:flex-1 lg:overflow-auto">
                   <iframe
                     title="Email preview"
-                    sandbox=""
+                    sandbox="allow-same-origin"
                     srcDoc={preview.html}
-                    className={`mx-auto block h-[32rem] max-w-none ${previewFrame.className}`}
+                    onLoad={(event) => attachPreviewClicks(event.currentTarget)}
+                    className={`mx-auto block h-[32rem] max-w-none lg:h-full lg:min-h-[18rem] ${previewFrame.className}`}
                   />
                 </div>
               </>
             ) : (
               <p className="text-sm text-muted">
                 {pending
-                  ? "Building the preview from the saved template."
+                  ? "Building the preview from what you typed."
                   : "The preview is not ready yet."}
               </p>
             )}

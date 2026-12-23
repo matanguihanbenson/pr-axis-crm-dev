@@ -28,12 +28,12 @@ test("the preview panel shows the heading, sample line, subject line and body fr
     }),
   );
   assert.match(html, />Preview</);
-  assert.match(html, /Subject and body from the saved template\./);
+  assert.match(html, /Subject and body update as you edit\./);
   assert.ok(html.includes(EMAIL_PREVIEW_SAMPLE_LINE));
   assert.match(html, /Sample details are used: Maria Santos, Northline Studio\./);
   assert.match(html, /Subject: Hello Maria Santos from Northline Studio/);
   assert.match(html, /<iframe[^>]*title="Email preview"/);
-  assert.match(html, /<iframe[^>]*sandbox=""/);
+  assert.match(html, /<iframe[^>]*sandbox="allow-same-origin"/);
   assert.match(html, /Phone/);
   assert.match(html, /Desktop/);
   assert.match(html, /aria-pressed="true"/);

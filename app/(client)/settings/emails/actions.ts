@@ -221,7 +221,9 @@ export async function previewEmailTemplateAction(
       name: EMAIL_PREVIEW_SAMPLE.name,
       email: EMAIL_PREVIEW_SAMPLE.email,
     };
-    const rendered = await renderEmailTemplate(parsed.data, previewBusiness, previewCustomer);
+    const rendered = await renderEmailTemplate(parsed.data, previewBusiness, previewCustomer, {}, {
+      markBlocks: true,
+    });
     return {
       ok: true,
       ...rendered,

@@ -548,45 +548,62 @@ function textBlock(text: string, values: Record<string, string>): string {
   return fillMergeTags(escapeHtml(text), values, "html").replace(/\r?\n/g, "<br />");
 }
 
-function blockMjml(block: EmailBlock, values: Record<string, string>, business: EmailBusinessFacts, accentColor: string): string {
+function blockMjml(
+  block: EmailBlock,
+  values: Record<string, string>,
+  business: EmailBusinessFacts,
+  accentColor: string,
+  attributes = "",
+): string {
   if (block.type === "logo") {
     if (business.logoUrl) {
-      return `<mj-image src="${escapeHtml(business.logoUrl)}" alt="${escapeHtml(business.name)}" width="120px" align="left" padding="0 0 16px 0" />`;
+      return `<mj-image${attributes} src="${escapeHtml(business.logoUrl)}" alt="${escapeHtml(business.name)}" width="120px" align="left" padding="0 0 16px 0" />`;
     }
-    return `<mj-text font-size="18px" font-weight="700" color="#17191D" padding="0 0 16px 0">${escapeHtml(business.name)}</mj-text>`;
+    return `<mj-text${attributes} font-size="18px" font-weight="700" color="#17191D" padding="0 0 16px 0">${escapeHtml(business.name)}</mj-text>`;
   }
   if (block.type === "heading") {
-    return `<mj-text font-size="24px" font-weight="700" line-height="1.3" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
+    return `<mj-text${attributes} font-size="24px" font-weight="700" line-height="1.3" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
   }
   if (block.type === "text") {
-    return `<mj-text font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
+    return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${textBlock(block.text, values)}</mj-text>`;
   }
   if (block.type === "button") {
     const url = fillMergeTags(block.url, values, "text").trim();
     const label = textBlock(block.label, values);
     if (!url || !isSafeButtonUrl(url)) {
-      return `<mj-text font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${label}</mj-text>`;
+      return `<mj-text${attributes} font-size="15px" line-height="1.6" color="#17191D" padding="0 0 12px 0">${label}</mj-text>`;
     }
     const href = escapeHtml(url);
-    return `<mj-button href="${href}" background-color="${accentColor}" color="${contrastText(accentColor)}" border-radius="4px" font-size="15px" font-weight="600" inner-padding="12px 20px" padding="8px 0 16px 0">${label}</mj-button>`;
+    return `<mj-button${attributes} href="${href}" background-color="${accentColor}" color="${contrastText(accentColor)}" border-radius="4px" font-size="15px" font-weight="600" inner-padding="12px 20px" padding="8px 0 16px 0">${label}</mj-button>`;
   }
   if (block.type === "divider") {
-    return '<mj-divider border-color="#E5E7EB" padding="8px 0 16px 0" />';
+    return `<mj-divider${attributes} border-color="#E5E7EB" padding="8px 0 16px 0" />`;
   }
-  return `<mj-text font-size="12px" line-height="1.5" color="#5B5F66" align="center" padding="16px 0 0 0">${textBlock(block.text, values)}</mj-text>`;
+  return `<mj-text${attributes} font-size="12px" line-height="1.5" color="#5B5F66" align="center" padding="16px 0 0 0">${textBlock(block.text, values)}</mj-text>`;
 }
+
+export type EmailTemplateBuildOptions = { markBlocks?: boolean };
 
 export function buildEmailTemplate(
   template: EmailTemplateDraft,
   business: EmailBusinessFacts,
   customer: EmailCustomerSample = SAMPLE_CUSTOMER,
   extraValues: Record<string, string> = {},
+  options: EmailTemplateBuildOptions = {},
 ): { subject: string; text: string; mjml: string } {
   const values = mergeValues(business, customer, extraValues);
   const subject = fillMergeTags(template.subject, values, "subject");
   const stack = fontStack(template.font);
   const blocks = template.blocks
-    .map((block) => blockMjml(block, values, business, template.accentColor))
+    .map((block, index) =>
+      blockMjml(
+        block,
+        values,
+        business,
+        template.accentColor,
+        options.markBlocks ? ` css-class="email-block-${index}"` : "",
+      ),
+    )
     .join("");
 
   const mjml = `<mjml><mj-head><mj-attributes><mj-all font-family="${escapeHtml(stack)}" /></mj-attributes></mj-head><mj-body background-color="#F4F5F6" width="600px"><mj-section background-color="#FFFFFF" padding="32px 32px 24px 32px"><mj-column>${blocks}</mj-column></mj-section></mj-body></mjml>`;

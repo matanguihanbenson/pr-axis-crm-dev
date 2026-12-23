@@ -3,6 +3,7 @@ import { Mail } from "lucide-react";
 import { EmailIdentityCard } from "@/components/client/EmailIdentityCard";
 import { WeeklyRecapCard } from "@/components/client/WeeklyRecapCard";
 import { EmailTemplatesWorkspace } from "@/components/client/EmailTemplatesWorkspace";
+import { EmailSettingsSections } from "@/components/client/email-templates/EmailSettingsSections";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -53,37 +54,39 @@ export default async function EmailTemplatesPage() {
           <InfoPopover
             title="Email templates"
             label="Email templates"
-            body="A template belongs to this business. Merge fields fill in saved facts when the email is sent. Put the cursor in the subject or a block, then press Insert beside a merge field. The preview shows the saved template with sample details Maria Santos and Northline Studio, at phone or desktop width. Press Duplicate template to copy the saved template as Copy of its name. A test email goes only to you. A Payment receipt template is used for the receipt after a confirmed payment; without one, a plain receipt with the amount, plan and date is sent."
+            body="A template belongs to this business. Merge fields fill in saved facts when the email is sent. Drag a block from Blocks into the email to add it, drag blocks to reorder them, and press a block in the body or the preview to edit its words. Put the cursor in the subject or a field, then press Insert beside a merge field. The live preview uses sample details Maria Santos and Northline Studio at phone or desktop width. Press Duplicate template to copy the saved template as Copy of its name. A test email goes only to you. A Payment receipt template is used for the receipt after a confirmed payment; without one, a plain receipt with the amount, plan and date is sent."
           />
         }
       />
 
-      <div className="mb-4">
-        <WeeklyRecapCard
-          enabled={recapEnabled.data}
-          isOwner={session.data.role === "client_admin"}
-        />
-      </div>
-
-      <div className="mb-4">
-        <EmailIdentityCard
-          senderName={session.data.tenant.email_sender_name ?? ""}
-          replyTo={session.data.tenant.email_reply_to ?? ""}
-          signature={session.data.tenant.email_signature ?? ""}
-          businessName={session.data.tenant.business_name}
-          fromAddress={platformFromAddress() ?? "hello@example.com"}
-          canWrite={can(session.data.role, "settings.write")}
-        />
-      </div>
-
-      <EmailTemplatesWorkspace
-        templates={templates.data}
-        canWrite={can(session.data.role, "settings.write")}
-        business={emailBusinessFacts(session.data.tenant)}
-        senderEmail={session.data.email}
-        defaultAccentColor={session.data.tenant.brand_color ?? defaultBrandColor}
-        sendingDomainVerified={sendingDomain?.canSend ?? false}
-        businessDomain={businessDomain}
+      <EmailSettingsSections
+        sender={
+          <EmailIdentityCard
+            senderName={session.data.tenant.email_sender_name ?? ""}
+            replyTo={session.data.tenant.email_reply_to ?? ""}
+            signature={session.data.tenant.email_signature ?? ""}
+            businessName={session.data.tenant.business_name}
+            fromAddress={platformFromAddress() ?? "hello@example.com"}
+            canWrite={can(session.data.role, "settings.write")}
+          />
+        }
+        templates={
+          <EmailTemplatesWorkspace
+            templates={templates.data}
+            canWrite={can(session.data.role, "settings.write")}
+            business={emailBusinessFacts(session.data.tenant)}
+            senderEmail={session.data.email}
+            defaultAccentColor={session.data.tenant.brand_color ?? defaultBrandColor}
+            sendingDomainVerified={sendingDomain?.canSend ?? false}
+            businessDomain={businessDomain}
+          />
+        }
+        recap={
+          <WeeklyRecapCard
+            enabled={recapEnabled.data}
+            isOwner={session.data.role === "client_admin"}
+          />
+        }
       />
     </>
   );
