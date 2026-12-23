@@ -1,8 +1,10 @@
-import { afterAll, beforeAll, test } from "bun:test";
+import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 import { connectDatabase, databaseUrlFromEnv } from "./support/database.mjs";
+
+mock.module("server-only", () => ({}));
 
 /**
  * The Expenses page writes with the signed-in person's own client, so the
@@ -19,6 +21,7 @@ const databaseUrl = databaseUrlFromEnv();
 if (!url || !anonKey || !serviceKey || !databaseUrl) {
   console.log("SKIP expense-write-policy test: Supabase environment is not set.");
 } else {
+  const { listAllExpenses } = await import("@/lib/db/expenses");
   const service = createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -81,6 +84,7 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
       readFileSync("supabase/migrations/20261223210000_expense_write_policies.sql", "utf8"),
     );
     await db.unsafe(readFileSync("supabase/migrations/20261223230000_expense_totals.sql", "utf8"));
+    await db.unsafe(readFileSync("supabase/migrations/20261223250000_expense_month_totals.sql", "utf8"));
     tenantA = await makeTenant("a");
     tenantB = await makeTenant("b");
     ownerA = await makeOwner(tenantA);
@@ -153,6 +157,30 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
       .eq("tenant_id", tenantA)
       .range(0, 24);
     assert.equal(pageOne.data.length, 25);
+  });
+
+  test("the month cards total every row, and the export pages through all of them", async () => {
+    const monthRows = await ownerA
+      .from("expense_month_category_totals")
+      .select("month_start, category, currency, total_cents, row_count")
+      .eq("tenant_id", tenantA)
+      .eq("currency", "PHP");
+    assert.equal(monthRows.error, null, String(monthRows.error));
+    const december = monthRows.data.filter((row) => row.month_start === "2026-12-01");
+    assert.equal(
+      december.reduce((sum, row) => sum + Number(row.total_cents), 0),
+      30000,
+      "the month adds every category row the database holds",
+    );
+    assert.equal(
+      december.reduce((sum, row) => sum + Number(row.row_count), 0),
+      30,
+      "the count covers every row, not one page",
+    );
+
+    const all = await listAllExpenses(ownerA, tenantA, 7);
+    assert.equal(all.ok, true, all.ok ? "" : JSON.stringify(all.error));
+    if (all.ok) assert.equal(all.data.length, 30, "small pages still reach every row");
   });
 
   test("the same owner cannot write an expense of another business", async () => {

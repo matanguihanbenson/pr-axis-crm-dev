@@ -46,6 +46,8 @@ export function ExpensesPanel({
   summary,
   projects,
   contacts,
+  projectsTotal,
+  contactsTotal,
   totalsLine,
 }: {
   canWrite: boolean;
@@ -62,6 +64,8 @@ export function ExpensesPanel({
   };
   projects: Choice[];
   contacts: Choice[];
+  projectsTotal: number;
+  contactsTotal: number;
   totalsLine: string;
 }) {
   const router = useRouter();
@@ -460,6 +464,12 @@ export function ExpensesPanel({
               onChange={setContactId}
             />
           </div>
+          {projectsTotal > projects.length ? (
+            <p className="text-xs text-muted">{EXPENSE.projectsCut(projectsTotal)}</p>
+          ) : null}
+          {contactsTotal > contacts.length ? (
+            <p className="text-xs text-muted">{EXPENSE.contactsCut(contactsTotal)}</p>
+          ) : null}
           <Textarea
             label={EXPENSE.note}
             value={note}

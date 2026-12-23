@@ -8,6 +8,7 @@ import {
   EXPENSE_CATEGORY_LABEL,
   EXPENSE_CSV_HEADERS,
   EXPENSE_PAGE_SIZE,
+  EXPENSE_PICKER_LIMIT,
   expenseCsvRows,
   receiptFileName,
   expenseListTotalCents,
@@ -169,7 +170,8 @@ test("a receipt download name is plain", () => {
 test("the page asks for its module and reads one summary", () => {
   const page = readFileSync("app/(client)/expenses/page.tsx", "utf8");
   assert.match(page, /requireFeatureEnabled\(tenant\.id, "expenses", "expenses"\)/);
-  assert.match(page, /listExpensesForSummary\(supabase, tenant\.id\)/);
+  assert.match(page, /listExpenseMonthTotals\(supabase, tenant\.id\)/);
+  assert.match(page, /listExpenseTotals\(supabase, tenant\.id\)/);
   const modules = readFileSync("lib/modules.ts", "utf8");
   assert.ok(modules.includes('id: "expenses",'));
   assert.ok(modules.includes('{ href: "/expenses", label: "Expenses", icon: "payments", featureId: "expenses" }'));
@@ -193,6 +195,24 @@ test("a failed receipt keeps the saved expense and says so plainly", () => {
   const panel = readFileSync("components/client/expenses/ExpensesPanel.tsx", "utf8");
   assert.match(panel, /if \(result\.receiptFailed\)/);
   assert.match(panel, /EXPENSE\.savedNoReceipt/);
+});
+
+test("a long project or customer list says it is cut short, and the export pages through", () => {
+  assert.equal(EXPENSE_PICKER_LIMIT, 200);
+  assert.match(EXPENSE.projectsCut(240), /first 200 of 240 projects/);
+  assert.match(EXPENSE.contactsCut(240), /first 200 of 240 customers/);
+  const panel = readFileSync("components/client/expenses/ExpensesPanel.tsx", "utf8");
+  assert.match(panel, /projectsTotal > projects\.length/);
+  assert.match(panel, /contactsTotal > contacts\.length/);
+  const page = readFileSync("app/(client)/expenses/page.tsx", "utf8");
+  assert.match(page, /select\("id, name", \{ count: "exact" \}\)/);
+  const reader = readFileSync("lib/db/expenses.ts", "utf8");
+  assert.match(reader, /export async function listAllExpenses/);
+  assert.match(reader, /project:projects\(name\)/, "the project join names the real column");
+  assert.match(reader, /if \(page\.data\.length < size\) return \{ ok: true, data: rows \};/);
+  const exporter = readFileSync("lib/db/list-export.ts", "utf8");
+  assert.match(exporter, /await listAllExpenses\(supabase, tenant\.id\)/);
+  assert.equal(exporter.includes("listExpensesForSummary"), false, "the export no longer reads a capped set");
 });
 
 test("a monthly copy shows no repeat switch", () => {

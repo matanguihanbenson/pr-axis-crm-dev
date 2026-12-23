@@ -7,12 +7,13 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { listExpenseTotals, listExpenses, listExpensesForSummary } from "@/lib/db/expenses";
+import { listExpenseMonthTotals, listExpenseTotals, listExpenses } from "@/lib/db/expenses";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
   EXPENSE_PAGE_SIZE,
+  EXPENSE_PICKER_LIMIT,
   expenseMonthTotalCents,
   expenseTopCategories,
   previousMonth,
@@ -56,21 +57,21 @@ export default async function ExpensesPage({
   const page = z.coerce.number().int().positive().max(100000).catch(1).parse(params.page);
   const zoom = await Promise.all([
     listExpenses(supabase, tenant.id, { page, pageSize: EXPENSE_PAGE_SIZE }),
-    listExpensesForSummary(supabase, tenant.id),
+    listExpenseMonthTotals(supabase, tenant.id),
     listExpenseTotals(supabase, tenant.id),
     supabase
       .from("projects")
-      .select("id, title")
+      .select("id, name", { count: "exact" })
       .eq("tenant_id", tenant.id)
-      .order("title", { ascending: true })
-      .limit(200),
+      .order("name", { ascending: true })
+      .limit(EXPENSE_PICKER_LIMIT),
     supabase
       .from("contacts")
-      .select("id, name")
+      .select("id, name", { count: "exact" })
       .eq("tenant_id", tenant.id)
       .is("deleted_at", null)
       .order("name", { ascending: true })
-      .limit(200),
+      .limit(EXPENSE_PICKER_LIMIT),
   ]);
   const [expenses, summary, totals, projects, contacts] = zoom;
   if (!expenses.ok) {
@@ -121,8 +122,10 @@ export default async function ExpensesPage({
           lastMonthCents: expenseMonthTotalCents(summary.data, lastMonth, currency),
           top: expenseTopCategories(summary.data, thisMonth, currency),
         }}
-        projects={(projects.data ?? []).map((row) => ({ id: row.id, label: row.title }))}
+        projects={(projects.data ?? []).map((row) => ({ id: row.id, label: row.name }))}
         contacts={(contacts.data ?? []).map((row) => ({ id: row.id, label: row.name }))}
+        projectsTotal={projects.count ?? (projects.data ?? []).length}
+        contactsTotal={contacts.count ?? (contacts.data ?? []).length}
         totalsLine={invoiceMoneyWords(
           totals.data.find((row) => row.currency === currency)?.totalCents ?? 0,
           currency,

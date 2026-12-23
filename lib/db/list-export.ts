@@ -9,7 +9,7 @@ import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
 import { EXPENSE_CSV_HEADERS, expenseCsvRows } from "@/lib/expenses";
 import { listCustomerInvoicesForExport } from "./customer-invoices";
-import { listExpensesForSummary } from "./expenses";
+import { listAllExpenses } from "./expenses";
 import { listPaymentsForExport } from "./customer-payments";
 import { listArchivedDeals, type ArchivedDeal } from "./opportunity-archive";
 import { listOpportunityCards } from "./opportunities";
@@ -603,7 +603,7 @@ async function readExpensesExport(
 ): Promise<Result<ListExport>> {
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = dateInZone(now, timeZone);
-  const rows = await listExpensesForSummary(supabase, tenant.id);
+  const rows = await listAllExpenses(supabase, tenant.id);
   if (!rows.ok) return rows;
   const csvRows = expenseCsvRows(rows.data);
   return {

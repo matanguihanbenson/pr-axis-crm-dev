@@ -37,6 +37,9 @@ export function isExpenseCategory(value: string): value is ExpenseCategory {
 
 export const EXPENSE_PAGE_SIZE = 25;
 
+/** The longest project or customer list the expense form loads at once. */
+export const EXPENSE_PICKER_LIMIT = 200;
+
 export const EXPENSE = {
   title: "Expenses",
   description: "What you paid out, so every job shows what it really earned.",
@@ -110,6 +113,10 @@ export const EXPENSE = {
   fromRepeat: "From a monthly repeat. It does not repeat again.",
   copyNoReceipt: "This copy has no receipt. Each month's bill has its own file.",
   savedNoReceipt: "Saved, but the receipt did not upload. Open the expense and add it again.",
+  projectsCut: (total: number) =>
+    `This list shows the first ${EXPENSE_PICKER_LIMIT} of ${total} projects. A project further down is not in this list.`,
+  contactsCut: (total: number) =>
+    `This list shows the first ${EXPENSE_PICKER_LIMIT} of ${total} customers. A customer further down is not in this list.`,
 } as const;
 
 /** The same day in another month, or that month's last day when the day is short. */

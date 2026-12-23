@@ -26,7 +26,7 @@ type ExpenseRow = {
   receipt_name: string | null;
   repeat_monthly: boolean | null;
   repeat_source_id: string | null;
-  project: Joined<{ title: string }>;
+  project: Joined<{ name: string }>;
   contact: Joined<{ name: string }>;
 };
 
@@ -49,7 +49,7 @@ export type Expense = {
 };
 
 const EXPENSE_SELECT =
-  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_monthly, repeat_source_id, project:projects(title), contact:contacts(name)";
+  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_monthly, repeat_source_id, project:projects(name), contact:contacts(name)";
 
 function mapExpense(row: ExpenseRow): Expense {
   return {
@@ -61,7 +61,7 @@ function mapExpense(row: ExpenseRow): Expense {
     category: row.category,
     projectId: row.project_id,
     contactId: row.contact_id,
-    projectName: one(row.project)?.title ?? null,
+    projectName: one(row.project)?.name ?? null,
     contactName: one(row.contact)?.name ?? null,
     note: row.note,
     receiptKey: row.receipt_key,
@@ -121,21 +121,69 @@ export async function listExpenseTotals(
   };
 }
 
-/** Every row of one business, bounded, for the month totals. */
-export async function listExpensesForSummary(
+/**
+ * The month and category totals of every expense, summed by the database. The
+ * month cards used to read 2000 rows and a bigger business saw a number that
+ * was quietly short.
+ */
+export async function listExpenseMonthTotals(
   supabase: SupabaseClient,
   tenantId: string,
-): Promise<Result<Expense[]>> {
-  const result = await query<ExpenseRow[]>(() =>
+): Promise<
+  Result<
+    Array<{
+      spentOn: string;
+      category: ExpenseCategory;
+      currency: string;
+      amountCents: number;
+    }>
+  >
+> {
+  const rows = await query<
+    Array<{ month_start: string; category: ExpenseCategory; currency: string; total_cents: number | string }>
+  >(() =>
     supabase
-      .from("expenses")
-      .select(EXPENSE_SELECT)
-      .eq("tenant_id", tenantId)
-      .order("spent_on", { ascending: false })
-      .limit(2000),
+      .from("expense_month_category_totals")
+      .select("month_start, category, currency, total_cents")
+      .eq("tenant_id", tenantId),
   );
-  if (!result.ok) return result;
-  return { ok: true, data: result.data.map(mapExpense) };
+  if (!rows.ok) return rows;
+  return {
+    ok: true,
+    data: rows.data.map((row) => ({
+      spentOn: row.month_start,
+      category: row.category,
+      currency: row.currency,
+      amountCents: Number(row.total_cents ?? 0),
+    })),
+  };
+}
+
+/**
+ * Every expense of one business, one page of the database at a time, for the
+ * export. It stops on the first short page, so no row is silently left out.
+ */
+export async function listAllExpenses(
+  supabase: SupabaseClient,
+  tenantId: string,
+  pageSize = 1000,
+): Promise<Result<Expense[]>> {
+  const size = Math.max(1, Math.min(1000, Math.floor(pageSize)));
+  const rows: Expense[] = [];
+  for (let from = 0; ; from += size) {
+    const page = await query<ExpenseRow[]>(() =>
+      supabase
+        .from("expenses")
+        .select(EXPENSE_SELECT)
+        .eq("tenant_id", tenantId)
+        .order("spent_on", { ascending: false })
+        .order("id", { ascending: false })
+        .range(from, from + size - 1),
+    );
+    if (!page.ok) return page;
+    rows.push(...page.data.map(mapExpense));
+    if (page.data.length < size) return { ok: true, data: rows };
+  }
 }
 
 export async function createExpense(
