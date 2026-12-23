@@ -3793,7 +3793,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Write an email template",
     answer:
-      "**Email templates** has three parts: **Sender**, **Templates** and **Recap**. **Sender** sets the sender name, the reply-to address and the signature. **Templates** holds **Your templates**, **Start from a sample** and the builder. Drag blocks into the email, click a block to edit its words in **Edit block**, and check the live **Preview** at phone or desktop width. **Recap** turns the Monday recap email on or off. A test email goes only to you.",
+      "**Email templates** has three parts: **Sender**, **Templates** and **Recap**. **Sender** sets the sender name, the reply-to address and the signature. **Templates** holds **Your templates**, **Start from a sample**, **Starter designs** and the builder. Drag blocks into the email, click a block to edit its words in **Edit block**, and check the live **Preview** at phone or desktop width. **Recap** turns the Monday recap email on or off. A test email goes only to you.",
     steps: [
       {
         text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
@@ -3824,6 +3824,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The sample fills **Template name**, **Subject**, **Accent color**, **Font** and **Blocks**. If a saved template is open, you confirm first. Your saved template stays as it is until you press **Save template**. Press **New template** first to start a new template from a sample without replacing the one you have open.",
       },
       {
+        text: "Above **Blocks**, read **Starter designs** and press **Use design** on **Simple invoice**, **Friendly reminder**, **Quote follow up** or **Plain receipt** to fill the email with blocks.",
+        see: "Four cards, each with a small preview of its blocks, the design name and one line saying when to use it. **Simple invoice** and **Friendly reminder** use {{customer.name}}, {{invoice.number}}, {{invoice.amount}} and {{invoice.link}}. **Quote follow up** uses {{customer.name}}, {{quote.number}}, {{quote.amount}} and {{quote.link}}. **Plain receipt** uses {{customer.name}}, {{payment.amount}} and {{payment.date}}. Each button points at its link merge field. A design replaces the blocks in the editor and leaves **Template name**, **Kind** and **Subject** as they are. When blocks are already in the email, **Replace the blocks?** asks first; press **Replace blocks** to continue. Your saved template stays as it is until you press **Save template**.",
+      },
+      {
         text: "Type **Template name** and **Subject**, then check **Accent color** and **Font**.",
         see: "**Subject** has a short hint and a character count. Keep it short, about 60 characters or fewer; the count turns into a warning with **Long subject. Shorten it if you can.** when it is too long. **Accent color** takes a hex color such as #60a5fa. The **Logo** block uses the logo saved on your business profile, or the business name when no logo is saved.",
       },
@@ -3849,7 +3853,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Put the cursor in **Subject** or a field in **Edit block** and press **Insert** beside a merge field under **Merge fields**.",
-        see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan** and **Payment date**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with sample details and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
+        see: "The plain list shows every field that fills in a send: **Customer name**, **Customer email**, **Business name**, **Business phone**, **Business email**, **Booking link**, **Payment amount**, **Payment plan**, **Payment date**, **Invoice number**, **Invoice amount**, **Invoice link**, **Quote number**, **Quote amount** and **Quote link**, each with its tag. Press **Insert** to place the tag at the cursor. The preview fills the tags with sample details and your saved business facts. A tag that is not in the list stays visible and the preview flags it.",
       },
       {
         text: "Check the live **Preview** beside the builder at **Phone** or **Desktop** width. It updates as you type and as you drag a block.",
@@ -3898,7 +3902,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
     related: ["account/settings", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailIdentityCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/EmailSettingsSections.tsx; lib/email-identity.ts; lib/email-builder.ts; lib/email-images.ts; lib/mail/identity.ts; lib/mail/send.ts; supabase/migrations/20261221010000_email_identity.sql; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql; supabase/migrations/20261223150000_email_images_bucket.sql",
+      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailIdentityCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/EmailSettingsSections.tsx; lib/email-identity.ts; lib/email-builder.ts; lib/email-images.ts; lib/mail/identity.ts; lib/mail/send.ts; supabase/migrations/20261221010000_email_identity.sql; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-starter-designs.ts; components/client/email-templates/StarterDesigns.tsx; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql; supabase/migrations/20261223150000_email_images_bucket.sql",
     labels: [
       "Settings",
       "Email",
@@ -3925,6 +3929,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No templates match that search.",
       "No templates of this kind yet.",
       "Use this template",
+      "Starter designs",
+      "Use design",
+      "Simple invoice",
+      "Friendly reminder",
+      "Quote follow up",
+      "Plain receipt",
+      "Replace the blocks?",
+      "Replace blocks",
       "Template name",
       "Kind",
       "Subject",
@@ -4021,6 +4033,18 @@ export const ARTICLES: readonly HelpArticle[] = [
       "{{payment.amount}}",
       "{{payment.plan}}",
       "{{payment.date}}",
+      "Invoice number",
+      "Invoice amount",
+      "Invoice link",
+      "Quote number",
+      "Quote amount",
+      "Quote link",
+      "{{invoice.number}}",
+      "{{invoice.amount}}",
+      "{{invoice.link}}",
+      "{{quote.number}}",
+      "{{quote.amount}}",
+      "{{quote.link}}",
       "Email sends from PR-AXIS with the business name until your domain",
     ],
     routes: ["/settings", "/settings/emails"],
