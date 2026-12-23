@@ -2746,11 +2746,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts, with **Money this month** under them. When Projects is on, **Your week** follows **Overview** with hours logged this week. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
+      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, the **Today** card shows the late invoices, tasks due, leads to answer and running timers that need you now. Below it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts, with **Money this month** under them. When Projects is on, **Your week** follows **Overview** with hours logged this week. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
     steps: [
       {
         text: "If this is a new business, start with **Set up your workspace** above **Today**.",
         see: "Six steps with a tick or an open circle, a link to the page for each step, progress such as **2 of 6 done**, and **Dismiss**. A locked step shows **Ask the owner to do this step.** or **This step is not included in your plan.**",
+      },
+      {
+        text: "Read the **Today** card first. Each group shows only when it has something.",
+        see: "**Late invoices** lists up to three sent invoices past their due day with money still owed, with the customer, the amount and **3 days late**, then a count such as **2 more late invoices** that opens **Owed to you** in **Reports**. **Tasks due** lists up to three open tasks due today or earlier, with the task title, its project and **due today** or **2 days late**, then a count such as **2 more tasks** that opens **Tasks**. **Leads to answer** lists up to three leads with no reply or no contact yet, older than a day, with the name and a wait such as **Waiting 2 days**, then a count such as **2 more leads** that opens **Leads**. **Running timers** lists every timer running now, with the task, the project, the person and the time such as **1h 30m**. Each row opens its record. Staff see their own tasks and their own timer; invoices and leads show the same rows those pages show to staff. When all four groups are empty, the card reads **Nothing needs you today.** and stays one line.",
       },
       {
         text: "Under the checklist, read the **Today** row.",
@@ -2814,7 +2818,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
     source:
-      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/MoneyThisMonthCard.tsx; components/client/YourWeekCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/dashboard-time.ts; lib/dashboard-time.ts; lib/db/money.ts; lib/db/money-month.ts; lib/money-month.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts; supabase/migrations/20261222140000_dashboard_time_week.sql",
+      "app/(client)/dashboard/page.tsx; components/client/DashboardTodayCard.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/MoneyThisMonthCard.tsx; components/client/YourWeekCard.tsx; components/client/SetupChecklist.tsx; lib/dashboard-today-card.ts; lib/db/dashboard-today-card.ts; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/dashboard-time.ts; lib/dashboard-time.ts; lib/db/reports-owed.ts; lib/db/tasks.ts; lib/db/leads.ts; lib/db/time-entries.ts; lib/db/profile-names.ts; lib/db/money.ts; lib/db/money-month.ts; lib/money-month.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts; supabase/migrations/20261222140000_dashboard_time_week.sql",
     labels: [
       "Dashboard",
       "Today",
@@ -2843,6 +2847,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No invoice is overdue.",
       "No visits booked for today.",
       "No upcoming visits are booked.",
+      "Late invoices",
+      "Tasks due",
+      "Leads to answer",
+      "Running timers",
+      "Nothing needs you today.",
+      "Owed to you",
+      "due today",
       "No deal needs a nudge today.",
       "No message is waiting for a reply.",
       "No recent activity yet.",
