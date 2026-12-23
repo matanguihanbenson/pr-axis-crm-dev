@@ -182,6 +182,38 @@ if (!url || !serviceKey) {
     assert.equal(kept.length, 1, "the copy that already exists stays");
   });
 
+  test("a copy never carries the repeat switch, and never starts repeating", async () => {
+    tenantId = await makeTenant();
+    const original = await makeExpense({ spent_on: "2026-12-10", repeat_monthly: true });
+    await runGenerator("2027-01-15");
+    const copies = await copiesOf(original);
+    assert.equal(copies.length, 1);
+    const copyId = copies[0].id;
+
+    const ticked = await service
+      .from("expenses")
+      .update({ repeat_monthly: true })
+      .eq("id", copyId);
+    assert.notEqual(ticked.error, null, "the database refuses the switch on a copy");
+
+    const removed = await service.from("expenses").delete().eq("id", original);
+    assert.equal(removed.error, null, String(removed.error));
+    const { data: orphan } = await service
+      .from("expenses")
+      .select("repeat_source_id, repeat_monthly")
+      .eq("id", copyId)
+      .single();
+    assert.equal(orphan.repeat_source_id, null);
+    assert.equal(orphan.repeat_monthly, false, "the copy is not a source, even after the delete");
+
+    await runGenerator("2027-05-15");
+    const { data: later } = await service
+      .from("expenses")
+      .select("id")
+      .eq("repeat_source_id", copyId);
+    assert.equal(later.length, 0, "the old copy starts no repeats");
+  });
+
   test("a plain expense without the switch makes no copy", async () => {
     tenantId = await makeTenant();
     const plain = await makeExpense({ spent_on: "2026-12-10", repeat_monthly: false });
