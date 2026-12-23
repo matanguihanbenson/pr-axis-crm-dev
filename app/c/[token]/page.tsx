@@ -17,12 +17,20 @@ export const metadata: Metadata = { title: CLIENT_PAGE.title };
  */
 export default async function ClientPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams?: Promise<{ page?: string | string[] }>;
 }) {
-  const { token } = await params;
+  const [{ token }, query] = await Promise.all([
+    params,
+    searchParams ?? Promise.resolve<{ page?: string | string[] }>({}),
+  ]);
   const admin = getAdminSupabase();
-  const page = admin ? await getClientPageByToken(admin, token) : null;
+  const requestedPage = Array.isArray(query.page) ? query.page[0] : query.page;
+  const page = admin
+    ? await getClientPageByToken(admin, token, { page: requestedPage })
+    : null;
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl items-start px-4 py-8 sm:px-6">

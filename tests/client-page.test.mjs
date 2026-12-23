@@ -39,15 +39,15 @@ test("a contact page reads only that contact's rows of the token's business", ()
   for (const table of ['from("quotes")', 'from("customer_invoices")', 'from("projects")']) {
     const start = reader.indexOf(table);
     assert.ok(start > 0, `${table} is read`);
-    const block = reader.slice(start, start + 400);
+    const block = reader.slice(start, start + 700);
     assert.ok(block.includes('.eq("tenant_id", tenantId)'), `${table} is scoped to the business`);
     assert.ok(block.includes('.eq("contact_id", contactId)'), `${table} is scoped to the contact`);
   }
   assert.ok(reader.includes("const tenantId = row.tenant_id;"));
   assert.ok(reader.includes("const contactId = row.id;"));
-  // Only states a customer may see.
-  assert.ok(reader.includes('.in("status", ["sent", "accepted", "declined"])'));
-  assert.ok(reader.includes('.in("state", ["sent", "paid"])'));
+  // Only states a customer may see: draft and unsent rows never enter the read.
+  assert.ok(reader.includes('.in("status", ["sent", "accepted", "declined", "expired"])'));
+  assert.ok(reader.includes('.in("state", ["sent", "paid", "void"])'));
   // No private column is asked for.
   for (const word of ["notes", "custom_field", "activity", "client_token, name"]) {
     assert.equal(reader.includes(word), false, `the reader does not ask for ${word}`);

@@ -1,5 +1,6 @@
 import { BusinessLogo } from "@/components/shared/BusinessLogo";
 import {
+  CLIENT_DOCUMENTS_ANCHOR,
   CLIENT_PAGE,
   formatDay,
   stillToPayLine,
@@ -8,18 +9,20 @@ import {
 import { formatMoney } from "@/lib/utils/money";
 
 function Section({
+  id,
   title,
   empty,
   count,
   children,
 }: {
+  id?: string;
   title: string;
   empty: string;
   count: number;
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-6 border-t border-hairline pt-4">
+    <section id={id} className="mt-6 border-t border-hairline pt-4">
       <h2 className="text-sm font-semibold text-ink">{title}</h2>
       {count === 0 ? (
         <p className="mt-1 text-muted">{empty}</p>
@@ -56,6 +59,14 @@ function Line({
  * open projects. Nothing else: no notes, no activity, no team, no files.
  */
 export function ClientPageView({ page }: { page: ClientPageView }) {
+  const documents = page.documents ?? {
+    rows: [],
+    page: 1,
+    total: 0,
+    hasMore: false,
+    nextHref: null,
+  };
+
   return (
     <div className="w-full">
       <BusinessLogo logoUrl={page.logoUrl} businessName={page.businessName} />
@@ -127,6 +138,41 @@ export function ClientPageView({ page }: { page: ClientPageView }) {
           </li>
         ))}
       </Section>
+
+      <Section
+        id={CLIENT_DOCUMENTS_ANCHOR}
+        title={CLIENT_PAGE.documentsTitle}
+        empty={CLIENT_PAGE.documentsEmpty}
+        count={documents.rows.length}
+      >
+        {documents.rows.map((document) => (
+          <li key={`${document.kind}-${document.id}`}>
+            <Line href={document.href}>
+              <span className="min-w-0 flex-1 wrap-anywhere">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="font-medium text-ink">{document.number}</span>
+                  <span className="text-xs text-muted">{document.stateWords}</span>
+                </span>
+                <span className="block text-xs text-muted">{document.dateWords}</span>
+              </span>
+              <span className="ml-3 shrink-0 tabular-nums text-ink">
+                {formatMoney(document.amountCents / 100, page.currency)}
+              </span>
+            </Line>
+          </li>
+        ))}
+      </Section>
+
+      {documents.hasMore && documents.nextHref ? (
+        <div className="mt-2">
+          <a
+            href={documents.nextHref}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-ink underline decoration-hairline underline-offset-2 hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            {CLIENT_PAGE.showMore}
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 }

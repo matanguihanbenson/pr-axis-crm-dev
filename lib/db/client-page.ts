@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  buildClientDocuments,
   isClientToken,
   stillToPayCents,
   type ClientInvoice,
@@ -11,6 +12,19 @@ import {
 } from "@/lib/client-page";
 import { PROJECT_STAGE_LABEL, isProjectStage } from "@/lib/projects";
 import { query, type Result } from "./result";
+
+function todayIn(timeZone: string, now: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(now);
+  } catch {
+    return now.toISOString().slice(0, 10);
+  }
+}
 
 type Joined<T> = T | T[] | null;
 
@@ -41,13 +55,16 @@ type QuoteRow = {
   id: string;
   number: string;
   status: string;
+  valid_until: string | null;
+  sent_at: string | null;
+  answer_source: string | null;
   created_at: string;
   token: string | null;
   lines: Array<{ quantity: number | string; unit_price_cents: number | string }> | null;
 };
 
 const QUOTE_SELECT =
-  "id, number, status, created_at, token, lines:quote_lines(quantity, unit_price_cents)";
+  "id, number, status, valid_until, sent_at, answer_source, created_at, token, lines:quote_lines(quantity, unit_price_cents)";
 
 type InvoiceRow = {
   id: string;
@@ -55,11 +72,12 @@ type InvoiceRow = {
   issue_date: string;
   state: string;
   total_cents: number | string;
+  token: string | null;
   payments: Array<{ amount_cents: number | string }> | null;
 };
 
 const INVOICE_SELECT =
-  "id, number, issue_date, state, total_cents, payments:customer_invoice_payments(amount_cents)";
+  "id, number, issue_date, state, total_cents, token, payments:customer_invoice_payments(amount_cents)";
 
 type ProjectRow = {
   id: string;
@@ -80,6 +98,7 @@ const PROJECT_SELECT = "id, name, stage, start_date, due_date";
 export async function getClientPageByToken(
   admin: SupabaseClient,
   token: string,
+  options: { page?: string | number | null; today?: string } = {},
 ): Promise<Result<ClientPageView | null>> {
   if (!isClientToken(token)) return { ok: true, data: null };
 
@@ -100,7 +119,7 @@ export async function getClientPageByToken(
         .select(QUOTE_SELECT)
         .eq("tenant_id", tenantId)
         .eq("contact_id", contactId)
-        .in("status", ["sent", "accepted", "declined"])
+        .in("status", ["sent", "accepted", "declined", "expired"])
         .order("created_at", { ascending: false })
         .limit(100),
     ),
@@ -110,7 +129,7 @@ export async function getClientPageByToken(
         .select(INVOICE_SELECT)
         .eq("tenant_id", tenantId)
         .eq("contact_id", contactId)
-        .in("state", ["sent", "paid"])
+        .in("state", ["sent", "paid", "void"])
         .order("issue_date", { ascending: false })
         .limit(100),
     ),
@@ -130,6 +149,7 @@ export async function getClientPageByToken(
   if (!projects.ok) return projects;
 
   const tenant = one(row.tenant);
+  const timeZone = tenant?.timezone ?? "UTC";
 
   const quoteViews: ClientQuote[] = quotes.data.map((quote) => ({
     id: quote.id,
@@ -154,9 +174,23 @@ export async function getClientPageByToken(
       date: invoice.issue_date,
       totalCents,
       paidCents,
-      owedCents: invoice.state === "paid" ? 0 : Math.max(totalCents - paidCents, 0),
-      href: null,
+      owedCents:
+        invoice.state === "paid" || invoice.state === "void"
+          ? 0
+          : Math.max(totalCents - paidCents, 0),
+      href: invoice.token ? `/i/${invoice.token}` : null,
     };
+  });
+
+  // The combined list reuses these two batched reads: one quote read and one
+  // invoice read for the whole page, with no query per row or per page.
+  const documents = buildClientDocuments({
+    quotes: quotes.data,
+    invoices: invoices.data,
+    today: options.today ?? todayIn(timeZone),
+    timeZone,
+    token,
+    page: options.page,
   });
 
   const projectViews: ClientProject[] = projects.data.map((project) => ({
@@ -173,10 +207,11 @@ export async function getClientPageByToken(
       businessName: tenant?.business_name ?? "",
       logoUrl: tenant?.logo_url ?? null,
       currency: tenant?.currency_code ?? null,
-      timeZone: tenant?.timezone ?? "UTC",
+      timeZone,
       quotes: quoteViews,
       invoices: invoiceViews,
       projects: projectViews,
+      documents,
       stillToPayCents: stillToPayCents(invoiceViews),
     },
   };
