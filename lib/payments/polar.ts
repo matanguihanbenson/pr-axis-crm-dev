@@ -665,38 +665,6 @@ export async function findPolarSubscriptionByExternalId(
   }
 }
 
-/** A Polar customer by email, only when exactly one customer matches. */
-export async function findPolarCustomerIdByEmail(
-  email: string,
-): Promise<ApiResult<string | null>> {
-  const access = polarAccess();
-  if (!access) return { ok: false, reason: "not_configured", status: null, detail: null };
-  try {
-    const response = await fetch(
-      `${access.baseUrl}/customers/?email=${encodeURIComponent(email)}&limit=2`,
-      {
-        method: "GET",
-        headers: { Authorization: `Bearer ${access.token}` },
-        signal: AbortSignal.timeout(15_000),
-      },
-    );
-    if (!response.ok) {
-      return { ok: false, reason: "provider_error", status: response.status, detail: null };
-    }
-    const json = await response.json().catch(() => null);
-    const items = Array.isArray(record(json).items) ? (record(json).items as unknown[]) : [];
-    if (items.length !== 1) return { ok: true, data: null };
-    return { ok: true, data: text(record(items[0]).id) };
-  } catch (cause) {
-    return {
-      ok: false,
-      reason: "provider_error",
-      status: null,
-      detail: cause instanceof Error ? cause.message : String(cause),
-    };
-  }
-}
-
 /** Undo a scheduled cancellation, so the subscription renews as before. */
 export async function uncancelPolarSubscription(
   subscriptionId: string,

@@ -10,7 +10,6 @@ import { changeTenantPlan } from "./tenant-plan";
 import {
   changePolarSubscription,
   cancelPolarSubscription,
-  findPolarCustomerIdByEmail,
   findPolarCustomerIdByExternalId,
   findPolarSubscriptionByCustomer,
   findPolarSubscriptionByExternalId,
@@ -67,6 +66,18 @@ function fail(reason: string, status?: number | null): Result<never> {
         "The Polar subscription could not be read or changed. Check POLAR_ACCESS_TOKEN scopes (subscriptions:read, subscriptions:write, customers:read) and the stored Polar ids.",
     }),
   };
+}
+
+/** One plain not-found answer, with the real reason kept in the health log. */
+async function noSubscription(
+  admin: SupabaseClient,
+  tenantId: string,
+): Promise<Result<never>> {
+  const failure = fail("no_subscription");
+  if (!failure.ok) {
+    await logHealthEvent(admin, failure.error, { tenantId, module: "payments" });
+  }
+  return failure;
 }
 
 function configMissing(): Result<never> {
@@ -187,16 +198,14 @@ async function adoptSubscription(
 /**
  * Find the business's live subscription. A stored id is read back from Polar.
  * When that id is missing or dead, the Polar subscription list is matched on the
- * customer's external id, which is our tenant id, and then on the customer. The
- * account email is a last try only for a paid plan and only when exactly one
- * Polar customer matches.
+ * customer's exact external id, which is our tenant id. Nothing is matched by
+ * email: two businesses can share one login, so email never names a business.
  */
 export async function resolveTenantSubscription(
   admin: SupabaseClient,
   tenantId: string,
   known?: TenantPolarIds,
   externalCustomerId?: string,
-  ownerEmail?: string,
 ): Promise<Result<LiveSubscription | null>> {
   const ids: Result<TenantPolarIds> = known
     ? { ok: true, data: known }
@@ -206,16 +215,20 @@ export async function resolveTenantSubscription(
   if (ids.data.subscriptionId) {
     const live = await readPolarSubscription(ids.data.subscriptionId);
     if (live.ok) {
-      return {
-        ok: true,
-        data: {
-          subscriptionId: live.data.id,
-          customerId: live.data.customerId ?? ids.data.customerId,
-          periodEnd: live.data.currentPeriodEnd ?? ids.data.periodEnd,
-        },
-      };
+      if (live.data.status === "active" || live.data.status === "trialing") {
+        return {
+          ok: true,
+          data: {
+            subscriptionId: live.data.id,
+            customerId: live.data.customerId ?? ids.data.customerId,
+            periodEnd: live.data.currentPeriodEnd ?? ids.data.periodEnd,
+          },
+        };
+      }
+      // A cancelled or expired id is history, not a live subscription.
+    } else if (live.reason === "not_configured") {
+      return configMissing();
     }
-    if (live.reason === "not_configured") return configMissing();
     // A dead stored id is not trusted. The lookups below are the fallback.
   }
 
@@ -230,13 +243,6 @@ export async function resolveTenantSubscription(
   if (!customerId && externalCustomerId) {
     const customer = await findPolarCustomerIdByExternalId(externalCustomerId);
     if (!customer.ok && customer.reason === "not_configured") return configMissing();
-    if (customer.ok && customer.data) {
-      customerId = customer.data;
-      await saveTenantPolarIds(admin, tenantId, { customerId });
-    }
-  }
-  if (!customerId && ids.data.plan !== "starter" && ownerEmail) {
-    const customer = await findPolarCustomerIdByEmail(ownerEmail);
     if (customer.ok && customer.data) {
       customerId = customer.data;
       await saveTenantPolarIds(admin, tenantId, { customerId });
@@ -317,7 +323,7 @@ async function recordChangedPlan(
  */
 export async function changeTenantSubscription(
   admin: SupabaseClient,
-  input: { tenantId: string; userId: string; plan: string; ownerEmail?: string },
+  input: { tenantId: string; userId: string; plan: string },
 ): Promise<Result<SubscriptionChange>> {
   const plan =
     input.plan === "crm_system" || input.plan === "full_automate" ? input.plan : null;
@@ -332,10 +338,9 @@ export async function changeTenantSubscription(
     input.tenantId,
     ids.data,
     input.tenantId,
-    input.ownerEmail,
   );
   if (!live.ok) return live;
-  if (!live.data) return fail("no_subscription");
+  if (!live.data) return noSubscription(admin, input.tenantId);
 
   // Polar already holds this plan but our row was behind. Reflect it, charge
   // nothing, and do not send a second change for the same product.
@@ -435,7 +440,7 @@ export async function changeTenantSubscription(
  */
 export async function cancelTenantSubscription(
   admin: SupabaseClient,
-  input: { tenantId: string; ownerEmail?: string },
+  input: { tenantId: string },
 ): Promise<Result<SubscriptionCancellation>> {
   const ids = await readTenantPolarIds(admin, input.tenantId);
   if (!ids.ok) return ids;
@@ -446,10 +451,9 @@ export async function cancelTenantSubscription(
     input.tenantId,
     ids.data,
     input.tenantId,
-    input.ownerEmail,
   );
   if (!live.ok) return live;
-  if (!live.data) return fail("no_subscription");
+  if (!live.data) return noSubscription(admin, input.tenantId);
 
   const canceled = await cancelPolarSubscription(live.data.subscriptionId);
   if (!canceled.ok) {
@@ -501,7 +505,7 @@ export async function cancelTenantSubscription(
  */
 export async function keepTenantSubscription(
   admin: SupabaseClient,
-  input: { tenantId: string; ownerEmail?: string },
+  input: { tenantId: string },
 ): Promise<Result<SubscriptionKept>> {
   const ids = await readTenantPolarIds(admin, input.tenantId);
   if (!ids.ok) return ids;
@@ -512,10 +516,9 @@ export async function keepTenantSubscription(
     input.tenantId,
     ids.data,
     input.tenantId,
-    input.ownerEmail,
   );
   if (!live.ok) return live;
-  if (!live.data) return fail("no_subscription");
+  if (!live.data) return noSubscription(admin, input.tenantId);
 
   const kept = await uncancelPolarSubscription(live.data.subscriptionId);
   if (!kept.ok) {

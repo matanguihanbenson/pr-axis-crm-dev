@@ -102,11 +102,17 @@ let tenantF;
 let ownerF;
 let tenantG;
 let ownerG;
+let tenantH;
+let tenantI;
+let ownerI;
+let tenantJ;
 
 let server;
 let baseUrl;
 
 const subs = new Map();
+const customerEmails = new Map();
+const sharedEmail = `polar-shared-owner-${stamp}@example.com`;
 const patchAmounts = new Map();
 const deletePeriodEnds = new Map();
 const calls = [];
@@ -262,7 +268,9 @@ function startFakePolar() {
         return row ? send(200, row) : send(404, { detail: "Not Found" });
       }
       if (method === "GET" && path === "/v1/customers/") {
-        return send(200, { items: [] });
+        const email = parsed.searchParams.get("email");
+        const id = email ? customerEmails.get(email) : undefined;
+        return send(200, { items: id ? [{ id }] : [] });
       }
       if (method === "GET" && path === "/v1/products/") {
         return send(200, { items: [] });
@@ -309,10 +317,11 @@ function startFakePolar() {
         const id = decodeURIComponent(path.slice("/v1/subscriptions/".length));
         const row = subs.get(id);
         if (!row) return send(404, { detail: "Not Found" });
+        // Polar keeps the subscription live until the paid period ends.
         const next = {
           ...row,
-          status: "canceled",
           cancel_at_period_end: true,
+          ends_at: deletePeriodEnds.get(id) ?? row.current_period_end,
           current_period_end: deletePeriodEnds.get(id) ?? row.current_period_end,
         };
         subs.set(id, next);
@@ -390,6 +399,13 @@ beforeAll(async () => {
   ownerF = await makeUser(tenantF, "owner-f");
   tenantG = await makeTenant("g");
   ownerG = await makeUser(tenantG, "owner-g");
+  tenantH = await makeTenant("h");
+  tenantI = await makeTenant("i");
+  ownerI = await makeUser(tenantI, "owner-i");
+  tenantJ = await makeTenant("j", {
+    polar_subscription_id: "sub_canceled_j",
+    polar_customer_id: "cus_j",
+  });
 
   subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
@@ -400,6 +416,12 @@ beforeAll(async () => {
     "sub_live_g",
     subscription("sub_live_g", "cus_g", tenantG.id, "prod_agency_fake"),
   );
+  customerEmails.set(sharedEmail, "cus_shared_h");
+  subs.set("sub_shared_h", subscription("sub_shared_h", "cus_shared_h", tenantH.id));
+  subs.set("sub_canceled_j", {
+    ...subscription("sub_canceled_j", "cus_j", tenantJ.id),
+    status: "canceled",
+  });
 });
 
 afterAll(async () => {
@@ -652,6 +674,49 @@ test("a dead stored subscription id is not trusted: one fallback, then the plain
   assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch, "no Polar write");
   assert.equal((await ordersFor(tenantC.id)).length, beforeOrders);
   assert.equal((await tenantRow(tenantC.id)).plan, "crm_system");
+});
+
+test("a shared login email cannot point cancel at another business's subscription", async () => {
+  currentSession = sessionFor(ownerI, tenantI);
+  currentSession = { ...currentSession, data: { ...currentSession.data, email: sharedEmail } };
+  const beforeDelete = countCalls("DELETE", "/v1/subscriptions/");
+  const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+  const beforeEmailReads = calls.filter(
+    (call) => call.method === "GET" && call.path.includes("email="),
+  ).length;
+
+  const result = await cancelSubscriptionAction({});
+  assert.equal(result.error, PAYMENT_COPY.changeUnavailable);
+  assert.equal(
+    result.error,
+    "The plan could not be changed right now. Nothing changed. Ask the platform team for help.",
+  );
+  assert.equal(countCalls("DELETE", "/v1/subscriptions/"), beforeDelete, "nothing was cancelled");
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch, "nothing was changed");
+  assert.equal(
+    calls.filter((call) => call.method === "GET" && call.path.includes("email=")).length,
+    beforeEmailReads,
+    "Polar is never read by email",
+  );
+
+  const a = await tenantRow(tenantI.id);
+  assert.equal(a.polar_subscription_id, null, "the other business's subscription id is not stored");
+  assert.equal(a.polar_customer_id, null);
+  assert.equal(a.plan, "crm_system");
+  assert.equal(subs.get("sub_shared_h")?.status, "active", "the other business keeps its plan");
+  assert.equal((await tenantRow(tenantH.id)).polar_subscription_id, null);
+});
+
+test("a stored subscription Polar reports as cancelled is not treated as live", async () => {
+  currentSession = sessionFor(ownerI, tenantJ);
+  const beforeDelete = countCalls("DELETE", "/v1/subscriptions/");
+  const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+
+  const result = await cancelSubscriptionAction({});
+  assert.equal(result.error, PAYMENT_COPY.changeUnavailable);
+  assert.equal(countCalls("DELETE", "/v1/subscriptions/"), beforeDelete, "no cancel was sent");
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch);
+  assert.equal((await tenantRow(tenantJ.id)).scheduled_plan, null, "no Starter move was scheduled");
 });
 
 test("the signed webhook fills both Polar ids on the business", async () => {

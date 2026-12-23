@@ -306,7 +306,6 @@ export async function changeSubscriptionAction(
           tenantId: tenantId as string,
           userId: session.data.userId,
           plan,
-          ownerEmail: session.data.email,
         });
         if (!changed.ok) {
           const reason = String(changed.error.detail.reason ?? "");
@@ -410,7 +409,6 @@ export async function cancelSubscriptionAction(
 
         const canceled = await cancelTenantSubscription(admin, {
           tenantId: tenantId as string,
-          ownerEmail: session.data.email,
         });
         if (!canceled.ok) {
           await logHealthEvent(admin, canceled.error, {
@@ -479,7 +477,6 @@ export async function keepSubscriptionAction(
 
         const kept = await keepTenantSubscription(admin, {
           tenantId: tenantId as string,
-          ownerEmail: session.data.email,
         });
         if (!kept.ok) {
           await logHealthEvent(admin, kept.error, {
