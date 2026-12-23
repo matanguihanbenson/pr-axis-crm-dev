@@ -51,6 +51,74 @@ export const PROJECTS_EMPTY = {
   activity: "No activity recorded yet.",
 } as const;
 
+export const PROJECT_PROFIT = {
+  title: "Job profit",
+  description: "What this job brought in, what it cost, and what is left.",
+  invoiced: "Invoiced",
+  paid: "Paid",
+  costs: "Costs",
+  left: "Left",
+  beforeHours: "Left is Paid minus Costs. It does not pay your own hours.",
+  noInvoices: "No invoices on this project yet.",
+  noCosts: "No costs on this project yet.",
+  costsOff: "Costs are switched off for this business. Turn on the Expenses module to see them here.",
+  openInvoices: "Open invoices",
+  openExpenses: "Open expenses",
+  showMore: "Show more",
+  perHour: (left: string, hours: string, rate: string) =>
+    `${left} left over ${hours}, ${rate} an hour.`,
+  hoursLine: (hours: string) => `${hours} logged on this project.`,
+  noHours: "No hours logged on this project yet, so there is no hourly figure.",
+  otherCosts: (total: string, currency: string) =>
+    `Costs in ${currency} stay on their own line: ${total}.`,
+} as const;
+
+export const PROJECT_COST_PAGE_SIZE = 3;
+
+export type JobProfit = {
+  invoicedCents: number;
+  paidCents: number;
+  costsCents: number;
+  leftCents: number;
+  otherCosts: Array<{ currency: string; amountCents: number }>;
+};
+
+/**
+ * The four job numbers. Invoiced and Paid come from the invoice money reader, so
+ * drafts and void invoices stay out and a recorded payment counts once. Only the
+ * business currency is added to Costs; other currencies keep their own line.
+ */
+export function jobProfit(
+  money: ProjectMoney,
+  expenses: ReadonlyArray<{ amountCents: number; currency: string }>,
+  currency: string,
+): JobProfit {
+  let costsCents = 0;
+  const others = new Map<string, number>();
+  for (const expense of expenses) {
+    if (expense.currency === currency) {
+      costsCents += expense.amountCents;
+      continue;
+    }
+    others.set(expense.currency, (others.get(expense.currency) ?? 0) + expense.amountCents);
+  }
+  return {
+    invoicedCents: money.totalInvoicedCents,
+    paidCents: money.totalPaidCents,
+    costsCents,
+    leftCents: money.totalPaidCents - costsCents,
+    otherCosts: [...others.entries()]
+      .map(([code, amountCents]) => ({ currency: code, amountCents }))
+      .sort((a, b) => a.currency.localeCompare(b.currency)),
+  };
+}
+
+/** Left over per logged hour, in cents. No hours means no figure. */
+export function leftPerHourCents(leftCents: number, minutes: number): number | null {
+  if (!Number.isFinite(minutes) || minutes <= 0) return null;
+  return Math.round((leftCents * 60) / minutes);
+}
+
 export const PROJECT_HEADER_EMPTY = {
   client: "No client",
   company: "No company",

@@ -75,17 +75,19 @@ function mapExpense(row: ExpenseRow): Expense {
 export async function listExpenses(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { page: number; pageSize: number },
+  options: { page: number; pageSize: number; projectId?: string },
 ): Promise<Result<{ rows: Expense[]; total: number }>> {
   const page = Math.max(1, Math.floor(options.page));
   const pageSize = Math.max(1, Math.floor(options.pageSize));
   const from = (page - 1) * pageSize;
 
   const result = await query<{ rows: ExpenseRow[]; total: number }>(async () => {
-    const { data, error, count } = await supabase
+    let request = supabase
       .from("expenses")
       .select(EXPENSE_SELECT, { count: "exact" })
-      .eq("tenant_id", tenantId)
+      .eq("tenant_id", tenantId);
+    if (options.projectId) request = request.eq("project_id", options.projectId);
+    const { data, error, count } = await request
       .order("spent_on", { ascending: false })
       .order("id", { ascending: false })
       .range(from, from + pageSize - 1);

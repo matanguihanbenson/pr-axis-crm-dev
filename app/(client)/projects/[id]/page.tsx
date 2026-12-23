@@ -15,6 +15,7 @@ import { ProjectMoneyCard } from "@/components/client/projects/ProjectMoneyCard"
 import { ProjectVisitsCard } from "@/components/client/projects/ProjectVisitsCard";
 import { ProjectActivityCard } from "@/components/client/projects/ProjectActivityCard";
 import { ProjectTimeCard } from "@/components/client/projects/ProjectTimeCard";
+import { ProjectProfitCard } from "@/components/client/projects/ProjectProfitCard";
 import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -34,25 +35,35 @@ import {
   listProjectEvents,
   listProjectQuotes,
 } from "@/lib/db/projects";
+import { listExpenses } from "@/lib/db/expenses";
 import { listTasks } from "@/lib/db/tasks";
 import { getProjectTimePage } from "@/lib/db/time-entries";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { featureKey } from "@/lib/modules";
 import {
+  PROJECT_COST_PAGE_SIZE,
   PROJECT_MONEY_EMPTY,
   PROJECT_RECENT_ACTIVITY,
   PROJECTS_EMPTY,
+  jobProfit,
   projectListAllowed,
 } from "@/lib/projects";
 import { quoteTotalWords } from "@/lib/quotes-words";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { emptyProjectTime, TIME_PAGE_SIZE, weekStartDate } from "@/lib/time-entries";
 import { formatDate } from "@/lib/utils/format";
+import { z } from "zod";
 
 export const metadata: Metadata = { title: "Project" };
 
-export default async function ProjectPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ProjectPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ costs?: string }>;
+}) {
   const session = await getClientSession();
   if (!session.ok) {
     const failure = await logPageFailure(
@@ -104,6 +115,7 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
   const hasQuotes = features.includes(featureKey("core_crm", "quotes"));
   const hasCalendar = features.includes(featureKey("appointment", "calendar"));
   const hasBookingPage = enabledModuleIds.includes("booking_page");
+  const hasExpenses = enabledModuleIds.includes("expenses");
 
   const resultList = await Promise.all([
     listProjectEvents(supabase, tenant.id, project.id, PROJECT_RECENT_ACTIVITY),
@@ -136,6 +148,22 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
       offset: 0,
     }),
   ]);
+  const costPage = Math.max(1, z.coerce.number().int().catch(1).parse((await searchParams).costs));
+  const costResult = hasQuotes || hasExpenses
+    ? await listExpenses(supabase, tenant.id, {
+        page: 1,
+        pageSize: 2000,
+        projectId: project.id,
+      })
+    : null;
+  if (costResult && !costResult.ok) {
+    return (
+      <PageError
+        failure={await logPageFailure(costResult.error, { tenantId: tenant.id, module: "projects" })}
+      />
+    );
+  }
+  const projectCosts = costResult && costResult.ok ? costResult.data.rows : [];
   const [events, notesSavedAt, money, visits, tasks, members, quotes, timePage] = resultList;
   for (const item of resultList) {
     if (item && !item.ok) {
@@ -226,6 +254,25 @@ export default async function ProjectPage({ params }: { params: Promise<{ id: st
             )}
           </CardBody>
         </Card>
+
+        {hasQuotes ? (
+          <ProjectProfitCard
+            profit={jobProfit(projectMoney, projectCosts, currency ?? "USD")}
+            currency={currency ?? "USD"}
+            expenses={projectCosts.slice((costPage - 1) * PROJECT_COST_PAGE_SIZE, costPage * PROJECT_COST_PAGE_SIZE)}
+            totalMinutes={projectTime.totalMinutes}
+            costsEnabled={hasExpenses}
+            expensesHref="/expenses"
+            invoicesHref={
+              project.companyId ? `/invoices?company=${project.companyId}` : "/invoices"
+            }
+            showMoreHref={
+              projectCosts.length > costPage * PROJECT_COST_PAGE_SIZE
+                ? `/projects/${project.id}?costs=${costPage + 1}`
+                : null
+            }
+          />
+        ) : null}
 
         <ProjectTimeCard
           projectId={project.id}
