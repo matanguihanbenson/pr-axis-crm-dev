@@ -52,12 +52,14 @@ export function PageHeader({
 
   return (
     <header
-      className={`sticky top-0 z-20 -mx-6 mb-4 flex flex-col justify-center gap-1 border-b border-hairline bg-bg px-6 py-1.5 md:min-h-page-header ${className ?? ""}`}
+      className={`sticky top-0 z-20 -mx-6 mb-4 flex min-w-0 flex-col gap-1 border-b border-hairline bg-bg px-6 py-1.5 md:min-h-page-header md:justify-center ${className ?? ""}`}
     >
       {title && trail}
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 md:gap-x-4">
+      {/* On a phone the title and its actions stack, so a long title, subtitle
+          or set of icons cannot share one cramped line and clip. */}
+      <div className="flex min-w-0 flex-col gap-y-1 md:flex-row md:flex-wrap md:items-center md:gap-x-4">
         {title ? (
-          <div className={`min-w-0 ${actions ? "w-full md:w-auto md:flex-1" : "flex-1"}`}>
+          <div className={`flex min-w-0 flex-col ${actions ? "w-full md:flex-1" : "flex-1"}`}>
             <div className="flex min-w-0 flex-wrap items-center gap-2">
               {/* A long name takes two lines at most, then an ellipsis, so it
                   cannot push the utilities off the right edge. */}
@@ -68,7 +70,7 @@ export function PageHeader({
               {info}
             </div>
             {description ? (
-              <p className="mt-0.5 max-w-3xl break-words text-xs leading-4 text-muted">
+              <p className="mt-0.5 w-full max-w-3xl min-w-0 text-xs leading-4 break-words text-muted [overflow-wrap:anywhere]">
                 {description}
               </p>
             ) : null}
@@ -76,7 +78,7 @@ export function PageHeader({
         ) : trail}
         <div
           data-page-header-actions
-          className={`ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 ${actions ? "w-full md:w-auto md:max-w-[60%]" : ""}`}
+          className={`flex min-w-0 max-w-full flex-wrap items-center gap-2 md:ml-auto md:justify-end ${actions ? "w-full md:w-auto md:max-w-[60%]" : ""}`}
         >
           {actions}
           <HeaderUtilities />
