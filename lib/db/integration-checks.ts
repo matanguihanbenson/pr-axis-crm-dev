@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { isFileStorageConfigured } from "@/lib/file-storage";
 import {
   connectionRows,
@@ -25,6 +26,50 @@ export function connectionFacts(
     "file-storage": isFileStorageConfigured(env),
     payments: polarConfigured(env),
   };
+}
+
+export type IntegrationCheck = {
+  ok: boolean;
+  message: string | null;
+  checkedAt: string;
+};
+
+export async function readIntegrationChecks(
+  admin: SupabaseClient | null,
+  tenantId: string,
+): Promise<Map<string, IntegrationCheck>> {
+  const checks = new Map<string, IntegrationCheck>();
+  if (!admin) return checks;
+  const { data } = await admin
+    .from("integration_checks")
+    .select("connection, ok, message, checked_at")
+    .eq("tenant_id", tenantId);
+  for (const row of data ?? []) {
+    checks.set(row.connection as string, {
+      ok: row.ok as boolean,
+      message: (row.message as string | null) ?? null,
+      checkedAt: row.checked_at as string,
+    });
+  }
+  return checks;
+}
+
+export async function saveIntegrationCheck(
+  admin: SupabaseClient,
+  tenantId: string,
+  connection: string,
+  result: { ok: boolean; message: string | null },
+): Promise<void> {
+  await admin.from("integration_checks").upsert(
+    {
+      tenant_id: tenantId,
+      connection,
+      ok: result.ok,
+      message: result.message,
+      checked_at: new Date().toISOString(),
+    },
+    { onConflict: "tenant_id,connection" },
+  );
 }
 
 export async function readConnections(): Promise<ConnectionRow[]> {

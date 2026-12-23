@@ -91,6 +91,7 @@ export const ERROR_CODES = [
   "CRM_IMPORT_INVALID",
   "CRM_DELETED_RECORD_NOT_FOUND",
   "CRM_INTEGRATION_NOT_CONNECTED",
+  "CRM_INTEGRATION_CHECK_FAILED",
   "CRM_USER_NOT_FOUND",
   "CRM_USER_ALREADY_HAS_ROLE",
   "CRM_CANNOT_REMOVE_OWNER",
@@ -704,6 +705,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: null,
     messageAdmin:
       "A restore named a record that is not soft-deleted for this tenant. It may already be restored, or it was hard-deleted and cannot come back.",
+  },
+  CRM_INTEGRATION_CHECK_FAILED: {
+    severity: "warning",
+    messageUser: null,
+    messageAdmin:
+      "An integration connection test failed at the provider. Check the provider message in the detail, then confirm the saved key and the provider account.",
   },
   CRM_INTEGRATION_NOT_CONNECTED: {
     severity: "info",

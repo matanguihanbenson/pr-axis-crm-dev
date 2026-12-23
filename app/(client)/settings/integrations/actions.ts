@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { getClientSession } from "@/lib/auth/session";
+import { saveIntegrationCheck } from "@/lib/db/integration-checks";
+import { AppError } from "@/lib/errors";
+import { logHealthEvent } from "@/lib/errors/log";
 import { countKeyed } from "@/lib/http/request-guard";
+import { CONNECTION_CHECK_COPY, type ConnectionId } from "@/lib/integration-checks";
+import { runConnectionCheck } from "@/lib/integrations/connection-test";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { platformFromAddress, sendTenantTestEmail, TEST_SEND_COPY } from "@/lib/mail/test-message";
 import {
@@ -11,6 +16,58 @@ import {
   testEmailSentLine,
   testEmailTime,
 } from "@/lib/mail/test-email";
+
+const CHECKABLE: ReadonlyArray<ConnectionId> = ["email", "telephony", "whatsapp", "payments"];
+const CHECK_LIMIT = { attempts: 3, windowMs: 60_000 };
+
+export type ConnectionTestResult =
+  | { ok: true; line: string }
+  | { ok: false; error: string };
+
+/**
+ * One read-only provider call per press. The saved key is never touched, and a
+ * failed check is remembered so the badge stops claiming the connection works.
+ */
+export async function testConnectionAction(
+  connection: ConnectionId,
+): Promise<ConnectionTestResult> {
+  const session = await getClientSession();
+  if (!session.ok) return { ok: false, error: CONNECTION_CHECK_COPY.session };
+  if (session.data.role !== "client_admin") {
+    return { ok: false, error: CONNECTION_CHECK_COPY.notOwner };
+  }
+  if (!CHECKABLE.includes(connection)) {
+    return { ok: false, error: CONNECTION_CHECK_COPY.unsupported };
+  }
+
+  const admin = getAdminSupabase();
+  if (!admin) return { ok: false, error: "The app is not configured. Contact pr-axis." };
+  const tenantId = session.data.tenant.id;
+
+  if (!countKeyed(CHECK_LIMIT.attempts, CHECK_LIMIT.windowMs, `connection:${tenantId}`)) {
+    return { ok: false, error: CONNECTION_CHECK_COPY.limited };
+  }
+
+  const result = await runConnectionCheck(connection);
+  if (!result.ok && "unsupported" in result) {
+    return { ok: false, error: CONNECTION_CHECK_COPY.unsupported };
+  }
+
+  const message = result.ok ? null : result.message;
+  await saveIntegrationCheck(admin, tenantId, connection, { ok: result.ok, message });
+  revalidatePath("/settings/integrations");
+
+  if (result.ok) return { ok: true, line: CONNECTION_CHECK_COPY.works };
+
+  await logHealthEvent(
+    admin,
+    new AppError("CRM_INTEGRATION_CHECK_FAILED", {
+      detail: { connection, providerMessage: message },
+    }),
+    { tenantId, module: "integrations" },
+  );
+  return { ok: false, error: CONNECTION_CHECK_COPY.failed(message ?? CONNECTION_CHECK_COPY.failedGeneric) };
+}
 
 export type TestEmailResult =
   | { ok: true; line: string }
