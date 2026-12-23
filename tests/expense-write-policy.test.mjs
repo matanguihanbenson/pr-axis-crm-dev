@@ -80,6 +80,7 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
     await db.unsafe(
       readFileSync("supabase/migrations/20261223210000_expense_write_policies.sql", "utf8"),
     );
+    await db.unsafe(readFileSync("supabase/migrations/20261223230000_expense_totals.sql", "utf8"));
     tenantA = await makeTenant("a");
     tenantB = await makeTenant("b");
     ownerA = await makeOwner(tenantA);
@@ -128,6 +129,30 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
 
     const gone = await service.from("expenses").select("id").eq("id", expenseId);
     assert.equal(gone.data.length, 0, "the row is really gone");
+  });
+
+  test("the header total is the whole set, not the page in view", async () => {
+    const tens = Array.from({ length: 30 }, (_, index) => ({
+      ...row(tenantA, `Bulk ${index} ${stamp}`),
+      amount_cents: 1000,
+    }));
+    const inserted = await ownerA.from("expenses").insert(tens).select("id");
+    assert.equal(inserted.error, null, `insert refused: ${inserted.error?.message ?? ""}`);
+    assert.equal(inserted.data.length, 30);
+
+    const totals = await ownerA
+      .from("expense_totals")
+      .select("currency, total_cents")
+      .eq("currency", "PHP");
+    assert.equal(totals.error, null, String(totals.error));
+    assert.equal(Number(totals.data[0].total_cents), 30000, "every row of the business counts");
+
+    const pageOne = await ownerA
+      .from("expenses")
+      .select("id")
+      .eq("tenant_id", tenantA)
+      .range(0, 24);
+    assert.equal(pageOne.data.length, 25);
   });
 
   test("the same owner cannot write an expense of another business", async () => {

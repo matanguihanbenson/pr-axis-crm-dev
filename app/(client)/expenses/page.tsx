@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { listExpenses, listExpensesForSummary } from "@/lib/db/expenses";
+import { listExpenseTotals, listExpenses, listExpensesForSummary } from "@/lib/db/expenses";
 import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -57,6 +57,7 @@ export default async function ExpensesPage({
   const zoom = await Promise.all([
     listExpenses(supabase, tenant.id, { page, pageSize: EXPENSE_PAGE_SIZE }),
     listExpensesForSummary(supabase, tenant.id),
+    listExpenseTotals(supabase, tenant.id),
     supabase
       .from("projects")
       .select("id, title")
@@ -71,7 +72,7 @@ export default async function ExpensesPage({
       .order("name", { ascending: true })
       .limit(200),
   ]);
-  const [expenses, summary, projects, contacts] = zoom;
+  const [expenses, summary, totals, projects, contacts] = zoom;
   if (!expenses.ok) {
     return (
       <PanelError
@@ -83,6 +84,13 @@ export default async function ExpensesPage({
     return (
       <PanelError
         failure={await logPageFailure(summary.error, { tenantId: tenant.id, module: "expenses" })}
+      />
+    );
+  }
+  if (!totals.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(totals.error, { tenantId: tenant.id, module: "expenses" })}
       />
     );
   }
@@ -116,10 +124,7 @@ export default async function ExpensesPage({
         projects={(projects.data ?? []).map((row) => ({ id: row.id, label: row.title }))}
         contacts={(contacts.data ?? []).map((row) => ({ id: row.id, label: row.name }))}
         totalsLine={invoiceMoneyWords(
-          expenses.data.rows.reduce(
-            (sum, row) => sum + (row.currency === currency ? row.amountCents : 0),
-            0,
-          ),
+          totals.data.find((row) => row.currency === currency)?.totalCents ?? 0,
           currency,
         )}
       />

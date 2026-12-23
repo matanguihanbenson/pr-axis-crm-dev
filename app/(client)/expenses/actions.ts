@@ -154,7 +154,7 @@ async function uploadReceipt(
 
 export async function addExpenseAction(
   input: ExpenseFormInput,
-): Promise<{ error: string | null; id?: string }> {
+): Promise<{ error: string | null; id?: string; receiptFailed?: boolean }> {
   let tenantId: string | undefined;
   try {
     const { session, supabase } = await context();
@@ -165,11 +165,12 @@ export async function addExpenseAction(
     const made = await createExpense(supabase, tenantId, session.userId, parsed.data);
     if (!made.ok) return { error: await caught(made.error, EXPENSE.failed, tenantId) };
 
+    // The expense row is saved. If the receipt file fails, keep the amount, say
+    // so plainly, and let the owner add the file again on the open expense.
+    let receiptFailed = false;
     if (input.receipt) {
       const uploaded = await uploadReceipt(tenantId, made.data.id, input.receipt);
-      if (!uploaded.ok) {
-        return { error: uploaded.error, id: made.data.id };
-      }
+      if (!uploaded.ok) receiptFailed = true;
     }
 
     await recordActivity({
@@ -182,7 +183,7 @@ export async function addExpenseAction(
     });
 
     revalidatePath("/expenses");
-    return { error: null, id: made.data.id };
+    return { error: null, id: made.data.id, receiptFailed };
   } catch (cause) {
     return { error: await caught(cause, EXPENSE.failed, tenantId) };
   }
@@ -191,7 +192,7 @@ export async function addExpenseAction(
 export async function editExpenseAction(
   expenseId: string,
   input: ExpenseFormInput,
-): Promise<{ error: string | null }> {
+): Promise<{ error: string | null; receiptFailed?: boolean }> {
   let tenantId: string | undefined;
   try {
     const { session, supabase } = await context();
@@ -204,12 +205,18 @@ export async function editExpenseAction(
     if (!existing.ok) return { error: await caught(existing.error, EXPENSE.failed, tenantId) };
     if (!existing.data) return { error: EXPENSE.notFound };
 
-    const saved = await updateExpense(supabase, tenantId, expenseId, parsed.data);
+    const saved = await updateExpense(supabase, tenantId, expenseId, {
+      ...parsed.data,
+      // A monthly copy belongs to the repeat job, so it never carries the switch.
+      repeatMonthly: existing.data.repeatSourceId ? false : parsed.data.repeatMonthly,
+    });
     if (!saved.ok) return { error: await caught(saved.error, EXPENSE.failed, tenantId) };
 
+    // The change is saved. A failed receipt keeps it and says so.
+    let receiptFailed = false;
     if (input.receipt) {
       const uploaded = await uploadReceipt(tenantId, expenseId, input.receipt);
-      if (!uploaded.ok) return { error: uploaded.error };
+      if (!uploaded.ok) receiptFailed = true;
     }
 
     await recordActivity({
@@ -222,7 +229,7 @@ export async function editExpenseAction(
     });
 
     revalidatePath("/expenses");
-    return { error: null };
+    return { error: null, receiptFailed };
   } catch (cause) {
     return { error: await caught(cause, EXPENSE.failed, tenantId) };
   }

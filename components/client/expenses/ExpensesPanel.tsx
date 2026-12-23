@@ -154,7 +154,8 @@ export function ExpensesPanel({
     setProjectId(expense.projectId ?? NO_VALUE);
     setContactId(expense.contactId ?? NO_VALUE);
     setNote(expense.note ?? "");
-    setRepeatMonthly(expense.repeatMonthly);
+    // A monthly copy never carries the repeat switch.
+    setRepeatMonthly(expense.repeatSourceId ? false : expense.repeatMonthly);
     setReceipt(null);
     setError(null);
     setOpen(true);
@@ -184,7 +185,15 @@ export function ExpensesPanel({
         toast.error("Not saved", result.error);
         return;
       }
-      toast.success(editing ? EXPENSE.updated : EXPENSE.added, editing ? EXPENSE.updatedDetail : EXPENSE.addedDetail);
+      if (result.receiptFailed) {
+        // The expense is saved. Only the receipt file failed, and we say so.
+        toast.success(editing ? EXPENSE.updated : EXPENSE.added, EXPENSE.savedNoReceipt);
+      } else {
+        toast.success(
+          editing ? EXPENSE.updated : EXPENSE.added,
+          editing ? EXPENSE.updatedDetail : EXPENSE.addedDetail,
+        );
+      }
       setOpen(false);
       router.refresh();
     } catch {
@@ -457,15 +466,19 @@ export function ExpensesPanel({
             maxLength={1000}
             onChange={(event) => setNote(event.target.value)}
           />
-          <div className="space-y-1">
-            <Checkbox
-              key={editing?.id ?? "new"}
-              label={EXPENSE.repeatMonthly}
-              defaultChecked={repeatMonthly}
-              onChange={setRepeatMonthly}
-            />
-            <p className="text-xs text-muted">{EXPENSE.repeatHint}</p>
-          </div>
+          {editing?.repeatSourceId ? (
+            <p className="text-xs text-muted">{EXPENSE.fromRepeat}</p>
+          ) : (
+            <div className="space-y-1">
+              <Checkbox
+                key={editing?.id ?? "new"}
+                label={EXPENSE.repeatMonthly}
+                defaultChecked={repeatMonthly}
+                onChange={setRepeatMonthly}
+              />
+              <p className="text-xs text-muted">{EXPENSE.repeatHint}</p>
+            </div>
+          )}
           <div className="space-y-1">
             <label className="text-sm font-medium text-ink" htmlFor="expense-receipt">
               {EXPENSE.receipt}

@@ -97,6 +97,30 @@ export async function listExpenses(
   return { ok: true, data: { rows: result.data.rows.map(mapExpense), total: result.data.total } };
 }
 
+/**
+ * The whole-set total of every expense, one line per currency, summed by the
+ * database. The list total must not be the total of the page in view.
+ */
+export async function listExpenseTotals(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<Array<{ currency: string; totalCents: number }>>> {
+  const rows = await query<Array<{ currency: string; total_cents: number | string }>>(() =>
+    supabase
+      .from("expense_totals")
+      .select("currency, total_cents")
+      .eq("tenant_id", tenantId),
+  );
+  if (!rows.ok) return rows;
+  return {
+    ok: true,
+    data: rows.data.map((row) => ({
+      currency: row.currency,
+      totalCents: Number(row.total_cents ?? 0),
+    })),
+  };
+}
+
 /** Every row of one business, bounded, for the month totals. */
 export async function listExpensesForSummary(
   supabase: SupabaseClient,

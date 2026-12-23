@@ -107,8 +107,9 @@ export const EXPENSE = {
   repeatHint: "The daily job makes next month's expense with the same details, on the same day. A receipt is not copied.",
   repeatsMonthly: "Repeats monthly.",
   repeatsNext: (date: string) => `Repeats monthly. Next on ${date}.`,
-  fromRepeat: "From a monthly repeat.",
+  fromRepeat: "From a monthly repeat. It does not repeat again.",
   copyNoReceipt: "This copy has no receipt. Each month's bill has its own file.",
+  savedNoReceipt: "Saved, but the receipt did not upload. Open the expense and add it again.",
 } as const;
 
 /** The same day in another month, or that month's last day when the day is short. */

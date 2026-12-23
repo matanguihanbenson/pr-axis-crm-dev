@@ -178,3 +178,27 @@ test("the page asks for its module and reads one summary", () => {
     assert.ok(actions.includes(`action: "${action}"`), action);
   }
 });
+
+test("a failed receipt keeps the saved expense and says so plainly", () => {
+  assert.match(EXPENSE.savedNoReceipt, /Saved, but the receipt did not upload/);
+  const actions = readFileSync("app/(client)/expenses/actions.ts", "utf8");
+  assert.match(actions, /if \(!uploaded\.ok\) receiptFailed = true;/);
+  assert.equal(
+    actions.includes("return { error: uploaded.error"),
+    false,
+    "a saved expense is never reported as not saved",
+  );
+  assert.match(actions, /return { error: null, id: made\.data\.id, receiptFailed };/);
+  assert.match(actions, /return { error: null, receiptFailed };/);
+  const panel = readFileSync("components/client/expenses/ExpensesPanel.tsx", "utf8");
+  assert.match(panel, /if \(result\.receiptFailed\)/);
+  assert.match(panel, /EXPENSE\.savedNoReceipt/);
+});
+
+test("a monthly copy shows no repeat switch", () => {
+  const panel = readFileSync("components/client/expenses/ExpensesPanel.tsx", "utf8");
+  assert.match(panel, /\{editing\?\.repeatSourceId \? \(/);
+  assert.match(panel, /setRepeatMonthly\(expense\.repeatSourceId \? false : expense\.repeatMonthly\)/);
+  const actions = readFileSync("app/(client)/expenses/actions.ts", "utf8");
+  assert.match(actions, /repeatMonthly: existing\.data\.repeatSourceId \? false : parsed\.data\.repeatMonthly/);
+});
