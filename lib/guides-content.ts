@@ -2648,7 +2648,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts. When Projects is on, **Your week** follows **Overview** with hours logged this week. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
+      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your workspace** sits at the top until every step is done or you dismiss it. Under it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts, with **Money this month** under them. When Projects is on, **Your week** follows **Overview** with hours logged this week. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
     steps: [
       {
         text: "If this is a new business, start with **Set up your workspace** above **Today**.",
@@ -2669,6 +2669,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "If the business has Quotes on, read **Money** in the **Overview** area. It adds up what customers still owe on sent invoices.",
         see: "**Still owed**, **Unpaid invoices**, **Past the due day** and **Paid last 30 days**, then the unpaid invoices oldest due day first, each with its due day, a late badge when it is late and what is still owed. Press an invoice to open it, or press **Invoices**. When nothing is owed, read **Nothing is unpaid right now.** or **No invoices have been made yet.** and press **Send an invoice** to open accepted quotes. The question mark reads **Money counts sent invoices that still have a balance. Draft, paid and void invoices are not counted as owed. Paid last 30 days adds the payments you recorded in the last 30 days.**",
+      },
+      {
+        text: "Under **Money**, read **Money this month**. It answers what you invoiced and collected this month and what is still owed today.",
+        see: "**Invoiced**, **Paid** and **Still owed** in your business currency, with no decimals for whole amounts. **Invoiced** adds sent and paid invoices issued this month, so draft and void invoices count nothing. **Paid** adds the payments you recorded this month, so a part payment counts once. **Still owed** is what sent invoices still have a balance today. The question mark explains the same rules and names the business time zone for months and late days.",
+      },
+      {
+        text: "Under those numbers, read **Next unpaid invoices** and **Paid in the last six months**.",
+        see: "Up to three sent unpaid invoices oldest due day first, each with customer name, amount, due day and plain words such as **3 days late**, **due tomorrow** or **due 30 Dec**. Press one to open that invoice. Under that, **Paid in the last six months** shows one bar for each of the last six months with the month's first three letters below, and no chart. Press **Invoices** to open the list. With no invoices yet, read **No invoices yet.** and press **Open invoices**.",
       },
       {
         text: "Beside **Money**, or across **Overview** when Quotes is off, read the four counts: **New leads today**, **Replies waiting**, **Bookings today** and **Jobs done this week**.",
@@ -2708,7 +2716,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
     source:
-      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/YourWeekCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/dashboard-time.ts; lib/dashboard-time.ts; lib/db/money.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts; supabase/migrations/20261222140000_dashboard_time_week.sql",
+      "app/(client)/dashboard/page.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/MoneyThisMonthCard.tsx; components/client/YourWeekCard.tsx; components/client/SetupChecklist.tsx; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/dashboard-time.ts; lib/dashboard-time.ts; lib/db/money.ts; lib/db/money-month.ts; lib/money-month.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts; supabase/migrations/20261222140000_dashboard_time_week.sql",
     labels: [
       "Dashboard",
       "Today",
@@ -2795,6 +2803,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No invoices have been made yet.",
       "Send an invoice",
       "No customer",
+      "Money this month",
+      "Invoiced",
+      "Paid",
+      "Next unpaid invoices",
+      "Paid in the last six months",
+      "No invoices yet.",
+      "Open invoices",
+      "due today",
+      "due tomorrow",
       "Money counts sent invoices that still have a balance. Draft, paid and void invoices are not counted as owed. Paid last 30 days adds the payments you recorded in the last 30 days.",
     ],
     routes: ["/dashboard", "/contacts", "/companies", "/pipeline", "/invoices", "/quotes", "/settings", "/settings/emails", "/automations"],
