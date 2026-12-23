@@ -5686,11 +5686,23 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "What a job cost you",
     answer:
-      "**Expenses** is the page that records what you paid out, so a job shows what it really earned. Every row has a receipt and, when you pick one, the project or customer it belongs to.",
+      "**Expenses** is the page that records what you paid out, so a job shows what it really earned. Every row has a receipt and, when you pick one, the project or customer it belongs to. A strip at the top shows four totals in the business currency.",
     steps: [
       {
-        text: "Open **Expenses** in the menu and read the card at the top.",
-        see: "**This month** and **Last month** totals, then **Top categories this month** with up to three rows and their sums.",
+        text: "Open **Expenses** in the menu and read the strip at the top of the page.",
+        see: "Four numbers in the business currency: **This month** with the total spent and the count of expenses, **Last month** with the total spent, **Missing a receipt** with the total of expenses with no receipt attached, and **Recurring** with the count of active monthly repeat rules and the amount that repeats each month. The **Top categories this month** card sits below the strip and lists up to three categories with their sums.",
+      },
+      {
+        text: "Press one number in the strip to filter the list below.",
+        see: "The list shows only the expenses for that number, and the filter stays in the address so a reload keeps it. A line under the strip reads **Showing:** and the filter name, with a **clear the filter** link beside it. Press the same number again, or press **clear the filter**, to clear the filter.",
+      },
+      {
+        text: "Read the strip when every number is zero, and press a zero number.",
+        see: "All four numbers still show. The list under the strip shows a plain empty line such as **No expenses this month.**, **No expenses last month.**, **No expenses are missing a receipt.** or **No monthly repeat rules yet.** instead of a blank page.",
+      },
+      {
+        text: "Check the month numbers against your own day.",
+        see: "**This month** and **Last month** turn on the business time zone, not UTC. The two month numbers and the **Missing a receipt** total count only expenses in the business currency. **Recurring** counts the expenses with **Repeat every month** on that are the original rule, not a monthly copy.",
       },
       {
         text: "Press **Add an expense**.",
@@ -5727,6 +5739,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If **Expenses** is missing from the menu, the owner has to switch the Expenses module on for this business in **Settings**, **Modules**. Staff never see the presses.",
+      "If a strip number does not load, this part of the page shows **This part of the page did not load.** with **Try again**. The rest of the page still works.",
       "If a receipt does not upload, check that it is a PDF, PNG, JPEG or CSV of 10 MB or less.",
       "If the totals look wrong, check the currency on the row. A row in another currency is not added to the business currency total.",
       "If last month's copy did not arrive, the daily job has not run yet that day. It runs once a day, and the copy lands after it runs.",
@@ -5735,7 +5748,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record what a customer paid, then compare it with what the job cost.",
     related: [],
     source:
-      "app/(client)/expenses/page.tsx; app/(client)/expenses/actions.ts; components/client/expenses/ExpensesPanel.tsx; lib/expenses.ts; lib/db/expenses.ts; lib/modules.ts",
+      "app/(client)/expenses/page.tsx; app/(client)/expenses/actions.ts; components/client/expenses/ExpensesPanel.tsx; components/client/expenses/ExpenseListSummary.tsx; lib/expenses.ts; lib/expense-list.ts; lib/db/expenses.ts; supabase/migrations/20261223300000_expense_strip_totals.sql; lib/modules.ts",
     labels: [
       "Expenses",
       "Add an expense",
@@ -5760,6 +5773,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "From a monthly repeat.",
       "This month",
       "Last month",
+      "Missing a receipt",
+      "Recurring",
+      "Showing:",
+      "clear the filter",
+      "No expenses this month.",
+      "No expenses last month.",
+      "No expenses are missing a receipt.",
+      "No monthly repeat rules yet.",
+      "This part of the page did not load.",
       "Top categories this month",
       "Software and tools",
       "Hosting and domains",
