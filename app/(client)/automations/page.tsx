@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { Workflow } from "lucide-react";
 import { AutomationsWorkspace } from "@/components/client/automations/AutomationsWorkspace";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
@@ -34,6 +36,18 @@ export default async function AutomationsPage({
   if (!session.ok) return <ClientPageFailure error={session.error} />;
   const { tenant, role } = session.data;
   await requireFeatureEnabled(tenant.id, "automations", "automations");
+  const workflowsLink =
+    role === "client_admin" ? (
+      <Button
+        href="/workflows"
+        variant="secondary"
+        size="sm"
+        icon={<Workflow aria-hidden className="size-4" />}
+        className="min-h-11"
+      >
+        Workflows
+      </Button>
+    ) : undefined;
 
   const supabase = await getServerSupabase();
   if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
@@ -51,6 +65,7 @@ export default async function AutomationsPage({
         <PageHeader
           title="Automations"
           description="Send a saved template email or add a note when a trigger happens."
+          actions={workflowsLink}
         />
         <Card>
           <CardBody>
@@ -158,6 +173,7 @@ export default async function AutomationsPage({
       <PageHeader
         title="Automations"
         description="Send a saved template email or add a note when a trigger happens."
+        actions={workflowsLink}
         info={
           <span className="sr-only">
             Automations run in this app when their chosen trigger happens.
