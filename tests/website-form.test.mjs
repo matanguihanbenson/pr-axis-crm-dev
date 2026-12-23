@@ -69,12 +69,13 @@ test("the submit takes the business from the token only", () => {
 });
 
 test("a duplicate email touches the existing lead instead of adding one", () => {
-  assert.ok(reader.includes("if (result.data.created) return { ok: true, data: { created: true } };"));
+  // A new lead writes one form row; a known person is touched on the same record.
+  assert.match(reader, /action: "form\.submitted",[\s\S]*?return \{ ok: true, data: \{ created: true \} \};/);
   const touch = reader.slice(reader.indexOf("const contact = result.data.duplicate;"));
   assert.ok(touch.includes(".update({ last_activity_at: new Date().toISOString() })"));
   assert.ok(touch.includes('.eq("tenant_id", tenantId)'));
   assert.ok(touch.includes('.eq("id", contact.id)'));
-  assert.ok(touch.includes('action: "contact.updated"'));
+  assert.ok(touch.includes('action: "form.submitted"'));
   // No second insert of a contact lives in the form path.
   assert.equal(reader.includes('.from("contacts")\n      .insert'), false);
 });

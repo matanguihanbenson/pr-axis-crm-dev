@@ -364,8 +364,8 @@ export async function setTaskDone(
   tenantId: string,
   taskId: string,
   done: boolean,
-): Promise<Result<{ id: string }>> {
-  const result = await query<Array<{ id: string }>>(() =>
+): Promise<Result<{ id: string; title: string }>> {
+  const result = await query<Array<{ id: string; title: string }>>(() =>
     supabase
       .from("tasks")
       .update(
@@ -376,7 +376,7 @@ export async function setTaskDone(
       .eq("tenant_id", tenantId)
       .eq("id", taskId)
       .eq("status", done ? "open" : "done")
-      .select("id"),
+      .select("id, title"),
   );
   if (!result.ok) return { ok: false, error: result.error };
   const row = result.data[0];

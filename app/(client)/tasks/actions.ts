@@ -6,6 +6,7 @@ import { dateInZone } from "@/lib/booking";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
+import { recordActivity, userActor } from "@/lib/db/activity";
 import { listCompanyChoices } from "@/lib/db/companies";
 import { listContactChoices } from "@/lib/db/contacts";
 import { listDealChoices } from "@/lib/db/opportunities";
@@ -193,6 +194,17 @@ export async function setTaskDoneAction(
     if (!guarded.ok) return { error: await caught(new AppError("CRM_RATE_LIMITED"), NOT_CHANGED, tenantId) };
     const result = guarded.value;
     if (!result.ok) return { error: await caught(result.error, NOT_CHANGED, tenantId) };
+
+    if (done) {
+      await recordActivity({
+        tenantId,
+        actor: userActor(session),
+        action: "task.completed",
+        targetType: "task",
+        targetLabel: result.data.title,
+        targetId: result.data.id,
+      });
+    }
 
     revalidatePath("/tasks");
     revalidatePath(`/tasks/${taskId}`);

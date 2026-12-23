@@ -12,6 +12,10 @@ import {
 } from "../lib/webhooks.ts";
 
 const migration = readFileSync("supabase/migrations/20261223140000_tenant_webhooks.sql", "utf8");
+const recordIds = readFileSync(
+  "supabase/migrations/20261223150000_activity_record_ids.sql",
+  "utf8",
+);
 
 test("only a public https address is accepted", () => {
   assert.equal(webhookUrlProblem("https://hooks.zapier.com/x"), null);
@@ -43,9 +47,10 @@ test("the events are the ones the app records today", () => {
     assert.ok(activity.includes(`"${event}"`), `${event} is an activity action`);
     assert.ok(WEBHOOK_EVENT_LABELS[event].length > 0);
   }
-  assert.equal(WEBHOOK_EVENTS.includes("task.completed"), false);
-  assert.equal(WEBHOOK_EVENTS.includes("form.submitted"), false);
-  assert.ok(WEBHOOK.missingEvents.includes("Tasks"));
+  for (const event of ["lead.created", "form.submitted", "quote.sent", "task.completed"]) {
+    assert.ok(WEBHOOK_EVENTS.includes(event), `${event} is offered`);
+  }
+  assert.equal(WEBHOOK_EVENTS.length, 13);
   assert.equal(WEBHOOK_SIGNATURE_HEADER, "X-PrAxis-Signature");
 });
 
@@ -91,6 +96,48 @@ test("a final failure writes one activity row and the endpoint says why", () => 
   assert.ok(migration.includes("set last_sent_at = now(), last_failure_reason = null"));
   const activity = readFileSync("lib/activity.ts", "utf8");
   assert.ok(activity.includes("Webhook ${label} could not be sent."));
+});
+
+test("the activity row carries the record id and the webhook sends it", () => {
+  assert.ok(recordIds.includes("add column if not exists target_id uuid"));
+  const activity = readFileSync("lib/db/activity.ts", "utf8");
+  assert.match(activity, /target_id: input\.targetId \?\? null/);
+  assert.match(activity, /recordId: input\.targetId \?\? null/);
+  assert.match(activity, /target_label, target_id, reason, created_at/);
+});
+
+test("each new event records one row with its own id", () => {
+  const task = readFileSync("app/(client)/tasks/actions.ts", "utf8");
+  assert.match(task, /action: "task\.completed"/);
+  assert.match(task, /targetId: result\.data\.id/);
+  assert.equal(task.split('action: "task.completed"').length - 1, 1);
+
+  const form = readFileSync("lib/db/website-form.ts", "utf8");
+  assert.equal(form.split('action: "form.submitted"').length - 1, 2);
+  assert.equal(form.includes('action: "contact.updated"'), false, "the form writes one row");
+  assert.equal(form.includes('action: "lead.created"'), false, "the form never doubles the lead row");
+  assert.match(form, /targetId: result\.data\.contact\.id/);
+
+  const leads = readFileSync("app/(client)/leads/actions.ts", "utf8");
+  assert.match(leads, /action: "lead\.created"/);
+  assert.match(leads, /targetId: result\.data\.contact\.id/);
+  const found = readFileSync("app/(client)/leads/found-actions.ts", "utf8");
+  assert.match(found, /action: "lead\.created"/);
+  assert.match(found, /targetId: row\.contact_id/);
+
+  const quotes = readFileSync("app/(client)/quotes/actions.ts", "utf8");
+  assert.match(quotes, /action: "quote\.sent"/);
+  assert.match(quotes, /targetId: quoteId/);
+
+  const activity = readFileSync("lib/activity.ts", "utf8");
+  for (const sentence of [
+    "added lead",
+    "sent the website form for",
+    "completed task",
+    "sent quote",
+  ]) {
+    assert.ok(activity.includes(sentence), sentence);
+  }
 });
 
 test("the sender is the activity row, so no call site forgets it", () => {

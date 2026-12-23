@@ -122,6 +122,7 @@ export async function createPersonAction(input: {
       action: "contact.created",
       targetType: "contact",
       targetLabel: person.data.name,
+      targetId: person.data.id,
     });
     if (createdCompany) {
       await recordActivity({

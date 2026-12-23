@@ -2,29 +2,37 @@
 
 /** The activity actions a business can send today. */
 export const WEBHOOK_EVENTS = [
+  "lead.created",
+  "form.submitted",
   "contact.created",
   "company.created",
   "deal.created",
   "deal.updated",
   "quote.created",
+  "quote.sent",
   "quote.accepted",
   "invoice.sent",
   "invoice.paid",
   "payment.recorded",
+  "task.completed",
 ] as const;
 
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 
 export const WEBHOOK_EVENT_LABELS: Record<WebhookEvent, string> = {
+  "lead.created": "New lead",
+  "form.submitted": "Website form submitted",
   "contact.created": "Contact created",
   "company.created": "Company created",
   "deal.created": "Deal created",
   "deal.updated": "Deal moved",
   "quote.created": "Quote created",
+  "quote.sent": "Quote sent",
   "quote.accepted": "Quote accepted",
   "invoice.sent": "Invoice sent",
   "invoice.paid": "Invoice paid",
   "payment.recorded": "Payment received",
+  "task.completed": "Task completed",
 };
 
 export const WEBHOOK_SIGNATURE_HEADER = "X-PrAxis-Signature";
@@ -80,7 +88,7 @@ export const WEBHOOK = {
   removeFailed: "The endpoint was not removed. Try again.",
   notFound: "That endpoint is not in this business.",
   missingEvents:
-    "Tasks and website form submits do not record an event in the app today, so they are not in this list.",
+    "Every event above is recorded in the app today. The request carries the record id, so the receiver can open the record.",
 } as const;
 
 const PRIVATE_HOSTS = new Set(["localhost", "localhost.localdomain", "0.0.0.0", "::1"]);

@@ -34,6 +34,8 @@ export type ActivityRecordInput = {
   action: ActivityAction;
   targetType: ActivityTargetType;
   targetLabel: string;
+  /** The record the row is about, sent to webhooks as record_id. */
+  targetId?: string | null;
   reason?: string | null;
 };
 
@@ -45,6 +47,7 @@ export type ActivityEntry = {
   action: ActivityAction;
   target_type: ActivityTargetType;
   target_label: string;
+  target_id: string | null;
   reason: string | null;
   created_at: string;
 };
@@ -89,6 +92,7 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
       action: input.action,
       target_type: input.targetType,
       target_label: input.targetLabel.slice(0, 240),
+      target_id: input.targetId ?? null,
       reason: input.reason?.trim().slice(0, 240) || null,
     });
     if (error) {
@@ -108,7 +112,7 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
     await emitWebhookEvent(admin, {
       tenantId: input.tenantId,
       event: input.action,
-      recordId: null,
+      recordId: input.targetId ?? null,
       data: {
         actor: input.actor.name,
         target_type: input.targetType,
@@ -142,7 +146,7 @@ export async function listActivityPage(
     supabase
       .from("activity_log")
       .select(
-        "id, tenant_id, actor_user_id, actor_name, action, target_type, target_label, reason, created_at",
+        "id, tenant_id, actor_user_id, actor_name, action, target_type, target_label, target_id, reason, created_at",
       )
       .eq("tenant_id", tenantId)
       .order("created_at", { ascending: false })

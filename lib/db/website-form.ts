@@ -130,7 +130,19 @@ export async function submitWebsiteForm(
     notes: websiteFormNote(input.message),
   });
   if (!result.ok) return result;
-  if (result.data.created) return { ok: true, data: { created: true } };
+  if (result.data.created) {
+    // The form is one event, whether or not the person was already known, so
+    // the created lead does not also write its own row.
+    await recordActivity({
+      tenantId,
+      actor: CLIENT_LINK_ACTOR,
+      action: "form.submitted",
+      targetType: "lead",
+      targetLabel: result.data.contact.name,
+      targetId: result.data.contact.id,
+    });
+    return { ok: true, data: { created: true } };
+  }
 
   const contact = result.data.duplicate;
   const touched = await query<boolean>(async () => {
@@ -148,9 +160,10 @@ export async function submitWebsiteForm(
   await recordActivity({
     tenantId,
     actor: CLIENT_LINK_ACTOR,
-    action: "contact.updated",
-    targetType: "contact",
+    action: "form.submitted",
+    targetType: "lead",
     targetLabel: contact.name,
+    targetId: contact.id,
     reason: "Website form message",
   });
   return { ok: true, data: { created: false } };

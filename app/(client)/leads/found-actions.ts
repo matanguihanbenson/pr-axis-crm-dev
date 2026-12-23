@@ -245,9 +245,10 @@ export async function saveFoundLeadAction(
   await recordActivity({
     tenantId,
     actor: userActor(session.data),
-    action: "contact.created",
-    targetType: "contact",
+    action: "lead.created",
+    targetType: "lead",
     targetLabel: parsed.data.name,
+    targetId: row.contact_id,
   });
 
   revalidatePath("/leads");

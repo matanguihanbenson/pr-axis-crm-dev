@@ -6,6 +6,9 @@ import { PLAN_LABEL } from "@/lib/plans";
  * password, card value or full record contents, only the short target label.
  */
 export const ACTIVITY_ACTIONS = [
+  "lead.created",
+  "form.submitted",
+  "task.completed",
   "contact.created",
   "contact.updated",
   "contact.deleted",
@@ -16,6 +19,7 @@ export const ACTIVITY_ACTIONS = [
   "deal.updated",
   "deal.deleted",
   "quote.created",
+  "quote.sent",
   "quote.updated",
   "quote.accepted",
   "quote.declined",
@@ -42,8 +46,10 @@ export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 
 export const ACTIVITY_TARGET_TYPES = [
   "contact",
+  "lead",
   "company",
   "deal",
+  "task",
   "quote",
   "invoice",
   "team",
@@ -82,10 +88,20 @@ export function activitySentence(entry: ActivityWords): string {
           ? "module"
           : entry.targetType === "webhook"
             ? "webhook"
-            : entry.targetType;
+            : entry.targetType === "lead"
+              ? "lead"
+              : entry.targetType === "task"
+                ? "task"
+                : entry.targetType;
   const label = cleanLabel(entry.targetLabel, noun);
 
   switch (entry.action) {
+    case "lead.created":
+      return `${actor} added lead ${label}.`;
+    case "form.submitted":
+      return `${actor} sent the website form for ${label}.`;
+    case "task.completed":
+      return `${actor} completed task ${label}.`;
     case "contact.created":
       return `${actor} created contact ${label}.`;
     case "contact.updated":
@@ -106,6 +122,8 @@ export function activitySentence(entry: ActivityWords): string {
       return `${actor} deleted deal ${label}.`;
     case "quote.created":
       return `${actor} created quote ${label}.`;
+    case "quote.sent":
+      return `${actor} sent quote ${label}.`;
     case "quote.updated":
       return `${actor} updated quote ${label}.`;
     case "quote.accepted":

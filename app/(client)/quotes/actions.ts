@@ -312,6 +312,19 @@ async function sendQuote(
     });
     if (result.status === "failed") return { error: result.message };
 
+    const supabase = await getServerSupabase();
+    const sentQuote = supabase
+      ? await getQuote(supabase, tenantId, quoteId, todayIn(session.tenant.timezone ?? "Asia/Manila"))
+      : null;
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "quote.sent",
+      targetType: "quote",
+      targetLabel: sentQuote?.ok && sentQuote.data ? sentQuote.data.number : "Quote",
+      targetId: quoteId,
+    });
+
     revalidatePath("/quotes");
     revalidatePath(`/quotes/${quoteId}`);
     return { error: null };

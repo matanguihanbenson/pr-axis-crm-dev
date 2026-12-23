@@ -111,9 +111,10 @@ export async function createLeadAction(input: z.infer<typeof newLead>): Promise<
     await recordActivity({
       tenantId,
       actor: userActor(session.data),
-      action: "contact.created",
-      targetType: "contact",
+      action: "lead.created",
+      targetType: "lead",
       targetLabel: result.data.contact.name,
+      targetId: result.data.contact.id,
     });
     if (createdCompany) {
       await recordActivity({
