@@ -54,7 +54,19 @@ export async function testConnectionAction(
   }
 
   const message = result.ok ? null : result.message;
-  await saveIntegrationCheck(admin, tenantId, connection, { ok: result.ok, message });
+  try {
+    await saveIntegrationCheck(admin, tenantId, connection, { ok: result.ok, message });
+  } catch (cause) {
+    // A check that cannot be stored still tells the owner the truth now, but the
+    // team must hear about it: the badge will keep claiming the old state.
+    await logHealthEvent(
+      admin,
+      new AppError("CRM_INTEGRATION_CHECK_FAILED", {
+        detail: { connection, providerMessage: message, storeError: String(cause) },
+      }),
+      { tenantId, module: "integrations" },
+    );
+  }
   revalidatePath("/settings/integrations");
 
   if (result.ok) return { ok: true, line: CONNECTION_CHECK_COPY.works };

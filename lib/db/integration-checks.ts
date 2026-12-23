@@ -60,7 +60,7 @@ export async function saveIntegrationCheck(
   connection: string,
   result: { ok: boolean; message: string | null },
 ): Promise<void> {
-  await admin.from("integration_checks").upsert(
+  const { error } = await admin.from("integration_checks").upsert(
     {
       tenant_id: tenantId,
       connection,
@@ -70,6 +70,7 @@ export async function saveIntegrationCheck(
     },
     { onConflict: "tenant_id,connection" },
   );
+  if (error) throw new Error(`integration check not stored: ${error.message}`);
 }
 
 export async function readConnections(): Promise<ConnectionRow[]> {

@@ -7,6 +7,8 @@ create table if not exists public.integration_checks (
   primary key (tenant_id, connection)
 );
 
+grant select, insert, update on public.integration_checks to service_role;
+
 alter table public.integration_checks enable row level security;
 
 drop policy if exists integration_checks_tenant_read on public.integration_checks;
