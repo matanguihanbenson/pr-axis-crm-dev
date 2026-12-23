@@ -1,0 +1,412 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { DateInput } from "@astryxdesign/core/DateInput";
+import type { ISODateString } from "@astryxdesign/core/Calendar";
+import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { Modal } from "@/components/shared/Modal";
+import { Pagination } from "@/components/shared/Pagination";
+import { useToast } from "@/components/shared/useToast";
+import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
+import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Input, Select, Textarea } from "@/components/ui/Input";
+import {
+  addExpenseAction,
+  deleteExpenseAction,
+  editExpenseAction,
+} from "@/app/(client)/expenses/actions";
+import type { Expense } from "@/lib/db/expenses";
+import {
+  EXPENSE,
+  EXPENSE_CATEGORY_LABEL,
+  EXPENSE_CATEGORY_OPTIONS,
+  isExpenseCategory,
+  type ExpenseCategory,
+} from "@/lib/expenses";
+import { INVOICE_FILE_ACCEPT, INVOICE_FILE } from "@/lib/invoice-files";
+import { invoiceMoneyWords } from "@/lib/invoice-words";
+import { formatDate } from "@/lib/utils/format";
+
+type Choice = { id: string; label: string };
+
+const NO_VALUE = "";
+
+export function ExpensesPanel({
+  canWrite,
+  rows,
+  total,
+  page,
+  pages,
+  currency,
+  today,
+  summary,
+  projects,
+  contacts,
+  totalsLine,
+}: {
+  canWrite: boolean;
+  rows: Expense[];
+  total: number;
+  page: number;
+  pages: number;
+  currency: string;
+  today: string;
+  summary: {
+    thisMonthCents: number;
+    lastMonthCents: number;
+    top: Array<{ category: ExpenseCategory; totalCents: number }>;
+  };
+  projects: Choice[];
+  contacts: Choice[];
+  totalsLine: string;
+}) {
+  const router = useRouter();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<Expense | null>(null);
+  const [spentOn, setSpentOn] = useState(today);
+  const [paidTo, setPaidTo] = useState("");
+  const [amount, setAmount] = useState("");
+  const [currencyCode, setCurrencyCode] = useState(currency);
+  const [category, setCategory] = useState<ExpenseCategory>("software");
+  const [projectId, setProjectId] = useState(NO_VALUE);
+  const [contactId, setContactId] = useState(NO_VALUE);
+  const [note, setNote] = useState("");
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<Expense | null>(null);
+  const [hidden, setHidden] = useState<string[]>([]);
+
+  function openAdd() {
+    setEditing(null);
+    setSpentOn(today);
+    setPaidTo("");
+    setAmount("");
+    setCurrencyCode(currency);
+    setCategory("software");
+    setProjectId(NO_VALUE);
+    setContactId(NO_VALUE);
+    setNote("");
+    setReceipt(null);
+    setError(null);
+    setOpen(true);
+  }
+
+  function openEdit(expense: Expense) {
+    setEditing(expense);
+    setSpentOn(expense.spentOn);
+    setPaidTo(expense.paidTo);
+    setAmount((expense.amountCents / 100).toFixed(2));
+    setCurrencyCode(expense.currency);
+    setCategory(expense.category);
+    setProjectId(expense.projectId ?? NO_VALUE);
+    setContactId(expense.contactId ?? NO_VALUE);
+    setNote(expense.note ?? "");
+    setReceipt(null);
+    setError(null);
+    setOpen(true);
+  }
+
+  async function save() {
+    setError(null);
+    setPending("save");
+    const input = {
+      spentOn,
+      paidTo,
+      amount,
+      currency: currencyCode,
+      category,
+      projectId: projectId === NO_VALUE ? null : projectId,
+      contactId: contactId === NO_VALUE ? null : contactId,
+      note,
+      receipt,
+    };
+    try {
+      const result = editing
+        ? await editExpenseAction(editing.id, input)
+        : await addExpenseAction(input);
+      if (result.error) {
+        setError(result.error);
+        toast.error("Not saved", result.error);
+        return;
+      }
+      toast.success(editing ? EXPENSE.updated : EXPENSE.added, editing ? EXPENSE.updatedDetail : EXPENSE.addedDetail);
+      setOpen(false);
+      router.refresh();
+    } catch {
+      setError(EXPENSE.failed);
+      toast.error("Not saved", EXPENSE.failed);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  async function remove(expense: Expense) {
+    setHidden((current) => [...current, expense.id]);
+    setPending(`remove:${expense.id}`);
+    try {
+      const result = await deleteExpenseAction(expense.id);
+      if (result.error) {
+        setHidden((current) => current.filter((id) => id !== expense.id));
+        toast.error("Not deleted", result.error);
+        return;
+      }
+      toast.success(EXPENSE.removed, EXPENSE.removedDetail);
+      setRemoveTarget(null);
+      router.refresh();
+    } catch {
+      setHidden((current) => current.filter((id) => id !== expense.id));
+      toast.error("Not deleted", EXPENSE.removeFailed);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const visible = rows.filter((row) => !hidden.includes(row.id));
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader title={EXPENSE.thisMonth} description={EXPENSE.title} />
+        <CardBody className="grid gap-3 border-t border-hairline pt-4 sm:grid-cols-3">
+          <div>
+            <p className="text-xs text-muted">{EXPENSE.thisMonth}</p>
+            <p className="text-sm font-medium tabular-nums text-ink">
+              {invoiceMoneyWords(summary.thisMonthCents, currency)}
+            </p>
+          </div>
+          <div>
+            <p className="text-xs text-muted">{EXPENSE.lastMonth}</p>
+            <p className="text-sm font-medium tabular-nums text-ink">
+              {invoiceMoneyWords(summary.lastMonthCents, currency)}
+            </p>
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-muted">{EXPENSE.topCategories}</p>
+            {summary.top.length === 0 ? (
+              <p className="text-sm text-muted">{EXPENSE.noTopCategories}</p>
+            ) : (
+              <ul className="space-y-1">
+                {summary.top.map((row) => (
+                  <li key={row.category} className="flex flex-wrap justify-between gap-2 text-sm">
+                    <span className="min-w-0 wrap-anywhere text-muted">
+                      {EXPENSE_CATEGORY_LABEL[row.category]}
+                    </span>
+                    <span className="tabular-nums text-ink">
+                      {invoiceMoneyWords(row.totalCents, currency)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title={EXPENSE.title}
+          description={`${total === 1 ? "1 expense" : `${total} expenses`} · ${EXPENSE.totalLine(totalsLine)}`}
+          action={
+            canWrite ? (
+              <Button type="button" size="sm" variant="secondary" className="min-h-11" onClick={openAdd}>
+                {EXPENSE.add}
+              </Button>
+            ) : null
+          }
+        />
+        <CardBody flush className="border-t border-hairline">
+          {visible.length === 0 ? (
+            <p className="p-4 text-sm text-muted">{EXPENSE.empty}</p>
+          ) : (
+            <ul className="divide-y divide-hairline">
+              {visible.map((expense) => (
+                <li key={expense.id} className="space-y-2 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-medium text-ink wrap-anywhere">{expense.paidTo}</p>
+                      <p className="text-xs tabular-nums text-muted">
+                        {formatDate(expense.spentOn, "UTC")} · {EXPENSE_CATEGORY_LABEL[expense.category]}
+                      </p>
+                      {expense.projectName || expense.contactName ? (
+                        <p className="text-xs text-muted wrap-anywhere">
+                          {[expense.projectName, expense.contactName].filter(Boolean).join(" · ")}
+                        </p>
+                      ) : null}
+                      {expense.note ? (
+                        <p className="text-xs text-muted wrap-anywhere">{expense.note}</p>
+                      ) : null}
+                      {expense.receiptName ? (
+                        <Badge tone="neutral">{expense.receiptName}</Badge>
+                      ) : null}
+                    </div>
+                    <p className="text-sm font-medium tabular-nums text-ink wrap-anywhere">
+                      {invoiceMoneyWords(expense.amountCents, expense.currency)}
+                    </p>
+                  </div>
+                  {canWrite ? (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        className="min-h-11 sm:min-h-0"
+                        disabled={pending !== null}
+                        onClick={() => openEdit(expense)}
+                      >
+                        {EXPENSE.edit}
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="min-h-11 sm:min-h-0"
+                        disabled={pending !== null}
+                        onClick={() => setRemoveTarget(expense)}
+                      >
+                        {EXPENSE.remove}
+                      </Button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+        {pages > 1 ? (
+          <footer className="flex justify-center border-t border-hairline py-3 text-xs">
+            <Pagination page={page} pages={pages} href={(index) => `/expenses?page=${index}`} />
+          </footer>
+        ) : null}
+      </Card>
+
+      <Modal
+        open={open}
+        onClose={() => {
+          if (!pending) setOpen(false);
+        }}
+        title={editing ? EXPENSE.editModalTitle : EXPENSE.modalTitle}
+        description={EXPENSE.modalBody}
+        width="32rem"
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending !== null}>
+              {EXPENSE.cancel}
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              isLoading={pending === "save"}
+              disabled={pending !== null}
+              onClick={() => void save()}
+            >
+              {pending === "save" ? EXPENSE.saving : EXPENSE.save}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <DateInput
+            label={EXPENSE.date}
+            value={(spentOn || undefined) as ISODateString | undefined}
+            onChange={(value) => setSpentOn(value ?? "")}
+          />
+          <Input
+            label={EXPENSE.paidTo}
+            value={paidTo}
+            maxLength={160}
+            onChange={(event) => setPaidTo(event.target.value)}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Input
+              label={EXPENSE.amount}
+              value={amount}
+              inputMode="decimal"
+              maxLength={40}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+            <Input
+              label={EXPENSE.currency}
+              value={currencyCode}
+              maxLength={3}
+              onChange={(event) => setCurrencyCode(event.target.value.toUpperCase())}
+            />
+          </div>
+          <Select
+            label={EXPENSE.category}
+            value={category}
+            options={EXPENSE_CATEGORY_OPTIONS}
+            onChange={(value) => {
+              if (isExpenseCategory(value)) setCategory(value);
+            }}
+          />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select
+              label={EXPENSE.project}
+              value={projectId || NO_VALUE}
+              options={[{ value: NO_VALUE, label: EXPENSE.noProject }, ...projects.map((row) => ({ value: row.id, label: row.label }))]}
+              onChange={setProjectId}
+            />
+            <Select
+              label={EXPENSE.contact}
+              value={contactId || NO_VALUE}
+              options={[{ value: NO_VALUE, label: EXPENSE.noContact }, ...contacts.map((row) => ({ value: row.id, label: row.label }))]}
+              onChange={setContactId}
+            />
+          </div>
+          <Textarea
+            label={EXPENSE.note}
+            value={note}
+            maxLength={1000}
+            onChange={(event) => setNote(event.target.value)}
+          />
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-ink" htmlFor="expense-receipt">
+              {EXPENSE.receipt}
+            </label>
+            <input
+              id="expense-receipt"
+              type="file"
+              accept={INVOICE_FILE_ACCEPT}
+              className="min-h-11 w-full text-sm text-muted"
+              onChange={(event) => setReceipt(event.target.files?.[0] ?? null)}
+            />
+            <p className="text-xs text-muted">{EXPENSE.receiptHint}</p>
+            {editing?.receiptName ? (
+              <p className="text-xs text-muted">{editing.receiptName}</p>
+            ) : null}
+          </div>
+          {error ? (
+            <p role="alert" className="text-xs text-danger">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+
+      {canWrite ? (
+        <ConfirmDialog
+          open={removeTarget !== null}
+          title={EXPENSE.removeTitle}
+          description={
+            removeTarget
+              ? EXPENSE.removeDescription(
+                  removeTarget.paidTo,
+                  invoiceMoneyWords(removeTarget.amountCents, removeTarget.currency),
+                )
+              : ""
+          }
+          confirmLabel={EXPENSE.removeConfirm}
+          destructive
+          onConfirm={async () => {
+            if (removeTarget) await remove(removeTarget);
+          }}
+          onClose={() => setRemoveTarget(null)}
+        />
+      ) : null}
+    </div>
+  );
+}

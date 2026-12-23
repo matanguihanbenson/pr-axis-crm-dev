@@ -1,0 +1,153 @@
+/** Copy, categories and the summary maths for the Expenses page. */
+
+export const EXPENSE_CATEGORIES = [
+  "software",
+  "hosting",
+  "ads",
+  "subcontractor",
+  "stock",
+  "hardware",
+  "office",
+  "travel",
+  "other",
+] as const;
+
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+export const EXPENSE_CATEGORY_LABEL: Record<ExpenseCategory, string> = {
+  software: "Software and tools",
+  hosting: "Hosting and domains",
+  ads: "Ads",
+  subcontractor: "Subcontractor",
+  stock: "Stock images and fonts",
+  hardware: "Hardware",
+  office: "Office",
+  travel: "Travel",
+  other: "Other",
+};
+
+export const EXPENSE_CATEGORY_OPTIONS = EXPENSE_CATEGORIES.map((value) => ({
+  value,
+  label: EXPENSE_CATEGORY_LABEL[value],
+}));
+
+export function isExpenseCategory(value: string): value is ExpenseCategory {
+  return (EXPENSE_CATEGORIES as readonly string[]).includes(value);
+}
+
+export const EXPENSE_PAGE_SIZE = 25;
+
+export const EXPENSE = {
+  title: "Expenses",
+  description: "What you paid out, so every job shows what it really earned.",
+  add: "Add an expense",
+  modalTitle: "Add an expense",
+  editModalTitle: "Edit this expense",
+  modalBody: "Money is counted in whole cents, in the currency you pick.",
+  date: "Date paid",
+  paidTo: "Paid to",
+  amount: "Amount",
+  currency: "Currency",
+  category: "Category",
+  project: "Project (optional)",
+  contact: "Customer (optional)",
+  note: "Note (optional)",
+  receipt: "Receipt (optional)",
+  receiptHint: "PDF, PNG, JPEG or CSV up to 10 MB.",
+  noProject: "No project",
+  noContact: "No customer",
+  save: "Save expense",
+  saving: "Saving",
+  cancel: "Cancel",
+  added: "Expense saved",
+  addedDetail: "The amount is in your list and your totals.",
+  updated: "Expense changed",
+  updatedDetail: "The list and the totals show the new amount.",
+  removed: "Expense deleted",
+  removedDetail: "The amount is gone from your totals.",
+  failed: "The expense was not saved. Try again.",
+  removeFailed: "The expense was not deleted. Try again.",
+  notFound: "That expense is not in this business.",
+  badDate: "Choose the day you paid.",
+  badPaidTo: "Say who you paid.",
+  badAmount: "The amount must be above zero.",
+  badCurrency: "Pick a currency.",
+  badCategory: "Pick a category.",
+  badNote: "The note must be 1000 characters or fewer.",
+  notWritable: "Only the owner can change money in this business.",
+  empty: "No expenses yet. Add the first one to see what a job really earned.",
+  emptyFiltered: "No expense matches this page.",
+  columns: {
+    date: "Date",
+    paidTo: "Paid to",
+    category: "Category",
+    belongs: "Project or customer",
+    amount: "Amount",
+    actions: "Actions",
+  },
+  edit: "Edit",
+  remove: "Delete",
+  removeTitle: "Delete this expense?",
+  removeConfirm: "Delete expense",
+  removeDescription: (paidTo: string, amountWords: string) =>
+    `This removes ${amountWords} paid to ${paidTo} from your totals.`,
+  receiptOpen: "Open receipt",
+  receiptMissing: "The receipt file is not available.",
+  thisMonth: "This month",
+  lastMonth: "Last month",
+  topCategories: "Top categories this month",
+  noTopCategories: "No expense this month yet.",
+  totalLine: (words: string) => `Total: ${words}`,
+} as const;
+
+export type ExpenseSummaryRow = {
+  spentOn: string;
+  amountCents: number;
+  category: ExpenseCategory;
+};
+
+/** Money in one currency, summed. A mixed list counts each currency on its own. */
+export function expenseMonthTotalCents(
+  rows: ReadonlyArray<{ spentOn: string; amountCents: number; currency: string }>,
+  month: string,
+  currency: string,
+): number {
+  return rows
+    .filter((row) => row.spentOn.slice(0, 7) === month && row.currency === currency)
+    .reduce((sum, row) => sum + row.amountCents, 0);
+}
+
+/** The three biggest categories of one month, biggest first. */
+export function expenseTopCategories(
+  rows: ReadonlyArray<ExpenseSummaryRow & { currency: string }>,
+  month: string,
+  currency: string,
+  limit = 3,
+): Array<{ category: ExpenseCategory; totalCents: number }> {
+  const totals = new Map<ExpenseCategory, number>();
+  for (const row of rows) {
+    if (row.spentOn.slice(0, 7) !== month || row.currency !== currency) continue;
+    totals.set(row.category, (totals.get(row.category) ?? 0) + row.amountCents);
+  }
+  return [...totals.entries()]
+    .map(([category, totalCents]) => ({ category, totalCents }))
+    .sort((left, right) => right.totalCents - left.totalCents || left.category.localeCompare(right.category))
+    .slice(0, limit);
+}
+
+/** The month before an ISO day, as `YYYY-MM`. */
+export function previousMonth(month: string): string {
+  const year = Number(month.slice(0, 4));
+  const index = Number(month.slice(5, 7));
+  const date = new Date(Date.UTC(year, index - 2, 1));
+  return date.toISOString().slice(0, 7);
+}
+
+export function expenseListTotalCents(
+  rows: ReadonlyArray<{ amountCents: number; currency: string }>,
+  currency: string,
+): number {
+  return rows
+    .filter((row) => row.currency === currency)
+    .reduce((sum, row) => sum + row.amountCents, 0);
+}

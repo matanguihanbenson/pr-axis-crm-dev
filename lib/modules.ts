@@ -15,7 +15,8 @@ export type ModuleId =
   | "extra_workflow_pack"
   | "extra_channel"
   | "extra_pipeline"
-  | "automations";
+  | "automations"
+  | "expenses";
 
 export type ModuleCategory = "core" | "automation" | "communication" | "reporting";
 
@@ -107,6 +108,7 @@ export const MODULES: readonly ModuleDefinition[] = [
       { href: "/services", label: "Services", icon: "services", featureId: "services" },
       { href: "/quotes", label: "Quotes", icon: "quotes", featureId: "quotes" },
       { href: "/invoices", label: "Invoices", icon: "invoices", featureId: "quotes" },
+      { href: "/expenses", label: "Expenses", icon: "payments", featureId: "expenses" },
       { href: "/payments", label: "Payments", icon: "payments", featureId: "quotes" },
       { href: "/projects", label: "Projects", icon: "projects", featureId: "projects" },
       { href: "/settings/store", label: "Module store", icon: "store", ownerOnly: true },
@@ -505,6 +507,29 @@ export const MODULES: readonly ModuleDefinition[] = [
     workflows: [],
     dependsOn: ["core_crm"],
     features: [],
+  },
+  {
+    id: "expenses",
+    name: "Expenses",
+    description:
+      "What the business paid out, so every job shows what it really earned, with a receipt on each row.",
+    category: "core",
+    defaultEnabled: false,
+    alwaysOn: false,
+    routes: [{ href: "/expenses", label: "Expenses", icon: "payments", featureId: "expenses" }],
+    tables: ["expenses"],
+    workflows: [],
+    dependsOn: ["core_crm"],
+    features: [
+      {
+        id: "expenses",
+        name: "Expenses",
+        description: "The list of money paid out, with its month totals and receipts.",
+        defaultEnabled: true,
+        kind: "route",
+        route: "/expenses",
+      },
+    ],
   },
 ] as const;
 

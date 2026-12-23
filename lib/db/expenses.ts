@@ -1,0 +1,237 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ExpenseCategory } from "@/lib/expenses";
+import { AppError } from "@/lib/errors";
+import { query, type Result } from "./result";
+
+type Joined<T> = T | T[] | null;
+
+function one<T>(value: Joined<T>): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+type ExpenseRow = {
+  id: string;
+  spent_on: string;
+  paid_to: string;
+  amount_cents: number | string;
+  currency: string;
+  category: ExpenseCategory;
+  project_id: string | null;
+  contact_id: string | null;
+  note: string | null;
+  receipt_key: string | null;
+  receipt_name: string | null;
+  project: Joined<{ title: string }>;
+  contact: Joined<{ name: string }>;
+};
+
+export type Expense = {
+  id: string;
+  spentOn: string;
+  paidTo: string;
+  amountCents: number;
+  currency: string;
+  category: ExpenseCategory;
+  projectId: string | null;
+  contactId: string | null;
+  projectName: string | null;
+  contactName: string | null;
+  note: string | null;
+  receiptKey: string | null;
+  receiptName: string | null;
+};
+
+const EXPENSE_SELECT =
+  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, project:projects(title), contact:contacts(name)";
+
+function mapExpense(row: ExpenseRow): Expense {
+  return {
+    id: row.id,
+    spentOn: row.spent_on,
+    paidTo: row.paid_to,
+    amountCents: Number(row.amount_cents),
+    currency: row.currency,
+    category: row.category,
+    projectId: row.project_id,
+    contactId: row.contact_id,
+    projectName: one(row.project)?.title ?? null,
+    contactName: one(row.contact)?.name ?? null,
+    note: row.note,
+    receiptKey: row.receipt_key,
+    receiptName: row.receipt_name,
+  };
+}
+
+/** One page of expenses, newest first, with the full count for the pager. */
+export async function listExpenses(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { page: number; pageSize: number },
+): Promise<Result<{ rows: Expense[]; total: number }>> {
+  const page = Math.max(1, Math.floor(options.page));
+  const pageSize = Math.max(1, Math.floor(options.pageSize));
+  const from = (page - 1) * pageSize;
+
+  const result = await query<{ rows: ExpenseRow[]; total: number }>(async () => {
+    const { data, error, count } = await supabase
+      .from("expenses")
+      .select(EXPENSE_SELECT, { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .order("spent_on", { ascending: false })
+      .order("id", { ascending: false })
+      .range(from, from + pageSize - 1);
+    return { data: data ? { rows: data as ExpenseRow[], total: count ?? 0 } : null, error };
+  });
+  if (!result.ok) return result;
+  return { ok: true, data: { rows: result.data.rows.map(mapExpense), total: result.data.total } };
+}
+
+/** Every row of one business, bounded, for the month totals. */
+export async function listExpensesForSummary(
+  supabase: SupabaseClient,
+  tenantId: string,
+): Promise<Result<Expense[]>> {
+  const result = await query<ExpenseRow[]>(() =>
+    supabase
+      .from("expenses")
+      .select(EXPENSE_SELECT)
+      .eq("tenant_id", tenantId)
+      .order("spent_on", { ascending: false })
+      .limit(2000),
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data.map(mapExpense) };
+}
+
+export async function createExpense(
+  supabase: SupabaseClient,
+  tenantId: string,
+  userId: string | null,
+  input: {
+    spentOn: string;
+    paidTo: string;
+    amountCents: number;
+    currency: string;
+    category: ExpenseCategory;
+    projectId: string | null;
+    contactId: string | null;
+    note: string | null;
+  },
+): Promise<Result<{ id: string }>> {
+  const made = await query<{ id: string } | null>(() =>
+    supabase
+      .from("expenses")
+      .insert({
+        tenant_id: tenantId,
+        spent_on: input.spentOn,
+        paid_to: input.paidTo,
+        amount_cents: input.amountCents,
+        currency: input.currency,
+        category: input.category,
+        project_id: input.projectId,
+        contact_id: input.contactId,
+        note: input.note,
+        created_by: userId,
+      })
+      .select("id")
+      .maybeSingle<{ id: string }>(),
+  );
+  if (!made.ok) return made;
+  if (!made.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: made.data };
+}
+
+export async function saveExpenseReceipt(
+  supabase: SupabaseClient,
+  tenantId: string,
+  expenseId: string,
+  receipt: { key: string; name: string },
+): Promise<Result<null>> {
+  const saved = await query<{ id: string }[]>(() =>
+    supabase
+      .from("expenses")
+      .update({ receipt_key: receipt.key, receipt_name: receipt.name })
+      .eq("tenant_id", tenantId)
+      .eq("id", expenseId)
+      .select("id"),
+  );
+  if (!saved.ok) return saved;
+  if (saved.data.length === 0) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: null };
+}
+
+export async function findExpense(
+  supabase: SupabaseClient,
+  tenantId: string,
+  expenseId: string,
+): Promise<Result<Expense | null>> {
+  const found = await query<ExpenseRow | null>(() =>
+    supabase
+      .from("expenses")
+      .select(EXPENSE_SELECT)
+      .eq("tenant_id", tenantId)
+      .eq("id", expenseId)
+      .maybeSingle<ExpenseRow>(),
+  );
+  if (!found.ok) return found;
+  return { ok: true, data: found.data ? mapExpense(found.data) : null };
+}
+
+export async function updateExpense(
+  supabase: SupabaseClient,
+  tenantId: string,
+  expenseId: string,
+  input: {
+    spentOn: string;
+    paidTo: string;
+    amountCents: number;
+    currency: string;
+    category: ExpenseCategory;
+    projectId: string | null;
+    contactId: string | null;
+    note: string | null;
+  },
+): Promise<Result<null>> {
+  const saved = await query<{ id: string }[]>(() =>
+    supabase
+      .from("expenses")
+      .update({
+        spent_on: input.spentOn,
+        paid_to: input.paidTo,
+        amount_cents: input.amountCents,
+        currency: input.currency,
+        category: input.category,
+        project_id: input.projectId,
+        contact_id: input.contactId,
+        note: input.note,
+      })
+      .eq("tenant_id", tenantId)
+      .eq("id", expenseId)
+      .select("id"),
+  );
+  if (!saved.ok) return saved;
+  if (saved.data.length === 0) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: null };
+}
+
+export async function deleteExpense(
+  supabase: SupabaseClient,
+  tenantId: string,
+  expenseId: string,
+): Promise<Result<{ receiptKey: string | null }>> {
+  const removed = await query<Array<{ receipt_key: string | null }>>(() =>
+    supabase
+      .from("expenses")
+      .delete()
+      .eq("tenant_id", tenantId)
+      .eq("id", expenseId)
+      .select("receipt_key"),
+  );
+  if (!removed.ok) return removed;
+  const row = removed.data[0];
+  if (!row) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: { receiptKey: row.receipt_key } };
+}

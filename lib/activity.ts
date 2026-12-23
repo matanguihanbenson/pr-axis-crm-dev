@@ -31,6 +31,9 @@ export const ACTIVITY_ACTIONS = [
   "invoice.voided",
   "invoice.reminded",
   "payment.recorded",
+  "expense.added",
+  "expense.updated",
+  "expense.deleted",
   "team.invited",
   "team.joined",
   "team.removed",
@@ -52,6 +55,7 @@ export const ACTIVITY_TARGET_TYPES = [
   "task",
   "quote",
   "invoice",
+  "expense",
   "team",
   "plan",
   "module",
@@ -146,6 +150,12 @@ export function activitySentence(entry: ActivityWords): string {
       return `${actor} sent a reminder for invoice ${label}.`;
     case "payment.recorded":
       return `${actor} recorded a payment on invoice ${label}.`;
+    case "expense.added":
+      return `${actor} added an expense paid to ${label}.`;
+    case "expense.updated":
+      return `${actor} changed an expense paid to ${label}.`;
+    case "expense.deleted":
+      return `${actor} deleted an expense paid to ${label}.`;
     case "team.invited":
       return `${actor} invited team member ${label}.`;
     case "team.joined":

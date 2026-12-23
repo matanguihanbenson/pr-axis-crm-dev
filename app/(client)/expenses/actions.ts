@@ -1,0 +1,255 @@
+"use server";
+
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireFeatureEnabled } from "@/lib/auth/modules";
+import { can, isClientRole } from "@/lib/auth/roles";
+import { getClientSession } from "@/lib/auth/session";
+import { deleteTenantFileObject, putTenantFileObject } from "@/lib/file-storage";
+import { recordActivity, userActor } from "@/lib/db/activity";
+import {
+  createExpense,
+  deleteExpense,
+  findExpense,
+  saveExpenseReceipt,
+  updateExpense,
+} from "@/lib/db/expenses";
+import { AppError } from "@/lib/errors";
+import { failAction } from "@/lib/errors/log";
+import {
+  EXPENSE,
+  EXPENSE_CATEGORIES,
+  isExpenseCategory,
+} from "@/lib/expenses";
+import { INVOICE_FILE, validateInvoiceFile } from "@/lib/invoice-files";
+import { parseInvoicePaymentAmount } from "@/lib/invoice-words";
+import { getServerSupabase } from "@/lib/supabase/server";
+
+const expenseSchema = z.object({
+  spentOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  paidTo: z.string().trim().min(1).max(160),
+  amount: z.string().trim().max(40),
+  currency: z.string().trim().regex(/^[A-Za-z]{3}$/),
+  category: z.enum(EXPENSE_CATEGORIES),
+  projectId: z.string().uuid().nullable(),
+  contactId: z.string().uuid().nullable(),
+  note: z.string().trim().max(1000).nullable(),
+});
+
+export type ExpenseFormInput = {
+  spentOn: string;
+  paidTo: string;
+  amount: string;
+  currency: string;
+  category: string;
+  projectId: string | null;
+  contactId: string | null;
+  note: string;
+  receipt: File | null;
+};
+
+async function context() {
+  const session = await getClientSession();
+  if (!session.ok) throw session.error;
+  const { tenant, role } = session.data;
+  if (!isClientRole(role) || !can(role, "settings.write")) {
+    throw new AppError("CRM_UNAUTHORIZED");
+  }
+  await requireFeatureEnabled(tenant.id, "expenses", "expenses");
+  const supabase = await getServerSupabase();
+  if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+  return { session: session.data, supabase };
+}
+
+async function caught(cause: unknown, fallback: string, tenantId?: string): Promise<string> {
+  if (!(cause instanceof AppError)) throw cause;
+  await failAction(cause, { tenantId, module: "expenses" });
+  return cause.code === "CRM_UNAUTHORIZED" || cause.code === "CRM_VALIDATION_FAILED"
+    ? fallback
+    : fallback;
+}
+
+type Parsed = {
+  spentOn: string;
+  paidTo: string;
+  amountCents: number;
+  currency: string;
+  category: (typeof EXPENSE_CATEGORIES)[number];
+  projectId: string | null;
+  contactId: string | null;
+  note: string | null;
+};
+
+function parse(input: ExpenseFormInput): { ok: true; data: Parsed } | { ok: false; error: string } {
+  const parsed = expenseSchema.safeParse(input);
+  if (!parsed.success) {
+    const field = parsed.error.issues[0]?.path[0];
+    if (field === "spentOn") return { ok: false, error: EXPENSE.badDate };
+    if (field === "paidTo") return { ok: false, error: EXPENSE.badPaidTo };
+    if (field === "currency") return { ok: false, error: EXPENSE.badCurrency };
+    if (field === "category") return { ok: false, error: EXPENSE.badCategory };
+    if (field === "note") return { ok: false, error: EXPENSE.badNote };
+    return { ok: false, error: EXPENSE.failed };
+  }
+  const amount = parseInvoicePaymentAmount(parsed.data.amount);
+  if (!amount.ok) return { ok: false, error: EXPENSE.badAmount };
+  if (amount.cents <= 0) return { ok: false, error: EXPENSE.badAmount };
+  if (!isExpenseCategory(parsed.data.category)) return { ok: false, error: EXPENSE.badCategory };
+  return {
+    ok: true,
+    data: {
+      spentOn: parsed.data.spentOn,
+      paidTo: parsed.data.paidTo,
+      amountCents: amount.cents,
+      currency: parsed.data.currency.toUpperCase(),
+      category: parsed.data.category,
+      projectId: parsed.data.projectId,
+      contactId: parsed.data.contactId,
+      note: parsed.data.note?.trim() ? parsed.data.note.trim() : null,
+    },
+  };
+}
+
+/** The receipt goes in the same object store as the other record files. */
+async function uploadReceipt(
+  tenantId: string,
+  expenseId: string,
+  file: File,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const checked = validateInvoiceFile({ name: file.name, size: file.size, type: file.type });
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const stored = await putTenantFileObject({
+    tenantId,
+    scopeId: expenseId,
+    fileId: randomUUID(),
+    contentType: checked.mimeType,
+    body: new Uint8Array(await file.arrayBuffer()),
+  });
+  if (!stored.ok) {
+    return {
+      ok: false,
+      error: stored.reason === "not_configured" ? INVOICE_FILE.notConfigured : INVOICE_FILE.failed,
+    };
+  }
+  const saved = await saveExpenseReceipt(
+    (await getServerSupabase()) as NonNullable<Awaited<ReturnType<typeof getServerSupabase>>>,
+    tenantId,
+    expenseId,
+    { key: stored.data.key, name: file.name.slice(0, 255) },
+  );
+  if (!saved.ok) return { ok: false, error: INVOICE_FILE.failed };
+  return { ok: true };
+}
+
+export async function addExpenseAction(
+  input: ExpenseFormInput,
+): Promise<{ error: string | null; id?: string }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    const parsed = parse(input);
+    if (!parsed.ok) return { error: parsed.error };
+
+    const made = await createExpense(supabase, tenantId, session.userId, parsed.data);
+    if (!made.ok) return { error: await caught(made.error, EXPENSE.failed, tenantId) };
+
+    if (input.receipt) {
+      const uploaded = await uploadReceipt(tenantId, made.data.id, input.receipt);
+      if (!uploaded.ok) {
+        return { error: uploaded.error, id: made.data.id };
+      }
+    }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "expense.added",
+      targetType: "expense",
+      targetLabel: parsed.data.paidTo,
+      targetId: made.data.id,
+    });
+
+    revalidatePath("/expenses");
+    return { error: null, id: made.data.id };
+  } catch (cause) {
+    return { error: await caught(cause, EXPENSE.failed, tenantId) };
+  }
+}
+
+export async function editExpenseAction(
+  expenseId: string,
+  input: ExpenseFormInput,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(expenseId).success) return { error: EXPENSE.notFound };
+    const parsed = parse(input);
+    if (!parsed.ok) return { error: parsed.error };
+
+    const existing = await findExpense(supabase, tenantId, expenseId);
+    if (!existing.ok) return { error: await caught(existing.error, EXPENSE.failed, tenantId) };
+    if (!existing.data) return { error: EXPENSE.notFound };
+
+    const saved = await updateExpense(supabase, tenantId, expenseId, parsed.data);
+    if (!saved.ok) return { error: await caught(saved.error, EXPENSE.failed, tenantId) };
+
+    if (input.receipt) {
+      const uploaded = await uploadReceipt(tenantId, expenseId, input.receipt);
+      if (!uploaded.ok) return { error: uploaded.error };
+    }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "expense.updated",
+      targetType: "expense",
+      targetLabel: parsed.data.paidTo,
+      targetId: expenseId,
+    });
+
+    revalidatePath("/expenses");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, EXPENSE.failed, tenantId) };
+  }
+}
+
+export async function deleteExpenseAction(
+  expenseId: string,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(expenseId).success) return { error: EXPENSE.notFound };
+
+    const existing = await findExpense(supabase, tenantId, expenseId);
+    if (!existing.ok) return { error: await caught(existing.error, EXPENSE.removeFailed, tenantId) };
+    if (!existing.data) return { error: EXPENSE.notFound };
+
+    const removed = await deleteExpense(supabase, tenantId, expenseId);
+    if (!removed.ok) return { error: await caught(removed.error, EXPENSE.removeFailed, tenantId) };
+
+    if (removed.data.receiptKey) {
+      await deleteTenantFileObject(tenantId, removed.data.receiptKey).catch(() => undefined);
+    }
+
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "expense.deleted",
+      targetType: "expense",
+      targetLabel: existing.data.paidTo,
+      targetId: expenseId,
+    });
+
+    revalidatePath("/expenses");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, EXPENSE.removeFailed, tenantId) };
+  }
+}
