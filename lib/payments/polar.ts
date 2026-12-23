@@ -75,12 +75,22 @@ function positiveInteger(value: unknown): number | null {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
+/** A charge can be zero when the days left are already paid. */
+function nonNegativeInteger(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = typeof value === "number" ? value : Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
 /**
  * The base URL is chosen only from POLAR_SANDBOX. True means sandbox, false
  * means live, and a missing or unknown value means "not configured", so a
  * sandbox token cannot reach the live host by accident when the flag is absent.
  */
 export function polarBaseUrl(): string | null {
+  // A test run points every call at one local server. Nothing else sets this.
+  const override = process.env.POLAR_API_URL?.trim();
+  if (override && /^https?:\/\//i.test(override)) return override.replace(/\/+$/, "");
   const flag = process.env.POLAR_SANDBOX?.trim().toLowerCase();
   if (flag === "true") return POLAR_SANDBOX_API;
   if (flag === "false") return POLAR_LIVE_API;
@@ -408,6 +418,10 @@ export type PolarSubscription = {
   status: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  /** The charge this reply states for a change, when it states one. */
+  chargeAmountCents: number | null;
+  /** The Polar order the change created, when the reply names it. */
+  chargeOrderId: string | null;
 };
 
 function parseSubscription(raw: unknown): PolarSubscription | null {
@@ -421,6 +435,11 @@ function parseSubscription(raw: unknown): PolarSubscription | null {
     status: text(data.status),
     currentPeriodEnd: timestampText(data.current_period_end),
     cancelAtPeriodEnd: data.cancel_at_period_end === true,
+    chargeAmountCents:
+      nonNegativeInteger(data.charge_amount) ??
+      nonNegativeInteger(data.pending_amount) ??
+      nonNegativeInteger(data.proration_amount),
+    chargeOrderId: text(data.charge_order_id) ?? text(data.order_id),
   };
 }
 
@@ -544,8 +563,56 @@ export async function findPolarSubscriptionByCustomer(
 }
 
 /**
+ * The charge a subscription change created, read from the newest order of that
+ * subscription when the reply itself carries no amount.
+ */
+async function readChangeCharge(
+  subscriptionId: string,
+): Promise<{ amountCents: number | null; orderId: string | null }> {
+  const access = polarAccess();
+  if (!access) return { amountCents: null, orderId: null };
+  try {
+    const response = await fetch(
+      `${access.baseUrl}/orders/?subscription_id=${encodeURIComponent(subscriptionId)}&limit=10`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${access.token}` },
+        signal: AbortSignal.timeout(15_000),
+      },
+    );
+    if (!response.ok) return { amountCents: null, orderId: null };
+    const json = await response.json().catch(() => null);
+    const items = Array.isArray(record(json).items) ? (record(json).items as unknown[]) : [];
+    const orders = items
+      .map(record)
+      .map((order) => {
+        const amountCents =
+          nonNegativeInteger(order.subtotal_amount) ??
+          nonNegativeInteger(order.total_amount) ??
+          nonNegativeInteger(order.amount);
+        if (amountCents === null) return null;
+        const created = Date.parse(text(order.created_at) ?? "");
+        return {
+          id: text(order.id),
+          amountCents,
+          created: Number.isNaN(created) ? 0 : created,
+        };
+      })
+      .filter((order): order is { id: string | null; amountCents: number; created: number } =>
+        order !== null,
+      );
+    const newest = orders.sort((a, b) => b.created - a.created)[0];
+    if (!newest) return { amountCents: null, orderId: null };
+    return { amountCents: newest.amountCents, orderId: newest.id };
+  } catch {
+    return { amountCents: null, orderId: null };
+  }
+}
+
+/**
  * Move one live subscription to another product now. Polar bills the difference
- * for the days left in the month when the plan starts at once.
+ * for the days left in the month when the plan starts at once, and the reply is
+ * read for the amount it charged, or the order that carries it.
  */
 export async function changePolarSubscription(input: {
   subscriptionId: string;
@@ -572,6 +639,17 @@ export async function changePolarSubscription(input: {
     const subscription = await readSubscriptionBody(response);
     if (!response.ok || !subscription) {
       return { ok: false, reason: "provider_error", status: response.status, detail: null };
+    }
+    if (subscription.chargeAmountCents === null) {
+      const charge = await readChangeCharge(subscription.id);
+      return {
+        ok: true,
+        data: {
+          ...subscription,
+          chargeAmountCents: charge.amountCents,
+          chargeOrderId: subscription.chargeOrderId ?? charge.orderId,
+        },
+      };
     }
     return { ok: true, data: subscription };
   } catch (cause) {

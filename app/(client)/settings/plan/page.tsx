@@ -71,6 +71,7 @@ export default async function PlanPaymentPage() {
     grace: graceInfo,
     scheduledPlan: session.data.tenant.scheduled_plan ?? null,
     scheduledPlanAt: session.data.tenant.scheduled_plan_at ?? null,
+    periodEnd: session.data.tenant.plan_period_end ?? null,
     timezone: session.data.tenant.timezone ?? null,
     planState: planStateRead.ok ? planStateRead.data : null,
   });

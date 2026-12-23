@@ -15,6 +15,7 @@ import {
   PLAN_LABEL,
   type PaymentPlanCode,
 } from "@/lib/plans";
+import { dayMonthWords } from "./plan-change";
 import { paymentGraceBanner, type PaymentGraceBannerModel, type PaymentGraceInfo } from "./grace";
 import type { PaymentMethodView, PaymentProviderId } from "./types";
 
@@ -71,6 +72,7 @@ export type PaymentScreenModel = {
   setupLine: string | null;
   upgradeRule: string;
   scheduledChange: { planLabel: string; dateLabel: string } | null;
+  cancel: { visible: boolean; body: string };
   methods: PaymentMethodView[];
   showUsd: boolean;
   showPhp: boolean;
@@ -104,13 +106,23 @@ export const PAYMENT_COPY = {
   notChange: "This business cannot move to that plan.",
   notDowngrade: "Use the scheduled move for a lower plan.",
   planChangeFailed: "The plan change could not be saved. Nothing changed. Try again.",
+  changeUnavailable:
+    "The plan could not be changed right now. Nothing changed. Ask the platform team for help.",
+  planChangedTitle: "Plan changed",
+  planChangedCharge: (planLabel: string, chargeWords: string, nextWords: string, dateLabel: string) =>
+    `You are on ${planLabel} now. We charged ${chargeWords} today. Your next bill is ${nextWords} on ${dateLabel}.`,
+  planChangedNone: (planLabel: string, nextWords: string, dateLabel: string) =>
+    `You are on ${planLabel} now. Nothing extra was charged today. Your next bill is ${nextWords} on ${dateLabel}.`,
+  planChangedPending: (planLabel: string, nextWords: string, dateLabel: string) =>
+    `You are on ${planLabel} now. The amount charged today is being confirmed. Your next bill is ${nextWords} on ${dateLabel}.`,
+  planChangeNotSaved: "Plan not changed",
   noPesoPrice: "No peso price is set.",
   planPriceNotSet: (plan: PaymentPlanCode) =>
     `Plan price is not set yet. Add plan_price_${plan} and plan_price_${plan}_php in system_settings, then try again.`,
   slotPriceNotSet:
     "The slot price is not set yet. Add business_slot_price and business_slot_price_php in system_settings, then try again.",
   upgradeRule:
-    "An up-plan move charges the full new price today, starts today and does not refund unused days. A down-plan move is scheduled for the end of the paid period; the current plan stays until that date, then the account drops and the next charge is the new price. Nothing changes before you confirm.",
+    "An up-plan move starts the new plan today. The difference for the rest of this month is charged today, and the days you already paid are not returned. Your next bill is the full new price. A down-plan move is scheduled for the end of the paid period; the current plan stays until that date, then the account drops and the next charge is the new price. Nothing changes before you confirm.",
   planSectionTitle: "Plans",
   planIncludesTitle: "What's included",
   currentPlan: "Current plan",
@@ -123,7 +135,19 @@ export const PAYMENT_COPY = {
   planChangeScheduledTitle: "Plan change scheduled",
   planChangeScheduled: (planLabel: string, dateLabel: string) =>
     `Move to ${planLabel} scheduled for ${dateLabel}.`,
-  planChangeNotSaved: "Plan change not saved",
+  cancelSectionTitle: "Cancel subscription",
+  cancelButton: "Cancel subscription",
+  cancelTitle: "Cancel subscription?",
+  cancelBody: (planLabel: string, dateLabel: string | null) =>
+    dateLabel
+      ? `The subscription ends on ${dateLabel}. ${planLabel} stays on until that day. On that day the account becomes Starter.`
+      : `The subscription ends at the end of the paid month. ${planLabel} stays on until then, and the account then becomes Starter.`,
+  cancelDoneTitle: "Subscription cancelled",
+  cancelDone: (planLabel: string, dateLabel: string | null) =>
+    dateLabel
+      ? `Subscription cancelled. ${planLabel} stays on until ${dateLabel}. Then the account becomes Starter.`
+      : `Subscription cancelled. ${planLabel} stays on until the end of the paid month. Then the account becomes Starter.`,
+  cancelNotSaved: "Subscription not cancelled",
   checkoutOpened: "Checkout opened",
   checkoutOpenedBody: (planLabel: string) =>
     `Finish the payment in the new tab to move to ${planLabel}.`,
@@ -269,6 +293,7 @@ export function paymentScreenModel(input: {
   scheduledPlan?: string | null;
   scheduledPlanAt?: string | null;
   timezone?: string | null;
+  periodEnd?: string | null;
   planState?: PlanLimitState | null;
 }): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
@@ -434,6 +459,16 @@ export function paymentScreenModel(input: {
     }
   }
 
+  const periodEndIso =
+    input.periodEnd && !Number.isNaN(Date.parse(input.periodEnd)) ? input.periodEnd : null;
+  const periodEndWords = periodEndIso
+    ? dayMonthWords(periodEndIso, input.timezone ?? "Asia/Manila")
+    : null;
+  const cancel = {
+    visible: input.currentPlan !== "starter" && scheduledChange === null,
+    body: PAYMENT_COPY.cancelBody(PLAN_LABEL[input.currentPlan], periodEndWords),
+  };
+
   const slotOncePhp = catalog.slotOncePhpCentavos;
   const slotMonthlyPhp = catalog.slotMonthlyPhpCentavos;
   const slotPurchaseOptions: PaymentOption[] = [];
@@ -460,6 +495,7 @@ export function paymentScreenModel(input: {
     setupLine,
     upgradeRule: PAYMENT_COPY.upgradeRule,
     scheduledChange,
+    cancel,
     methods,
     showUsd,
     showPhp,

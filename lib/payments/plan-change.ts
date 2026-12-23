@@ -109,7 +109,7 @@ export function addOneMonthWords(now: Date, timeZone: string): string {
 
 export function paymentPlanChangeCopy(input: PaymentPlanChangeCopyInput): string {
   if (input.direction === "up") {
-    return `Move to ${input.targetLabel} today? You pay ${input.amountWords} now. ${input.targetLabel} starts today and runs until ${input.periodEndWords}. ${input.currentLabel} ends today. The days left on ${input.currentLabel} are not refunded.`;
+    return `Move to ${input.targetLabel} now? ${input.targetLabel} starts today. The difference for the rest of this month is charged today; if that difference is zero, nothing extra is charged today. The days you already paid on ${input.currentLabel} are not returned. Your next bill is ${input.amountWords} on ${input.periodEndWords}.`;
   }
   return `Move to ${input.targetLabel} at the end of your paid month? You keep ${input.currentLabel} until ${input.periodEndWords}. On ${input.periodEndWords} the account becomes ${input.targetLabel} and the next charge is ${input.nextAmountWords}. Nothing changes today.`;
 }

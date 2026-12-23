@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check } from "lucide-react";
 import {
+  cancelSubscriptionAction,
+  changeSubscriptionAction,
   previewPlanChangeAction,
   schedulePlanChangeAction,
   startPaymentAction,
@@ -30,6 +32,7 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<ConfirmState | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
   const loadingToastId = useRef<string | undefined>(undefined);
 
   useEffect(() => {
@@ -97,12 +100,6 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
     setNotice(null);
 
     if (preview.direction === "up") {
-      const payTab = window.open("", "_blank");
-      if (!payTab) {
-        setError(PAYMENT_COPY.popupBlocked);
-        toast.error(PAYMENT_COPY.planChangeNotSaved, PAYMENT_COPY.popupBlocked);
-        return;
-      }
       setPending(plan.value);
       const loadingId = toast.show({
         type: "loading",
@@ -111,27 +108,22 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
       });
       loadingToastId.current = loadingId;
       try {
-        const result = await startPaymentAction({
-          kind: "plan_upgrade",
+        const result = await changeSubscriptionAction({
           plan: plan.value,
           provider,
         });
-        if (result.error || !result.checkoutUrl) {
-          payTab.close();
-          const message = result.error ?? PAYMENT_COPY.startFailed;
-          setError(message);
-          toast.error(PAYMENT_COPY.planChangeNotSaved, message);
+        if (result.error) {
+          setError(result.error);
+          toast.error(PAYMENT_COPY.planChangeNotSaved, result.error);
           return;
         }
-        payTab.location.href = result.checkoutUrl;
-        toast.success(
-          PAYMENT_COPY.checkoutOpened,
-          PAYMENT_COPY.checkoutOpenedBody(preview.targetLabel),
-        );
+        const notice = result.notice ?? PAYMENT_COPY.planChangedTitle;
+        setNotice(notice);
+        toast.success(PAYMENT_COPY.planChangedTitle, notice);
+        router.refresh();
       } catch {
-        payTab.close();
-        setError(PAYMENT_COPY.startFailed);
-        toast.error(PAYMENT_COPY.planChangeNotSaved, PAYMENT_COPY.startFailed);
+        setError(PAYMENT_COPY.changeUnavailable);
+        toast.error(PAYMENT_COPY.planChangeNotSaved, PAYMENT_COPY.changeUnavailable);
       } finally {
         if (loadingId) toast.dismiss(loadingId);
         if (loadingToastId.current === loadingId) loadingToastId.current = undefined;
@@ -170,6 +162,30 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
     } finally {
       if (loadingId) toast.dismiss(loadingId);
       if (loadingToastId.current === loadingId) loadingToastId.current = undefined;
+      setPending(null);
+    }
+  }
+
+  async function cancelSubscription() {
+    if (pending) return;
+    setError(null);
+    setNotice(null);
+    setPending("cancel");
+    try {
+      const result = await cancelSubscriptionAction({});
+      if (result.error) {
+        setError(result.error);
+        toast.error(PAYMENT_COPY.cancelNotSaved, result.error);
+        return;
+      }
+      const notice = result.notice ?? PAYMENT_COPY.cancelDoneTitle;
+      setNotice(notice);
+      toast.success(PAYMENT_COPY.cancelDoneTitle, notice);
+      router.refresh();
+    } catch {
+      setError(PAYMENT_COPY.changeUnavailable);
+      toast.error(PAYMENT_COPY.cancelNotSaved, PAYMENT_COPY.changeUnavailable);
+    } finally {
       setPending(null);
     }
   }
@@ -315,22 +331,58 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
         </Card>
       </section>
 
+      {model.cancel.visible ? (
+        <section aria-label={PAYMENT_COPY.cancelSectionTitle} className="space-y-2">
+          <h2 className="text-sm font-semibold text-ink">{PAYMENT_COPY.cancelSectionTitle}</h2>
+          <Card>
+            <CardHeader
+              title={PAYMENT_COPY.cancelSectionTitle}
+              description={model.cancel.body}
+            />
+            <CardBody className="border-t border-hairline pt-4">
+              <Button
+                variant="secondary"
+                disabled={pending !== null}
+                isLoading={pending === "cancel"}
+                onClick={() => {
+                  setError(null);
+                  setNotice(null);
+                  setCancelOpen(true);
+                }}
+              >
+                {PAYMENT_COPY.cancelButton}
+              </Button>
+            </CardBody>
+          </Card>
+        </section>
+      ) : null}
+
       <ConfirmDialog
         open={confirm !== null}
         title={
           confirm
             ? confirm.preview.direction === "up"
-              ? `Move to ${confirm.preview.targetLabel} today`
+              ? `Move to ${confirm.preview.targetLabel} now`
               : `Move to ${confirm.preview.targetLabel} at period end`
             : ""
         }
         description={confirm?.preview.confirmation ?? ""}
         confirmLabel={
-          confirm?.preview.direction === "up" ? "Continue to payment" : "Confirm plan change"
+          confirm?.preview.direction === "up" ? "Change plan now" : "Confirm plan change"
         }
         destructive={false}
         onConfirm={confirmPlanChange}
         onClose={() => setConfirm(null)}
+      />
+
+      <ConfirmDialog
+        open={cancelOpen}
+        title={PAYMENT_COPY.cancelTitle}
+        description={model.cancel.body}
+        confirmLabel={PAYMENT_COPY.cancelButton}
+        destructive={false}
+        onConfirm={cancelSubscription}
+        onClose={() => setCancelOpen(false)}
       />
     </div>
   );

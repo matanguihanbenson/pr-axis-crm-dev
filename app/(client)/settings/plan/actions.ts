@@ -2,6 +2,10 @@
 
 import { z } from "zod";
 import { getClientSession } from "@/lib/auth/session";
+import {
+  cancelTenantSubscription,
+  changeTenantSubscription,
+} from "@/lib/db/billing-subscription";
 import { startPaymentOrder } from "@/lib/db/payments";
 import {
   readPaymentPlanChangePreview,
@@ -15,7 +19,14 @@ import {
   readPaymentMethodSwitches,
 } from "@/lib/payments/methods";
 import { openHostedCheckout } from "@/lib/payments/checkout";
-import { planRank, type PaymentPlanChangePreview } from "@/lib/payments/plan-change";
+import {
+  addOneMonthWords,
+  dayMonthWords,
+  paymentMoneyWords,
+  planRank,
+  type PaymentPlanChangePreview,
+} from "@/lib/payments/plan-change";
+import { readPaymentCatalog } from "@/lib/payments/prices";
 import { getPaymentProvider } from "@/lib/payments/provider";
 import type { PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
 import { PAYMENT_COPY } from "@/lib/payments/words";
@@ -36,6 +47,11 @@ export type SchedulePlanChangeResult = {
   error: string | null;
   effectiveAt?: string;
   confirmation?: string;
+};
+
+export type SubscriptionChangeResult = {
+  error: string | null;
+  notice?: string;
 };
 
 const startSchema = z.object({
@@ -223,6 +239,179 @@ export async function startPaymentAction(input: unknown): Promise<StartPaymentRe
         error,
         { tenantId, module: "payments" },
         PAYMENT_COPY.startFailed,
+      ),
+    };
+  }
+}
+
+/**
+ * Move this business to a higher plan by changing its live Polar subscription.
+ * A business with no stored subscription is not sent to a new checkout: it gets
+ * one plain line, and the real reason goes to the health log. The order records
+ * the amount Polar charged, never the full target price.
+ */
+export async function changeSubscriptionAction(
+  input: unknown,
+): Promise<SubscriptionChangeResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") return { error: PAYMENT_COPY.onlyOwner };
+
+    const parsed = planChangeSchema.safeParse(input ?? {});
+    if (!parsed.success) return { error: PAYMENT_COPY.choose };
+    if (parsed.data.provider === "paymongo") {
+      return { error: PAYMENT_COPY.methodUnavailable };
+    }
+
+    const plan = parsed.data.plan;
+    const guarded = await guardAction(
+      {
+        scope: "payments-subscription-change",
+        key: session.data.userId,
+        limit: 10,
+        windowMs: 60_000,
+        maxBytes: 2 * 1024,
+        payload: input ?? null,
+        timeoutMs: 30_000,
+      },
+      async (): Promise<SubscriptionChangeResult> => {
+        const admin = getAdminSupabase();
+        if (!admin) return { error: PAYMENT_COPY.changeUnavailable };
+
+        const changed = await changeTenantSubscription(admin, {
+          tenantId: tenantId as string,
+          userId: session.data.userId,
+          plan,
+        });
+        if (!changed.ok) {
+          const reason = String(changed.error.detail.reason ?? "");
+          if (reason === "price_missing") {
+            return { error: PAYMENT_COPY.planPriceNotSet(plan) };
+          }
+          if (reason === "not_upgrade") return { error: PAYMENT_COPY.notUpgrade };
+          if (reason === "invalid_plan") return { error: PAYMENT_COPY.choose };
+          // No subscription, a dead id, or a refused Polar write. Log the real
+          // reason; the owner sees one plain line and a way to ask for help.
+          await logHealthEvent(admin, changed.error, {
+            tenantId: tenantId as string,
+            module: "payments",
+          });
+          return { error: PAYMENT_COPY.changeUnavailable };
+        }
+
+        const catalog = await readPaymentCatalog();
+        const timeZone = session.data.tenant.timezone ?? "Asia/Manila";
+        const nextWords = paymentMoneyWords(catalog.plans[plan].priceCents ?? 0, "USD");
+        const dateWords = changed.data.periodEnd
+          ? dayMonthWords(changed.data.periodEnd, timeZone)
+          : addOneMonthWords(new Date(), timeZone);
+        const targetLabel = PLAN_LABEL[plan];
+        const notice =
+          changed.data.amountCents === null
+            ? PAYMENT_COPY.planChangedPending(targetLabel, nextWords, dateWords)
+            : changed.data.amountCents === 0
+              ? PAYMENT_COPY.planChangedNone(targetLabel, nextWords, dateWords)
+              : PAYMENT_COPY.planChangedCharge(
+                  targetLabel,
+                  paymentMoneyWords(changed.data.amountCents, "USD"),
+                  nextWords,
+                  dateWords,
+                );
+        return { error: null, notice };
+      },
+    );
+
+    if (!guarded.ok) {
+      return {
+        error:
+          guarded.refusal.reason === "rate_limited"
+            ? PAYMENT_COPY.rateRefusal
+            : guarded.refusal.message,
+      };
+    }
+    return guarded.value;
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_PAYMENT_START_FAILED");
+    return {
+      error: await failAction(
+        error,
+        { tenantId, module: "payments" },
+        PAYMENT_COPY.changeUnavailable,
+      ),
+    };
+  }
+}
+
+/**
+ * Cancel this business's subscription at the end of the paid month. The plan
+ * stays until that day, then the shared scheduled move to Starter runs. Owner
+ * only, and the browser asks first.
+ */
+export async function cancelSubscriptionAction(
+  input?: unknown,
+): Promise<SubscriptionChangeResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") return { error: PAYMENT_COPY.onlyOwner };
+
+    const guarded = await guardAction(
+      {
+        scope: "payments-subscription-cancel",
+        key: session.data.userId,
+        limit: 10,
+        windowMs: 60_000,
+        maxBytes: 2 * 1024,
+        payload: input ?? null,
+        timeoutMs: 30_000,
+      },
+      async (): Promise<SubscriptionChangeResult> => {
+        const admin = getAdminSupabase();
+        if (!admin) return { error: PAYMENT_COPY.changeUnavailable };
+
+        const canceled = await cancelTenantSubscription(admin, {
+          tenantId: tenantId as string,
+        });
+        if (!canceled.ok) {
+          await logHealthEvent(admin, canceled.error, {
+            tenantId: tenantId as string,
+            module: "payments",
+          });
+          return { error: PAYMENT_COPY.changeUnavailable };
+        }
+
+        const timeZone = session.data.tenant.timezone ?? "Asia/Manila";
+        const dateWords = canceled.data.periodEnd
+          ? dayMonthWords(canceled.data.periodEnd, timeZone)
+          : null;
+        return {
+          error: null,
+          notice: PAYMENT_COPY.cancelDone(PLAN_LABEL[session.data.tenant.plan], dateWords),
+        };
+      },
+    );
+
+    if (!guarded.ok) {
+      return {
+        error:
+          guarded.refusal.reason === "rate_limited"
+            ? PAYMENT_COPY.rateRefusal
+            : guarded.refusal.message,
+      };
+    }
+    return guarded.value;
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_DATA_FAILED");
+    return {
+      error: await failAction(
+        error,
+        { tenantId, module: "payments" },
+        PAYMENT_COPY.changeUnavailable,
       ),
     };
   }
