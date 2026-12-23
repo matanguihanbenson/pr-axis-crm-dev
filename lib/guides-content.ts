@@ -6001,6 +6001,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Project added",
       "Project updated",
       "Stage changed",
+      "Job profit",
+      "Invoiced",
+      "Paid",
+      "Costs",
+      "Left",
+      "Open expenses",
+      "No costs on this project yet.",
       "Add a name for this project.",
       "Enter a value of zero or more.",
       "The due date must be on or after the start date.",
@@ -6026,6 +6033,18 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Read the **Money** card.",
         see: "**Total invoiced**, **Total paid** and **Still owed** from invoices linked to the project by company or client. Each number links to **Invoices**. With no invoices, read **No invoices on this project.**",
+      },
+      {
+        text: "Read the **Job profit** card under the Money card.",
+        see: "**Invoiced** and **Paid** from this project's invoices, then **Costs** from the expenses filed on this project and **Left**, which is **Paid** minus **Costs**. A draft or void invoice adds nothing, and a recorded payment counts once. Only the business currency is added to **Costs**; other currencies keep their own line under the list.",
+      },
+      {
+        text: "Read the line under the four numbers: the hours logged on this project and what is left per hour.",
+        see: "For example **40h logged on this project. 26,000 left over 40h, 650 an hour.** With no hours, read **No hours logged on this project yet, so there is no hourly figure.** The card also says plainly that **Left** does not pay your own hours.",
+      },
+      {
+        text: "Read the last three expenses on this project, newest first, then press **Show more** for the next three.",
+        see: "Each row shows the date, who you paid, the category and the amount. Press a row to open **Expenses**. With no expenses, read **No costs on this project yet.** and press **Open expenses** to add one.",
       },
       {
         text: "Read the **Tasks** card when Tasks is on.",
@@ -6086,6 +6105,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If deleting says **That time entry is not in this business.** or **You can only delete your own time entry.**, reload the page. Only the person who logged the time or an owner may delete it.",
       "If a running timer cannot be changed, read **A running timer cannot be edited. Stop it first.** and press **Stop**.",
       "If time tracking is off for your business, the **Time** card, timer and **Log time** do not appear. Ask pr-axis to turn on Projects.",
+      "If **Costs** and **Left** are missing from **Job profit**, the Expenses module is off for this business. The card reads **Costs are switched off for this business.** Turn the module on in **Settings**, **Modules**.",
     ],
     whatHappensNext:
       "Read [[projects/the-projects-page]] to add another project, or [[contacts-companies/the-contact-page]] to see the project block on a person.",
