@@ -6,7 +6,12 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { deleteTenantFileObject, putTenantFileObject } from "@/lib/file-storage";
+import {
+  createSignedTenantFileUrl,
+  deleteTenantFileObject,
+  putTenantFileObject,
+  tenantFileExists,
+} from "@/lib/file-storage";
 import { recordActivity, userActor } from "@/lib/db/activity";
 import {
   createExpense,
@@ -21,6 +26,7 @@ import {
   EXPENSE,
   EXPENSE_CATEGORIES,
   isExpenseCategory,
+  receiptFileName,
 } from "@/lib/expenses";
 import { INVOICE_FILE, validateInvoiceFile } from "@/lib/invoice-files";
 import { parseInvoicePaymentAmount } from "@/lib/invoice-words";
@@ -251,5 +257,38 @@ export async function deleteExpenseAction(
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, EXPENSE.removeFailed, tenantId) };
+  }
+}
+
+/** A short-lived link to one receipt, for a person who may change money. */
+export async function expenseReceiptLinkAction(
+  expenseId: string,
+): Promise<{ url: string; fileName: string } | { error: string }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(expenseId).success) return { error: EXPENSE.notFound };
+
+    const existing = await findExpense(supabase, tenantId, expenseId);
+    if (!existing.ok) return { error: EXPENSE.receiptLinkFailed };
+    if (!existing.data) return { error: EXPENSE.notFound };
+    const receiptKey = existing.data.receiptKey;
+    if (!receiptKey) return { error: EXPENSE.receiptGone };
+
+    const found = await tenantFileExists(tenantId, receiptKey);
+    if (!found.ok) return { error: EXPENSE.receiptLinkFailed };
+    if (!found.data.exists) return { error: EXPENSE.receiptGone };
+
+    const signed = await createSignedTenantFileUrl(tenantId, receiptKey);
+    if (!signed.ok) return { error: EXPENSE.receiptLinkFailed };
+
+    return {
+      url: signed.data.url,
+      fileName: receiptFileName(existing.data.spentOn, existing.data.category, existing.data.receiptName),
+    };
+  } catch (cause) {
+    await caught(cause, EXPENSE.receiptLinkFailed, tenantId);
+    return { error: EXPENSE.receiptLinkFailed };
   }
 }

@@ -7,7 +7,9 @@ import { INVOICE_STATES, type CustomerInvoiceState } from "@/lib/invoice-words";
 import { toDownloadCsv } from "@/lib/utils/csv";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
+import { EXPENSE_CSV_HEADERS, expenseCsvRows } from "@/lib/expenses";
 import { listCustomerInvoicesForExport } from "./customer-invoices";
+import { listExpensesForSummary } from "./expenses";
 import { listPaymentsForExport } from "./customer-payments";
 import { listArchivedDeals, type ArchivedDeal } from "./opportunity-archive";
 import { listOpportunityCards } from "./opportunities";
@@ -38,6 +40,7 @@ export const LIST_EXPORT_KINDS = [
   "visits",
   "quotes",
   "services",
+  "expenses",
 ] as const;
 export type ListExportKind = (typeof LIST_EXPORT_KINDS)[number];
 
@@ -593,6 +596,26 @@ async function readQuotesExport(
   };
 }
 
+async function readExpensesExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = dateInZone(now, timeZone);
+  const rows = await listExpensesForSummary(supabase, tenant.id);
+  if (!rows.ok) return rows;
+  const csvRows = expenseCsvRows(rows.data);
+  return {
+    ok: true,
+    data: {
+      filename: `expenses-${today}.csv`,
+      csv: toDownloadCsv([...EXPENSE_CSV_HEADERS], csvRows),
+      rowCount: csvRows.length,
+    },
+  };
+}
+
 async function readServicesExport(
   supabase: SupabaseClient,
   tenant: ExportTenant,
@@ -646,5 +669,7 @@ export async function readListExport(
       return readQuotesExport(supabase, tenant, params, now);
     case "services":
       return readServicesExport(supabase, tenant, now);
+    case "expenses":
+      return readExpensesExport(supabase, tenant, now);
   }
 }

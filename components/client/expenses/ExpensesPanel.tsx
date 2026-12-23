@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { DateInput } from "@astryxdesign/core/DateInput";
 import type { ISODateString } from "@astryxdesign/core/Calendar";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { Modal } from "@/components/shared/Modal";
 import { Pagination } from "@/components/shared/Pagination";
 import { useToast } from "@/components/shared/useToast";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { Input, Select, Textarea } from "@/components/ui/Input";
@@ -16,6 +16,7 @@ import {
   addExpenseAction,
   deleteExpenseAction,
   editExpenseAction,
+  expenseReceiptLinkAction,
 } from "@/app/(client)/expenses/actions";
 import type { Expense } from "@/lib/db/expenses";
 import {
@@ -79,6 +80,51 @@ export function ExpensesPanel({
   const [error, setError] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<Expense | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
+  const [receiptGone, setReceiptGone] = useState<string[]>([]);
+  const [receiptBusy, setReceiptBusy] = useState<string | null>(null);
+
+  async function receiptLink(expense: Expense): Promise<{ url: string; fileName: string } | null> {
+    setReceiptBusy(expense.id);
+    try {
+      const result = await expenseReceiptLinkAction(expense.id);
+      if ("error" in result) {
+        setReceiptGone((current) => [...current, expense.id]);
+        toast.error(EXPENSE.receiptOpen, result.error);
+        return null;
+      }
+      setReceiptGone((current) => current.filter((id) => id !== expense.id));
+      return result;
+    } catch {
+      toast.error(EXPENSE.receiptOpen, EXPENSE.receiptLinkFailed);
+      return null;
+    } finally {
+      setReceiptBusy(null);
+    }
+  }
+
+  async function openReceipt(expense: Expense) {
+    const link = await receiptLink(expense);
+    if (link) window.open(link.url, "_blank", "noopener,noreferrer");
+  }
+
+  async function downloadReceipt(expense: Expense) {
+    const link = await receiptLink(expense);
+    if (!link) return;
+    try {
+      const response = await fetch(link.url, { cache: "no-store" });
+      if (!response.ok) throw new Error("gone");
+      const blob = await response.blob();
+      const href = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = href;
+      anchor.download = link.fileName;
+      anchor.click();
+      URL.revokeObjectURL(href);
+    } catch {
+      setReceiptGone((current) => [...current, expense.id]);
+      toast.error(EXPENSE.receiptDownload, EXPENSE.receiptGone);
+    }
+  }
 
   function openAdd() {
     setEditing(null);
@@ -211,11 +257,14 @@ export function ExpensesPanel({
           title={EXPENSE.title}
           description={`${total === 1 ? "1 expense" : `${total} expenses`} · ${EXPENSE.totalLine(totalsLine)}`}
           action={
-            canWrite ? (
-              <Button type="button" size="sm" variant="secondary" className="min-h-11" onClick={openAdd}>
-                {EXPENSE.add}
-              </Button>
-            ) : null
+            <div className="flex flex-wrap items-center gap-1">
+              <DownloadCsvButton kind="expenses" />
+              {canWrite ? (
+                <Button type="button" size="sm" variant="secondary" className="min-h-11" onClick={openAdd}>
+                  {EXPENSE.add}
+                </Button>
+              ) : null}
+            </div>
           }
         />
         <CardBody flush className="border-t border-hairline">
@@ -240,7 +289,34 @@ export function ExpensesPanel({
                         <p className="text-xs text-muted wrap-anywhere">{expense.note}</p>
                       ) : null}
                       {expense.receiptName ? (
-                        <Badge tone="neutral">{expense.receiptName}</Badge>
+                        receiptGone.includes(expense.id) ? (
+                          <p className="text-xs text-muted">{EXPENSE.receiptGone}</p>
+                        ) : canWrite ? (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="min-h-11 sm:min-h-0"
+                              isLoading={receiptBusy === expense.id}
+                              onClick={() => void openReceipt(expense)}
+                            >
+                              {EXPENSE.receiptOpen}
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="min-h-11 sm:min-h-0"
+                              disabled={receiptBusy !== null}
+                              onClick={() => void downloadReceipt(expense)}
+                            >
+                              {EXPENSE.receiptDownload}
+                            </Button>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted wrap-anywhere">{expense.receiptName}</p>
+                        )
                       ) : null}
                     </div>
                     <p className="text-sm font-medium tabular-nums text-ink wrap-anywhere">

@@ -18,6 +18,7 @@ const FEATURE_BY_KIND: Record<ListExportKind, { moduleId: ModuleId; featureId: s
   visits: { moduleId: "appointment", featureId: "calendar" },
   quotes: { moduleId: "core_crm", featureId: "quotes" },
   services: { moduleId: "core_crm", featureId: "services" },
+  expenses: { moduleId: "expenses", featureId: "expenses" },
 };
 
 function refused(status: number, message: string): Response {

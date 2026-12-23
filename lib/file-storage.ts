@@ -152,6 +152,29 @@ export async function deleteTenantFileObject(
   }
 }
 
+/** True only when the object is still in the bucket. A missing object reads as false. */
+export async function tenantFileExists(
+  tenantId: string,
+  key: string,
+  options: FileStorageOptions = {},
+): Promise<FileStorageResult<{ exists: boolean }>> {
+  if (!isTenantFileKey(tenantId, key)) return { ok: false, reason: "invalid_key" };
+
+  const config = configFromEnv(options.env ?? process.env);
+  if (!config) return { ok: false, reason: "not_configured" };
+
+  try {
+    const aws = clientFor(config);
+    const signed = await aws.sign(objectUrl(config, key), { method: "HEAD" });
+    const response = await (options.fetcher ?? globalThis.fetch)(signed);
+    if (response.status === 404) return { ok: true, data: { exists: false } };
+    if (!response.ok) return { ok: false, reason: "request_failed", status: response.status };
+    return { ok: true, data: { exists: true } };
+  } catch {
+    return { ok: false, reason: "request_failed" };
+  }
+}
+
 export async function createSignedTenantFileUrl(
   tenantId: string,
   key: string,

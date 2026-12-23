@@ -6,7 +6,10 @@ import {
   EXPENSE,
   EXPENSE_CATEGORIES,
   EXPENSE_CATEGORY_LABEL,
+  EXPENSE_CSV_HEADERS,
   EXPENSE_PAGE_SIZE,
+  expenseCsvRows,
+  receiptFileName,
   expenseListTotalCents,
   expenseMonthTotalCents,
   expenseTopCategories,
@@ -89,6 +92,78 @@ test("the new table is tenant scoped and money matches an invoice", () => {
   assert.ok(sql.includes("alter table public.expenses enable row level security"));
   assert.ok(sql.includes("using (tenant_id = public.app_current_tenant_id())"));
   assert.ok(sql.includes("revoke all on public.expenses from public, anon, authenticated"));
+});
+
+test("the CSV has the named columns and one row per expense", () => {
+  assert.deepEqual([...EXPENSE_CSV_HEADERS], [
+    "Date",
+    "Paid to",
+    "Category",
+    "Project",
+    "Customer",
+    "Amount",
+    "Currency",
+    "Note",
+    "Receipt file name",
+  ]);
+  const rows = expenseCsvRows([
+    {
+      spentOn: "2026-12-23",
+      paidTo: "Host, Inc",
+      category: "hosting",
+      projectName: "Site build",
+      contactName: "Ada Cruz",
+      amountCents: 250050,
+      currency: "PHP",
+      note: "3 months",
+      receiptName: "inv-88.pdf",
+    },
+    {
+      spentOn: "2026-12-01",
+      paidTo: "Font shop",
+      category: "stock",
+      projectName: null,
+      contactName: null,
+      amountCents: 9900,
+      currency: "USD",
+      note: null,
+      receiptName: null,
+    },
+  ]);
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], [
+    "2026-12-23",
+    "Host, Inc",
+    EXPENSE_CATEGORY_LABEL.hosting,
+    "Site build",
+    "Ada Cruz",
+    "2500.50",
+    "PHP",
+    "3 months",
+    "inv-88.pdf",
+  ]);
+  assert.deepEqual(rows[1].slice(3, 8), ["", "", "99.00", "USD", ""]);
+  assert.equal(rows[1][8], "");
+});
+
+test("a receipt link says the file is gone when storage has no file", () => {
+  const actions = readFileSync("app/(client)/expenses/actions.ts", "utf8");
+  assert.ok(actions.includes("const found = await tenantFileExists(tenantId, receiptKey);"));
+  assert.match(actions, /if \(!found\.data\.exists\) return \{ error: EXPENSE\.receiptGone \};/);
+  assert.ok(actions.includes("createSignedTenantFileUrl(tenantId, receiptKey)"));
+  assert.ok(actions.includes("isClientRole(role) || !can(role, \"settings.write\")"));
+  const panel = readFileSync("components/client/expenses/ExpensesPanel.tsx", "utf8");
+  assert.ok(panel.includes("expenseReceiptLinkAction(expense.id)"));
+  assert.ok(panel.includes("EXPENSE.receiptGone"));
+  assert.ok(panel.includes('window.open(link.url, "_blank", "noopener,noreferrer")'));
+  assert.ok(panel.includes("anchor.download = link.fileName"));
+  assert.ok(panel.includes('<DownloadCsvButton kind="expenses" />'));
+});
+
+test("a receipt download name is plain", () => {
+  assert.equal(receiptFileName("2026-12-23", "hosting", "Invoice 88.PDF"), "receipt-2026-12-23-hosting.pdf");
+  assert.equal(receiptFileName("2026-12-23", "stock", null), "receipt-2026-12-23-stock.pdf");
+  assert.equal(receiptFileName("2026-12-23", "ads", "shot.jpeg"), "receipt-2026-12-23-ads.jpeg");
 });
 
 test("the page asks for its module and reads one summary", () => {

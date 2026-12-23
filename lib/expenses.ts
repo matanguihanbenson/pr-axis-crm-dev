@@ -91,14 +91,70 @@ export const EXPENSE = {
   removeConfirm: "Delete expense",
   removeDescription: (paidTo: string, amountWords: string) =>
     `This removes ${amountWords} paid to ${paidTo} from your totals.`,
-  receiptOpen: "Open receipt",
   receiptMissing: "The receipt file is not available.",
   thisMonth: "This month",
   lastMonth: "Last month",
   topCategories: "Top categories this month",
   noTopCategories: "No expense this month yet.",
   totalLine: (words: string) => `Total: ${words}`,
+  exportPress: "Export",
+  exportDetail: "Every expense in the list, as a spreadsheet file.",
+  receiptOpen: "Open receipt",
+  receiptDownload: "Download",
+  receiptGone: "The receipt file is gone from storage. Add it again on this expense.",
+  receiptLinkFailed: "The receipt link could not be made. Try again.",
 } as const;
+
+/** `receipt-2026-12-23-hosting.pdf`, with the stored file's own ending. */
+export function receiptFileName(
+  spentOn: string,
+  category: ExpenseCategory,
+  storedName: string | null,
+): string {
+  const dot = storedName ? storedName.lastIndexOf(".") : -1;
+  const extension = dot >= 0 && storedName ? storedName.slice(dot).toLowerCase() : ".pdf";
+  const safe = /^\.[a-z0-9]{2,5}$/.test(extension) ? extension : ".pdf";
+  return `receipt-${spentOn}-${category}${safe}`;
+}
+
+export const EXPENSE_CSV_HEADERS = [
+  "Date",
+  "Paid to",
+  "Category",
+  "Project",
+  "Customer",
+  "Amount",
+  "Currency",
+  "Note",
+  "Receipt file name",
+] as const;
+
+/** One CSV row per expense, in the order the export names them. */
+export function expenseCsvRows(
+  rows: ReadonlyArray<{
+    spentOn: string;
+    paidTo: string;
+    category: ExpenseCategory;
+    projectName: string | null;
+    contactName: string | null;
+    amountCents: number;
+    currency: string;
+    note: string | null;
+    receiptName: string | null;
+  }>,
+): string[][] {
+  return rows.map((row) => [
+    row.spentOn,
+    row.paidTo,
+    EXPENSE_CATEGORY_LABEL[row.category],
+    row.projectName ?? "",
+    row.contactName ?? "",
+    (row.amountCents / 100).toFixed(2),
+    row.currency,
+    row.note ?? "",
+    row.receiptName ?? "",
+  ]);
+}
 
 export type ExpenseSummaryRow = {
   spentOn: string;
