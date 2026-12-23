@@ -78,6 +78,7 @@ export type PaymentScreenModel = {
     title: string;
     body: string;
     canKeep: boolean;
+    canStay: boolean;
   };
   cancel: { visible: boolean; body: string };
   methods: PaymentMethodView[];
@@ -123,6 +124,12 @@ export const PAYMENT_COPY = {
   planChangedPending: (planLabel: string, nextWords: string, dateLabel: string) =>
     `You are on ${planLabel} now. The amount charged today is being confirmed. Your next bill is ${nextWords} on ${dateLabel}.`,
   planChangeNotSaved: "Plan not changed",
+  stayButton: (planLabel: string) => `Stay on ${planLabel}`,
+  stayTitle: "Staying on your plan",
+  stayDone: (planLabel: string, dateLabel: string) =>
+    `Stays on ${planLabel}. Nothing changes on ${dateLabel}.`,
+  schedulePolarFailed:
+    "The plan move could not be set up at Polar. Nothing changed. Ask the platform team for help.",
   noPesoPrice: "No peso price is set.",
   planPriceNotSet: (plan: PaymentPlanCode) =>
     `Plan price is not set yet. Add plan_price_${plan} and plan_price_${plan}_php in system_settings, then try again.`,
@@ -507,7 +514,7 @@ export function paymentScreenModel(input: {
   const scheduledDateLabel = scheduledChange?.dateLabel ?? null;
   const state: PaymentScreenModel["state"] =
     input.currentPlan === "starter"
-      ? { visible: false, kind: "paid", title: "", body: "", canKeep: false }
+      ? { visible: false, kind: "paid", title: "", body: "", canKeep: false, canStay: false }
       : scheduledPlan === "starter"
         ? {
             visible: true,
@@ -515,6 +522,7 @@ export function paymentScreenModel(input: {
             title: PAYMENT_COPY.stateCancelledTitle,
             body: PAYMENT_COPY.stateCancelledBody(currentLabel, scheduledDateLabel ?? periodEndWords),
             canKeep: true,
+            canStay: false,
           }
         : scheduledPlan
           ? {
@@ -527,6 +535,7 @@ export function paymentScreenModel(input: {
                 scheduledDateLabel,
               ),
               canKeep: false,
+              canStay: true,
             }
           : {
               visible: true,
@@ -534,6 +543,7 @@ export function paymentScreenModel(input: {
               title: PAYMENT_COPY.stateActiveTitle,
               body: PAYMENT_COPY.stateActiveBody(currentLabel, periodEndWords),
               canKeep: false,
+              canStay: false,
             };
 
   const slotOncePhp = catalog.slotOncePhpCentavos;

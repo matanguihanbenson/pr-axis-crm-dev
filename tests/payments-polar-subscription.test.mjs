@@ -44,9 +44,13 @@ mock.module("@/lib/payments/receipt", () => ({
   },
 }));
 
-const { changeSubscriptionAction, cancelSubscriptionAction, keepSubscriptionAction } = await import(
-  "@/app/(client)/settings/plan/actions"
-);
+const {
+  changeSubscriptionAction,
+  cancelSubscriptionAction,
+  keepSubscriptionAction,
+  schedulePlanChangeAction,
+  stayOnPlanAction,
+} = await import("@/app/(client)/settings/plan/actions");
 const { POST } = await import("@/app/api/webhooks/polar/route");
 const { PAYMENT_COPY, paymentScreenModel } = await import("@/lib/payments/words");
 const { settleScheduledPlan } = await import("@/lib/db/plan-change");
@@ -84,7 +88,13 @@ const SETTING_VALUES = {
 };
 const SWITCH_KEYS = ["payment_method_paymongo_enabled", "payment_method_polar_enabled"];
 const PRODUCT_KEY = "polar_product_plan_full_automate";
-const ALL_SAVED_KEYS = [...Object.keys(SETTING_VALUES), ...SWITCH_KEYS, PRODUCT_KEY];
+const GROWTH_PRODUCT_KEY = "polar_product_plan_crm_system";
+const ALL_SAVED_KEYS = [
+  ...Object.keys(SETTING_VALUES),
+  ...SWITCH_KEYS,
+  PRODUCT_KEY,
+  GROWTH_PRODUCT_KEY,
+];
 const savedSettings = new Map();
 
 const tenants = [];
@@ -106,6 +116,8 @@ let tenantH;
 let tenantI;
 let ownerI;
 let tenantJ;
+let tenantK;
+let tenantL;
 
 let server;
 let baseUrl;
@@ -115,6 +127,7 @@ const customerEmails = new Map();
 const sharedEmail = `polar-shared-owner-${stamp}@example.com`;
 const patchAmounts = new Map();
 const deletePeriodEnds = new Map();
+const failPatch = new Set();
 const calls = [];
 
 async function setSetting(key, value) {
@@ -302,6 +315,7 @@ function startFakePolar() {
         const id = decodeURIComponent(path.slice("/v1/subscriptions/".length));
         const row = subs.get(id);
         if (!row) return send(404, { detail: "Not Found" });
+        if (failPatch.has(id)) return send(500, { detail: "polar write refused" });
         const next =
           body?.cancel_at_period_end === false
             ? { ...row, cancel_at_period_end: false, canceled_at: null, ends_at: null }
@@ -378,6 +392,10 @@ beforeAll(async () => {
     PRODUCT_KEY,
     JSON.stringify({ id: "prod_agency_fake", amountCents: 4900, currency: "USD", interval: "month" }),
   );
+  await setSetting(
+    GROWTH_PRODUCT_KEY,
+    JSON.stringify({ id: "prod_growth_fake", amountCents: 1900, currency: "USD", interval: "month" }),
+  );
 
   tenantA = await makeTenant("a", {
     polar_subscription_id: "sub_live_a",
@@ -406,6 +424,16 @@ beforeAll(async () => {
     polar_subscription_id: "sub_canceled_j",
     polar_customer_id: "cus_j",
   });
+  tenantK = await makeTenant("k", {
+    plan: "full_automate",
+    polar_subscription_id: "sub_live_k",
+    polar_customer_id: "cus_k",
+  });
+  tenantL = await makeTenant("l", {
+    plan: "full_automate",
+    polar_subscription_id: "sub_live_l",
+    polar_customer_id: "cus_l",
+  });
 
   subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
@@ -422,6 +450,8 @@ beforeAll(async () => {
     ...subscription("sub_canceled_j", "cus_j", tenantJ.id),
     status: "canceled",
   });
+  subs.set("sub_live_k", subscription("sub_live_k", "cus_k", tenantK.id, "prod_agency_fake"));
+  subs.set("sub_live_l", subscription("sub_live_l", "cus_l", tenantL.id, "prod_agency_fake"));
 });
 
 afterAll(async () => {
@@ -719,6 +749,70 @@ test("a stored subscription Polar reports as cancelled is not treated as live", 
   assert.equal((await tenantRow(tenantJ.id)).scheduled_plan, null, "no Starter move was scheduled");
 });
 
+test("a scheduled down-move points Polar at the lower plan, and Stay puts it back", async () => {
+  currentSession = sessionFor(ownerI, tenantK);
+  const before = await tenantRow(tenantK.id);
+  const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+
+  const scheduled = await schedulePlanChangeAction({ plan: "crm_system", provider: "polar" });
+  assert.equal(scheduled.error, null, JSON.stringify(scheduled));
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch + 1, "one PATCH was sent");
+  const down = calls.filter((call) => call.method === "PATCH").at(-1);
+  assert.equal(down.path, "/v1/subscriptions/sub_live_k");
+  assert.deepEqual(down.body, { product_id: "prod_growth_fake", proration_behavior: "next_period" });
+
+  const moved = await tenantRow(tenantK.id);
+  assert.equal(moved.plan, "full_automate", "the plan stays until the date");
+  assert.equal(moved.scheduled_plan, "crm_system");
+  assert.ok(moved.plan_period_end, "the paid period end is known");
+
+  const stayed = await stayOnPlanAction({});
+  assert.equal(stayed.error, null, JSON.stringify(stayed));
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch + 2, "one PATCH put it back");
+  const back = calls.filter((call) => call.method === "PATCH").at(-1);
+  assert.equal(back.path, "/v1/subscriptions/sub_live_k");
+  assert.deepEqual(back.body, { product_id: "prod_agency_fake", proration_behavior: "next_period" });
+
+  const kept = await tenantRow(tenantK.id);
+  assert.equal(kept.plan, "full_automate", "the current plan stays");
+  assert.equal(kept.scheduled_plan, null, "the move is cleared");
+  assert.equal(kept.scheduled_plan_at, null);
+  assert.equal(
+    kept.plan_period_end,
+    moved.plan_period_end,
+    "Stay does not move the paid period",
+  );
+  assert.match(stayed.notice ?? "", /^Stays on Agency\. Nothing changes on /);
+
+  const activity = await service
+    .from("activity_log")
+    .select("action, target_label")
+    .eq("tenant_id", tenantK.id)
+    .eq("action", "plan.changed");
+  assert.equal(activity.error, null, String(activity.error));
+  assert.ok(activity.data.length >= 1, "an activity row was written");
+  assert.equal(activity.data.at(-1).target_label, "Agency");
+});
+
+test("a refused Polar change leaves the down-move unscheduled with one plain line", async () => {
+  failPatch.add("sub_live_l");
+  currentSession = sessionFor(ownerI, tenantL);
+  const before = await tenantRow(tenantL.id);
+
+  const result = await schedulePlanChangeAction({ plan: "crm_system", provider: "polar" });
+  assert.equal(result.error, PAYMENT_COPY.schedulePolarFailed);
+  assert.equal(
+    result.error,
+    "The plan move could not be set up at Polar. Nothing changed. Ask the platform team for help.",
+  );
+
+  const row = await tenantRow(tenantL.id);
+  assert.equal(row.plan, "full_automate");
+  assert.equal(row.scheduled_plan, null, "nothing was scheduled");
+  assert.equal(row.scheduled_plan_at, null);
+  assert.equal(row.plan_period_end, before.plan_period_end);
+});
+
 test("the signed webhook fills both Polar ids on the business", async () => {
   const subscriptionId = `sub_hook_${stamp}`;
   const customerId = `cus_hook_${stamp}`;
@@ -809,4 +903,7 @@ test("the state card says paid, cancelled with a keep button, or a scheduled cha
   assert.equal(scheduled.state.kind, "scheduled");
   assert.match(scheduled.state.body, new RegExp(`Agency starts on ${dateWords}`));
   assert.equal(scheduled.state.canKeep, false);
+  assert.equal(scheduled.state.canStay, true, "a scheduled down-move can be undone");
+  assert.equal(cancelled.state.canStay, false);
+  assert.equal(paid.state.canStay, false);
 });

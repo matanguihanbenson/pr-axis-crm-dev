@@ -707,6 +707,8 @@ export async function uncancelPolarSubscription(
 export async function changePolarSubscription(input: {
   subscriptionId: string;
   productId: string;
+  /** "next_period" schedules the product change for the next bill, with no charge today. */
+  proration?: "invoice" | "next_period";
 }): Promise<ApiResult<PolarSubscription>> {
   const access = polarAccess();
   if (!access) return { ok: false, reason: "not_configured", status: null, detail: null };
@@ -721,7 +723,7 @@ export async function changePolarSubscription(input: {
         },
         body: JSON.stringify({
           product_id: input.productId,
-          proration_behavior: "invoice",
+          proration_behavior: input.proration ?? "invoice",
         }),
         signal: AbortSignal.timeout(20_000),
       },

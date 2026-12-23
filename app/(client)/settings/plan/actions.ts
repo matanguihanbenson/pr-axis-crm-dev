@@ -3,8 +3,10 @@
 import { z } from "zod";
 import { getClientSession } from "@/lib/auth/session";
 import {
+  alignPolarWithScheduledPlan,
   cancelTenantSubscription,
   changeTenantSubscription,
+  clearScheduledDownMove,
   keepTenantSubscription,
 } from "@/lib/db/billing-subscription";
 import { startPaymentOrder } from "@/lib/db/payments";
@@ -517,6 +519,74 @@ export async function keepSubscriptionAction(
 }
 
 /**
+ * Undo a scheduled down-move. The current plan and its paid period stay, and
+ * Polar is pointed back at the current plan for the next bill. Owner only.
+ */
+export async function stayOnPlanAction(input?: unknown): Promise<SubscriptionChangeResult> {
+  let tenantId: string | null = null;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") return { error: PAYMENT_COPY.onlyOwner };
+
+    const guarded = await guardAction(
+      {
+        scope: "payments-plan-stay",
+        key: session.data.userId,
+        limit: 10,
+        windowMs: 60_000,
+        maxBytes: 2 * 1024,
+        payload: input ?? null,
+        timeoutMs: 30_000,
+      },
+      async (): Promise<SubscriptionChangeResult> => {
+        const admin = getAdminSupabase();
+        if (!admin) return { error: PAYMENT_COPY.changeUnavailable };
+
+        const cleared = await clearScheduledDownMove(admin, tenantId as string);
+        if (!cleared.ok) {
+          const reason = String(cleared.error.detail.reason ?? "");
+          if (reason === "not_scheduled") return { error: PAYMENT_COPY.notChange };
+          await logHealthEvent(admin, cleared.error, {
+            tenantId: tenantId as string,
+            module: "payments",
+          });
+          return { error: PAYMENT_COPY.changeUnavailable };
+        }
+
+        const timeZone = session.data.tenant.timezone ?? "Asia/Manila";
+        const dateWords = dayMonthWords(
+          cleared.data.scheduledAt ?? new Date().toISOString(),
+          timeZone,
+        );
+        const planLabel = PLAN_LABEL[cleared.data.plan as keyof typeof PLAN_LABEL] ?? cleared.data.plan;
+        return { error: null, notice: PAYMENT_COPY.stayDone(planLabel, dateWords) };
+      },
+    );
+
+    if (!guarded.ok) {
+      return {
+        error:
+          guarded.refusal.reason === "rate_limited"
+            ? PAYMENT_COPY.rateRefusal
+            : guarded.refusal.message,
+      };
+    }
+    return guarded.value;
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_DATA_FAILED");
+    return {
+      error: await failAction(
+        error,
+        { tenantId, module: "payments" },
+        PAYMENT_COPY.changeUnavailable,
+      ),
+    };
+  }
+}
+
+/**
  * Read the real confirmation copy for a plan move. This only reads the plan,
  * the paid-period end and system_settings prices; it charges and changes
  * nothing. The screen shows this text before the owner confirms.
@@ -602,6 +672,20 @@ export async function schedulePlanChangeAction(input: unknown): Promise<Schedule
         }
         if (preview.data.direction !== "down") {
           return { error: PAYMENT_COPY.notDowngrade };
+        }
+        // Polar must bill the lower plan at the renewal, or our row and Polar
+        // disagree. Align it first; when that fails nothing is scheduled.
+        const aligned = await alignPolarWithScheduledPlan(
+          admin,
+          tenantId as string,
+          parsed.data.plan,
+        );
+        if (!aligned.ok) {
+          await logHealthEvent(admin, aligned.error, {
+            tenantId: tenantId as string,
+            module: "payments",
+          });
+          return { error: PAYMENT_COPY.schedulePolarFailed };
         }
         const scheduled = await schedulePaymentPlanDowngrade(admin, {
           tenantId: tenantId as string,

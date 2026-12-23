@@ -10,6 +10,7 @@ import {
   previewPlanChangeAction,
   schedulePlanChangeAction,
   startPaymentAction,
+  stayOnPlanAction,
 } from "@/app/(client)/settings/plan/actions";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { useToast } from "@/components/shared/useToast";
@@ -173,6 +174,38 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
     }
   }
 
+  async function stayOnPlan() {
+    if (pending) return;
+    setError(null);
+    setNotice(null);
+    setPending("stay");
+    const loadingId = toast.show({
+      type: "loading",
+      title: PAYMENT_COPY.stayTitle,
+      duration: null,
+    });
+    loadingToastId.current = loadingId;
+    try {
+      const result = await stayOnPlanAction({});
+      if (result.error) {
+        setError(result.error);
+        toast.error(PAYMENT_COPY.planChangeNotSaved, result.error);
+        return;
+      }
+      const notice = result.notice ?? PAYMENT_COPY.stayTitle;
+      setNotice(notice);
+      toast.success(PAYMENT_COPY.stayTitle, notice);
+      router.refresh();
+    } catch {
+      setError(PAYMENT_COPY.changeUnavailable);
+      toast.error(PAYMENT_COPY.planChangeNotSaved, PAYMENT_COPY.changeUnavailable);
+    } finally {
+      if (loadingId) toast.dismiss(loadingId);
+      if (loadingToastId.current === loadingId) loadingToastId.current = undefined;
+      setPending(null);
+    }
+  }
+
   async function keepSubscription() {
     if (pending) return;
     setError(null);
@@ -267,6 +300,19 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
                   }}
                 >
                   {PAYMENT_COPY.keepButton}
+                </Button>
+              </CardBody>
+            ) : null}
+            {model.state.canStay ? (
+              <CardBody className="border-t border-hairline pt-4">
+                <Button
+                  variant="secondary"
+                  className="min-h-11"
+                  disabled={pending !== null}
+                  isLoading={pending === "stay"}
+                  onClick={stayOnPlan}
+                >
+                  {PAYMENT_COPY.stayButton(model.currentPlanLabel)}
                 </Button>
               </CardBody>
             ) : null}

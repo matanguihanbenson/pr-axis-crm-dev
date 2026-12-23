@@ -565,3 +565,127 @@ export async function keepTenantSubscription(
     data: { subscriptionId: kept.data.id, plan: ids.data.plan, periodEnd },
   };
 }
+
+/**
+ * Point Polar at the plan our row will move to, so the next bill is the lower
+ * plan. A move to Starter cancels the renewal instead. Nothing is charged now.
+ */
+export async function alignPolarWithScheduledPlan(
+  admin: SupabaseClient,
+  tenantId: string,
+  plan: "crm_system" | "full_automate" | "starter",
+): Promise<Result<{ subscriptionId: string | null }>> {
+  const ids = await readTenantPolarIds(admin, tenantId);
+  if (!ids.ok) return ids;
+  const live = await resolveTenantSubscription(admin, tenantId, ids.data, tenantId);
+  if (!live.ok) return live;
+  if (!live.data) return { ok: true, data: { subscriptionId: null } };
+
+  if (plan === "starter") {
+    const canceled = await cancelPolarSubscription(live.data.subscriptionId);
+    if (!canceled.ok) {
+      if (canceled.reason === "not_configured") return configMissing();
+      return fail("polar_schedule_failed", canceled.status);
+    }
+    return { ok: true, data: { subscriptionId: canceled.data.id } };
+  }
+
+  const product = await polarPlanProduct(plan);
+  if (!product.ok) {
+    if (product.reason === "not_configured") return configMissing();
+    return fail("polar_schedule_failed", product.status);
+  }
+  const changed = await changePolarSubscription({
+    subscriptionId: live.data.subscriptionId,
+    productId: product.data.id,
+    proration: "next_period",
+  });
+  if (!changed.ok) {
+    if (changed.reason === "not_configured") return configMissing();
+    return fail("polar_schedule_failed", changed.status);
+  }
+  return { ok: true, data: { subscriptionId: changed.data.id } };
+}
+
+/**
+ * Undo a scheduled down-move. Polar is pointed back at the current plan for the
+ * next bill first, so the two never disagree. The plan and its paid period stay.
+ */
+export async function clearScheduledDownMove(
+  admin: SupabaseClient,
+  tenantId: string,
+): Promise<Result<{ plan: string; scheduledAt: string | null }>> {
+  const row = await query<{
+    plan: string;
+    scheduled_plan: string | null;
+    scheduled_plan_at: string | null;
+  } | null>(() =>
+    admin
+      .from("tenants")
+      .select("plan, scheduled_plan, scheduled_plan_at")
+      .eq("id", tenantId)
+      .maybeSingle<{
+        plan: string;
+        scheduled_plan: string | null;
+        scheduled_plan_at: string | null;
+      }>(),
+  );
+  if (!row.ok) return row;
+  if (!row.data) return { ok: false, error: new AppError("CRM_TENANT_NOT_FOUND") };
+
+  const scheduled = row.data.scheduled_plan;
+  if (
+    !scheduled ||
+    scheduled === "starter" ||
+    planRank(scheduled) >= planRank(row.data.plan)
+  ) {
+    return fail("not_scheduled");
+  }
+
+  const live = await resolveTenantSubscription(admin, tenantId);
+  if (!live.ok) return live;
+  if (live.data) {
+    const current = row.data.plan;
+    if (current !== "crm_system" && current !== "full_automate") {
+      return fail("not_scheduled");
+    }
+    const product = await polarPlanProduct(current);
+    if (!product.ok) {
+      if (product.reason === "not_configured") return configMissing();
+      return fail("polar_stay_failed", product.status);
+    }
+    const changed = await changePolarSubscription({
+      subscriptionId: live.data.subscriptionId,
+      productId: product.data.id,
+      proration: "next_period",
+    });
+    if (!changed.ok) {
+      if (changed.reason === "not_configured") return configMissing();
+      return fail("polar_stay_failed", changed.status);
+    }
+  }
+
+  const cleared = await admin
+    .from("tenants")
+    .update({
+      scheduled_plan: null,
+      scheduled_plan_at: null,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", tenantId)
+    .eq("scheduled_plan", scheduled);
+  if (cleared.error) return fail("stay_not_saved");
+
+  await recordActivity({
+    tenantId,
+    actor: AUTOMATIC_ACTOR,
+    action: "plan.changed",
+    targetType: "plan",
+    targetLabel: PLAN_LABEL[row.data.plan as keyof typeof PLAN_LABEL] ?? row.data.plan,
+  });
+
+  return {
+    ok: true,
+    data: { plan: row.data.plan, scheduledAt: row.data.scheduled_plan_at },
+  };
+}
