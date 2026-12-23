@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 import { BillingHistory } from "@/components/client/BillingHistory";
 import { PlanPaymentPanel } from "@/components/client/PlanPaymentPanel";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
@@ -12,13 +13,31 @@ import { readTenantPolarIds } from "@/lib/db/billing-subscription";
 import { listTenantPaymentOrders, readPaymentGraceState } from "@/lib/db/payments";
 import { buildBillingHistoryRows } from "@/lib/payments/billing-history";
 import { readPaymentMethodViews } from "@/lib/payments/methods";
+import { readPlanProviderState } from "@/lib/payments/plan-provider";
+import { readPlanPageInputs } from "@/lib/payments/plan-page";
 import { readPaymentCatalog } from "@/lib/payments/prices";
-import { PAYMENT_COPY, paymentScreenModel } from "@/lib/payments/words";
+import { PAYMENT_COPY, paymentScreenModel, type PaymentCatalog } from "@/lib/payments/words";
 import type { PaymentGraceInfo } from "@/lib/payments/grace";
+import type { PaymentMethodView, PaymentProviderId } from "@/lib/payments/types";
+import type { PlanLimitState } from "@/lib/limits";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: PAYMENT_COPY.title };
+
+type PlanCardInput = {
+  currentPlan: TenantPlan;
+  catalog: PaymentCatalog;
+  configured: boolean;
+  methods: PaymentMethodView[];
+  grace: PaymentGraceInfo | null;
+  scheduledPlan: string | null;
+  scheduledPlanAt: string | null;
+  periodEnd: string | null;
+  timezone: string | null;
+  planState: PlanLimitState | null;
+  storedProvider: PaymentProviderId | null;
+};
 
 export default async function PlanPaymentPage() {
   const session = await getClientSession();
@@ -29,21 +48,20 @@ export default async function PlanPaymentPage() {
   if (!supabase) return <ClientPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
   const admin = getAdminSupabase();
-  const [catalog, methods, graceRead, ordersRead, productsRead, planStateRead] = await Promise.all([
-    readPaymentCatalog(),
-    readPaymentMethodViews(),
-    admin ? readPaymentGraceState(admin, session.data.tenant.id) : Promise.resolve(null),
-    listTenantPaymentOrders(supabase, session.data.tenant.id),
-    readModuleProducts(),
-    readPlanLimitState(supabase, session.data.tenant.id),
-  ]);
+  const tenant = session.data.tenant;
+  const { catalog, methods, graceRead, ordersRead, productsRead, planStateRead, polarIds } =
+    await readPlanPageInputs({
+      catalog: () => readPaymentCatalog(),
+      methods: () => readPaymentMethodViews(),
+      graceRead: () => (admin ? readPaymentGraceState(admin, tenant.id) : Promise.resolve(null)),
+      ordersRead: () => listTenantPaymentOrders(supabase, tenant.id),
+      productsRead: () => readModuleProducts(),
+      planStateRead: () => readPlanLimitState(supabase, tenant.id),
+      polarIds: () => (admin ? readTenantPolarIds(admin, tenant.id) : Promise.resolve(null)),
+    });
   if (!ordersRead.ok) {
     return (
-      <ClientPageFailure
-        error={ordersRead.error}
-        tenantId={session.data.tenant.id}
-        module="payments"
-      />
+      <ClientPageFailure error={ordersRead.error} tenantId={tenant.id} module="payments" />
     );
   }
   const moduleNames = productsRead.ok
@@ -53,11 +71,8 @@ export default async function PlanPaymentPage() {
   const paidPlanOrder = ordersRead.data.find(
     (order) => order.status === "paid" && order.kind === "plan_upgrade",
   );
-  const polarIds = admin ? await readTenantPolarIds(admin, session.data.tenant.id) : null;
-  const paidProvider =
-    polarIds?.ok && polarIds.data.subscriptionId
-      ? "polar"
-      : (paidPlanOrder?.provider ?? null);
+  const storedProvider: PaymentProviderId | null =
+    polarIds?.ok && polarIds.data.subscriptionId ? "polar" : (paidPlanOrder?.provider ?? null);
 
   const graceInfo: PaymentGraceInfo | null =
     graceRead && graceRead.ok
@@ -72,19 +87,23 @@ export default async function PlanPaymentPage() {
         }
       : null;
 
-  const model = paymentScreenModel({
-    currentPlan: graceInfo?.plan ?? session.data.tenant.plan,
+  const cardInput: PlanCardInput = {
+    currentPlan: graceInfo?.plan ?? tenant.plan,
     catalog,
     configured: methods.some((method) => method.available),
     methods,
     grace: graceInfo,
-    scheduledPlan: session.data.tenant.scheduled_plan ?? null,
-    scheduledPlanAt: session.data.tenant.scheduled_plan_at ?? null,
-    periodEnd: session.data.tenant.plan_period_end ?? null,
-    timezone: session.data.tenant.timezone ?? null,
+    scheduledPlan: tenant.scheduled_plan ?? null,
+    scheduledPlanAt: tenant.scheduled_plan_at ?? null,
+    periodEnd: tenant.plan_period_end ?? null,
+    timezone: tenant.timezone ?? null,
     planState: planStateRead.ok ? planStateRead.data : null,
-    paidProvider,
-  });
+    storedProvider,
+  };
+
+  // The stored plan paints at once, with the cancel press disabled, while the
+  // live provider answer streams in and settles the card.
+  const storedModel = paymentScreenModel({ ...cardInput, paidProvider: storedProvider, providerPending: true });
 
   return (
     <>
@@ -93,13 +112,44 @@ export default async function PlanPaymentPage() {
         description={PAYMENT_COPY.description}
         backHref="/settings"
       />
-      <PlanPaymentPanel model={model} />
+      <Suspense fallback={<PlanPaymentPanel model={storedModel} />}>
+        <LivePlanCard
+          input={cardInput}
+          admin={admin}
+          subscriptionId={
+            polarIds?.ok ? (polarIds.data.subscriptionId ?? null) : null
+          }
+        />
+      </Suspense>
       <div className="mt-4">
         <BillingHistory
           rows={billingRows}
-          timeZone={session.data.tenant.timezone ?? "Asia/Manila"}
+          timeZone={tenant.timezone ?? "Asia/Manila"}
         />
       </div>
     </>
   );
+}
+
+async function LivePlanCard({
+  input,
+  admin,
+  subscriptionId,
+}: {
+  input: PlanCardInput;
+  admin: ReturnType<typeof getAdminSupabase>;
+  subscriptionId: string | null;
+}) {
+  const live = await readPlanProviderState(
+    admin,
+    { provider: input.storedProvider, periodEnd: input.periodEnd },
+    subscriptionId,
+  );
+  const model = paymentScreenModel({
+    ...input,
+    paidProvider: live.provider,
+    periodEnd: live.periodEnd,
+    providerUnknown: !live.checked,
+  });
+  return <PlanPaymentPanel model={model} />;
 }

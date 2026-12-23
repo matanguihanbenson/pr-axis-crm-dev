@@ -444,7 +444,7 @@ export function PlanPaymentPanel({ model }: { model: PaymentScreenModel }) {
             <CardBody className="border-t border-hairline pt-4">
               <Button
                 variant="secondary"
-                disabled={pending !== null}
+                disabled={pending !== null || model.cancel.disabled}
                 isLoading={pending === "cancel"}
                 onClick={() => {
                   setError(null);

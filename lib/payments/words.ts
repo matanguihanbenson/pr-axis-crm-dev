@@ -80,7 +80,7 @@ export type PaymentScreenModel = {
     canKeep: boolean;
     canStay: boolean;
   };
-  cancel: { visible: boolean; body: string };
+  cancel: { visible: boolean; disabled: boolean; body: string };
   methods: PaymentMethodView[];
   showUsd: boolean;
   showPhp: boolean;
@@ -170,6 +170,11 @@ export const PAYMENT_COPY = {
   stateSectionTitle: "Subscription",
   stateActiveTitle: "Subscription active",
   stateNoProviderTitle: "No live subscription",
+  stateCheckingTitle: "Checking the provider",
+  stateCheckingBody: (planLabel: string, dateLabel: string | null) =>
+    `${planLabel} is on record${dateLabel ? ` until ${dateLabel}` : ""}. We are checking with the payment provider now.`,
+  stateProviderUnknownBody: (planLabel: string, dateLabel: string | null) =>
+    `${planLabel} is on record${dateLabel ? ` until ${dateLabel}` : ""}. The provider could not be reached, so this may be out of date. Open this page again to check.`,
   statePaymongoBody: (planLabel: string, dateLabel: string | null) =>
     `${planLabel} is paid through PayMongo${dateLabel ? ` until ${dateLabel}` : ""}. Stopping it is handled by the platform team. Reply to the email that sent your receipt to reach them.`,
   stateNoProviderBody: (planLabel: string) =>
@@ -349,6 +354,10 @@ export function paymentScreenModel(input: {
   planState?: PlanLimitState | null;
   /** The provider that holds this business's paid subscription, when one does. */
   paidProvider?: PaymentProviderId | null;
+  /** True while the live provider answer is still on its way. */
+  providerPending?: boolean;
+  /** True when the live provider read failed, so the stored answer is only a guess. */
+  providerUnknown?: boolean;
 }): PaymentScreenModel {
   const currentIndex = PAYMENT_PLAN_ORDER.findIndex((plan) => plan === input.currentPlan);
   const { catalog, configured } = input;
@@ -519,13 +528,18 @@ export function paymentScreenModel(input: {
     ? dayMonthWords(periodEndIso, input.timezone ?? "Asia/Manila")
     : null;
   const paidProvider: PaymentProviderId | null = input.paidProvider ?? null;
+  const providerPending = input.providerPending === true;
+  const providerUnknown = input.providerUnknown === true;
   const cancel = {
     // Only a Polar subscription has a cancel press. PayMongo stops are handled
     // by the platform team, and a row with no provider has nothing to cancel.
+    // While the provider answer is on its way the press shows, disabled, so it
+    // never pops in after the page has settled.
     visible:
       input.currentPlan !== "starter" &&
       scheduledChange === null &&
-      paidProvider === "polar",
+      (providerPending || paidProvider === "polar"),
+    disabled: providerPending || providerUnknown,
     body: PAYMENT_COPY.cancelBody(PLAN_LABEL[input.currentPlan], periodEndWords),
   };
   const currentLabel = PLAN_LABEL[input.currentPlan];
@@ -561,12 +575,16 @@ export function paymentScreenModel(input: {
           : {
               visible: true,
               kind: "paid",
-              title:
-                paidProvider === null
+              title: providerPending
+                ? PAYMENT_COPY.stateCheckingTitle
+                : paidProvider === null
                   ? PAYMENT_COPY.stateNoProviderTitle
                   : PAYMENT_COPY.stateActiveTitle,
-              body:
-                paidProvider === "polar"
+              body: providerPending
+                ? PAYMENT_COPY.stateCheckingBody(currentLabel, periodEndWords)
+                : providerUnknown
+                  ? PAYMENT_COPY.stateProviderUnknownBody(currentLabel, periodEndWords)
+                : paidProvider === "polar"
                   ? PAYMENT_COPY.stateActiveBody(currentLabel, periodEndWords)
                   : paidProvider === "paymongo"
                     ? PAYMENT_COPY.statePaymongoBody(currentLabel, periodEndWords)
