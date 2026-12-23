@@ -5146,7 +5146,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "The customer opens the link without signing in. The page shows the business name and logo, the quote number, the client name, each line with its price, the total, the date it is valid until, and the status line **This quote is waiting for your answer.**",
-        see: "No other business data appears on the page, and no account is needed. On an open quote, two buttons sit below the quote: **Accept this quote** and **Not this one**. Press one to see a plain question with **Yes** and **No**. Accept asks **Accept this quote for** the total, such as **$120.00?**. Decline asks **Decline this quote?**. Press **No** to go back. No answer is saved until **Yes** is pressed. While the answer saves, the page reads **Sending your answer...**. After the server confirms, the page reads **Thank you. Your answer is with** the business name, and the quote shows its new status. If the answer does not save, the page reads **Your answer was not saved. Try again.** and the buttons come back. Press **Print or save this quote** to keep a copy or print it.",
+        see: "No other business data appears on the page, and no account is needed. On an open quote, two buttons sit below the quote: **Accept this quote** and **Not this one**. Decline asks **Decline this quote?** with **Yes** and **No**. Accept asks for a name and a signature first. Press **No** or **Back** to go back. No answer is saved until **Yes** is pressed. While the answer saves, the page reads **Sending your answer...**. After the server confirms, the page reads **Thank you. Your answer is with** the business name, and the quote shows its new status. If the answer does not save, the page reads **Your answer was not saved. Try again.** and the buttons come back. Press **Print or save this quote** to keep a copy or print it.",
+      },
+      {
+        text: "The customer signs to accept. Type **Your full name**, then draw **Your signature** with a finger or the mouse.",
+        see: "The signature box has **Clear** and **Continue**. A customer who cannot draw presses **Type my name instead**, and the typed name becomes the signature. **Continue** asks **Accept this quote for** the total, such as **$120.00?**; press **Yes** to save. An empty name reads **Enter your full name to accept this quote.** An empty signature reads **Add your signature to accept this quote.** The quote then shows **Signed by** the name **on** the day, with the signature below, on the quote page and on the printed sheet.",
       },
       {
         text: "The customer's link stays readable after they answer or when the quote passes its end date.",
@@ -5232,6 +5236,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "This quote is not available.",
       "Accept this quote",
       "Not this one",
+      "Your full name",
+      "Your signature",
+      "Type my name instead",
+      "Clear",
+      "Continue",
+      "Signed by",
       "Accept this quote for",
       "Decline this quote?",
       "Sending your answer...",
