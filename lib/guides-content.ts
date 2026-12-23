@@ -3783,7 +3783,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Subject** has a short hint and a character count. Keep it short, about 60 characters or fewer; the count turns into a warning with **Long subject. Shorten it if you can.** when it is too long. **Accent color** takes a hex color such as #60a5fa. The **Logo** block uses the logo saved on your business profile, or the business name when no logo is saved.",
       },
       {
-        text: "Drag a block from **Blocks** into the email body, or press a block to add it at the end. The blocks are **Heading**, **Text**, **Button**, **Logo**, **Divider** and **Footer**.",
+        text: "Drag a block from **Blocks** into the email body, or press a block to add it at the end. The blocks are **Heading**, **Text**, **Button**, **Logo**, **Image**, **Spacer**, **Divider** and **Footer**.",
         see: "A drop line shows where the block will land. Each block is one small row with its icon and name. Press **New template** first to start from an empty template without replacing the one you have open.",
       },
       {
@@ -3792,7 +3792,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Click a block in the email body or in **Preview** to open **Edit block** on the right.",
-        see: "**Heading text**, **Text**, **Button label**, **Button link** and **Footer** edit the words of the selected block. **Button label** and **Button link** set the button words and where it goes; the link can be a full link or a merge field such as {{business.booking_link}}. Logo and Divider have no words.",
+        see: "**Heading text**, **Text**, **Button label**, **Button link**, **Footer** and **Alternative text** edit the selected block. **Button label** and **Button link** set the button words and where it goes; the link can be a full link or a merge field such as {{business.booking_link}}. **Image** also has **Choose image**, **Width** and **Image link**. **Spacer** has only **Size**. Logo and Divider have no words.",
+      },
+      {
+        text: "Drag **Image** from **Blocks** into the email body, click it, then press **Choose image** in **Edit block**.",
+        see: "Choose a PNG, JPEG or WebP image up to 2 MB. The picture shows in the email body card and in **Preview**. Type one line in **Alternative text** and choose **Full width** or **Half width** under **Width**. Add an **Image link** if a press should open a page; leave it empty for no link. If the image file is missing or deleted, a plain placeholder shows in the editor and the sent email stays safe with the alt text.",
+      },
+      {
+        text: "Drag **Spacer** from **Blocks** into the email body, click it, and choose **Small**, **Medium** or **Large** under **Size**.",
+        see: "A spacer adds empty space between blocks and has no words. Drag it, move it with the arrow buttons or press the trash button to remove it like any other block.",
       },
       {
         text: "Put the cursor in **Subject** or a field in **Edit block** and press **Insert** beside a merge field under **Merge fields**.",
@@ -3825,6 +3833,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If **Save template** or **Send test email** is disabled, read **Only the business owner can change email templates. You can read and preview them.**",
+      "If an image file is missing or deleted, the editor shows **Image missing** and **The image file is missing or deleted. Press Choose image to add it again.** The sent email falls back to the alt text.",
       "If the name is taken, read **You already have a template with this name.** and choose another name.",
       "If the preview fails, read **The email preview could not be built. Check the template and try again.**",
       "If a tag is not in the list, it stays as typed and the preview flags it. Check the spelling or press **Insert** beside a merge field under **Merge fields**.",
@@ -3844,7 +3853,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Saved templates belong to this business only. Read [[setup/send-a-test-message]] to check a customer message, or [[account/settings]] to change the saved logo, brand color and business details.",
     related: ["account/settings", "setup/send-a-test-message"],
     source:
-      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailIdentityCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/EmailSettingsSections.tsx; lib/email-identity.ts; lib/email-builder.ts; lib/mail/identity.ts; lib/mail/send.ts; supabase/migrations/20261221010000_email_identity.sql; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql",
+      "app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/actions.ts; components/client/EmailIdentityCard.tsx; components/client/EmailTemplatesWorkspace.tsx; components/client/email-templates/EmailSettingsSections.tsx; lib/email-identity.ts; lib/email-builder.ts; lib/email-images.ts; lib/mail/identity.ts; lib/mail/send.ts; supabase/migrations/20261221010000_email_identity.sql; components/client/email-templates/TemplateList.tsx; components/client/email-templates/TemplatePreview.tsx; lib/email-templates.ts; lib/email-template-list.ts; lib/db/email-templates.ts; lib/mail/email-template-facts.ts; lib/mail/email-template-render.ts; lib/mail/email-template-test.ts; lib/mail/domain-check.ts; lib/mail/domain.ts; lib/mail/outbound.ts; lib/mail/providers/resend.ts; supabase/migrations/20261215012000_email_templates.sql; supabase/migrations/20261218020000_email_template_invoice_kind.sql; supabase/migrations/20261223150000_email_images_bucket.sql",
     labels: [
       "Settings",
       "Email",
@@ -3886,10 +3895,24 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Text",
       "Button",
       "Logo",
+      "Image",
+      "Spacer",
       "Divider",
       "Footer",
       "Button label",
       "Button link",
+      "Choose image",
+      "Alternative text",
+      "Width",
+      "Full width",
+      "Half width",
+      "Image link",
+      "Size",
+      "Small",
+      "Medium",
+      "Large",
+      "Image missing",
+      "The image file is missing or deleted. Press Choose image to add it again.",
       "Tags",
       "Insert",
       "Preview",
