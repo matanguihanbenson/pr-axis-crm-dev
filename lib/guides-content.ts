@@ -5385,6 +5385,18 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A small confirm reads **Send a reminder for $450 to buyer@example.com?** with **Yes** and **Cancel**, naming the amount still owed rather than the full total. If the client has no email address, it reads **This client has no email address. Add one first.** with a link to the contact. Press **Yes**: a loading toast reads **Sending the reminder...**. When the mail provider accepts, the toast reads **Reminder sent to buyer@example.com.** with the day and time under it, and the page shows **Last reminder: Dec 21, 3:04 PM.** and a small history of the last three reminders, each with its time and **Sent by hand** or **Sent by automatic schedule**. Nothing reloads. If it fails, a plain line names the reason, such as **Mail is paused right now. No reminder was sent.** or **The mail provider refused the reminder. No reminder was sent.**, and the button stays usable. A second hand-sent reminder within ten minutes reads **You just sent a reminder. Wait a few minutes before sending another.** A paid or void invoice refuses on the server too, and a client marked as bounced or unsubscribed refuses plainly. The reminder uses the same email, sender name, reply-to and signature from **Settings**, **Email**, and writes one row in the contact Timeline.",
       },
       {
+        text: "On a **Draft** or **Sent** invoice, press **Repeat this invoice** in the **Repeats** card to make the same invoice again on a schedule.",
+        see: "The **Repeat this invoice** dialog with **How often** (**Every week**, **Every N weeks**, **Every month**, **Every 3 months**, **Every year**), **First day** and **Last copy (optional)**. With **Every N weeks**, a small **Number of weeks** box takes a whole number from 1 to 52, so 3 makes a copy every 3 weeks. Leave **Last copy** empty to repeat until you stop it. The line under the choices says what will repeat. Each new invoice opens as a draft, and nothing is sent on its own.",
+      },
+      {
+        text: "Read the quiet line under the rule: **Repeats monthly. Next copy on 2027-01-22.** A rule set to every 3 weeks reads **Repeats every 3 weeks. Next copy on 2027-01-22.**",
+        see: "The next copy date, the count such as **3 copies made.**, and **Why it paused** when a rule paused. A copy keeps the customer, the note, the lines, the prices and the currency, the issue day becomes the copy day, and the due day keeps the same number of days after the issue day as this invoice.",
+      },
+      {
+        text: "Press **Pause** to hold the schedule, **Resume** to start it again, or **Stop** to end it for good.",
+        see: "A paused rule makes no copy until you resume it; the resume moves the next date to the first date after today. A stopped rule cannot start again. A rule pauses by itself when the business is not active, when this invoice is void, or when the invoice has no lines; **Why it paused** says which.",
+      },
+      {
         text: "Press **Mark as paid** in **Actions** when the whole invoice was paid without recorded payments.",
         see: "The state reads **Paid**. The app does not take money. Mark as paid only records what you tell it. A paid invoice cannot go back.",
       },
