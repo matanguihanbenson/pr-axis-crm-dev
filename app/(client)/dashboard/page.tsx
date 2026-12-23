@@ -4,6 +4,8 @@ import {
   DashboardTodayRow,
   type DashboardTodayRowItem,
 } from "@/components/client/DashboardTodayRow";
+import { DashboardTodayCard } from "@/components/client/DashboardTodayCard";
+import { getDashboardTodayCard } from "@/lib/db/dashboard-today-card";
 import { RecentActivity } from "@/components/client/RecentActivity";
 import { getNeedsYouToday } from "@/lib/db/dashboard-today";
 import { getRecentActivity } from "@/lib/db/dashboard-activity";
@@ -214,6 +216,40 @@ async function QuickActions({
   return <DashboardQuickActions>{actions}</DashboardQuickActions>;
 }
 
+async function TodayCardSection({
+  tenantId,
+  enabled,
+  features,
+  timeZone,
+  asOf,
+  currency,
+  userId,
+  role,
+}: {
+  tenantId: string;
+  enabled: string[];
+  features: string[];
+  timeZone: string;
+  asOf: Date;
+  currency: string | null;
+  userId: string;
+  role: Parameters<typeof getDashboardTodayCard>[2]["role"];
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const result = await getDashboardTodayCard(db, tenantId, {
+    enabledModuleIds: enabled,
+    enabledFeatureKeys: features,
+    timeZone,
+    now: asOf,
+    currency,
+    userId,
+    role,
+  });
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return <DashboardTodayCard data={result.data} />;
+}
+
 async function NeedsYou({
   tenantId,
   enabled,
@@ -421,15 +457,17 @@ async function MoneySection({
 async function MoneyThisMonthSection({
   tenantId,
   today,
+  timeZone,
   currency,
 }: {
   tenantId: string;
   today: string;
+  timeZone: string;
   currency: string | null;
 }) {
   const db = await getServerSupabase();
   if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
-  const result = await getMoneyThisMonth(db, tenantId, today);
+  const result = await getMoneyThisMonth(db, tenantId, today, timeZone);
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   return <MoneyThisMonthCard data={result.data} currency={currency} />;
 }
@@ -769,6 +807,18 @@ export default async function DashboardPage({
             title="Today"
             description="Start with what needs a decision first."
           />
+          <Suspense fallback={<PanelSkeleton label="Loading today" compact />}>
+            <TodayCardSection
+              tenantId={tenant.id}
+              enabled={enabled}
+              features={features}
+              timeZone={timeZone}
+              asOf={asOf}
+              currency={tenant.currency_code ?? null}
+              userId={session.data.userId}
+              role={role}
+            />
+          </Suspense>
           <Suspense fallback={<PanelSkeleton label="Loading what needs you today" />}>
             <NeedsYou
               tenantId={tenant.id}
@@ -828,6 +878,7 @@ export default async function DashboardPage({
               <MoneyThisMonthSection
                 tenantId={tenant.id}
                 today={today}
+                timeZone={timeZone}
                 currency={tenant.currency_code ?? null}
               />
             </Suspense>

@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { TODAY_CARD_LIMIT } from "@/lib/dashboard-today-card";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { escapeOrValue } from "@/lib/utils/postgrest";
@@ -265,6 +266,75 @@ export async function leadTabCounts(
       lost: lost.ok ? lost.data : 0,
       all: all.ok ? all.data : 0,
     },
+  };
+}
+
+export type LeadToAnswerRow = {
+  id: string;
+  name: string;
+  since: string;
+};
+
+type RawLeadToAnswer = {
+  id: string;
+  name: string;
+  created_at: string;
+  last_activity_at: string | null;
+};
+
+/**
+ * Leads that still wait for a first reply or any contact, older than a day.
+ * The waiting and not-contacted rules match the Leads tabs: open leads only,
+ * replied false or no messages at all. The count is the whole set; only the
+ * three longest waits come back.
+ */
+export async function getLeadsToAnswer(
+  supabase: SupabaseClient,
+  tenantId: string,
+  now: Date = new Date(),
+): Promise<Result<{ total: number; rows: LeadToAnswerRow[] }>> {
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+
+  async function readPart(replied: boolean, noMessages: boolean) {
+    return query<{ rows: RawLeadToAnswer[]; total: number }>(async () => {
+      let request = supabase
+        .from("contacts")
+        .select("id, name, created_at, last_activity_at, messages()", { count: "exact" })
+        .eq("tenant_id", tenantId)
+        .eq("lifecycle", "lead")
+        .eq("replied", replied)
+        .is("deleted_at", null)
+        .is("archived_at", null)
+        .or(`last_activity_at.lt.${cutoff},and(last_activity_at.is.null,created_at.lt.${cutoff})`);
+      if (noMessages) request = request.is("messages", null);
+      const { data, count, error } = await request
+        .order("last_activity_at", { ascending: true, nullsFirst: true })
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .limit(TODAY_CARD_LIMIT);
+      return {
+        data: { rows: (data ?? []) as unknown as RawLeadToAnswer[], total: count ?? 0 },
+        error,
+      };
+    });
+  }
+
+  const [noReply, noContact] = await Promise.all([readPart(false, false), readPart(true, true)]);
+  if (!noReply.ok) return noReply;
+  if (!noContact.ok) return noContact;
+
+  const rows = [...noReply.data.rows, ...noContact.data.rows]
+    .map((row) => ({
+      id: row.id,
+      name: row.name,
+      since: row.last_activity_at ?? row.created_at,
+    }))
+    .sort((left, right) => left.since.localeCompare(right.since) || left.id.localeCompare(right.id))
+    .slice(0, TODAY_CARD_LIMIT);
+
+  return {
+    ok: true,
+    data: { total: noReply.data.total + noContact.data.total, rows },
   };
 }
 

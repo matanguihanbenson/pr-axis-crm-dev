@@ -208,7 +208,21 @@ export async function listTaskHistory(
 export async function listTasks(
   supabase: SupabaseClient,
   tenantId: string,
-  { personId, projectId, history = false, page = 1 }: { personId?: string; projectId?: string; history?: boolean; page?: number } = {},
+  {
+    personId,
+    projectId,
+    history = false,
+    page = 1,
+    ownerId,
+    dueOnOrBefore,
+  }: {
+    personId?: string;
+    projectId?: string;
+    history?: boolean;
+    page?: number;
+    ownerId?: string;
+    dueOnOrBefore?: string;
+  } = {},
 ): Promise<Result<{ rows: TaskListItem[]; total: number }>> {
   return queryPage(() => {
     const from = (page - 1) * TASK_PAGE_SIZE;
@@ -219,6 +233,8 @@ export async function listTasks(
       .eq("status", history ? "done" : "open");
     if (personId) request = request.eq("contact_id", personId);
     if (projectId) request = request.eq("project_id", projectId);
+    if (ownerId) request = request.eq("owner", ownerId);
+    if (dueOnOrBefore) request = request.lte("due_date", dueOnOrBefore);
     request = history
       ? request.order("done_at", { ascending: false, nullsFirst: false })
       : request.order("due_date").order("created_at");

@@ -243,6 +243,73 @@ export async function getRunningTimer(
   return { ok: true, data: mapped };
 }
 
+export type RunningTimerRow = {
+  id: string;
+  taskId: string | null;
+  taskTitle: string | null;
+  projectId: string | null;
+  projectName: string | null;
+  createdBy: string | null;
+  startedAt: string;
+};
+
+type RawRunningTimerRow = {
+  id: string;
+  task_id: string | null;
+  project_id: string | null;
+  created_by: string | null;
+  started_at: string;
+  task:
+    | { title?: string | null; project?: { name?: string | null } | Array<{ name?: string | null }> | null }
+    | Array<{ title?: string | null; project?: { name?: string | null } | Array<{ name?: string | null }> | null }>
+    | null;
+  project: { name?: string | null } | Array<{ name?: string | null }> | null;
+};
+
+function oneRelation<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) return null;
+  return Array.isArray(value) ? (value[0] ?? null) : value;
+}
+
+/** Every running timer in the business, or one person's when userId is given. */
+export async function listRunningTimers(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { userId?: string } = {},
+): Promise<Result<RunningTimerRow[]>> {
+  const result = await query<RawRunningTimerRow[]>(async () => {
+    let request = supabase
+      .from("time_entries")
+      .select(
+        "id, task_id, project_id, created_by, started_at, project:projects(name), task:tasks(title, project:projects(name))",
+      )
+      .eq("tenant_id", tenantId)
+      .is("minutes", null);
+    if (options.userId) request = request.eq("created_by", options.userId);
+    const { data, error } = await request
+      .order("started_at", { ascending: true })
+      .order("id", { ascending: true });
+    return { data: (data ?? []) as unknown as RawRunningTimerRow[], error };
+  });
+  if (!result.ok) return { ok: false, error: plainTimeError(result.error) };
+  return {
+    ok: true,
+    data: result.data.map((row) => {
+      const task = oneRelation(row.task);
+      const project = oneRelation(row.project) ?? oneRelation(task?.project ?? null);
+      return {
+        id: row.id,
+        taskId: row.task_id,
+        taskTitle: task?.title ?? null,
+        projectId: row.project_id,
+        projectName: project?.name ?? null,
+        createdBy: row.created_by,
+        startedAt: row.started_at,
+      };
+    }),
+  };
+}
+
 /** One added query for the task panel: total minutes and the running timer. */
 export async function getTaskTimeSummary(
   supabase: SupabaseClient,
