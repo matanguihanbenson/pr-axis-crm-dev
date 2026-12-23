@@ -10,7 +10,7 @@ import { TOAST_COPY } from "@/lib/toast";
 export function ContactCsvButton({
   params,
 }: {
-  params: { q?: string; company?: string; tag?: string };
+  params: { q?: string; company?: string; tag?: string; filter?: string };
 }) {
   const toast = useToast();
   const [pending, setPending] = useState(false);

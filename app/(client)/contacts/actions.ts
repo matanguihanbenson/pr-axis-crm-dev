@@ -6,8 +6,15 @@ import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } from "@/lib/contacts-list";
+import { dateInZone } from "@/lib/booking";
+import {
+  CONTACTS_PAGE_SIZE,
+  CONTACT_STRIP_FILTERS,
+  type ContactsListData,
+  type ContactsListQuery,
+} from "@/lib/contacts-list";
 import { recordActivity, userActor } from "@/lib/db/activity";
+import { getContactsStripSummary } from "@/lib/db/contacts-summary";
 import { createCompany, setContactCompany } from "@/lib/db/companies";
 import { CLIENT_PAGE, clientPageLink } from "@/lib/client-page";
 import { clearClientPageToken, saveClientPageToken } from "@/lib/db/client-page";
@@ -296,6 +303,7 @@ const contactsListQuery = z.object({
   company: z.string().trim().max(200),
   tag: z.string().trim().max(200),
   showDeleted: z.boolean(),
+  filter: z.enum(CONTACT_STRIP_FILTERS).nullish().transform((value) => value ?? null),
   page: z.number().int().positive().max(1_000_000),
 });
 
@@ -317,9 +325,18 @@ export async function loadContactsPageAction(
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
 
     const page = parsed.data.page;
+    const filter = parsed.data.filter;
+    const timeZone = session.data.tenant.timezone ?? "Asia/Manila";
+    const today = dateInZone(new Date(), timeZone);
+    let owedContactIds: readonly string[] | undefined;
+    if (filter === "owed") {
+      const summary = await getContactsStripSummary(supabase, tenantId, { today, timeZone });
+      if (!summary.ok) throw summary.error;
+      owedContactIds = summary.data.owedContactIds;
+    }
     const visibility = {
       lifecycle: "won" as const,
-      includeDeleted: parsed.data.showDeleted,
+      includeDeleted: parsed.data.showDeleted && !filter,
       includeArchived: false,
     };
     const filters = {
@@ -327,6 +344,10 @@ export async function loadContactsPageAction(
       search: parsed.data.q || undefined,
       companyId: parsed.data.company || undefined,
       tag: parsed.data.tag || undefined,
+      filter,
+      today,
+      timeZone,
+      owedContactIds,
     };
     const [contacts, total, allTotal] = await Promise.all([
       listContacts(supabase, tenantId, {

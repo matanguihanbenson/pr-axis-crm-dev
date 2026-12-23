@@ -2,7 +2,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { MODULES } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
 import type { Contact } from "./types";
+import { contactStripWindow, type ContactStripFilter } from "@/lib/contacts-list";
 import { mapSqlAuditFailure } from "./audit";
+import { getContactsStripSummary } from "./contacts-summary";
 import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 import { fireAutomationTrigger } from "@/lib/automations-hooks";
@@ -15,6 +17,16 @@ export type ContactFilters = {
   includeDeleted?: boolean;
   includeArchived?: boolean;
   onlyArchived?: boolean;
+  filter?: ContactStripFilter | null;
+  today?: string;
+  timeZone?: string;
+  owedContactIds?: readonly string[];
+};
+
+type PreparedContactFilters = ContactListOptions & {
+  createdFrom?: string;
+  createdBefore?: string;
+  owedIds?: readonly string[];
 };
 
 export type ContactListOptions = ContactFilters & {
@@ -27,8 +39,49 @@ type ContactFilterRequest = {
   not(column: string, operator: string, value: null): ContactFilterRequest;
   eq(column: string, value: string): ContactFilterRequest;
   contains(column: string, value: string[]): ContactFilterRequest;
+  in(column: string, values: readonly string[]): ContactFilterRequest;
+  gte(column: string, value: string): ContactFilterRequest;
+  lt(column: string, value: string): ContactFilterRequest;
   or(filter: string): ContactFilterRequest;
 };
+
+async function prepareContactFilters(
+  supabase: SupabaseClient,
+  tenantId: string,
+  filters: ContactFilters,
+): Promise<Result<PreparedContactFilters>> {
+  if (!filters.filter) return { ok: true, data: filters };
+  const live: ContactFilters = {
+    ...filters,
+    lifecycle: "won",
+    includeDeleted: false,
+    includeArchived: false,
+    onlyArchived: false,
+  };
+  if (filters.filter === "new") {
+    const window = contactStripWindow(
+      filters.today ?? new Date().toISOString().slice(0, 10),
+      filters.timeZone ?? "Asia/Manila",
+    );
+    return {
+      ok: true,
+      data: { ...live, createdFrom: window.startIso, createdBefore: window.endIso },
+    };
+  }
+  if (filters.filter === "owed") {
+    let ids = filters.owedContactIds;
+    if (!ids) {
+      const summary = await getContactsStripSummary(supabase, tenantId, {
+        today: filters.today ?? new Date().toISOString().slice(0, 10),
+        timeZone: filters.timeZone ?? "Asia/Manila",
+      });
+      if (!summary.ok) return { ok: false, error: summary.error };
+      ids = summary.data.owedContactIds;
+    }
+    return { ok: true, data: { ...live, owedIds: ids } };
+  }
+  return { ok: true, data: live };
+}
 
 export function contactSearchOrFilter(
   search: string,
@@ -46,7 +99,7 @@ export function contactSearchOrFilter(
 
 function applyContactFilters<T>(
   request: T,
-  filters: ContactFilters,
+  filters: PreparedContactFilters,
   companyIds: readonly string[] = [],
 ): T {
   let next = request as unknown as ContactFilterRequest;
@@ -56,6 +109,10 @@ function applyContactFilters<T>(
   if (filters.lifecycle) next = next.eq("lifecycle", filters.lifecycle);
   if (filters.companyId) next = next.eq("company_id", filters.companyId);
   if (filters.tag) next = next.contains("tags", [filters.tag]);
+  if (filters.filter === "no-tags") next = next.eq("tags", "{}");
+  if (filters.createdFrom) next = next.gte("created_at", filters.createdFrom);
+  if (filters.createdBefore) next = next.lt("created_at", filters.createdBefore);
+  if (filters.owedIds) next = next.in("id", filters.owedIds);
   if (filters.search?.trim()) {
     next = next.or(contactSearchOrFilter(filters.search, companyIds));
   }
@@ -93,7 +150,13 @@ export async function listContacts(
   tenantId: string,
   options: ContactListOptions = {},
 ): Promise<Result<Contact[]>> {
-  const companyIds = await contactCompanySearchIds(supabase, tenantId, options.search);
+  const prepared = await prepareContactFilters(supabase, tenantId, options);
+  if (!prepared.ok) return prepared;
+  const filters = prepared.data;
+  if (filters.filter === "owed" && (filters.owedIds?.length ?? 0) === 0) {
+    return { ok: true, data: [] };
+  }
+  const companyIds = await contactCompanySearchIds(supabase, tenantId, filters.search);
   if (!companyIds.ok) return companyIds;
   return query<Contact[]>(() => {
     let request = applyContactFilters(
@@ -103,13 +166,13 @@ export async function listContacts(
         .eq("tenant_id", tenantId)
         .order("last_activity_at", { ascending: false, nullsFirst: false })
         .order("created_at", { ascending: false }),
-      options,
+      filters,
       companyIds.data,
     );
 
-    if (options.limit !== undefined) {
-      const offset = options.offset ?? 0;
-      request = request.range(offset, offset + options.limit - 1);
+    if (filters.limit !== undefined) {
+      const offset = filters.offset ?? 0;
+      request = request.range(offset, offset + filters.limit - 1);
     }
 
     return request;
@@ -176,7 +239,13 @@ export async function countContacts(
   tenantId: string,
   filters: ContactFilters = {},
 ): Promise<Result<number>> {
-  const companyIds = await contactCompanySearchIds(supabase, tenantId, filters.search);
+  const prepared = await prepareContactFilters(supabase, tenantId, filters);
+  if (!prepared.ok) return prepared;
+  const preparedFilters = prepared.data;
+  if (preparedFilters.filter === "owed" && (preparedFilters.owedIds?.length ?? 0) === 0) {
+    return { ok: true, data: 0 };
+  }
+  const companyIds = await contactCompanySearchIds(supabase, tenantId, preparedFilters.search);
   if (!companyIds.ok) return companyIds;
   return query<number>(async () => {
     const request = applyContactFilters(
@@ -184,7 +253,7 @@ export async function countContacts(
         .from("contacts")
         .select("id", { count: "exact", head: true })
         .eq("tenant_id", tenantId),
-      filters,
+      preparedFilters,
       companyIds.data,
     );
     const { count, error } = await request;

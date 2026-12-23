@@ -14,8 +14,14 @@ import { parseSort } from "@/components/shared/DataTable";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
-import { CONTACTS_PAGE_SIZE, contactsArchivedRedirect } from "@/lib/contacts-list";
+import { dateInZone } from "@/lib/booking";
+import {
+  CONTACTS_PAGE_SIZE,
+  contactsArchivedRedirect,
+  isContactStripFilter,
+} from "@/lib/contacts-list";
 import { countContacts, listContacts, listContactTags } from "@/lib/db/contacts";
+import { getContactsStripSummary } from "@/lib/db/contacts-summary";
 import { listCompanies } from "@/lib/db/companies";
 import { readPlanLimitLine } from "@/lib/db/limits";
 import { markNavLinkSeen } from "@/lib/db/nav-seen";
@@ -31,6 +37,7 @@ type SearchParams = {
   company?: string;
   tag?: string;
   deleted?: string;
+  filter?: string;
   archived?: string;
   sort?: string;
   dir?: string;
@@ -41,10 +48,14 @@ type SearchParams = {
 async function ContactsData({
   tenantId,
   canExport,
+  timeZone,
+  currency,
   params,
 }: {
   tenantId: string;
   canExport: boolean;
+  timeZone: string;
+  currency: string;
   params: SearchParams;
 }) {
   const supabase = await getServerSupabase();
@@ -52,32 +63,46 @@ async function ContactsData({
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
 
-  const showDeleted = params.deleted === "on";
+  const filter = isContactStripFilter(params.filter) ? params.filter : null;
+  const showDeleted = params.deleted === "on" && !filter;
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
+  const today = dateInZone(new Date(), timeZone);
   const visibility = {
     lifecycle: "won" as const,
     includeDeleted: showDeleted,
     includeArchived: false,
   };
+
+  const [summary, allTotal, companies, tags, limitLine] = await Promise.all([
+    getContactsStripSummary(supabase, tenantId, { today, timeZone }),
+    countContacts(supabase, tenantId, visibility),
+    listCompanies(supabase, tenantId),
+    listContactTags(supabase, tenantId),
+    readPlanLimitLine(supabase, tenantId, "contacts"),
+  ]);
+  const stripSummary = summary.ok ? summary.data : null;
   const filters = {
     ...visibility,
     search: params.q,
     companyId: params.company,
     tag: params.tag,
+    filter,
+    today,
+    timeZone,
+    owedContactIds:
+      filter === "owed" && stripSummary ? stripSummary.owedContactIds : undefined,
   };
-
-  const [contacts, total, allTotal, companies, tags, limitLine] = await Promise.all([
+  const [contacts, total] = await Promise.all([
     listContacts(supabase, tenantId, {
       ...filters,
       limit: CONTACTS_PAGE_SIZE,
       offset: (page - 1) * CONTACTS_PAGE_SIZE,
     }),
     countContacts(supabase, tenantId, filters),
-    countContacts(supabase, tenantId, visibility),
-    listCompanies(supabase, tenantId),
-    listContactTags(supabase, tenantId),
-    readPlanLimitLine(supabase, tenantId, "contacts"),
   ]);
+  const stripFailure = summary.ok
+    ? null
+    : await logPageFailure(summary.error, { tenantId, module: "contacts" });
 
   const failedFilter = [companies, tags].find((result) => !result.ok);
   // One failed read keeps its own small error and the rest of the page renders.
@@ -106,6 +131,9 @@ async function ContactsData({
       totalFailure={totalFailure}
       limitLine={limitLine}
       canExport={canExport}
+      currency={currency}
+      summary={stripSummary}
+      summaryFailure={stripFailure}
       initial={{
         rows: contacts.ok ? contacts.data : [],
         total: total.ok ? total.data : 0,
@@ -114,6 +142,7 @@ async function ContactsData({
         company: params.company ?? "",
         tag: params.tag ?? "",
         showDeleted,
+        filter,
         page,
         sort: parseSort(params, { key: "activity", direction: "desc" }),
       }}
@@ -180,7 +209,13 @@ export default async function ContactsPage({
       />
 
       <Suspense fallback={<PanelSkeleton label="Loading contacts" />}>
-        <ContactsData tenantId={tenant.id} canExport={can(role, "data.export")} params={params} />
+        <ContactsData
+          tenantId={tenant.id}
+          canExport={can(role, "data.export")}
+          timeZone={tenant.timezone ?? "Asia/Manila"}
+          currency={tenant.currency_code ?? "USD"}
+          params={params}
+        />
       </Suspense>
     </>
   );

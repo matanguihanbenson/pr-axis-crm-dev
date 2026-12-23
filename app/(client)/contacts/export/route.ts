@@ -4,7 +4,9 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
+import { CONTACT_STRIP_FILTERS } from "@/lib/contacts-list";
 import { countContacts } from "@/lib/db/contacts";
+import { getContactsStripSummary } from "@/lib/db/contacts-summary";
 import {
   CONTACT_EXPORT_PAGE,
   contactCsvChunks,
@@ -33,6 +35,7 @@ const FILTERS = z.object({
   q: z.string().trim().max(80).optional().catch(undefined),
   company: z.uuid().optional().catch(undefined),
   tag: z.string().trim().max(60).optional().catch(undefined),
+  filter: z.enum(CONTACT_STRIP_FILTERS).optional().catch(undefined),
 });
 
 /** The owner takes the contacts list out as a CSV, with the filters on screen. */
@@ -53,16 +56,31 @@ export async function GET(request: NextRequest): Promise<Response> {
     q: params.get("q") ?? undefined,
     company: params.get("company") ?? undefined,
     tag: params.get("tag") ?? undefined,
+    filter: params.get("filter") ?? undefined,
   });
   if (!parsed.success) return refused(400, "The file could not be made. Try again.");
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = dateInZone(new Date(), timeZone);
+  const filter = parsed.data.filter ?? null;
+
+  const supabase = await getServerSupabase();
+  if (!supabase) return refused(500, "The file could not be made. Try again.");
+
+  let owedContactIds: readonly string[] | undefined;
+  if (filter === "owed") {
+    const summary = await getContactsStripSummary(supabase, tenant.id, { today, timeZone });
+    if (!summary.ok) return refused(500, "The file could not be made. Try again.");
+    owedContactIds = summary.data.owedContactIds;
+  }
   const filters = {
     search: parsed.data.q,
     companyId: parsed.data.company,
     tag: parsed.data.tag,
+    filter,
+    today,
+    timeZone,
+    owedContactIds,
   };
-
-  const supabase = await getServerSupabase();
-  if (!supabase) return refused(500, "The file could not be made. Try again.");
 
   const total = await countContacts(supabase, tenant.id, { ...filters, lifecycle: "won" });
   if (!total.ok) return refused(500, "The file could not be made. Try again.");
@@ -78,7 +96,6 @@ export async function GET(request: NextRequest): Promise<Response> {
     }
   }
 
-  const timeZone = tenant.timezone ?? "Asia/Manila";
   const filename = contactExportFilename(tenant.slug, dateInZone(new Date(), timeZone));
   const encoder = new TextEncoder();
   const rows = contactCsvChunks(supabase, tenant, filters);

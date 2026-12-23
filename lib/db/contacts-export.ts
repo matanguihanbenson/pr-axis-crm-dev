@@ -83,7 +83,10 @@ async function openDealOwners(
 export async function* contactCsvChunks(
   supabase: SupabaseClient,
   tenant: { id: string; timezone: string | null },
-  filters: Pick<ContactFilters, "search" | "companyId" | "tag">,
+  filters: Pick<
+    ContactFilters,
+    "search" | "companyId" | "tag" | "filter" | "today" | "timeZone" | "owedContactIds"
+  >,
 ): AsyncGenerator<string> {
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const companies = await listCompanies(supabase, tenant.id);

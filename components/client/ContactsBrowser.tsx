@@ -10,6 +10,7 @@ import { BulkActionBar, type BulkProgress } from "@/components/client/BulkAction
 import { ContactFilters } from "@/components/client/ContactFilters";
 import { ContactRowActions } from "@/components/client/contacts/ContactRowActions";
 import { ContactCsvButton } from "@/components/client/contacts/ContactCsvButton";
+import { ContactsListSummary } from "@/components/client/contacts/ContactsListSummary";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { ContactMethods } from "@/components/shared/ContactMethods";
 import { DataTable, parseSort, type Column, type SortState, type TableParams } from "@/components/shared/DataTable";
@@ -23,7 +24,16 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { bulkBatches, bulkCountWord, type BulkAction, type BulkOutcome } from "@/lib/bulk";
-import { CONTACTS_PAGE_SIZE, type ContactsListData, type ContactsListQuery } from "@/lib/contacts-list";
+import {
+  CONTACTS_PAGE_SIZE,
+  contactStripEmptyLine,
+  contactStripLabel,
+  isContactStripFilter,
+  type ContactsListData,
+  type ContactsListQuery,
+  type ContactsStripSummary,
+  type ContactStripFilter,
+} from "@/lib/contacts-list";
 import type { Contact } from "@/lib/db/types";
 import type { PageFailure } from "@/lib/errors/copy";
 import type { PlanLimitLineModel } from "@/lib/limits";
@@ -39,6 +49,7 @@ type ContactsView = {
   company: string;
   tag: string;
   showDeleted: boolean;
+  filter: ContactStripFilter | null;
   page: number;
   sort: ContactSort;
 };
@@ -46,19 +57,21 @@ type ContactsView = {
 type ContactActionKind = BulkAction | "restore-archived" | "restore-deleted";
 
 function contactsKey(
-  view: Pick<ContactsView, "q" | "company" | "tag" | "showDeleted" | "page">,
+  view: Pick<ContactsView, "q" | "company" | "tag" | "showDeleted" | "filter" | "page">,
 ) {
   return JSON.stringify({
     q: view.q,
     company: view.company,
     tag: view.tag,
     showDeleted: view.showDeleted,
+    filter: view.filter,
     page: view.page,
   });
 }
 
 function contactsHref(view: ContactsView) {
   const params = new URLSearchParams();
+  if (view.filter) params.set("filter", view.filter);
   if (view.q) params.set("q", view.q);
   if (view.company) params.set("company", view.company);
   if (view.tag) params.set("tag", view.tag);
@@ -80,6 +93,8 @@ function contactsViewFromSearch(search: string | URLSearchParams): ContactsView 
     company: params.get("company") ?? "",
     tag: params.get("tag") ?? "",
     showDeleted: params.get("deleted") === "on",
+    filter:
+      isContactStripFilter(params.get("filter")) ? (params.get("filter") as ContactStripFilter) : null,
     page: Number.isFinite(page) && page > 0 ? Math.min(page, 1_000_000) : 1,
     sort:
       parseSort(
@@ -97,14 +112,20 @@ export function ContactsBrowser({
   totalFailure,
   limitLine = null,
   canExport,
+  currency,
+  summary,
+  summaryFailure,
   initial,
 }: {
   canExport: boolean;
+  currency: string;
   companies: { id: string; name: string }[];
   tags: string[];
   filtersFailure: PageFailure | null;
   contactsFailure: PageFailure | null;
   totalFailure: PageFailure | null;
+  summary: ContactsStripSummary | null;
+  summaryFailure: PageFailure | null;
   limitLine?: PlanLimitLineModel | null;
   initial: {
     rows: Contact[];
@@ -114,6 +135,7 @@ export function ContactsBrowser({
     company: string;
     tag: string;
     showDeleted: boolean;
+    filter: ContactStripFilter | null;
     page: number;
     sort: SortState;
   };
@@ -124,6 +146,7 @@ export function ContactsBrowser({
     company: initial.company,
     tag: initial.tag,
     showDeleted: initial.showDeleted,
+    filter: initial.filter,
     page: initial.page,
     sort: initial.sort ?? DEFAULT_SORT,
   };
@@ -296,8 +319,8 @@ export function ContactsBrowser({
   useEffect(() => {
     const pageCount = Math.max(1, Math.ceil(data.total / CONTACTS_PAGE_SIZE));
     if (view.page < pageCount) prefetch(contactsKey({ ...view, page: view.page + 1 }));
-    if (view.q || view.company || view.tag || view.showDeleted) {
-      prefetch(contactsKey({ q: "", company: "", tag: "", showDeleted: false, page: 1 }));
+    if (view.q || view.company || view.tag || view.showDeleted || view.filter) {
+      prefetch(contactsKey({ q: "", company: "", tag: "", showDeleted: false, filter: null, page: 1 }));
     }
   }, [view, data, prefetch]);
 
@@ -332,6 +355,7 @@ export function ContactsBrowser({
         company: "",
         tag: "",
         showDeleted: false,
+        filter: null,
         page: 1,
       },
       "replace",
@@ -387,10 +411,15 @@ export function ContactsBrowser({
   ];
 
   const searching = Boolean(view.q.trim());
-  const filtering = Boolean(view.q || view.company || view.tag);
+  const stripLabel = view.filter ? contactStripLabel(view.filter) : null;
+  const stripEmpty = view.filter ? contactStripEmptyLine(view.filter) : null;
+  const stripFilterActive = Boolean(view.filter && view.filter !== "contacts");
+  const filtering = Boolean(view.q || view.company || view.tag || stripFilterActive);
   const hasFilters = Boolean(filtering || view.showDeleted);
+  const clearStripHref = contactsHref({ ...view, filter: null, page: 1 });
   const pageCount = Math.max(1, Math.ceil(data.total / CONTACTS_PAGE_SIZE));
   const tableParams: TableParams = {
+    filter: view.filter ?? undefined,
     q: view.q || undefined,
     company: view.company || undefined,
     tag: view.tag || undefined,
@@ -423,6 +452,7 @@ export function ContactsBrowser({
             tag: next.tag,
             showDeleted: next.showDeleted,
             page: 1,
+            filter: next.showDeleted ? null : viewRef.current.filter,
           },
           "replace",
         )
@@ -433,6 +463,34 @@ export function ContactsBrowser({
   return (
     <SelectionProvider ids={data.rows.map((row) => row.id)} itemName="contacts">
       <div onClickCapture={onSamePageClick}>
+        <div className="mb-4 space-y-2">
+          {summaryFailure ? (
+            <PanelError failure={summaryFailure} />
+          ) : summary ? (
+            <ContactsListSummary
+              summary={summary}
+              currency={currency}
+              activeFilter={view.filter}
+            />
+          ) : null}
+          {view.filter && stripLabel ? (
+            <p
+              role="status"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink"
+            >
+              <span>
+                Showing: <span className="font-semibold">{stripLabel}</span>
+              </span>
+              <span className="text-muted">Press the filter again to clear it, or</span>
+              <Link
+                href={clearStripHref}
+                className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                clear the filter
+              </Link>
+            </p>
+          ) : null}
+        </div>
         <Card className="@container">
         <CardBody flush className="divide-y divide-hairline">
           <header className="px-4 py-3">
@@ -447,7 +505,12 @@ export function ContactsBrowser({
               </p>
               {canExport ? (
                 <ContactCsvButton
-                  params={{ q: view.q, company: view.company, tag: view.tag }}
+                  params={{
+                    q: view.q,
+                    company: view.company,
+                    tag: view.tag,
+                    filter: view.filter ?? undefined,
+                  }}
                 />
               ) : null}
             </div>
@@ -517,20 +580,24 @@ export function ContactsBrowser({
                   title={
                     searching
                       ? "No contacts match that search."
-                      : filtering
-                        ? "No contacts match these filters."
-                        : view.showDeleted
-                          ? "No deleted contacts."
-                          : "No contacts yet."
+                      : stripFilterActive
+                        ? stripEmpty ?? "No contacts match these filters."
+                        : filtering
+                          ? "No contacts match these filters."
+                          : view.showDeleted
+                            ? "No deleted contacts."
+                            : "No contacts yet."
                   }
                   description={
                     searching
                       ? "Try another name, company, email or phone, or clear the search."
-                      : filtering
-                        ? "Try another filter or clear the filters."
-                        : view.showDeleted
-                          ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                          : "Win a lead on the Pipeline page, and the person appears here."
+                      : stripFilterActive
+                        ? "Press the filter again to clear it, or clear the filters."
+                        : filtering
+                          ? "Try another filter or clear the filters."
+                          : view.showDeleted
+                            ? "Deleted contacts stay here for 30 days and can be restored from their record."
+                            : "Win a lead on the Pipeline page, and the person appears here."
                   }
                   action={
                     hasFilters ? (
