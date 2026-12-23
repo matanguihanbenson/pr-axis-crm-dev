@@ -120,6 +120,10 @@ let tenantK;
 let tenantL;
 let tenantN;
 let tenantS;
+let tenantT;
+let tenantU;
+let tenantV;
+let tenantW;
 let tenantO;
 let tenantP;
 let tenantQ;
@@ -135,6 +139,10 @@ const patchAmounts = new Map();
 const deletePeriodEnds = new Map();
 const failPatch = new Set();
 const failUncancel = new Set();
+const losePatchReply = new Set();
+const losePatchWithoutApply = new Set();
+const failReadAfterPatch = new Set();
+const patchCount = new Map();
 const calls = [];
 
 async function setSetting(key, value) {
@@ -284,6 +292,10 @@ function startFakePolar() {
       }
       if (method === "GET" && path.startsWith("/v1/subscriptions/")) {
         const id = decodeURIComponent(path.slice("/v1/subscriptions/".length));
+        if (failReadAfterPatch.has(id) && (patchCount.get(id) ?? 0) > 0) {
+          failReadAfterPatch.delete(id);
+          return send(500, { detail: "read refused" });
+        }
         const row = subs.get(id);
         return row ? send(200, row) : send(404, { detail: "Not Found" });
       }
@@ -325,6 +337,21 @@ function startFakePolar() {
         if (failPatch.has(id)) return send(500, { detail: "polar write refused" });
         if (body?.cancel_at_period_end === false && failUncancel.has(id)) {
           return send(500, { detail: "uncancel refused" });
+        }
+        patchCount.set(id, (patchCount.get(id) ?? 0) + 1);
+        if (losePatchWithoutApply.has(id)) {
+          req.socket.destroy();
+          return undefined;
+        }
+        if (losePatchReply.has(id)) {
+          const applied = {
+            ...row,
+            product_id: body?.product_id ?? row.product_id,
+            charge_amount: patchAmounts.get(id) ?? null,
+          };
+          subs.set(id, applied);
+          req.socket.destroy();
+          return undefined;
         }
         const next =
           body?.cancel_at_period_end === false
@@ -474,6 +501,19 @@ beforeAll(async () => {
     scheduled_plan: "starter",
     scheduled_plan_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
   });
+  tenantT = await makeTenant("t");
+  tenantU = await makeTenant("u", {
+    polar_subscription_id: "sub_live_u",
+    polar_customer_id: "cus_u",
+  });
+  tenantV = await makeTenant("v", {
+    polar_subscription_id: "sub_live_v",
+    polar_customer_id: "cus_v",
+  });
+  tenantW = await makeTenant("w", {
+    polar_subscription_id: "sub_live_w",
+    polar_customer_id: "cus_w",
+  });
 
   subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
@@ -503,6 +543,10 @@ beforeAll(async () => {
     ...subscription("sub_live_r", "cus_r", tenantR.id),
     cancel_at_period_end: true,
   });
+  subs.set("sub_live_u", subscription("sub_live_u", "cus_u", tenantU.id));
+  patchAmounts.set("sub_live_u", 2200);
+  subs.set("sub_live_v", subscription("sub_live_v", "cus_v", tenantV.id));
+  subs.set("sub_live_w", subscription("sub_live_w", "cus_w", tenantW.id));
 });
 
 afterAll(async () => {
@@ -1107,6 +1151,105 @@ test("a paid order.paid upgrade also clears an old scheduled move", async () => 
   const row = await tenantRow(tenantS.id);
   assert.equal(row.plan, "full_automate");
   assert.equal(row.scheduled_plan, null, "the old schedule is cleared on the paid path");
+});
+
+test("a paid event with two open orders records the amount on the order its metadata names", async () => {
+  const rows = await service
+    .from("payment_orders")
+    .insert([
+      {
+        tenant_id: tenantT.id,
+        user_id: ownerI.id,
+        provider: "polar",
+        kind: "plan_upgrade",
+        plan: "crm_system",
+        amount_cents: 1900,
+        currency: "USD",
+        status: "pending",
+      },
+      {
+        tenant_id: tenantT.id,
+        user_id: ownerI.id,
+        provider: "polar",
+        kind: "plan_upgrade",
+        plan: "full_automate",
+        amount_cents: 4900,
+        currency: "USD",
+        status: "pending",
+      },
+    ])
+    .select("id, plan");
+  assert.equal(rows.error, null, String(rows.error));
+  const growth = rows.data.find((row) => row.plan === "crm_system");
+  const agency = rows.data.find((row) => row.plan === "full_automate");
+
+  const raw = JSON.stringify({
+    type: "order.paid",
+    data: {
+      id: `evt_two_${stamp}`,
+      metadata: { order_id: agency.id, tenant_id: tenantT.id, kind: "plan_upgrade" },
+      subtotal_amount: 4900,
+      total_amount: 4900,
+      currency: "usd",
+      product_id: "prod_agency_fake",
+      customer: { id: "cus_two", external_id: tenantT.id },
+      subscription_id: `sub_two_${stamp}`,
+    },
+  });
+  const signed = sign(raw);
+  const response = await POST(
+    new Request("http://localhost:3000/api/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": signed.id,
+        "webhook-timestamp": signed.timestamp,
+        "webhook-signature": signed.signature,
+      },
+      body: raw,
+    }),
+  );
+  assert.equal(response.status, 200);
+
+  const after = await ordersFor(tenantT.id);
+  const paid = after.filter((row) => row.status === "paid");
+  assert.equal(paid.length, 1, "one order was paid");
+  assert.equal(paid[0].id, agency.id, "the right order received the money");
+  assert.equal(after.find((row) => row.id === growth.id).status, "pending", "the other stays open");
+  assert.equal(paid[0].amount_cents, 4900);
+});
+
+test("a PATCH whose reply is lost but applied reads back as a success", async () => {
+  losePatchReply.add("sub_live_u");
+  currentSession = sessionFor(ownerI, tenantU);
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.match(result.notice ?? "", /being confirmed/);
+
+  const row = await tenantRow(tenantU.id);
+  assert.equal(row.plan, "full_automate", "the plan moved after the read-back");
+  assert.equal(subs.get("sub_live_u").product_id, "prod_agency_fake");
+});
+
+test("a PATCH whose reply is lost and not applied keeps the plain failure", async () => {
+  losePatchWithoutApply.add("sub_live_v");
+  currentSession = sessionFor(ownerI, tenantV);
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, PAYMENT_COPY.changeUnavailable);
+  assert.equal((await tenantRow(tenantV.id)).plan, "crm_system");
+});
+
+test("a lost reply with a failed read says the state is not known yet", async () => {
+  losePatchWithoutApply.add("sub_live_w");
+  failReadAfterPatch.add("sub_live_w");
+  currentSession = sessionFor(ownerI, tenantW);
+
+  const result = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(result.error, PAYMENT_COPY.changeUnknown);
+  assert.match(result.error ?? "", /not confirmed yet/);
+  assert.equal((await tenantRow(tenantW.id)).plan, "crm_system", "the row is not guessed forward");
 });
 
 test("the signed webhook fills both Polar ids on the business", async () => {

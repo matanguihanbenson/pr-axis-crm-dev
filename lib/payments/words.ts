@@ -124,6 +124,8 @@ export const PAYMENT_COPY = {
   planChangedPending: (planLabel: string, nextWords: string, dateLabel: string) =>
     `You are on ${planLabel} now. The amount charged today is being confirmed. Your next bill is ${nextWords} on ${dateLabel}.`,
   planChangeNotSaved: "Plan not changed",
+  changeUnknown:
+    "The plan change is not confirmed yet. Nothing more will be charged now. Open this page again and it will show the truth.",
   returnReference: (reference: string) => `Reference: ${reference}`,
   upgradeEndingKept:
     "Your new plan is on. The old ending could not be removed at Polar, so it may still run. Try again from this page, or ask the platform team for help.",

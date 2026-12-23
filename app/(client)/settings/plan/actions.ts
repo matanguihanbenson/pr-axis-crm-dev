@@ -325,6 +325,13 @@ export async function changeSubscriptionAction(
           if (reason === "price_missing") {
             return { error: PAYMENT_COPY.planPriceNotSet(plan) };
           }
+          if (reason === "polar_change_unknown") {
+            await logHealthEvent(admin, changed.error, {
+              tenantId: tenantId as string,
+              module: "payments",
+            });
+            return { error: PAYMENT_COPY.changeUnknown };
+          }
           if (reason === "not_upgrade") return { error: PAYMENT_COPY.notUpgrade };
           if (reason === "invalid_plan") return { error: PAYMENT_COPY.choose };
           // No subscription, a dead id, or a refused Polar write. Log the real

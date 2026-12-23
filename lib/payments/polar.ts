@@ -567,11 +567,13 @@ export async function findPolarSubscriptionByCustomer(
 }
 
 /**
- * The charge a subscription change created, read from the newest order of that
- * subscription when the reply itself carries no amount.
+ * The charge a subscription change created, matched to the product the change
+ * moved to. A newest-order guess is used only when exactly one unpaid order
+ * matches that product, so another order on the business is never charged.
  */
 async function readChangeCharge(
   subscriptionId: string,
+  productId: string | null,
 ): Promise<{ amountCents: number | null; orderId: string | null }> {
   const access = polarAccess();
   if (!access) return { amountCents: null, orderId: null };
@@ -600,14 +602,31 @@ async function readChangeCharge(
           id: text(order.id),
           amountCents,
           created: Number.isNaN(created) ? 0 : created,
+          productId: text(order.product_id),
+          metadataOrderId: text(record(order.metadata).order_id),
+          paid: order.status === "paid" || order.paid === true,
         };
       })
-      .filter((order): order is { id: string | null; amountCents: number; created: number } =>
-        order !== null,
+      .filter(
+        (order): order is {
+          id: string | null;
+          amountCents: number;
+          created: number;
+          productId: string | null;
+          metadataOrderId: string | null;
+          paid: boolean;
+        } => order !== null,
       );
-    const newest = orders.sort((a, b) => b.created - a.created)[0];
-    if (!newest) return { amountCents: null, orderId: null };
-    return { amountCents: newest.amountCents, orderId: newest.id };
+
+    const wanted = productId?.trim() ? orders.filter((order) => order.productId === productId) : [];
+    const byMetadata = orders.find((order) => order.metadataOrderId);
+    const unpaid = wanted.filter((order) => !order.paid);
+    const match =
+      (byMetadata && wanted.includes(byMetadata) ? byMetadata : undefined) ??
+      (unpaid.length === 1 ? unpaid[0] : undefined) ??
+      (wanted.length === 1 ? wanted[0] : undefined);
+    if (!match) return { amountCents: null, orderId: null };
+    return { amountCents: match.amountCents, orderId: match.id };
   } catch {
     return { amountCents: null, orderId: null };
   }
@@ -699,6 +718,31 @@ export async function uncancelPolarSubscription(
   }
 }
 
+/** The read-back the PATCH path uses when it cannot see the reply. */
+const UNKNOWN_STATE = "unknown_state";
+
+async function confirmApplied(
+  input: { subscriptionId: string; productId: string },
+  status: number | null,
+): Promise<ApiResult<PolarSubscription>> {
+  const check = await readPolarSubscription(input.subscriptionId);
+  if (!check.ok) {
+    return { ok: false, reason: "provider_error", status, detail: UNKNOWN_STATE };
+  }
+  if (check.data.productId !== input.productId) {
+    return { ok: false, reason: "provider_error", status, detail: null };
+  }
+  const charge = await readChangeCharge(check.data.id, input.productId);
+  return {
+    ok: true,
+    data: {
+      ...check.data,
+      chargeAmountCents: charge.amountCents,
+      chargeOrderId: check.data.chargeOrderId ?? charge.orderId,
+    },
+  };
+}
+
 /**
  * Move one live subscription to another product now. Polar bills the difference
  * for the days left in the month when the plan starts at once, and the reply is
@@ -730,10 +774,10 @@ export async function changePolarSubscription(input: {
     );
     const subscription = await readSubscriptionBody(response);
     if (!response.ok || !subscription) {
-      return { ok: false, reason: "provider_error", status: response.status, detail: null };
+      return await confirmApplied(input, response.status);
     }
     if (subscription.chargeAmountCents === null) {
-      const charge = await readChangeCharge(subscription.id);
+      const charge = await readChangeCharge(subscription.id, input.productId);
       return {
         ok: true,
         data: {
@@ -745,6 +789,9 @@ export async function changePolarSubscription(input: {
     }
     return { ok: true, data: subscription };
   } catch (cause) {
+    // A timeout or a lost reply does not mean nothing happened. Read once.
+    const recovered = await confirmApplied(input, null);
+    if (recovered.ok || recovered.detail === UNKNOWN_STATE) return recovered;
     return {
       ok: false,
       reason: "provider_error",

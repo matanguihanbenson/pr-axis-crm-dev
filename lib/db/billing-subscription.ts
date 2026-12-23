@@ -399,6 +399,7 @@ export async function changeTenantSubscription(
   });
   if (!changed.ok) {
     if (changed.reason === "not_configured") return configMissing();
+    if (changed.detail === "unknown_state") return fail("polar_change_unknown");
     return fail("polar_change_failed", changed.status);
   }
 
