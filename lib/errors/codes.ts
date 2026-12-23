@@ -116,6 +116,7 @@ export const ERROR_CODES = [
   "CRM_TICKET_ALREADY_RATED",
   "CRM_PAYMENT_START_FAILED",
   "CRM_PAYMENT_FULFILL_FAILED",
+  "CRM_POLAR_SCAN_LIMIT",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -846,6 +847,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: "The payment could not be started. Nothing was charged. Try again.",
     messageAdmin:
       "PayMongo hosted checkout could not be created or saved. Check PAYMONGO_SECRET_KEY, PAYMONGO_PUBLIC_KEY, PAYMONGO_WEBHOOK_SECRET, NEXT_PUBLIC_APP_URL and the provider detail. The order was marked failed and nothing was charged.",
+  },
+  CRM_POLAR_SCAN_LIMIT: {
+    severity: "warning",
+    messageUser: null,
+    messageAdmin:
+      "The Polar subscription scan reached its page limit without a match, so a paying business may look unpaid. Check the page count in the detail. If it keeps hitting the limit, add a stored Polar customer id to the business.",
   },
   CRM_PAYMENT_FULFILL_FAILED: {
     severity: "error",

@@ -637,17 +637,24 @@ async function readChangeCharge(
  * Each subscription carries its customer's external id and our tenant id in
  * its metadata, so an exact match is safe. Nothing is guessed.
  */
+/** Polar allows limit 100 and a page number. Twenty pages is 2,000 rows. */
+const SUBSCRIPTION_PAGE_SIZE = 100;
+const SUBSCRIPTION_MAX_PAGES = 20;
+
 export async function findPolarSubscriptionByExternalId(
   externalId: string,
+  onScanLimit?: (pages: number) => Promise<void> | void,
 ): Promise<ApiResult<PolarSubscription | null>> {
   const access = polarAccess();
   if (!access) return { ok: false, reason: "not_configured", status: null, detail: null };
   const wanted = externalId.trim();
   if (!wanted) return { ok: true, data: null };
   try {
-    for (let page = 1; page <= 5; page += 1) {
+    let page = 0;
+    let limitHit = false;
+    for (page = 1; page <= SUBSCRIPTION_MAX_PAGES; page += 1) {
       const response = await fetch(
-        `${access.baseUrl}/subscriptions/?limit=100&page=${page}`,
+        `${access.baseUrl}/subscriptions/?limit=${SUBSCRIPTION_PAGE_SIZE}&page=${page}`,
         {
           method: "GET",
           headers: { Authorization: `Bearer ${access.token}` },
@@ -671,8 +678,15 @@ export async function findPolarSubscriptionByExternalId(
         }
         return { ok: true, data: subscription };
       }
-      if (items.length < 100) break;
+      const maxPage = nonNegativeInteger(record(record(json).pagination).max_page);
+      if (items.length < SUBSCRIPTION_PAGE_SIZE) break;
+      if (maxPage !== null && page >= maxPage) break;
+      if (page === SUBSCRIPTION_MAX_PAGES) {
+        limitHit = true;
+        break;
+      }
     }
+    if (limitHit && onScanLimit) await onScanLimit(page);
     return { ok: true, data: null };
   } catch (cause) {
     return {

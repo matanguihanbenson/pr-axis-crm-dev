@@ -54,6 +54,8 @@ const {
 const { POST } = await import("@/app/api/webhooks/polar/route");
 const { PAYMENT_COPY, paymentScreenModel } = await import("@/lib/payments/words");
 const { settleScheduledPlan } = await import("@/lib/db/plan-change");
+const { resolveTenantSubscription } = await import("@/lib/db/billing-subscription");
+const { findPolarSubscriptionByExternalId } = await import("@/lib/payments/polar");
 const { dayMonthWords } = await import("@/lib/payments/plan-change");
 
 const service = createClient(url, serviceKey, {
@@ -124,6 +126,7 @@ let tenantT;
 let tenantU;
 let tenantV;
 let tenantW;
+let tenantScanL;
 let tenantO;
 let tenantP;
 let tenantQ;
@@ -143,6 +146,9 @@ const losePatchReply = new Set();
 const losePatchWithoutApply = new Set();
 const failReadAfterPatch = new Set();
 const patchCount = new Map();
+let scanPool = [];
+const listPagesRead = [];
+const failingListPages = new Set();
 const calls = [];
 
 async function setSetting(key, value) {
@@ -284,11 +290,23 @@ function startFakePolar() {
 
       if (method === "GET" && path === "/v1/subscriptions/") {
         const customerId = parsed.searchParams.get("customer_id");
-        let items = [...subs.values()].filter(
-          (row) => row.status === "active" || row.status === "trialing",
-        );
-        if (customerId) items = items.filter((row) => row.customer?.id === customerId);
-        return send(200, { items });
+        const page = Number(parsed.searchParams.get("page") ?? 1);
+        const limit = Number(parsed.searchParams.get("limit") ?? 10);
+        listPagesRead.push(page);
+        if (failingListPages.has(page)) return send(500, { detail: "page failed" });
+        let items = scanPool.length
+          ? scanPool
+          : [...subs.values()].filter(
+              (row) => row.status === "active" || row.status === "trialing",
+            );
+        if (customerId && !scanPool.length) {
+          items = items.filter((row) => row.customer?.id === customerId);
+        }
+        const maxPage = Math.max(1, Math.ceil(items.length / limit));
+        return send(200, {
+          items: items.slice((page - 1) * limit, page * limit),
+          pagination: { total_count: items.length, max_page: maxPage },
+        });
       }
       if (method === "GET" && path.startsWith("/v1/subscriptions/")) {
         const id = decodeURIComponent(path.slice("/v1/subscriptions/".length));
@@ -497,6 +515,7 @@ beforeAll(async () => {
     scheduled_plan: "starter",
     scheduled_plan_at: new Date(Date.now() + 13 * 86_400_000).toISOString(),
   });
+  tenantScanL = await makeTenant("scanl");
   tenantS = await makeTenant("s", {
     scheduled_plan: "starter",
     scheduled_plan_at: new Date(Date.now() + 14 * 86_400_000).toISOString(),
@@ -1153,6 +1172,69 @@ test("a paid order.paid upgrade also clears an old scheduled move", async () => 
   assert.equal(row.scheduled_plan, null, "the old schedule is cleared on the paid path");
 });
 
+test("a subscription on page one is found without reading page two", async () => {
+  const target = subscription("sub_scan_first", "cus_scan_first", tenantT.id);
+  scanPool = [
+    target,
+    ...Array.from({ length: 149 }, (_, index) =>
+      subscription(`sub_filler_${index}`, `cus_filler_${index}`, `other_${index}`),
+    ),
+  ];
+  listPagesRead.length = 0;
+  const found = await findPolarSubscriptionByExternalId(tenantT.id);
+  assert.equal(found.ok, true);
+  assert.equal(found.data.id, "sub_scan_first");
+  assert.deepEqual(listPagesRead, [1], "page two was never read");
+  scanPool = [];
+});
+
+test("a subscription on page three is found by paging", async () => {
+  scanPool = Array.from({ length: 250 }, (_, index) =>
+    index === 249
+      ? subscription("sub_scan_third", "cus_scan_third", tenantT.id)
+      : subscription(`sub_deep_${index}`, `cus_deep_${index}`, `other_${index}`),
+  );
+  listPagesRead.length = 0;
+  const found = await findPolarSubscriptionByExternalId(tenantT.id);
+  assert.equal(found.ok, true);
+  assert.equal(found.data.id, "sub_scan_third");
+  assert.deepEqual(listPagesRead, [1, 2, 3]);
+  scanPool = [];
+});
+
+test("no match after the page limit returns not found and logs the limit line", async () => {
+  scanPool = Array.from({ length: 2050 }, (_, index) =>
+    subscription(`sub_bulk_${index}`, `cus_bulk_${index}`, `other_${index}`),
+  );
+  listPagesRead.length = 0;
+  const resolved = await resolveTenantSubscription(service, tenantScanL.id);
+  assert.equal(resolved.ok, true, JSON.stringify(resolved));
+  assert.equal(resolved.data, null, "no subscription is claimed");
+  assert.equal(listPagesRead.length, 20, "the scan stopped at its page limit");
+
+  const { data: events } = await service
+    .from("health_events")
+    .select("code, message, detail")
+    .eq("tenant_id", tenantScanL.id)
+    .eq("code", "CRM_POLAR_SCAN_LIMIT");
+  assert.equal(events.length, 1, "one limit line was logged");
+  assert.equal(events[0].detail.pagesRead, 20);
+  assert.match(events[0].message, /page limit/);
+  scanPool = [];
+});
+
+test("a failed second page returns the plain failure", async () => {
+  scanPool = Array.from({ length: 150 }, (_, index) =>
+    subscription(`sub_err_${index}`, `cus_err_${index}`, `other_${index}`),
+  );
+  failingListPages.add(2);
+  const found = await findPolarSubscriptionByExternalId(tenantT.id);
+  assert.equal(found.ok, false);
+  assert.equal(found.reason, "provider_error");
+  failingListPages.clear();
+  scanPool = [];
+});
+
 test("a paid event with two open orders records the amount on the order its metadata names", async () => {
   const rows = await service
     .from("payment_orders")
@@ -1373,6 +1455,7 @@ test("the state card says paid, cancelled with a keep button, or a scheduled cha
     paidProvider: null,
   });
   assert.equal(none.state.kind, "paid");
+  assert.equal(none.state.title, "No live subscription");
   assert.match(none.state.body, /no live subscription here/);
   assert.equal(none.cancel.visible, false);
 });

@@ -169,6 +169,7 @@ export const PAYMENT_COPY = {
   cancelNotSaved: "Subscription not cancelled",
   stateSectionTitle: "Subscription",
   stateActiveTitle: "Subscription active",
+  stateNoProviderTitle: "No live subscription",
   statePaymongoBody: (planLabel: string, dateLabel: string | null) =>
     `${planLabel} is paid through PayMongo${dateLabel ? ` until ${dateLabel}` : ""}. Stopping it is handled by the platform team. Reply to the email that sent your receipt to reach them.`,
   stateNoProviderBody: (planLabel: string) =>
@@ -560,7 +561,10 @@ export function paymentScreenModel(input: {
           : {
               visible: true,
               kind: "paid",
-              title: PAYMENT_COPY.stateActiveTitle,
+              title:
+                paidProvider === null
+                  ? PAYMENT_COPY.stateNoProviderTitle
+                  : PAYMENT_COPY.stateActiveTitle,
               body:
                 paidProvider === "polar"
                   ? PAYMENT_COPY.stateActiveBody(currentLabel, periodEndWords)

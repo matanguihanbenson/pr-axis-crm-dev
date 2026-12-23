@@ -247,7 +247,15 @@ export async function resolveTenantSubscription(
     // A dead stored id is not trusted. The lookups below are the fallback.
   }
 
-  const byExternal = await findPolarSubscriptionByExternalId(externalCustomerId ?? tenantId);
+  const byExternal = await findPolarSubscriptionByExternalId(externalCustomerId ?? tenantId, async (pages) => {
+    await logHealthEvent(
+      admin,
+      new AppError("CRM_POLAR_SCAN_LIMIT", {
+        detail: { pagesRead: pages, tenantId },
+      }),
+      { tenantId, module: "payments" },
+    );
+  });
   if (!byExternal.ok) {
     if (byExternal.reason === "not_configured") return configMissing();
   } else if (byExternal.data) {
