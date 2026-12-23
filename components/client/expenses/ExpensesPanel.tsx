@@ -11,7 +11,7 @@ import { Pagination } from "@/components/shared/Pagination";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Input, Select, Textarea } from "@/components/ui/Input";
+import { Checkbox, Input, Select, Textarea } from "@/components/ui/Input";
 import {
   addExpenseAction,
   deleteExpenseAction,
@@ -24,6 +24,7 @@ import {
   EXPENSE_CATEGORY_LABEL,
   EXPENSE_CATEGORY_OPTIONS,
   isExpenseCategory,
+  nextRepeatDate,
   type ExpenseCategory,
 } from "@/lib/expenses";
 import { INVOICE_FILE_ACCEPT, INVOICE_FILE } from "@/lib/invoice-files";
@@ -75,6 +76,7 @@ export function ExpensesPanel({
   const [projectId, setProjectId] = useState(NO_VALUE);
   const [contactId, setContactId] = useState(NO_VALUE);
   const [note, setNote] = useState("");
+  const [repeatMonthly, setRepeatMonthly] = useState(false);
   const [receipt, setReceipt] = useState<File | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -136,6 +138,7 @@ export function ExpensesPanel({
     setProjectId(NO_VALUE);
     setContactId(NO_VALUE);
     setNote("");
+    setRepeatMonthly(false);
     setReceipt(null);
     setError(null);
     setOpen(true);
@@ -151,6 +154,7 @@ export function ExpensesPanel({
     setProjectId(expense.projectId ?? NO_VALUE);
     setContactId(expense.contactId ?? NO_VALUE);
     setNote(expense.note ?? "");
+    setRepeatMonthly(expense.repeatMonthly);
     setReceipt(null);
     setError(null);
     setOpen(true);
@@ -168,6 +172,7 @@ export function ExpensesPanel({
       projectId: projectId === NO_VALUE ? null : projectId,
       contactId: contactId === NO_VALUE ? null : contactId,
       note,
+      repeatMonthly,
       receipt,
     };
     try {
@@ -287,6 +292,19 @@ export function ExpensesPanel({
                       ) : null}
                       {expense.note ? (
                         <p className="text-xs text-muted wrap-anywhere">{expense.note}</p>
+                      ) : null}
+                      {expense.repeatSourceId ? (
+                        <p className="text-xs text-muted">{EXPENSE.fromRepeat}</p>
+                      ) : null}
+                      {expense.repeatSourceId && !expense.receiptName ? (
+                        <p className="text-xs text-muted">{EXPENSE.copyNoReceipt}</p>
+                      ) : null}
+                      {expense.repeatMonthly ? (
+                        <p className="text-xs text-muted">
+                          {nextRepeatDate(expense.spentOn, today) === expense.spentOn
+                            ? EXPENSE.repeatsMonthly
+                            : EXPENSE.repeatsNext(nextRepeatDate(expense.spentOn, today))}
+                        </p>
                       ) : null}
                       {expense.receiptName ? (
                         receiptGone.includes(expense.id) ? (
@@ -439,6 +457,15 @@ export function ExpensesPanel({
             maxLength={1000}
             onChange={(event) => setNote(event.target.value)}
           />
+          <div className="space-y-1">
+            <Checkbox
+              key={editing?.id ?? "new"}
+              label={EXPENSE.repeatMonthly}
+              defaultChecked={repeatMonthly}
+              onChange={setRepeatMonthly}
+            />
+            <p className="text-xs text-muted">{EXPENSE.repeatHint}</p>
+          </div>
           <div className="space-y-1">
             <label className="text-sm font-medium text-ink" htmlFor="expense-receipt">
               {EXPENSE.receipt}

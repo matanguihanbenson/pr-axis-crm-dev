@@ -103,7 +103,34 @@ export const EXPENSE = {
   receiptDownload: "Download",
   receiptGone: "The receipt file is gone from storage. Add it again on this expense.",
   receiptLinkFailed: "The receipt link could not be made. Try again.",
+  repeatMonthly: "Repeat every month",
+  repeatHint: "The daily job makes next month's expense with the same details, on the same day. A receipt is not copied.",
+  repeatsMonthly: "Repeats monthly.",
+  repeatsNext: (date: string) => `Repeats monthly. Next on ${date}.`,
+  fromRepeat: "From a monthly repeat.",
+  copyNoReceipt: "This copy has no receipt. Each month's bill has its own file.",
 } as const;
+
+/** The same day in another month, or that month's last day when the day is short. */
+export function repeatPeriod(spentOn: string, months: number): string {
+  const [yearPart = "1970", monthPart = "01", dayPart = "01"] = spentOn.split("-");
+  const first = new Date(Date.UTC(Number(yearPart), Number(monthPart) - 1 + months, 1));
+  const lastDay = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
+  const kept = Math.min(Number(dayPart), lastDay);
+  const month = String(first.getUTCMonth() + 1).padStart(2, "0");
+  return `${first.getUTCFullYear()}-${month}-${String(kept).padStart(2, "0")}`;
+}
+
+/** The next month the daily job will fill, from the original's own day. */
+export function nextRepeatDate(spentOn: string, today: string): string {
+  let months = 1;
+  let period = repeatPeriod(spentOn, months);
+  while (period <= today && months < 240) {
+    months += 1;
+    period = repeatPeriod(spentOn, months);
+  }
+  return period;
+}
 
 /** `receipt-2026-12-23-hosting.pdf`, with the stored file's own ending. */
 export function receiptFileName(

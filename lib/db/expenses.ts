@@ -24,6 +24,8 @@ type ExpenseRow = {
   note: string | null;
   receipt_key: string | null;
   receipt_name: string | null;
+  repeat_monthly: boolean | null;
+  repeat_source_id: string | null;
   project: Joined<{ title: string }>;
   contact: Joined<{ name: string }>;
 };
@@ -42,10 +44,12 @@ export type Expense = {
   note: string | null;
   receiptKey: string | null;
   receiptName: string | null;
+  repeatMonthly: boolean;
+  repeatSourceId: string | null;
 };
 
 const EXPENSE_SELECT =
-  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, project:projects(title), contact:contacts(name)";
+  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_monthly, repeat_source_id, project:projects(title), contact:contacts(name)";
 
 function mapExpense(row: ExpenseRow): Expense {
   return {
@@ -62,6 +66,8 @@ function mapExpense(row: ExpenseRow): Expense {
     note: row.note,
     receiptKey: row.receipt_key,
     receiptName: row.receipt_name,
+    repeatMonthly: row.repeat_monthly === true,
+    repeatSourceId: row.repeat_source_id ?? null,
   };
 }
 
@@ -119,6 +125,7 @@ export async function createExpense(
     projectId: string | null;
     contactId: string | null;
     note: string | null;
+    repeatMonthly: boolean;
   },
 ): Promise<Result<{ id: string }>> {
   const made = await query<{ id: string } | null>(() =>
@@ -134,6 +141,7 @@ export async function createExpense(
         project_id: input.projectId,
         contact_id: input.contactId,
         note: input.note,
+        repeat_monthly: input.repeatMonthly,
         created_by: userId,
       })
       .select("id")
@@ -193,6 +201,7 @@ export async function updateExpense(
     projectId: string | null;
     contactId: string | null;
     note: string | null;
+    repeatMonthly: boolean;
   },
 ): Promise<Result<null>> {
   const saved = await query<{ id: string }[]>(() =>
@@ -207,6 +216,7 @@ export async function updateExpense(
         project_id: input.projectId,
         contact_id: input.contactId,
         note: input.note,
+        repeat_monthly: input.repeatMonthly,
       })
       .eq("tenant_id", tenantId)
       .eq("id", expenseId)

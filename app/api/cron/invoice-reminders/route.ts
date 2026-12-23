@@ -61,6 +61,10 @@ async function handleRequest(request: Request) {
   // covers a day the hourly database job missed; it never doubles a copy.
   const repeats = await admin.rpc("generate_due_customer_invoice_repeats", {});
 
+  // The expense repeat keeps one row per month in expense_repeat_runs, so a
+  // second run of this job on the same day copies nothing.
+  const expenseRepeats = await admin.rpc("generate_due_expense_repeats", {});
+
   if (!result.ok) {
     return NextResponse.json({ ok: false, recap }, { status: 503 });
   }
@@ -72,6 +76,10 @@ async function handleRequest(request: Request) {
     failed: result.failed,
     recap: { sent: recap.sent, skipped: recap.skipped, refused: recap.refused },
     repeats: { created: typeof repeats.data === "number" ? repeats.data : 0, ok: !repeats.error },
+    expenseRepeats: {
+      created: typeof expenseRepeats.data === "number" ? expenseRepeats.data : 0,
+      ok: !expenseRepeats.error,
+    },
   });
 }
 

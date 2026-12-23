@@ -41,6 +41,7 @@ const expenseSchema = z.object({
   projectId: z.string().uuid().nullable(),
   contactId: z.string().uuid().nullable(),
   note: z.string().trim().max(1000).nullable(),
+  repeatMonthly: z.boolean(),
 });
 
 export type ExpenseFormInput = {
@@ -52,6 +53,7 @@ export type ExpenseFormInput = {
   projectId: string | null;
   contactId: string | null;
   note: string;
+  repeatMonthly: boolean;
   receipt: File | null;
 };
 
@@ -85,6 +87,7 @@ type Parsed = {
   projectId: string | null;
   contactId: string | null;
   note: string | null;
+  repeatMonthly: boolean;
 };
 
 function parse(input: ExpenseFormInput): { ok: true; data: Parsed } | { ok: false; error: string } {
@@ -113,6 +116,7 @@ function parse(input: ExpenseFormInput): { ok: true; data: Parsed } | { ok: fals
       projectId: parsed.data.projectId,
       contactId: parsed.data.contactId,
       note: parsed.data.note?.trim() ? parsed.data.note.trim() : null,
+      repeatMonthly: parsed.data.repeatMonthly,
     },
   };
 }
