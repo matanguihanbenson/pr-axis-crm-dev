@@ -22,6 +22,7 @@ type RepeatRow = {
   company_id: string | null;
   customer_name: string;
   frequency: InvoiceRepeatFrequency;
+  interval_weeks: number | string | null;
   first_date: string;
   next_date: string;
   state: InvoiceRepeatState;
@@ -45,6 +46,7 @@ export type CustomerInvoiceRepeat = {
   companyId: string | null;
   customerName: string;
   frequency: InvoiceRepeatFrequency;
+  intervalWeeks: number;
   firstDate: string;
   nextDate: string;
   state: InvoiceRepeatState;
@@ -60,7 +62,7 @@ export type CustomerInvoiceRepeat = {
 };
 
 const REPEAT_SELECT =
-  "id, source_invoice_id, contact_id, company_id, customer_name, frequency, first_date, next_date, state, copies_made, ends_after, paused_reason, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
+  "id, source_invoice_id, contact_id, company_id, customer_name, frequency, interval_weeks, first_date, next_date, state, copies_made, ends_after, paused_reason, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
 
 function mapRepeat(row: RepeatRow): CustomerInvoiceRepeat {
   return {
@@ -71,6 +73,7 @@ function mapRepeat(row: RepeatRow): CustomerInvoiceRepeat {
     companyId: row.company_id,
     customerName: row.customer_name,
     frequency: row.frequency,
+    intervalWeeks: Number(row.interval_weeks ?? 1),
     firstDate: row.first_date,
     nextDate: row.next_date,
     state: row.state,
@@ -126,7 +129,12 @@ export async function createCustomerInvoiceRepeat(
   supabase: SupabaseClient,
   tenantId: string,
   invoiceId: string,
-  input: { frequency: InvoiceRepeatFrequency; firstDate: string; endsAfter?: number | null },
+  input: {
+    frequency: InvoiceRepeatFrequency;
+    firstDate: string;
+    endsAfter?: number | null;
+    intervalWeeks?: number;
+  },
 ): Promise<Result<{ id: string }>> {
   const made = await query<string | null>(async () => {
     const { data, error } = await supabase.rpc("create_customer_invoice_repeat", {
@@ -135,6 +143,7 @@ export async function createCustomerInvoiceRepeat(
       p_frequency: input.frequency,
       p_first_date: input.firstDate,
       p_ends_after: input.endsAfter ?? null,
+      p_interval_weeks: input.intervalWeeks ?? 1,
     });
     return { data: (data as string | null) ?? null, error };
   });

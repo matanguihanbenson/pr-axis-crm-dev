@@ -1,6 +1,9 @@
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 
-export const INVOICE_REPEAT_FREQUENCIES = ["weekly", "monthly", "quarterly", "yearly"] as const;
+export const INVOICE_REPEAT_FREQUENCIES = ["weekly", "weeks", "monthly", "quarterly", "yearly"] as const;
+
+/** The most weeks one repeat can wait between copies. */
+export const INVOICE_REPEAT_MAX_WEEKS = 52;
 
 export type InvoiceRepeatFrequency = (typeof INVOICE_REPEAT_FREQUENCIES)[number];
 export type InvoiceRepeatState = "active" | "paused" | "stopped";
@@ -10,6 +13,7 @@ export const INVOICE_REPEAT_FREQUENCY_OPTIONS: Array<{
   label: string;
 }> = [
   { value: "weekly", label: "Every week" },
+  { value: "weeks", label: "Every N weeks" },
   { value: "monthly", label: "Every month" },
   { value: "quarterly", label: "Every 3 months" },
   { value: "yearly", label: "Every year" },
@@ -60,6 +64,9 @@ export const INVOICE_REPEAT = {
   badEnds: "The last copy must be a whole number from 1 to 999.",
   copies: (count: number) => (count === 1 ? "1 copy made." : `${count} copies made.`),
   pausedReasonTitle: "Why it paused",
+  weeks: "Number of weeks",
+  weeksHint: "A whole number from 1 to 52.",
+  badWeeks: "The number of weeks must be a whole number from 1 to 52.",
 } as const;
 
 const DAY = 86_400_000;
@@ -86,16 +93,22 @@ function monthBounds(date: string): { first: string; last: string } {
 }
 
 /**
- * The next copy date, the same rule the database uses: weekly adds 7 days, and
- * monthly, quarterly and yearly keep the first day's day-of-month, clamped to
- * the last day of a short month, so 31 January monthly is 28 February.
+ * The next copy date, the same rule the database uses: weekly adds 7 days,
+ * every N weeks adds 7 x N days, and monthly, quarterly and yearly keep the
+ * first day's day-of-month, clamped to the last day of a short month, so
+ * 31 January monthly is 28 February.
  */
 export function repeatNextDate(
   frequency: InvoiceRepeatFrequency,
   from: string,
   first: string,
+  intervalWeeks = 1,
 ): string {
   if (frequency === "weekly") return toDate(toUtc(from) + 7 * DAY);
+  if (frequency === "weeks") {
+    const weeks = Math.min(Math.max(Math.trunc(intervalWeeks) || 1, 1), INVOICE_REPEAT_MAX_WEEKS);
+    return toDate(toUtc(from) + 7 * weeks * DAY);
+  }
   const months = frequency === "monthly" ? 1 : frequency === "quarterly" ? 3 : 12;
   const anchorDay = Number(first.slice(8, 10));
   const startFirst = monthBounds(from).first;
@@ -118,18 +131,23 @@ export type RepeatSummary = {
   state: InvoiceRepeatState;
   copiesMade: number;
   endsAfter: number | null;
+  intervalWeeks?: number;
 };
 
-const FREQUENCY_WORDS: Record<InvoiceRepeatFrequency, string> = {
-  weekly: "weekly",
-  monthly: "monthly",
-  quarterly: "every 3 months",
-  yearly: "yearly",
-};
+function frequencyWords(frequency: InvoiceRepeatFrequency, intervalWeeks = 1): string {
+  if (frequency === "weekly") return "weekly";
+  if (frequency === "weeks") {
+    const weeks = Math.min(Math.max(Math.trunc(intervalWeeks) || 1, 1), INVOICE_REPEAT_MAX_WEEKS);
+    return weeks === 1 ? "every week" : `every ${weeks} weeks`;
+  }
+  if (frequency === "monthly") return "monthly";
+  if (frequency === "quarterly") return "every 3 months";
+  return "yearly";
+}
 
 /** The quiet line: "Repeats monthly. Next copy on 2027-01-22." */
 export function repeatSummaryWords(summary: RepeatSummary): string {
-  const head = `Repeats ${FREQUENCY_WORDS[summary.frequency]}.`;
+  const head = `Repeats ${frequencyWords(summary.frequency, summary.intervalWeeks)}.`;
   const made = summary.copiesMade > 0 ? ` ${INVOICE_REPEAT.copies(summary.copiesMade)}` : "";
   if (summary.state === "paused") return `${head} Paused.${made}`;
   if (summary.state === "stopped") {
@@ -165,6 +183,7 @@ export function repeatRuleWords(input: {
   currency: string | null;
   frequency: InvoiceRepeatFrequency;
   firstDate: string;
+  intervalWeeks?: number;
 }): string {
   const customer = input.customerName.trim() || "the customer";
   const amount = invoiceMoneyWords(input.totalCents, input.currency);
@@ -179,6 +198,9 @@ export function repeatRuleWords(input: {
     : "January";
   const head = `A new draft for ${customer}, ${amount},`;
   if (input.frequency === "weekly") return `${head} every week on ${weekday}.`;
+  if (input.frequency === "weeks") {
+    return `${head} ${frequencyWords("weeks", input.intervalWeeks)} on ${weekday}.`;
+  }
   if (input.frequency === "monthly") {
     return `${head} on the ${invoiceRepeatOrdinal(day)} of every month.`;
   }

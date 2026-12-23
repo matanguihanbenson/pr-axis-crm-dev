@@ -20,6 +20,7 @@ import type { CustomerInvoiceRepeat } from "@/lib/db/customer-invoice-repeats";
 import {
   INVOICE_REPEAT,
   INVOICE_REPEAT_FREQUENCY_OPTIONS,
+  INVOICE_REPEAT_MAX_WEEKS,
   isInvoiceRepeatFrequency,
   isValidIsoDay,
   repeatRuleWords,
@@ -52,6 +53,7 @@ export function InvoiceRepeats({
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [frequency, setFrequency] = useState<InvoiceRepeatFrequency>("monthly");
+  const [intervalWeeks, setIntervalWeeks] = useState("2");
   const [firstDate, setFirstDate] = useState(today ?? "");
   const [endsAfter, setEndsAfter] = useState("");
   const [pending, setPending] = useState<string | null>(null);
@@ -60,6 +62,7 @@ export function InvoiceRepeats({
 
   function openDialog() {
     setFrequency("monthly");
+    setIntervalWeeks("2");
     setFirstDate(today ?? "");
     setEndsAfter("");
     setError(null);
@@ -82,12 +85,21 @@ export function InvoiceRepeats({
       setError(INVOICE_REPEAT.badEnds);
       return;
     }
+    const weeks = Number(intervalWeeks);
+    if (
+      frequency === "weeks" &&
+      (!Number.isInteger(weeks) || weeks < 1 || weeks > INVOICE_REPEAT_MAX_WEEKS)
+    ) {
+      setError(INVOICE_REPEAT.badWeeks);
+      return;
+    }
     setPending("save");
     try {
       const result = await createInvoiceRepeatAction(sourceInvoiceId, {
         frequency,
         firstDate,
         endsAfter: limit,
+        intervalWeeks: frequency === "weeks" ? weeks : 1,
       });
       if (result.error) {
         setError(result.error);
@@ -172,6 +184,7 @@ export function InvoiceRepeats({
                           totalCents: repeat.totalCents,
                           currency: repeat.currency,
                           frequency: repeat.frequency,
+                          intervalWeeks: repeat.intervalWeeks,
                           firstDate: repeat.firstDate,
                         })}
                       </p>
@@ -182,6 +195,7 @@ export function InvoiceRepeats({
                           state: repeat.state,
                           copiesMade: repeat.copiesMade,
                           endsAfter: repeat.endsAfter,
+                          intervalWeeks: repeat.intervalWeeks,
                         })}
                       </p>
                       {repeat.pausedReason ? (
@@ -299,6 +313,16 @@ export function InvoiceRepeats({
                 if (isInvoiceRepeatFrequency(value)) setFrequency(value);
               }}
             />
+            {frequency === "weeks" ? (
+              <Input
+                label={INVOICE_REPEAT.weeks}
+                value={intervalWeeks}
+                onChange={(event) => setIntervalWeeks(event.target.value)}
+                inputMode="numeric"
+                maxLength={2}
+                hint={INVOICE_REPEAT.weeksHint}
+              />
+            ) : null}
             <DateInput
               label={INVOICE_REPEAT.firstDay}
               value={(firstDate || undefined) as ISODateString | undefined}
@@ -320,6 +344,7 @@ export function InvoiceRepeats({
                   currency: sourceCurrency ?? "USD",
                   frequency,
                   firstDate,
+                  intervalWeeks: Number(intervalWeeks),
                 })}
               </p>
             ) : null}

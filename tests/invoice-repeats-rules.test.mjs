@@ -2,9 +2,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { repeatNextDate, repeatSummaryWords, INVOICE_REPEAT } from "../lib/invoice-repeats.ts";
+import {
+  repeatNextDate,
+  repeatSummaryWords,
+  repeatRuleWords,
+  INVOICE_REPEAT,
+} from "../lib/invoice-repeats.ts";
 
 const rules = readFileSync("supabase/migrations/20261222160000_invoice_repeat_rules.sql", "utf8");
+const weeksRules = readFileSync("supabase/migrations/20261223120000_invoice_repeat_weeks.sql", "utf8");
 const base = readFileSync("supabase/migrations/20261215013000_customer_invoice_repeats.sql", "utf8");
 
 test("the next date keeps the first day and clamps a short month", () => {
@@ -15,6 +21,45 @@ test("the next date keeps the first day and clamps a short month", () => {
   assert.equal(repeatNextDate("weekly", "2026-12-28", "2026-12-28"), "2027-01-04");
   assert.equal(repeatNextDate("quarterly", "2026-11-30", "2026-11-30"), "2027-02-28");
   assert.equal(repeatNextDate("yearly", "2028-02-29", "2028-02-29"), "2029-02-28");
+});
+
+test("every N weeks adds 7 x N days and says so", () => {
+  assert.equal(repeatNextDate("weeks", "2026-12-28", "2026-12-28", 2), "2027-01-11");
+  assert.equal(repeatNextDate("weeks", "2026-12-28", "2026-12-28", 3), "2027-01-18");
+  assert.equal(repeatNextDate("weeks", "2026-12-28", "2026-12-28"), "2027-01-04");
+  assert.equal(
+    repeatSummaryWords({
+      frequency: "weeks",
+      nextDate: "2027-01-22",
+      state: "active",
+      copiesMade: 0,
+      endsAfter: null,
+      intervalWeeks: 3,
+    }),
+    "Repeats every 3 weeks. Next copy on 2027-01-22.",
+  );
+  assert.ok(
+    repeatRuleWords({
+      customerName: "Acme",
+      totalCents: 120000,
+      currency: "USD",
+      frequency: "weeks",
+      firstDate: "2026-12-28",
+      intervalWeeks: 2,
+    }).endsWith("every 2 weeks on Monday."),
+  );
+  // The database uses the same rule, and keeps the other choices as they were.
+  assert.ok(weeksRules.includes("return p_from + (7 * v_weeks);"));
+  assert.ok(weeksRules.includes("if p_frequency = 'weekly' then\n    return p_from + 7;"));
+  assert.ok(weeksRules.includes("interval_weeks between 1 and 52"));
+  assert.ok(weeksRules.includes("'weekly', 'weeks', 'monthly', 'quarterly', 'yearly'"));
+  assert.ok(weeksRules.includes("p_interval_weeks integer default 1"));
+  // The generator and the resume both pass the week count, or the maths is lost.
+  assert.equal(
+    weeksRules.split("v_repeat.first_date, v_repeat.interval_weeks").length - 1,
+    2,
+  );
+  assert.ok(INVOICE_REPEAT.badWeeks.includes("1 to 52"));
 });
 
 test("the quiet line says the rule, the next copy and the count", () => {
