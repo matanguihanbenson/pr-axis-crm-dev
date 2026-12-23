@@ -41,6 +41,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { SetupChecklist } from "@/components/client/SetupChecklist";
 import { MoneyCard } from "@/components/client/MoneyCard";
+import { MoneyThisMonthCard } from "@/components/client/MoneyThisMonthCard";
 import { YourWeekCard } from "@/components/client/YourWeekCard";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -58,6 +59,7 @@ import {
   type WorkspaceSetupChecklist as SetupChecklistData,
 } from "@/lib/db/workspace-setup";
 import { getMoneyAtAGlance } from "@/lib/db/money";
+import { getMoneyThisMonth } from "@/lib/db/money-month";
 import { getDashboardTimeWeek } from "@/lib/db/dashboard-time";
 import type { Result } from "@/lib/db/result";
 import { AppError } from "@/lib/errors";
@@ -414,6 +416,22 @@ async function MoneySection({
   const result = await getMoneyAtAGlance(db, tenantId, today);
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
   return <MoneyCard data={result.data} currency={currency} />;
+}
+
+async function MoneyThisMonthSection({
+  tenantId,
+  today,
+  currency,
+}: {
+  tenantId: string;
+  today: string;
+  currency: string | null;
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const result = await getMoneyThisMonth(db, tenantId, today);
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return <MoneyThisMonthCard data={result.data} currency={currency} />;
 }
 
 async function YourWeekSection({
@@ -805,6 +823,15 @@ export default async function DashboardPage({
               </Suspense>
             </div>
           </div>
+          {invoicesOn && (
+            <Suspense fallback={<PanelSkeleton label="Loading money this month" compact />}>
+              <MoneyThisMonthSection
+                tenantId={tenant.id}
+                today={today}
+                currency={tenant.currency_code ?? null}
+              />
+            </Suspense>
+          )}
         </section>
 
         {projectsOn && (
