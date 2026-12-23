@@ -3559,6 +3559,86 @@ export const ARTICLES: readonly HelpArticle[] = [
   },
 
   {
+    topic: "automations",
+    slug: "workflows-page",
+    section: "The Workflows page",
+    title: "The Workflows page",
+    answer:
+      "**Workflows** is the owner's page for the automations the app runs on its own. It shows one card for each workflow the app has: **Missed-call text-back**, **Instant reply**, **Follow-up**, **Booking and reminders**, **No-show follow-up**, **Stale-lead alert** and **Review request**. Each card says what the workflow does in one plain sentence, when it triggers, whether it is on or off, when it last ran and how it went, and how many items it handled on that run. **All workflows** has one switch for every workflow, because the app has one pause flag for all of them. Turning the switch off stops all workflows and the daily job from sending. **Recent runs** lists the last ten runs, newest first, with the day, the time, the workflow and the outcome in plain words such as **Sent 4**, **Nothing to send** or **Stopped: mail is not set up**. The page is for the business owner only.",
+    steps: [
+      {
+        text: "Open **Automations** and press **Workflows**.",
+        see: "The **Workflows** page with **All workflows**, one card for each workflow, and **Recent runs**. Only the business owner sees the **Workflows** button.",
+      },
+      {
+        text: "Read the workflow cards under **Workflows**.",
+        see: "Each card shows the workflow name, **On** or **Off**, one plain sentence about what it does, **Trigger**, **Last run**, **Items handled** and the workflow name the code uses. When a workflow has not run, **Last run** reads **Has not run yet.** and **Items handled** reads 0.",
+      },
+      {
+        text: "Use the switch in **All workflows** to turn all workflows on or off.",
+        see: "The switch label reads **Turn all workflows on or off**. The line reads **One switch controls every workflow. Turning it off stops all workflows and the daily job from sending.** The toast reads **Workflows turned on** or **Workflows turned off**. When the switch is off, the page reads **Workflows are off** and **Nothing sends while workflows are off. Turn them on with the switch below.**",
+      },
+      {
+        text: "Read **Recent runs** for the last ten runs, newest first.",
+        see: "Each row shows the workflow name, the day and time, the outcome in plain words, and **Items handled**. If no workflow has run, the page reads **No workflow has run yet.** The run log records one row for each run; when a run has no count, one item is shown.",
+      },
+      {
+        text: "If a card reads **Mail is not set up**, press **Open Email settings** and ask pr-axis to add the sender address.",
+        see: "The **Mail is not set up** line says **Workflows cannot send email until the sender address is added. Ask pr-axis to add it in Settings, Email.** Workflows cannot send email until the sender address is in place.",
+      },
+      {
+        text: "If the page reads **No workflows on this plan**, press **See plans** or ask pr-axis to change your plan.",
+        see: "No workflow cards are shown on a plan that does not include workflows. The page reads **No workflows on this plan** and **Ask pr-axis to change your plan to use workflows.**",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If you do not see the **Workflows** button on **Automations**, ask the business owner. Only the owner can open **Workflows** and change the switch.",
+      "If the page reads **Workflows are off**, nothing sends until you turn **All workflows** on with the switch.",
+      "If the page reads **Mail is not set up**, ask pr-axis to add the sender address in Settings, Email. Press **Open Email settings** to go there.",
+      "If the page reads **No workflows on this plan**, ask pr-axis to change your plan or press **See plans**.",
+      "If a run records no count, **Items handled** shows the number the run log has. It does not guess a batch total.",
+    ],
+    whatHappensNext:
+      "Read [[automations/automations-page]] to add your own automations, or [[account/email-templates]] to write the template email an automation sends.",
+    related: ["automations/automations-page", "account/email-templates"],
+    source:
+      "app/(client)/workflows/page.tsx; app/(client)/workflows/actions.ts; components/client/workflows/WorkflowCard.tsx; components/client/workflows/WorkflowRecentRuns.tsx; components/client/workflows/WorkflowsSwitch.tsx; lib/workflows.ts; lib/db/workflows.ts; lib/modules.ts; lib/n8n/triggers.ts; lib/automations-runner.ts; app/(client)/automations/page.tsx; supabase/migrations/20261128000000_admin_actions.sql; owner request 23 Dec 2026; commit 21f0022",
+    labels: [
+      "Workflows",
+      "Automations",
+      "All workflows",
+      "Turn all workflows on or off",
+      "Workflows turned on",
+      "Workflows turned off",
+      "Workflows are off",
+      "Mail is not set up",
+      "Open Email settings",
+      "No workflows on this plan",
+      "See plans",
+      "Recent runs",
+      "No workflow has run yet.",
+      "Last run:",
+      "Items handled:",
+      "Trigger:",
+      "Workflow:",
+      "Has not run yet.",
+      "On",
+      "Off",
+      "Nothing to send",
+      "Stopped: mail is not set up",
+      "Missed-call text-back",
+      "Instant reply",
+      "Follow-up",
+      "Booking and reminders",
+      "No-show follow-up",
+      "Stale-lead alert",
+      "Review request",
+      "Only the business owner can change workflows.",
+    ],
+    routes: ["/workflows", "/automations", "/settings/emails", "/settings/plan"],
+  },
+
+  {
     topic: "account",
     slug: "settings",
     section: "Your business",
