@@ -5662,11 +5662,19 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "The Invoices page",
     answer:
-      "**Invoices** lists what you have billed your customers and where each invoice stands, including **Still owed**. Use it to search, filter by status, read the count and the open total, and open one invoice.",
+      "**Invoices** lists what you have billed your customers and where each invoice stands, including **Still owed**. The four cards at the top show what is waiting for payment and what is overdue per currency, what was paid this month, and how many drafts you have. Use it to search, filter by status or card, read the count, and open one invoice.",
     steps: [
       {
         text: "Open **Invoices**.",
-        see: "**Quotes** at the top, the invoice status filters **All**, **Draft**, **Sent**, **Paid** and **Void**, the count line such as **18 invoices** with **Newest first**, the search box, and a summary line such as **4 open, $5,200 unpaid. 2 sent past the due day.**",
+        see: "**Quotes** at the top, the four cards **Waiting for payment**, **Overdue**, **Paid this month** and **Drafts**, the invoice status filters **All**, **Draft**, **Sent**, **Paid** and **Void**, the count line such as **18 invoices** with **Newest first**, the search box, and a summary line such as **4 open, $5,200 unpaid. 2 sent past the due day.**",
+      },
+      {
+        text: "Read the four cards at the top of the page. **Waiting for payment** adds the unpaid balance on sent invoices per currency, with the invoice count. **Overdue** adds the unpaid balance on sent invoices past the due day per currency, with the count. **Paid this month** adds the payments received in this business month per currency, and **Drafts** counts unsent invoices with the total they would bill.",
+        see: "Zero numbers still show such as **$0.00** and **0 invoices**, each currency on its own line, and **Would bill** on a draft total. The day and month boundaries use your business time zone. An invoice is overdue only after its due day has passed in that time zone.",
+      },
+      {
+        text: "Press a card to filter the list.",
+        see: "The list shows only the invoices for that card, the card is marked active, and the filter stays in the address so a reload keeps it. A line under the cards reads **Showing:** with the card name and **clear the filter**. Press the active card again or press **clear the filter** to show every invoice. **Download CSV** follows the active card and the other filters.",
       },
       {
         text: "Type an invoice number or customer name in **Search invoices**.",
@@ -5682,7 +5690,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Choose a status filter to narrow the list to one status.",
-        see: "Only invoices in that status show. The summary line still counts open invoices, and a sent invoice past the due day shows **Overdue by 6 days**.",
+        see: "Only invoices in that status show, and the card filter clears. The summary line still counts open invoices, and a sent invoice past the due day shows **Overdue by 6 days**.",
       },
       {
         text: "Press an invoice number to open the invoice, or use the row menu for **Open invoice** or **Copy invoice number**.",
@@ -5690,23 +5698,36 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "When a search finds nothing, read **No invoices match that search.** Press **All invoices** to clear the search and filters. When a status filter leaves the list empty, read **No matching invoices** and **Choose another status or open all invoices.**",
-        see: "When no invoice has been made, the page reads **No invoices yet** and offers **Accepted quotes**.",
+        see: "When a card has no invoices, read **No invoices are waiting for payment.**, **No invoices are overdue.**, **No payments were received this month.** or **No draft invoices.** Press **clear the filter** or **All invoices** to see every invoice. When no invoice has been made, the page reads **No invoices yet** and offers **Accepted quotes**.",
       },
     ],
     ifThisDoesNotWork: [
       "If a row shows **Still owed** equal to the total, no payment is recorded yet. Open the invoice and press **Record a payment**.",
-      "If an invoice is missing from the list, clear the search or status filter. A paid or void invoice stays in the list under its status.",
+      "If a card filter is on, read **Showing:** above the list. Press the active card again or **clear the filter** to show every invoice.",
+      "If an invoice is missing from the list, clear the search, status filter or card filter. A paid or void invoice stays in the list under its status.",
       "If the summary says no invoice is open, every invoice is **Paid** or **Void**. Choose **All** to see them.",
     ],
     whatHappensNext:
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder now**, [[calendar-reviews/payments-page]] to see every payment in one list, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesSearch.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/db/customer-invoices.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
       "Quotes",
+      "Waiting for payment",
+      "Overdue",
+      "Paid this month",
+      "Drafts",
+      "Would bill",
+      "Showing:",
+      "clear the filter",
+      "No invoices are waiting for payment.",
+      "No invoices are overdue.",
+      "No payments were received this month.",
+      "No draft invoices.",
+      "No invoice matches this filter. Press the filter again to clear it.",
       "All",
       "Draft",
       "Sent",

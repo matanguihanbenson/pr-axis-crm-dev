@@ -6,6 +6,8 @@ Format: `- [ ] T-nnn <task> (<agent>)`
 
 ## Open
 
+- [x] T-238 Add the Invoices summary strip with Waiting for payment, Overdue, Paid this month and Drafts tiles, URL filters, Showing line, export filtering, tenant-scoped summary RPC, focused tests, help copy and decision. Read D-529. Done 23 Dec 2026; `tests/invoice-strip.test.mjs` passes 6 tests; related invoice and export tests pass 39; typecheck, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass; browser checks at 320 px and 1280 px in charcoal, midnight, sand and forest passed.
+
 - [x] T-233 Add the client screens for the account and team rules from d28eb5b: the Team optional removal reason, Leave this business with plain confirm and last-owner refusal line, loading toasts then server outcomes with the screen unchanged on failure, the Settings Close my account card with plain confirm and last-owner refusal line, team notice links in the notification feed, matching Team, Settings and Notifications help updates, and screen and wording tests. Read D-516. Done 19 Dec 2026; `tests/team-account-screens.test.mjs` passes 4 tests; typecheck, `check:help`, `check:tenant-scope`, `check:prohibited`, `check:decisions` and production build pass. No browser visual check was done.
 
 - [x] T-232 Update client help for Work with this contact and the Total billed and Still due totals, and do a plain-language and accessibility pass on the Quotes page and Team help articles. Read D-515. Done 19 Dec 2026; `check:help`, typecheck, `check:decisions` and production build pass. No browser visual check was done.
