@@ -5466,6 +5466,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A short-lived link opens the file. Press **Download** to save it with a plain name like **receipt-2026-12-23-hosting.pdf**. If the file is gone from storage, the row says **The receipt file is gone from storage. Add it again on this expense.** Only people who may change money see these presses.",
       },
       {
+        text: "Switch **Repeat every month** on if the cost comes back each month, then press **Save expense**.",
+        see: "The daily job makes next month's expense with the same paid to, category, amount, currency, project, customer and note, on the same day. A day a short month does not have lands on that month's last day. The row says **Repeats monthly. Next on 2027-01-31.** and the copy says **From a monthly repeat.** A copy has no receipt, and the row says so. Switch the repeat off on the original to stop it. Deleting the original stops it too, and the copies already made stay.",
+      },
+      {
         text: "Press **Export** above the list to save every expense as a spreadsheet file.",
         see: "One row per expense with the date, paid to, category, project, customer, amount, currency, note and receipt file name. The file lands the same way the other list downloads do, and a toast names the file.",
       },
@@ -5482,6 +5486,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Expenses** is missing from the menu, the owner has to switch the Expenses module on for this business in **Settings**, **Modules**. Staff never see the presses.",
       "If a receipt does not upload, check that it is a PDF, PNG, JPEG or CSV of 10 MB or less.",
       "If the totals look wrong, check the currency on the row. A row in another currency is not added to the business currency total.",
+      "If last month's copy did not arrive, the daily job has not run yet that day. It runs once a day, and the copy lands after it runs.",
     ],
     whatHappensNext:
       "Read [[calendar-reviews/invoice-page]] to record what a customer paid, then compare it with what the job cost.",
@@ -5507,6 +5512,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Delete",
       "Delete this expense?",
       "Delete expense",
+      "Repeat every month",
+      "Repeats monthly.",
+      "From a monthly repeat.",
       "This month",
       "Last month",
       "Top categories this month",
