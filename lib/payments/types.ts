@@ -91,6 +91,7 @@ export type PaymentWebhookEvent =
       orderId: string | null;
       resourceId: string | null;
       customerId?: string | null;
+      currentPeriodEnd?: string | null;
       occurredAt: string | null;
     }
   | {
@@ -100,6 +101,7 @@ export type PaymentWebhookEvent =
       orderId: string | null;
       resourceId: string | null;
       customerId?: string | null;
+      currentPeriodEnd?: string | null;
       occurredAt: string | null;
     }
   | { type: "ignored"; eventType: string };

@@ -55,6 +55,8 @@ type LiveSubscription = {
   subscriptionId: string;
   customerId: string | null;
   periodEnd: string | null;
+  status: string | null;
+  cancelAtPeriodEnd: boolean;
 };
 
 function fail(reason: string, status?: number | null): Result<never> {
@@ -160,6 +162,8 @@ async function adoptSubscription(
     customerId: string | null;
     productId: string | null;
     currentPeriodEnd: string | null;
+    status: string | null;
+    cancelAtPeriodEnd: boolean;
   },
 ): Promise<Result<LiveSubscription>> {
   await saveTenantPolarIds(admin, tenantId, {
@@ -191,6 +195,8 @@ async function adoptSubscription(
       subscriptionId: subscription.id,
       customerId: subscription.customerId,
       periodEnd: subscription.currentPeriodEnd,
+      status: subscription.status,
+      cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
     },
   };
 }
@@ -222,6 +228,8 @@ export async function resolveTenantSubscription(
             subscriptionId: live.data.id,
             customerId: live.data.customerId ?? ids.data.customerId,
             periodEnd: live.data.currentPeriodEnd ?? ids.data.periodEnd,
+            status: live.data.status,
+            cancelAtPeriodEnd: live.data.cancelAtPeriodEnd,
           },
         };
       }
@@ -434,38 +442,24 @@ export async function changeTenantSubscription(
 }
 
 /**
- * Cancel the live Polar subscription at the end of its paid month. Polar keeps
- * it live until that day. The shared scheduled move to Starter then runs on that
- * date, so access and modules follow the normal downgrade path.
+ * The local half of a cancellation: store the live period end, schedule the
+ * move to Starter, and write the activity row. Safe to run again after a
+ * partial failure, because an existing Starter schedule is not an error.
  */
-export async function cancelTenantSubscription(
+export async function applyCancellation(
   admin: SupabaseClient,
-  input: { tenantId: string },
-): Promise<Result<SubscriptionCancellation>> {
-  const ids = await readTenantPolarIds(admin, input.tenantId);
-  if (!ids.ok) return ids;
-  if (ids.data.plan === "starter") return fail("no_subscription");
-
-  const live = await resolveTenantSubscription(
-    admin,
-    input.tenantId,
-    ids.data,
-    input.tenantId,
-  );
-  if (!live.ok) return live;
-  if (!live.data) return noSubscription(admin, input.tenantId);
-
-  const canceled = await cancelPolarSubscription(live.data.subscriptionId);
-  if (!canceled.ok) {
-    if (canceled.reason === "not_configured") return configMissing();
-    return fail("polar_cancel_failed", canceled.status);
-  }
-
-  const periodEnd = canceled.data.currentPeriodEnd ?? live.data.periodEnd;
+  input: {
+    tenantId: string;
+    subscriptionId: string | null;
+    customerId: string | null;
+    periodEnd: string | null;
+    timezone?: string | null;
+  },
+): Promise<Result<{ subscriptionId: string | null; periodEnd: string | null; effectiveAt: string | null }>> {
   await saveTenantPolarIds(admin, input.tenantId, {
-    subscriptionId: canceled.data.id,
-    customerId: canceled.data.customerId ?? live.data.customerId,
-    periodEnd,
+    subscriptionId: input.subscriptionId,
+    customerId: input.customerId,
+    periodEnd: input.periodEnd,
   });
 
   const scheduled = await schedulePaymentPlanDowngrade(admin, {
@@ -478,8 +472,9 @@ export async function cancelTenantSubscription(
     if (reason !== "not_downgrade") return scheduled;
   }
 
-  const dateWords = periodEnd
-    ? dayMonthWords(periodEnd, ids.data.timezone ?? "Asia/Manila")
+  const plannedEnd = input.periodEnd ?? (scheduled.ok ? scheduled.data.periodEnd : null);
+  const dateWords = plannedEnd
+    ? dayMonthWords(plannedEnd, input.timezone ?? "Asia/Manila")
     : null;
   await recordActivity({
     tenantId: input.tenantId,
@@ -492,11 +487,94 @@ export async function cancelTenantSubscription(
   return {
     ok: true,
     data: {
-      subscriptionId: canceled.data.id,
-      periodEnd,
-      effectiveAt: scheduled.ok ? scheduled.data.effectiveAt : periodEnd,
+      subscriptionId: input.subscriptionId,
+      periodEnd: plannedEnd,
+      effectiveAt: scheduled.ok ? scheduled.data.effectiveAt : plannedEnd,
     },
   };
+}
+
+/**
+ * Cancel the live Polar subscription at the end of its paid month. Polar keeps
+ * it live until that day. A subscription Polar already holds as set to cancel,
+ * cancelled or revoked is not sent to Polar again: the local move is finished
+ * instead, so a second press heals a first press that stopped halfway.
+ */
+export async function cancelTenantSubscription(
+  admin: SupabaseClient,
+  input: { tenantId: string },
+): Promise<Result<SubscriptionCancellation>> {
+  const ids = await readTenantPolarIds(admin, input.tenantId);
+  if (!ids.ok) return ids;
+  if (ids.data.plan === "starter") return fail("no_subscription");
+
+  const finish = async (input2: {
+    subscriptionId: string | null;
+    customerId: string | null;
+    periodEnd: string | null;
+  }): Promise<Result<SubscriptionCancellation>> => {
+    const applied = await applyCancellation(admin, {
+      tenantId: input.tenantId,
+      timezone: ids.data.timezone,
+      ...input2,
+    });
+    if (!applied.ok) return applied;
+    return {
+      ok: true,
+      data: {
+        subscriptionId: applied.data.subscriptionId ?? "",
+        periodEnd: applied.data.periodEnd,
+        effectiveAt: applied.data.effectiveAt,
+      },
+    };
+  };
+
+  if (ids.data.subscriptionId) {
+    const stored = await readPolarSubscription(ids.data.subscriptionId);
+    if (stored.ok) {
+      const alreadyEnding =
+        stored.data.cancelAtPeriodEnd ||
+        stored.data.status === "canceled" ||
+        stored.data.status === "revoked";
+      if (alreadyEnding) {
+        return finish({
+          subscriptionId: stored.data.id,
+          customerId: stored.data.customerId ?? ids.data.customerId,
+          periodEnd: stored.data.currentPeriodEnd ?? ids.data.periodEnd,
+        });
+      }
+    } else if (stored.reason === "not_configured") {
+      return configMissing();
+    }
+  }
+
+  const live = await resolveTenantSubscription(
+    admin,
+    input.tenantId,
+    ids.data,
+    input.tenantId,
+  );
+  if (!live.ok) return live;
+  if (!live.data) return noSubscription(admin, input.tenantId);
+  if (live.data.cancelAtPeriodEnd) {
+    return finish({
+      subscriptionId: live.data.subscriptionId,
+      customerId: live.data.customerId ?? ids.data.customerId,
+      periodEnd: live.data.periodEnd,
+    });
+  }
+
+  const canceled = await cancelPolarSubscription(live.data.subscriptionId);
+  if (!canceled.ok) {
+    if (canceled.reason === "not_configured") return configMissing();
+    return fail("polar_cancel_failed", canceled.status);
+  }
+
+  return finish({
+    subscriptionId: canceled.data.id,
+    customerId: canceled.data.customerId ?? live.data.customerId,
+    periodEnd: canceled.data.currentPeriodEnd ?? live.data.periodEnd,
+  });
 }
 
 /**

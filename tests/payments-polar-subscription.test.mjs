@@ -118,6 +118,7 @@ let ownerI;
 let tenantJ;
 let tenantK;
 let tenantL;
+let tenantN;
 
 let server;
 let baseUrl;
@@ -434,6 +435,10 @@ beforeAll(async () => {
     polar_subscription_id: "sub_live_l",
     polar_customer_id: "cus_l",
   });
+  tenantN = await makeTenant("n", {
+    polar_subscription_id: "sub_cancel_n",
+    polar_customer_id: "cus_n",
+  });
 
   subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
@@ -452,6 +457,7 @@ beforeAll(async () => {
   });
   subs.set("sub_live_k", subscription("sub_live_k", "cus_k", tenantK.id, "prod_agency_fake"));
   subs.set("sub_live_l", subscription("sub_live_l", "cus_l", tenantL.id, "prod_agency_fake"));
+  subs.set("sub_cancel_n", subscription("sub_cancel_n", "cus_n", tenantN.id));
 });
 
 afterAll(async () => {
@@ -737,16 +743,22 @@ test("a shared login email cannot point cancel at another business's subscriptio
   assert.equal((await tenantRow(tenantH.id)).polar_subscription_id, null);
 });
 
-test("a stored subscription Polar reports as cancelled is not treated as live", async () => {
+test("a stored subscription Polar reports as cancelled is not sent to Polar again", async () => {
   currentSession = sessionFor(ownerI, tenantJ);
   const beforeDelete = countCalls("DELETE", "/v1/subscriptions/");
   const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+  const endIso = subs.get("sub_canceled_j").current_period_end;
 
   const result = await cancelSubscriptionAction({});
-  assert.equal(result.error, PAYMENT_COPY.changeUnavailable);
+  assert.equal(result.error, null, JSON.stringify(result));
   assert.equal(countCalls("DELETE", "/v1/subscriptions/"), beforeDelete, "no cancel was sent");
   assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch);
-  assert.equal((await tenantRow(tenantJ.id)).scheduled_plan, null, "no Starter move was scheduled");
+
+  const row = await tenantRow(tenantJ.id);
+  assert.equal(row.plan, "crm_system", "the plan stays until the period end");
+  assert.equal(row.scheduled_plan, "starter");
+  assert.equal(new Date(row.scheduled_plan_at).getTime(), new Date(endIso).getTime());
+  assert.match(result.notice ?? "", /stays on until/);
 });
 
 test("a scheduled down-move points Polar at the lower plan, and Stay puts it back", async () => {
@@ -811,6 +823,73 @@ test("a refused Polar change leaves the down-move unscheduled with one plain lin
   assert.equal(row.scheduled_plan, null, "nothing was scheduled");
   assert.equal(row.scheduled_plan_at, null);
   assert.equal(row.plan_period_end, before.plan_period_end);
+});
+
+test("a cancel Polar already holds finishes without a second DELETE", async () => {
+  const cancelIso = new Date(Date.now() + 18 * 86_400_000).toISOString();
+  subs.set("sub_shared_h", {
+    ...subs.get("sub_shared_h"),
+    cancel_at_period_end: true,
+    current_period_end: cancelIso,
+  });
+  currentSession = sessionFor(ownerI, tenantH);
+  const beforeDelete = countCalls("DELETE", "/v1/subscriptions/");
+
+  const result = await cancelSubscriptionAction({});
+  assert.equal(result.error, null, JSON.stringify(result));
+  assert.equal(countCalls("DELETE", "/v1/subscriptions/"), beforeDelete, "no second DELETE");
+
+  const row = await tenantRow(tenantH.id);
+  assert.equal(row.plan, "crm_system", "the plan stays until the end date");
+  assert.equal(row.scheduled_plan, "starter");
+  assert.equal(
+    new Date(row.scheduled_plan_at).getTime(),
+    new Date(cancelIso).getTime(),
+    "the move is set for the live period end",
+  );
+  assert.match(result.notice ?? "", /stays on until/);
+
+  const activity = await service
+    .from("activity_log")
+    .select("target_label")
+    .eq("tenant_id", tenantH.id)
+    .eq("action", "plan.changed");
+  assert.equal(activity.error, null, String(activity.error));
+  assert.ok(activity.data.length >= 1, "the activity row is written");
+});
+
+test("a subscription.canceled webhook alone schedules Starter on its period end", async () => {
+  const endIso = new Date(Date.now() + 22 * 86_400_000).toISOString();
+  const raw = JSON.stringify({
+    type: "subscription.canceled",
+    data: {
+      id: "sub_cancel_n",
+      status: "canceled",
+      current_period_end: endIso,
+      customer: { id: "cus_n", external_id: tenantN.id },
+      metadata: { tenant_id: tenantN.id },
+    },
+  });
+  const signed = sign(raw);
+  const response = await POST(
+    new Request("http://localhost:3000/api/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": signed.id,
+        "webhook-timestamp": signed.timestamp,
+        "webhook-signature": signed.signature,
+      },
+      body: raw,
+    }),
+  );
+  assert.equal(response.status, 202);
+
+  const row = await tenantRow(tenantN.id);
+  assert.equal(row.plan, "crm_system", "no free month: Starter is scheduled");
+  assert.equal(row.scheduled_plan, "starter");
+  assert.equal(new Date(row.scheduled_plan_at).getTime(), new Date(endIso).getTime());
+  assert.equal(new Date(row.plan_period_end).getTime(), new Date(endIso).getTime());
 });
 
 test("the signed webhook fills both Polar ids on the business", async () => {

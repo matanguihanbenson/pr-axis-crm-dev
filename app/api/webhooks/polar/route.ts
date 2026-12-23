@@ -13,7 +13,7 @@ import { getPaymentProvider } from "@/lib/payments/provider";
 import { resolvePolarProduct } from "@/lib/payments/polar";
 import { sendPaymentReceipt } from "@/lib/payments/receipt";
 import type { ModuleBilling, PaymentKind } from "@/lib/payments/types";
-import { saveTenantPolarIds } from "@/lib/db/billing-subscription";
+import { applyCancellation, saveTenantPolarIds } from "@/lib/db/billing-subscription";
 import { recordSubscriptionHistory } from "@/lib/db/subscription-history";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
@@ -293,10 +293,21 @@ export async function POST(request: Request) {
         { status: 202 },
       );
     }
-    await saveTenantPolarIds(admin, tenantId, {
+    // A cancelled or revoked subscription must not keep a paid plan. The same
+    // settlement path as the Cancel button schedules Starter on the live end.
+    const settled = await applyCancellation(admin, {
+      tenantId,
       subscriptionId: event.resourceId,
       customerId: event.customerId ?? null,
+      periodEnd: event.currentPeriodEnd ?? null,
     });
+    if (!settled.ok) {
+      await logHealthEvent(admin, settled.error, { tenantId, module: "payments" });
+      return NextResponse.json(
+        { ok: false, code: "CRM_DATA_FAILED", message: "The cancelled subscription could not be recorded." },
+        { status: 500 },
+      );
+    }
     const kind = event.type === "subscription_canceled" ? "cancellation" : "revocation";
     const historyKey = historyBaseKey(webhookId, event.eventType, [
       event.resourceId,

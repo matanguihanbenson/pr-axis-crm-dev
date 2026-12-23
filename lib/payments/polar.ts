@@ -870,6 +870,8 @@ function parseEvent(json: unknown): PaymentWebhookEvent {
       orderId: text(metadata.order_id) ?? text(data.order_id),
       resourceId: text(data.id),
       customerId: text(customer.id) ?? text(data.customer_id),
+      currentPeriodEnd:
+        timestampText(data.current_period_end) ?? timestampText(data.ends_at),
       occurredAt: timestampText(root.timestamp),
     };
   }
