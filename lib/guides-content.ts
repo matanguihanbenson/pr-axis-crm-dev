@@ -731,6 +731,26 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "Open your inbox and read the email.",
         see: "**Test message for [your business]**, with your business name as the sender name, and one line saying the message proves sending works.",
       },
+      {
+        text: "Scroll to the **Webhooks** card and press **Add an endpoint** to send this business's events to Zapier, Make or your own script.",
+        see: "The **Add an endpoint** dialog with **Name**, **Address**, **Secret** and the event list. The address must start with https. The secret must have at least 16 characters.",
+      },
+      {
+        text: "Type a short **Name**, the **Address**, and a **Secret** you also put in the receiver, then tick the events you want.",
+        see: "The events are **New lead**, **Website form submitted**, **Contact created**, **Company created**, **Deal created**, **Deal moved**, **Quote created**, **Quote sent**, **Quote accepted**, **Invoice sent**, **Invoice paid**, **Payment received** and **Task completed**. Each request carries the event name, the business id, the record id, the time and a small payload, signed in the **X-PrAxis-Signature** header.",
+      },
+      {
+        text: "Press **Save endpoint** and read the new row.",
+        see: "The row shows the address, the events, the **On** or **Off** state, **Last send** and **Last failure** in plain words, such as **The receiver answered 500.**",
+      },
+      {
+        text: "Press **Send test** to prove the address answers.",
+        see: "The toast **Test sent** when the receiver took the test event. A refusal reads **The test was not accepted** with the reason.",
+      },
+      {
+        text: "Use the switch to stop the endpoint, or press **Remove** to delete it.",
+        see: "A failed send is tried again up to five times, then stops and names the reason on the row. One business sends at most 200 events in an hour; past that, the event is dropped. A new secret means removing the endpoint and adding it again with the new value.",
+      },
     ],
     ifThisDoesNotWork: [
       "**Not set up** on **Email sending** means the sending key or the from address is missing. A follow-up will not leave until both are in place.",
@@ -743,7 +763,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[setup/send-a-test-message]] to prove one email arrives, and [[setup/the-address-customers-answer]] to make sure a customer's answer reaches you.",
     related: ["setup/send-a-test-message", "setup/the-address-customers-answer"],
     source:
-      "app/(client)/settings/integrations/page.tsx; app/(client)/settings/integrations/actions.ts; app/(client)/settings/page.tsx; components/client/settings/SendTestEmailButton.tsx; lib/integration-checks.ts; lib/db/integration-checks.ts; lib/mail/test-email.ts; lib/mail/test-message.ts; lib/providers/platform.ts; lib/file-storage.ts; lib/payments/polar.ts",
+      "app/(client)/settings/integrations/page.tsx; app/(client)/settings/integrations/actions.ts; app/(client)/settings/integrations/webhook-actions.ts; app/(client)/settings/page.tsx; components/client/settings/SendTestEmailButton.tsx; components/client/settings/WebhooksCard.tsx; lib/webhooks.ts; lib/integration-checks.ts; lib/db/integration-checks.ts; lib/mail/test-email.ts; lib/mail/test-message.ts; lib/providers/platform.ts; lib/file-storage.ts; lib/payments/polar.ts",
     labels: [
       "Integrations",
       "Settings",
@@ -755,6 +775,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Not set up",
       "Set it up",
       "No connections to check.",
+      "Webhooks",
+      "Add an endpoint",
+      "Send test",
+      "Save endpoint",
+      "Test sent",
+      "The test was not accepted",
+      "Remove",
+      "Last failure",
       "Email sending",
       "Inbound mail webhook",
       "WhatsApp",
