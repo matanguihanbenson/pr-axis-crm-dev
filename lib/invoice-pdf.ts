@@ -6,6 +6,8 @@ import PDFDocument from "pdfkit";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { OutboundAttachment } from "@/lib/mail/outbound";
 import { getCustomerInvoice } from "@/lib/db/customer-invoices";
+import { getContactStatement } from "@/lib/db/contact-statements";
+import { CONTACT_STATEMENT, type ContactStatement } from "@/lib/contact-statement";
 import type { Result } from "@/lib/db/result";
 import type { Tenant } from "@/lib/db/types";
 import { AppError } from "@/lib/errors";
@@ -798,6 +800,412 @@ export async function buildInvoicePdfForBusiness(
       ok: false,
       error: new AppError("CRM_DATA_FAILED", {
         detail: { stage: "invoice-pdf", thrown: cause instanceof Error ? cause.message : "unknown" },
+      }),
+    };
+  }
+}
+
+export type ContactStatementPdfFacts = {
+  businessName: string;
+  contactName: string | null;
+  rows: ContactStatement["rows"];
+  totalOwedWords: string;
+  theme: ThemeId;
+  mode: ModeId;
+  logo: Uint8Array | null;
+};
+
+export function contactStatementPdfFacts(
+  statement: ContactStatement,
+  brand: InvoicePdfBrand,
+  logo: Uint8Array | null = null,
+): ContactStatementPdfFacts {
+  return {
+    businessName: statement.businessName || brand.businessName,
+    contactName: statement.contactName,
+    rows: statement.rows,
+    totalOwedWords: statement.totalOwedWords,
+    theme: chosenTheme(brand.theme),
+    mode: chosenMode(brand.mode),
+    logo,
+  };
+}
+
+/** Draw one contact statement PDF using the same palette, fonts and card chrome as an invoice. */
+export function buildContactStatementPdf(facts: ContactStatementPdfFacts): Promise<Buffer> {
+  const palette = paletteFor(facts.theme, facts.mode);
+  const loadedFonts = fonts();
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: "A4",
+      margin: 0,
+      bufferPages: true,
+      compress: true,
+      info: {
+        Title: `${facts.businessName} ${CONTACT_STATEMENT.title.toLowerCase()}`,
+        Author: facts.businessName,
+        Subject: CONTACT_STATEMENT.title,
+        Creator: "pr-axis",
+      },
+    });
+    const chunks: Buffer[] = [];
+    doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+
+    try {
+      doc.registerFont("regular", loadedFonts.regular);
+      doc.registerFont("medium", loadedFonts.medium);
+      doc.registerFont("semibold", loadedFonts.semibold);
+
+      const columns = {
+        invoice: { x: X, w: 90 },
+        issue: { x: X + 90, w: 68 },
+        due: { x: X + 158, w: 78 },
+        total: { x: X + 236, w: 72 },
+        paid: { x: X + 308, w: 68 },
+        owed: { x: X + 376, w: W - 376 },
+      } as const;
+      let y = TOP;
+      let pages = 1;
+
+      const drawRunningHeader = () => {
+        doc.rect(X, TOP, 28, 3).fill(palette.accent);
+        const heading = `${facts.businessName} · ${CONTACT_STATEMENT.continued}`;
+        const lines = wrapLines(doc, heading, W, "medium", 9);
+        drawLines(doc, lines, X, TOP + 12, "medium", 9, palette.muted, 13);
+        y = TOP + 12 + lines.length * 13 + 10;
+      };
+
+      const drawTableHeader = () => {
+        const labels: Array<[string, number, number, "left" | "right"]> = [
+          [CONTACT_STATEMENT.invoice, columns.invoice.x, columns.invoice.w, "left"],
+          [CONTACT_STATEMENT.issueDate, columns.issue.x, columns.issue.w, "left"],
+          [CONTACT_STATEMENT.dueDate, columns.due.x, columns.due.w, "left"],
+          [CONTACT_STATEMENT.total, columns.total.x, columns.total.w, "right"],
+          [CONTACT_STATEMENT.paid, columns.paid.x, columns.paid.w, "right"],
+          [CONTACT_STATEMENT.stillOwed, columns.owed.x, columns.owed.w, "right"],
+        ];
+        for (const [label, x, width, align] of labels) {
+          drawLines(
+            doc,
+            wrapLines(doc, label, width, "medium", 8.5),
+            x,
+            y,
+            "medium",
+            8.5,
+            palette.muted,
+            12,
+            align,
+            width,
+          );
+        }
+        y += 16;
+        drawHairline(doc, palette, y);
+        y += 7;
+      };
+
+      const pageBreak = (withTableHeader = false) => {
+        doc.addPage();
+        pages += 1;
+        roundedCard(doc, palette);
+        drawRunningHeader();
+        if (withTableHeader) drawTableHeader();
+      };
+
+      const drawFirstHeader = () => {
+        roundedCard(doc, palette);
+        doc.rect(X, TOP, 28, 3).fill(palette.accent);
+        let cursor = TOP + 14;
+
+        let logoW = 0;
+        let logoH = 0;
+        if (facts.logo) {
+          try {
+            const imageBytes = Buffer.from(facts.logo);
+            const image = (
+              doc as unknown as {
+                openImage(src: Buffer): { width: number; height: number };
+              }
+            ).openImage(imageBytes);
+            if (image.width > 0 && image.height > 0) {
+              const scale = Math.min(96 / image.width, 42 / image.height);
+              logoW = image.width * scale;
+              logoH = image.height * scale;
+              doc.image(imageBytes, X + W - logoW, cursor, { width: logoW, height: logoH });
+            }
+          } catch {
+            logoW = 0;
+            logoH = 0;
+          }
+        }
+
+        const nameWidth = W - (logoW > 0 ? logoW + 16 : 0);
+        const nameLines = wrapLines(doc, facts.businessName, nameWidth, "semibold", 20);
+        drawLines(doc, nameLines, X, cursor, "semibold", 20, palette.text, 24);
+        const nameEnd = cursor + nameLines.length * 24;
+        const logoEnd = logoW > 0 ? cursor + logoH : cursor;
+        cursor = Math.max(nameEnd, logoEnd) + 2;
+
+        const introLines = wrapLines(
+          doc,
+          CONTACT_STATEMENT.forCustomer(facts.contactName),
+          W,
+          "medium",
+          11,
+        );
+        drawLines(doc, introLines, X, cursor, "medium", 11, palette.text, 15);
+        cursor += introLines.length * 15 + 8;
+
+        drawHairline(doc, palette, cursor);
+        y = cursor + 10;
+        drawTableHeader();
+      };
+
+      const drawWrappedText = (
+        text: string,
+        font: FontKey,
+        size: number,
+        color: string,
+        lineHeight: number,
+      ) => {
+        let lines = wrapLines(doc, text, W, font, size);
+        while (lines.length > 0) {
+          const capacity = Math.floor((BOTTOM - y) / lineHeight);
+          if (capacity < 1) {
+            pageBreak(false);
+            continue;
+          }
+          const take = Math.min(lines.length, capacity);
+          drawLines(doc, lines.slice(0, take), X, y, font, size, color, lineHeight);
+          y += take * lineHeight;
+          lines = lines.slice(take);
+          if (lines.length > 0) pageBreak(false);
+        }
+      };
+
+      const drawStatementRow = (row: ContactStatement["rows"][number]) => {
+        const lineHeight = 14;
+        const padTop = 7;
+        const padBottom = 7;
+        const cells: Array<{
+          x: number;
+          w: number;
+          lines: string[];
+          font: FontKey;
+          size: number;
+          color: string;
+          align: "left" | "right";
+        }> = [
+          {
+            x: columns.invoice.x,
+            w: columns.invoice.w,
+            lines: wrapLines(doc, row.number, columns.invoice.w, "medium", 10),
+            font: "medium",
+            size: 10,
+            color: palette.text,
+            align: "left",
+          },
+          {
+            x: columns.issue.x,
+            w: columns.issue.w,
+            lines: wrapLines(doc, row.issueDateWords, columns.issue.w, "regular", 9.5),
+            font: "regular",
+            size: 9.5,
+            color: palette.muted,
+            align: "left",
+          },
+          {
+            x: columns.due.x,
+            w: columns.due.w,
+            lines: [
+              ...wrapLines(doc, row.dueDateWords, columns.due.w, "regular", 9.5),
+              ...(row.overdueWords
+                ? wrapLines(doc, row.overdueWords, columns.due.w, "medium", 9.5)
+                : []),
+            ],
+            font: "regular",
+            size: 9.5,
+            color: row.overdueWords ? palette.accent : palette.muted,
+            align: "left",
+          },
+          {
+            x: columns.total.x,
+            w: columns.total.w,
+            lines: wrapLines(doc, row.totalWords, columns.total.w, "regular", 9.5),
+            font: "regular",
+            size: 9.5,
+            color: palette.muted,
+            align: "right",
+          },
+          {
+            x: columns.paid.x,
+            w: columns.paid.w,
+            lines: wrapLines(doc, row.paidWords, columns.paid.w, "regular", 9.5),
+            font: "regular",
+            size: 9.5,
+            color: palette.muted,
+            align: "right",
+          },
+          {
+            x: columns.owed.x,
+            w: columns.owed.w,
+            lines: wrapLines(doc, row.owedWords, columns.owed.w, "medium", 10),
+            font: "medium",
+            size: 10,
+            color: palette.text,
+            align: "right",
+          },
+        ];
+        const totalLines = Math.max(...cells.map((cell) => cell.lines.length));
+        const available = () => Math.floor((BOTTOM - y - padTop - padBottom) / lineHeight);
+        if (totalLines > available() && totalLines <= 55) pageBreak(true);
+
+        while (cells.some((cell) => cell.lines.length > 0)) {
+          const capacity = available();
+          if (capacity < 1) {
+            pageBreak(true);
+            continue;
+          }
+          const mostLines = Math.max(...cells.map((cell) => cell.lines.length));
+          const take = Math.min(mostLines, capacity);
+          y += padTop;
+          for (const cell of cells) {
+            const chunk = cell.lines.slice(0, take);
+            if (chunk.length > 0) {
+              drawLines(
+                doc,
+                chunk,
+                cell.x,
+                y,
+                cell.font,
+                cell.size,
+                cell.color,
+                lineHeight,
+                cell.align,
+                cell.w,
+              );
+            }
+            cell.lines = cell.lines.slice(take);
+          }
+          y += take * lineHeight;
+          y += padBottom;
+          if (cells.some((cell) => cell.lines.length > 0)) pageBreak(true);
+        }
+
+        drawHairline(doc, palette, y);
+        y += 0.5;
+      };
+
+      const drawTotal = () => {
+        if (y + 18 > BOTTOM) pageBreak(false);
+        y += 10;
+        drawHairline(doc, palette, y);
+        y += 10;
+        const valueWidth = W * 0.45;
+        const valueLines = wrapLines(doc, facts.totalOwedWords, valueWidth, "semibold", 12);
+        const rowHeight = Math.max(1, valueLines.length) * 16;
+        if (y + rowHeight > BOTTOM) pageBreak(false);
+        drawLines(
+          doc,
+          [CONTACT_STATEMENT.totalOwed],
+          X,
+          y,
+          "semibold",
+          11,
+          palette.text,
+          16,
+        );
+        drawLines(
+          doc,
+          valueLines,
+          X + W - valueWidth,
+          y,
+          "semibold",
+          12,
+          palette.text,
+          16,
+          "right",
+          valueWidth,
+        );
+        y += rowHeight;
+      };
+
+      drawFirstHeader();
+
+      if (facts.rows.length === 0) {
+        drawWrappedText(CONTACT_STATEMENT.empty, "regular", 10, palette.muted, 14);
+      } else {
+        for (const row of facts.rows) drawStatementRow(row);
+      }
+
+      drawTotal();
+
+      const range = doc.bufferedPageRange();
+      const total = range.count || pages;
+      for (let index = 0; index < total; index += 1) {
+        doc.switchToPage(range.start + index);
+        doc.font("regular").fontSize(8.5).fillColor(palette.muted);
+        doc.text(`${facts.businessName} · ${CONTACT_STATEMENT.title}`, X, FOOTER_Y, {
+          width: W - 78,
+          height: 11,
+          ellipsis: true,
+        });
+        if (total > 1) {
+          const label = `Page ${index + 1} of ${total}`;
+          const labelWidth = doc.widthOfString(label);
+          doc.text(label, X + W - labelWidth, FOOTER_Y, { lineBreak: false });
+        }
+      }
+
+      doc.end();
+    } catch (error) {
+      reject(error);
+    }
+  });
+}
+
+/** Read one contact's open invoices in one business and draw the statement PDF. */
+export async function buildContactStatementPdfForBusiness(
+  supabase: SupabaseClient,
+  tenant: Pick<Tenant, "id" | "business_name" | "logo_url" | "theme" | "mode">,
+  contactId: string,
+  today: string,
+): Promise<Result<InvoicePdfDownload | null>> {
+  const found = await getContactStatement(supabase, tenant.id, contactId, today);
+  if (!found.ok) return found;
+  if (!found.data) return { ok: true, data: null };
+
+  try {
+    const data = found.data;
+    const logo = await loadInvoiceLogo(tenant.logo_url);
+    const facts = contactStatementPdfFacts(
+      data,
+      {
+        businessName: tenant.business_name,
+        logoUrl: tenant.logo_url,
+        theme: tenant.theme,
+        mode: tenant.mode,
+      },
+      logo,
+    );
+    const bytes = await buildContactStatementPdf(facts);
+    return {
+      ok: true,
+      data: {
+        fileName: invoicePdfFilename("statement", data.contactName),
+        bytes,
+      },
+    };
+  } catch (cause) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: {
+          stage: "statement-pdf",
+          thrown: cause instanceof Error ? cause.message : "unknown",
+        },
       }),
     };
   }

@@ -11,6 +11,7 @@ import {
   type ContactMoneyData,
 } from "@/lib/contact-money";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
+import { CONTACT_STATEMENT } from "@/lib/contact-statement";
 
 export function ContactMoneyCard({
   data,
@@ -38,16 +39,26 @@ export function ContactMoneyCard({
             />
           }
           action={
-            data.hasInvoices ? (
+            <div className="flex flex-wrap items-center gap-2">
+              {data.hasInvoices ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  href={invoiceHref}
+                  className="touch-target min-h-11"
+                >
+                  {CONTACT_MONEY_COPY.invoices}
+                </Button>
+              ) : null}
               <Button
                 size="sm"
                 variant="secondary"
-                href={invoiceHref}
+                href={`/contacts/${contactId}/statement`}
                 className="touch-target min-h-11"
               >
-                {CONTACT_MONEY_COPY.invoices}
+                {CONTACT_STATEMENT.open}
               </Button>
-            ) : null
+            </div>
           }
         />
         <CardBody flush className="border-t border-hairline">

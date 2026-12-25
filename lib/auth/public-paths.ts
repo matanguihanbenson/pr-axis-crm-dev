@@ -8,6 +8,7 @@
 export const SESSION_FREE_PATHS = [
   "/login",
   "/i",
+  "/s",
   "/q",
   "/c",
   "/f",

@@ -172,6 +172,14 @@ export const GUARDED_ROUTES: readonly GuardedRoute[] = [
     windowSeconds: 60,
   },
   {
+    scope: "public-statement",
+    match: /^\/s\/[^/]+\/?$/,
+    methods: ["GET"],
+    maxBytes: 0,
+    limit: 60,
+    windowSeconds: 60,
+  },
+  {
     scope: "public-quote",
     match: /^\/q\/[^/]+\/?$/,
     methods: ["GET", "POST"],
