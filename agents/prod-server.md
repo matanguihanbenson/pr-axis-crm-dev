@@ -1,7 +1,8 @@
 # Browser checks run on the production build
 
-The dev server leaves every client page on the skeleton in this environment.
-Use the production build instead.
+Use the production build for browser checks. A skeleton on screen is almost
+always the hidden Browser panel, not the server; read "What the loading
+skeleton was" below first.
 
 ## Start it
 
@@ -31,16 +32,13 @@ incorrect instead of guessing.
 When another chat is building, wait for `.next/BUILD_ID` before you start the
 server, and use a free port such as `--port 3005` if 3000 is taken.
 
-If every client page stays on its loading skeleton while the server HTML for
-the same page holds the real content, the `.next` folder is a mixed or damaged
-build. Stop the server, remove `.next`, rebuild, and start again.
+## What the loading skeleton was
 
-## Preview panel caveat
-
-The preview browser pauses timers and animations, so screenshots show a still
-frame and can be one step behind. Read the live DOM with `preview_debug`
-`evaluate` for the current text, and fetch a page with `fetch()` to see the
-server-rendered HTML.
+1. The app is fine. The page content arrives in a `<template>` and React swaps it in from `requestAnimationFrame`; when the Browser panel is closed or its window is hidden, Chromium never runs that frame, so the skeleton stays and screenshots fail.
+2. So the skeleton means "the browser surface is not on screen", not a damaged build, a blocked script or a broken page: the hosted site showed it too, with no console errors, and `$RV($RB)` in `preview_debug` revealed the full page at once.
+3. Keep the Browser panel open and visible before you trust a skeleton; a real failure instead shows an error page, a console error or a failed request.
+4. Steps to a painted local server: no other server on 3000, `rm -rf .next`, `NODE_OPTIONS= npm run build`, wait for `.next/BUILD_ID`, `"$FREEBUFF_BUN" run start -- --port 3000 --hostname 127.0.0.1`, sign in, then read the page with the panel visible.
+5. Signed-out requests log `[app_context_unavailable] 42501 permission denied for function app_context`; it does not stop a page from painting.
 
 ## Network
 
