@@ -3927,7 +3927,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Invite people and set roles",
     answer:
-      "Use **Team** to see what each person is carrying, invite people to your business, set roles, remove a person, or leave the business when another Owner stays. The **Workload** column shows **Open tasks**, **Open deals** and **Overdue tasks** for each person. An **Owner** sees every person's numbers. A Staff person sees only their own row and no other member's counts. Only the business owner can invite people and manage the team. The app sends a notice to the person affected and to the Owners when a role changes, a person is removed or someone leaves.",
+      "Use **Team** to see your plan seats, invite people, read what each role can see and do, manage the people and pending invites, remove a person, or leave the business when another Owner stays. The **Team seats** card shows **Seats included** and **Seats in use**, and the cost of one more seat. **Pending invites** lists every invite that is not accepted yet with its email, role, sent date and expiry. Only the business owner can invite, resend or cancel an invite, or change the team. The app sends a notice to the person affected and to the Owners when a role changes, a person is removed or someone leaves.",
     steps: [
       {
         text: "Open **Settings** and choose the **Team** tab.",
@@ -3935,11 +3935,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press **Open Users**.",
-        see: "The **Users** page with the people and the headings **Name**, **Email**, **Role** and **Workload**. The Owner also sees **Invite a person**. **Invite member** on the **Team** tab opens the invite window directly.",
+        see: "The **Users** page with the **Team seats** card, the people and the headings **Name**, **Email**, **Role** and **Workload**, the **Pending invites** card, and **What each role can see and do**. The Owner also sees **Invite a person**. **Invite member** on the **Team** tab opens the invite window directly.",
+      },
+      {
+        text: "Read the **Team seats** card.",
+        see: "**Seats included** shows the number of **staff seats** on your plan, such as **3 staff seats** on Growth. **Seats in use** shows each person who can sign in plus each open invite. One more team seat shows its price, such as **One more team seat: $15 a month and $25 once.** On Starter the card says **Starter includes 1 staff seat for the owner only. Team seats for staff are not included.**",
+      },
+      {
+        text: "At the seat limit, the card names the plan that fixes it and **Invite a person** is off.",
+        see: "**You have used all 3 staff seats on Growth; upgrade to Agency for 10 staff seats.** Remove a person or wait for an invite to expire, or move to the next plan.",
       },
       {
         text: "Read the line above the list.",
-        see: "The Owner sees the busiest person by open tasks, for example **Most open tasks: Ana, 12**. When the business has one member, the line reads **Only you are on this team.** A Staff person sees no busiest line.",
+        see: "The Owner sees the busiest person by open tasks, for example **Most open tasks: Ana, 12**. When the business has one member, the line reads **Only you are on this team.** Before any staff joins, the page also reads **No staff yet. Invite someone to give them access.** A Staff person sees no busiest line.",
       },
       {
         text: "Read the **Workload** column on each row.",
@@ -3955,7 +3963,22 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Type the email address in **Email** and press **Invite**.",
-        see: "The app sends one email to that address. The person joins as **Staff**. Until they accept, the list shows **Invited, not accepted yet** beside their name.",
+        see: "The app sends one email to that address. The person joins as **Staff**. The **Pending invites** list shows the email, **Staff**, **Sent** date and **Expires** date. When there are none, the card reads **No pending invites.**",
+      },
+      {
+        text: "To resend a pending invite, press **Resend** beside it.",
+        see: "**Sent** and **Expires** change at once. The toast reads **Resending the invite to <email>...** until the server confirms, then **Invite sent again to <email>. It works for 7 days.** If the send fails, the row returns to its earlier dates and a plain line says **The invite was not sent. Try again.**",
+      },
+      {
+        text: "To cancel a pending invite, press **Cancel invite** beside it.",
+        see: "The row disappears at once. The toast reads **Cancelling the invite to <email>...** until the server confirms, then **The invite to <email> was cancelled.** The link stops working at once. If the cancel fails, the row returns and a plain line says **The invite was not cancelled. Try again.**",
+      },
+      {
+        text: "An invite that passes its expiry date stays in **Pending invites** and reads **Expired** with its date. Press **Resend** to give it a new seven-day window, or **Cancel invite** to remove it.",
+      },
+      {
+        text: "Read **What each role can see and do** for the two roles.",
+        see: "An **Owner** sees every person, workload and money totals, can add and edit contacts, send messages, change settings and export data, and can manage the team. **Staff** sees only their own row and workload, can add and edit contacts and send messages, cannot change settings or export data, and sees **The amount is hidden for staff roles until the owner decides.**",
       },
       {
         text: "To add another Owner, press **Make Owner** beside a Staff person and confirm.",
@@ -3979,6 +4002,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
+      "If the seat card reads **Your team seats could not be read. Reload the page. If it still fails, contact pr-axis.**, reload the page. The invite press stays off until the plan can be read.",
+      "If **Invite a person** is off because the seat limit is reached, remove a person or cancel or wait for an invite to expire, or move to the next plan.",
+      "If an invite reads **Expired**, press **Resend** to send a new code and a new seven-day window.",
       "If you cannot change a role, call pr-axis support by phone.",
       "If the page reads **Only the business owner can manage the team.**, ask the business owner to make the change.",
       "If an invite says **This person is already in your team.**, someone in this business already uses that email.",
@@ -3988,7 +4014,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[account/activity-log]] to see who changed the team and when, [[inbox-messages/the-notifications-page]] to read your notices, or [[account/support]] to ask for help.",
     related: ["account/settings", "account/activity-log", "inbox-messages/the-notifications-page", "account/support"],
     source:
-      "app/(client)/settings/page.tsx; app/(client)/settings/users/page.tsx; app/(client)/settings/users/actions.ts; app/(client)/settings/account/actions.ts; components/client/team/TeamPeople.tsx; components/client/CloseAccountCard.tsx; lib/db/team.ts; lib/db/team-invite.ts; lib/notifications.ts; lib/db/notification-feed.ts; lib/account-close.ts; supabase/migrations/20261214000800_team_users.sql; supabase/migrations/20261214000900_team_invite_join.sql; supabase/migrations/20261219000100_account_close_and_team_rules.sql; D-513; D-516; owner request 19 Dec 2026",
+      "app/(client)/settings/page.tsx; app/(client)/settings/users/page.tsx; app/(client)/settings/users/actions.ts; app/(client)/settings/account/actions.ts; components/client/team/TeamPeople.tsx; components/client/team/TeamSeatsCard.tsx; components/client/team/TeamRolesCard.tsx; components/client/CloseAccountCard.tsx; lib/team-seats.ts; lib/auth/roles.ts; lib/db/team.ts; lib/db/team-invite.ts; lib/db/tenant-invites.ts; lib/notifications.ts; lib/db/notification-feed.ts; lib/account-close.ts; supabase/migrations/20261214000800_team_users.sql; supabase/migrations/20261214000900_team_invite_join.sql; supabase/migrations/20261219000100_account_close_and_team_rules.sql; supabase/migrations/20261226000000_team_invite_resend_cancel.sql; D-513; D-516; D-553; owner request 19 Dec 2026; owner request 25 Dec 2026",
     labels: [
       "Team",
       "Open Users",
@@ -4008,7 +4034,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Invite",
       "One email with one link and a six-digit code. It works for 7 days.",
       "Staff",
-      "Invited, not accepted yet",
+      "Pending invites",
+      "No pending invites.",
+      "Sent",
+      "Expires",
+      "Expired",
+      "Resend",
+      "Cancel invite",
+      "Team seats",
+      "Seats included",
+      "Seats in use",
+      "No staff yet. Invite someone to give them access.",
+      "What each role can see and do",
+      "The amount is hidden for staff roles until the owner decides.",
       "Owner",
       "Make Owner",
       "Remove from this business",

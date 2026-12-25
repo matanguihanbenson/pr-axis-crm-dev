@@ -5,8 +5,16 @@ import { z } from "zod";
 import { can } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { recordActivity, userActor } from "@/lib/db/activity";
-import { invitePerson } from "@/lib/db/team-invite";
-import { leaveBusiness, makeOwner, removePerson, TEAM_WORDS } from "@/lib/db/team";
+import { planLimitRefusal } from "@/lib/db/limits";
+import { invitePerson, resendInvite } from "@/lib/db/team-invite";
+import {
+  cancelInvite,
+  leaveBusiness,
+  makeOwner,
+  removePerson,
+  TEAM_WORDS,
+  type PendingInvite,
+} from "@/lib/db/team";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
@@ -18,7 +26,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
  * invite, only after the sender reported that the mail left.
  */
 
-export type TeamActionResult = { error: string | null };
+export type TeamActionResult = { error: string | null; invite?: PendingInvite };
 
 const NOT_CHANGED = "The role was not changed. Try again.";
 
@@ -110,6 +118,9 @@ export async function invitePersonAction(input: unknown): Promise<TeamActionResu
       };
     }
 
+    const refused = await planLimitRefusal(supabase, tenantId, "staff_seats");
+    if (refused) return { error: refused };
+
     const guarded = await guardAction(
       {
         scope: "team-invite",
@@ -148,6 +159,116 @@ export async function invitePersonAction(input: unknown): Promise<TeamActionResu
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, TEAM_WORDS.inviteFailed, tenantId) };
+  }
+}
+
+const inviteIdSchema = z.object({ inviteId: z.uuid() });
+
+export async function resendInviteAction(input: unknown): Promise<TeamActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    const parsed = inviteIdSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        error: await failAction(
+          new AppError("CRM_VALIDATION_FAILED", { detail: { field: "inviteId" } }),
+          { tenantId, module: "team" },
+        ),
+      };
+    }
+
+    let seatRefusal: string | null = null;
+    const guarded = await guardAction(
+      {
+        scope: "team-invite-resend",
+        key: session.userId,
+        limit: 20,
+        windowMs: 60_000,
+        maxBytes: 2 * 1024,
+        payload: parsed.data,
+        timeoutMs: 20_000,
+      },
+      () =>
+        resendInvite(supabase, parsed.data.inviteId, {
+          beforeSend: async (prepared) => {
+            if (!prepared.expired) return null;
+            seatRefusal = await planLimitRefusal(supabase, tenantId!, "staff_seats");
+            return seatRefusal;
+          },
+        }),
+    );
+    if (!guarded.ok) {
+      return {
+        error: await caught(new AppError("CRM_RATE_LIMITED"), TEAM_WORDS.resendFailed, tenantId),
+      };
+    }
+    const result = guarded.value;
+    if (!result.ok) {
+      if (result.error.detail.seatRefusal) {
+        return { error: String(result.error.detail.seatRefusal) };
+      }
+      if (result.error.code === "CRM_USER_NOT_FOUND") {
+        return { error: await caught(result.error, TEAM_WORDS.inviteGone, tenantId) };
+      }
+      if (result.error.code === "CRM_USER_ALREADY_HAS_ROLE") {
+        return { error: await caught(result.error, TEAM_WORDS.alreadyMember, tenantId) };
+      }
+      return { error: await caught(result.error, TEAM_WORDS.resendFailed, tenantId) };
+    }
+
+    revalidatePath("/settings/users");
+    return { error: null, invite: result.data };
+  } catch (cause) {
+    return { error: await caught(cause, TEAM_WORDS.resendFailed, tenantId) };
+  }
+}
+
+export async function cancelInviteAction(input: unknown): Promise<TeamActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    const parsed = inviteIdSchema.safeParse(input);
+    if (!parsed.success) {
+      return {
+        error: await failAction(
+          new AppError("CRM_VALIDATION_FAILED", { detail: { field: "inviteId" } }),
+          { tenantId, module: "team" },
+        ),
+      };
+    }
+
+    const guarded = await guardAction(
+      {
+        scope: "team-invite-cancel",
+        key: session.userId,
+        limit: 20,
+        windowMs: 60_000,
+        maxBytes: 2 * 1024,
+        payload: parsed.data,
+        timeoutMs: 10_000,
+      },
+      () => cancelInvite(supabase, parsed.data.inviteId),
+    );
+    if (!guarded.ok) {
+      return {
+        error: await caught(new AppError("CRM_RATE_LIMITED"), TEAM_WORDS.cancelFailed, tenantId),
+      };
+    }
+    const result = guarded.value;
+    if (!result.ok) {
+      if (result.error.code === "CRM_USER_NOT_FOUND") {
+        return { error: await caught(result.error, TEAM_WORDS.inviteGone, tenantId) };
+      }
+      return { error: await caught(result.error, TEAM_WORDS.cancelFailed, tenantId) };
+    }
+
+    revalidatePath("/settings/users");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, TEAM_WORDS.cancelFailed, tenantId) };
   }
 }
 

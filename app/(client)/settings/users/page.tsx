@@ -3,9 +3,12 @@ import { notFound } from "next/navigation";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { TeamPeople } from "@/components/client/team/TeamPeople";
+import { TeamRolesCard } from "@/components/client/team/TeamRolesCard";
+import { TeamSeatsCard } from "@/components/client/team/TeamSeatsCard";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
+import { readPlanLimitState } from "@/lib/db/limits";
 import { featureKey } from "@/lib/modules";
 import {
   listTeamPeople,
@@ -20,7 +23,9 @@ import { readTeamWork } from "@/lib/db/team-work";
 import { listTenantInvites } from "@/lib/db/tenant-invites";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
+import { readPaymentCatalog } from "@/lib/payments/prices";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { buildTeamSeatsModel, type TeamSeatsModel } from "@/lib/team-seats";
 
 export const metadata: Metadata = { title: "Users" };
 
@@ -58,10 +63,13 @@ export default async function UsersPage({
 
   let allPeople: TeamPerson[];
   let pending: PendingInvite[] = [];
+  let seatModel: TeamSeatsModel | null = null;
   if (isOwner) {
-    const [people, invites] = await Promise.all([
+    const [people, invites, planState, catalog] = await Promise.all([
       listTeamPeople(supabase),
-      listTenantInvites(supabase, tenant.id),
+      listTenantInvites(supabase, tenant.id, { includeExpired: true }),
+      readPlanLimitState(supabase, tenant.id),
+      readPaymentCatalog().catch(() => null),
     ]);
 
     if (!people.ok) {
@@ -84,14 +92,19 @@ export default async function UsersPage({
         />
       );
     }
+    if (!planState.ok) {
+      await logPageFailure(planState.error, { tenantId: tenant.id, module: "team" });
+    }
 
     allPeople = people.data;
     pending = invites.data.map((row) => ({
       id: row.id,
       email: row.email,
-      createdAt: row.created_at,
+      role: row.role === "client_admin" ? "client_admin" : "client_user",
+      sentAt: row.sent_at ?? row.created_at,
       expiresAt: row.expires_at,
     }));
+    seatModel = planState.ok ? buildTeamSeatsModel(planState.data, catalog) : null;
   } else {
     // A Staff member reads only their own membership, never the team list RPC.
     allPeople = [
@@ -142,6 +155,7 @@ export default async function UsersPage({
       />
 
       <div className="space-y-4">
+        {isOwner ? <TeamSeatsCard model={seatModel} /> : null}
         <TeamPeople
           people={people}
           invites={pending}
@@ -151,8 +165,12 @@ export default async function UsersPage({
           dealList={dealList}
           busiestLine={busiest}
           businessName={tenant.business_name}
+          timeZone={tenant.timezone ?? "UTC"}
+          nowIso={new Date().toISOString()}
+          canInvite={seatModel?.canAddSeat ?? false}
           initialInviteOpen={isOwner && params.invite === "1"}
         />
+        <TeamRolesCard />
         {isOwner ? (
           <p className="text-xs text-muted">{teamCountSentence(allPeople.length)}</p>
         ) : null}

@@ -57,7 +57,8 @@ export type TeamPerson = {
 export type PendingInvite = {
   id: string;
   email: string;
-  createdAt: string;
+  role: TeamRole;
+  sentAt: string;
   expiresAt: string;
 };
 
@@ -85,7 +86,21 @@ export const TEAM_WORDS = {
   leaveFailed: "You were not removed from this business. Try again.",
   leaveLoading: (business: string) => `Leaving ${business}...`,
   leaveErrorTitle: "Not left",
-  invited: "Invited, not accepted yet",
+  pendingTitle: "Pending invites",
+  pendingDescription: "People who were invited and have not joined yet.",
+  pendingEmpty: "No pending invites.",
+  noStaffYet: "No staff yet. Invite someone to give them access.",
+  resend: "Resend",
+  resendLoading: (email: string) => `Resending the invite to ${email}...`,
+  resendDone: (email: string) => `Invite sent again to ${email}. It works for 7 days.`,
+  resendFailed: "The invite was not sent. Try again.",
+  resendErrorTitle: "Invite not sent",
+  cancelInvite: "Cancel invite",
+  cancelLoading: (email: string) => `Cancelling the invite to ${email}...`,
+  cancelDone: (email: string) => `The invite to ${email} was cancelled.`,
+  cancelFailed: "The invite was not cancelled. Try again.",
+  cancelErrorTitle: "Invite not cancelled",
+  inviteGone: "That invite is no longer open. Reload the page.",
   makeOwner: "Make Owner",
   makeStaff: "Make Staff",
   remove: "Remove from this business",
@@ -205,31 +220,30 @@ export function teamWorkLinks(userId: string, options: { dealList: boolean }): T
   };
 }
 
-export type TeamRow =
-  | { kind: "person"; id: string; name: string; email: string; role: TeamRole; isYou: boolean }
-  | { kind: "invite"; id: string; email: string };
+export type TeamRow = {
+  kind: "person";
+  id: string;
+  name: string;
+  email: string;
+  role: TeamRole;
+  isYou: boolean;
+};
 
-/** The Owner first, then the others by name, then the invites not yet accepted. */
-export function teamRows(
-  people: TeamPerson[],
-  invites: PendingInvite[],
-  viewerId: string,
-): TeamRow[] {
-  const sorted = [...people].sort((a, b) => {
-    if (a.role !== b.role) return a.role === "client_admin" ? -1 : 1;
-    return personName(a).localeCompare(personName(b));
-  });
-  return [
-    ...sorted.map((person) => ({
+/** The Owner first, then the others by name. Pending invites have their own list. */
+export function teamRows(people: TeamPerson[], viewerId: string): TeamRow[] {
+  return [...people]
+    .sort((a, b) => {
+      if (a.role !== b.role) return a.role === "client_admin" ? -1 : 1;
+      return personName(a).localeCompare(personName(b));
+    })
+    .map((person) => ({
       kind: "person" as const,
       id: person.userId,
       name: personName(person),
       email: person.email,
       role: person.role,
       isYou: person.userId === viewerId,
-    })),
-    ...invites.map((invite) => ({ kind: "invite" as const, id: invite.id, email: invite.email })),
-  ];
+    }));
 }
 
 export async function listTeamPeople(supabase: SupabaseClient): Promise<Result<TeamPerson[]>> {
@@ -330,6 +344,91 @@ export async function deleteInvite(
   });
   if (!result.ok) return { ok: false, error: teamError(result.error) };
   return { ok: true, data: null };
+}
+
+export type PreparedInviteResend = {
+  inviteId: string;
+  email: string;
+  role: TeamRole;
+  code: string;
+  expiresAt: string;
+  businessName: string;
+  inviterName: string;
+  expired: boolean;
+};
+
+type ResendPrepareJson = {
+  invite_id: string;
+  email: string;
+  role: string;
+  code: string;
+  expires_at: string;
+  business_name: string;
+  inviter_name: string;
+  expired: boolean;
+};
+
+/** Makes a fresh code for one invite without changing the row yet. */
+export async function prepareInviteResend(
+  supabase: SupabaseClient,
+  inviteId: string,
+): Promise<Result<PreparedInviteResend>> {
+  const result = await query<ResendPrepareJson>(() =>
+    supabase.rpc("team_invite_resend_prepare", { p_invite_id: inviteId }),
+  );
+  if (!result.ok) return { ok: false, error: teamError(result.error) };
+  const row = result.data;
+  return {
+    ok: true,
+    data: {
+      inviteId: row.invite_id,
+      email: row.email,
+      role: row.role === "client_admin" ? "client_admin" : "client_user",
+      code: row.code,
+      expiresAt: row.expires_at,
+      businessName: row.business_name,
+      inviterName: row.inviter_name,
+      expired: row.expired === true,
+    },
+  };
+}
+
+type ResendCommitJson = {
+  email: string;
+  expires_at: string;
+  sent_at: string;
+};
+
+/** After the resend mail leaves: rotates the code and sets the new 7-day window. */
+export async function commitInviteResend(
+  supabase: SupabaseClient,
+  inviteId: string,
+  code: string,
+): Promise<Result<{ email: string; expiresAt: string; sentAt: string }>> {
+  const result = await query<ResendCommitJson>(() =>
+    supabase.rpc("team_invite_resend_commit", { p_invite_id: inviteId, p_code: code }),
+  );
+  if (!result.ok) return { ok: false, error: teamError(result.error) };
+  return {
+    ok: true,
+    data: {
+      email: result.data.email,
+      expiresAt: result.data.expires_at,
+      sentAt: result.data.sent_at,
+    },
+  };
+}
+
+/** Cancels an open or expired invite and returns its email. */
+export async function cancelInvite(
+  supabase: SupabaseClient,
+  inviteId: string,
+): Promise<Result<string>> {
+  const result = await query<string>(() =>
+    supabase.rpc("team_invite_cancel", { p_invite_id: inviteId }),
+  );
+  if (!result.ok) return { ok: false, error: teamError(result.error) };
+  return { ok: true, data: result.data };
 }
 
 /** Removes a Member. The Owner and the Owner's own row are refused by the function. */

@@ -6600,3 +6600,14 @@ Status: agent's call - pending riv
 Outcome: `bun --env-file=.env.local test tests/login-layout.test.mjs tests/onboarding-account.test.mjs` 14 pass; `npm run typecheck` exit 0; `check:decisions`, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:ai-input` pass; `legacy-scan` reports 20 existing findings, none in changed auth files. Signed-out CDP look check at 1280 and 320 px in charcoal, midnight, sand and forest, dark and light, passed on `/login` and `/signup`: one main, PR-AXIS and brand line visible, shared preview visible at 1280 and hidden at 320, 4 px card radius, no drop shadows, no sideways scroll, links and controls at least 44 px, labels tied to all fields, accessible names present, first field focused on load, keyboard Tab shows the focus ring, Enter submits both forms, reduced motion stops the preview animation, reset mode toggles, and no new copy. Desktop screenshots taken for every theme for both screens and 320 px shots for charcoal. Not checked: a real completed sign-in or sign-up.
 Copy flags: none; no new visible copy. All lines are existing strings (`PR-AXIS`, the brand line, headings, labels, buttons, `Create your account`, `Back`, `Sign in instead`, and the existing error and notice lines).
 Source: Owner request in this chat, 25 Dec 2026; components/auth/AuthFrame.tsx; app/(auth)/login/page.tsx; app/signup/page.tsx; components/auth/LoginForm.tsx (button target only); components/auth/SignUpForm.tsx (button target only); app/globals.css (mobile InputGroup target only); tests/login-layout.test.mjs; tests/onboarding-account.test.mjs; D-275; D-550.
+
+ID: D-553
+Date: 2026-12-25
+Owner: team screen chat
+Area: Team screen, staff money rule (open)
+Problem: The roles file currently lets both client roles read money amounts (`canSeeMoney` returns true for Owner and Staff), but the owner has not decided whether Staff may see money amounts. The Team screen must not invent that rule.
+Decision: Keep `canSeeMoney` unchanged so other screens do not change. The Team screen derives each role line from `lib/auth/roles.ts`; the Staff line prints "The amount is hidden for staff roles until the owner decides." and points at this open entry. Owner to decide whether Staff see money amounts.
+Why: The Team screen must tell Ana what each role sees without changing money access ahead of the owner's decision.
+Status: open - owner to decide
+Outcome: Not decided yet. The open line prints on the Team screen until the owner chooses.
+Source: Owner request in this chat, 25 Dec 2026; lib/auth/roles.ts; components/client/team/TeamRolesCard.tsx; tests/team-seats.test.mjs.
