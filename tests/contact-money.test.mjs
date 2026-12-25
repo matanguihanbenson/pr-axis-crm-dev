@@ -82,6 +82,12 @@ test("contact money uses the Dashboard rules for invoiced, paid and still owed",
   assert.equal(data.lastPaymentOn, "2026-12-13");
   assert.equal(data.currency, "USD");
   assert.equal(data.totalInvoices, 4);
+  assert.equal(data.addedOn, null);
+  assert.equal(data.activity.filter((row) => row.kind === "invoice").length, 4);
+  assert.equal(data.activity.filter((row) => row.kind === "payment").length, 2);
+  const firstPayment = data.activity.find((row) => row.kind === "payment");
+  assert.equal(firstPayment.amountCents, 4000, "a part payment keeps its own amount");
+  assert.equal(firstPayment.line, "Payment received on invoice INV-0001");
 
   assert.equal(CONTACT_MONEY_PAGE_SIZE, 3);
   assert.equal(data.rows.length, 3, "the first view shows the last three invoices");
@@ -149,28 +155,46 @@ test("contact money empty state reads the plain line with an invoices link", () 
   assert.ok(html.includes("No invoices for this customer yet."));
   assert.ok(html.includes("Open invoices"));
   assert.ok(html.includes('href="/invoices?contact=contact-1"'));
+  assert.ok(html.includes('href="/contacts/contact-1/statement"'), "the empty block still opens the statement");
   assert.equal(html.includes("Show more"), false);
-  assert.equal(html.includes("Invoiced"), false);
+  assert.equal(html.includes("Total billed"), false);
   assert.equal(html.includes("shadow-"), false);
 });
 
 test("contact money card shows three numbers, rows, first and last days and Show more", () => {
-  const data = mapContactMoney(RAW, { today: TODAY, currency: "USD", page: 1 });
+  const data = mapContactMoney(RAW, {
+    today: TODAY,
+    currency: "USD",
+    page: 1,
+    addedOn: "2026-12-01T10:00:00.000Z",
+  });
+  assert.equal(data.addedOn, "2026-12-01", "the contact added day uses the business zone");
   const html = renderToStaticMarkup(
     createElement(ContactMoneyCard, { data, contactId: "contact-1" }),
   );
 
   assert.ok(html.includes("Money"));
-  assert.ok(html.includes("Invoiced"));
+  assert.ok(html.includes("Total billed"));
   assert.ok(html.includes("Paid"));
   assert.ok(html.includes("Still owed"));
   assert.ok(html.includes("$150"));
   assert.ok(html.includes("$90"));
   assert.ok(html.includes("$60"));
+  assert.ok(html.includes("Added Dec 1, 2026"));
+  assert.ok(html.includes("4 invoices"));
   assert.ok(html.includes("First invoiced"));
   assert.ok(html.includes("Dec 10, 2026"));
   assert.ok(html.includes("Last payment"));
   assert.ok(html.includes("Dec 13, 2026"));
+  assert.equal(
+    (html.match(/href="\/contacts\/contact-1\/statement"/g) ?? []).length,
+    1,
+    "one statement link sits next to Still owed",
+  );
+  assert.ok(
+    html.indexOf("Still owed") < html.indexOf('href="/contacts/contact-1/statement"'),
+    "the statement link follows Still owed",
+  );
   assert.ok(html.includes("INV-0001"));
   assert.ok(html.includes("Part paid"));
   assert.ok(html.includes("3 days late"));
@@ -198,8 +222,8 @@ test("contact money is below the existing blocks near Time, gated on invoices an
 
   assert.match(page, /import \{ getContactMoney \} from "@\/lib\/db\/contact-money"/);
   assert.match(page, /import \{ ContactMoneyCard \} from "@\/components\/client\/contacts\/ContactMoneyCard"/);
-  assert.match(page, /page && hasQuotes\s*\n\s*\? getContactMoney\(supabase, tenantId, id, \{/);
-  assert.match(page, /page\?\.data && hasQuotes && contactMoney\?\.ok/);
+  assert.match(page, /page && hasQuotes && showMoney\s*\n\s*\? getContactMoney\(supabase, tenantId, id, \{/);
+  assert.match(page, /page\?\.data && hasQuotes && showMoney && contactMoney\?\.ok/);
   assert.ok(
     page.indexOf("</ContactPageBlocks>") < page.indexOf("<ContactMoneyCard"),
     "the Money block renders after the existing blocks",

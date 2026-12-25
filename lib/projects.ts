@@ -44,6 +44,7 @@ export const PROJECTS_EMPTY = {
   filtered: "Choose another stage or open all projects.",
   company: "No project is set up for this company yet.",
   person: "No project is set up for this person yet.",
+  contact: "No projects yet.",
   notes: "No notes for this project yet.",
   companyMissing: "No company is linked to this project yet.",
   tasks: "No task is linked to this project yet.",

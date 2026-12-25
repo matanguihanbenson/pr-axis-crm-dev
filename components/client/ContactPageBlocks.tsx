@@ -43,6 +43,7 @@ export function ContactPageBlocks({
   invoiceRepeats = [],
   canWriteInvoices = false,
   projects = [],
+  hoursByProject = null,
   currency = null,
   peers = [],
   timeline = null,
@@ -61,6 +62,7 @@ export function ContactPageBlocks({
   invoiceRepeats?: CustomerInvoiceRepeat[];
   canWriteInvoices?: boolean;
   projects?: Project[];
+  hoursByProject?: Record<string, { totalMinutes: number }> | null;
   currency?: string | null;
   peers?: Array<{ id: string; name: string; matchedOn: "phone" | "email" }>;
   timeline?: ContactTimelineData | null;
@@ -98,7 +100,8 @@ export function ContactPageBlocks({
           projects={projects}
           timeZone={timeZone}
           currency={currency}
-          emptyLine={PROJECTS_EMPTY.person}
+          emptyLine={PROJECTS_EMPTY.contact}
+          hoursByProject={hoursByProject}
           defaultContact={{ id: contact.id, label: contact.name }}
         />
       ) : null}

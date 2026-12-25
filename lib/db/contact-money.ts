@@ -36,6 +36,7 @@ export async function getContactMoney(
     timeZone?: string;
     currency?: string | null;
     page?: number | string;
+    addedOn?: string | null;
   },
 ): Promise<Result<ContactMoneyData>> {
   const result = await query<RawContactMoneyInvoice[]>(async () => {
@@ -59,6 +60,7 @@ export async function getContactMoney(
       timeZone: options.timeZone,
       currency: options.currency ?? null,
       page: options.page,
+      addedOn: options.addedOn ?? null,
     }),
   };
 }

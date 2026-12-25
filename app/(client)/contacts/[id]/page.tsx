@@ -13,6 +13,7 @@ import { ContactTimelinePanel } from "@/components/client/ContactTimeline";
 import { ContactTabs } from "@/components/client/ContactTabs";
 import { ContactVisits } from "@/components/client/ContactVisits";
 import { ContactMoneyCard } from "@/components/client/contacts/ContactMoneyCard";
+import { ContactRecentActivityCard } from "@/components/client/contacts/ContactRecentActivityCard";
 import { ContactTimeCard } from "@/components/client/contacts/ContactTimeCard";
 import { ContactWorkSummary } from "@/components/client/contacts/ContactWorkSummary";
 import { RecordFiles } from "@/components/client/files/RecordFiles";
@@ -20,14 +21,16 @@ import { ErrorBox } from "@/components/shared/ErrorBox";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { can } from "@/lib/auth/roles";
+import { can, canSeeMoney } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
 import { clientPageLink } from "@/lib/client-page";
 import { getClientPageToken } from "@/lib/db/client-page";
 import { contactMoneyPage } from "@/lib/contact-money";
+import { buildContactActivity } from "@/lib/contact-activity";
 import { contactTimePage } from "@/lib/contact-time";
 import { getContactPage } from "@/lib/db/contact-page";
 import { getContactMoney } from "@/lib/db/contact-money";
+import { getContactQuoteActivity } from "@/lib/db/contact-activity";
 import { getContactTimePage } from "@/lib/db/contact-time";
 import { getContactWorkSummary } from "@/lib/db/contact-work";
 import {
@@ -38,6 +41,7 @@ import {
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { todayIn } from "@/lib/db/quotes";
 import { listProjectsForContact } from "@/lib/db/projects";
+import { getProjectTimeTotals } from "@/lib/db/time-entries";
 import { contactTabs, getContactVisits } from "@/lib/db/contact-visits";
 import { WORK_TAB_KEY } from "@/lib/visit-words";
 import { readRecordFields } from "@/lib/db/custom-fields";
@@ -126,10 +130,11 @@ export default async function ContactDetailPage({
   const record = page?.data?.contact ?? person?.data;
   if (!record) notFound();
   const canWrite = can(role, "contacts.write");
+  const showMoney = canSeeMoney(role);
   const clientToken = canWrite ? await getClientPageToken(supabase, tenantId, id) : null;
   const clientLink = clientToken?.ok && clientToken.data ? clientPageLink(clientToken.data) : null;
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity, projects, contactTime, contactMoney, repeats, company, contactWork, timeline, files] = await Promise.all([
+  const [peers, fields, visits, activity, projects, contactTime, contactMoney, quoteActivity, repeats, company, contactWork, timeline, files] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
@@ -142,12 +147,20 @@ export default async function ContactDetailPage({
           page: timePage,
         })
       : null,
-    page && hasQuotes
+    page && hasQuotes && showMoney
       ? getContactMoney(supabase, tenantId, id, {
           today,
           timeZone,
           currency: tenant.currency_code ?? null,
           page: moneyPage,
+          addedOn: record.created_at,
+        })
+      : null,
+    page && hasQuotes && showMoney
+      ? getContactQuoteActivity(supabase, tenantId, id, {
+          today,
+          timeZone,
+          currency: tenant.currency_code ?? null,
         })
       : null,
     page && hasQuotes ? listCustomerInvoiceRepeats(supabase, tenantId, { contactId: id }) : null,
@@ -184,9 +197,29 @@ export default async function ContactDetailPage({
       : null,
     page ? listRecordFiles(supabase, tenantId, { kind: "contact", id }) : null,
   ]);
-  for (const result of [fields, visits, activity, projects, contactTime, contactMoney, repeats, timeline, company, contactWork]) {
+  for (const result of [fields, visits, activity, projects, contactTime, contactMoney, quoteActivity, repeats, timeline, company, contactWork]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
+  // Tracked hours come from the existing project time helper, by the open
+  // contact's project ids and the time_entries_tenant_project_idx index.
+  const projectHours =
+    page && hasProjects && projects?.ok && projects.data.length > 0
+      ? await getProjectTimeTotals(supabase, tenantId, {
+          projectIds: projects.data.map((project) => project.id),
+          weekStart: timeWeekStart,
+          today,
+        })
+      : null;
+  if (projectHours && !projectHours.ok) {
+    return <PageError failure={await logPageFailure(projectHours.error, { tenantId, module: "contacts" })} />;
+  }
+  const recentActivity =
+    showMoney && contactMoney && contactMoney.ok && quoteActivity && quoteActivity.ok
+      ? buildContactActivity({
+          invoiceEvents: contactMoney.data.activity,
+          quoteEvents: quoteActivity.data,
+        })
+      : null;
 
   return (
     <>
@@ -233,6 +266,7 @@ export default async function ContactDetailPage({
           invoiceRepeats={repeats?.ok ? repeats.data : []}
           canWriteInvoices={can(role, "settings.write")}
           projects={projects?.ok ? projects.data : []}
+          hoursByProject={projectHours?.ok ? projectHours.data : null}
           currency={tenant.currency_code ?? null}
           peers={peers?.ok ? peers.data : []}
           timeline={timeline?.ok ? timeline.data : null}
@@ -240,8 +274,15 @@ export default async function ContactDetailPage({
           {fields?.ok && <ContactFields fields={fields.data.fields} currency={tenant.currency_code} />}
         </ContactPageBlocks>
       )}
-      {page?.data && hasQuotes && contactMoney?.ok ? (
+      {page?.data && hasQuotes && showMoney && contactMoney?.ok ? (
         <ContactMoneyCard data={contactMoney.data} contactId={record.id} />
+      ) : null}
+      {page?.data && hasQuotes && showMoney && recentActivity ? (
+        <ContactRecentActivityCard
+          data={recentActivity}
+          contactId={record.id}
+          currency={tenant.currency_code ?? null}
+        />
       ) : null}
       {page?.data && hasProjects && contactTime?.ok ? (
         <ContactTimeCard data={contactTime.data} contactId={record.id} />

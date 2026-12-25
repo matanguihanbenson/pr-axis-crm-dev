@@ -1,3 +1,6 @@
+import { stillToPayCents } from "@/lib/client-page";
+import type { ContactActivityEvent } from "@/lib/contact-activity";
+import { contactStoryLines } from "@/lib/contact-story";
 import {
   INVOICE_STATES,
   INVOICE_STATE,
@@ -14,21 +17,27 @@ export const CONTACT_MONEY_MAX_PAGE = 100;
 export const CONTACT_MONEY_COPY = {
   title: "Money",
   description: "What this customer has been billed, paid and still owes.",
-  invoiced: "Invoiced",
+  invoiced: "Total billed",
   paid: "Paid",
   stillOwed: "Still owed",
   invoices: "Invoices",
   empty: "No invoices for this customer yet.",
   openInvoices: "Open invoices",
   showMore: "Show more",
+  added: "Added",
   firstInvoiced: "First invoiced",
   lastPayment: "Last payment",
   noPayment: "No payment recorded yet.",
   partPaid: "Part paid",
   infoTitle: "Money",
   infoBody:
-    "Invoiced adds sent and paid invoices. Paid adds the payments you recorded, so a part payment counts once, and an invoice you marked paid by hand adds its full total on the day you marked it. Still owed is what sent invoices still have a balance today. Draft and void invoices are not invoiced money.",
+    "Total billed adds sent and paid invoices. Paid adds the payments you recorded, so a part payment counts once, and an invoice you marked paid by hand adds its full total on the day you marked it. Still owed is what sent invoices still have a balance today, the same rule as the Statement page. Draft and void invoices are not billed money.",
 } as const;
+
+export function contactMoneyInvoiceCount(count: number): string {
+  const safe = Number.isFinite(count) ? Math.max(0, Math.trunc(count)) : 0;
+  return `${safe} ${safe === 1 ? "invoice" : "invoices"}`;
+}
 
 export type ContactMoneyTone = "neutral" | "ok" | "warn" | "danger";
 
@@ -48,12 +57,15 @@ export type ContactMoneyData = {
   owedCents: number;
   hasInvoices: boolean;
   currency: string | null;
+  addedOn: string | null;
   firstInvoicedOn: string | null;
   lastPaymentOn: string | null;
   rows: ContactMoneyInvoice[];
   page: number;
   hasMore: boolean;
   totalInvoices: number;
+  /** Invoice and payment rows from this same read, for Recent money activity. */
+  activity: ContactActivityEvent[];
 };
 
 export type ContactMoneyOptions = {
@@ -61,6 +73,7 @@ export type ContactMoneyOptions = {
   timeZone?: string;
   currency?: string | null;
   page?: number | string;
+  addedOn?: string | null;
 };
 
 export function contactMoneyPage(raw: string | number | undefined | null): number {
@@ -207,9 +220,11 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
 
   let invoicedCents = 0;
   let paidCents = 0;
-  let owedCents = 0;
   let firstInvoicedOn: string | null = null;
   let lastPaymentOn: string | null = null;
+  const owedRows: Array<{ owedCents: number }> = [];
+  const activity: ContactActivityEvent[] = [];
+  const businessCurrency = optionalText(options.currency);
 
   for (const invoice of parsed) {
     const paidAllCents = invoice.payments.reduce((sum, payment) => sum + payment.amountCents, 0);
@@ -232,26 +247,64 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
             paidAllCents)
         : recordedToDateCents
       : recordedToDateCents;
+    // The same open-balance rule as the Statement page: only a sent invoice
+    // keeps its unpaid balance, through invoicePaidCents and stillToPayCents.
     const rowOwedCents =
-      invoice.state === "sent" ? Math.max(invoice.totalCents - paidAllCents, 0) : 0;
+      invoice.state === "sent"
+        ? Math.max(
+            invoice.totalCents -
+              invoicePaidCents({
+                state: "sent",
+                totalCents: invoice.totalCents,
+                paidCents: paidAllCents,
+              }),
+            0,
+          )
+        : 0;
+    owedRows.push({ owedCents: rowOwedCents });
 
     if (invoice.state === "sent" || invoice.state === "paid") {
       invoicedCents += invoice.totalCents;
     }
     paidCents += paidToDateCents;
-    owedCents += rowOwedCents;
     if (!firstInvoicedOn || invoice.issueDate < firstInvoicedOn) {
       firstInvoicedOn = invoice.issueDate;
     }
-    for (const payment of invoice.payments) {
+    const invoiceAt = invoice.createdAt || `${invoice.issueDate}T12:00:00.000Z`;
+    const invoiceDate =
+      businessDayIn(invoiceAt, timeZone) ?? invoice.issueDate;
+    const rowCurrency = businessCurrency ?? invoice.currency;
+    activity.push({
+      key: `invoice:${invoice.id}`,
+      kind: "invoice",
+      at: invoiceAt,
+      date: invoiceDate,
+      line: contactStoryLines.invoiceCreated(invoice.number),
+      amountCents: invoice.totalCents,
+      currency: rowCurrency,
+      href: `/invoices/${invoice.id}`,
+    });
+    invoice.payments.forEach((payment, index) => {
       if (payment.paidOn && payment.paidOn <= today && payment.paidOn > (lastPaymentOn ?? "")) {
         lastPaymentOn = payment.paidOn;
       }
-    }
+      const paymentAt = payment.paidOn ? `${payment.paidOn}T12:00:00.000Z` : invoiceAt;
+      activity.push({
+        key: `payment:${invoice.id}:${index}`,
+        kind: "payment",
+        at: paymentAt,
+        date: payment.paidOn ?? invoiceDate,
+        line: contactStoryLines.payment(invoice.number),
+        amountCents: payment.amountCents,
+        currency: rowCurrency,
+        href: `/invoices/${invoice.id}`,
+      });
+    });
     if (handMarked && invoice.paidAt && invoice.paidAt <= today && invoice.paidAt > (lastPaymentOn ?? "")) {
       lastPaymentOn = invoice.paidAt;
     }
   }
+  const owedCents = stillToPayCents(owedRows);
 
   const page = contactMoneyPage(options.page);
   const visible = parsed.slice(0, page * CONTACT_MONEY_PAGE_SIZE);
@@ -264,7 +317,17 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
       0,
     );
     const rowOwedCents =
-      invoice.state === "sent" ? Math.max(invoice.totalCents - paidAllCents, 0) : 0;
+      invoice.state === "sent"
+        ? Math.max(
+            invoice.totalCents -
+              invoicePaidCents({
+                state: "sent",
+                totalCents: invoice.totalCents,
+                paidCents: paidAllCents,
+              }),
+            0,
+          )
+        : 0;
     const partPaid = invoice.state === "sent" && paidToDateCents > 0 && rowOwedCents > 0;
     return {
       id: invoice.id,
@@ -285,12 +348,14 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
     paidCents,
     owedCents,
     hasInvoices: parsed.length > 0,
-    currency: optionalText(options.currency) ?? fallbackCurrency,
+    currency: businessCurrency ?? fallbackCurrency,
+    addedOn: businessDayIn(optionalText(options.addedOn), timeZone),
     firstInvoicedOn,
     lastPaymentOn,
     rows,
     page,
     hasMore: parsed.length > visible.length,
     totalInvoices: parsed.length,
+    activity,
   };
 }

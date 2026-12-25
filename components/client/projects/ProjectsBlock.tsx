@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import type { Project } from "@/lib/db/projects";
 import { type ProjectChoice, projectStageLabel, projectStageTone } from "@/lib/projects";
+import { formatHours } from "@/lib/time-entries";
 import { formatDate } from "@/lib/utils/format";
 import { ProjectDialog } from "./ProjectDialog";
 
@@ -20,6 +21,7 @@ export function ProjectsBlock({
   emptyLine,
   defaultCompany = null,
   defaultContact = null,
+  hoursByProject = null,
   className,
 }: {
   projects: Project[];
@@ -28,6 +30,8 @@ export function ProjectsBlock({
   emptyLine: string;
   defaultCompany?: ProjectChoice | null;
   defaultContact?: ProjectChoice | null;
+  /** Tracked minutes by project id, when the page shows hours beside each project. */
+  hoursByProject?: Record<string, { totalMinutes: number }> | null;
   className?: string;
 }) {
   return (
@@ -77,6 +81,11 @@ export function ProjectsBlock({
                           ? `Due ${formatDate(project.dueDate, timeZone)}`
                           : "No due date"}
                       </span>
+                      {hoursByProject ? (
+                        <span className="tabular-nums">
+                          {formatHours(hoursByProject[project.id]?.totalMinutes ?? 0)} tracked
+                        </span>
+                      ) : null}
                     </span>
                   </span>
                   <ArrowRight aria-hidden className="size-3.5 shrink-0" />

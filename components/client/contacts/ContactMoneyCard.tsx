@@ -8,6 +8,7 @@ import {
   CONTACT_MONEY_COPY,
   contactMoneyDayWords,
   contactMoneyHref,
+  contactMoneyInvoiceCount,
   type ContactMoneyData,
 } from "@/lib/contact-money";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
@@ -50,14 +51,16 @@ export function ContactMoneyCard({
                   {CONTACT_MONEY_COPY.invoices}
                 </Button>
               ) : null}
-              <Button
-                size="sm"
-                variant="secondary"
-                href={`/contacts/${contactId}/statement`}
-                className="touch-target min-h-11"
-              >
-                {CONTACT_STATEMENT.open}
-              </Button>
+              {!data.hasInvoices ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  href={`/contacts/${contactId}/statement`}
+                  className="touch-target min-h-11"
+                >
+                  {CONTACT_STATEMENT.open}
+                </Button>
+              ) : null}
             </div>
           }
         />
@@ -80,18 +83,37 @@ export function ContactMoneyCard({
                 <Stat
                   label={CONTACT_MONEY_COPY.invoiced}
                   value={invoiceMoneyWords(data.invoicedCents, currency)}
+                  labelClassName="min-h-11"
                 />
                 <Stat
                   label={CONTACT_MONEY_COPY.paid}
                   value={invoiceMoneyWords(data.paidCents, currency)}
+                  labelClassName="min-h-11"
                 />
                 <Stat
                   label={CONTACT_MONEY_COPY.stillOwed}
                   value={invoiceMoneyWords(data.owedCents, currency)}
+                  labelClassName="min-h-11"
+                  labelAction={
+                    <Link
+                      href={`/contacts/${contactId}/statement`}
+                      className="touch-target inline-flex min-h-11 items-center text-sm font-medium text-accent hover:underline focus-visible:underline"
+                    >
+                      {CONTACT_STATEMENT.open}
+                    </Link>
+                  }
                 />
               </dl>
 
               <p className="border-t border-hairline px-4 py-3 text-sm text-muted">
+                {data.addedOn ? (
+                  <>
+                    <time dateTime={data.addedOn}>
+                      {CONTACT_MONEY_COPY.added} {contactMoneyDayWords(data.addedOn)}
+                    </time>
+                    {" · "}
+                  </>
+                ) : null}
                 {data.firstInvoicedOn ? (
                   <>
                     <time dateTime={data.firstInvoicedOn}>
@@ -101,6 +123,8 @@ export function ContactMoneyCard({
                     {" · "}
                   </>
                 ) : null}
+                <span>{contactMoneyInvoiceCount(data.totalInvoices)}</span>
+                {" · "}
                 {data.lastPaymentOn ? (
                   <time dateTime={data.lastPaymentOn}>
                     {CONTACT_MONEY_COPY.lastPayment}{" "}
