@@ -8,6 +8,8 @@ import { PlanPaymentPanel } from "./PlanPaymentPanel";
 type ProviderAnswer = {
   provider: PaymentScreenModelInput["paidProvider"];
   periodEnd: string | null;
+  pendingPlan: PaymentScreenModelInput["providerPendingPlan"];
+  pendingAt: string | null;
   checked: boolean;
 };
 
@@ -27,12 +29,20 @@ export function PlanLiveCard({ input }: { input: PaymentScreenModelInput }) {
       setAnswer(
         result
           ? result
-          : { provider: input.paidProvider ?? null, periodEnd: input.periodEnd ?? null, checked: false },
+          : {
+              provider: input.paidProvider ?? null,
+              periodEnd: input.periodEnd ?? null,
+              pendingPlan: null,
+              pendingAt: null,
+              checked: false,
+            },
       );
     } catch {
       setAnswer({
         provider: input.paidProvider ?? null,
         periodEnd: input.periodEnd ?? null,
+        pendingPlan: null,
+        pendingAt: null,
         checked: false,
       });
     } finally {
@@ -48,6 +58,8 @@ export function PlanLiveCard({ input }: { input: PaymentScreenModelInput }) {
     ...input,
     paidProvider: answer?.checked ? answer.provider : (answer?.provider ?? input.paidProvider),
     periodEnd: answer?.periodEnd ?? input.periodEnd,
+    providerPendingPlan: answer?.pendingPlan ?? null,
+    providerPendingAt: answer?.pendingAt ?? null,
     providerPending: checking,
     providerUnknown: answer !== null && !answer.checked,
   });

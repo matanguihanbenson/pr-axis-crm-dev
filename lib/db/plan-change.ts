@@ -13,6 +13,7 @@ import {
   type PaymentCurrency,
   type PaymentPlanChangePreview,
 } from "@/lib/payments/plan-change";
+import { readPolarSubscription } from "@/lib/payments/polar";
 import { readPaymentCatalog } from "@/lib/payments/prices";
 import type { PaymentProviderId } from "@/lib/payments/types";
 import { PLAN_LABEL } from "@/lib/plans";
@@ -43,13 +44,22 @@ function addOneMonthIso(value: string): string {
 
 async function readTenantPeriod(admin: SupabaseClient, tenantId: string) {
   // Service role read of the tenant's plan and paid-period end for the payment plan-change preview and settlement.
-  const tenant = await query<{ plan: TenantPlan; plan_period_end: string | null; timezone: string | null } | null>(
-    () =>
-      admin
-        .from("tenants")
-        .select("plan, plan_period_end, timezone")
-        .eq("id", tenantId)
-        .maybeSingle<{ plan: TenantPlan; plan_period_end: string | null; timezone: string | null }>(),
+  const tenant = await query<{
+    plan: TenantPlan;
+    plan_period_end: string | null;
+    timezone: string | null;
+    polar_subscription_id: string | null;
+  } | null>(() =>
+    admin
+      .from("tenants")
+      .select("plan, plan_period_end, timezone, polar_subscription_id")
+      .eq("id", tenantId)
+      .maybeSingle<{
+        plan: TenantPlan;
+        plan_period_end: string | null;
+        timezone: string | null;
+        polar_subscription_id: string | null;
+      }>(),
     "CRM_TENANT_NOT_FOUND",
   );
   if (!tenant.ok) return tenant;
@@ -71,11 +81,24 @@ async function readTenantPeriod(admin: SupabaseClient, tenantId: string) {
     );
     if (latest.ok && latest.data?.paid_at) periodEnd = addOneMonthIso(latest.data.paid_at);
   }
+  // Polar holds the paid-period end and the change it will bill, so its answer
+  // wins over a date this app counted out from an old order.
+  let livePeriodEnd: string | null = null;
+  let livePendingAt: string | null = null;
+  if (tenant.data.polar_subscription_id) {
+    const live = await readPolarSubscription(tenant.data.polar_subscription_id);
+    if (live.ok) {
+      livePeriodEnd = live.data.currentPeriodEnd;
+      livePendingAt = live.data.pendingUpdate?.appliesAt ?? null;
+    }
+  }
+
   return {
     ok: true as const,
     data: {
       plan: tenant.data.plan,
-      planPeriodEnd: periodEnd,
+      planPeriodEnd: livePeriodEnd ?? periodEnd,
+      livePendingAt,
       timezone: tenant.data.timezone ?? "Asia/Manila",
     },
   };
@@ -121,19 +144,17 @@ export async function readPaymentPlanChangePreview(input: {
     const currency: PaymentCurrency = provider === "polar" ? "USD" : "PHP";
     const now = new Date();
     const timeZone = tenant.data.timezone;
-    let periodEndIso: string;
-    let periodEndWords: string;
-    if (direction === "up") {
-      periodEndWords = addOneMonthWords(now, timeZone);
-      periodEndIso = now.toISOString();
-    } else {
-      periodEndIso =
-        tenant.data.planPeriodEnd &&
-        new Date(tenant.data.planPeriodEnd).getTime() > now.getTime()
-          ? tenant.data.planPeriodEnd
-          : now.toISOString();
-      periodEndWords = dayMonthWords(periodEndIso, timeZone);
-    }
+    const knownEnd =
+      tenant.data.planPeriodEnd &&
+      new Date(tenant.data.planPeriodEnd).getTime() > now.getTime()
+        ? tenant.data.planPeriodEnd
+        : null;
+    // An upgrade keeps the cycle Polar already bills, and a downgrade lands on
+    // the renewal, so both dates come from Polar. When Polar cannot be read the
+    // date stays unknown and the sentence says so instead of guessing a month.
+    const nextBillIso = provider === "polar" ? (tenant.data.livePendingAt ?? knownEnd) : knownEnd;
+    const periodEndWords = nextBillIso ? dayMonthWords(nextBillIso, timeZone) : null;
+    const periodEndIso = nextBillIso ?? now.toISOString();
 
     const currentLabel = PLAN_LABEL[currentPlan];
     const targetLabel = PLAN_LABEL[targetPlan];

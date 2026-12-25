@@ -19,7 +19,8 @@ export type PaymentPlanChangePreview = {
   nextAmountWords: string;
   effectiveDateIso: string;
   periodEndIso: string;
-  periodEndWords: string;
+  /** The next bill date Polar states, or null when it could not be read. */
+  periodEndWords: string | null;
   confirmation: string;
 };
 
@@ -29,7 +30,7 @@ export type PaymentPlanChangeCopyInput = {
   targetLabel: string;
   amountWords: string;
   nextAmountWords: string;
-  periodEndWords: string;
+  periodEndWords: string | null;
 };
 
 const MONTHS = [
@@ -108,10 +109,15 @@ export function addOneMonthWords(now: Date, timeZone: string): string {
 }
 
 export function paymentPlanChangeCopy(input: PaymentPlanChangeCopyInput): string {
+  const date = input.periodEndWords;
   if (input.direction === "up") {
-    return `Move to ${input.targetLabel} now? ${input.targetLabel} starts today. The difference for the rest of this month is charged today; if that difference is zero, nothing extra is charged today. The days you already paid on ${input.currentLabel} are not returned. Your next bill is ${input.amountWords} on ${input.periodEndWords}.`;
+    return date
+      ? `Move to ${input.targetLabel} now? ${input.targetLabel} starts today. The payment provider charges the difference for the rest of your paid month today, and confirms that amount. The days you already paid on ${input.currentLabel} are not returned. Your next bill is ${input.amountWords} on ${date}, the day the provider already bills you.`
+      : `Move to ${input.targetLabel} now? ${input.targetLabel} starts today. The payment provider charges the difference for the rest of your paid month today, and confirms that amount. The days you already paid on ${input.currentLabel} are not returned. The payment provider sets your next bill date; this page shows it after the change.`;
   }
-  return `Move to ${input.targetLabel} at the end of your paid month? You keep ${input.currentLabel} until ${input.periodEndWords}. On ${input.periodEndWords} the account becomes ${input.targetLabel} and the next charge is ${input.nextAmountWords}. Nothing changes today.`;
+  return date
+    ? `Move to ${input.targetLabel} at the end of your paid month? You keep ${input.currentLabel} until ${date}. On ${date} the account becomes ${input.targetLabel} and the next charge is ${input.nextAmountWords}. Nothing changes today.`
+    : `Move to ${input.targetLabel} at the end of your paid month? You keep ${input.currentLabel} until that day, and the payment provider confirms the date. Then the account becomes ${input.targetLabel} and the next charge is ${input.nextAmountWords}. Nothing changes today.`;
 }
 
 export function planLabelFor(plan: TenantPlan): string {

@@ -10,6 +10,7 @@ import { changeTenantPlan, settleUpgradeEnding } from "./tenant-plan";
 import {
   changePolarSubscription,
   cancelPolarSubscription,
+  clearPolarPendingUpdate,
   findPolarCustomerIdByExternalId,
   findPolarSubscriptionByCustomer,
   findPolarSubscriptionByExternalId,
@@ -18,6 +19,7 @@ import {
   resolvePolarProduct,
   uncancelPolarSubscription,
 } from "@/lib/payments/polar";
+import type { PolarPendingUpdate } from "@/lib/payments/polar";
 import { dayMonthWords, planRank } from "@/lib/payments/plan-change";
 import { PLAN_LABEL } from "@/lib/plans";
 import { query, type Result } from "./result";
@@ -59,13 +61,18 @@ type LiveSubscription = {
   periodEnd: string | null;
   status: string | null;
   cancelAtPeriodEnd: boolean;
+  /** The change Polar holds for the next cycle, which our row may not know about. */
+  pendingUpdate: PolarPendingUpdate | null;
 };
 
 function fail(reason: string, status?: number | null): Result<never> {
+  // A 403 is Polar saying the key's scopes are too narrow, not a broken plan
+  // change, so it gets its own reason and one sentence the owner can act on.
+  const code = status === 403 ? "polar_forbidden" : reason;
   return {
     ok: false,
     error: new AppError("CRM_PAYMENT_START_FAILED", {
-      detail: status ? { reason, status } : { reason },
+      detail: status ? { reason: code, status } : { reason: code },
       message:
         "The Polar subscription could not be read or changed. Check POLAR_ACCESS_TOKEN scopes (subscriptions:read, subscriptions:write, customers:read) and the stored Polar ids.",
     }),
@@ -166,6 +173,7 @@ async function adoptSubscription(
     currentPeriodEnd: string | null;
     status: string | null;
     cancelAtPeriodEnd: boolean;
+    pendingUpdate: PolarPendingUpdate | null;
   },
 ): Promise<Result<LiveSubscription>> {
   await saveTenantPolarIds(admin, tenantId, {
@@ -199,6 +207,7 @@ async function adoptSubscription(
       periodEnd: subscription.currentPeriodEnd,
       status: subscription.status,
       cancelAtPeriodEnd: subscription.cancelAtPeriodEnd,
+      pendingUpdate: subscription.pendingUpdate,
     },
   };
 }
@@ -237,6 +246,7 @@ export async function resolveTenantSubscription(
             periodEnd: live.data.currentPeriodEnd ?? ids.data.periodEnd,
             status: live.data.status,
             cancelAtPeriodEnd: live.data.cancelAtPeriodEnd,
+            pendingUpdate: live.data.pendingUpdate,
           },
         };
       }
@@ -672,12 +682,12 @@ export async function alignPolarWithScheduledPlan(
   admin: SupabaseClient,
   tenantId: string,
   plan: "crm_system" | "full_automate" | "starter",
-): Promise<Result<{ subscriptionId: string | null }>> {
+): Promise<Result<{ subscriptionId: string | null; periodEnd: string | null }>> {
   const ids = await readTenantPolarIds(admin, tenantId);
   if (!ids.ok) return ids;
   const live = await resolveTenantSubscription(admin, tenantId, ids.data, tenantId);
   if (!live.ok) return live;
-  if (!live.data) return { ok: true, data: { subscriptionId: null } };
+  if (!live.data) return { ok: true, data: { subscriptionId: null, periodEnd: null } };
 
   if (plan === "starter") {
     const canceled = await cancelPolarSubscription(live.data.subscriptionId);
@@ -685,7 +695,9 @@ export async function alignPolarWithScheduledPlan(
       if (canceled.reason === "not_configured") return configMissing();
       return fail("polar_schedule_failed", canceled.status);
     }
-    return { ok: true, data: { subscriptionId: canceled.data.id } };
+    const periodEnd = canceled.data.currentPeriodEnd ?? live.data.periodEnd;
+    await saveTenantPolarIds(admin, tenantId, { periodEnd });
+    return { ok: true, data: { subscriptionId: canceled.data.id, periodEnd } };
   }
 
   const product = await polarPlanProduct(plan);
@@ -702,12 +714,17 @@ export async function alignPolarWithScheduledPlan(
     if (changed.reason === "not_configured") return configMissing();
     return fail("polar_schedule_failed", changed.status);
   }
-  return { ok: true, data: { subscriptionId: changed.data.id } };
+  // The date on the card is Polar's own period end, so the move lands on the
+  // day Polar bills, not on a date this app counted out.
+  const periodEnd = changed.data.pendingUpdate?.appliesAt ?? changed.data.currentPeriodEnd ?? live.data.periodEnd;
+  await saveTenantPolarIds(admin, tenantId, { periodEnd });
+  return { ok: true, data: { subscriptionId: changed.data.id, periodEnd } };
 }
 
 /**
- * Undo a scheduled down-move. Polar is pointed back at the current plan for the
- * next bill first, so the two never disagree. The plan and its paid period stay.
+ * Undo a scheduled down-move. Polar drops the change it holds for the next
+ * cycle first, because Polar keeps that change in its own field and the plan
+ * stays with the higher price until the row is cleared too.
  */
 export async function clearScheduledDownMove(
   admin: SupabaseClient,
@@ -731,48 +748,45 @@ export async function clearScheduledDownMove(
   if (!row.ok) return row;
   if (!row.data) return { ok: false, error: new AppError("CRM_TENANT_NOT_FOUND") };
 
-  const scheduled = row.data.scheduled_plan;
-  if (
-    !scheduled ||
-    scheduled === "starter" ||
-    planRank(scheduled) >= planRank(row.data.plan)
-  ) {
-    return fail("not_scheduled");
-  }
+  const lower = (plan: string | null): plan is "crm_system" | "full_automate" =>
+    (plan === "crm_system" || plan === "full_automate") &&
+    planRank(plan) < planRank(row.data!.plan);
 
   const live = await resolveTenantSubscription(admin, tenantId);
   if (!live.ok) return live;
-  if (live.data) {
-    const current = row.data.plan;
-    if (current !== "crm_system" && current !== "full_automate") {
-      return fail("not_scheduled");
+  const polarPending = live.data?.pendingUpdate ?? null;
+
+  // The change may live only at Polar, for example when it was made on the
+  // Polar dashboard, so Polar's own pending update is a real schedule too.
+  let scheduled = lower(row.data.scheduled_plan) ? row.data.scheduled_plan : null;
+  if (!scheduled && polarPending?.productId) {
+    const mapping = await resolvePolarProduct(polarPending.productId);
+    if (mapping?.kind === "plan_upgrade" && lower(mapping.plan)) scheduled = mapping.plan;
+  }
+  if (!scheduled) return fail("not_scheduled");
+
+  if (live.data && polarPending) {
+    const dropped = await clearPolarPendingUpdate(live.data.subscriptionId);
+    if (!dropped.ok) {
+      if (dropped.reason === "not_configured") return configMissing();
+      return fail("polar_stay_failed", dropped.status);
     }
-    const product = await polarPlanProduct(current);
-    if (!product.ok) {
-      if (product.reason === "not_configured") return configMissing();
-      return fail("polar_stay_failed", product.status);
-    }
-    const changed = await changePolarSubscription({
-      subscriptionId: live.data.subscriptionId,
-      productId: product.data.id,
-      proration: "next_period",
-    });
-    if (!changed.ok) {
-      if (changed.reason === "not_configured") return configMissing();
-      return fail("polar_stay_failed", changed.status);
-    }
+    // Polar still holds the change, so the row keeps it rather than pretend.
+    if (dropped.data.pendingUpdate) return fail("polar_stay_failed", 409);
   }
 
-  const cleared = await admin
-    .from("tenants")
-    .update({
-      scheduled_plan: null,
-      scheduled_plan_at: null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", tenantId)
-    .eq("scheduled_plan", scheduled);
-  if (cleared.error) return fail("stay_not_saved");
+  if (row.data.scheduled_plan) {
+    const cleared = await admin
+      .from("tenants")
+      .update({
+        scheduled_plan: null,
+        scheduled_plan_at: null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", tenantId)
+      .eq("scheduled_plan", row.data.scheduled_plan);
+    if (cleared.error) return fail("stay_not_saved");
+  }
 
   await recordActivity({
     tenantId,
@@ -784,6 +798,9 @@ export async function clearScheduledDownMove(
 
   return {
     ok: true,
-    data: { plan: row.data.plan, scheduledAt: row.data.scheduled_plan_at },
+    data: {
+      plan: row.data.plan,
+      scheduledAt: row.data.scheduled_plan_at ?? polarPending?.appliesAt ?? null,
+    },
   };
 }

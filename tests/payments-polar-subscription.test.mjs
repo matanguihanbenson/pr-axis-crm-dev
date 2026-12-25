@@ -47,7 +47,9 @@ mock.module("@/lib/payments/receipt", () => ({
 const {
   changeSubscriptionAction,
   cancelSubscriptionAction,
+  checkPlanProviderAction,
   keepSubscriptionAction,
+  previewPlanChangeAction,
   schedulePlanChangeAction,
   stayOnPlanAction,
 } = await import("@/app/(client)/settings/plan/actions");
@@ -126,6 +128,10 @@ let tenantT;
 let tenantU;
 let tenantV;
 let tenantW;
+let tenantAA;
+let tenantX;
+let tenantY;
+let tenantZ;
 let tenantScanL;
 let tenantO;
 let tenantP;
@@ -149,6 +155,7 @@ const patchCount = new Map();
 let scanPool = [];
 const listPagesRead = [];
 const failingListPages = new Set();
+const forbiddenPatch = new Set();
 const calls = [];
 
 async function setSetting(key, value) {
@@ -371,6 +378,21 @@ function startFakePolar() {
           req.socket.destroy();
           return undefined;
         }
+        if (forbiddenPatch.has(id)) return send(403, { detail: "Insufficient scope" });
+        if (body && Object.prototype.hasOwnProperty.call(body, "pending_update") && body.pending_update === null) {
+          const next = { ...row, pending_update: null };
+          subs.set(id, next);
+          return send(200, next);
+        }
+        if (body?.product_id && body?.proration_behavior === "next_period") {
+          const next = {
+            ...row,
+            pending_update: { product_id: body.product_id, applies_at: row.current_period_end },
+            charge_amount: null,
+          };
+          subs.set(id, next);
+          return send(200, next);
+        }
         const next =
           body?.cancel_at_period_end === false
             ? { ...row, cancel_at_period_end: false, canceled_at: null, ends_at: null }
@@ -533,6 +555,26 @@ beforeAll(async () => {
     polar_subscription_id: "sub_live_w",
     polar_customer_id: "cus_w",
   });
+  tenantAA = await makeTenant("aa", {
+    polar_subscription_id: "sub_live_aa",
+    polar_customer_id: "cus_aa",
+  });
+  tenantX = await makeTenant("x", {
+    plan: "full_automate",
+    polar_subscription_id: "sub_live_x",
+    polar_customer_id: "cus_x",
+    plan_period_end: "2027-01-20T00:00:00.000Z",
+  });
+  tenantY = await makeTenant("y", {
+    plan: "full_automate",
+    polar_subscription_id: "sub_live_y",
+    polar_customer_id: "cus_y",
+  });
+  tenantZ = await makeTenant("z", {
+    plan: "full_automate",
+    polar_subscription_id: "sub_live_z",
+    polar_customer_id: "cus_z",
+  });
 
   subs.set("sub_live_a", subscription("sub_live_a", "cus_a", tenantA.id));
   patchAmounts.set("sub_live_a", 2200);
@@ -566,6 +608,17 @@ beforeAll(async () => {
   patchAmounts.set("sub_live_u", 2200);
   subs.set("sub_live_v", subscription("sub_live_v", "cus_v", tenantV.id));
   subs.set("sub_live_w", subscription("sub_live_w", "cus_w", tenantW.id));
+  subs.set("sub_live_aa", subscription("sub_live_aa", "cus_aa", tenantAA.id, "prod_growth_fake", 20));
+  subs.set("sub_live_x", {
+    ...subscription("sub_live_x", "cus_x", tenantX.id, "prod_agency_fake", 22),
+    current_period_end: "2027-01-16T00:00:00.000Z",
+  });
+  subs.set("sub_live_y", {
+    ...subscription("sub_live_y", "cus_y", tenantY.id, "prod_agency_fake", 22),
+    current_period_end: "2027-02-16T00:00:00.000Z",
+    pending_update: { product_id: "prod_growth_fake", applies_at: "2027-02-16T00:00:00.000Z" },
+  });
+  subs.set("sub_live_z", subscription("sub_live_z", "cus_z", tenantZ.id, "prod_agency_fake", 22));
 });
 
 afterAll(async () => {
@@ -891,7 +944,8 @@ test("a scheduled down-move points Polar at the lower plan, and Stay puts it bac
   assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch + 2, "one PATCH put it back");
   const back = calls.filter((call) => call.method === "PATCH").at(-1);
   assert.equal(back.path, "/v1/subscriptions/sub_live_k");
-  assert.deepEqual(back.body, { product_id: "prod_agency_fake", proration_behavior: "next_period" });
+  // Polar drops a scheduled change only through its own field, not a product move.
+  assert.deepEqual(back.body, { pending_update: null });
 
   const kept = await tenantRow(tenantK.id);
   assert.equal(kept.plan, "full_automate", "the current plan stays");
@@ -1458,4 +1512,160 @@ test("the state card says paid, cancelled with a keep button, or a scheduled cha
   assert.equal(none.state.title, "No live subscription");
   assert.match(none.state.body, /no live subscription here/);
   assert.equal(none.cancel.visible, false);
+});
+
+test("an upgrade names Polar's own next bill date, not a date this app counted", async () => {
+  currentSession = sessionFor(ownerI, tenantAA);
+  const liveEnd = subs.get("sub_live_aa").current_period_end;
+  const polarDate = dayMonthWords(liveEnd, "Asia/Manila");
+
+  const preview = await previewPlanChangeAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(preview.error, null, JSON.stringify(preview));
+  assert.equal(preview.preview.periodEndWords, polarDate);
+  assert.match(preview.preview.confirmation, new RegExp(`on ${polarDate}, the day the provider already bills you`));
+
+  const changed = await changeSubscriptionAction({ plan: "full_automate", provider: "polar" });
+  assert.equal(changed.error, null, JSON.stringify(changed));
+  assert.match(changed.notice ?? "", new RegExp(`on ${polarDate}`));
+
+  const row = await tenantRow(tenantAA.id);
+  assert.equal(row.plan, "full_automate");
+  assert.equal(new Date(row.plan_period_end).getTime(), new Date(liveEnd).getTime());
+});
+
+test("a downgrade stores the day Polar will bill, not the stale row date", async () => {
+  currentSession = sessionFor(ownerI, tenantX);
+  const polarEnd = subs.get("sub_live_x").current_period_end;
+
+  const scheduled = await schedulePlanChangeAction({ plan: "crm_system", provider: "polar" });
+  assert.equal(scheduled.error, null, JSON.stringify(scheduled));
+  assert.match(scheduled.confirmation ?? "", new RegExp(dayMonthWords(polarEnd, "Asia/Manila")));
+
+  const row = await tenantRow(tenantX.id);
+  assert.equal(row.plan, "full_automate", "the plan stays until the date");
+  assert.equal(row.scheduled_plan, "crm_system");
+  assert.equal(
+    new Date(row.scheduled_plan_at).getTime(),
+    new Date(polarEnd).getTime(),
+    "the date is Polar's, not the stale row date",
+  );
+  assert.equal(new Date(row.plan_period_end).getTime(), new Date(polarEnd).getTime());
+  assert.deepEqual(subs.get("sub_live_x").pending_update, {
+    product_id: "prod_growth_fake",
+    applies_at: polarEnd,
+  });
+});
+
+test("Stay cancels the change at Polar with Polar's own undo and keeps the plan", async () => {
+  currentSession = sessionFor(ownerI, tenantX);
+  const beforePatch = countCalls("PATCH", "/v1/subscriptions/");
+
+  const stayed = await stayOnPlanAction({});
+  assert.equal(stayed.error, null, JSON.stringify(stayed));
+  assert.equal(countCalls("PATCH", "/v1/subscriptions/"), beforePatch + 1);
+  assert.deepEqual(calls.filter((call) => call.method === "PATCH").at(-1).body, {
+    pending_update: null,
+  });
+  assert.equal(subs.get("sub_live_x").pending_update, null, "Polar drops the change");
+
+  const row = await tenantRow(tenantX.id);
+  assert.equal(row.plan, "full_automate");
+  assert.equal(row.scheduled_plan, null);
+  assert.equal(row.scheduled_plan_at, null);
+});
+
+test("a change that only Polar holds shows on the plan card and Stay cancels it", async () => {
+  currentSession = sessionFor(ownerI, tenantY);
+  const stored = await tenantRow(tenantY.id);
+  assert.equal(stored.scheduled_plan, null, "this app never recorded the change");
+
+  const live = await checkPlanProviderAction();
+  assert.ok(live);
+  assert.equal(live.pendingPlan, "crm_system");
+  assert.equal(live.pendingAt, "2027-02-16T00:00:00.000Z");
+
+  const model = paymentScreenModel({
+    currentPlan: "full_automate",
+    catalog: {
+      slotOnceCents: 2500,
+      slotMonthlyCents: 1500,
+      slotOncePhpCentavos: 145000,
+      slotMonthlyPhpCentavos: 85000,
+      plans: {
+        starter: { limit: 1, staffLimit: 1, priceCents: 0, pricePhpCentavos: 0 },
+        crm_system: { limit: 3, staffLimit: 3, priceCents: 1900, pricePhpCentavos: 109900 },
+        full_automate: { limit: 10, staffLimit: 10, priceCents: 4900, pricePhpCentavos: 279900 },
+      },
+    },
+    configured: true,
+    paidProvider: "polar",
+    providerPendingPlan: live.pendingPlan,
+    providerPendingAt: live.pendingAt,
+    timezone: "Asia/Manila",
+  });
+  assert.equal(model.state.kind, "scheduled");
+  assert.equal(model.state.canStay, true);
+  assert.equal(model.scheduledChange?.planLabel, "Growth");
+
+  const stayed = await stayOnPlanAction({});
+  assert.equal(stayed.error, null, JSON.stringify(stayed));
+  assert.equal(subs.get("sub_live_y").pending_update, null);
+  assert.equal((await tenantRow(tenantY.id)).plan, "full_automate");
+});
+
+test("a webhook that arrives after an undo brings nothing back", async () => {
+  const raw = JSON.stringify({
+    type: "subscription.updated",
+    timestamp: new Date().toISOString(),
+    data: {
+      id: "sub_live_y",
+      status: "active",
+      product_id: "prod_agency_fake",
+      current_period_end: "2027-02-16T00:00:00.000Z",
+      pending_update: null,
+      customer: { id: "cus_y", external_id: tenantY.id },
+      metadata: { tenant_id: tenantY.id },
+    },
+  });
+  const signed = sign(raw);
+  const response = await POST(
+    new Request("http://localhost:3000/api/webhooks/polar", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "webhook-id": signed.id,
+        "webhook-timestamp": signed.timestamp,
+        "webhook-signature": signed.signature,
+      },
+      body: raw,
+    }),
+  );
+  assert.ok(response.status < 300, String(response.status));
+
+  const row = await tenantRow(tenantY.id);
+  assert.equal(row.plan, "full_automate", "the undo stands");
+  assert.equal(row.scheduled_plan, null);
+});
+
+test("a Polar refusal names the permission pr-axis must grant", async () => {
+  currentSession = sessionFor(ownerI, tenantZ);
+  forbiddenPatch.add("sub_live_z");
+
+  const result = await schedulePlanChangeAction({ plan: "crm_system", provider: "polar" });
+  assert.equal(result.error, PAYMENT_COPY.polarPermission);
+  assert.match(result.error ?? "", /subscriptions:read and subscriptions:write/);
+
+  const row = await tenantRow(tenantZ.id);
+  assert.equal(row.scheduled_plan, null, "nothing was scheduled");
+
+  const health = await service
+    .from("health_events")
+    .select("detail")
+    .eq("tenant_id", tenantZ.id)
+    .eq("code", "CRM_PAYMENT_START_FAILED")
+    .order("created_at", { ascending: false })
+    .limit(1);
+  assert.equal(health.error, null, String(health.error));
+  assert.equal(health.data[0]?.detail?.reason, "polar_forbidden");
+  forbiddenPatch.delete("sub_live_z");
 });

@@ -131,6 +131,8 @@ export const PAYMENT_COPY = {
   returnReference: (reference: string) => `Reference: ${reference}`,
   upgradeEndingKept:
     "Your new plan is on. The old ending could not be removed at Polar, so it may still run. Try again from this page, or ask the platform team for help.",
+  polarPermission:
+    "Polar refused this because pr-axis has not granted the app's Polar key the subscriptions:read and subscriptions:write permissions. Nothing changed. Ask pr-axis to add them to POLAR_ACCESS_TOKEN, then try again.",
   stayButton: (planLabel: string) => `Stay on ${planLabel}`,
   stayTitle: "Staying on your plan",
   stayDone: (planLabel: string, dateLabel: string) =>
@@ -156,6 +158,8 @@ export const PAYMENT_COPY = {
   planChangeScheduledTitle: "Plan change scheduled",
   planChangeScheduled: (planLabel: string, dateLabel: string) =>
     `Move to ${planLabel} scheduled for ${dateLabel}.`,
+  planChangeScheduledNoDate: (planLabel: string) =>
+    `Move to ${planLabel} is scheduled for the end of your paid month. The payment provider confirms the exact date.`,
   cancelSectionTitle: "Cancel subscription",
   cancelButton: "Cancel subscription",
   cancelTitle: "Cancel subscription?",
@@ -357,6 +361,10 @@ export type PaymentScreenModelInput = {
   planState?: PlanLimitState | null;
   /** The provider that holds this business's paid subscription, when one does. */
   paidProvider?: PaymentProviderId | null;
+  /** The plan Polar holds for the next cycle, when the live read names one. */
+  providerPendingPlan?: TenantPlan | null;
+  /** The day Polar applies that change, when the live read names one. */
+  providerPendingAt?: string | null;
   /** True while the live provider answer is still on its way. */
   providerPending?: boolean;
   /** True when the live provider read failed, so the stored answer is only a guess. */
@@ -503,15 +511,22 @@ export function paymentScreenModel(input: PaymentScreenModelInput): PaymentScree
     };
   });
 
-  const scheduledPlan =
-    input.scheduledPlan === "starter" ||
-    input.scheduledPlan === "crm_system" ||
-    input.scheduledPlan === "full_automate"
+  const knownPlan = (plan: string | null | undefined): plan is TenantPlan =>
+    plan === "starter" || plan === "crm_system" || plan === "full_automate";
+  // Polar is the truth for the next cycle: a change it holds appears here even
+  // when this app never recorded one, and its date wins over a stored guess.
+  const scheduledPlan = knownPlan(input.providerPendingPlan)
+    ? input.providerPendingPlan
+    : knownPlan(input.scheduledPlan)
       ? input.scheduledPlan
       : null;
+  const scheduledAt =
+    (scheduledPlan === input.providerPendingPlan ? input.providerPendingAt : null) ??
+    input.scheduledPlanAt ??
+    null;
   let scheduledChange: { planLabel: string; dateLabel: string } | null = null;
-  if (scheduledPlan && input.scheduledPlanAt) {
-    const when = new Date(input.scheduledPlanAt);
+  if (scheduledPlan && scheduledAt) {
+    const when = new Date(scheduledAt);
     if (!Number.isNaN(when.getTime())) {
       let dateLabel: string;
       try {

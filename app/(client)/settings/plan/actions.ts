@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { getClientSession } from "@/lib/auth/session";
+import type { TenantPlan } from "@/lib/db/types";
 import {
   alignPolarWithScheduledPlan,
   cancelTenantSubscription,
@@ -64,6 +65,8 @@ export type SubscriptionChangeResult = {
 export async function checkPlanProviderAction(): Promise<{
   provider: PaymentProviderId | null;
   periodEnd: string | null;
+  pendingPlan: TenantPlan | null;
+  pendingAt: string | null;
   checked: boolean;
 } | null> {
   const session = await getClientSession();
@@ -91,6 +94,11 @@ const planChangeSchema = z.object({
   plan: z.enum(["starter", "crm_system", "full_automate"]),
   provider: z.enum(["paymongo", "polar"]).optional(),
 });
+
+/** One sentence for a Polar refusal the owner can act on: a missing scope. */
+function polarReasonLine(reason: string): string | null {
+  return reason === "polar_forbidden" ? PAYMENT_COPY.polarPermission : null;
+}
 
 function planPriceMissing(error: AppError): string | null {
   if (error.detail.reason !== "price_missing") return null;
@@ -348,6 +356,14 @@ export async function changeSubscriptionAction(
           if (reason === "price_missing") {
             return { error: PAYMENT_COPY.planPriceNotSet(plan) };
           }
+          const permission = polarReasonLine(reason);
+          if (permission) {
+            await logHealthEvent(admin, changed.error, {
+              tenantId: tenantId as string,
+              module: "payments",
+            });
+            return { error: permission };
+          }
           if (reason === "polar_change_unknown") {
             await logHealthEvent(admin, changed.error, {
               tenantId: tenantId as string,
@@ -583,6 +599,14 @@ export async function stayOnPlanAction(input?: unknown): Promise<SubscriptionCha
         if (!cleared.ok) {
           const reason = String(cleared.error.detail.reason ?? "");
           if (reason === "not_scheduled") return { error: PAYMENT_COPY.notChange };
+          const permission = polarReasonLine(reason);
+          if (permission) {
+            await logHealthEvent(admin, cleared.error, {
+              tenantId: tenantId as string,
+              module: "payments",
+            });
+            return { error: permission };
+          }
           await logHealthEvent(admin, cleared.error, {
             tenantId: tenantId as string,
             module: "payments",
@@ -720,7 +744,11 @@ export async function schedulePlanChangeAction(input: unknown): Promise<Schedule
             tenantId: tenantId as string,
             module: "payments",
           });
-          return { error: PAYMENT_COPY.schedulePolarFailed };
+          return {
+            error:
+              polarReasonLine(String(aligned.error.detail.reason ?? "")) ??
+              PAYMENT_COPY.schedulePolarFailed,
+          };
         }
         const scheduled = await schedulePaymentPlanDowngrade(admin, {
           tenantId: tenantId as string,

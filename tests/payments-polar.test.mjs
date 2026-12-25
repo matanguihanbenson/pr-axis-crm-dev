@@ -884,7 +884,7 @@ test("plan-change previews use real dates and prices, schedule down-plan moves, 
   assert.equal(up.preview?.direction, "up");
   assert.match(
     up.preview?.confirmation ?? "",
-    /^Move to Growth now\? Growth starts today\. The difference for the rest of this month is charged today; if that difference is zero, nothing extra is charged today\. The days you already paid on Starter are not returned\. Your next bill is \$19 on \d{1,2} [A-Z][a-z]+\.$/,
+    /^Move to Growth now\? Growth starts today\. The payment provider charges the difference for the rest of your paid month today, and confirms that amount\. The days you already paid on Starter are not returned\. The payment provider sets your next bill date; this page shows it after the change\.$/,
   );
 
   currentSession = sessionFor(ownerA, tenantA);

@@ -411,6 +411,11 @@ export async function resolvePolarProduct(
   return null;
 }
 
+export type PolarPendingUpdate = {
+  productId: string | null;
+  appliesAt: string | null;
+};
+
 export type PolarSubscription = {
   id: string;
   customerId: string | null;
@@ -420,11 +425,23 @@ export type PolarSubscription = {
   status: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  /** The change Polar holds for the next cycle, which our row may not know about. */
+  pendingUpdate: PolarPendingUpdate | null;
   /** The charge this reply states for a change, when it states one. */
   chargeAmountCents: number | null;
   /** The Polar order the change created, when the reply names it. */
   chargeOrderId: string | null;
 };
+
+function parsePendingUpdate(raw: unknown): PolarPendingUpdate | null {
+  if (raw === null || raw === undefined) return null;
+  const data = record(raw);
+  if (Object.keys(data).length === 0) return null;
+  return {
+    productId: text(data.product_id),
+    appliesAt: timestampText(data.applies_at),
+  };
+}
 
 function parseSubscription(raw: unknown): PolarSubscription | null {
   const data = record(raw);
@@ -439,6 +456,7 @@ function parseSubscription(raw: unknown): PolarSubscription | null {
     status: text(data.status),
     currentPeriodEnd: timestampText(data.current_period_end),
     cancelAtPeriodEnd: data.cancel_at_period_end === true,
+    pendingUpdate: parsePendingUpdate(data.pending_update),
     chargeAmountCents:
       nonNegativeInteger(data.charge_amount) ??
       nonNegativeInteger(data.pending_amount) ??
@@ -714,6 +732,43 @@ export async function uncancelPolarSubscription(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ cancel_at_period_end: false }),
+        signal: AbortSignal.timeout(20_000),
+      },
+    );
+    const subscription = await readSubscriptionBody(response);
+    if (!response.ok || !subscription) {
+      return { ok: false, reason: "provider_error", status: response.status, detail: null };
+    }
+    return { ok: true, data: subscription };
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: "provider_error",
+      status: null,
+      detail: cause instanceof Error ? cause.message : String(cause),
+    };
+  }
+}
+
+/**
+ * Drop the change Polar holds for the next cycle. Polar clears a scheduled
+ * update only through its own field, so a product PATCH is not the undo.
+ */
+export async function clearPolarPendingUpdate(
+  subscriptionId: string,
+): Promise<ApiResult<PolarSubscription>> {
+  const access = polarAccess();
+  if (!access) return { ok: false, reason: "not_configured", status: null, detail: null };
+  try {
+    const response = await fetch(
+      `${access.baseUrl}/subscriptions/${encodeURIComponent(subscriptionId)}`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: `Bearer ${access.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ pending_update: null }),
         signal: AbortSignal.timeout(20_000),
       },
     );

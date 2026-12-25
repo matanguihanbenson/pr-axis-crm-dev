@@ -1,13 +1,21 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { readPolarSubscription } from "./polar";
+import type { TenantPlan } from "@/lib/db/types";
+import { readPolarSubscription, resolvePolarProduct } from "./polar";
 import type { PaymentProviderId } from "./types";
 
 export type PlanProviderState = {
   /** The provider the live answer names, or null when no plan is live. */
   provider: PaymentProviderId | null;
   periodEnd: string | null;
+  /**
+   * The plan Polar holds for the next cycle, mapped from the product on its
+   * pending update. It is here because Polar can hold a change this app never
+   * recorded, such as one made on the Polar dashboard.
+   */
+  pendingPlan: TenantPlan | null;
+  pendingAt: string | null;
   /** False when the provider could not be reached, so the stored answer stands. */
   checked: boolean;
 };
@@ -23,16 +31,36 @@ export async function readPlanProviderState(
   subscriptionId: string | null,
 ): Promise<PlanProviderState> {
   if (!subscriptionId) {
-    return { provider: stored.provider, periodEnd: stored.periodEnd, checked: true };
+    return {
+      provider: stored.provider,
+      periodEnd: stored.periodEnd,
+      pendingPlan: null,
+      pendingAt: null,
+      checked: true,
+    };
   }
   const live = await readPolarSubscription(subscriptionId);
   if (!live.ok) {
-    return { provider: stored.provider, periodEnd: stored.periodEnd, checked: false };
+    return {
+      provider: stored.provider,
+      periodEnd: stored.periodEnd,
+      pendingPlan: null,
+      pendingAt: null,
+      checked: false,
+    };
   }
   const liveStatus = live.data.status === "active" || live.data.status === "trialing";
+  const pending = live.data.pendingUpdate;
+  let pendingPlan: TenantPlan | null = null;
+  if (pending?.productId) {
+    const mapping = await resolvePolarProduct(pending.productId);
+    if (mapping?.kind === "plan_upgrade") pendingPlan = mapping.plan;
+  }
   return {
     provider: liveStatus ? "polar" : null,
     periodEnd: live.data.currentPeriodEnd ?? stored.periodEnd,
+    pendingPlan,
+    pendingAt: pending?.appliesAt ?? null,
     checked: true,
   };
 }

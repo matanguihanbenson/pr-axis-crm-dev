@@ -163,10 +163,9 @@ export function PlanPaymentPanel({
         toast.error(PAYMENT_COPY.planChangeNotSaved, result.error);
         return;
       }
-      const scheduled = PAYMENT_COPY.planChangeScheduled(
-        preview.targetLabel,
-        preview.periodEndWords,
-      );
+      const scheduled = preview.periodEndWords
+        ? PAYMENT_COPY.planChangeScheduled(preview.targetLabel, preview.periodEndWords)
+        : PAYMENT_COPY.planChangeScheduledNoDate(preview.targetLabel);
       setNotice(scheduled);
       toast.success(PAYMENT_COPY.planChangeScheduledTitle, scheduled);
       router.refresh();
