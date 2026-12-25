@@ -115,7 +115,7 @@ test("the Activity page uses the shared strip, filters, pager and 44 px link row
   assert.ok(articleStart > 0);
   const article = guidesSource.slice(articleStart, guidesSource.indexOf('slug: "email-templates"', articleStart));
   assert.match(article, /slug: "activity-log"[\s\S]*?steps: \[/);
-  assert.match(article, /Automations do not write activity rows yet\./);
+  assert.match(article, /A row an automation wrote ends with the name of the rule that did it\./);
   assert.match(article, /Rows for a plan change, a bought module, or a team member joining have no link on purpose/);
   assert.match(article, /routes: \[\s*"\/activity"/);
   assert.match(article, /"Previous"/);
