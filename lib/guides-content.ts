@@ -6843,7 +6843,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Reports**.",
-        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line and the eight blocks: **Quotes and money**, **Still owed**, **Money in**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
+        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line, the **Money this month** block and the eight blocks: **Quotes and money**, **Still owed**, **Money in by month**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
       },
       {
         text: "Pick a range on **Overview**: **This month**, **Last month**, **This quarter** or **This year**.",
@@ -6898,8 +6898,16 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Sent invoices that still have a balance as of today, split into **Not yet due**, **1 to 30 days late** and **More than 30 days late**, with a count and amount on each row and the total at the top. An invoice due today counts as not yet due. Press a row to open the unpaid invoices list. When none has a balance, it says **No sent invoice has a balance.**",
       },
       {
-        text: "Read **Money in**.",
-        see: "Payments received in the range, with a total and a month-by-month bar list. When there are none, it says **No payments received in this range.**",
+        text: "Read **Money this month** under the range buttons. Its title follows the range, so a quarter range reads **Money this quarter**.",
+        see: "Three numbers: **Money in** from the payments you recorded in the range, **Money out** from the expenses recorded in the range, and **Left over**, which is money in minus money out. Under each number is the count it came from, such as **From 3 payments.**, with **View payments** and **View expenses** opening the matching list. When expenses are bigger, **Left over** shows a minus amount and **Down. You spent more than came in.** When nothing was recorded in the range, it reads **No payments or expenses in this range.**",
+      },
+      {
+        text: "Read the currency of each number when your records use more than one.",
+        see: "One group for each currency, with the business currency first. Each currency is counted on its own and two currencies are never added together. A currency with only expenses still shows, with **No payments yet.** under **Money in**.",
+      },
+      {
+        text: "Read **Money in by month**.",
+        see: "Payments received in the range, month by month as bars, with **View payments** under them. The range total sits in **Money this month**. When there are none, it says **No payments received in this range.**",
       },
       {
         text: "Read **Visits**.",
@@ -6941,7 +6949,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; D-460; D-493; D-520",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; D-460; D-493; D-520; D-530",
     labels: [
       "Reports",
       "Overview",
@@ -6958,6 +6966,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "End date",
       "Apply",
       "No time in this range.",
+      "Money this month",
+      "Money in",
+      "Money out",
+      "Left over",
+      "View expenses",
+      "Money in by month",
       "Total still owed",
       "Late",
       "Average days late",
