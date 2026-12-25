@@ -4728,7 +4728,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The calendar",
     title: "Your calendar",
     answer:
-      "**Calendar** shows the bookings you take. Read a month or a week, open a day, and copy your booking link so a customer can pick a time.",
+      "**Calendar** shows the bookings you take and the money dates around them. Read a month or a week, open a day, see invoices, quotes, projects and repeating expenses on the day they fall due, and copy your booking link so a customer can pick a time.",
     steps: [
       {
         text: "Open **Calendar**.",
@@ -4744,7 +4744,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press a day to read its bookings.",
-        see: "The day with its times, the customer and the service.",
+        see: "The day with its times, the customer and the service, and every money or project date on that day.",
+      },
+      {
+        text: "In **Month**, read the small markers on each day.",
+        see: "**Invoice due** for a sent invoice that still has money owed, **Quote expires** for a quote that was not accepted, **Project due** for a project due that day, and **Repeating expense** when the next copy of a repeating expense falls that day. Each marker shows the amount in your business currency and opens the invoice, quote, project or expense. An invoice past its due day shows **Overdue by ...** in the existing overdue words.",
+      },
+      {
+        text: "When a day holds more than three markers, press **+2 more** in the day cell.",
+        see: "The month cell shows the first three markers and one **+... more** line. Press that line, or press the day, to open the day list with every marker for the day, with the same labels and amounts.",
+      },
+      {
+        text: "A person who cannot see money still sees bookings and project dates.",
+        see: "Money markers stay hidden without permission to see money. Bookings and **Project due** markers still show.",
       },
       {
         text: "In **Month**, read **Upcoming bookings** under the grid.",
@@ -4772,6 +4784,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
+      "If a money date is missing, check that Quotes or Projects is on for your business, or that Expenses is on when a repeating expense should appear. A quote that was accepted does not show an expiry marker.",
       "If the month reads **No bookings this month**, no booking falls in it. Press the arrow to the next month, or share your booking link.",
       "If the page says **Connect your calendar to sync bookings.**, the sync is off. Press **Connect**.",
       "If you save a visit for a service that is no longer offered, the app refuses the save and says **That service is no longer offered. Choose another one.** Pick another service.",
@@ -4780,7 +4793,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/visits]] to find a visit, [[calendar-reviews/reviews]] to ask for a review after a job, or [[booking/the-booking-page]] to see the page a customer books on.",
     related: ["calendar-reviews/visits", "calendar-reviews/reviews", "booking/the-booking-page", "account/settings"],
     source:
-      "app/(client)/calendar/page.tsx; components/client/AppointmentMonth.tsx; components/client/calendar/CalendarContent.tsx; components/client/VisitDialog.tsx; lib/visit-method.ts; lib/visits-words.ts",
+      "app/(client)/calendar/page.tsx; app/(client)/calendar/actions.ts; components/client/AppointmentMonth.tsx; components/client/AppointmentDayPanel.tsx; components/client/calendar/CalendarMarkerItem.tsx; components/client/calendar/CalendarContent.tsx; components/client/VisitDialog.tsx; lib/calendar-markers.ts; lib/db/calendar-markers.ts; lib/db/calendar-month.ts; supabase/migrations/20261225010000_calendar_money_markers.sql; app/(client)/expenses/page.tsx; components/client/expenses/ExpensesPanel.tsx; lib/visit-method.ts; lib/visits-words.ts; D-538",
     labels: [
       "Calendar",
       "Your bookings for the month.",
@@ -4825,6 +4838,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Connections",
       "Visit saved",
       "Visits added",
+      "Invoice due",
+      "Quote expires",
+      "Project due",
+      "Repeating expense",
+      "Money and project dates",
+      "No value",
     ],
     routes: ["/calendar", "/settings", "/visits"],
   },
