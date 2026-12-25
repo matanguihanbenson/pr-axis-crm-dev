@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { ArrowRight, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -19,7 +19,6 @@ import { Dialog } from "@astryxdesign/core/Dialog";
 import { searchRecordsAction } from "@/app/(client)/search-actions";
 import {
   RECORD_SEARCH_DEBOUNCE_MS,
-  RECORD_SEARCH_EMPTY,
   RECORD_SEARCH_FAILED,
   RECORD_SEARCH_LOADING,
   RECORD_SEARCH_MAX_QUERY,
@@ -27,6 +26,8 @@ import {
   RECORD_SEARCH_PLACEHOLDER,
   RECORD_SEARCH_PROMPT,
   recordGroupTitle,
+  recordSearchEmpty,
+  recordSeeAllLabel,
   type RecordSearchResponse,
 } from "@/lib/record-search";
 import {
@@ -52,12 +53,14 @@ type ResultState = {
   response: RecordSearchResponse;
 };
 
+type PaletteRow = SearchPaletteItem & { money?: string | null; isSeeAll?: boolean };
+
 type PaletteSection = {
   key: string;
   label: string;
   total: number;
   shown: number;
-  items: SearchPaletteItem[];
+  items: PaletteRow[];
 };
 
 /** Owns the one search overlay for the client app and the Ctrl/Cmd+K shortcut. */
@@ -199,23 +202,33 @@ function GlobalSearchDialog({
   }
   if (!showPrompt && recordData) {
     for (const group of recordData.groups) {
+      const rows: PaletteRow[] = group.items.map((item) => ({
+        id: `record:${group.key}:${item.id}`,
+        label: item.title,
+        detail: item.detail ?? undefined,
+        money: item.money,
+        href: item.href,
+        keywords: [],
+      }));
+      // The full filtered list sits under the five results, as one more press.
+      rows.push({
+        id: `see-all:${group.key}`,
+        label: recordSeeAllLabel(group.label),
+        href: group.seeAllHref,
+        keywords: [],
+        isSeeAll: true,
+      });
       sections.push({
         key: `records:${group.key}`,
         label: group.label,
         total: group.total,
         shown: group.items.length,
-        items: group.items.map((item) => ({
-          id: `record:${group.key}:${item.id}`,
-          label: item.title,
-          detail: item.detail ?? undefined,
-          href: item.href,
-          keywords: [],
-        })),
+        items: rows,
       });
     }
   }
 
-  const ordered: Array<SearchPaletteItem & { optionIndex: number }> = [];
+  const ordered: Array<PaletteRow & { optionIndex: number }> = [];
   const indexedSections = sections.map((section) => ({
     ...section,
     items: section.items.map((item) => {
@@ -334,7 +347,7 @@ function GlobalSearchDialog({
                 </p>
               ) : null}
               {emptyResult && !showPrompt ? (
-                <p className="text-sm text-muted">{RECORD_SEARCH_EMPTY}</p>
+                <p className="text-sm text-muted">{recordSearchEmpty(search)}</p>
               ) : null}
               {showPrompt ? (
                 <p className="text-sm text-muted">{RECORD_SEARCH_PROMPT}</p>
@@ -371,13 +384,29 @@ function GlobalSearchDialog({
                           tabIndex={-1}
                           onClick={onClose}
                           onMouseEnter={() => setHighlighted(item.optionIndex)}
-                          className={`flex min-h-11 flex-col justify-center gap-0.5 rounded-control px-4 py-1.5 text-sm text-ink ${
+                          className={`flex min-h-11 items-center gap-3 rounded-control px-4 py-1.5 text-sm text-ink ${
                             item.optionIndex === activeIndex ? "bg-surface" : ""
                           } focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent`}
                         >
-                          <span className="truncate font-medium">{item.label}</span>
-                          {item.detail ? (
-                            <span className="truncate text-xs text-muted">{item.detail}</span>
+                          <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5">
+                            <span
+                              className={
+                                item.isSeeAll
+                                  ? "truncate font-medium text-accent"
+                                  : "truncate font-medium"
+                              }
+                            >
+                              {item.label}
+                            </span>
+                            {item.detail ? (
+                              <span className="truncate text-xs text-muted">{item.detail}</span>
+                            ) : null}
+                          </span>
+                          {item.money ? (
+                            <span className="shrink-0 text-sm tabular-nums">{item.money}</span>
+                          ) : null}
+                          {item.isSeeAll ? (
+                            <ArrowRight className="size-3.5 shrink-0 text-accent" aria-hidden />
                           ) : null}
                         </Link>
                       </li>

@@ -14,6 +14,7 @@ import {
   type ProjectVisit,
 } from "@/lib/projects";
 import { projectStripMonths, type ProjectStripFilter } from "@/lib/project-list";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { QUOTE_STATUS, quoteTotalCents, type QuoteStatus } from "@/lib/quotes-words";
 import { getContactVisits, visitStatusWords } from "./contact-visits";
 import { listExpenses } from "./expenses";
@@ -236,6 +237,7 @@ export async function listProjectsPage(
     stage?: ProjectStage | null;
     page?: number;
     filter?: ProjectStripFilter | null;
+    search?: string | null;
     today?: string;
     weekStart?: string;
   } = {},
@@ -290,6 +292,7 @@ export async function listProjectsPage(
       .select(PROJECT_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId);
     if (options.stage) request = request.eq("stage", options.stage);
+    if (options.search) request = request.ilike("name", `%${escapeLikePattern(options.search)}%`);
     if (options.filter === "active") request = request.eq("stage", "in_progress");
     if (options.filter === "profit-month") {
       const months = projectStripMonths(today);

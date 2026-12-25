@@ -139,7 +139,7 @@ test("the palette keeps the modal shell, shortcut, exact empty line, and auto-op
   assert.match(overlaySource, /role="option"/);
   assert.match(overlaySource, /aria-activedescendant/);
   assert.match(overlaySource, /searchPaletteKey/);
-  assert.match(overlaySource, /RECORD_SEARCH_EMPTY/);
+  assert.match(overlaySource, /recordSearchEmpty/);
   assert.match(overlaySource, /filterSearchCommands/);
   assert.match(shellSource, /routes=\{nav\}/);
   assert.match(shellSource, /canWriteContacts=\{canWriteContacts\}/);

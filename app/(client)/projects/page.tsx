@@ -71,7 +71,7 @@ const views = ["all", ...PROJECT_STAGES] as const;
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string; page?: string; filter?: string }>;
+  searchParams: Promise<{ stage?: string; page?: string; filter?: string; q?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -106,6 +106,7 @@ export default async function ProjectsPage({
   const filter: ProjectStripFilter | null = isProjectStripFilter(params.filter)
     ? params.filter
     : null;
+  const search = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
   const stageFilter = stage === "all" ? null : (stage as ProjectStage);
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
@@ -116,6 +117,7 @@ export default async function ProjectsPage({
     stage: stageFilter,
     page,
     filter,
+    search,
     today,
     weekStart: weekStartDate(today),
   });
@@ -129,7 +131,7 @@ export default async function ProjectsPage({
 
   const { rows, total, counts, page: currentPage, pageCount } = projects.data;
   const href = (index: number) =>
-    projectListHref({ filter, stage, page: index });
+    projectListHref({ filter, stage, page: index, search });
   if (currentPage > 1 && currentPage > pageCount) redirect(href(pageCount));
 
   const [features, enabledModuleIds] = await Promise.all([
@@ -337,6 +339,22 @@ export default async function ProjectsPage({
       />
       <div className="mb-4 space-y-2">
         <ProjectListSummary summary={summary} currency={currency} activeFilter={filter} />
+        {search ? (
+          <p
+            role="status"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink"
+          >
+            <span>
+              Showing matches for <span className="font-semibold">{search}</span>
+            </span>
+            <Link
+              href={projectListHref({ filter, stage })}
+              className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              clear the search
+            </Link>
+          </p>
+        ) : null}
         {filter && stripLabel ? (
           <p
             role="status"
@@ -366,6 +384,10 @@ export default async function ProjectsPage({
           {rows.length === 0 ? (
             stripEmpty ? (
               <p className="p-4 text-sm text-muted">{stripEmpty}</p>
+            ) : search ? (
+              <p className="p-4 text-sm text-muted">
+                No project matches that search. Try a project name, or clear the search.
+              </p>
             ) : (
               <EmptyState
                 icon={FolderKanban}

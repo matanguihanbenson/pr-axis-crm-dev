@@ -177,14 +177,17 @@ export function projectListHref({
   filter,
   stage,
   page,
+  search,
 }: {
   filter?: string | null;
   stage?: string | null;
   page?: number;
+  search?: string | null;
 }): string {
   const params = new URLSearchParams();
   if (stage && stage !== "all") params.set("stage", stage);
   if (filter && filter !== "all") params.set("filter", filter);
+  if (search) params.set("q", search);
   if (page && page > 1) params.set("page", String(page));
   const text = params.toString();
   return text ? `/projects?${text}` : "/projects";

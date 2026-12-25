@@ -1,6 +1,6 @@
 "use server";
 
-import { isClientRole } from "@/lib/auth/roles";
+import { canSeeMoney, isClientRole } from "@/lib/auth/roles";
 import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import { searchBusinessRecords } from "@/lib/db/record-search";
 import { failAction } from "@/lib/errors/log";
@@ -13,9 +13,10 @@ import {
 import { getServerSupabase } from "@/lib/supabase/server";
 
 /**
- * One search request from the client overlay. The business comes from the
- * signed-in session, never from the caller, and the enabled features come from
- * the same tenant so records outside the plan stay hidden.
+ * One search request from the client overlay. The business, the currency and
+ * the money rule come from the signed-in session, never from the caller, and the
+ * enabled features come from the same tenant so records outside the plan stay
+ * hidden.
  */
 export async function searchRecordsAction(query: string): Promise<RecordSearchResponse> {
   const session = await getClientSession();
@@ -27,9 +28,14 @@ export async function searchRecordsAction(query: string): Promise<RecordSearchRe
   const supabase = await getServerSupabase();
   if (!supabase) return { ok: false, error: RECORD_SEARCH_CONFIG_MISSING };
 
-  const tenantId = session.data.tenant.id;
+  const { tenant, role } = session.data;
+  const tenantId = tenant.id;
   const enabledFeatureKeys = await getEnabledFeatureKeys(tenantId);
-  const result = await searchBusinessRecords(supabase, tenantId, query, enabledFeatureKeys);
+  const result = await searchBusinessRecords(supabase, tenantId, query, enabledFeatureKeys, {
+    businessCurrency: tenant.currency_code ?? null,
+    canSeeMoney: canSeeMoney(role),
+    timeZone: tenant.timezone ?? "UTC",
+  });
   if (!result.ok) {
     await failAction(result.error, { tenantId, module: "search" });
     return { ok: false, error: RECORD_SEARCH_FAILED };

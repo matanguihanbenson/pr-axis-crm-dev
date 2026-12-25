@@ -34,6 +34,14 @@ export function isClientRole(role: Role): boolean {
   return role === "client_admin" || role === "client_user";
 }
 
+/**
+ * Who may read an amount. The client app shows money to both client roles, the
+ * same as the invoice, quote and project lists; no other role reaches it.
+ */
+export function canSeeMoney(role: Role): boolean {
+  return isClientRole(role);
+}
+
 export function roleLabel(role: Role): string {
   if (role === "client_admin") return "Owner";
   if (role === "client_user") return "Staff";

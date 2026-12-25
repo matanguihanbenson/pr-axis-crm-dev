@@ -2,25 +2,36 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { featureKey } from "@/lib/modules";
+import { projectStageLabel, type ProjectStage } from "@/lib/projects";
 import {
   RECORD_SEARCH_GROUP_LIMIT,
   RECORD_SEARCH_MAX_QUERY,
   RECORD_SEARCH_MIN,
+  recordSeeAllHref,
+  sortRecordItems,
   type RecordSearch,
   type RecordSearchGroup,
+  type RecordSearchGroupKey,
   type RecordSearchItem,
 } from "@/lib/record-search";
+import { formatDate } from "@/lib/utils/format";
+import { formatMoney } from "@/lib/utils/money";
 import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 
 type Joined<T> = T | T[] | null;
 
-type GroupRow = RecordSearchItem;
-
 type GroupRead = {
-  key: RecordSearchGroup["key"];
+  key: RecordSearchGroupKey;
   label: string;
-  read: () => Promise<Result<{ rows: GroupRow[]; total: number }>>;
+  read: () => Promise<Result<{ rows: RecordSearchItem[]; total: number }>>;
+};
+
+export type RecordSearchOptions = {
+  /** The business currency. Another currency is never shown as if it were this one. */
+  businessCurrency?: string | null;
+  canSeeMoney?: boolean;
+  timeZone?: string;
 };
 
 function one<T>(value: Joined<T>): T | null {
@@ -32,9 +43,37 @@ function likePattern(term: string): string {
   return `%${escapeLikePattern(term)}%`;
 }
 
-function contactDetail(email: string | null, phone: string | null): string | null {
-  const parts = [email, phone].filter((part): part is string => Boolean(part));
+/** The line that tells a person or a lead apart: company, then email, then phone. */
+function personDetail(row: {
+  company: Joined<{ name: string | null }>;
+  email?: string | null;
+  phone?: string | null;
+}): string | null {
+  const parts = [one(row.company)?.name, row.email, row.phone].filter(
+    (part): part is string => Boolean(part),
+  );
   return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+/** "Logos · Dec 12, 2026" for a dated money record. */
+function datedDetail(name: string | null, day: string | null, timeZone: string): string | null {
+  const parts = [name, day ? formatDate(day, timeZone) : null].filter(
+    (part): part is string => Boolean(part),
+  );
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
+type QuoteLine = { quantity: number | string; unit_price_cents: number | string };
+
+function quoteTotalCents(lines: QuoteLine | QuoteLine[] | null): number {
+  const rows = Array.isArray(lines) ? lines : lines ? [lines] : [];
+  const cents = rows.reduce((sum, line) => {
+    const quantity = Number(line.quantity);
+    const unit = Number(line.unit_price_cents);
+    if (!Number.isFinite(quantity) || !Number.isFinite(unit)) return sum;
+    return sum + Math.round(quantity * unit);
+  }, 0);
+  return Math.max(0, cents);
 }
 
 /**
@@ -42,28 +81,45 @@ function contactDetail(email: string | null, phone: string | null): string | nul
  * Every read carries the tenant id, skips deleted or archived rows, filters to
  * records the plan's enabled features allow, and caps each group in the query
  * itself. Each group count is the database's exact count, not the fetched rows.
+ * Amounts are read only when the caller may see money, and only in the business
+ * currency, so another currency never looks like this business's own money.
  */
 export async function searchBusinessRecords(
   supabase: SupabaseClient,
   tenantId: string,
   rawQuery: string,
   enabledFeatureKeys: readonly string[],
+  options: RecordSearchOptions = {},
 ): Promise<Result<RecordSearch>> {
   const search = rawQuery.trim().slice(0, RECORD_SEARCH_MAX_QUERY);
   if (search.length < RECORD_SEARCH_MIN) {
     return { ok: true, data: { query: search, groups: [], total: 0 } };
   }
 
+  const businessCurrency = (options.businessCurrency ?? "").toUpperCase();
+  const canSeeMoney = Boolean(options.canSeeMoney) && businessCurrency.length === 3;
+  const timeZone = options.timeZone ?? "UTC";
+
+  const money = (cents: number | string | null, currency: string | null): string | null => {
+    if (!canSeeMoney) return null;
+    const code = (currency ?? businessCurrency).toUpperCase();
+    if (code !== businessCurrency) return null;
+    const value = Number(cents);
+    if (!Number.isFinite(value)) return null;
+    return formatMoney(value / 100, code);
+  };
+
   const hasFeature = (moduleId: string, featureId: string) =>
     enabledFeatureKeys.includes(featureKey(moduleId, featureId));
   const hasContacts = hasFeature("core_crm", "contacts");
-  const hasDeals = hasFeature("core_crm", "pipeline");
+  const hasLeads = hasFeature("core_crm", "leads");
   const hasQuotes = hasFeature("core_crm", "quotes");
   const hasProjects = hasFeature("core_crm", "projects");
 
   const orTerm = escapeOrValue(search);
   const orPattern = `%${orTerm}%`;
   const singlePattern = likePattern(search);
+  const like = likePattern(search);
   const limit = RECORD_SEARCH_GROUP_LIMIT;
   // PostgREST cannot combine parent columns and embedded-table columns in one
   // or() string. Resolve matching customer ids first, then filter the invoice
@@ -73,16 +129,21 @@ export async function searchBusinessRecords(
   const definitions: GroupRead[] = [
     {
       key: "contacts",
-      label: "People",
+      label: "Contacts",
       read: () =>
-        query<{ rows: GroupRow[]; total: number }>(async () => {
+        query<{ rows: RecordSearchItem[]; total: number }>(async () => {
+          if (!hasContacts) return { data: { rows: [], total: 0 }, error: null };
           const { data, count, error } = await supabase
             .from("contacts")
-            .select("id, name, email, phone", { count: "exact" })
+            .select("id, name, email, phone, last_activity_at, company:companies(name)", {
+              count: "exact",
+            })
             .eq("tenant_id", tenantId)
+            .eq("lifecycle", "won")
             .is("deleted_at", null)
             .is("archived_at", null)
             .or(`name.ilike.${orPattern},email.ilike.${orPattern},phone.ilike.${orPattern}`)
+            .order("last_activity_at", { ascending: false, nullsFirst: false })
             .order("name", { ascending: true })
             .order("id", { ascending: true })
             .limit(limit);
@@ -92,13 +153,15 @@ export async function searchBusinessRecords(
             name: string;
             email: string | null;
             phone: string | null;
+            company: Joined<{ name: string | null }>;
           }>;
           return {
             data: {
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.name,
-                detail: contactDetail(row.email, row.phone),
+                detail: personDetail(row),
+                money: null,
                 href: `/contacts/${row.id}`,
               })),
               total: count ?? 0,
@@ -108,61 +171,41 @@ export async function searchBusinessRecords(
         }),
     },
     {
-      key: "companies",
-      label: "Companies",
+      key: "leads",
+      label: "Leads",
       read: () =>
-        query<{ rows: GroupRow[]; total: number }>(async () => {
-          if (!hasContacts) return { data: { rows: [], total: 0 }, error: null };
+        query<{ rows: RecordSearchItem[]; total: number }>(async () => {
+          if (!hasLeads) return { data: { rows: [], total: 0 }, error: null };
           const { data, count, error } = await supabase
-            .from("companies")
-            .select("id, name", { count: "exact" })
+            .from("contacts")
+            .select("id, name, email, phone, created_at, last_activity_at, company:companies(name)", {
+              count: "exact",
+            })
             .eq("tenant_id", tenantId)
+            .in("lifecycle", ["lead", "later", "lost"])
+            .is("deleted_at", null)
             .is("archived_at", null)
-            .ilike("name", singlePattern)
-            .order("name", { ascending: true })
-            .order("id", { ascending: true })
+            .or(`name.ilike.${orPattern},email.ilike.${orPattern},phone.ilike.${orPattern}`)
+            .order("created_at", { ascending: false })
+            .order("id", { ascending: false })
             .limit(limit);
           if (error) return { data: null, error };
-          const rows = (data ?? []) as Array<{ id: string; name: string }>;
+          const rows = (data ?? []) as Array<{
+            id: string;
+            name: string;
+            email: string | null;
+            phone: string | null;
+            created_at: string;
+            company: Joined<{ name: string | null }>;
+          }>;
           return {
             data: {
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.name,
-                detail: null,
-                href: `/companies/${row.id}`,
-              })),
-              total: count ?? 0,
-            },
-            error: null,
-          };
-        }),
-    },
-    {
-      key: "deals",
-      label: "Deals",
-      read: () =>
-        query<{ rows: GroupRow[]; total: number }>(async () => {
-          if (!hasDeals) return { data: { rows: [], total: 0 }, error: null };
-          const { data, count, error } = await supabase
-            .from("opportunities")
-            .select("id, title", { count: "exact" })
-            .eq("tenant_id", tenantId)
-            .is("archived_at", null)
-            .is("deleted_at", null)
-            .ilike("title", singlePattern)
-            .order("updated_at", { ascending: false })
-            .order("id", { ascending: false })
-            .limit(limit);
-          if (error) return { data: null, error };
-          const rows = (data ?? []) as Array<{ id: string; title: string }>;
-          return {
-            data: {
-              rows: rows.map((row) => ({
-                id: row.id,
-                title: row.title,
-                detail: null,
-                href: `/pipeline/${row.id}`,
+                detail: personDetail(row),
+                money: null,
+                href: `/leads/${row.id}`,
               })),
               total: count ?? 0,
             },
@@ -207,21 +250,25 @@ export async function searchBusinessRecords(
         const invoiceFilters = [`number.ilike.${orPattern}`];
         if (contactIds.length > 0) invoiceFilters.push(`contact_id.in.(${contactIds.join(",")})`);
         if (companyIds.length > 0) invoiceFilters.push(`company_id.in.(${companyIds.join(",")})`);
-        return query<{ rows: GroupRow[]; total: number }>(async () => {
+        return query<{ rows: RecordSearchItem[]; total: number }>(async () => {
           const { data, count, error } = await supabase
             .from("customer_invoices")
-            .select("id, number, contact:contacts(name), company:companies(name)", {
-              count: "exact",
-            })
+            .select(
+              "id, number, issue_date, total_cents, currency, contact:contacts(name), company:companies(name)",
+              { count: "exact" },
+            )
             .eq("tenant_id", tenantId)
             .or(invoiceFilters.join(","))
-            .order("created_at", { ascending: false })
+            .order("issue_date", { ascending: false })
             .order("id", { ascending: false })
             .limit(limit);
           if (error) return { data: null, error };
           const rows = (data ?? []) as Array<{
             id: string;
             number: string;
+            issue_date: string | null;
+            total_cents: number | string;
+            currency: string | null;
             contact: Joined<{ name: string | null }>;
             company: Joined<{ name: string | null }>;
           }>;
@@ -230,7 +277,12 @@ export async function searchBusinessRecords(
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.number,
-                detail: one(row.contact)?.name ?? one(row.company)?.name ?? null,
+                detail: datedDetail(
+                  one(row.contact)?.name ?? one(row.company)?.name ?? null,
+                  row.issue_date,
+                  timeZone,
+                ),
+                money: money(row.total_cents, row.currency),
                 href: `/invoices/${row.id}`,
               })),
               total: count ?? 0,
@@ -244,24 +296,36 @@ export async function searchBusinessRecords(
       key: "quotes",
       label: "Quotes",
       read: () =>
-        query<{ rows: GroupRow[]; total: number }>(async () => {
+        query<{ rows: RecordSearchItem[]; total: number }>(async () => {
           if (!hasQuotes) return { data: { rows: [], total: 0 }, error: null };
           const { data, count, error } = await supabase
             .from("quotes")
-            .select("id, number, title", { count: "exact" })
+            .select(
+              "id, number, title, created_at, lines:quote_lines(quantity, unit_price_cents), contact:contacts(name)",
+              { count: "exact" },
+            )
             .eq("tenant_id", tenantId)
             .or(`number.ilike.${orPattern},title.ilike.${orPattern}`)
             .order("created_at", { ascending: false })
             .order("id", { ascending: false })
             .limit(limit);
           if (error) return { data: null, error };
-          const rows = (data ?? []) as Array<{ id: string; number: string; title: string }>;
+          const rows = (data ?? []) as Array<{
+            id: string;
+            number: string;
+            title: string;
+            created_at: string;
+            lines: QuoteLine[] | QuoteLine | null;
+            contact: Joined<{ name: string | null }>;
+          }>;
           return {
             data: {
               rows: rows.map((row) => ({
                 id: row.id,
                 title: row.title,
-                detail: row.number,
+                detail: datedDetail(one(row.contact)?.name ?? row.number, row.created_at, timeZone),
+                // A quote has no stored currency; its lines are in the business currency.
+                money: money(quoteTotalCents(row.lines), businessCurrency),
                 href: `/quotes/${row.id}`,
               })),
               total: count ?? 0,
@@ -274,26 +338,40 @@ export async function searchBusinessRecords(
       key: "projects",
       label: "Projects",
       read: () =>
-        query<{ rows: GroupRow[]; total: number }>(async () => {
+        query<{ rows: RecordSearchItem[]; total: number }>(async () => {
           if (!hasProjects) return { data: { rows: [], total: 0 }, error: null };
           const { data, count, error } = await supabase
             .from("projects")
-            .select("id, name", { count: "exact" })
+            .select("id, name, stage, value_cents, company:companies(name), contact:contacts(name)", {
+              count: "exact",
+            })
             .eq("tenant_id", tenantId)
-            .ilike("name", singlePattern)
+            .ilike("name", like)
             .order("updated_at", { ascending: false })
             .order("id", { ascending: false })
             .limit(limit);
           if (error) return { data: null, error };
-          const rows = (data ?? []) as Array<{ id: string; name: string }>;
+          const rows = (data ?? []) as Array<{
+            id: string;
+            name: string;
+            stage: ProjectStage;
+            value_cents: number | string | null;
+            company: Joined<{ name: string | null }>;
+            contact: Joined<{ name: string | null }>;
+          }>;
           return {
             data: {
-              rows: rows.map((row) => ({
-                id: row.id,
-                title: row.name,
-                detail: null,
-                href: `/projects/${row.id}`,
-              })),
+              rows: rows.map((row) => {
+                const client = one(row.company)?.name ?? one(row.contact)?.name ?? null;
+                const stage = projectStageLabel(row.stage);
+                return {
+                  id: row.id,
+                  title: row.name,
+                  detail: client ? `${client} · ${stage}` : stage,
+                  money: money(row.value_cents, businessCurrency),
+                  href: `/projects/${row.id}`,
+                };
+              }),
               total: count ?? 0,
             },
             error: null,
@@ -303,8 +381,8 @@ export async function searchBusinessRecords(
   ];
 
   const enabled = definitions.filter((definition) => {
-    if (definition.key === "contacts" || definition.key === "companies") return hasContacts;
-    if (definition.key === "deals") return hasDeals;
+    if (definition.key === "contacts") return hasContacts;
+    if (definition.key === "leads") return hasLeads;
     if (definition.key === "invoices" || definition.key === "quotes") return hasQuotes;
     return hasProjects;
   });
@@ -325,7 +403,8 @@ export async function searchBusinessRecords(
         key: entry.definition.key,
         label: entry.definition.label,
         total: entry.result.data.total,
-        items: entry.result.data.rows,
+        items: sortRecordItems(entry.result.data.rows, search),
+        seeAllHref: recordSeeAllHref(entry.definition.key, search),
       });
     }
     total += entry.result.data.total;
