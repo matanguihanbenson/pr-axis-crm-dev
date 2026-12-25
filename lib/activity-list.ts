@@ -37,7 +37,7 @@ export const ACTIVITY_COPY = {
   countMany: "activity records",
   infoTitle: "Activity",
   infoBody:
-    "Activity shows what happened in this business, who did it, and when. It includes contacts, companies, deals, quotes, invoices, payments, expenses, the team, and plan or module changes. Entries are kept for 180 days. A background job shows as Automatic, and an action through a public link shows as Client link. Automations do not write activity rows yet. No card details, passwords, or full record contents are stored.",
+    "Activity shows what happened in this business, who did it, and when. It includes contacts, companies, deals, quotes, invoices, payments, expenses, the team, and plan or module changes. Entries are kept for 180 days. A background job shows as Automatic, and an action through a public link shows as Client link. An automation or workflow that sends mail, adds a note, or changes a record writes a row here, and the sentence names the rule. No card details, passwords, or full record contents are stored.",
 } as const;
 
 export function parseActivityType(value: unknown): ActivityTypeFilter {

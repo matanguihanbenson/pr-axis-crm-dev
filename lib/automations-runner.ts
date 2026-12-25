@@ -22,6 +22,7 @@ import {
   type AutomationRun,
 } from "@/lib/db/automations";
 import { isQuietHours, scheduleAutomationRun } from "@/lib/automation-run-log";
+import { AUTOMATIC_ACTOR, recordActivity } from "@/lib/db/activity";
 import { getEmailTemplate } from "@/lib/db/email-templates";
 import { appendLeadNote } from "@/lib/db/leads";
 import { planFeatureRefusal, planLimitRefusal } from "@/lib/db/limits";
@@ -216,6 +217,7 @@ async function runSendEmail(
   step: Extract<AutomationStep, { action: "send_email" }>,
   contact: ContactRow,
   options: AutomationRunOptions,
+  automationName: () => Promise<string>,
 ): Promise<StepOutcome> {
   const to = contact.email?.trim() ?? "";
   if (!to) return skipped("The contact has no email address.");
@@ -303,6 +305,15 @@ async function runSendEmail(
     status: "sent",
     providerMessageId: sent.providerMessageId,
   });
+  await recordActivity({
+    tenantId: run.tenantId,
+    actor: AUTOMATIC_ACTOR,
+    action: "email.sent",
+    targetType: "contact",
+    targetLabel: contact.name,
+    targetId: run.contactId,
+    source: await automationName(),
+  });
   return { status: "ok", error: null };
 }
 
@@ -310,6 +321,8 @@ async function runAddNote(
   admin: SupabaseClient,
   run: AutomationRun,
   step: Extract<AutomationStep, { action: "add_note" }>,
+  contact: ContactRow,
+  automationName: () => Promise<string>,
 ): Promise<StepOutcome> {
   const saved = await appendLeadNote(admin, run.tenantId, run.contactId, step.text);
   if (!saved.ok) {
@@ -317,6 +330,15 @@ async function runAddNote(
       ? skipped("The note is too long to add to this contact.")
       : failed("The note could not be added.");
   }
+  await recordActivity({
+    tenantId: run.tenantId,
+    actor: AUTOMATIC_ACTOR,
+    action: "contact.updated",
+    targetType: "contact",
+    targetLabel: contact.name,
+    targetId: run.contactId,
+    source: await automationName(),
+  });
   return { status: "ok", error: null };
 }
 
@@ -325,6 +347,7 @@ async function executeStep(
   tenant: Tenant,
   run: AutomationRun,
   options: AutomationRunOptions,
+  automationName: () => Promise<string>,
 ): Promise<StepOutcome> {
   const parsed = automationStepSchema.safeParse(run.action);
   if (!parsed.success) return skipped("The step is no longer valid.");
@@ -333,9 +356,9 @@ async function executeStep(
   if (!contact) return skipped("The contact is no longer available.");
 
   if (parsed.data.action === "add_note") {
-    return runAddNote(admin, run, parsed.data);
+    return runAddNote(admin, run, parsed.data, contact, automationName);
   }
-  return runSendEmail(admin, tenant, run, parsed.data, contact, options);
+  return runSendEmail(admin, tenant, run, parsed.data, contact, options, automationName);
 }
 
 async function processRun(
@@ -343,6 +366,7 @@ async function processRun(
   run: AutomationRun,
   tenant: Tenant,
   options: AutomationRunOptions,
+  automationName: () => Promise<string>,
 ): Promise<"ok" | "skipped" | "failed" | "busy"> {
   const claimed = await claimAutomationRun(admin, run.tenantId, run.id);
   if (!claimed.ok) return "failed";
@@ -357,7 +381,7 @@ async function processRun(
         : null;
     outcome = visitSkip
       ? skipped(visitSkip)
-      : await executeStep(admin, tenant, claimedRun, options);
+      : await executeStep(admin, tenant, claimedRun, options, automationName);
   } catch {
     outcome = failed("The automation step did not run.");
   }
@@ -497,10 +521,13 @@ export async function runAutomationsForTrigger(
         if (!created.ok || !created.data) continue;
         summary.created += 1;
         if (automation.delayMinutes === 0 && !schedule.heldUntil) {
-          const outcome = await processRun(admin, created.data, eligible.tenant, {
-            ...options,
-            now,
-          });
+          const outcome = await processRun(
+            admin,
+            created.data,
+            eligible.tenant,
+            { ...options, now },
+            async () => automation.name,
+          );
           countOutcome(summary, outcome);
         }
       }
@@ -584,6 +611,19 @@ export async function processDueAutomationRuns(
   const due = await listDueAutomationRuns(admin, now.toISOString());
   if (!due.ok) return { ...summary, ran: false };
 
+  // One automation list per business per pass, read only when a row is about to
+  // name its rule, so a batch of due steps never costs a query per step.
+  const namesByTenant = new Map<string, Map<string, string>>();
+  async function automationNameFor(tenantId: string, automationId: string): Promise<string> {
+    let names = namesByTenant.get(tenantId);
+    if (!names) {
+      const listed = await listAutomations(admin, tenantId);
+      names = new Map(listed.ok ? listed.data.map((item) => [item.id, item.name]) : []);
+      namesByTenant.set(tenantId, names);
+    }
+    return names.get(automationId) ?? "";
+  }
+
   for (const run of due.data) {
     const eligible = await eligibleTenant(
       admin,
@@ -619,7 +659,13 @@ export async function processDueAutomationRuns(
         continue;
       }
     }
-    const outcome = await processRun(admin, run, eligible.tenant, { ...options, now });
+    const outcome = await processRun(
+      admin,
+      run,
+      eligible.tenant,
+      { ...options, now },
+      () => automationNameFor(run.tenantId, run.automationId),
+    );
     countOutcome(summary, outcome);
   }
   return { ...summary, ran: true };

@@ -4030,7 +4030,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Activity log",
     answer:
-      "Activity shows what happened in this business, who did it, and when. It includes contacts, companies, deals, quotes, invoices, payments, expenses, the team, and plan or module changes. The page opens to the newest rows first and keeps 180 days. A background job shows as Automatic, and an action through a public link shows as Client link. Automations do not write activity rows yet. No card details, passwords, or full record contents are stored.",
+      "Activity shows what happened in this business, who did it, and when. It includes contacts, companies, deals, quotes, invoices, payments, expenses, the team, and plan or module changes. The page opens to the newest rows first and keeps 180 days. A background job shows as Automatic, and an action through a public link shows as Client link. An automation or workflow that sends mail, adds a note, or changes a record writes a row here, and the sentence names the rule. No card details, passwords, or full record contents are stored.",
     steps: [
       {
         text: "Open **Activity** from the sidebar menu. Only the business owner can open Activity.",
@@ -4050,7 +4050,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Use **Previous** and **Next** at the bottom to move through older records, 50 at a time.",
-        see: "A background job shows as **Automatic**, and an action through a public link shows as **Client link**. Automations do not write activity rows yet, so an automation run does not show here.",
+        see: "A background job shows as **Automatic**, and an action through a public link shows as **Client link**. A row an automation wrote ends with the name of the rule that did it. A run that found nothing to do writes no row.",
       },
     ],
     ifThisDoesNotWork: [
@@ -4062,7 +4062,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[account/settings]] to change your business details, or [[start-here/the-dashboard]] to see today's work.",
     related: ["account/settings", "start-here/the-dashboard"],
     source:
-      "app/(client)/activity/page.tsx; components/client/activity/ActivityFilters.tsx; lib/activity-list.ts; lib/activity.ts; lib/db/activity.ts; supabase/migrations/20261225180000_activity_page.sql; supabase/migrations/20261218080000_activity_log.sql; owner request 25 Dec 2026",
+      "app/(client)/activity/page.tsx; components/client/activity/ActivityFilters.tsx; lib/activity-list.ts; lib/activity.ts; lib/db/activity.ts; lib/automations-runner.ts; app/api/n8n/log/route.ts; supabase/migrations/20261225230000_activity_source.sql; supabase/migrations/20261225180000_activity_page.sql; supabase/migrations/20261218080000_activity_log.sql; owner request 25 Dec 2026",
     labels: [
       "Activity",
       "All",

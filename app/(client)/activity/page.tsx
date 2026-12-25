@@ -111,6 +111,7 @@ export default async function ActivityPage({
           actor: last.actor_name,
           targetType: last.target_type,
           targetLabel: last.target_label,
+          source: last.source,
         }),
       )
     : ACTIVITY_COPY.noActivity;
@@ -175,6 +176,7 @@ export default async function ActivityPage({
                     actor: row.actor_name,
                     targetType: row.target_type,
                     targetLabel: row.target_label,
+                    source: row.source,
                   });
                   const href = activityHref(row);
                   const body = (

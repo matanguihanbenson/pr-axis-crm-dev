@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { getN8nWritebackKey } from "@/lib/n8n/config";
+import { AUTOMATIC_ACTOR, recordActivity } from "@/lib/db/activity";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { n8nLogSchema } from "@/lib/utils/validation";
 
@@ -77,14 +78,15 @@ export async function POST(request: Request) {
 
   // The key is shared by every tenant, so a write-back must not be able to
   // point a row at another tenant's contact.
+  let contactName: string | null = null;
   if (payload.leadId) {
     const { data: contact, error: contactError } = await admin
       .from("contacts")
-      .select("id")
+      .select("id, name")
       .eq("id", payload.leadId)
       .eq("tenant_id", payload.tenantId)
       .is("deleted_at", null)
-      .maybeSingle();
+      .maybeSingle<{ id: string; name: string }>();
 
     if (contactError) {
       return NextResponse.json(
@@ -98,6 +100,7 @@ export async function POST(request: Request) {
         { status: 404 },
       );
     }
+    contactName = contact.name;
   }
 
   // T-110. The run is minted by the app before n8n is called. A result closes
@@ -199,6 +202,20 @@ export async function POST(request: Request) {
         { ok: false, code: "CRM_WORKFLOW_FAILED", message: error.message },
         { status: 500 },
       );
+    }
+
+    // One row per delivered message. A skipped or refused send never reaches
+    // here, so the page never claims a send that did not leave.
+    if (payload.status === "ok") {
+      await recordActivity({
+        tenantId: payload.tenantId,
+        actor: AUTOMATIC_ACTOR,
+        action: payload.channel === "email" ? "email.sent" : "message.sent",
+        targetType: "contact",
+        targetLabel: contactName ?? payload.to ?? "a contact",
+        targetId: payload.leadId ?? null,
+        source: payload.workflow,
+      });
     }
   }
 

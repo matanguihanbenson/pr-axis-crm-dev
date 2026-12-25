@@ -8,6 +8,7 @@ import { PLAN_LABEL } from "@/lib/plans";
 export const ACTIVITY_ACTIONS = [
   "lead.created",
   "form.submitted",
+  "task.created",
   "task.completed",
   "contact.created",
   "contact.updated",
@@ -30,6 +31,8 @@ export const ACTIVITY_ACTIONS = [
   "invoice.paid",
   "invoice.voided",
   "invoice.reminded",
+  "email.sent",
+  "message.sent",
   "payment.recorded",
   "expense.added",
   "expense.updated",
@@ -72,6 +75,8 @@ export type ActivityWords = {
   actor: string;
   targetType: ActivityTargetType;
   targetLabel: string;
+  /** The automation or workflow that made the change, when no person did. */
+  source?: string | null;
 };
 
 function cleanActor(value: string): string {
@@ -101,12 +106,25 @@ export function activitySentence(entry: ActivityWords): string {
                 ? "task"
                 : entry.targetType;
   const label = cleanLabel(entry.targetLabel, noun);
+  const sentence = plainSentence(entry, actor, label);
+  const source = entry.source?.trim().replace(/\.+$/, "") ?? "";
+  return source
+    ? `${sentence.replace(/\.$/, "")} by the ${source} automation.`
+    : sentence;
+}
 
+function plainSentence(entry: ActivityWords, actor: string, label: string): string {
   switch (entry.action) {
     case "lead.created":
       return `${actor} added lead ${label}.`;
     case "form.submitted":
       return `${actor} sent the website form for ${label}.`;
+    case "task.created":
+      return `${actor} created task ${label}.`;
+    case "email.sent":
+      return `${actor} sent an email to ${label}.`;
+    case "message.sent":
+      return `${actor} sent a text message to ${label}.`;
     case "task.completed":
       return `${actor} completed task ${label}.`;
     case "contact.created":

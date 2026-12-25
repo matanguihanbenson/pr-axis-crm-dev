@@ -45,6 +45,8 @@ export type ActivityRecordInput = {
   /** The record the row is about, sent to webhooks as record_id. */
   targetId?: string | null;
   reason?: string | null;
+  /** The automation or workflow that made the change, when no person did. */
+  source?: string | null;
 };
 
 export type ActivityEntry = {
@@ -57,6 +59,7 @@ export type ActivityEntry = {
   target_label: string;
   target_id: string | null;
   reason: string | null;
+  source: string | null;
   created_at: string;
 };
 
@@ -104,6 +107,7 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
       target_label: input.targetLabel.slice(0, 240),
       target_id: input.targetId ?? null,
         reason: input.reason?.trim().slice(0, 240) || null,
+        source: input.source?.trim().slice(0, 120) || null,
       })
       .select("id")
       .maybeSingle<{ id: string }>();
@@ -173,6 +177,7 @@ function normalizeActivityEntry(row: ActivityEntry): ActivityEntry {
     ...row,
     target_id: row.target_id ?? null,
     reason: row.reason ?? null,
+    source: row.source ?? null,
   };
 }
 
