@@ -47,7 +47,7 @@ test("the list pages show counts, search wording, empty lines and touch targets"
   assert.match(contactFilters, /Name, email, phone, or company/);
   assert.match(contactFilters, /Clear filters/);
 
-  assert.match(companiesPage, /countCompanies\(supabase, tenant\.id\)/);
+  assert.match(companiesPage, /countCompanies\(supabase, tenantId\)/);
   assert.match(companiesPage, /listCountLine\(/);
   assert.match(companiesPage, /Name or website/);
   assert.match(companiesPage, /No companies match that search\./);

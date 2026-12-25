@@ -8,6 +8,8 @@ const healthCalls = [];
 
 mock.module("@/lib/payments/polar", () => ({
   readPolarSubscription: async () => liveResult,
+  // The plan provider reads the product map on the same path.
+  resolvePolarProduct: async () => null,
 }));
 mock.module("@/lib/errors/log", () => ({
   logHealthEvent: async (...args) => {

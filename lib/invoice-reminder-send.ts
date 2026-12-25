@@ -178,7 +178,6 @@ async function validateTarget(
       .select("id, stage, status, sent_at, created_at")
       .eq("tenant_id", tenantId)
       .eq("invoice_id", invoice.id)
-      .eq("stage", "manual")
       .in("status", ["sent", "queued"])
       .order("created_at", { ascending: false })
       .limit(10);

@@ -122,7 +122,11 @@ type ReminderRecencyRow = {
 
 export const INVOICE_REMINDER_WINDOW_MS = 10 * 60 * 1000;
 
-/** True when one hand-sent reminder is still inside its ten-minute window. */
+/**
+ * True when a reminder for the invoice is still inside its ten-minute window.
+ * An automatic reminder counts: the customer must not get two mails a minute
+ * apart because the owner also pressed send.
+ */
 export function hasRecentManualReminder(
   rows: readonly ReminderRecencyRow[],
   now: Date | string | number = new Date(),
@@ -132,7 +136,6 @@ export function hasRecentManualReminder(
   if (Number.isNaN(nowMs)) return false;
   const window = Math.max(0, windowMs);
   for (const row of rows) {
-    if (row.stage && row.stage !== "manual") continue;
     if (row.status && row.status !== "sent" && row.status !== "queued") continue;
     const stamp = row.sent_at ?? row.sentAt ?? row.created_at ?? row.createdAt;
     if (!stamp) continue;

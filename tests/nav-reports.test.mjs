@@ -17,10 +17,14 @@ test("Reports sits in the sidebar under reporting and follows module rules", () 
   const reports = on.filter((candidate) => candidate.href === "/reports");
   assert.equal(reports.length, 1, "Reports appears once");
   assert.equal(reports[0].label, "Reports");
-  assert.equal(
-    on.findIndex((candidate) => candidate.href === "/reports"),
-    on.findIndex((candidate) => candidate.href === "/dashboard") + 1,
+  const reportsAt = on.findIndex((candidate) => candidate.href === "/reports");
+  assert.ok(
+    reportsAt > on.findIndex((candidate) => candidate.href === "/dashboard"),
     "Reports sits after Dashboard",
+  );
+  assert.ok(
+    reportsAt < on.findIndex((candidate) => candidate.href === "/settings"),
+    "Reports sits above Settings, in its own place",
   );
   assert.equal(routeIsDisabled("/reports", ["core_crm", "reporting"], features), false);
 

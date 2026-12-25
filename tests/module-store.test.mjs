@@ -78,16 +78,27 @@ let productCounter = 0;
 let checkoutCounter = 0;
 let liveCalls = 0;
 
+/**
+ * A write made straight to the table skips the save path that clears the
+ * settings cache, so the test clears it too and the app reads the new row.
+ */
+async function clearSettings() {
+  const { clearSettingsCache } = await import("@/lib/cache/settings");
+  clearSettingsCache();
+}
+
 async function setSetting(key, value) {
   if (value === null) {
     const { error } = await service.from("system_settings").delete().eq("key", key);
     assert.equal(error, null, String(error));
+    await clearSettings();
     return;
   }
   const { error } = await service
     .from("system_settings")
     .upsert({ key, value }, { onConflict: "key" });
   assert.equal(error, null, String(error));
+  await clearSettings();
 }
 
 async function makeTenant(label, plan) {
@@ -470,6 +481,7 @@ test("purchaseModule uses the server price, opens a Polar checkout and grants no
     .update({ price_once_cents: 4321 })
     .eq("code", "extra_pipeline");
   assert.equal(priceError, null, String(priceError));
+  await clearSettings();
 
   try {
     const started = await purchaseModule("extra_pipeline");
