@@ -71,6 +71,7 @@ export function AppShell({
   notifications,
   canAddBusiness = false,
   availableSlots = 0,
+  slotsUnreadable = false,
   canWrite = false,
   canWriteContacts = false,
   children,
@@ -86,6 +87,7 @@ export function AppShell({
   notifications: AppNotification[];
   canAddBusiness?: boolean;
   availableSlots?: number;
+  slotsUnreadable?: boolean;
   canWrite?: boolean;
   canWriteContacts?: boolean;
   children: ReactNode;
@@ -130,6 +132,7 @@ export function AppShell({
           <BusinessSwitcher
             businesses={businesses}
             availableSlots={availableSlots}
+            slotsUnreadable={slotsUnreadable}
             isCollapsed={isCollapsed}
             canAddBusiness={canAddBusiness}
           />

@@ -9,6 +9,7 @@ import { useToast } from "@/components/shared/useToast";
 import { switchTenantAction } from "@/lib/auth/membership-actions";
 import { ADD_BUSINESS_COPY } from "@/lib/business-words";
 import type { Business } from "@/lib/db/membership";
+import { SWITCHER_SLOT_COPY, switcherSlotState } from "@/lib/switcher-slots";
 import { AddBusinessDialog } from "./AddBusinessDialog";
 import {
   SWITCH_OVERLAY_FADE_MS,
@@ -28,6 +29,7 @@ function wait(ms: number): Promise<void> {
 export function BusinessSwitcher({
   businesses,
   availableSlots = 0,
+  slotsUnreadable = false,
   onSwitched,
   isCollapsed = false,
   canAddBusiness = false,
@@ -35,6 +37,8 @@ export function BusinessSwitcher({
   businesses: Business[];
   /** Open places the owner can fill: plan allowance plus empty bought slots. */
   availableSlots?: number;
+  /** The owner's open-slot count could not be read; show the quiet line instead of rows. */
+  slotsUnreadable?: boolean;
   onSwitched?: () => void;
   /** The sidebar rail is collapsed, so the trigger is the store icon alone. */
   isCollapsed?: boolean;
@@ -110,13 +114,28 @@ export function BusinessSwitcher({
     });
   };
 
-  const slotCount = canAddBusiness ? Math.max(0, Math.floor(availableSlots)) : 0;
-  const slotItems: DropdownMenuOption[] = Array.from({ length: slotCount }, (_, index) => ({
-    id: `available-slot-${index + 1}`,
-    label: "[+] Available Slot",
-    isDisabled: isSwitching,
-    onClick: () => setAddOpen(true),
-  }));
+  const slotState = switcherSlotState({ canAddBusiness, availableSlots, slotsUnreadable });
+  const slotItems: DropdownMenuOption[] =
+    slotState.kind === "slots"
+      ? Array.from({ length: slotState.count }, (_, index) => ({
+          id: `available-slot-${index + 1}`,
+          label: SWITCHER_SLOT_COPY.label,
+          description: SWITCHER_SLOT_COPY.description,
+          isDisabled: isSwitching,
+          onClick: () => setAddOpen(true),
+        }))
+      : [];
+  const slotNotice: DropdownMenuOption[] =
+    slotState.kind === "unreadable"
+      ? [
+          {
+            type: "section" as const,
+            id: "slots-unreadable",
+            title: SWITCHER_SLOT_COPY.unreadable,
+            items: [],
+          },
+        ]
+      : [];
 
   const items: DropdownMenuOption[] = [
     ...businesses.map((business) => ({
@@ -127,6 +146,7 @@ export function BusinessSwitcher({
       onClick: () => switchTo(business),
     })),
     ...slotItems,
+    ...slotNotice,
     ...(canAddBusiness
       ? [
           { type: "divider" as const },

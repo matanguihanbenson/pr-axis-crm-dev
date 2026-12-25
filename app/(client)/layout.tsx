@@ -63,6 +63,9 @@ export default async function ClientLayout({ children }: { children: ReactNode }
         logoUrl: logos.data[business.tenantId] ?? null,
       }))
     : businesses;
+  const isOwner = role === "client_admin";
+  const availableSlots = isOwner && addState?.ok ? addState.data.available : 0;
+  const slotsUnreadable = isOwner && !addState?.ok;
 
   // Loaded once here so no page loads its own badge count. Markers are written
   // by the pages, so a badge clears on the next navigation, not this one.
@@ -92,8 +95,9 @@ export default async function ClientLayout({ children }: { children: ReactNode }
       notifications={notifications}
       canWrite={can(role, "settings.write")}
       canWriteContacts={can(role, "contacts.write")}
-      canAddBusiness={role === "client_admin"}
-      availableSlots={addState?.ok ? addState.data.available : 0}
+      canAddBusiness={isOwner}
+      availableSlots={availableSlots}
+      slotsUnreadable={slotsUnreadable}
     >
       {children}
     </ClientAppFrame>

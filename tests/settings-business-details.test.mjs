@@ -50,7 +50,8 @@ test("client help covers the switcher slots and Business details labels", () => 
   const start = guides.indexOf('slug: "settings"');
   assert.ok(start > 0);
   const article = guides.slice(start, guides.indexOf('slug: "billing"', start));
-  assert.match(article, /\[\+\] Available Slot/);
+  assert.match(article, /\*\*Available Slot\*\*/);
+  assert.doesNotMatch(article, /\[\+\] Available Slot/);
   assert.match(article, /\*\*Time zone\*\*/);
   assert.match(article, /\*\*Location\*\*/);
   assert.match(article, /\*\*Logo\*\*/);

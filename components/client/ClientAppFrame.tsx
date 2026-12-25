@@ -23,6 +23,7 @@ export function ClientAppFrame({
   canWriteContacts = false,
   canAddBusiness = false,
   availableSlots = 0,
+  slotsUnreadable = false,
   children,
 }: {
   tenant: Tenant;
@@ -37,6 +38,7 @@ export function ClientAppFrame({
   canWriteContacts?: boolean;
   canAddBusiness?: boolean;
   availableSlots?: number;
+  slotsUnreadable?: boolean;
   children: ReactNode;
 }) {
   // A database that has not run the theme migration yet still renders, in the
@@ -82,6 +84,7 @@ export function ClientAppFrame({
           notifications={notifications}
           canAddBusiness={canAddBusiness}
           availableSlots={availableSlots}
+          slotsUnreadable={slotsUnreadable}
           canWrite={canWrite}
           canWriteContacts={canWriteContacts}
         >

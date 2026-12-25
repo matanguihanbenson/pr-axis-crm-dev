@@ -293,7 +293,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         text: "A message is a text or an email that the app sent for you, or one that a customer sent back. The **Messages** page holds messages.",
       },
       {
-        text: "A business is one shop or company in your account. The top of the sidebar shows the business you are working in. If you have more than one, the business menu below the sidebar header moves you between them. If you own the business, the same menu shows **[+] Available Slot** rows for open places and ends with **Add a business**.",
+        text: "A business is one shop or company in your account. The top of the sidebar shows the business you are working in. If you have more than one, the business menu below the sidebar header moves you between them. If you own the business, the same menu shows one **Available Slot** row per open place, each with **Add a business** as its second line, and ends with **Add a business**.",
       },
       {
         text: "A recipe is one automatic message with a trigger, such as a text back after a missed call.",
@@ -306,7 +306,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     whatHappensNext: "Read [[start-here/your-first-day]] to see what to do first.",
     related: ["start-here/what-this-app-does", "start-here/your-first-day"],
     source: "agents/specs/businesses.md section 0, the words; agents/specs/leads-companies.md",
-    labels: ["Leads", "Contacts", "Pipeline", "Calendar", "Messages", "[+] Available Slot", "Add a business"],
+    labels: ["Leads", "Contacts", "Pipeline", "Calendar", "Messages", "Available Slot", "Add a business"],
     routes: ["/leads", "/contacts", "/pipeline", "/calendar", "/messages"],
   },
   {
@@ -835,10 +835,10 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Add one",
     title: "Add a second business",
     answer:
-      "Open the business menu below the sidebar header, choose **[+] Available Slot** or **Add a business**, and type the business name and an address name. You do not sign up again.",
+      "Open the business menu below the sidebar header, choose an **Available Slot** row (its second line reads **Add a business**) or **Add a business**, and type the business name and an address name. You do not sign up again.",
     steps: [
       {
-        text: "Open the business menu below the sidebar header. Each open place reads **[+] Available Slot**. Choose **[+] Available Slot** or **Add a business**.",
+        text: "Open the business menu below the sidebar header. Each open place reads **Available Slot** with **Add a business** as its second line. Choose an **Available Slot** row or **Add a business**.",
         see: "The **Add a business** dialog with two fields: **Business name** and **Address name**.",
       },
       {
@@ -864,7 +864,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     source:
       "billing-help-page.md, How do I add a second business?; agents/specs/businesses.md section 2; owner request 15 Dec 2026",
     labels: [
-      "[+] Available Slot",
+      "Available Slot",
       "Add a business",
       "Business name",
       "Address name",
@@ -891,7 +891,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "The allowance belongs to your whole account. It uses the best plan among the businesses you own, so the number is the same in every business you switch to.",
       },
-      { text: "When the plan or slots allow another business, each open place reads **[+] Available Slot**. Choose **[+] Available Slot** or **Add a business**. When the plan is full, the dialog says so and offers **Add a slot**." },
+      { text: "When the plan or slots allow another business, each open place reads **Available Slot** with **Add a business** as its second line. Choose an **Available Slot** row or **Add a business**. When the plan is full, the dialog says so and offers **Add a slot**." },
       { text: "The slot is recorded at once and the price is shown. No card is charged on this screen. Press **Create** to add the business in the same minute." },
     ],
     ifThisDoesNotWork: [
@@ -901,7 +901,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     related: ["businesses/what-a-slot-costs", "businesses/add-a-second-business"],
     source:
       "billing-help-page.md, Does my plan limit how many businesses I can have?; agents/specs/businesses.md section 3; D-384; owner request 15 Dec 2026",
-    labels: ["[+] Available Slot", "Add a business", "Add a slot", "Create"],
+    labels: ["Available Slot", "Add a business", "Add a slot", "Create"],
     routes: [],
   },
   {
@@ -3751,7 +3751,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The tabs **Business**, **Team**, **Money**, **Email**, **Bookings**, and **Connections** at the top. **Business** holds **What do you call the work?**, **Business details**, **Notifications**, **Links**, and **Open Your fields**. **Team** holds **Open Users**, **Invite member** and **Close my account**. **Money** holds **What your plan includes**, **Plan**, **How to pay**, and **Module store**. **Email** holds **Email templates**, **Send a test message**, and **Where people leave a review**. **Connections** holds **Connected accounts**.",
       },
       {
-        text: "To switch to another business, open the business menu below the sidebar header and choose the business. Each open place reads **[+] Available Slot**.",
+        text: "To switch to another business, open the business menu below the sidebar header and choose the business. Each open place reads **Available Slot** with **Add a business** as its second line.",
         see: "The overlay **Switching to [business name]...** then the page shows the new business's data. The sidebar header shows the new business name and logo, with its plan below the name.",
       },
       {
@@ -3840,7 +3840,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Time zone",
       "Location",
       "Logo",
-      "[+] Available Slot",
+      "Available Slot",
       "Contact name",
       "Contact email",
       "Contact phone",
