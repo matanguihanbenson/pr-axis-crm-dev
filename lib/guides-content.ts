@@ -5764,7 +5764,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Expenses** in the menu and read the strip at the top of the page.",
-        see: "Four numbers in the business currency: **This month** with the total spent and the count of expenses, **Last month** with the total spent, **Missing a receipt** with the total of expenses with no receipt attached, and **Recurring** with the count of active monthly repeat rules and the amount that repeats each month. The **Top categories this month** card sits below the strip and lists up to three categories with their sums.",
+        see: "Four numbers in the business currency: **This month** with the total spent and the count of expenses, **Last month** with the total spent, **Missing a receipt** with the total of expenses with no receipt attached, and **Recurring** with the count of repeat rules that still run and their value each month. The **Top categories this month** card sits below the strip and lists up to three categories with their sums.",
       },
       {
         text: "Press one number in the strip to filter the list below.",
@@ -5772,11 +5772,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the strip when every number is zero, and press a zero number.",
-        see: "All four numbers still show. The list under the strip shows a plain empty line such as **No expenses this month.**, **No expenses last month.**, **No expenses are missing a receipt.** or **No monthly repeat rules yet.** instead of a blank page.",
+        see: "All four numbers still show. The list under the strip shows a plain empty line such as **No expenses this month.**, **No expenses last month.**, **No expenses are missing a receipt.** or **No repeat rules yet.** instead of a blank page.",
       },
       {
         text: "Check the month numbers against your own day.",
-        see: "**This month** and **Last month** turn on the business time zone, not UTC. The two month numbers and the **Missing a receipt** total count only expenses in the business currency. **Recurring** counts the expenses with **Repeat every month** on that are the original rule, not a monthly copy.",
+        see: "**This month** and **Last month** turn on the business time zone, not UTC. The two month numbers and the **Missing a receipt** total count only expenses in the business currency. **Recurring** counts the original rules that are still running, not the copies, and a rule that is stopped is not in the count. A rule every 3 months or every year is shown at its value each month.",
       },
       {
         text: "Press **Add an expense**.",
@@ -5795,8 +5795,12 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A short-lived link opens the file. Press **Download** to save it with a plain name like **receipt-2026-12-23-hosting.pdf**. If the file is gone from storage, the row says **The receipt file is gone from storage. Add it again on this expense.** Only people who may change money see these presses.",
       },
       {
-        text: "Switch **Repeat every month** on if the cost comes back each month, then press **Save expense**.",
-        see: "The daily job makes next month's expense with the same paid to, category, amount, currency, project, customer and note, on the same day. A day a short month does not have lands on that month's last day. The row says **Repeats monthly. Next on 2027-01-31.** and the copy says **From a monthly repeat.** A copy has no receipt, and the row says so. Switch the repeat off on the original to stop it. Deleting the original stops it too, and the copies already made stay.",
+        text: "Pick a **Repeat this expense** choice if the cost comes back: **Does not repeat**, **Every month**, **Every 3 months** or **Every year**. Then press **Save expense**.",
+        see: "The daily check makes the next copy on its day with the same paid to, category, amount, currency, project, customer and note. A copy is a normal expense, so it counts once in the month totals and in **Recurring**. A day a short month does not have lands on that month's last day, and the day of the month never drifts. A copy has no receipt, and the row says so.",
+      },
+      {
+        text: "Read the repeat line on a row, and press **Stop repeating** or **Restart repeating**.",
+        see: "An active rule reads **Every month, next on 5 Jan** or **Every 3 months, next on 5 Apr**. A stopped rule reads **Every month. Stopped.** and makes no more copies. **Restart repeating** continues from the first day after today and does not fill the days it was stopped. Only people who may change money see the press. Deleting the original stops it too, and the copies already made stay.",
       },
       {
         text: "Press **Export** above the list to save every expense as a spreadsheet file.",
@@ -5842,9 +5846,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Delete",
       "Delete this expense?",
       "Delete expense",
-      "Repeat every month",
-      "Repeats monthly.",
-      "From a monthly repeat.",
+      "Repeat this expense",
+      "Does not repeat",
+      "Every month",
+      "Every 3 months",
+      "Every year",
+      "Stop repeating",
+      "Restart repeating",
+      "Stopped",
+      "From a repeat.",
       "This month",
       "Last month",
       "Missing a receipt",
@@ -5854,7 +5864,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No expenses this month.",
       "No expenses last month.",
       "No expenses are missing a receipt.",
-      "No monthly repeat rules yet.",
+      "No repeat rules yet.",
       "This part of the page did not load.",
       "Top categories this month",
       "Software and tools",
