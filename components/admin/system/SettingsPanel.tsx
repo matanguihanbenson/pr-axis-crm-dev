@@ -3,6 +3,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { BackfillLinksButton } from "./BackfillLinksButton";
+import { MailLimitsSection } from "./MailLimitsSection";
 import { N8nConnectionSection } from "./N8nConnectionSection";
 import { ProviderAppsSection } from "./ProviderAppsSection";
 import { SecretKeySection } from "./SecretKeySection";
@@ -161,6 +162,10 @@ export async function SettingsPanel() {
           testLabel="Send test email"
           save={saveResendKey}
         />
+      </div>
+
+      <div className="mt-4">
+        <MailLimitsSection />
       </div>
 
       <div className="mt-4">

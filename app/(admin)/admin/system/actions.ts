@@ -6,7 +6,7 @@ import { z } from "zod";
 import { requireAdminContext } from "@/lib/auth/admin-context";
 import { backfillBookingLinks } from "@/lib/db/booking-link-backfill";
 import { recordAuditOrThrow } from "@/lib/db/audit";
-import { resolveSecretSetting, setSystemSetting } from "@/lib/db/systemSettings";
+import { getSystemSetting, resolveSecretSetting, setSystemSetting } from "@/lib/db/systemSettings";
 import { AppError } from "@/lib/errors";
 import type { SettingsState } from "@/lib/forms/states";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/lib/auth/turnstile";
 import { N8N_BASE_URL_KEY, N8N_WRITEBACK_KEY, getN8nWritebackKey, parseN8nAddress } from "@/lib/n8n/config";
 import { PLATFORM_RESEND_KEY } from "@/lib/email/resend";
+import { parseMailLimitValue, mailLimitRow } from "@/lib/mail/limit-rows";
 import { APP_ORIGIN } from "@/lib/onboarding";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
@@ -25,6 +26,8 @@ export type SaveSettingResult = {
 };
 
 export type SaveN8nAddressResult = SaveSettingResult & { value: string | null };
+
+export type SaveMailLimitResult = { error: string | null; value: number | null };
 
 export type BackfillLinksResult = {
   error: string | null;
@@ -76,7 +79,7 @@ async function writeSetting(
   value: string,
   action: string,
   notice: string,
-  options: { encrypted?: boolean } = {},
+  options: { encrypted?: boolean; detail?: Record<string, unknown> } = {},
 ): Promise<SaveSettingResult> {
   const { session } = context;
 
@@ -89,7 +92,7 @@ async function writeSetting(
     targetType: "system_setting",
     // audit_log.target_id is a uuid in the platform schema, so the setting key
     // lives in detail instead of being forced into that column.
-    detail: { key, cleared: value.trim() === "" },
+    detail: { key, cleared: value.trim() === "", ...options.detail },
   });
 
   revalidatePath("/admin/system");
@@ -155,6 +158,53 @@ export async function saveN8nWritebackKey(raw: string): Promise<SaveSettingResul
       error:
         cause instanceof AppError ? `${cause.code}: ${cause.message}` : "The key was not saved.",
       notice: null,
+    };
+  }
+}
+
+const mailLimitSchema = z.object({
+  key: z.string().max(64),
+  value: z.string().max(16),
+});
+
+/**
+ * One mail limit. The admin check runs before the row lookup and the range
+ * check, so a non-admin can never probe the validation copy. A saved value is
+ * plain digits, because the gate reads the key with `^[0-9]{1,9}$`.
+ */
+export async function saveMailLimit(key: string, raw: string): Promise<SaveMailLimitResult> {
+  try {
+    const context = await requireAdminContext();
+    const parsedInput = mailLimitSchema.safeParse({ key, value: raw });
+    if (!parsedInput.success) {
+      return { error: "That is not a mail limit this page can change.", value: null };
+    }
+
+    const row = mailLimitRow(parsedInput.data.key);
+    if (!row) {
+      return { error: "That is not a mail limit this page can change.", value: null };
+    }
+
+    const parsed = parseMailLimitValue(row, parsedInput.data.value);
+    if (!parsed.ok) return { error: parsed.error, value: null };
+
+    const stored = await getSystemSetting(row.key);
+    const outcome = await writeSetting(
+      context,
+      row.key,
+      String(parsed.value),
+      "mail_limit_changed",
+      "Mail limit saved.",
+      { detail: { label: row.label, from: stored, to: String(parsed.value) } },
+    );
+    if (outcome.error) return { error: outcome.error, value: null };
+
+    return { error: null, value: parsed.value };
+  } catch (cause) {
+    return {
+      error:
+        cause instanceof AppError ? `${cause.code}: ${cause.message}` : "The mail limit was not saved.",
+      value: null,
     };
   }
 }

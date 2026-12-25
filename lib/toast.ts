@@ -636,6 +636,12 @@ export const TOAST_COPY = {
     message: `Invoice ${number} was marked as paid.`,
     icon: Check,
   }),
+  mailLimitSaved: (label: string, value: string): ToastInput => ({
+    type: "success",
+    title: "Mail limit saved",
+    message: `${label} is now ${value}.`,
+    icon: Check,
+  }),
   planChanged: (businessName: string, plan: string): ToastInput => ({
     type: "success",
     title: "Plan changed",
