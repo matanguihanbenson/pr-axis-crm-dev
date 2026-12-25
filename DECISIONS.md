@@ -6611,3 +6611,14 @@ Why: The Team screen must tell Ana what each role sees without changing money ac
 Status: open - owner to decide
 Outcome: Not decided yet. The open line prints on the Team screen until the owner chooses.
 Source: Owner request in this chat, 25 Dec 2026; lib/auth/roles.ts; components/client/team/TeamRolesCard.tsx; tests/team-seats.test.mjs.
+
+ID: D-554
+Date: 2026-12-26
+Owner: test triage chat
+Area: Tests, Supabase project guard, Calendar month, Company fields
+Problem: Four test lines failed for reasons that had nothing to do with a bug, so a red run could not be trusted. Two tests named an old Supabase project ref, the calendar month test ran without the feature keys the action reads, and the company field test named `tenant.id` where the companies list page passes `tenantId`.
+Decision: One shared guard, `tests/support/project-ref.mjs`, checks that the API client and the test database point at the same Supabase project, reading both refs from the environment and hardcoding neither. The calendar month test now mocks `getEnabledFeatureKeys` next to the session it already mocks, because the action reads the enabled features for the marker options. The company field test now names `tenantId` in its `listFieldDefs` check on the companies list page; the company detail page keeps reading its fields through `readRecordFields`, which reads the defs itself.
+Why: A test run must be red only for a real break.
+Status: agent's call - pending riv
+Outcome: `tests/appointment-template.test.mjs` 1 pass, `tests/companies.test.mjs` 7 pass, `tests/calendar-month-cache.test.mjs` 4 pass and `tests/custom-fields-records.test.mjs` 5 pass. `npm run typecheck`, `check:help`, `check:tenant-scope`, `check:prohibited` and `check:decisions` pass. A full `npm test` run in this environment still ends red, for causes outside this batch: the dev database has not applied `supabase/migrations/20261223390000_expense_repeat_choices.sql`, so `generate_due_expense_repeats` still inserts the generated `repeat_monthly` column and the expense tests fail with `428C9`; other files fail with Postgres errors as the pooler session limit is reached during the parallel run.
+Source: Owner request in this chat, 26 Dec 2026; tests/support/project-ref.mjs; tests/appointment-template.test.mjs; tests/companies.test.mjs; tests/calendar-month-cache.test.mjs; tests/custom-fields-records.test.mjs; app/(client)/calendar/actions.ts; app/(client)/companies/[id]/page.tsx; supabase/migrations/20261223390000_expense_repeat_choices.sql.
