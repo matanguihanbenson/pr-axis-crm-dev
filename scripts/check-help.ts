@@ -468,14 +468,35 @@ for (const article of ADMIN_ARTICLES) {
 }
 
 const adminOrder = adminArticleOrder();
-for (const [index, article] of adminOrder.entries()) {
-  const { previous, next } = adminArticleNeighbours(article);
-  if (index > 0 && !previous) problems.push(`${adminArticleHref(article)}: a middle article has no Previous`);
-  if (index < adminOrder.length - 1 && !next) {
-    problems.push(`${adminArticleHref(article)}: a middle article has no Next`);
+for (const topic of ADMIN_TOPICS) {
+  const inTopic = adminOrder.filter((article) => article.topic === topic.id);
+  for (const [index, article] of inTopic.entries()) {
+    const { previous, next, position, total } = adminArticleNeighbours(article);
+    if (position !== index + 1 || total !== inTopic.length) {
+      problems.push(`${adminArticleHref(article)}: its admin topic position or total is wrong`);
+    }
+    if (inTopic.length === 1 && (previous || next)) {
+      problems.push(`${adminArticleHref(article)}: a one-article admin topic has a Previous or Next link`);
+    }
+    if (index === 0 && previous) {
+      problems.push(`${adminArticleHref(article)}: the first admin article in its topic has a Previous link`);
+    }
+    if (index === inTopic.length - 1 && next) {
+      problems.push(`${adminArticleHref(article)}: the last admin article in its topic has a Next link`);
+    }
+    if (index > 0 && !previous) {
+      problems.push(`${adminArticleHref(article)}: a middle admin article in its topic has no Previous`);
+    }
+    if (index < inTopic.length - 1 && !next) {
+      problems.push(`${adminArticleHref(article)}: a middle admin article in its topic has no Next`);
+    }
+    if (previous && previous.topic !== article.topic) {
+      problems.push(`${adminArticleHref(article)}: its admin Previous comes from another topic`);
+    }
+    if (next && next.topic !== article.topic) {
+      problems.push(`${adminArticleHref(article)}: its admin Next comes from another topic`);
+    }
   }
-  if (index === 0 && previous) problems.push("the first admin article has a Previous link");
-  if (index === adminOrder.length - 1 && next) problems.push("the last admin article has a Next link");
 }
 for (const topic of ADMIN_TOPICS) {
   if (!adminFirstArticleHref(topic.id)) {
@@ -542,6 +563,14 @@ for (const page of [
   }
   if (!source.includes("PageHeader")) problems.push(`an admin help page lost the header: ${page}`);
   if (!source.includes("HelpFrame")) problems.push(`an admin help page is not in the help frame: ${page}`);
+  if (page.endsWith("[...slug]/page.tsx")) {
+    if (!source.includes("<HelpArticleNav")) {
+      problems.push(`an admin article page does not use the shared Previous and Next row: ${page}`);
+    }
+    if (/rel="(prev|next)"/.test(source)) {
+      problems.push(`an admin article page builds its own Previous and Next links: ${page}`);
+    }
+  }
   if (/support\/guides/.test(source)) {
     problems.push(`an admin help page names a client address: ${page}`);
   }
@@ -793,11 +822,39 @@ if (articlePage) {
   if (articlePage.includes('aria-labelledby="help-related"')) {
     problems.push("Related prints twice: it stayed at the foot of the article");
   }
-  if (!articlePage.includes("rel=\"prev\"") || !articlePage.includes("rel=\"next\"")) {
-    problems.push("the article has no Previous and Next row");
-  }
   if (!articlePage.includes("HelpStepPlayer")) {
     problems.push("the article page does not show the step player");
+  }
+  if (!articlePage.includes("<HelpArticleNav")) {
+    problems.push("the article page does not use the shared Previous and Next row");
+  }
+  if (/rel="(prev|next)"/.test(articlePage)) {
+    problems.push("the article page builds its own Previous and Next links; use HelpArticleNav");
+  }
+}
+
+const helpArticleNav = readIfPresent("features/help/components/HelpArticleNav.tsx");
+if (!helpArticleNav) {
+  problems.push("the help article navigation is missing: features/help/components/HelpArticleNav.tsx");
+} else {
+  for (const required of [
+    'rel="prev"',
+    'rel="next"',
+    "Previous: ",
+    "Next: ",
+    "Step {step} of {total}",
+    "min-h-11",
+    "rounded-control",
+    "flex-col",
+    "w-full",
+    "min-[30rem]:flex-row",
+  ]) {
+    if (!helpArticleNav.includes(required)) {
+      problems.push(`the help article navigation is missing ${required}`);
+    }
+  }
+  if (helpArticleNav.includes("shadow")) {
+    problems.push("the help article navigation has a shadow");
   }
 }
 
@@ -830,22 +887,37 @@ for (const article of ARTICLES) {
   }
 }
 
-// Every article but the first has Previous, and every article but the last has
-// Next, because the order is the tree's own order.
+// Each topic walks its own articles in tree order: the first has no Previous,
+// the last has no Next, and a one-article topic has neither.
 const order = articleOrder();
-for (const [index, article] of order.entries()) {
-  const { previous, next } = articleNeighbours(article);
-  if (index > 0 && !previous) {
-    problems.push(`${articleHref(article)}: a middle article has no Previous`);
-  }
-  if (index < order.length - 1 && !next) {
-    problems.push(`${articleHref(article)}: a middle article has no Next`);
-  }
-  if (index === 0 && previous) {
-    problems.push("the first article has a Previous link");
-  }
-  if (index === order.length - 1 && next) {
-    problems.push("the last article has a Next link");
+for (const topic of TOPICS) {
+  const inTopic = order.filter((article) => article.topic === topic.id);
+  for (const [index, article] of inTopic.entries()) {
+    const { previous, next, position, total } = articleNeighbours(article);
+    if (position !== index + 1 || total !== inTopic.length) {
+      problems.push(`${articleHref(article)}: its topic position or total is wrong`);
+    }
+    if (inTopic.length === 1 && (previous || next)) {
+      problems.push(`${articleHref(article)}: a one-article topic has a Previous or Next link`);
+    }
+    if (index === 0 && previous) {
+      problems.push(`${articleHref(article)}: the first article in its topic has a Previous link`);
+    }
+    if (index === inTopic.length - 1 && next) {
+      problems.push(`${articleHref(article)}: the last article in its topic has a Next link`);
+    }
+    if (index > 0 && !previous) {
+      problems.push(`${articleHref(article)}: a middle article in its topic has no Previous`);
+    }
+    if (index < inTopic.length - 1 && !next) {
+      problems.push(`${articleHref(article)}: a middle article in its topic has no Next`);
+    }
+    if (previous && previous.topic !== article.topic) {
+      problems.push(`${articleHref(article)}: its Previous comes from another topic`);
+    }
+    if (next && next.topic !== article.topic) {
+      problems.push(`${articleHref(article)}: its Next comes from another topic`);
+    }
   }
 }
 

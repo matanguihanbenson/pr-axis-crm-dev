@@ -150,10 +150,12 @@ change needs two edits, the structure is wrong.
    screen in bold. Say what the reader sees after the step when it helps.
 5. If this does not work.
 6. What happens next.
-7. A Previous and Next row under the article, naming the article, in the tree's
-   own article order. The first article has no Previous and the last has no
-   Next, and the row never leaves an empty half. A link is 44 px tall on a
-   phone.
+7. A Previous and Next row under the article, naming the article, in the
+   article's own topic and tree order, with `Step N of M` beside each link.
+   The first article in a topic has no Previous and the last has no Next; a
+   one-article topic shows neither, and the row never leaves an empty half.
+   A link is 44 px tall on a phone, and at 320 px the row stacks with Previous
+   above Next, both full width.
 8. Related lives in the right rail, not at the foot of the article: the two or
    three articles the reader most likely needs next, chosen by the job the
    reader is finishing and not by topic neighbours. An article with no honest

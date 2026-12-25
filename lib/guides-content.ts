@@ -7121,19 +7121,23 @@ export function articleOrder(): HelpArticle[] {
   );
 }
 
-/** The article before and after this one in the tree, so the reader can walk it. */
+/** The article before and after this one in its own topic, with its tree position. */
 export function articleNeighbours(article: HelpArticle): {
   previous?: HelpArticle;
   next?: HelpArticle;
+  position: number;
+  total: number;
 } {
-  const order = articleOrder();
+  const order = articleOrder().filter((entry) => entry.topic === article.topic);
   const at = order.findIndex(
     (entry) => entry.topic === article.topic && entry.slug === article.slug,
   );
-  if (at < 0) return {};
+  if (at < 0) return { position: 0, total: 0 };
   return {
     previous: at > 0 ? order[at - 1] : undefined,
     next: at < order.length - 1 ? order[at + 1] : undefined,
+    position: at + 1,
+    total: order.length,
   };
 }
 

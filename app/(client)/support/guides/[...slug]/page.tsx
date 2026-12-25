@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Notice } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { HelpArticleNav } from "@/features/help/components/HelpArticleNav";
 import { HelpFrame } from "@/features/help/components/HelpFrame";
 import { HelpRail } from "@/features/help/components/HelpRail";
 import { HelpStepPlayer } from "@/features/help/components/HelpStepPlayer";
@@ -46,7 +45,7 @@ export default async function HelpArticlePage({
   const topic = article ? getTopic(article.topic) : undefined;
   if (!article || !topic) notFound();
 
-  const { previous, next } = articleNeighbours(article);
+  const { previous, next, position, total } = articleNeighbours(article);
 
   return (
     <HelpFrame
@@ -137,33 +136,13 @@ export default async function HelpArticlePage({
         </p>
       </section>
 
-      {previous || next ? (
-        <nav
-          aria-label="Article order"
-          className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4"
-        >
-          {previous ? (
-            <Link
-              href={articleHref(previous)}
-              rel="prev"
-              className="flex min-h-11 min-w-0 items-center gap-1 text-sm text-ink hover:text-accent"
-            >
-              <ChevronLeft className="size-4 shrink-0 text-muted" aria-hidden />
-              <span className="min-w-0">Previous: {previous.title}</span>
-            </Link>
-          ) : null}
-          {next ? (
-            <Link
-              href={articleHref(next)}
-              rel="next"
-              className="ml-auto flex min-h-11 min-w-0 items-center gap-1 text-right text-sm text-ink hover:text-accent"
-            >
-              <span className="min-w-0">Next: {next.title}</span>
-              <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-            </Link>
-          ) : null}
-        </nav>
-      ) : null}
+      <HelpArticleNav
+        previous={previous}
+        next={next}
+        position={position}
+        total={total}
+        hrefForArticle={articleHref}
+      />
 
       <p hidden data-help-source={article.source}>
         {article.source}

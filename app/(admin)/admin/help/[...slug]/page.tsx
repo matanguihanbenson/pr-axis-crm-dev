@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Notice } from "@/components/shared/ErrorBox";
 import { PageHeader } from "@/components/shared/PageHeader";
+import { HelpArticleNav } from "@/features/help/components/HelpArticleNav";
 import { HelpFrame } from "@/features/help/components/HelpFrame";
 import { HelpPanel } from "@/features/help/components/HelpPanel";
 import { HelpRailView } from "@/features/help/components/HelpRail";
@@ -54,7 +53,7 @@ export default async function AdminHelpArticlePage({
   const topic = article ? getAdminTopic(article.topic) : undefined;
   if (!article || !topic) notFound();
 
-  const { previous, next } = adminArticleNeighbours(article);
+  const { previous, next, position, total } = adminArticleNeighbours(article);
 
   return (
     <HelpFrame
@@ -162,33 +161,13 @@ export default async function AdminHelpArticlePage({
           </p>
         </section>
 
-        {previous || next ? (
-          <nav
-            aria-label="Article order"
-            className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-hairline pt-4"
-          >
-            {previous ? (
-              <Link
-                href={adminArticleHref(previous)}
-                rel="prev"
-                className="flex min-h-11 min-w-0 items-center gap-1 text-sm text-ink hover:text-accent"
-              >
-                <ChevronLeft className="size-4 shrink-0 text-muted" aria-hidden />
-                <span className="min-w-0">Previous: {previous.title}</span>
-              </Link>
-            ) : null}
-            {next ? (
-              <Link
-                href={adminArticleHref(next)}
-                rel="next"
-                className="ml-auto flex min-h-11 min-w-0 items-center gap-1 text-right text-sm text-ink hover:text-accent"
-              >
-                <span className="min-w-0">Next: {next.title}</span>
-                <ChevronRight className="size-4 shrink-0 text-muted" aria-hidden />
-              </Link>
-            ) : null}
-          </nav>
-        ) : null}
+        <HelpArticleNav
+          previous={previous}
+          next={next}
+          position={position}
+          total={total}
+          hrefForArticle={adminArticleHref}
+        />
 
         <p hidden data-help-source={article.source}>
           {article.source}

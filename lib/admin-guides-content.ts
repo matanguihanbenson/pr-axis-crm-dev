@@ -1063,15 +1063,19 @@ export function adminArticleOrder(): AdminHelpArticle[] {
 export function adminArticleNeighbours(article: AdminHelpArticle): {
   previous?: AdminHelpArticle;
   next?: AdminHelpArticle;
+  position: number;
+  total: number;
 } {
-  const order = adminArticleOrder();
+  const order = adminArticleOrder().filter((entry) => entry.topic === article.topic);
   const at = order.findIndex(
     (entry) => entry.topic === article.topic && entry.slug === article.slug,
   );
-  if (at < 0) return {};
+  if (at < 0) return { position: 0, total: 0 };
   return {
     previous: at > 0 ? order[at - 1] : undefined,
     next: at < order.length - 1 ? order[at + 1] : undefined,
+    position: at + 1,
+    total: order.length,
   };
 }
 

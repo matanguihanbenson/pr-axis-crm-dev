@@ -128,7 +128,9 @@ test("the Payments help article has right neighbours and working cross-links", (
   assert.ok(article, "payments help article is missing");
   const neighbours = articleNeighbours(article);
   assert.equal(neighbours.previous?.slug, "invoice-page");
-  assert.ok(neighbours.next, "payments article needs a next article");
+  assert.equal(neighbours.previous?.topic, "calendar-reviews");
+  assert.equal(neighbours.next, undefined, "payments article is last in its topic");
+  assert.equal(neighbours.position, neighbours.total);
   assert.ok(article.routes.includes("/payments"));
   assert.ok(article.routes.includes("/invoices/[id]"));
   const linkers = ARTICLES.filter((entry) =>
