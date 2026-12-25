@@ -5,20 +5,24 @@
  */
 
 import { userMessage } from "@/lib/errors";
-import { QUOTE_SEND } from "@/lib/quotes-words";
 
 export const MAIL_FAILURE_WORDS = {
   paused: "Email sending is paused. Turn it back on, then send again.",
   limit:
-    "This business has reached its sending limit. Nothing was sent. Raise the plan to send more.",
+    "This business has reached its sending limit for today. Nothing was sent. Raise the plan in Settings, Plan.",
   sender: "The sender address is not set. Ask pr-axis to set it, then send again.",
-  refused: "The mail service refused this message. Try again in a minute.",
-  unknown: "The message did not send. Try again in a minute.",
+  limitConfig:
+    "We could not check the sending limit, so nothing was sent. Ask pr-axis to set the mail limits.",
+  refused:
+    "The mail service refused this message. Nothing was sent. Try again in a minute, then ask pr-axis to check it.",
+  unknown:
+    "The email did not send. Nothing was sent and nothing changed. Try again in a minute, then ask pr-axis.",
 } as const;
 
 const PAUSED = userMessage("CRM_MAIL_PAUSED");
 const LIMIT = userMessage("CRM_MAIL_OVER_PLAN");
 const REFUSED = userMessage("CRM_MAIL_SEND_FAILED");
+const LIMIT_CONFIG = userMessage("CRM_MAIL_LIMIT_FAILED");
 
 /**
  * The sender refusal comes before any mail is built, so it has no message of
@@ -39,5 +43,6 @@ export function mailFailureLine(message: string | null | undefined): string {
   if (text === PAUSED) return MAIL_FAILURE_WORDS.paused;
   if (text === LIMIT) return MAIL_FAILURE_WORDS.limit;
   if (text === REFUSED) return MAIL_FAILURE_WORDS.refused;
-  return QUOTE_SEND.failed;
+  if (text === LIMIT_CONFIG) return MAIL_FAILURE_WORDS.limitConfig;
+  return MAIL_FAILURE_WORDS.unknown;
 }

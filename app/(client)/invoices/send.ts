@@ -8,6 +8,7 @@ import {
   releaseCustomerInvoiceSend,
 } from "@/lib/db/customer-invoice-links";
 import { planFeatureRefusal } from "@/lib/db/limits";
+import { mailFailureLine } from "@/lib/mail-failure-words";
 import type { Tenant } from "@/lib/db/types";
 import { buildInvoiceAttachment } from "@/lib/invoice-pdf";
 import { INVOICE_SEND, invoiceTotalWords } from "@/lib/invoice-words";
@@ -101,7 +102,9 @@ export async function sendInvoiceToCustomer(
 
   if (!sent.ok) {
     await releaseCustomerInvoiceSend(admin, tenantId, invoice.id, token);
-    return { status: "failed", message: INVOICE_SEND.failed };
+    // The shared sender already names why the mail stopped; this passes that
+    // reason to the screen instead of the same line for every cause.
+    return { status: "failed", message: mailFailureLine(sent.message) };
   }
 
   const marked = await markCustomerInvoiceSent(admin, tenantId, invoice.id, token, now);

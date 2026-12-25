@@ -5288,6 +5288,8 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If the send says **This person has no email address. Add one before you send.**, add the email on the person's card first.",
+      "If the send says **We could not check the sending limit, so nothing was sent. Ask pr-axis to set the mail limits.**, send pr-axis that line. The quote stays a draft until a send works.",
+      "If the send says **The mail service refused this message. Nothing was sent. Try again in a minute, then ask pr-axis to check it.**, send again in a minute. Write down the time in case the same line comes back.",
       "If a quote is past its end date, it reads **Expired** and the presses close. Make a new quote for the customer.",
       "If a quote is answered, declined or past its end date, the send press goes away and the page reads **This quote is closed. Make a new quote to send again.**",
       "If the customer's link stays open on an answered or ended quote, the page shows the quote and its status line, and the answer buttons are gone. Read the saved answer on the quote in the app.",
@@ -5421,7 +5423,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the plain line when a chase is refused or fails.",
-        see: "A second chase the same day reads **This quote was already chased today. Try again tomorrow.** An answered quote reads **This quote is already answered. It cannot be chased.** An expired quote reads **This quote has expired. It cannot be chased.** A failed send reads **The follow-up email did not send. Try again in a minute.**",
+        see: "A second chase the same day reads **This quote was already chased today. Try again tomorrow.** An answered quote reads **This quote is already answered. It cannot be chased.** An expired quote reads **This quote has expired. It cannot be chased.** A failed send reads **The follow-up email did not send. Nothing was sent and the quote did not change. Try again, then ask pr-axis.**",
       },
       {
         text: "Press the contact name to open the contact, or press the row to open the quote.",
@@ -5485,7 +5487,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "This quote was already chased today. Try again tomorrow.",
       "This quote is already answered. It cannot be chased.",
       "This quote has expired. It cannot be chased.",
-      "The follow-up email did not send. Try again in a minute.",
+      "The follow-up email did not send. Nothing was sent and the quote did not change. Try again, then ask pr-axis.",
       "Open quote",
       "Make a copy",
       "Copy quote number",

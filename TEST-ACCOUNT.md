@@ -1,6 +1,8 @@
 # Test account
 
-Status: created in Supabase project `wrcclddbdwferrzwfdeb`, but sign-in is blocked until the browser key is corrected. The current `NEXT_PUBLIC_SUPABASE_ANON_KEY` in `.env.local` returns `401 Invalid API key`. After benny sets the correct publishable key in `.env.local` and Vercel, sign in with these details.
+Status: the browser key in `.env.local` works now, so sign-in works locally and on the dev app.
+
+## Sign-up test account
 
 - Email: `signup.proof.20261225@pr-axis.dev`
 - Password: `SignupProof-2026!`
@@ -10,4 +12,16 @@ Status: created in Supabase project `wrcclddbdwferrzwfdeb`, but sign-in is block
 - Sign in at: `https://dev-app.pr-axisdev.com/login`
 - Local sign-in address: `http://localhost:3000/login`
 
-Record state: the auth user, profile, owner row (`tenant_members.client_admin`) and `tenant.created` audit row exist. The business is in `onboarding` status. Email verification and the first setup steps were not reached because sign-up stopped when the session failed with `Invalid API key`.
+The auth user, profile, owner row (`tenant_members.client_admin`) and `tenant.created` audit row exist. The business is in `onboarding` status.
+
+## Quote send test account
+
+- Email: `quote.reason.20261225q@pr-axis.dev`
+- Password: `QuoteReason-2026!`
+- Business name: `Quote Reason 20261225q`
+- Business slug: `quote-reason-20261225q`
+- Plan: Starter
+- Quote: `Q-001`, `Fix the kitchen sink`, 150.00, with one line of work
+- Contact on the quote: `Ana Screen`, `ana.screen@example.com` (a test address that receives nothing)
+
+Sign in with this account, open **Quotes**, then `Q-001`, and press **Send to customer**. The screen now names the mail cause in plain words. This business sends with the real mail provider, so keep the contact address at `example.com`.

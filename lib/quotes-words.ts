@@ -174,7 +174,8 @@ export const QUOTE_SEND = {
   answered: "The customer already answered this quote. It cannot be sent again.",
   closed: "This quote is closed. Make a new quote to send again.",
   changed: "This quote changed before the send. Reload the page and check it, then try again.",
-  failed: "The quote did not send. Try again in a minute.",
+  failed:
+    "The quote did not send. Nothing was sent and the quote did not change. Try again, then ask pr-axis.",
 } as const;
 
 export const QUOTE_CHASE = {
@@ -190,7 +191,8 @@ export const QUOTE_CHASE = {
   noEmail: "This person has no email address. Add one before you chase.",
   noLink: "This quote has no link yet. Send the quote to the customer first.",
   changed: "This quote changed before the chase. Reload the page and check it, then try again.",
-  failed: "The follow-up email did not send. Try again in a minute.",
+  failed:
+    "The follow-up email did not send. Nothing was sent and the quote did not change. Try again, then ask pr-axis.",
   lastChasedToday: "Last chased today",
   lastChased: (dateWords: string) => `Last chased ${dateWords}`,
 } as const;
