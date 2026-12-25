@@ -1841,7 +1841,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. When Quotes is on, the **Money** block near **Time** shows what this person was billed, paid and still owes, and opens the **Statement** page for every open invoice. When Projects is on, the **Time** block shows logged hours for this person. Each empty section says there is nothing yet.",
+      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. When Quotes is on, the **Money** block near **Time** shows **Total billed**, **Paid** and **Still owed** with a **Statement** link next to **Still owed**, a short history line and recent invoices. Below it, **Recent money activity** lists the newest invoices, payments and quotes for this person. When Projects is on, the **Projects** block shows each project with its stage, due date and tracked hours, and the **Time** block shows logged hours for this person. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
@@ -1861,7 +1861,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "If Projects is on, read **Projects** for the work linked to this person.",
-        see: "Each project with its stage and due date, or **No project is set up for this person yet.** Press **Add project** to add one for this person, or **All projects** to open Projects.",
+        see: "Each project with its stage, due date and tracked hours, such as **3.5 h tracked**, and every row opens its project page. When this person has no project yet, it reads **No projects yet.** Press **Add project** to add one for this person, or **All projects** to open Projects.",
       },
       {
         text: "If Projects is on, read **Time** below the existing blocks.",
@@ -1877,27 +1877,35 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "If Quotes is on, read **Money** below the existing blocks, near **Time**.",
-        see: "**Invoiced**, **Paid** and **Still owed** in your business currency, with no decimals for whole amounts. **Invoiced** adds sent and paid invoices for this person. **Paid** adds the payments you recorded for this person, so a part payment counts once. **Still owed** is what sent invoices still have a balance today. **Draft** and **Void** invoices count in neither **Invoiced** nor **Still owed**. The question mark explains the same rules as the Dashboard money card.",
+        see: "**Total billed**, **Paid** and **Still owed** in your business currency, with no decimals for whole amounts. **Total billed** adds sent and paid invoices for this person. **Paid** adds the payments you recorded for this person, so a part payment counts once. **Still owed** is what sent invoices still have a balance today, the same rule as the **Statement** page. **Draft** and **Void** invoices count in neither **Total billed** nor **Still owed**. Next to **Still owed**, press **Statement** to open the statement page for this person. The question mark explains the same rules as the Dashboard money card.",
       },
       {
         text: "Read the invoice rows under the three numbers.",
         see: "The last three invoices, newest first, each with the invoice number, amount, a plain state word (**Draft**, **Sent**, **Paid**, **Void** or **Part paid**) and the due day words, such as **3 days late**, **due tomorrow** or **due 30 Dec**. Press a row to open its invoice. Press **Show more** to load more invoices from the server.",
       },
       {
-        text: "Read the line under the invoice rows.",
-        see: "**First invoiced** shows the day this person was first invoiced and **Last payment** shows the day of their last recorded payment, in plain words. When no payment is recorded, it reads **No payment recorded yet.**",
+        text: "Read the history line under the three numbers.",
+        see: "**Added** shows the day this person was added, **First invoiced** shows the day they were first invoiced, then the invoice count, such as **4 invoices**, and **Last payment** shows the day of their last recorded payment, in plain words. When no payment is recorded, it reads **No payment recorded yet.**",
       },
       {
         text: "When this person has no invoices, read **No invoices for this customer yet.** and press **Open invoices** to open the invoice list.",
         see: "The **Money** block still shows when Quotes is on. It is hidden when Quotes is off. The invoice rows and **Open invoices** open the invoice list filtered to this person.",
       },
       {
-        text: "To show one person every open invoice, press **Statement** in the **Money** block.",
+        text: "To show one person every open invoice, press **Statement** next to **Still owed** in the **Money** block.",
         see: "The **Statement** page lists every sent invoice for this person that still has money owed, oldest first. Each row shows the invoice number and link, **Issue date**, **Due date**, **Total**, **Paid** and **Still owed**, with **Overdue by ...** when the due day has passed and money is still owed. Paid, void and draft invoices are left out. At the bottom, **Total still owed** gives the full balance with your business name. When nothing is owed, it reads **Nothing is owed for this customer.**",
       },
       {
         text: "Press **Download statement** to save the page as a PDF, or **Copy statement link** to share a read-only page with the customer.",
         see: "**Download statement** saves a PDF with the same rows and business name in your business colour. **Copy statement link** makes a read-only page the customer can open without signing in and copies the link; it shows only this person's open invoices. Press **Turn off statement link** and confirm with **Turn off** to stop the link working. A closed link reads **This statement is not available.**",
+      },
+      {
+        text: "Read **Recent money activity** below **Money**.",
+        see: "The newest invoices, payments and quotes for this person, newest first, at most eight rows. Each row shows its date, a short line such as **Invoice INV-100 created**, **Payment received on invoice INV-100** or **Quote Q-100 sent: Kitchen remodel**, and the amount in your business currency. Press a row to open its invoice or quote. Press **See all** to open the **Activity** tab for the rest. Each row belongs to this person only.",
+      },
+      {
+        text: "When this person has no invoices, payments or quotes, read **No invoices, payments or quotes for this person yet.**",
+        see: "The **Recent money activity** card stays with its plain line when Quotes is on, and it shows only to a user allowed to see money.",
       },
       {
         text: "Read **Next follow-up**.",
@@ -1986,7 +1994,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/ContactStory.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/contact-story.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-490; D-511; D-514; D-521; D-526; D-535",
+      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/ContactStory.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/contact-story.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; components/ui/Card.tsx; lib/contact-activity.ts; lib/db/contact-activity.ts; components/client/contacts/ContactRecentActivityCard.tsx; tests/contact-story.test.mjs; D-490; D-511; D-514; D-521; D-526; D-535; D-537",
     labels: [
       "Contacts",
       "Contact",
@@ -2012,9 +2020,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Invoiced",
       "Still owed",
       "Part paid",
+      "Added",
       "First invoiced",
       "Last payment",
       "No payment recorded yet.",
+      "Recent money activity",
+      "No invoices, payments or quotes for this person yet.",
+      "See all",
+      "No projects yet.",
       "No invoices for this customer yet.",
       "Statement",
       "Issue date",
