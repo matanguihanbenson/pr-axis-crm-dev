@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LoginShell } from "@/components/auth/LoginShell";
+import { AuthFrame } from "@/components/auth/AuthFrame";
 import { AuthLinkNotice } from "@/components/auth/AuthLinkNotice";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -20,7 +20,7 @@ export default async function LoginPage({
   const reset = typeof params.reset === "string" ? params.reset : undefined;
   if (!isSupabaseConfigured()) {
     return (
-      <LoginShell>
+      <AuthFrame>
         <ErrorBox
           error={new AppError("CRM_CONFIG_MISSING", {
             detail: {
@@ -34,14 +34,14 @@ export default async function LoginPage({
           })}
           showCode
         />
-      </LoginShell>
+      </AuthFrame>
     );
   }
 
   const turnstile = await getTurnstileConfig();
 
   return (
-    <LoginShell>
+    <AuthFrame>
       <div className="space-y-4">
         <AuthLinkNotice reset={reset} />
         <LoginForm
@@ -51,6 +51,6 @@ export default async function LoginPage({
           startInReset={reset === "expired"}
         />
       </div>
-          </LoginShell>
-    );
+    </AuthFrame>
+  );
 }

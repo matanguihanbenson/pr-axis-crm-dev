@@ -204,6 +204,7 @@ body {
 */
 @media (max-width: 48rem) {
   .astryx-button:not(.astryx-field .astryx-button),
+  .astryx-field .astryx-input-group .astryx-button,
   .touch-target {
     min-width: 2.75rem;
     min-height: 2.75rem;
@@ -217,6 +218,7 @@ body {
      thumb gets 2.75rem and the border, the text and the corner keep one
      height. Growing the control instead put it outside its own frame. */
   .astryx-text-input,
+  .astryx-input-group,
   .astryx-selector {
     min-height: 2.75rem;
   }

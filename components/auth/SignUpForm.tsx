@@ -70,7 +70,7 @@ export function SignUpForm() {
         </p>
       ) : null}
 
-      <Button type="submit" variant="primary" size="lg" className="w-full" isLoading={pending}>
+      <Button type="submit" variant="primary" size="lg" className="min-h-11 w-full" isLoading={pending}>
         Create account
       </Button>
     </form>

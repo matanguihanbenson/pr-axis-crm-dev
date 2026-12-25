@@ -189,7 +189,7 @@ export function LoginForm({
         type="submit"
         variant="primary"
         size="lg"
-        className="w-full"
+        className="min-h-11 w-full"
         isLoading={pending}
       >
         {mode === "signin" ? "Sign in" : "Send reset link"}

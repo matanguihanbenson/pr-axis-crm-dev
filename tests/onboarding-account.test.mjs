@@ -108,7 +108,7 @@ test("the exit control offers a back or close control and Sign in instead at eve
   assert.match(exit, /isLoading=\{pending\}/);
   assert.match(exit, /disabled=\{pending\}/);
 
-  assert.match(signupPage, /<AuthShell headerAction=\{<OnboardingExit mode="link" \/>\}>/);
+  assert.match(signupPage, /<AuthFrame topAction=\{<OnboardingExit mode="link" \/>\}>/);
   assert.match(verifyPage, /<AuthShell headerAction=\{<OnboardingExit \/>\}>/);
   assert.match(verifyPage, /<OnboardingExit \/>/);
   assert.match(invitedPage, /<AuthShell headerAction=\{<OnboardingExit mode="link" \/>\}>/);

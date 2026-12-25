@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { AuthShell } from "@/components/auth/AuthShell";
+import { AuthFrame } from "@/components/auth/AuthFrame";
 import { SignUpForm } from "@/components/auth/SignUpForm";
 import { OnboardingExit } from "@/components/onboarding/OnboardingExit";
 import { ErrorBox } from "@/components/shared/ErrorBox";
@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 export default async function SignUpPage() {
   if (!isSupabaseConfigured()) {
     return (
-      <AuthShell headerAction={<OnboardingExit mode="link" />}>
+      <AuthFrame topAction={<OnboardingExit mode="link" />}>
         <ErrorBox
           error={new AppError("CRM_CONFIG_MISSING", {
             detail: {
@@ -27,7 +27,7 @@ export default async function SignUpPage() {
           })}
           showCode
         />
-      </AuthShell>
+      </AuthFrame>
     );
   }
 
@@ -40,8 +40,8 @@ export default async function SignUpPage() {
   }
 
   return (
-    <AuthShell headerAction={<OnboardingExit mode="link" />}>
+    <AuthFrame topAction={<OnboardingExit mode="link" />}>
       <SignUpForm />
-    </AuthShell>
+    </AuthFrame>
   );
 }
