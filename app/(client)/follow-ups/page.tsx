@@ -30,6 +30,7 @@ async function FollowUps({
   today,
   search,
   owner,
+  due,
   canWrite,
 }: {
   tenantId: string;
@@ -37,6 +38,7 @@ async function FollowUps({
   today: string;
   search: string;
   owner: "me" | null;
+  due: "today" | null;
   canWrite: boolean;
 }) {
   const supabase = await getServerSupabase();
@@ -56,6 +58,7 @@ async function FollowUps({
       today,
       ownerId: owner === "me" ? userId : null,
       search,
+      due,
     }),
     followUpAssignees(supabase),
   ]);
@@ -69,21 +72,35 @@ async function FollowUps({
   const ownerLabels = members.ok
     ? Object.fromEntries(members.data.map((member) => [member.id, member.label]))
     : {};
-  const filtered = Boolean(search) || owner === "me";
+  const filtered = Boolean(search) || owner === "me" || due === "today";
 
   return (
     <>
       <p className="text-sm font-medium tabular-nums text-ink">
         {FOLLOW_UP_SUMMARY.open(result.data.total, result.data.overdue)}
       </p>
+      {due === "today" && (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+          <span>
+            Showing: <span className="font-semibold">Due today or late</span>
+          </span>
+          <span className="text-muted">or</span>
+          <Link
+            href={followUpHref({ q: search, owner })}
+            className="inline-flex min-h-11 items-center text-accent underline-offset-2 hover:underline"
+          >
+            clear the filter
+          </Link>
+        </p>
+      )}
 
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
           <ViewSwitcher
             label="Follow-up owner"
             items={[
-              { value: "all", label: "Everyone", href: followUpHref({ q: search }), isActive: owner === null },
-              { value: "me", label: "Me", href: followUpHref({ q: search, owner: "me" }), isActive: owner === "me" },
+              { value: "all", label: "Everyone", href: followUpHref({ q: search, due }), isActive: owner === null },
+              { value: "me", label: "Me", href: followUpHref({ q: search, owner: "me", due }), isActive: owner === "me" },
             ]}
           />
           <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -113,7 +130,7 @@ async function FollowUps({
 export default async function FollowUpsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; owner?: string }>;
+  searchParams: Promise<{ q?: string; owner?: string; due?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -131,6 +148,7 @@ export default async function FollowUpsPage({
   const params = await searchParams;
   const search = z.string().trim().max(80).catch("").parse(params.q);
   const owner = params.owner === "me" ? "me" : null;
+  const due = params.due === "today" ? "today" : null;
   const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
 
   return (
@@ -154,6 +172,7 @@ export default async function FollowUpsPage({
           today={today}
           search={search}
           owner={owner}
+          due={due}
           canWrite={can(role, "contacts.write")}
         />
       </Suspense>

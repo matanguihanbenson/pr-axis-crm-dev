@@ -147,9 +147,12 @@ test("a week with nothing to report gets one short line, not a list of zeros", (
 
 test("the numbers come from the page rules, and the route is the daily one", () => {
   assert.ok(reader.includes('.in("lifecycle", ["lead", "later"])'));
-  // Quotes waiting reuses the Quotes page rule instead of a second copy.
-  assert.ok(reader.includes("quoteWaitingOr(today)"));
-  assert.ok(readFileSync("lib/db/quotes.ts", "utf8").includes("export function quoteWaitingOr"));
+  // Quotes waiting reuses the Quotes page rule through one shared count helper.
+  assert.ok(reader.includes("countQuotesWaiting(admin, business.id, today)"));
+  const quotesDb = readFileSync("lib/db/quotes.ts", "utf8");
+  assert.ok(quotesDb.includes("export function quoteWaitingOr"));
+  assert.ok(quotesDb.includes("export async function countQuotesWaiting"));
+  assert.ok(quotesDb.includes("quoteWaitingOr(today)"));
   assert.ok(reader.includes('quote.status !== "accepted"'));
   assert.ok(reader.includes("quoteTotalCents("));
   assert.ok(reader.includes('.gte("paid_on", from)'));

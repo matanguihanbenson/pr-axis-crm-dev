@@ -2826,22 +2826,22 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "The Dashboard",
     answer:
-      "The **Dashboard** is the first screen after sign-in. For a new business, **Set up your business** sits at the top until all four steps are done, the business has a client and an invoice, or someone presses **Hide this**. Under it, the **Today** card shows the late invoices, tasks due, leads to answer and running timers that need you now. Below it, **Today** leads with one row of counts for tasks due today, visits today and invoices past due. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts, with **Money this month** under them. When Projects is on, **Your week** follows **Overview** with hours logged this week. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
+      "The **Dashboard** is the first screen after sign-in. **What needs you today** sits at the very top with four counts, each a link to its filtered list: invoices past due, quotes waiting on a reply, tasks due today or late, and appointments today. For a new business, **Set up your business** sits under the strip until all four steps are done, the business has a client and an invoice, or someone presses **Hide this**. Under it, the **Today** card shows the late invoices, tasks due, leads to answer and running timers that need you now. **Needs you today** lists overdue invoices, today's and upcoming visits, deals that need a nudge, and messages waiting for a reply. **Quick actions** follows. The **Overview** area pairs **Money**, when Quotes is on, beside the four counts, with **Money this month** under them. When Projects is on, **Your week** follows **Overview** with hours logged this week. **Follow-ups and leads** pairs **Follow-ups** beside **Leads by source, this week** and **Needs attention** when those are on. **Recent activity** closes the page with the newest few changes across contacts and deals.",
     steps: [
       {
-        text: "If this is a new business, start with **Set up your business** above **Today**.",
+        text: "Start with **What needs you today** at the top. Each card is one count and one plain line that opens the list filtered to what that count means.",
+        see: "Four cards side by side on desktop and stacked on a phone: **3 invoices past due** with a line such as **The oldest is 12 days late**, **2 quotes waiting on a reply** with **Sent and not answered yet**, **4 tasks due today or late** with **The oldest is 2 days late** or **All are due today**, and **1 appointment today** with **The first starts at 9:00 AM**. Each card opens its filtered list: **Invoices** with **Overdue** selected, **Quotes** with **Waiting** selected, **Follow-ups** with **Due today or late** selected, and **Calendar** on today's day. A person whose role cannot see money does not see the invoice card. Staff see only their own tasks in the task count, and the task link opens **Follow-ups** with **Me** selected. When a card is zero it shows a calm line instead of a zero: **No invoices past due**, **No quotes are waiting on a reply**, **No tasks are due today or late**, or **No appointments today**. When all four cards are zero, the strip becomes one line: **Nothing is waiting on you today.** and the rest of the Dashboard stays the same. No card shows a money amount.",
+      },
+      {
+        text: "If this is a new business, start with **Set up your business** under the strip.",
         see: "Four rows with an open circle or **Done**, and a link to the page for each row. Press **Hide this** to hide the card for the business. The card also hides itself when all four rows show **Done**, or when the business has both a client and an invoice.",
       },
       {
-        text: "Read the **Today** card first. Each group shows only when it has something.",
+        text: "Read the **Today** card next. Each group shows only when it has something.",
         see: "**Late invoices** lists up to three sent invoices past their due day with money still owed, with the customer, the amount and **3 days late**, then a count such as **2 more late invoices** that opens **Owed to you** in **Reports**. **Tasks due** lists up to three open tasks due today or earlier, with the task title, its project and **due today** or **2 days late**, then a count such as **2 more tasks** that opens **Tasks**. **Leads to answer** lists up to three leads with no reply or no contact yet, older than a day, with the name and a wait such as **Waiting 2 days**, then a count such as **2 more leads** that opens **Leads**. **Running timers** lists every timer running now, with the task, the project, the person and the time such as **1h 30m**. Each row opens its record. Staff see their own tasks and their own timer; invoices and leads show the same rows those pages show to staff. When all four groups are empty, the card reads **Nothing needs you today.** and stays one line.",
       },
       {
-        text: "Under the checklist, read the **Today** row.",
-        see: "Three counts side by side on desktop and stacked on a phone: **4 tasks due today**, **2 visits today**, and **1 invoice past due**. Each count is a link. **tasks due today** counts open tasks due today assigned to you and opens **Follow-ups** with **Me** selected. **visits today** counts visits booked for today and opens **Visits**. **invoices past due** counts sent invoices past the due day with money still owed and opens **Invoices** with **Sent** selected. When a count is zero it shows a plain line: **No tasks due today.**, **No visits booked for today.**, or **No invoice is overdue.** Snoozed, done and archived rows are not counted.",
-      },
-      {
-        text: "Under the row, read **Needs you today**. It shows what needs a decision first.",
+        text: "Under the **Today** card, read **Needs you today**. It shows what needs a decision first.",
         see: "**Overdue invoices** gives the count, the total still owed, and the oldest one or two overdue invoices with customer and amount. **Today and next visits** lists today's visits and the next few upcoming visits with time, contact and service. **Deals that need a nudge** lists open deals whose next action is past due or that have no activity for 7 days. **Waiting for replies** lists people who wrote in and have not had a reply. Each row opens the record or conversation it names. When a group is empty it says so in one sentence, as in **No visits booked for today.**",
       },
       {
@@ -2891,16 +2891,24 @@ export const ARTICLES: readonly HelpArticle[] = [
     ],
     ifThisDoesNotWork: [
       "If one card shows a short error, press its **Try again** press. The other cards stay on the screen.",
-      "If a count in the **Today** row is zero, read its plain line: **No tasks due today.**, **No visits booked for today.**, or **No invoice is overdue.** Open the page from the menu to check the rows.",
+      "If a card in **What needs you today** is zero, read its calm line: **No invoices past due**, **No quotes are waiting on a reply**, **No tasks are due today or late**, or **No appointments today**. When all four are zero, read **Nothing is waiting on you today.** Open the page from its card or the menu to check the rows.",
       "If a number reads **0** and you expect a lead, open **Leads** and check the source and the date.",
     ],
     whatHappensNext:
       "Read [[start-here/your-first-day]] for the first week, or [[leads/what-the-leads-page-shows]] to work the list behind the counts.",
     related: ["start-here/your-first-day", "leads/what-the-leads-page-shows", "inbox-messages/the-notifications-page"],
     source:
-      "app/(client)/dashboard/page.tsx; components/client/DashboardTodayCard.tsx; components/client/NeedsYouToday.tsx; components/client/DashboardTodayRow.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/MoneyThisMonthCard.tsx; components/client/YourWeekCard.tsx; components/client/FirstRunChecklist.tsx; lib/first-run-checklist.ts; lib/db/first-run-checklist.ts; lib/dashboard-today-card.ts; lib/db/dashboard-today-card.ts; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/dashboard-time.ts; lib/dashboard-time.ts; lib/db/reports-owed.ts; lib/db/tasks.ts; lib/db/leads.ts; lib/db/time-entries.ts; lib/db/profile-names.ts; lib/db/money.ts; lib/db/money-month.ts; lib/money-month.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts; supabase/migrations/20261222140000_dashboard_time_week.sql",
+      "app/(client)/dashboard/page.tsx; components/client/DashboardNeedsToday.tsx; components/client/DashboardTodayCard.tsx; components/client/NeedsYouToday.tsx; components/client/RecentActivity.tsx; components/client/MoneyCard.tsx; components/client/MoneyThisMonthCard.tsx; components/client/YourWeekCard.tsx; components/client/FirstRunChecklist.tsx; lib/dashboard-needs-today.ts; lib/db/dashboard-needs-today.ts; lib/db/quotes.ts; lib/quote-list.ts; lib/calendar-month.ts; lib/first-run-checklist.ts; lib/db/first-run-checklist.ts; lib/dashboard-today-card.ts; lib/db/dashboard-today-card.ts; lib/db/dashboard-today.ts; lib/db/dashboard-activity.ts; lib/db/dashboard.ts; lib/db/dashboard-time.ts; lib/dashboard-time.ts; lib/db/reports-owed.ts; lib/db/tasks.ts; lib/db/leads.ts; lib/db/time-entries.ts; lib/db/profile-names.ts; lib/db/money.ts; lib/db/money-month.ts; lib/money-month.ts; lib/money-words.ts; lib/follow-up.ts; lib/follow-ups.ts; lib/invoice-list.ts; supabase/migrations/20261222140000_dashboard_time_week.sql",
     labels: [
       "Dashboard",
+      "What needs you today",
+      "Nothing is waiting on you today.",
+      "No invoices past due",
+      "No quotes are waiting on a reply",
+      "No tasks are due today or late",
+      "No appointments today",
+      "Due today or late",
+      "clear the filter",
       "Today",
       "Overview",
       "Follow-ups and leads",
@@ -2916,14 +2924,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "All deals",
       "tasks due today",
       "task due today",
-      "visits today",
-      "visit today",
       "invoices past due",
       "invoice past due",
-      "Open tasks due today assigned to you.",
-      "Visits booked for today.",
-      "Sent invoices past the due date with money still owed.",
-      "No tasks due today.",
       "No invoice is overdue.",
       "No visits booked for today.",
       "No upcoming visits are booked.",

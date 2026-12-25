@@ -1,67 +1,11 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@supabase/supabase-js";
-import {
-  DASHBOARD_TODAY_COPY,
-  DashboardTodayRow,
-  dashboardTodayRowLabel,
-} from "@/components/client/DashboardTodayRow";
 
 /**
- * The dashboard's Today row: three linked counts from existing tenant records,
- * with snoozed, done, archived and foreign rows left out, plain zero lines,
- * and the links that open the matching list pages.
+ * The Dashboard's shared "needs you today" reader: open task counts for the
+ * signed-in owner, visits today, past-due invoices and the rows left out.
  */
-
-test("the Today row links each count with its number and label, side by side on desktop", () => {
-  const html = renderToStaticMarkup(
-    createElement(DashboardTodayRow, {
-      items: [
-        { key: "tasks", href: "/follow-ups?owner=me", count: 4 },
-        { key: "visits", href: "/visits", count: 2 },
-        { key: "invoices", href: "/invoices?state=sent", count: 3 },
-      ],
-    }),
-  );
-  assert.match(html, /grid-cols-1 gap-px bg-hairline/);
-  assert.match(html, /sm:grid-cols-3/);
-  assert.match(html, /min-h-11/);
-  assert.ok(html.includes('href="/follow-ups?owner=me"'));
-  assert.ok(html.includes('href="/visits"'));
-  assert.ok(html.includes('href="/invoices?state=sent"'));
-  assert.ok(html.includes('aria-label="4 tasks due today"'));
-  assert.ok(html.includes('aria-label="2 visits today"'));
-  assert.ok(html.includes('aria-label="3 invoices past due"'));
-  assert.match(html, />4<\/span>/);
-  assert.match(html, /tasks due today/);
-  assert.ok(html.includes(DASHBOARD_TODAY_COPY.tasks.meaning));
-  assert.ok(html.includes(DASHBOARD_TODAY_COPY.visits.meaning));
-  assert.ok(html.includes(DASHBOARD_TODAY_COPY.invoices.meaning));
-  assert.equal(dashboardTodayRowLabel("tasks", 1), "1 task due today");
-  assert.equal(dashboardTodayRowLabel("visits", 1), "1 visit today");
-  assert.equal(dashboardTodayRowLabel("invoices", 1), "1 invoice past due");
-});
-
-test("the Today row shows one plain line for each zero count and no dead link", () => {
-  const html = renderToStaticMarkup(
-    createElement(DashboardTodayRow, {
-      items: [
-        { key: "tasks", href: "/follow-ups?owner=me", count: 0 },
-        { key: "visits", href: "/visits", count: 0 },
-        { key: "invoices", href: "/invoices?state=sent", count: 0 },
-      ],
-    }),
-  );
-  assert.ok(html.includes("No tasks due today."));
-  assert.ok(html.includes("No visits booked for today."));
-  assert.ok(html.includes("No invoice is overdue."));
-  assert.match(html, /py-2 text-sm text-muted/);
-  assert.equal(html.includes("<a "), false);
-  assert.equal(html.includes("aria-label="), false);
-  assert.equal(html.includes(">0</span>"), false);
-});
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
@@ -490,7 +434,7 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(snapshot.overdue.data.items.some((item) => item.id === invoice1), false);
   });
 
-  test("an empty business returns zero counts and the row renders the three plain lines", async () => {
+  test("an empty business returns zero counts without an oldest late day", async () => {
     const snapshot = await getNeedsYouToday(
       clientC,
       tenantC,
@@ -508,19 +452,6 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(snapshot.tasks.data.count, 0);
     assert.equal(snapshot.visits.data.todayCount, 0);
     assert.equal(snapshot.overdue.data.count, 0);
-
-    const html = renderToStaticMarkup(
-      createElement(DashboardTodayRow, {
-        items: [
-          { key: "tasks", href: "/follow-ups?owner=me", count: snapshot.tasks.data.count },
-          { key: "visits", href: "/visits", count: snapshot.visits.data.todayCount },
-          { key: "invoices", href: "/invoices?state=sent", count: snapshot.overdue.data.count },
-        ],
-      }),
-    );
-    assert.ok(html.includes("No tasks due today."));
-    assert.ok(html.includes("No visits booked for today."));
-    assert.ok(html.includes("No invoice is overdue."));
-    assert.equal(html.includes("<a "), false);
+    assert.equal(snapshot.overdue.data.oldestDaysLate, null);
   });
 }

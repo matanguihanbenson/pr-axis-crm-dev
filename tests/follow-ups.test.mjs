@@ -230,11 +230,13 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(FOLLOW_UP_EMPTY.page, "No follow-ups yet.");
   });
 
-  test("the owner and the search stay in the address and the empty parts drop out", () => {
+  test("the owner, the due filter and the search stay in the address and the empty parts drop out", () => {
     assert.equal(followUpHref({}), "/follow-ups");
     assert.equal(followUpHref({ owner: "me" }), "/follow-ups?owner=me");
+    assert.equal(followUpHref({ due: "today" }), "/follow-ups?due=today");
     assert.equal(followUpHref({ q: " plumber " }), "/follow-ups?q=plumber");
     assert.equal(followUpHref({ q: "co", owner: "me" }), "/follow-ups?q=co&owner=me");
+    assert.equal(followUpHref({ q: "co", owner: "me", due: "today" }), "/follow-ups?q=co&owner=me&due=today");
     assert.equal(followUpHref({ q: "   " }), "/follow-ups");
   });
 
@@ -282,6 +284,15 @@ if (!url || !anonKey || !serviceKey) {
     const me = await listFollowUps(clientA, tenantA, { today, ownerId: ownerAId });
     assert.equal(me.ok, true, JSON.stringify(me));
     assert.deepEqual(me.data.rows.map((row) => row.title), ["Call the plumber"]);
+
+    const dueToday = await listFollowUps(clientA, tenantA, { today, due: "today" });
+    assert.equal(dueToday.ok, true, JSON.stringify(dueToday));
+    assert.deepEqual(
+      dueToday.data.rows.map((row) => row.title),
+      ["Late quote", "Call the plumber"],
+      "due=today keeps tasks due today or late and leaves out later tasks",
+    );
+    assert.equal(dueToday.data.total, 2);
 
     const byPerson = await listFollowUps(clientA, tenantA, { today, search: "Follow-up Person" });
     assert.equal(byPerson.ok, true, JSON.stringify(byPerson));

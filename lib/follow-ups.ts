@@ -86,17 +86,20 @@ export function groupFollowUps<T extends { due_date: string | null }>(
   return groups;
 }
 
-/** The page address keeps the owner and the search, and drops the empty ones. */
+/** The page address keeps the owner, the due filter and the search, and drops the empty ones. */
 export function followUpHref({
   q,
   owner,
+  due,
 }: {
   q?: string | null;
   owner?: "me" | null;
+  due?: "today" | null;
 }): string {
   const search = new URLSearchParams();
   if (q?.trim()) search.set("q", q.trim());
   if (owner === "me") search.set("owner", "me");
+  if (due === "today") search.set("due", "today");
   const query = search.toString();
   return query ? `/follow-ups?${query}` : "/follow-ups";
 }

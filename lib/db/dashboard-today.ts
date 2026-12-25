@@ -37,6 +37,7 @@ export type TodayTaskCount = {
 
 export type OverdueBlock = {
   count: number;
+  oldestDaysLate: number | null;
   totalCents: number;
   items: TodayItem[];
 };
@@ -195,18 +196,23 @@ export async function getNeedsYouToday(
         });
 
   const overdue: Result<OverdueBlock> = !invoicesOn
-    ? { ok: true, data: { count: 0, totalCents: 0, items: [] } }
+    ? { ok: true, data: { count: 0, oldestDaysLate: null, totalCents: 0, items: [] } }
     : await (async () => {
         const result = await getMoneyAtAGlance(supabase, tenantId, today);
         if (!result.ok) return result;
         const data = result.data;
+        const lateRows = data.rows.filter((row) => row.daysLate > 0);
+        const oldestDaysLate = lateRows.reduce<number | null>(
+          (oldest, row) => (oldest === null || row.daysLate > oldest ? row.daysLate : oldest),
+          null,
+        );
         return {
           ok: true as const,
           data: {
             count: data.pastDueCount,
+            oldestDaysLate,
             totalCents: data.pastDueCents,
-            items: data.rows
-              .filter((row) => row.daysLate > 0)
+            items: lateRows
               .slice(0, 2)
               .map((row) => ({
                 id: row.id,

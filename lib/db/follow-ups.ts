@@ -39,7 +39,13 @@ export async function listFollowUps(
     today,
     ownerId,
     search,
-  }: { today: string; ownerId?: string | null; search?: string | null },
+    due,
+  }: {
+    today: string;
+    ownerId?: string | null;
+    search?: string | null;
+    due?: "today" | null;
+  },
 ): Promise<Result<{ rows: FollowUpRow[]; total: number; overdue: number }>> {
   const term = search?.trim().slice(0, 80) ?? "";
   const [contacts, companies] = term
@@ -65,6 +71,7 @@ export async function listFollowUps(
         .eq("tenant_id", tenantId)
         .eq("status", "open");
       if (ownerId) request = request.eq("owner", ownerId);
+      if (due === "today") request = request.lte("due_date", today);
       if (term) request = request.or(searchFilter(term, contactIds, companyIds));
       return request
         .order("due_date", { nullsFirst: false })
@@ -77,12 +84,14 @@ export async function listFollowUps(
         >();
     }),
     query<number>(async () => {
-      const { count, error } = await supabase
+      let request = supabase
         .from("tasks")
         .select("id", { count: "exact", head: true })
         .eq("tenant_id", tenantId)
         .eq("status", "open")
         .lt("due_date", today);
+      if (ownerId) request = request.eq("owner", ownerId);
+      const { count, error } = await request;
       return { data: count, error };
     }),
   ]);

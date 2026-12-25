@@ -1,19 +1,15 @@
 import type { Metadata } from "next";
 import { NeedsYouToday, type TodaySection } from "@/components/client/NeedsYouToday";
-import {
-  DashboardTodayRow,
-  type DashboardTodayRowItem,
-} from "@/components/client/DashboardTodayRow";
+import { DashboardNeedsToday } from "@/components/client/DashboardNeedsToday";
 import { DashboardTodayCard } from "@/components/client/DashboardTodayCard";
 import { getDashboardTodayCard } from "@/lib/db/dashboard-today-card";
 import { RecentActivity } from "@/components/client/RecentActivity";
-import { getNeedsYouToday } from "@/lib/db/dashboard-today";
+import { getNeedsYouToday, type NeedsYouSnapshot } from "@/lib/db/dashboard-today";
+import { getDashboardNeedsToday } from "@/lib/db/dashboard-needs-today";
 import { getRecentActivity } from "@/lib/db/dashboard-activity";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
-import { followUpHref } from "@/lib/follow-ups";
-import { invoiceListHref } from "@/lib/invoice-list";
 import { can } from "@/lib/auth/roles";
 import { listLeadSources } from "@/lib/db/leads";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
@@ -250,35 +246,57 @@ async function TodayCardSection({
   return <DashboardTodayCard data={result.data} />;
 }
 
-async function NeedsYou({
+async function NeedsTodaySection({
   tenantId,
   enabled,
-  timeZone,
   features,
+  timeZone,
   asOf,
   currency,
   userId,
+  role,
+  needsYou,
 }: {
   tenantId: string;
   enabled: string[];
-  timeZone: string;
   features: string[];
+  timeZone: string;
   asOf: Date;
   currency: string | null;
   userId: string;
+  role: Parameters<typeof getDashboardNeedsToday>[2]["role"];
+  needsYou: Promise<NeedsYouSnapshot>;
 }) {
   const db = await getServerSupabase();
   if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
-  const now = await getNeedsYouToday(
-    db,
-    tenantId,
-    enabled,
-    features,
+  const result = await getDashboardNeedsToday(db, tenantId, {
+    enabledModuleIds: enabled,
+    enabledFeatureKeys: features,
     timeZone,
-    asOf,
+    now: asOf,
     currency,
     userId,
-  );
+    role,
+    needsYou,
+  });
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return <DashboardNeedsToday data={result.data} />;
+}
+
+async function NeedsYou({
+  tenantId,
+  enabled,
+  features,
+  currency,
+  needsYou,
+}: {
+  tenantId: string;
+  enabled: string[];
+  features: string[];
+  currency: string | null;
+  needsYou: Promise<NeedsYouSnapshot>;
+}) {
+  const now = await needsYou;
   const sections: TodaySection[] = [];
   const failures: ReactNode[] = [];
   const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
@@ -352,31 +370,8 @@ async function NeedsYou({
   if (tasksOn && !now.tasks.ok) {
     failures.push(<SectionFailure key="tasks" error={now.tasks.error} tenantId={tenantId} />);
   }
-  const todayRow: DashboardTodayRowItem[] = [];
-  if (tasksOn && now.tasks.ok) {
-    todayRow.push({
-      key: "tasks",
-      href: followUpHref({ owner: "me" }),
-      count: now.tasks.data.count,
-    });
-  }
-  if (calendarOn && now.visits.ok) {
-    todayRow.push({
-      key: "visits",
-      href: "/visits",
-      count: now.visits.data.todayCount,
-    });
-  }
-  if (invoicesOn && now.overdue.ok) {
-    todayRow.push({
-      key: "invoices",
-      href: invoiceListHref({ state: "sent" }),
-      count: now.overdue.data.count,
-    });
-  }
   return (
     <>
-      <DashboardTodayRow items={todayRow} />
       {sections.length > 0 && <NeedsYouToday sections={sections} currency={currency} />}
       {failures}
     </>
@@ -771,6 +766,16 @@ export default async function DashboardPage({
   const projectsOn =
     enabled.includes("core_crm") && features.includes(featureKey("core_crm", "projects"));
   const today = dateInZone(asOf, timeZone);
+  const needsYouToday = getNeedsYouToday(
+    supabase,
+    tenant.id,
+    enabled,
+    features,
+    timeZone,
+    asOf,
+    tenant.currency_code ?? null,
+    session.data.userId,
+  );
   const canAddLead = features.includes(featureKey("core_crm", "leads")) && can(role, "contacts.write");
   const canAddContact = contacts && can(role, "contacts.write");
   const canInvoice = invoicesOn && can(role, "settings.write");
@@ -792,6 +797,20 @@ export default async function DashboardPage({
       />
 
       <section aria-label="Dashboard" className="grid grid-cols-1 gap-y-6">
+        <Suspense fallback={<PanelSkeleton label="Loading what needs you today" compact />}>
+          <NeedsTodaySection
+            tenantId={tenant.id}
+            enabled={enabled}
+            features={features}
+            timeZone={timeZone}
+            asOf={asOf}
+            currency={tenant.currency_code ?? null}
+            userId={session.data.userId}
+            role={role}
+            needsYou={needsYouToday}
+          />
+        </Suspense>
+
         <Suspense fallback={<PanelSkeleton label="Loading first-run checklist" />}>
           <FirstRunChecklistSection tenantId={tenant.id} checklist={checklist} />
         </Suspense>
@@ -814,15 +833,13 @@ export default async function DashboardPage({
               role={role}
             />
           </Suspense>
-          <Suspense fallback={<PanelSkeleton label="Loading what needs you today" />}>
+          <Suspense fallback={<PanelSkeleton label="Loading needs you today" />}>
             <NeedsYou
               tenantId={tenant.id}
               enabled={enabled}
               features={features}
-              timeZone={timeZone}
-              asOf={asOf}
               currency={tenant.currency_code ?? null}
-              userId={session.data.userId}
+              needsYou={needsYouToday}
             />
           </Suspense>
         </section>

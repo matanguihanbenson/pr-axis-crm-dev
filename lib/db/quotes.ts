@@ -150,6 +150,23 @@ export function quoteWaitingOr(today: string): string {
   return `valid_until.is.null,valid_until.gte.${today}`;
 }
 
+/** Sent and not answered or ended: the Quotes page waiting filter, counted. */
+export async function countQuotesWaiting(
+  client: SupabaseClient,
+  tenantId: string,
+  today: string,
+): Promise<Result<number>> {
+  return query<number>(async () => {
+    const { count, error } = await client
+      .from("quotes")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "sent")
+      .or(quoteWaitingOr(today));
+    return { data: count ?? 0, error };
+  });
+}
+
 export async function listQuotes(
   client: SupabaseClient,
   tenantId: string,
