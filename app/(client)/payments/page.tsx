@@ -88,7 +88,9 @@ export default async function PaymentsPage({
   const params = await searchParams;
   const query = parsePaymentSearch(params.q);
   const range = parsePaymentRange(params.range);
-  const currency = tenant.currency_code ?? null;
+  // The business currency, with the Expenses page's fallback, so a business
+  // without one still sees its own money instead of zeros.
+  const currency = tenant.currency_code ?? "USD";
   const today = dateInZone(new Date(), tenant.timezone ?? "Asia/Manila");
   const thisMonth = paymentRangeBounds("month", today);
   const lastMonth = paymentRangeBounds("last-month", today);
