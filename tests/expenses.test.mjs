@@ -218,7 +218,10 @@ test("a long project or customer list says it is cut short, and the export pages
 test("a monthly copy shows no repeat switch", () => {
   const panel = readFileSync("components/client/expenses/ExpensesPanel.tsx", "utf8");
   assert.match(panel, /\{editing\?\.repeatSourceId \? \(/);
-  assert.match(panel, /setRepeatMonthly\(expense\.repeatSourceId \? false : expense\.repeatMonthly\)/);
+  assert.match(panel, /setRepeatRule\(expense\.repeatSourceId \? "none" : expense\.repeatRule\)/);
   const actions = readFileSync("app/(client)/expenses/actions.ts", "utf8");
-  assert.match(actions, /repeatMonthly: existing\.data\.repeatSourceId \? false : parsed\.data\.repeatMonthly/);
+  assert.match(
+    actions,
+    /const repeatRule: ExpenseRepeatRule = existing\.data\.repeatSourceId\s*\? "none"\s*: parsed\.data\.repeatRule;/,
+  );
 });
