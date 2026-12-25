@@ -454,7 +454,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Create your account** and type your **Email** and **Password**, then press **Create account**.",
-        see: "A six-digit code goes to your email and the next page asks for it.",
+        see: "A six-digit code goes to your email and the next page asks for it. A new account starts on **Starter**, the free plan. You can move to a paid plan later in **Settings**, under **Plan**.",
       },
       {
         text: "Type the **Code** from your email and press **Verify email**. If no code arrives, press **Send a new code**.",

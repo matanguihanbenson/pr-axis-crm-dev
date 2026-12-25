@@ -153,6 +153,9 @@ export async function createSelfServeTenant(
         contact_email: input.email,
         booking_link: bookingPageLink(slug.data),
         status: "onboarding",
+        // Starter is the free plan, so a new account starts there and never on
+        // a paid plan it has not bought.
+        plan: "starter",
       })
       .select("*")
       .single<Tenant>(),
