@@ -53,6 +53,11 @@ export const INVOICE_REFUSED = {
   alreadyInvoiced: "This quote already has an invoice.",
   closed: "A paid or void invoice cannot change.",
   failed: "The invoice was not saved. Try again.",
+  readOnly: "This business is read-only until a slot is added. Add a slot before making an invoice.",
+  setup: "This business is missing a setting the invoice needs. Ask pr-axis to check the business setup.",
+  numbering: "The next invoice number is already in use. Ask pr-axis to check the invoice numbering.",
+  badDates: "The invoice dates are not valid. Reload the quote page before making the invoice.",
+  notReadable: "The invoice was made, but it could not be opened. Ask pr-axis to check the invoice access settings.",
 };
 
 export const INVOICE_PRESS = {

@@ -40,6 +40,7 @@ import {
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import {
+  INVOICE_MAKE,
   INVOICE_PAYMENT,
   INVOICE_REFUSED,
   INVOICE_SEND,
@@ -77,6 +78,8 @@ async function context() {
 
 function refusal(error: AppError): string | null {
   const detail = JSON.stringify(error.detail ?? "").toLowerCase();
+  const databaseCode =
+    typeof error.detail.databaseCode === "string" ? error.detail.databaseCode : "";
   if (detail.includes("already has an invoice")) return INVOICE_REFUSED.alreadyInvoiced;
   if (detail.includes("a declined quote")) return INVOICE_REFUSED.declined;
   if (detail.includes("only an accepted or sent quote")) return INVOICE_REFUSED.notAccepted;
@@ -98,6 +101,34 @@ function refusal(error: AppError): string | null {
   if (detail.includes("only a draft or sent invoice can repeat")) return INVOICE_REPEAT.notRepeatable;
   if (detail.includes("that repeat is not in this business")) return INVOICE_REPEAT.notFound;
   if (detail.includes("a stopped repeat cannot start again")) return INVOICE_REPEAT.stoppedClosed;
+  if (
+    detail.includes("crm_business_read_only") ||
+    detail.includes("read-only until a slot is added")
+  ) {
+    return INVOICE_REFUSED.readOnly;
+  }
+  if (detail.includes("customer_invoices_tenant_number_idx")) {
+    return INVOICE_REFUSED.numbering;
+  }
+  if (
+    detail.includes("the issue day and due day are required") ||
+    detail.includes("the due day cannot be before the issue day")
+  ) {
+    return INVOICE_REFUSED.badDates;
+  }
+  if (detail.includes("invoice-not-readable")) return INVOICE_REFUSED.notReadable;
+  if (
+    error.code === "CRM_CONFIG_MISSING" ||
+    detail.includes("no-invoice-id") ||
+    ["42703", "42883", "42P01", "PGRST202", "PGRST205"].includes(databaseCode) ||
+    detail.includes("permission denied") ||
+    detail.includes("does not exist") ||
+    detail.includes("has no field") ||
+    detail.includes("could not find the function") ||
+    detail.includes("could not find the table")
+  ) {
+    return INVOICE_REFUSED.setup;
+  }
   return null;
 }
 
@@ -133,7 +164,7 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
     }
     const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
     const existing = await getInvoiceForQuote(supabase, tenantId, quoteId);
-    if (!existing.ok) return { error: await caught(existing.error, NOT_SAVED, tenantId) };
+    if (!existing.ok) return { error: await caught(existing.error, INVOICE_MAKE.failed, tenantId) };
     if (existing.data) {
       return {
         error: INVOICE_REFUSED.alreadyInvoiced,
@@ -158,7 +189,7 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
           };
         }
       }
-      return { error: await caught(result.error, NOT_SAVED, tenantId) };
+      return { error: await caught(result.error, INVOICE_MAKE.failed, tenantId) };
     }
 
     await recordActivity({
@@ -174,7 +205,7 @@ export async function makeInvoiceFromQuoteAction(quoteId: string): Promise<Invoi
     revalidatePath(`/quotes/${quoteId}`);
     return { error: null, id: result.data.id, number: result.data.number };
   } catch (cause) {
-    return { error: await caught(cause, NOT_SAVED, tenantId) };
+    return { error: await caught(cause, INVOICE_MAKE.failed, tenantId) };
   }
 }
 

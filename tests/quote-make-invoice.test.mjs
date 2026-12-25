@@ -173,6 +173,7 @@ function makeStore() {
   const invoices = [];
   let invoiceCount = 0;
   let lock = Promise.resolve();
+  let nextCreateFailure = null;
 
   function serialized(run) {
     const result = lock.then(run, run);
@@ -186,6 +187,9 @@ function makeStore() {
   return {
     quotes,
     invoices,
+    failNextCreate(error) {
+      nextCreateFailure = error;
+    },
     async getInvoice(tenantId, quoteId) {
       await new Promise((resolve) => setTimeout(resolve, 5));
       const found =
@@ -197,6 +201,11 @@ function makeStore() {
       };
     },
     async createInvoice(tenantId, quoteId, today) {
+      if (nextCreateFailure) {
+        const error = nextCreateFailure;
+        nextCreateFailure = null;
+        return { ok: false, error };
+      }
       return serialized(async () => {
         const quote = quotes.get(quoteId);
         if (!quote || quote.tenantId !== tenantId) {
@@ -369,6 +378,145 @@ test("two fast presses make one invoice", async () => {
   assert.equal(refused[0].error, INVOICE_REFUSED.alreadyInvoiced);
   assert.equal(refused[0].existing, true);
   assert.equal(activityCalls.length, 1, "one activity row for the one invoice");
+});
+
+test("a draft quote refusal from the database says the quote is not accepted, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_VALIDATION_FAILED", {
+      detail: { thrown: "CRM_VALIDATION_FAILED: only an accepted or sent quote can be invoiced" },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.notAccepted);
+  assert.equal(result.id, undefined);
+  assert.doesNotMatch(result.error, /try again/i);
+  assert.equal(store.invoices.length, 0);
+});
+
+test("an already-invoiced refusal from the database names the invoice, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_VALIDATION_FAILED", {
+      detail: { thrown: "CRM_VALIDATION_FAILED: that quote already has an invoice" },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.sent.id);
+  assert.equal(result.error, INVOICE_REFUSED.alreadyInvoiced);
+  assert.doesNotMatch(result.error, /try again/i);
+  assert.equal(store.invoices.length, 0);
+});
+
+test("a quote outside the business refusal says so plainly, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_VALIDATION_FAILED", {
+      detail: { thrown: "CRM_VALIDATION_FAILED: that quote is not in this business" },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.quoteNotFound);
+  assert.doesNotMatch(result.error, /try again/i);
+});
+
+test("a missing currency column says the business is missing a setting, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_DATA_FAILED", {
+      detail: { thrown: 'column "currency_code" does not exist', databaseCode: "42703" },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.setup);
+  assert.doesNotMatch(result.error, /try again/i);
+  assert.equal(store.invoices.length, 0);
+});
+
+test("a missing function in the schema cache says the business setup is incomplete, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_DATA_FAILED", {
+      detail: {
+        thrown:
+          "Could not find the function public.create_invoice_from_quote(p_due_date, p_issue_date, p_quote, p_tenant) in the schema cache",
+        databaseCode: "PGRST202",
+      },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.setup);
+  assert.doesNotMatch(result.error, /try again/i);
+});
+
+test("a missing database permission says the business setup is incomplete, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_DATA_FAILED", {
+      detail: {
+        thrown: "permission denied for function create_invoice_from_quote",
+        databaseCode: "42501",
+      },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.setup);
+  assert.doesNotMatch(result.error, /try again/i);
+});
+
+test("a read-only business refusal names the slot, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_DATA_FAILED", {
+      detail: {
+        thrown: "CRM_BUSINESS_READ_ONLY: This business is read-only until a slot is added.",
+        databaseCode: "P0001",
+      },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.readOnly);
+  assert.doesNotMatch(result.error, /try again/i);
+});
+
+test("an invoice number clash says the invoice numbering needs a check, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_DATA_FAILED", {
+      detail: {
+        thrown:
+          'duplicate key value violates unique constraint "customer_invoices_tenant_number_idx"',
+        databaseCode: "23505",
+      },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.numbering);
+  assert.doesNotMatch(result.error, /try again/i);
+});
+
+test("an invoice that was made but cannot be read says so, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_DATA_FAILED", {
+      detail: { stage: "invoice-read", reason: "invoice-not-readable" },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.notReadable);
+  assert.doesNotMatch(result.error, /try again/i);
+});
+
+test("invalid invoice dates refusal explains the dates, without Try again", async () => {
+  store.failNextCreate(
+    new AppError("CRM_VALIDATION_FAILED", {
+      detail: { thrown: "CRM_VALIDATION_FAILED: the due day cannot be before the issue day" },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_REFUSED.badDates);
+  assert.doesNotMatch(result.error, /try again/i);
+});
+
+test("an unknown database refusal keeps the plain Try again fallback", async () => {
+  store.failNextCreate(
+    new AppError("CRM_DATA_FAILED", {
+      detail: { thrown: "some unexpected database failure", databaseCode: "XX000" },
+    }),
+  );
+  const result = await makeInvoiceFromQuoteAction(QUOTES.accepted.id);
+  assert.equal(result.error, INVOICE_MAKE.failed);
+  assert.match(result.error, /Try again/);
 });
 
 test("the database, page, button, timeline and help copy carry the one-invoice rules", () => {

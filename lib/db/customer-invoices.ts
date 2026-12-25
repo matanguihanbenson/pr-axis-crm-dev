@@ -505,7 +505,14 @@ export async function createInvoiceFromQuote(
     return { data: (data as string | null) ?? null, error };
   });
   if (!made.ok) return made;
-  if (!made.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  if (!made.data) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: { stage: "invoice-create", reason: "no-invoice-id" },
+      }),
+    };
+  }
 
   const saved = await query<{ id: string; number: string } | null>(() =>
     supabase
@@ -516,7 +523,14 @@ export async function createInvoiceFromQuote(
       .maybeSingle(),
   );
   if (!saved.ok) return saved;
-  if (!saved.data) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  if (!saved.data) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: { stage: "invoice-read", reason: "invoice-not-readable", invoiceId: made.data },
+      }),
+    };
+  }
   return { ok: true, data: saved.data };
 }
 
