@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { addDays, zonedTimeToUtc } from "@/lib/booking";
 import { quoteTotalCents } from "@/lib/quotes-words";
+import { quoteWaitingOr } from "./quotes";
 import { getReportOwed } from "./reports-owed";
 import { query, queryPage, type Result } from "./result";
 import type { RecapNumbers } from "@/lib/weekly-recap";
@@ -16,6 +17,8 @@ import type { RecapNumbers } from "@/lib/weekly-recap";
  * - quotes sent, quotes accepted and their total: the Reports rule in
  *   `getReports` (`quotes.sent_at` inside the week, `status = accepted`, value
  *   from `quoteTotalCents` over the lines);
+ * - quotes waiting on a reply: the Quotes page waiting filter
+ *   (`quoteWaitingOr` in `lib/db/quotes.ts`), read for today;
  * - money paid: the Reports "Money in" rule (`customer_invoice_payments`
  *   by `paid_on` inside the week);
  * - still owed and late invoices: `reports_owed`, the same function the Owed
@@ -115,8 +118,8 @@ export async function readOwnerEmail(
 
 /**
  * Claim this week's send. The update only matches a row that has not sent for
- * this week or a later week, so two runs cannot both send. A refusal clears the
- * value again with `releaseRecapWeek`.
+ * this week or a later week, so two runs cannot both send. A refused send keeps
+ * the value, so a limit never turns into a retry loop.
  */
 export async function claimRecapWeek(
   admin: SupabaseClient,
@@ -134,19 +137,6 @@ export async function claimRecapWeek(
   );
   if (!claimed.ok) return claimed;
   return { ok: true, data: claimed.data.length > 0 };
-}
-
-/** The send was refused, so the week is open again for the next daily run. */
-export async function releaseRecapWeek(
-  admin: SupabaseClient,
-  tenantId: string,
-  weekStart: string,
-): Promise<void> {
-  await admin
-    .from("tenants")
-    .update({ last_recap_week: null })
-    .eq("id", tenantId)
-    .eq("last_recap_week", weekStart);
 }
 
 type QuoteRow = {
@@ -187,6 +177,17 @@ const weekLeads = (admin: SupabaseClient, tenantId: string, startIso: string, en
       .lt("created_at", endIso),
   );
 
+/** Sent and not answered or ended, the Quotes page waiting filter. */
+const waitingQuotes = (admin: SupabaseClient, tenantId: string, today: string) =>
+  queryPage<{ id: string }>(() =>
+    admin
+      .from("quotes")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId)
+      .eq("status", "sent")
+      .or(quoteWaitingOr(today)),
+  );
+
 /** Tasks due from today to seven days ahead, open only. */
 const weekAheadTasks = (admin: SupabaseClient, tenantId: string, today: string) =>
   queryPage<{ id: string }>(() =>
@@ -209,15 +210,17 @@ export async function readRecapNumbers(
   const startIso = zonedTimeToUtc(range.from, "00:00", timeZone).toISOString();
   const endIso = zonedTimeToUtc(addDays(range.to, 1), "00:00", timeZone).toISOString();
 
-  const [leads, quotes, payments, owed, tasks] = await Promise.all([
+  const [leads, quotes, waiting, payments, owed, tasks] = await Promise.all([
     weekLeads(admin, business.id, startIso, endIso),
     weekQuotes(admin, business.id, startIso, endIso),
+    waitingQuotes(admin, business.id, today),
     weekPayments(admin, business.id, range.from, range.to),
     getReportOwed(admin, business.id, { today, limit: 1 }),
     weekAheadTasks(admin, business.id, today),
   ]);
   if (!leads.ok) return leads;
   if (!quotes.ok) return quotes;
+  if (!waiting.ok) return waiting;
   if (!payments.ok) return payments;
   if (!owed.ok) return owed;
   if (!tasks.ok) return tasks;
@@ -247,6 +250,7 @@ export async function readRecapNumbers(
       newLeads: leads.data.total,
       quotesSent: quotes.data.length,
       quotesAccepted,
+      quotesWaiting: waiting.data.total,
       acceptedValueCents,
       moneyPaidCents,
       stillOwedCents: owed.data.owedCents,

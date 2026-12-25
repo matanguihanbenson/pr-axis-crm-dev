@@ -145,6 +145,11 @@ function nudgeOr(today: string, timeZone: string): string {
   return `valid_until.lt.${today},sent_at.lt.${threshold}`;
 }
 
+/** A sent quote that is still open: no end date, or an end date today or later. */
+export function quoteWaitingOr(today: string): string {
+  return `valid_until.is.null,valid_until.gte.${today}`;
+}
+
 export async function listQuotes(
   client: SupabaseClient,
   tenantId: string,
@@ -200,9 +205,7 @@ export async function listQuotes(
     } else if (status === "nudge") {
       request = request.in("status", ["draft", "sent"]).or(nudgeOr(today, timeZone));
     } else if (status === "waiting") {
-      request = request
-        .eq("status", "sent")
-        .or(`valid_until.is.null,valid_until.gte.${today}`);
+      request = request.eq("status", "sent").or(quoteWaitingOr(today));
     } else if (status === "accepted-month") {
       request = request
         .eq("status", "accepted")
@@ -216,12 +219,10 @@ export async function listQuotes(
         ].join(","),
       );
     } else if (status === "drafts") {
-      request = request
-        .eq("status", "draft")
-        .or(`valid_until.is.null,valid_until.gte.${today}`);
+      request = request.eq("status", "draft").or(quoteWaitingOr(today));
     } else if (status) {
       request = request.eq("status", status);
-      if (status === "draft" || status === "sent") request = request.or(`valid_until.is.null,valid_until.gte.${today}`);
+      if (status === "draft" || status === "sent") request = request.or(quoteWaitingOr(today));
     }
     return request
       .order("created_at", { ascending: false })

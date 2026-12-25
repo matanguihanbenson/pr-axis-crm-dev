@@ -4101,7 +4101,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Write an email template",
     answer:
-      "**Email templates** has three parts: **Sender**, **Templates** and **Recap**. **Sender** sets the sender name, the reply-to address and the signature. **Templates** holds **Your templates**, **Start from a sample**, **Starter designs**, **Design** and the builder. **Design** sets the colours, font and width for the whole email. Drag blocks into the email, click a block to edit its words in **Edit block**, and check the live **Preview** at phone or desktop width. **Recap** turns the Monday recap email on or off. A test email goes only to you.",
+      "**Email templates** has three parts: **Sender**, **Templates** and **Recap**, and [[account/weekly-recap]] covers the Monday email in full. **Sender** sets the sender name, the reply-to address and the signature. **Templates** holds **Your templates**, **Start from a sample**, **Starter designs**, **Design** and the builder. **Design** sets the colours, font and width for the whole email. Drag blocks into the email, click a block to edit its words in **Edit block**, and check the live **Preview** at phone or desktop width. **Recap** turns the Monday recap email on or off. A test email goes only to you.",
     steps: [
       {
         text: "Open **Settings**, choose the **Email** tab, and press **Open Email templates**.",
@@ -4189,11 +4189,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the recap email each Monday morning. It goes to the address on your account.",
-        see: "One short email with the range in words, such as **8 to 14 December**, then **New leads**, **Quotes sent**, **Quotes accepted** with their value, **Money paid**, **Still owed now**, **Late invoices** with their amount, and **Tasks due in the next 7 days**. One link at the end opens **Reports**. The email uses the same sender, reply-to and signature as your other emails.",
+        see: "One short email with the range in words, such as **8 to 14 December**, then **New leads**, **Quotes sent**, **Quotes accepted** with their value, **Quotes waiting on a reply**, **Money received**, **Still owed now**, **Late invoices** with their amount, and **Tasks due in the next 7 days**. A link at the foot opens **Reports**, **Quotes**, **Tasks** or **Leads**. The email uses the same sender, reply-to and signature as your other emails.",
       },
       {
-        text: "If the Monday email is late, wait. The send tries again the next day that week.",
-        see: "The email goes only on a Monday at 8 in the morning or later in your business time zone. When sending is paused, the plan is used up or the sender address is not set, nothing is sent and the email tries again on the next daily run that week. It never sends twice for the same week.",
+        text: "Read [[account/weekly-recap]] for when the email arrives and how a refused send is left for the next Monday.",
+        see: "The article **Get the weekly recap email** with numbered steps to turn the recap on and off.",
       },
     ],
     ifThisDoesNotWork: [
@@ -4376,6 +4376,73 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Email sends from PR-AXIS with the business name until your domain",
     ],
     routes: ["/settings", "/settings/emails"],
+  },
+
+  {
+    topic: "account",
+    slug: "weekly-recap",
+    section: "Your business",
+    title: "Get the weekly recap email",
+    answer:
+      "The **Weekly recap email** is one short email to you each Monday morning with last week's numbers: new leads, quotes sent, quotes accepted, quotes waiting on a reply, money received, what is still owed and how much is overdue, and tasks due this week. It goes to the address on your account. You turn it on or off in **Settings**, **Email**, **Recap**.",
+    steps: [
+      {
+        text: "Open **Settings**, choose the **Email** tab, press **Open Email templates**, then open the **Recap** tab.",
+        see: "The card **Weekly recap email** with the line **One short email each Monday morning with your week.**, the link **How the weekly recap works**, and one switch.",
+      },
+      {
+        text: "Press the switch to turn the recap on or off.",
+        see: "The switch moves at once and the toast reads **Saving the recap setting...** until the server confirms, then **Recap setting saved**. When the save fails, the switch goes back, the toast reads **Not saved** and a plain line says why. Staff who are not the owner read **Ask the business owner to change this setting.** and cannot move the switch.",
+      },
+      {
+        text: "Read the email when it arrives, and check the line under the switch to see whether it is on: **Recap emails are on.** or **Recap emails are off.**",
+        see: "One short email with the range in words, such as **7 to 13 December**, then **New leads**, **Quotes sent**, **Quotes accepted** with their value, **Quotes waiting on a reply**, **Money received**, **Still owed now**, **Late invoices** with their amount, and **Tasks due in the next 7 days**. When the week has nothing to report, the email says **Nothing new came in last week, and nothing is waiting on you.** instead of a list of zeros.",
+      },
+      {
+        text: "Press one of the links at the foot of the email to open the page behind the numbers: **Open Reports** for money, **Open Quotes**, **Open Tasks** or **Open Leads**.",
+        see: "The page opens on the reports, quotes, tasks or leads list for this business.",
+      },
+      {
+        text: "It arrives on Monday morning, at 8 or later in your business time zone, and it never sends twice for the same week.",
+        see: "One email for each week. If sending is paused, the plan daily email limit is reached or the sender address is not set, nothing is sent, one health event records the reason, and the same week is not tried again. The next email comes on the next Monday.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If no email came on Monday, open the **Recap** tab and check the switch reads **Recap emails are on.** The email needs an owner address on the account, a sender address on the platform, and sending that is not paused.",
+      "If the toast reads **Not saved**, the switch moved back and nothing changed. Reload the page and press the switch again.",
+      "If staff cannot move the switch, only the business owner can change it. Ask the owner to turn it on.",
+    ],
+    whatHappensNext:
+      "Read [[account/email-templates]] to set the sender name, reply-to address and signature the recap uses, or [[account/activity-log]] to see what happened in the business each day.",
+    related: ["account/email-templates", "account/activity-log"],
+    source:
+      "lib/weekly-recap.ts; lib/weekly-recap-send.ts; lib/db/weekly-recap.ts; components/client/WeeklyRecapCard.tsx; app/(client)/settings/emails/page.tsx; app/(client)/settings/emails/recap-actions.ts; app/api/cron/invoice-reminders/route.ts; supabase/migrations/20261222130000_weekly_recap.sql",
+    labels: [
+      "Weekly recap email",
+      "One short email each Monday morning with your week.",
+      "How the weekly recap works",
+      "Recap",
+      "Recap emails are on.",
+      "Recap emails are off.",
+      "Saving the recap setting...",
+      "Recap setting saved",
+      "Not saved",
+      "Ask the business owner to change this setting.",
+      "New leads",
+      "Quotes sent",
+      "Quotes accepted",
+      "Quotes waiting on a reply",
+      "Money received",
+      "Still owed now",
+      "Late invoices",
+      "Tasks due in the next 7 days",
+      "Nothing new came in last week, and nothing is waiting on you.",
+      "Open Reports",
+      "Open Quotes",
+      "Open Tasks",
+      "Open Leads",
+    ],
+    routes: ["/settings/emails", "/reports", "/quotes", "/tasks", "/leads"],
   },
 
   {

@@ -6,6 +6,8 @@ import {
   rangeWords,
   recapAlreadySent,
   recapDue,
+  recapHasNews,
+  recapLinks,
   recapMailBody,
   recapMailHtml,
   recapRange,
@@ -57,10 +59,13 @@ test("one week sends once, and a refused send keeps the week open", () => {
   assert.ok(migration.includes("last_recap_week date"));
 });
 
-test("a paused or capped send gives the week back and logs the reason", () => {
-  assert.ok(sender.includes("releaseRecapWeek(admin, business.id, range.weekStart)"));
+test("a paused or capped send writes one health event and is not retried", () => {
   assert.ok(sender.includes("mailFailureLine(sent.message)"));
   assert.ok(sender.includes("logHealthEvent("));
+  // The claim stays after a refusal, so a limit never turns into a retry loop.
+  assert.equal(sender.includes("releaseRecapWeek"), false);
+  assert.equal(reader.includes("releaseRecapWeek"), false);
+  assert.equal(sender.includes("last_recap_week: null"), false);
   // Paused, plan and day caps, and a missing sender are the shared sender's job.
   assert.ok(sender.includes("sendMail("));
   assert.ok(sender.includes('reason: RECAP_REASON'));
@@ -69,41 +74,82 @@ test("a paused or capped send gives the week back and logs the reason", () => {
   assert.ok(sender.indexOf("claimRecapWeek(") < sender.indexOf("sendMail("));
 });
 
-test("the email carries every number, the range in words and one link", () => {
+const NUMBERS = {
+  newLeads: 4,
+  quotesSent: 3,
+  quotesAccepted: 2,
+  quotesWaiting: 1,
+  acceptedValueCents: 120000,
+  moneyPaidCents: 90000,
+  stillOwedCents: 240000,
+  lateCount: 2,
+  lateCents: 50000,
+  tasksDue: 5,
+};
+
+test("the email carries every number, the range in words and one link per page", () => {
   const copy = {
     businessName: "Northline Studio",
     rangeWords: "7 to 13 December",
-    numbers: {
-      newLeads: 4,
-      quotesSent: 3,
-      quotesAccepted: 2,
-      acceptedValueCents: 120000,
-      moneyPaidCents: 90000,
-      stillOwedCents: 240000,
-      lateCount: 2,
-      lateCents: 50000,
-      tasksDue: 5,
-    },
+    numbers: NUMBERS,
     money: (cents) => `$${(cents / 100).toFixed(0)}`,
-    link: "https://app.example.com/reports",
+    links: recapLinks("https://app.example.com"),
   };
   const body = recapMailBody(copy);
   assert.match(body, /^Here is your week at Northline Studio, 7 to 13 December\./);
   assert.match(body, /New leads: 4/);
   assert.match(body, /Quotes sent: 3/);
   assert.match(body, /Quotes accepted: 2 \(\$1200\)/);
-  assert.match(body, /Money paid: \$900/);
+  assert.match(body, /Quotes waiting on a reply: 1/);
+  assert.match(body, /Money received: \$900/);
   assert.match(body, /Still owed now: \$2400/);
   assert.match(body, /Late invoices: 2 invoices, \$500/);
   assert.match(body, /Tasks due in the next 7 days: 5/);
   assert.match(body, /Open Reports: https:\/\/app\.example\.com\/reports/);
+  assert.match(body, /Open Quotes: https:\/\/app\.example\.com\/quotes/);
+  assert.match(body, /Open Tasks: https:\/\/app\.example\.com\/tasks/);
+  assert.match(body, /Open Leads: https:\/\/app\.example\.com\/leads/);
   const html = recapMailHtml(copy);
   assert.match(html, /<strong>New leads:<\/strong> 4/);
-  assert.equal((html.match(/<a /g) ?? []).length, 1);
+  assert.equal((html.match(/<a /g) ?? []).length, 4);
+});
+
+test("a week with nothing to report gets one short line, not a list of zeros", () => {
+  const quiet = {
+    businessName: "Northline Studio",
+    rangeWords: "7 to 13 December",
+    numbers: {
+      newLeads: 0,
+      quotesSent: 0,
+      quotesAccepted: 0,
+      quotesWaiting: 0,
+      acceptedValueCents: 0,
+      moneyPaidCents: 0,
+      stillOwedCents: 0,
+      lateCount: 0,
+      lateCents: 0,
+      tasksDue: 0,
+    },
+    money: (cents) => `$${(cents / 100).toFixed(0)}`,
+    links: recapLinks("https://app.example.com"),
+  };
+  assert.equal(recapHasNews(quiet.numbers), false);
+  const body = recapMailBody(quiet);
+  assert.match(body, /Nothing new came in last week, and nothing is waiting on you\./);
+  assert.equal(body.includes("New leads:"), false);
+  assert.equal(body.includes("Still owed now:"), false);
+  const html = recapMailHtml(quiet);
+  assert.equal(html.includes("<strong>"), false);
+  assert.ok(html.includes("Nothing new came in last week"));
+  // One real number brings the list back.
+  assert.equal(recapHasNews({ ...quiet.numbers, tasksDue: 1 }), true);
 });
 
 test("the numbers come from the page rules, and the route is the daily one", () => {
   assert.ok(reader.includes('.in("lifecycle", ["lead", "later"])'));
+  // Quotes waiting reuses the Quotes page rule instead of a second copy.
+  assert.ok(reader.includes("quoteWaitingOr(today)"));
+  assert.ok(readFileSync("lib/db/quotes.ts", "utf8").includes("export function quoteWaitingOr"));
   assert.ok(reader.includes('quote.status !== "accepted"'));
   assert.ok(reader.includes("quoteTotalCents("));
   assert.ok(reader.includes('.gte("paid_on", from)'));

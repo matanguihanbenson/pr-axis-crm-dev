@@ -12,6 +12,7 @@ import {
   RECAP_COPY,
   recapAlreadySent,
   recapDue,
+  recapLinks,
   recapMailBody,
   recapMailHtml,
   recapRange,
@@ -22,27 +23,20 @@ import {
   listRecapBusinesses,
   readOwnerEmail,
   readRecapNumbers,
-  releaseRecapWeek,
   type RecapBusiness,
 } from "@/lib/db/weekly-recap";
 
 /**
  * The Monday recap. The daily cron route calls this once, so the business day
  * decides: only a Monday at 8 in the morning or later sends. The week's Monday
- * is claimed before the send, so a second run in the same week does nothing,
- * and a refused send gives the week back for the next daily run.
+ * is claimed before the send, so a second run in the same week does nothing. A
+ * refused send keeps the claim: one health event, and no retry loop.
  *
  * The send goes through `sendMail`, so the paused mail, plan and day caps and
  * the sender check are the app's own. `mail_outbox.reason` says `recap`.
  */
 
 const RECAP_REASON = "recap" as MailSendReason;
-
-const REPORTS_LINK = `${APP_ORIGIN.replace(/\/+$/, "")}/reports`;
-
-export function recapLink(origin: string = APP_ORIGIN): string {
-  return `${origin.replace(/\/+$/, "")}/reports`;
-}
 
 function localHour(now: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -110,7 +104,7 @@ export async function sendRecapForBusiness(
     rangeWords: range.words,
     numbers: numbers.data,
     money: (cents: number) => invoiceMoneyWords(cents, business.currency_code),
-    link: recapLink(),
+    links: recapLinks(APP_ORIGIN),
   };
 
   const sent = await sendMail(admin, {
@@ -127,7 +121,6 @@ export async function sendRecapForBusiness(
   });
 
   if (!sent.ok) {
-    await releaseRecapWeek(admin, business.id, range.weekStart);
     await logHealthEvent(
       admin,
       new AppError("CRM_MAIL_SEND_FAILED", {

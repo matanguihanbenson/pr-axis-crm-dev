@@ -7,16 +7,25 @@
 export const RECAP_COPY = {
   settingTitle: "Weekly recap email",
   settingLine: "One short email each Monday morning with your week.",
+  helpLink: "How the weekly recap works",
+  helpHref: "/support/guides/account/weekly-recap",
   saving: "Saving the recap setting...",
   saved: "Recap setting saved",
   notSaved: "Not saved",
   subject: (businessName: string) => `Your week at ${businessName}`,
-  linkLabel: "Open Reports",
+  emptyLine: "Nothing new came in last week, and nothing is waiting on you.",
+  links: {
+    reports: "Open Reports",
+    quotes: "Open Quotes",
+    tasks: "Open Tasks",
+    leads: "Open Leads",
+  },
   labels: {
     leads: "New leads",
     quotesSent: "Quotes sent",
     quotesAccepted: "Quotes accepted",
-    moneyPaid: "Money paid",
+    quotesWaiting: "Quotes waiting on a reply",
+    moneyPaid: "Money received",
     stillOwed: "Still owed now",
     late: "Late invoices",
     tasks: "Tasks due in the next 7 days",
@@ -27,6 +36,8 @@ export type RecapNumbers = {
   newLeads: number;
   quotesSent: number;
   quotesAccepted: number;
+  /** Sent and not answered or ended, the Quotes page waiting filter. */
+  quotesWaiting: number;
   acceptedValueCents: number;
   moneyPaidCents: number;
   stillOwedCents: number;
@@ -136,8 +147,32 @@ export type RecapMailCopy = {
   rangeWords: string;
   numbers: RecapNumbers;
   money: (cents: number) => string;
-  link: string;
+  links: Array<{ label: string; url: string }>;
 };
+
+/** One link to each page the email talks about. */
+export function recapLinks(origin: string): Array<{ label: string; url: string }> {
+  const base = origin.replace(/\/+$/, "");
+  return [
+    { label: RECAP_COPY.links.reports, url: `${base}/reports` },
+    { label: RECAP_COPY.links.quotes, url: `${base}/quotes` },
+    { label: RECAP_COPY.links.tasks, url: `${base}/tasks` },
+    { label: RECAP_COPY.links.leads, url: `${base}/leads` },
+  ];
+}
+
+/** Nothing to report: no new work, no money, nothing overdue. */
+export function recapHasNews(numbers: RecapNumbers): boolean {
+  return (
+    numbers.newLeads > 0 ||
+    numbers.quotesSent > 0 ||
+    numbers.quotesWaiting > 0 ||
+    numbers.moneyPaidCents > 0 ||
+    numbers.stillOwedCents > 0 ||
+    numbers.lateCount > 0 ||
+    numbers.tasksDue > 0
+  );
+}
 
 function countWords(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${count} ${many}`;
@@ -153,6 +188,7 @@ export function recapMailLines(copy: RecapMailCopy): Array<{ label: string; valu
       label: RECAP_COPY.labels.quotesAccepted,
       value: `${numbers.quotesAccepted} (${money(numbers.acceptedValueCents)})`,
     },
+    { label: RECAP_COPY.labels.quotesWaiting, value: String(numbers.quotesWaiting) },
     { label: RECAP_COPY.labels.moneyPaid, value: money(numbers.moneyPaidCents) },
     { label: RECAP_COPY.labels.stillOwed, value: money(numbers.stillOwedCents) },
     {
@@ -167,9 +203,11 @@ export function recapMailBody(copy: RecapMailCopy): string {
   return [
     `Here is your week at ${copy.businessName}, ${copy.rangeWords}.`,
     "",
-    ...recapMailLines(copy).map((line) => `${line.label}: ${line.value}`),
+    ...(recapHasNews(copy.numbers)
+      ? recapMailLines(copy).map((line) => `${line.label}: ${line.value}`)
+      : [RECAP_COPY.emptyLine]),
     "",
-    `${RECAP_COPY.linkLabel}: ${copy.link}`,
+    ...copy.links.map((link) => `${link.label}: ${link.url}`),
     "",
     copy.businessName,
   ].join("\n");
@@ -187,10 +225,18 @@ const escapeHtml = (value: string) =>
  * muted colours, bold labels and one link. No table, no button, no new layout.
  */
 export function recapMailHtml(copy: RecapMailCopy): string {
-  const rows = recapMailLines(copy)
+  const rows = recapHasNews(copy.numbers)
+    ? recapMailLines(copy)
+        .map(
+          (line) =>
+            `<p style="margin:0 0 8px 0;font-size:15px;line-height:22px;color:#1B1F24;"><strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.value)}</p>`,
+        )
+        .join("")
+    : `<p style="margin:0 0 8px 0;font-size:15px;line-height:22px;color:#1B1F24;">${escapeHtml(RECAP_COPY.emptyLine)}</p>`;
+  const links = copy.links
     .map(
-      (line) =>
-        `<p style="margin:0 0 8px 0;font-size:15px;line-height:22px;color:#1B1F24;"><strong>${escapeHtml(line.label)}:</strong> ${escapeHtml(line.value)}</p>`,
+      (link) =>
+        `<p style="margin:8px 0 0 0;font-size:15px;line-height:22px;"><a href="${escapeHtml(link.url)}" style="color:#1B1F24;">${escapeHtml(link.label)}</a></p>`,
     )
     .join("");
   return [
@@ -199,7 +245,7 @@ export function recapMailHtml(copy: RecapMailCopy): string {
     'font-family:ui-sans-serif,system-ui,-apple-system,\'Segoe UI\',Roboto,Arial,sans-serif;color:#1B1F24;">',
     `<p style="margin:0 0 16px 0;font-size:15px;line-height:22px;">Your week at ${escapeHtml(copy.businessName)}, ${escapeHtml(copy.rangeWords)}.</p>`,
     rows,
-    `<p style="margin:16px 0 0 0;font-size:15px;line-height:22px;"><a href="${escapeHtml(copy.link)}" style="color:#1B1F24;">${RECAP_COPY.linkLabel}</a></p>`,
+    `<div style="margin-top:16px;">${links}</div>`,
     `<p style="margin:16px 0 0 0;font-size:14px;line-height:20px;color:#5A6169;">${escapeHtml(copy.businessName)}</p>`,
     "</div></body></html>",
   ].join("");

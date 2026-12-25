@@ -72,6 +72,12 @@ export function WeeklyRecapCard({
               {error}
             </span>
           ) : null}
+          <a
+            href={RECAP_COPY.helpHref}
+            className="mt-1 inline-block text-xs underline underline-offset-2 text-muted hover:text-ink"
+          >
+            {RECAP_COPY.helpLink}
+          </a>
         </span>
         <button
           type="button"
