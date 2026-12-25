@@ -71,7 +71,9 @@ Enforced in this batch:
 
 - **Business count**: `public.create_business` and `business_add_state` in
   `20261215009500_business_add.sql`, using `business_plan_limit()` updated for
-  Starter. `addBusinessAction` now builds the refusal with the plan label, the
+  Starter. The plan number is the best plan among the businesses the owner owns
+  (`business_owned_plan()`), not the plan of the business they are standing in,
+  so the same owner gets the same allowance in every business they switch to. `addBusinessAction` now builds the refusal with the plan label, the
   next plan ceiling and the slot prices.
 - **Custom fields**: `addField()` in `lib/db/custom-fields.ts` calls
   `planLimitRefusal(supabase, tenantId, "custom_fields", { recordType })`

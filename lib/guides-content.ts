@@ -888,6 +888,9 @@ export const ARTICLES: readonly HelpArticle[] = [
     stepsTitle: "The details",
     steps: [
       { text: "Your plan includes a number of businesses: 1 on the entry plan, 3 on the next plan." },
+      {
+        text: "The allowance belongs to your whole account. It uses the best plan among the businesses you own, so the number is the same in every business you switch to.",
+      },
       { text: "When the plan or slots allow another business, each open place reads **[+] Available Slot**. Choose **[+] Available Slot** or **Add a business**. When the plan is full, the dialog says so and offers **Add a slot**." },
       { text: "The slot is recorded at once and the price is shown. No card is charged on this screen. Press **Create** to add the business in the same minute." },
     ],

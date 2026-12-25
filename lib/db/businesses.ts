@@ -21,6 +21,8 @@ export type CreatedBusiness = {
 
 export type BusinessAddState = {
   plan: string;
+  /** The best plan among the businesses the caller owns; the allowance comes from it. */
+  limitPlan: string;
   limit: number;
   owned: number;
   slots: number;
@@ -132,6 +134,7 @@ export async function readBusinessAddState(
       ok: true,
       data: {
         plan: String(state.plan ?? ""),
+        limitPlan: String(state.limit_plan ?? state.plan ?? ""),
         limit: integer(state.limit),
         owned: integer(state.owned),
         slots: integer(state.slots),
