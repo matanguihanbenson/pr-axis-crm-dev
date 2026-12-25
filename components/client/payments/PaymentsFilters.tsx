@@ -9,6 +9,7 @@ import { useFilterUrl } from "@/components/shared/useFilterUrl";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { INVOICE_PAYMENT_METHODS, type InvoicePaymentMethod } from "@/lib/invoice-words";
 import {
+  PAYMENT_FILTER_COPY,
   PAYMENT_RANGES,
   paymentListHref,
   type PaymentRange,
@@ -20,6 +21,8 @@ export function PaymentsFilters({
   from,
   to,
   range,
+  month,
+  monthOptions,
   hasFilter,
 }: {
   query: string;
@@ -27,6 +30,8 @@ export function PaymentsFilters({
   from: string;
   to: string;
   range: PaymentRange | "";
+  month: string;
+  monthOptions: ReadonlyArray<{ value: string; label: string }>;
   hasFilter: boolean;
 }) {
   const push = useFilterUrl();
@@ -40,7 +45,7 @@ export function PaymentsFilters({
             value: entry.key,
             label: entry.label,
             href: paymentListHref({ query, method, range: entry.key }),
-            isActive: (range || "all") === entry.key,
+            isActive: !month && (range || "all") === entry.key,
           }))}
         />
       </div>
@@ -54,7 +59,7 @@ export function PaymentsFilters({
           label="Search payments"
           placeholder="Contact, company, or invoice number"
           showLabel
-          className="min-w-0 @sm:col-span-2 @4xl:col-span-1"
+          className="min-w-0 @sm:col-span-2 @4xl:col-span-2"
         />
         <Select
           label="How it arrived"
@@ -68,12 +73,31 @@ export function PaymentsFilters({
             })),
           ]}
         />
+        <Select
+          label={PAYMENT_FILTER_COPY.monthLabel}
+          value={month}
+          onChange={(value) =>
+            push(
+              { month: value || null, range: null, from: null, to: null },
+              { resetPage: true },
+            )
+          }
+          options={[
+            { value: "", label: PAYMENT_FILTER_COPY.allMonths },
+            ...monthOptions.map((option) => ({ value: option.value, label: option.label })),
+          ]}
+        />
         {(["from", "to"] as const).map((key) => (
           <DateInput
             key={key}
             label={key === "from" ? "Paid from" : "Paid through"}
             value={((key === "from" ? from : to) || undefined) as ISODateString | undefined}
-            onChange={(value) => push({ [key]: value ?? "" }, { resetPage: true })}
+            onChange={(value) =>
+              push(
+                { [key]: value ?? "", range: null, month: null },
+                { resetPage: true },
+              )
+            }
             hasClear
           />
         ))}

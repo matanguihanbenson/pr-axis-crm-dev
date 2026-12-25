@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
 import { addDays } from "@/lib/booking";
 import { daysLate } from "@/lib/money-words";
 import { query, type Result } from "./result";
@@ -74,15 +75,23 @@ async function readMoneySummary(
   if (!result.ok) return result;
   const rows = Array.isArray(result.data) ? result.data : result.data ? [result.data] : [];
   const row = rows[0];
+  if (!row) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: { reason: "customer_invoice_money_summary returned no row" },
+      }),
+    };
+  }
   return {
     ok: true,
     data: {
-      owedCents: Number(row?.owed_cents ?? 0),
-      owedCount: Number(row?.owed_count ?? 0),
-      pastDueCents: Number(row?.past_due_cents ?? 0),
-      pastDueCount: Number(row?.past_due_count ?? 0),
-      paidLast30Cents: Number(row?.paid_recent_cents ?? 0),
-      hasInvoices: Number(row?.invoice_count ?? 0) > 0,
+      owedCents: Number(row.owed_cents ?? 0),
+      owedCount: Number(row.owed_count ?? 0),
+      pastDueCents: Number(row.past_due_cents ?? 0),
+      pastDueCount: Number(row.past_due_count ?? 0),
+      paidLast30Cents: Number(row.paid_recent_cents ?? 0),
+      hasInvoices: Number(row.invoice_count ?? 0) > 0,
     },
   };
 }

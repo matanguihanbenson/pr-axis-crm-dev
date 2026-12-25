@@ -158,11 +158,16 @@ test("the Payments page uses the shared list parts, filters, export and 44 px ta
     assert.ok(page.includes(`header: "${header}"`), `missing column ${header}`);
   }
   assert.match(page, /readPaymentsStrip\(/);
+  assert.match(page, /readPaymentsOverdue\(/);
   assert.match(page, /canSeeMoney\(role\)/);
   assert.match(page, /ListSummaryStrip/);
+  assert.match(page, /StillOwingCard/);
+  assert.match(page, /paymentStripTiles\(/);
   assert.match(page, /paymentShowingWords\(/);
-  assert.match(page, /PAYMENT_STRIP_COPY\.hiddenMoney/);
-  assert.match(page, /formatMoney\(/);
+  assert.match(page, /month=\{month\}/);
+  assert.match(page, /monthOptions=\{paymentMonthOptions\(today, month\)\}/);
+  assert.match(filters, /PAYMENT_FILTER_COPY\.monthLabel/);
+  assert.match(filters, /month: value \|\| null/);
   assert.match(filters, /ViewSwitcher/);
   assert.match(filters, /label="Payment range"/);
   assert.match(filters, /PAYMENT_RANGES/);
@@ -177,6 +182,7 @@ test("the Payments page uses the shared list parts, filters, export and 44 px ta
   assert.match(filters, /label="Search payments"/);
   assert.match(filters, /placeholder="Contact, company, or invoice number"/);
   assert.match(filters, /label="How it arrived"/);
+  assert.match(filters, /label=\{PAYMENT_FILTER_COPY\.monthLabel\}/);
   assert.match(filters, /label=\{key === "from" \? "Paid from" : "Paid through"\}/);
   assert.match(filters, /Clear filters/);
   assert.match(filters, /min-h-11/);

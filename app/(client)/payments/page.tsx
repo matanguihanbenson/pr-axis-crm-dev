@@ -6,6 +6,7 @@ import { invoiceTotalWords, type InvoicePaymentMethod } from "@/lib/invoice-word
 import { z } from "zod";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { PaymentsFilters } from "@/components/client/payments/PaymentsFilters";
+import { StillOwingCard } from "@/components/client/payments/StillOwingCard";
 import { DataTable } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ListSummaryStrip, type ListSummaryTile } from "@/components/shared/ListSummaryStrip";
@@ -22,6 +23,7 @@ import {
   listPayments,
   PAYMENT_PAGE_SIZE,
   readPaymentInvoiceNumber,
+  readPaymentsOverdue,
   readPaymentsStrip,
 } from "@/lib/db/customer-payments";
 import { AppError } from "@/lib/errors";
@@ -29,21 +31,23 @@ import { logPageFailure } from "@/lib/errors/page";
 import { listCountLine } from "@/lib/list-count";
 import {
   PAYMENT_LIST_EMPTY,
-  PAYMENT_STRIP,
   PAYMENT_STRIP_COPY,
   parsePaymentDate,
   parsePaymentMethod,
+  parsePaymentMonth,
   parsePaymentRange,
   parsePaymentSearch,
   paymentListHref,
+  paymentMonthBounds,
+  paymentMonthOptions,
   paymentRangeBounds,
   paymentRangeLabel,
   paymentShowingWords,
+  paymentStripTiles,
   paymentSummaryWords,
 } from "@/lib/payment-list";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { formatDate } from "@/lib/utils/format";
-import { formatMoney } from "@/lib/utils/money";
 
 export const metadata: Metadata = { title: "Payments" };
 
@@ -57,6 +61,7 @@ export default async function PaymentsPage({
     to?: string;
     method?: string;
     invoice?: string;
+    month?: string;
     page?: string;
   }>;
 }) {
@@ -95,15 +100,17 @@ export default async function PaymentsPage({
   const thisMonth = paymentRangeBounds("month", today);
   const lastMonth = paymentRangeBounds("last-month", today);
   const shown = paymentRangeBounds(range, today);
-  // A named range wins over the two date boxes, so the address always has one answer.
-  const from = range ? shown.from : parsePaymentDate(params.from);
-  const to = range ? shown.to : parsePaymentDate(params.to);
+  const month = parsePaymentMonth(params.month);
+  const monthDates = month ? paymentMonthBounds(month) : null;
+  // A chosen month wins over a named range, which wins over the two date boxes.
+  const from = monthDates ? monthDates.from : range ? shown.from : parsePaymentDate(params.from);
+  const to = monthDates ? monthDates.to : range ? shown.to : parsePaymentDate(params.to);
   const method = parsePaymentMethod(params.method);
   const invoiceId = z.uuid().safeParse(params.invoice).success ? params.invoice : undefined;
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const showMoney = canSeeMoney(role);
 
-  const [payments, invoiceNumber, strip] = await Promise.all([
+  const [payments, invoiceNumber, strip, overdue] = await Promise.all([
     listPayments(supabase, tenant.id, {
       query,
       from,
@@ -120,6 +127,7 @@ export default async function PaymentsPage({
       lastFrom: lastMonth.from,
       lastTo: lastMonth.to,
     }),
+    readPaymentsOverdue(supabase, tenant.id, today),
   ]);
   if (!payments.ok) {
     return (
@@ -139,21 +147,22 @@ export default async function PaymentsPage({
     );
   }
   if (!strip.ok) {
-    return (
-      <PanelError
-        failure={await logPageFailure(strip.error, { tenantId: tenant.id, module: "quotes" })}
-      />
-    );
+    await logPageFailure(strip.error, { tenantId: tenant.id, module: "quotes" });
   }
+  if (!overdue.ok) {
+    await logPageFailure(overdue.error, { tenantId: tenant.id, module: "quotes" });
+  }
+  const stripData = strip.ok ? strip.data : null;
+  const overdueData = overdue.ok ? overdue.data : null;
 
   const total = payments.data.total;
   const pages = Math.ceil(total / PAYMENT_PAGE_SIZE);
   const hrefFor = (nextPage: number) =>
-    paymentListHref({ query, from, to, method, invoiceId, range, page: nextPage });
+    paymentListHref({ query, from, to, method, invoiceId, range, month, page: nextPage });
   if (page > 1 && page > pages) redirect(hrefFor(Math.max(1, pages)));
 
   const rows = payments.data.rows;
-  const hasFilter = Boolean(query || from || to || method || invoiceId);
+  const hasFilter = Boolean(query || from || to || method || invoiceId || month);
   const hasOnlyDates = Boolean((from || to) && !query && !method && !invoiceId);
   const countLine = listCountLine({ shown: total, total, one: "payment", many: "payments" });
   const summaryLine = showMoney
@@ -174,22 +183,7 @@ export default async function PaymentsPage({
         : PAYMENT_LIST_EMPTY.filteredDetail
     : PAYMENT_LIST_EMPTY.noneDetail;
 
-  const money = (cents: number) =>
-    showMoney ? formatMoney(cents / 100, currency) : PAYMENT_STRIP_COPY.hiddenMoney;
-  const tiles: ListSummaryTile[] = PAYMENT_STRIP.map((tile) => {
-    if (tile.key === "this-month") {
-      return { key: tile.key, label: tile.label, value: money(strip.data.thisMonthCents) };
-    }
-    if (tile.key === "last-month") {
-      return { key: tile.key, label: tile.label, value: money(strip.data.lastMonthCents) };
-    }
-    return {
-      key: tile.key,
-      label: tile.label,
-      value: total.toLocaleString("en-US"),
-      detail: `${strip.data.count.toLocaleString("en-US")} all time`,
-    };
-  });
+  const tiles: ListSummaryTile[] = paymentStripTiles(stripData, { showMoney, currency });
 
   return (
     <>
@@ -204,8 +198,9 @@ export default async function PaymentsPage({
       />
       <div className="space-y-4">
         <ListSummaryStrip tiles={tiles} />
+        <StillOwingCard overdue={overdueData} currency={currency} showMoney={showMoney} />
         <p role="status" aria-live="polite" className="text-sm text-ink">
-          <span className="font-medium">{paymentShowingWords(range)}</span>
+          <span className="font-medium">{paymentShowingWords(range, month)}</span>
           <span className="font-medium tabular-nums"> · {summaryLine}</span>
           {hasFilter ? (
             <Link
@@ -253,6 +248,8 @@ export default async function PaymentsPage({
               from={parsePaymentDate(params.from)}
               to={parsePaymentDate(params.to)}
               range={range}
+              month={month}
+              monthOptions={paymentMonthOptions(today, month)}
               hasFilter={hasFilter}
             />
           </header>

@@ -6187,19 +6187,27 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "The Payments page",
     answer:
-      "**Payments** lists every payment recorded on your invoices in one place. Use it to filter by date, method or search, read the count and total, open the invoice, or download the filtered list as a CSV file.",
+      "**Payments** lists every payment recorded on your invoices in one place. Use it to see the month strip and **Still owing**, filter by month, date, method or search, read the count and total, open the invoice, or download the filtered list as a CSV file.",
     steps: [
       {
         text: "Open **Payments** in the sidebar.",
-        see: "The title **Payments**, the line **Money received on your invoices, with who recorded it.**, and the summary line at the top, for example **3 payments, $1,250 total.**",
+        see: "The title **Payments**, the line **Money received on your invoices, with who recorded it.**, the month strip above the list, and the **Still owing** block under the strip.",
       },
       {
-        text: "Read the summary line at the top for the current filter. It shows the number of payments and the total amount.",
+        text: "Read the month strip: **Received this month**, **Received last month** and **Change from last month**.",
+        see: "Each figure comes from the recorded payments. A rise shows a plus amount such as **+$250.00** with **25% more than last month**, and a fall shows a minus amount with **25% less than last month**. **$0.00** with **Same as last month** when the two months match, or **No payments last month** when last month had none. If a figure cannot be read, it shows **Could not load** and the rest of the page still works.",
+      },
+      {
+        text: "Read **Still owing** under the strip for the total unpaid on invoices past their due date and how many invoices that is.",
+        see: "For example **$2,500 unpaid on 2 overdue invoices.** The three oldest overdue invoices are listed with the invoice number, customer or company, due date, days late and amount owed. Press one to open that invoice. When nothing is overdue, read **No invoices are overdue.**",
+      },
+      {
+        text: "Narrow the list with **Month**, **How it arrived**, **Paid from**, **Paid through** and **Search payments**. Choose one month or **All months**, and choose a method such as **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, or choose **All methods**.",
+        see: "The list, the count line and the summary line update at once. The address keeps the filters, so a link opens the same filtered list. Choosing a month clears the date range boxes and the named range buttons. Press **Clear filters** to remove every filter.",
+      },
+      {
+        text: "Read the summary line for the current filter. It shows the number of payments and the total amount.",
         see: "For example **1 payment, $500 total.** or **0 payments, $0 total.**",
-      },
-      {
-        text: "Narrow the list with **Paid from**, **Paid through**, **How it arrived** and **Search payments**. Choose a method such as **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, or choose **All methods**.",
-        see: "The list, the count line and the summary line update at once. The address keeps the filters, so a link opens the same filtered list. The search box looks in **Contact**, **Company** and **Invoice**.",
       },
       {
         text: "Open an invoice and press **View all payments** in **Payment history** to see only the payments for that invoice.",
@@ -6215,22 +6223,34 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "When no payments match, read the plain line and use **Clear filters**.",
-        see: "**No payments recorded yet.** with **Record a payment on an invoice to see it here.** and **Invoices** when there are no payments. **No payments in this date range.** when the date range hides every payment. **No payments match these filters.** or **No payments recorded on this invoice yet.** when another filter hides every payment.",
+        see: "**No payments recorded yet.** with **Record a payment on an invoice to see it here.** and **Invoices** when there are no payments. **No payments in this date range.** when the date range or chosen month hides every payment. **No payments match these filters.** or **No payments recorded on this invoice yet.** when another filter hides every payment.",
       },
     ],
     ifThisDoesNotWork: [
       "If **Payments** is missing from the sidebar, the Invoices part is off for the business. Ask the owner to turn it on.",
       "If the start date is after the end date, read **Choose an end date on or after the start date.** and change one of the dates.",
-      "If a payment is missing, clear the date range, method, search and invoice filter. Only recorded payments show here. A hand-paid invoice with no recorded payment does not show.",
+      "If a figure shows **Could not load**, refresh the page to try again. The rest of the page keeps working.",
+      "If a total is hidden, your role cannot see money totals. Ask the owner if you need to see them.",
+      "If a payment is missing, clear the month, date range, method, search and invoice filter. Only recorded payments show here. A hand-paid invoice with no recorded payment does not show.",
     ],
     whatHappensNext:
       "Open an invoice from its number to record another payment, or read [[calendar-reviews/invoice-page]] and [[calendar-reviews/invoices-page]].",
     related: ["calendar-reviews/invoice-page", "calendar-reviews/invoices-page", "calendar-reviews/invoices"],
     source:
-      "app/(client)/payments/page.tsx; components/client/payments/PaymentsFilters.tsx; components/client/invoices/InvoicePayments.tsx; lib/payment-list.ts; lib/db/customer-payments.ts; lib/db/list-export.ts; app/(client)/export/route.ts; supabase/migrations/20261220010000_payments_page.sql",
+      "app/(client)/payments/page.tsx; components/client/payments/PaymentsFilters.tsx; components/client/payments/StillOwingCard.tsx; components/client/invoices/InvoicePayments.tsx; lib/payment-list.ts; lib/db/customer-payments.ts; lib/db/money.ts; lib/db/list-export.ts; app/(client)/export/route.ts; supabase/migrations/20261220010000_payments_page.sql; supabase/migrations/20261215008000_customer_invoice_money.sql",
     labels: [
       "Payments",
       "Money received on your invoices, with who recorded it.",
+      "Received this month",
+      "Received last month",
+      "Change from last month",
+      "Still owing",
+      "Could not load",
+      "Month",
+      "All months",
+      "No invoices are overdue.",
+      "No payments last month",
+      "Same as last month",
       "Search payments",
       "Contact, company, or invoice number",
       "Paid from",

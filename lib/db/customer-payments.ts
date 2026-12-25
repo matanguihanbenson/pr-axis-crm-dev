@@ -1,8 +1,16 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { AppError } from "@/lib/errors";
 import type { InvoicePaymentMethod } from "@/lib/invoice-words";
-import { parsePaymentDate, parsePaymentMethod, parsePaymentSearch, paymentMethodWords } from "@/lib/payment-list";
+import {
+  parsePaymentDate,
+  parsePaymentMethod,
+  parsePaymentSearch,
+  paymentMethodWords,
+  type PaymentOverdueBlock,
+} from "@/lib/payment-list";
+import { getMoneyAtAGlance } from "./money";
 import { profileNames } from "./profile-names";
 import { query, type Result } from "./result";
 
@@ -184,13 +192,42 @@ export async function readPaymentsStrip(
     }),
   );
   if (!result.ok) return result;
+  if (!result.data) {
+    return {
+      ok: false,
+      error: new AppError("CRM_DATA_FAILED", {
+        detail: { reason: "payments_strip_summary returned no row" },
+      }),
+    };
+  }
   return {
     ok: true,
     data: {
-      thisMonthCents: Number(result.data?.thisMonthCents ?? 0),
-      lastMonthCents: Number(result.data?.lastMonthCents ?? 0),
-      count: Number(result.data?.count ?? 0),
-      totalCents: Number(result.data?.totalCents ?? 0),
+      thisMonthCents: Number(result.data.thisMonthCents ?? 0),
+      lastMonthCents: Number(result.data.lastMonthCents ?? 0),
+      count: Number(result.data.count ?? 0),
+      totalCents: Number(result.data.totalCents ?? 0),
+    },
+  };
+}
+
+/** Overdue sent invoices from the shared money reader, oldest due day first. */
+export async function readPaymentsOverdue(
+  supabase: SupabaseClient,
+  tenantId: string,
+  today: string,
+): Promise<Result<PaymentOverdueBlock>> {
+  const result = await getMoneyAtAGlance(supabase, tenantId, today);
+  if (!result.ok) return result;
+  const rows = result.data.rows
+    .filter((row) => row.daysLate > 0)
+    .slice(0, 3);
+  return {
+    ok: true,
+    data: {
+      count: result.data.pastDueCount,
+      totalCents: result.data.pastDueCents,
+      rows,
     },
   };
 }
