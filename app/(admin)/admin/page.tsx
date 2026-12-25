@@ -13,7 +13,12 @@ import { RowActions } from "@/components/shared/RowActions";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { StatusDot } from "@/components/shared/StatusDot";
 import { getAdminSession } from "@/lib/auth/session";
-import { listHealthEvents, listTenantHealth, type TenantHealthRow } from "@/lib/db/health";
+import {
+  listHealthEvents,
+  listTenantHealth,
+  listTimerRuns,
+  type TenantHealthRow,
+} from "@/lib/db/health";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { tenantHealthState } from "@/lib/health/status";
 import { formatRelative } from "@/lib/utils/format";
@@ -38,13 +43,24 @@ export default async function AdminDashboardPage({
   const supabase = await getServerSupabase();
   if (!supabase) return <AdminPageFailure error={{ code: "CRM_CONFIG_MISSING" }} />;
 
-  const [health, events] = await Promise.all([
+  const [health, events, timerRuns] = await Promise.all([
     listTenantHealth(supabase),
     listHealthEvents(supabase, { openOnly: true }),
+    listTimerRuns(supabase),
   ]);
 
   if (!health.ok) return <AdminPageFailure error={health.error} />;
   if (!events.ok) return <AdminPageFailure error={events.error} />;
+  if (!timerRuns.ok) return <AdminPageFailure error={timerRuns.error} />;
+
+  const since = Date.now() - 24 * 60 * 60_000;
+  const timerCount = timerRuns.data.filter(
+    (run) => Date.parse(run.ran_at) >= since,
+  ).length;
+  const timerLine =
+    timerCount === 0
+      ? "No timer run did work in the last 24 hours."
+      : `Timer runs in the last 24 hours: ${timerCount}.`;
 
   const columns: Column<TenantHealthRow>[] = [
     {
@@ -107,7 +123,7 @@ export default async function AdminDashboardPage({
         <CardHeader
           title="Clients"
           icon={<Activity className="size-4" />}
-          description="Health, delivery in the last 24 hours and unresolved errors."
+          description={`Health, delivery in the last 24 hours and unresolved errors. ${timerLine}`}
           action={<a href="#open-errors" className="touch-target inline-flex items-center text-xs text-accent hover:underline">Open errors</a>}
         />
         <CardBody flush className="border-t border-hairline">

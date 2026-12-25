@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
+import { recordTimerRun } from "@/lib/db/timer-runs";
 import { deliverDueWebhooks } from "@/lib/webhooks-delivery";
 
 /**
@@ -45,6 +46,7 @@ async function handleRequest(request: Request) {
   if (!admin) return NextResponse.json({ ok: false }, { status: 503 });
 
   const result = await deliverDueWebhooks(admin, 20);
+  await recordTimerRun(admin, "/api/cron/webhooks", result);
   return NextResponse.json({ ok: true, ...result });
 }
 

@@ -43,6 +43,31 @@ export async function resolveHealthEvent(
   );
 }
 
+/**
+ * The timer lines from our own table, so the health screen never searches the
+ * database log. An empty timer writes no row, so a quiet day is a short list.
+ */
+export async function listTimerRuns(
+  supabase: SupabaseClient,
+  limit = 20,
+): Promise<Result<TimerRunRow[]>> {
+  return query<TimerRunRow[]>(() =>
+    supabase
+      .from("timer_runs")
+      .select("id, route, outcome, message, ran_at")
+      .order("ran_at", { ascending: false })
+      .limit(limit),
+  );
+}
+
+export type TimerRunRow = {
+  id: string;
+  route: string;
+  outcome: "ok" | "failed";
+  message: string;
+  ran_at: string;
+};
+
 export type TenantHealthRow = {
   tenant_id: string;
   business_name: string;

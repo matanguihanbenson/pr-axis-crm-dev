@@ -8,6 +8,7 @@ import {
   SESSION_MAX_AGE_SECONDS,
   sessionCookieOptions,
 } from "@/lib/auth/session-security";
+import { hasSessionCookie } from "@/lib/auth/session-cookie";
 import { isSessionFreePath } from "@/lib/auth/public-paths";
 import {
   BOOKING_PAGE_LIMIT,
@@ -115,7 +116,7 @@ export async function proxy(request: NextRequest) {
     // Only the plain page document may be shared: not a data read, not the
     // admin test banner, and not a request that carries a session cookie.
     const isDocument = !request.headers.get("rsc");
-    const hasSession = request.cookies.getAll().some(({ name }) => name.startsWith("sb-"));
+    const hasSession = hasSessionCookie(request.cookies.getAll());
     if (isDocument && !hasSession && !request.nextUrl.searchParams.has("test")) {
       // Fresh for 15 s, then served stale for up to 45 s while it refreshes, so
       // a booking status change shows within 60 s at the latest.

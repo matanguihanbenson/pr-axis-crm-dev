@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { processDueAutomationRuns } from "@/lib/automations-runner";
 import { guardRequest } from "@/lib/http/request-guard";
 import { refusalHealthLogger } from "@/lib/http/refusal-log";
+import { recordTimerRun } from "@/lib/db/timer-runs";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 
 /**
@@ -47,6 +48,11 @@ async function handleRequest(request: Request) {
 
   const result = await processDueAutomationRuns(admin);
   if (!result.ran) return NextResponse.json({ ok: false }, { status: 503 });
+  await recordTimerRun(admin, "/api/cron/automations", {
+    ok: result.ok,
+    skipped: result.skipped,
+    failed: result.failed,
+  });
 
   return NextResponse.json({
     ok: true,

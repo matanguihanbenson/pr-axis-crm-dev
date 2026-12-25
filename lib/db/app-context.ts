@@ -1,6 +1,8 @@
 import "server-only";
 
 import { cache } from "react";
+import { cookies } from "next/headers";
+import { hasSessionCookie } from "@/lib/auth/session-cookie";
 import type { Profile, Role, Tenant } from "@/lib/db/types";
 import type { Business } from "@/lib/db/membership";
 import type { PlatformFeatureRow, PlatformModuleRow, PlatformSettings } from "@/lib/db/platform-modules";
@@ -74,6 +76,13 @@ export function platformFromRows(
 }
 
 async function loadAppContext(): Promise<AppContext | null> {
+  // A signed-out visitor, a bot on a wrong address and a health ping carry no
+  // session cookie. Calling app_context() without one is refused by the
+  // database, and that refusal is a log line per request we pay for and never
+  // read. Nothing to answer means nothing to ask.
+  const cookieStore = await cookies();
+  if (!hasSessionCookie(cookieStore.getAll())) return null;
+
   const supabase = await getServerSupabase();
   if (!supabase) return null;
 
