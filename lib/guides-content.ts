@@ -2522,7 +2522,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "/messages",
       "/calendar",
       "/tasks",
-      "/settings/activity",
+      "/activity",
     ],
   },
 
@@ -4021,7 +4021,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Source",
       "Choose a business",
     ],
-    routes: ["/settings", "/settings/users", "/settings/activity", "/notifications", "/choose-business", "/support", "/pipeline"],
+    routes: ["/settings", "/settings/users", "/activity", "/notifications", "/choose-business", "/support", "/pipeline"],
   },
 
   {
@@ -4030,41 +4030,69 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Your business",
     title: "Activity log",
     answer:
-      "Activity shows who changed this business and when. It records contacts, companies, deals, quotes, invoices, payments, the team, and plan or module changes. Entries are kept for 180 days. A background job is shown as Automatic, and an action through a public link is shown as Client link. No card details, passwords, or full record contents are stored.",
+      "Activity shows what happened in this business, who did it, and when. It includes contacts, companies, deals, quotes, invoices, payments, expenses, the team, and plan or module changes. The page opens to the newest rows first and keeps 180 days. A background job shows as Automatic, and an action through a public link shows as Client link. Automations do not write activity rows yet. No card details, passwords, or full record contents are stored.",
     steps: [
       {
-        text: "Open **Settings**, then press **Open Activity**. Only the business owner can open Activity.",
-        see: "The **Activity** page with the **Recent activity** card.",
+        text: "Open **Activity** from the sidebar menu. Only the business owner can open Activity.",
+        see: "The **Activity** page with three summary tiles and the list of records, newest first.",
       },
       {
-        text: "Read the entries. They are grouped by day, newest first. Each entry says who changed the business and when.",
-        see: "Contacts, companies, deals, quotes, invoices, payments, the team, and plan or module changes. A background job shows as **Automatic**, and an action through a public link shows as **Client link**.",
+        text: "Read the three tiles at the top: **Records today**, **Records this week**, and **Last thing that happened**.",
+        see: "The count for today, the count for this week from Monday, and the newest record with its time.",
       },
       {
-        text: "Press **Show more** to load older entries.",
-        see: "Entries are kept for 180 days. No card details, passwords, or full record contents are stored.",
+        text: "Pick a type with **All**, **Money**, **Contacts**, **Projects**, or **Team**. Pick a name in **Person** to see one person's records, or choose **Any person** to see everyone.",
+        see: "The list and the count update at once, and the address bar keeps the filter so a refresh keeps it. Use **Clear filters** to see all records again.",
+      },
+      {
+        text: "Read each row. It says what happened, who did it, and when. Press a row with a link to open the contact, lead, company, deal, task, quote, or invoice it is about.",
+        see: "Rows for a plan change, a bought module, or a team member joining have no link on purpose, so pressing them does nothing. Read the sentence only.",
+      },
+      {
+        text: "Use **Previous** and **Next** at the bottom to move through older records, 50 at a time.",
+        see: "A background job shows as **Automatic**, and an action through a public link shows as **Client link**. Automations do not write activity rows yet, so an automation run does not show here.",
       },
     ],
     ifThisDoesNotWork: [
-      "If the page reads **No activity yet.**, no recorded change has happened in this business yet.",
-      "If **Open Activity** is missing, ask the business owner. Only the owner can open Activity.",
+      "If **Activity** is missing from the sidebar menu, ask the business owner. Only the owner can open Activity.",
+      "If the page reads **No activity yet.** and **It shows up here as you and your team work.**, no recorded change has happened in this business yet.",
+      "If a row has no link, it has no record page to open. Read the sentence to see what happened.",
     ],
     whatHappensNext:
       "Read [[account/settings]] to change your business details, or [[start-here/the-dashboard]] to see today's work.",
     related: ["account/settings", "start-here/the-dashboard"],
     source:
-      "app/(client)/settings/activity/page.tsx; lib/db/activity.ts; lib/activity.ts; supabase/migrations/20261218080000_activity_log.sql; owner request 18 Dec 2026",
+      "app/(client)/activity/page.tsx; components/client/activity/ActivityFilters.tsx; lib/activity-list.ts; lib/activity.ts; lib/db/activity.ts; supabase/migrations/20261225180000_activity_page.sql; supabase/migrations/20261218080000_activity_log.sql; owner request 25 Dec 2026",
     labels: [
       "Activity",
-      "Open Activity",
-      "Recent activity",
+      "All",
+      "Money",
+      "Contacts",
+      "Projects",
+      "Team",
+      "Person",
+      "Any person",
+      "Clear filters",
+      "Records today",
+      "Records this week",
+      "Last thing that happened",
       "No activity yet.",
-      "Show more",
+      "It shows up here as you and your team work.",
+      "Previous",
+      "Next",
       "Automatic",
       "Client link",
-      "Settings",
     ],
-    routes: ["/settings", "/settings/activity"],
+    routes: [
+      "/activity",
+      "/contacts/[id]",
+      "/leads/[id]",
+      "/companies/[id]",
+      "/pipeline/[id]",
+      "/tasks/[id]",
+      "/quotes/[id]",
+      "/invoices/[id]",
+    ],
   },
 
   {

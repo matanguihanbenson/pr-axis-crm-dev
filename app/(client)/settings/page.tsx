@@ -194,7 +194,7 @@ export default async function SettingsPage({
                 />
                 <CardBody className="border-t border-hairline pt-4">
                   <Button
-                    href="/settings/activity"
+                    href="/activity"
                     size="sm"
                     icon={<History className="size-4" aria-hidden />}
                   >

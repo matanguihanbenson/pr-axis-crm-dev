@@ -24,7 +24,7 @@ mock.module("server-only", () => ({}));
 const {
   AUTOMATIC_ACTOR,
   CLIENT_LINK_ACTOR,
-  listActivityPage,
+  getActivityPage,
   pruneActivityLog,
   recordActivity,
 } = await import("@/lib/db/activity");
@@ -98,6 +98,9 @@ beforeAll(async () => {
   const migration = readFileSync("supabase/migrations/20261218080000_activity_log.sql", "utf8");
   await db.unsafe(migration);
   await db.unsafe(migration);
+  await db.unsafe(readFileSync("supabase/migrations/20261223150000_activity_record_ids.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261225180000_activity_page.sql", "utf8"));
+  await db.unsafe(readFileSync("supabase/migrations/20261225180000_activity_page.sql", "utf8"));
   await db.unsafe("notify pgrst, 'reload schema'");
   await new Promise((resolve) => setTimeout(resolve, 1200));
 
@@ -215,20 +218,14 @@ test("a business sees only its own activity, and only the Owner reads it", async
   await clientB.auth.signOut();
 });
 
-test("the list is newest first, tenant scoped and reports another page", async () => {
-  const page = await listActivityPage(service, tenantA, 1);
+test("the list is newest first and tenant scoped", async () => {
+  const page = await getActivityPage(service, tenantA, { page: 1, timeZone: "UTC" });
   assert.equal(page.ok, true, JSON.stringify(page));
-  assert.equal(page.data.rows.length, 1);
-  assert.equal(page.data.hasMore, true);
+  assert.equal(page.data.rows.length, 2);
+  assert.equal(page.data.total, 2);
   assert.equal(page.data.rows[0].tenant_id, tenantA);
   assert.equal(page.data.rows[0].action, "invoice.sent");
-
-  const all = await listActivityPage(service, tenantA, 50);
-  assert.equal(all.ok, true, JSON.stringify(all));
-  assert.equal(all.data.rows.length, 2);
-  assert.equal(all.data.hasMore, false);
-  assert.equal(all.data.rows[0].action, "invoice.sent");
-  assert.equal(all.data.rows[1].action, "contact.deleted");
+  assert.equal(page.data.rows[1].action, "contact.deleted");
 });
 
 test("a failed log write logs a health event attempt and never throws", async () => {
@@ -248,7 +245,7 @@ test("the prune keeps 180 days and deletes older activity", async () => {
     insert into activity_log (id, tenant_id, actor_name, action, target_type, target_label, created_at)
     values (${oldId}::uuid, ${tenantA}::uuid, 'Ana Cruz', 'contact.created', 'contact', 'Old row', now() - interval '181 days')
   `;
-  const fresh = await listActivityPage(service, tenantA, 50);
+  const fresh = await getActivityPage(service, tenantA, { page: 1, timeZone: "UTC" });
   assert.equal(fresh.ok, true);
   const freshIds = fresh.data.rows.map((row) => row.id);
 
@@ -258,7 +255,7 @@ test("the prune keeps 180 days and deletes older activity", async () => {
 
   const oldRows = await db`select id from activity_log where id = ${oldId}::uuid`;
   assert.equal(oldRows.length, 0);
-  const remaining = await listActivityPage(service, tenantA, 50);
+  const remaining = await getActivityPage(service, tenantA, { page: 1, timeZone: "UTC" });
   assert.equal(remaining.ok, true);
   assert.ok(remaining.data.rows.every((row) => freshIds.includes(row.id)));
 });

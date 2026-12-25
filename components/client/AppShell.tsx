@@ -8,6 +8,7 @@ import {
   Clock,
   FileText,
   FolderKanban,
+  History,
   Columns3,
   LayoutDashboard,
   ListChecks,
@@ -36,6 +37,7 @@ import { GlobalSearchProvider } from "./GlobalSearch";
 
 const ICONS: Record<NavIcon, LucideIcon> = {
   dashboard: LayoutDashboard,
+  activity: History,
   reports: ChartColumn,
   leads: UserPlus,
   contacts: Users,

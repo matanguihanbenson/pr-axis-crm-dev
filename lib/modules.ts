@@ -22,6 +22,7 @@ export type ModuleCategory = "core" | "automation" | "communication" | "reportin
 
 export type NavIcon =
   | "dashboard"
+  | "activity"
   | "reports"
   | "leads"
   | "contacts"
@@ -99,6 +100,7 @@ export const MODULES: readonly ModuleDefinition[] = [
     alwaysOn: true,
     routes: [
       { href: "/dashboard", label: "Dashboard", icon: "dashboard", featureId: "dashboard" },
+      { href: "/activity", label: "Activity", icon: "activity", ownerOnly: true },
       { href: "/leads", label: "Leads", icon: "leads", featureId: "leads" },
       { href: "/contacts", label: "Contacts", icon: "contacts", featureId: "contacts" },
       { href: "/companies", label: "Companies", icon: "companies", featureId: "contacts" },
@@ -585,6 +587,7 @@ export const MODULE_CATEGORIES: ModuleCategory[] = MODULES.reduce<ModuleCategory
 
 const NAV_ORDER: NavIcon[] = [
   "dashboard",
+  "activity",
   "reports",
   "leads",
   "contacts",

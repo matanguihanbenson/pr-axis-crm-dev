@@ -24,9 +24,9 @@ export function ListSummaryStrip({ tiles }: { tiles: readonly ListSummaryTile[] 
             const body = (
               <>
                 <p className="text-xs text-muted">{tile.label}</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-ink">{tile.value}</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-ink wrap-anywhere">{tile.value}</p>
                 {tile.detail ? (
-                  <p className="mt-0.5 text-xs tabular-nums text-muted">{tile.detail}</p>
+                  <p className="mt-0.5 text-xs tabular-nums text-muted wrap-anywhere">{tile.detail}</p>
                 ) : null}
               </>
             );

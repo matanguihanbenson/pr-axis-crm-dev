@@ -127,7 +127,7 @@ test("the company page uses the new sections, actions and rules", () => {
   assert.ok(article.labels.includes("New invoice"));
   assert.ok(article.routes.includes("/quotes/new"));
   assert.ok(article.routes.includes("/tasks"));
-  assert.ok(article.routes.includes("/settings/activity"));
+  assert.ok(article.routes.includes("/activity"));
 });
 
 if (!url || !serviceKey) {

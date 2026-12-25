@@ -3,6 +3,14 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SessionContext } from "@/lib/auth/session";
 import type { ActivityAction, ActivityTargetType } from "@/lib/activity";
+import {
+  ACTIVITY_PAGE_SIZE,
+  activityTypeTargetTypes,
+  activityWindows,
+  parseActivityPerson,
+  parseActivityType,
+  type ActivityTypeFilter,
+} from "@/lib/activity-list";
 import { AppError } from "@/lib/errors";
 import { logHealthEvent } from "@/lib/errors/log";
 import { getAdminSupabase } from "@/lib/supabase/admin";
@@ -141,30 +149,81 @@ export async function recordActivity(input: ActivityRecordInput): Promise<void> 
   }
 }
 
-/** One page of this business's activity, newest first, with a next-page flag. */
-export async function listActivityPage(
+type RawActivityPage = {
+  total?: number | string;
+  today?: number | string;
+  week?: number | string;
+  rows?: ActivityEntry[];
+  last?: ActivityEntry | null;
+  people?: unknown;
+};
+
+export type ActivityPageData = {
+  rows: ActivityEntry[];
+  total: number;
+  page: number;
+  today: number;
+  week: number;
+  last: ActivityEntry | null;
+  people: string[];
+};
+
+function normalizeActivityEntry(row: ActivityEntry): ActivityEntry {
+  return {
+    ...row,
+    target_id: row.target_id ?? null,
+    reason: row.reason ?? null,
+  };
+}
+
+/** One filtered page of this business's activity, with its summary and actors. */
+export async function getActivityPage(
   supabase: SupabaseClient,
   tenantId: string,
-  limit: number,
-): Promise<Result<{ rows: ActivityEntry[]; hasMore: boolean }>> {
-  const pageSize = Math.max(1, Math.floor(limit));
-  const result = await query<ActivityEntry[]>(() =>
-    supabase
-      .from("activity_log")
-      .select(
-        "id, tenant_id, actor_user_id, actor_name, action, target_type, target_label, target_id, reason, created_at",
-      )
-      .eq("tenant_id", tenantId)
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(pageSize + 1),
+  options: {
+    type?: ActivityTypeFilter;
+    person?: string;
+    page?: number;
+    timeZone: string;
+    now?: Date;
+  },
+): Promise<Result<ActivityPageData>> {
+  const page = Math.max(1, Math.floor(options.page ?? 1));
+  const type = parseActivityType(options.type);
+  const person = parseActivityPerson(options.person);
+  const windows = activityWindows(options.now ?? new Date(), options.timeZone);
+  const result = await query<RawActivityPage | null>(() =>
+    supabase.rpc("activity_log_page", {
+      p_tenant_id: tenantId,
+      p_types: activityTypeTargetTypes(type),
+      p_person: person || null,
+      p_limit: ACTIVITY_PAGE_SIZE,
+      p_offset: (page - 1) * ACTIVITY_PAGE_SIZE,
+      p_day_from: windows.todayFrom,
+      p_day_to: windows.todayTo,
+      p_week_from: windows.weekFrom,
+      p_week_to: windows.weekTo,
+    }),
   );
   if (!result.ok) return result;
+  const raw = result.data ?? {};
+  const rows = Array.isArray(raw.rows) ? raw.rows.map(normalizeActivityEntry) : [];
+  const last = raw.last ? normalizeActivityEntry(raw.last) : null;
+  const people = Array.isArray(raw.people)
+    ? raw.people
+        .filter((name): name is string => typeof name === "string" && name.trim().length > 0)
+        .map((name) => name.trim())
+    : [];
   return {
     ok: true,
     data: {
-      rows: result.data.slice(0, pageSize),
-      hasMore: result.data.length > pageSize,
+      rows,
+      total: Number(raw.total ?? 0),
+      page,
+      today: Number(raw.today ?? 0),
+      week: Number(raw.week ?? 0),
+      last,
+      people,
     },
   };
 }

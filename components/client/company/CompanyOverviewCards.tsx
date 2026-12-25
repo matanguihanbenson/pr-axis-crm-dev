@@ -177,7 +177,7 @@ export function CompanyOverviewCards({
             description="The last changes written to the company activity log."
             action={
               <Link
-                href="/settings/activity"
+                href="/activity"
                 className="inline-flex min-h-11 items-center text-xs text-accent hover:underline"
               >
                 Open activity log
