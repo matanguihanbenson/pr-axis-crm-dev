@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
+import { databaseUrlFromEnv } from "./support/database.mjs";
+import { assertSameProject } from "./support/project-ref.mjs";
 
 mock.module("server-only", () => ({}));
 
@@ -95,7 +97,7 @@ if (!url || !anonKey || !serviceKey) {
   });
 
   test("company activity pages across people and sources without gaps after a newer insert", async () => {
-    assert.equal(new URL(url).hostname, "ikgvtwtmsmsabzcewksy.supabase.co");
+    assertSameProject(url, databaseUrlFromEnv());
     const ok = ({ data, error }) => {
       assert.equal(error, null, error?.message);
       return data;

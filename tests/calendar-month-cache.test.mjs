@@ -193,6 +193,7 @@ const sessionModule = await import("@/lib/auth/session");
 mock.module("@/lib/auth/session", () => ({
   ...sessionModule,
   getClientSession: async () => session,
+  getEnabledFeatureKeys: async () => [],
 }));
 
 const readCalls = [];

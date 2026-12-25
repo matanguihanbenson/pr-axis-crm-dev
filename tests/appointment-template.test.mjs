@@ -2,6 +2,8 @@ import { test, mock } from "bun:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { databaseUrlFromEnv } from "./support/database.mjs";
+import { assertSameProject } from "./support/project-ref.mjs";
 
 mock.module("server-only", () => ({}));
 const { enablePlanModules } = await import("../lib/db/tenant-plan");
@@ -9,7 +11,7 @@ const { createPublicBooking, getPublicBookingTenant } = await import("../lib/db/
 const { saveOnboardingStep, submitOnboarding } = await import("../lib/db/onboarding");
 
 test("appointment onboarding, activation, booking and customized retry on confirmed dev", async () => {
-  assert.equal(new URL(process.env.NEXT_PUBLIC_SUPABASE_URL).hostname, "ikgvtwtmsmsabzcewksy.supabase.co");
+  assertSameProject(process.env.NEXT_PUBLIC_SUPABASE_URL, databaseUrlFromEnv());
   const admin = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY,
     {auth:{persistSession:false}});
   const ok = result => {assert.equal(result.error,null);return result.data;};

@@ -280,7 +280,7 @@ test("a company field saves and reads back on that company and no other", async 
   const page = readFileSync("app/(client)/companies/[id]/page.tsx", "utf8");
   assert.match(page, /readRecordFields\(supabase, tenantId, "company"/);
   const list = readFileSync("app/(client)/companies/page.tsx", "utf8");
-  assert.match(list, /listFieldDefs\(supabase, tenant\.id, "company"\)/);
+  assert.match(list, /listFieldDefs\(supabase, tenantId, "company"\)/);
   const form = readFileSync("components/client/CompanyEditDialog.tsx", "utf8");
   assert.match(form, /<FieldInputs/);
   const editor = readFileSync("components/client/fields/FieldsEditor.tsx", "utf8");
