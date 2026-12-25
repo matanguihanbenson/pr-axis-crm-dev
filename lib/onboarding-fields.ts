@@ -144,6 +144,18 @@ export function getField(name: string): FieldDefinition | undefined {
 
 export const TIMEZONE_NOT_SET = "not_set";
 
+export const CURRENCY_OPTIONS = [
+  { value: "USD", label: "USD - US dollar" },
+  { value: "PHP", label: "PHP - Philippine peso" },
+  { value: "EUR", label: "EUR - Euro" },
+  { value: "GBP", label: "GBP - British pound" },
+  { value: "AUD", label: "AUD - Australian dollar" },
+  { value: "CAD", label: "CAD - Canadian dollar" },
+  { value: "SGD", label: "SGD - Singapore dollar" },
+  { value: "JPY", label: "JPY - Japanese yen" },
+  { value: "INR", label: "INR - Indian rupee" },
+] as const;
+
 /**
  * The tenant timezone is optional. The picker lists the US zones first, then
  * every other zone the browser knows, so the list needs no copy of its own.

@@ -84,8 +84,12 @@ export async function updateSettingsAction(
     const timezone = formData.has("timezone")
       ? String(formData.get("timezone") ?? "")
       : (session.data.tenant.timezone ?? "");
+    const currencyCode = formData.has("currencyCode")
+      ? String(formData.get("currencyCode") ?? "").trim().toUpperCase()
+      : (session.data.tenant.currency_code ?? "");
     const parsed = tenantSettingsSchema.safeParse({
       businessName: formData.get("businessName"),
+      currencyCode,
       contactName: formData.get("contactName") ?? "",
       contactEmail: formData.get("contactEmail") ?? "",
       contactPhone: formData.get("contactPhone") ?? "",
@@ -107,6 +111,14 @@ export async function updateSettingsAction(
         fields[key] ??= issue.message;
       }
       return { error: firstIssue(parsed.error), notice: null, fields };
+    }
+
+    const nextCurrency = parsed.data.currencyCode ?? "";
+    const currentCurrency = session.data.tenant.currency_code ?? "";
+    const currencyChanged = nextCurrency !== currentCurrency;
+    if (currencyChanged && session.data.role !== "client_admin") {
+      const message = "Only the business owner can change the currency.";
+      return { error: message, notice: null, fields: { currencyCode: message } };
     }
 
     const supabase = await getServerSupabase();
@@ -134,6 +146,15 @@ export async function updateSettingsAction(
 
     if (error) {
       throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(error) });
+    }
+
+    if (currencyChanged) {
+      const { error: currencyError } = await supabase.rpc("set_tenant_currency", {
+        p_code: nextCurrency,
+      });
+      if (currencyError) {
+        throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(currencyError) });
+      }
     }
 
     if (hasLogo && admin) {

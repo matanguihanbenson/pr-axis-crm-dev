@@ -41,7 +41,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ErrorBox } from "@/components/shared/ErrorBox";
-import { SetupChecklist } from "@/components/client/SetupChecklist";
+import { FirstRunChecklist } from "@/components/client/FirstRunChecklist";
 import { MoneyCard } from "@/components/client/MoneyCard";
 import { MoneyThisMonthCard } from "@/components/client/MoneyThisMonthCard";
 import { YourWeekCard } from "@/components/client/YourWeekCard";
@@ -57,9 +57,9 @@ import {
   type DashboardStats,
 } from "@/lib/db/dashboard";
 import {
-  getWorkspaceSetupChecklist,
-  type WorkspaceSetupChecklist as SetupChecklistData,
-} from "@/lib/db/workspace-setup";
+  getFirstRunChecklist,
+  type FirstRunChecklist as FirstRunChecklistData,
+} from "@/lib/db/first-run-checklist";
 import { getMoneyAtAGlance } from "@/lib/db/money";
 import { getMoneyThisMonth } from "@/lib/db/money-month";
 import { getDashboardTimeWeek } from "@/lib/db/dashboard-time";
@@ -426,16 +426,16 @@ async function RecentActivitySection({
   );
 }
 
-async function WorkspaceSetup({
-  setup,
+async function FirstRunChecklistSection({
+  checklist,
   tenantId,
 }: {
-  setup: Promise<Result<SetupChecklistData>>;
+  checklist: Promise<Result<FirstRunChecklistData>>;
   tenantId: string;
 }) {
-  const result = await setup;
+  const result = await checklist;
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
-  return <SetupChecklist checklist={result.data} />;
+  return <FirstRunChecklist checklist={result.data} />;
 }
 
 async function MoneySection({
@@ -762,12 +762,7 @@ export default async function DashboardPage({
   const asOf = new Date();
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const snapshot = getDashboardSnapshot(supabase, tenant.id, enabled, timeZone, asOf);
-  const setup = getWorkspaceSetupChecklist(supabase, tenant, {
-    userId: session.data.userId,
-    role,
-    enabledModuleIds: enabled,
-    enabledFeatureKeys: features,
-  });
+  const checklist = getFirstRunChecklist(supabase);
   const pipeline = features.includes(featureKey("core_crm", "pipeline"));
   const contacts = features.includes(featureKey("core_crm", "contacts"));
   const showAttention = contacts && (enabled.includes("instant_reply") || enabled.includes("nurture"));
@@ -797,8 +792,8 @@ export default async function DashboardPage({
       />
 
       <section aria-label="Dashboard" className="grid grid-cols-1 gap-y-6">
-        <Suspense fallback={<PanelSkeleton label="Loading workspace setup" />}>
-          <WorkspaceSetup tenantId={tenant.id} setup={setup} />
+        <Suspense fallback={<PanelSkeleton label="Loading first-run checklist" />}>
+          <FirstRunChecklistSection tenantId={tenant.id} checklist={checklist} />
         </Suspense>
 
         <section aria-labelledby="dashboard-today-heading" className="grid grid-cols-1 gap-3">

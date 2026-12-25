@@ -9,7 +9,7 @@ test("the dashboard leads with today, then overview and follow-up pairs", () => 
   assert.match(page, /title="Overview"/);
   assert.match(page, /title="Follow-ups and leads"/);
 
-  const setupAt = page.indexOf("<WorkspaceSetup");
+  const setupAt = page.indexOf("<FirstRunChecklistSection");
   const todayAt = page.indexOf('<section aria-labelledby="dashboard-today-heading"');
   const needsYouAt = page.indexOf("<NeedsYou\n");
   const quickActionsAt = page.indexOf("<QuickActions\n");
@@ -20,7 +20,7 @@ test("the dashboard leads with today, then overview and follow-up pairs", () => 
   const followUpsAt = page.indexOf("<FollowUpQueue");
   const recentAt = page.indexOf("<RecentActivitySection");
 
-  assert.ok(setupAt >= 0 && setupAt < todayAt, "workspace setup stays at the top when present");
+  assert.ok(setupAt >= 0 && setupAt < todayAt, "first-run checklist stays at the top when present");
   assert.ok(todayAt < needsYouAt && needsYouAt < quickActionsAt, "today comes before quick actions");
   assert.ok(quickActionsAt < overviewAt, "quick actions stay near the top before overview");
   assert.ok(overviewAt < moneyAt && moneyAt < summaryAt, "money sits beside the counts in overview");

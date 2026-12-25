@@ -9,8 +9,10 @@ const actions = readFileSync("app/(client)/settings/actions.ts", "utf8");
 const validation = readFileSync("lib/utils/validation.ts", "utf8");
 const guides = readFileSync("lib/guides-content.ts", "utf8");
 
-test("Business details has business name, time zone, location and logo fields", () => {
+test("Business details has business name, currency, time zone, location and logo fields", () => {
   assert.match(form, /label="Business name"[\s\S]*?name="businessName"/);
+  assert.match(form, /label="Currency"[\s\S]*?name="currencyCode"[\s\S]*?options=\{currencyChoices\}/);
+  assert.match(form, /hint="Used for invoices and money totals\."/);
   assert.match(form, /label="Time zone"[\s\S]*?name="timezone"[\s\S]*?options=\{timezoneChoices\}/);
   assert.match(form, /label="Location"[\s\S]*?name="businessAddress"/);
   assert.match(form, /label="Logo"[\s\S]*?name="logoUrl"[\s\S]*?type="url"/);
@@ -20,6 +22,7 @@ test("Business details has business name, time zone, location and logo fields", 
 test("Business details saves optimistically, keeps the loading and outcome toasts, and rolls back", () => {
   assert.match(form, /useOptimisticSave<\s*BusinessDetailsValues,\s*FormData\s*>/);
   assert.match(form, /value=\{optimistic\.businessName\}/);
+  assert.match(form, /value=\{optimistic\.currencyCode\}/);
   assert.match(form, /value=\{optimistic\.timezone\}/);
   assert.match(form, /value=\{optimistic\.businessAddress\}/);
   assert.match(form, /value=\{optimistic\.logoUrl\}/);
@@ -33,6 +36,8 @@ test("Business details saves optimistically, keeps the loading and outcome toast
 test("settings action saves time zone, location and logo and keeps existing settings", () => {
   assert.match(actions, /p_business_address: parsed\.data\.businessAddress \?\? ""/);
   assert.match(actions, /p_timezone: parsed\.data\.timezone \?\? ""/);
+  assert.match(actions, /set_tenant_currency/);
+  assert.match(actions, /p_code: nextCurrency/);
   assert.match(actions, /p_business_phone: session\.data\.tenant\.business_phone \?\? ""/);
   assert.match(actions, /p_message_name: session\.data\.tenant\.message_name \?\? ""/);
   assert.match(actions, /hasLogo \? \{ logoUrl: String\(formData\.get\("logoUrl"\) \?\? ""\) \}/);
@@ -136,6 +141,7 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
 
     const data = new FormData();
     data.set("businessName", `Details QA renamed ${stamp}`);
+    data.set("currencyCode", "EUR");
     data.set("timezone", "Asia/Manila");
     data.set("businessAddress", "12 Mabini Street, Manila");
     data.set("logoUrl", "https://example.com/business-logo.png");
@@ -156,6 +162,7 @@ if (!url || !anonKey || !serviceKey || !databaseUrl) {
     const after = await service.from("tenants").select("*").eq("id", tenantId).single();
     assert.equal(after.error, null, String(after.error));
     assert.equal(after.data.business_name, `Details QA renamed ${stamp}`);
+    assert.equal(after.data.currency_code, "EUR");
     assert.equal(after.data.timezone, "Asia/Manila");
     assert.equal(after.data.business_address, "12 Mabini Street, Manila");
     assert.equal(after.data.logo_url, "https://example.com/business-logo.png");

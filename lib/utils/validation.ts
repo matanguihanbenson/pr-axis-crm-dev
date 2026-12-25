@@ -39,6 +39,12 @@ export const messageInputSchema = z.object({
 
 export const tenantSettingsSchema = z.object({
   businessName: z.string().trim().min(1, "Business name is required.").max(120),
+  currencyCode: z
+    .union([
+      z.string().trim().regex(/^[A-Z]{3}$/, "Choose a currency from the list."),
+      z.literal(""),
+    ])
+    .optional(),
   contactName: z.string().trim().max(120).optional(),
   contactEmail: z.union([z.string().trim().email("Enter a valid email address."), z.literal("")]),
   contactPhone: z.union([phone, z.literal("")]),

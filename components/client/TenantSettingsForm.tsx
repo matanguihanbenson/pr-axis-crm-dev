@@ -13,13 +13,14 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { updateSettingsAction } from "@/app/(client)/settings/actions";
 import { EMPTY_SETTINGS_STATE, type SettingsState } from "@/lib/forms/states";
 import type { Tenant } from "@/lib/db/types";
-import { timezoneOptions } from "@/lib/onboarding-fields";
+import { CURRENCY_OPTIONS, timezoneOptions } from "@/lib/onboarding-fields";
 import { defaultBrandColor } from "@/lib/themes";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
 import { DEFAULT_WORK_WORD, WORK_WORD_OPTIONS, WORK_WORD_SENTENCE } from "@/lib/visit-words";
 
 type BusinessDetailsValues = {
   businessName: string;
+  currencyCode: string;
   timezone: string;
   businessAddress: string;
   logoUrl: string;
@@ -41,6 +42,7 @@ export function TenantSettingsForm({
   const [dirty, setDirty] = useState(false);
   const [values, setValues] = useState<BusinessDetailsValues>(() => ({
     businessName: tenant.business_name,
+    currencyCode: tenant.currency_code ?? "",
     timezone: tenant.timezone ?? "",
     businessAddress: tenant.business_address ?? "",
     logoUrl: tenant.logo_url ?? "",
@@ -92,6 +94,13 @@ export function TenantSettingsForm({
   const timezoneChoices = [
     ...(tenant.timezone ? [] : [{ value: "", label: "Not set" }]),
     ...timezoneList.map((zone) => ({ value: zone, label: zone })),
+  ];
+  const currentCurrency = optimistic.currencyCode;
+  const knownCurrency = CURRENCY_OPTIONS.some((option) => option.value === currentCurrency);
+  const currencyChoices = [
+    ...(tenant.currency_code ? [] : [{ value: "", label: "Not set" }]),
+    ...(currentCurrency && !knownCurrency ? [{ value: currentCurrency, label: currentCurrency }] : []),
+    ...CURRENCY_OPTIONS.map((option) => ({ value: option.value, label: option.label })),
   ];
 
   return (
@@ -149,6 +158,16 @@ export function TenantSettingsForm({
               value={optimistic.businessName}
               onChange={(event) => setField("businessName", event.target.value)}
               error={fieldError("businessName")}
+            />
+            <Select
+              label="Currency"
+              id="currencyCode"
+              name="currencyCode"
+              value={optimistic.currencyCode}
+              options={currencyChoices}
+              hint="Used for invoices and money totals."
+              error={fieldError("currencyCode")}
+              onChange={(next) => setField("currencyCode", next)}
             />
             <Select
               label="Time zone"

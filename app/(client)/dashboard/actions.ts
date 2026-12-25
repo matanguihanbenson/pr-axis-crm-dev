@@ -2,14 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { getClientSession } from "@/lib/auth/session";
-import { dismissWorkspaceSetup } from "@/lib/db/workspace-setup";
+import { hideFirstRunChecklist } from "@/lib/db/first-run-checklist";
 import { AppError, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
+import { FIRST_RUN_CHECKLIST_COPY } from "@/lib/first-run-checklist";
 import { getServerSupabase } from "@/lib/supabase/server";
 
-export type DismissWorkspaceSetupResult = { ok: true } | { ok: false; error: string };
+export type HideFirstRunChecklistResult = { ok: true } | { ok: false; error: string };
 
-export async function dismissWorkspaceSetupAction(): Promise<DismissWorkspaceSetupResult> {
+export async function hideFirstRunChecklistAction(): Promise<HideFirstRunChecklistResult> {
   let tenantId: string | undefined;
   try {
     const session = await getClientSession();
@@ -19,7 +20,7 @@ export async function dismissWorkspaceSetupAction(): Promise<DismissWorkspaceSet
     const supabase = await getServerSupabase();
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
 
-    const result = await dismissWorkspaceSetup(supabase);
+    const result = await hideFirstRunChecklist(supabase);
     if (!result.ok) throw result.error;
 
     revalidatePath("/dashboard");
@@ -29,7 +30,7 @@ export async function dismissWorkspaceSetupAction(): Promise<DismissWorkspaceSet
     const message = await failAction(
       error,
       { tenantId, module: "core_crm" },
-      "The checklist could not be dismissed. Try again.",
+      FIRST_RUN_CHECKLIST_COPY.hideFailed,
     );
     return { ok: false, error: message };
   }
