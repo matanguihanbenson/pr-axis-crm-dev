@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { TenantPlan } from "./types";
 import { query, type Result } from "./result";
 
 export type MemberRole = "client_admin" | "client_user";
@@ -77,6 +78,32 @@ export async function readBusinessLogos(
   return {
     ok: true,
     data: Object.fromEntries((result.data ?? []).map((row) => [row.id, row.logo_url])),
+  };
+}
+
+/**
+ * Plans for the owner's business list. The ids come only from listMyTenants for
+ * this user, so this reads no business the user cannot enter.
+ */
+export async function readBusinessPlans(
+  admin: SupabaseClient,
+  tenantIds: string[],
+): Promise<Result<Record<string, TenantPlan | null>>> {
+  if (tenantIds.length === 0) return { ok: true, data: {} };
+  const result = await query<Array<{ id: string; plan: string | null }>>(() =>
+    admin.from("tenants").select("id, plan").in("id", tenantIds),
+  );
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: Object.fromEntries(
+      (result.data ?? []).map((row) => [
+        row.id,
+        row.plan === "starter" || row.plan === "crm_system" || row.plan === "full_automate"
+          ? row.plan
+          : null,
+      ]),
+    ),
   };
 }
 

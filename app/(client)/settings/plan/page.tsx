@@ -1,16 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BillingHistory } from "@/components/client/BillingHistory";
+import { PlanBusinessCard } from "@/components/client/PlanBusinessCard";
 import { PlanLiveCard } from "@/components/client/PlanLiveCard";
 import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { PageHeader } from "@/components/shared/PageHeader";
 import type { TenantPlan } from "@/lib/db/types";
 import { getClientSession } from "@/lib/auth/session";
+import { readBusinessPlans } from "@/lib/db/membership";
 import { readPlanLimitState } from "@/lib/db/limits";
 import { readModuleProducts } from "@/lib/db/module-store";
 import { readTenantPolarIds } from "@/lib/db/billing-subscription";
 import { listTenantPaymentOrders, readPaymentGraceState } from "@/lib/db/payments";
 import { buildBillingHistoryRows } from "@/lib/payments/billing-history";
+import { buildPlanBusinessContext } from "@/lib/plan-businesses";
 import { readPaymentMethodViews } from "@/lib/payments/methods";
 import { readPlanPageInputs } from "@/lib/payments/plan-page";
 import { readPaymentCatalog } from "@/lib/payments/prices";
@@ -47,8 +50,12 @@ export default async function PlanPaymentPage() {
 
   const admin = getAdminSupabase();
   const tenant = session.data.tenant;
-  const { catalog, methods, graceRead, ordersRead, productsRead, planStateRead, polarIds } =
-    await readPlanPageInputs({
+  const ownedBusinesses = (session.data.businesses ?? []).filter(
+    (business) => business.role === "client_admin",
+  );
+  const showBusinessContext = session.data.role === "client_admin" && ownedBusinesses.length > 1;
+  const [planInputs, businessPlans] = await Promise.all([
+    readPlanPageInputs({
       catalog: () => readPaymentCatalog(),
       methods: () => readPaymentMethodViews(),
       graceRead: () => (admin ? readPaymentGraceState(admin, tenant.id) : Promise.resolve(null)),
@@ -56,7 +63,16 @@ export default async function PlanPaymentPage() {
       productsRead: () => readModuleProducts(),
       planStateRead: () => readPlanLimitState(supabase, tenant.id),
       polarIds: () => (admin ? readTenantPolarIds(admin, tenant.id) : Promise.resolve(null)),
-    });
+    }),
+    showBusinessContext && admin
+      ? readBusinessPlans(
+          admin,
+          ownedBusinesses.map((business) => business.tenantId),
+        )
+      : Promise.resolve(null),
+  ]);
+  const { catalog, methods, graceRead, ordersRead, productsRead, planStateRead, polarIds } =
+    planInputs;
   if (!ordersRead.ok) {
     return (
       <ClientPageFailure error={ordersRead.error} tenantId={tenant.id} module="payments" />
@@ -99,6 +115,15 @@ export default async function PlanPaymentPage() {
     storedProvider,
   };
 
+  const businessContext = buildPlanBusinessContext({
+    role: session.data.role,
+    activeTenantId: tenant.id,
+    activeBusinessName: tenant.business_name,
+    currentPlan: cardInput.currentPlan,
+    businesses: session.data.businesses ?? [],
+    plans: businessPlans?.ok ? businessPlans.data : {},
+  });
+
   return (
     <>
       <PageHeader
@@ -106,6 +131,11 @@ export default async function PlanPaymentPage() {
         description={PAYMENT_COPY.description}
         backHref="/settings"
       />
+      {businessContext ? (
+        <div className="mb-4">
+          <PlanBusinessCard context={businessContext} />
+        </div>
+      ) : null}
       <PlanLiveCard input={cardInput} />
       <div className="mt-4">
         <BillingHistory
