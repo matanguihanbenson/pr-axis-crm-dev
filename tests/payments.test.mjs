@@ -22,10 +22,17 @@ const databaseUrl = databaseUrlFromEnv();
 
 const {
   PAYMENT_LIST_EMPTY,
+  PAYMENT_RANGES,
+  PAYMENT_STRIP_COPY,
   parsePaymentDate,
   parsePaymentMethod,
+  parsePaymentRange,
   parsePaymentSearch,
+  paymentCsvFileName,
   paymentListHref,
+  paymentRangeBounds,
+  paymentRangeLabel,
+  paymentShowingWords,
   paymentSummaryWords,
 } = await import("@/lib/payment-list");
 const { ARTICLES, articleNeighbours } = await import("@/lib/guides-content");
@@ -54,6 +61,52 @@ test("payment filters parse and stay in the address", () => {
     "/payments?q=Ana&from=2026-12-01&to=2026-12-20&method=bank_transfer&invoice=invoice-1&page=2",
   );
   assert.equal(paymentListHref({ method: "crypto", from: "bad" }), "/payments");
+  assert.equal(paymentListHref({ range: "month" }), "/payments?range=month");
+});
+
+test("the named ranges resolve to one date range each", () => {
+  assert.deepEqual(
+    PAYMENT_RANGES.map((entry) => entry.key),
+    ["month", "last-month", "quarter", "year", "all"],
+  );
+  assert.equal(parsePaymentRange("quarter"), "quarter");
+  assert.equal(parsePaymentRange("week"), "");
+  assert.equal(parsePaymentRange(undefined), "");
+  assert.equal(paymentRangeLabel("last-month"), "Last month");
+  assert.equal(paymentRangeLabel(""), "All time");
+
+  assert.deepEqual(paymentRangeBounds("month", "2026-12-20"), {
+    from: "2026-12-01",
+    to: "2026-12-31",
+  });
+  assert.deepEqual(paymentRangeBounds("last-month", "2026-01-09"), {
+    from: "2025-12-01",
+    to: "2025-12-31",
+  });
+  assert.deepEqual(paymentRangeBounds("quarter", "2026-12-20"), {
+    from: "2026-10-01",
+    to: "2026-12-31",
+  });
+  assert.deepEqual(paymentRangeBounds("quarter", "2026-02-28"), {
+    from: "2026-01-01",
+    to: "2026-03-31",
+  });
+  assert.deepEqual(paymentRangeBounds("year", "2026-07-04"), {
+    from: "2026-01-01",
+    to: "2026-12-31",
+  });
+  assert.deepEqual(paymentRangeBounds("all", "2026-07-04"), { from: "", to: "" });
+  assert.deepEqual(paymentRangeBounds("", "bad"), { from: "", to: "" });
+
+  assert.equal(paymentShowingWords("month"), "Showing: This month");
+  assert.equal(paymentShowingWords(""), "Showing: All time");
+  assert.equal(PAYMENT_STRIP_COPY.referenceNone, "No reference");
+});
+
+test("the CSV file is named for the range it holds", () => {
+  assert.equal(paymentCsvFileName("2026-12-01", "2026-12-31"), "payments-2026-12-01-to-2026-12-31.csv");
+  assert.equal(paymentCsvFileName("", ""), "payments-all-time.csv");
+  assert.equal(paymentCsvFileName("2026-12-01", ""), "payments-all-time.csv");
 });
 
 test("the summary line names the count and total, and empty copy is plain", () => {
@@ -92,9 +145,27 @@ test("the Payments page uses the shared list parts, filters, export and 44 px ta
   assert.match(page, /<EmptyState/);
   assert.match(page, /<Pagination/);
   assert.match(page, /min-h-11/);
-  for (const header of ["Date", "Amount", "Method", "Contact", "Company", "Invoice", "Recorded by"]) {
+  for (const header of [
+    "Date",
+    "Client",
+    "Invoice",
+    "Amount",
+    "Method",
+    "Reference",
+    "Company",
+    "Recorded by",
+  ]) {
     assert.ok(page.includes(`header: "${header}"`), `missing column ${header}`);
   }
+  assert.match(page, /readPaymentsStrip\(/);
+  assert.match(page, /canSeeMoney\(role\)/);
+  assert.match(page, /ListSummaryStrip/);
+  assert.match(page, /paymentShowingWords\(/);
+  assert.match(page, /PAYMENT_STRIP_COPY\.hiddenMoney/);
+  assert.match(page, /formatMoney\(/);
+  assert.match(filters, /ViewSwitcher/);
+  assert.match(filters, /label="Payment range"/);
+  assert.match(filters, /PAYMENT_RANGES/);
   assert.match(page, /PAYMENT_LIST_EMPTY\.range/);
   assert.match(page, /PAYMENT_LIST_EMPTY\.filtered/);
   assert.match(page, /PAYMENT_LIST_EMPTY\.invoice/);
@@ -146,9 +217,9 @@ test("the Payments help article has right neighbours and working cross-links", (
 if (!url || !serviceKey || !databaseUrl) {
   console.log("SKIP payments database test: Supabase environment is not set.");
 } else {
-  const { listPayments, listPaymentsForExport, readPaymentInvoiceNumber } = await import(
-    "@/lib/db/customer-payments"
-  );
+  const { listPayments, listPaymentsForExport, readPaymentInvoiceNumber, readPaymentsStrip } =
+    await import("@/lib/db/customer-payments");
+  const { canSeeMoney } = await import("@/lib/auth/roles");
   const { readListExport } = await import("@/lib/db/list-export");
 
   const service = createClient(url, serviceKey, {
@@ -285,6 +356,9 @@ if (!url || !serviceKey || !databaseUrl) {
 
   beforeAll(async () => {
     await db.unsafe(readFileSync("supabase/migrations/20261220010000_payments_page.sql", "utf8"));
+    await db.unsafe(
+      readFileSync("supabase/migrations/20261225000000_payments_list_index_summary.sql", "utf8"),
+    );
     await db.unsafe("notify pgrst, 'reload schema'");
 
     tenantA = await makeTenant("a", "1");
@@ -405,6 +479,64 @@ if (!url || !serviceKey || !databaseUrl) {
     }
   });
 
+  test("the strip adds part payments once and leaves draft and void invoices out", async () => {
+    assert.equal(canSeeMoney("client_admin"), true);
+    assert.equal(canSeeMoney("client_user"), true);
+    assert.equal(canSeeMoney("praxis_admin"), false);
+
+    const draft = await service
+      .from("customer_invoices")
+      .insert({
+        tenant_id: tenantA,
+        contact_id: ana,
+        company_id: acme,
+        number: `INV-PAY-${stamp}-DRAFT`,
+        issue_date: "2026-12-02",
+        due_date: "2026-12-30",
+        total_cents: 40000,
+        currency: "USD",
+        state: "draft",
+      })
+      .select("id")
+      .single();
+    assert.equal(draft.error, null, String(draft.error));
+    const voidInvoice = await makeInvoice(tenantA, ana, acme, "VOID");
+    await service.from("customer_invoices").update({ state: "void" }).eq("id", voidInvoice.id);
+    await makePayment(tenantA, draft.data.id, 15000, "2026-12-11", "cash", null);
+    await makePayment(tenantA, voidInvoice.id, 12000, "2026-12-12", "cash", null);
+
+    const strip = await readPaymentsStrip(service, tenantA, {
+      currency: "USD",
+      thisFrom: "2026-12-01",
+      thisTo: "2026-12-31",
+      lastFrom: "2026-11-01",
+      lastTo: "2026-11-30",
+    });
+    assert.equal(strip.ok, true, JSON.stringify(strip));
+    if (!strip.ok) return;
+    assert.equal(strip.data.thisMonthCents, 85000, "three sent-invoice payments, 500 + 250 + 100");
+    assert.equal(strip.data.lastMonthCents, 0);
+    assert.equal(strip.data.count, 3);
+    assert.equal(strip.data.totalCents, 85000);
+
+    const list = await listPayments(service, tenantA);
+    assert.equal(list.ok, true);
+    if (list.ok) {
+      assert.equal(list.data.total, 3, "draft and void payments stay off the page");
+      assert.equal(list.data.totalCents, 85000);
+    }
+
+    const otherCurrency = await readPaymentsStrip(service, tenantA, {
+      currency: "PHP",
+      thisFrom: "2026-12-01",
+      thisTo: "2026-12-31",
+      lastFrom: "2026-11-01",
+      lastTo: "2026-11-30",
+    });
+    assert.equal(otherCurrency.ok, true);
+    if (otherCurrency.ok) assert.equal(otherCurrency.data.count, 0);
+  });
+
   test("another business sees no payments and cannot filter by this business's invoice", async () => {
     const ownB = await listPayments(service, tenantB);
     assert.equal(ownB.ok, true);
@@ -451,19 +583,19 @@ if (!url || !serviceKey || !databaseUrl) {
     const all = await readListExport(service, tenantAO, { kind: "payments" }, { now: NOW });
     assert.equal(all.ok, true, JSON.stringify(all));
     if (!all.ok) return;
-    assert.equal(all.data.filename, "payments-2026-12-20.csv");
+    assert.equal(all.data.filename, "payments-all-time.csv");
     assert.equal(all.data.rowCount, 3);
     assert.ok(
       all.data.csv.includes(
-        "Date,Amount,Method,Contact,Company,Invoice number,Recorded by",
+        "Date,Amount,Method,Reference,Client,Company,Invoice number,Recorded by",
       ),
     );
     assert.ok(
       all.data.csv.includes(
-        `2026-12-10,500.00,Bank transfer,Ana Pay ${stamp},Acme Pay ${stamp},${invA1.number},Ana Owner`,
+        `2026-12-10,500.00,Bank transfer,,Ana Pay ${stamp},Acme Pay ${stamp},${invA1.number},Ana Owner`,
       ),
     );
-    assert.ok(all.data.csv.includes("2026-12-18,100.00,Card,Ben Pay"));
+    assert.ok(all.data.csv.includes("2026-12-18,100.00,Card,,Ben Pay"));
     assert.equal(all.data.csv.includes(invB1.number), false);
     assert.equal(all.data.csv.includes(`Other Pay ${stamp}`), false);
 
@@ -476,6 +608,7 @@ if (!url || !serviceKey || !databaseUrl) {
     assert.equal(filtered.ok, true);
     if (filtered.ok) {
       assert.equal(filtered.data.rowCount, 1);
+      assert.equal(filtered.data.filename, "payments-2026-12-10-to-2026-12-15.csv");
       assert.ok(filtered.data.csv.includes("2026-12-15,250.00,Cash"));
       assert.equal(filtered.data.csv.includes("500.00"), false);
     }

@@ -18,6 +18,8 @@ export type PaymentListRow = {
   method: InvoicePaymentMethod;
   methodWords: string;
   note: string | null;
+  /** The reference the recorder typed, kept in the payment note. */
+  reference: string | null;
   recordedBy: string | null;
   recordedByName: string | null;
   createdAt: string;
@@ -101,6 +103,7 @@ async function readPaymentPage(
         method: row.method,
         methodWords: paymentMethodWords(row.method),
         note: row.note,
+        reference: row.note,
         recordedBy: row.recordedBy,
         recordedByName: row.recordedBy ? names.get(row.recordedBy)?.trim() || null : null,
         createdAt: row.createdAt,
@@ -148,6 +151,48 @@ export async function listPaymentsForExport(
     offset += pageSize;
   }
   return { ok: true, data: rows };
+}
+
+export type PaymentStrip = {
+  thisMonthCents: number;
+  lastMonthCents: number;
+  /** Every payment the business holds in its own currency. */
+  count: number;
+  totalCents: number;
+};
+
+/** This month and last month received, in the business currency, from one read. */
+export async function readPaymentsStrip(
+  supabase: SupabaseClient,
+  tenantId: string,
+  input: {
+    currency: string | null;
+    thisFrom: string;
+    thisTo: string;
+    lastFrom: string;
+    lastTo: string;
+  },
+): Promise<Result<PaymentStrip>> {
+  const result = await query<PaymentStrip | null>(() =>
+    supabase.rpc("payments_strip_summary", {
+      p_tenant_id: tenantId,
+      p_currency: input.currency,
+      p_this_from: input.thisFrom || null,
+      p_this_to: input.thisTo || null,
+      p_last_from: input.lastFrom || null,
+      p_last_to: input.lastTo || null,
+    }),
+  );
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: {
+      thisMonthCents: Number(result.data?.thisMonthCents ?? 0),
+      lastMonthCents: Number(result.data?.lastMonthCents ?? 0),
+      count: Number(result.data?.count ?? 0),
+      totalCents: Number(result.data?.totalCents ?? 0),
+    },
+  };
 }
 
 /** The invoice number that labels an invoice filter, held to this business. */

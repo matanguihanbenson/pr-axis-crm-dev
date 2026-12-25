@@ -6,25 +6,44 @@ import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Input";
 import { LiveSearchField } from "@/components/shared/LiveSearchField";
 import { useFilterUrl } from "@/components/shared/useFilterUrl";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { INVOICE_PAYMENT_METHODS, type InvoicePaymentMethod } from "@/lib/invoice-words";
+import {
+  PAYMENT_RANGES,
+  paymentListHref,
+  type PaymentRange,
+} from "@/lib/payment-list";
 
 export function PaymentsFilters({
   query,
   method,
   from,
   to,
+  range,
   hasFilter,
 }: {
   query: string;
   method: InvoicePaymentMethod | "";
   from: string;
   to: string;
+  range: PaymentRange | "";
   hasFilter: boolean;
 }) {
   const push = useFilterUrl();
 
   return (
     <div className="space-y-3">
+      <div className="px-4">
+        <ViewSwitcher
+          label="Payment range"
+          items={PAYMENT_RANGES.map((entry) => ({
+            value: entry.key,
+            label: entry.label,
+            href: paymentListHref({ query, method, range: entry.key }),
+            isActive: (range || "all") === entry.key,
+          }))}
+        />
+      </div>
       <fieldset
         aria-label="Payment filters"
         className="grid min-w-0 grid-cols-1 gap-x-3 gap-y-2 px-4 @sm:grid-cols-2 @4xl:grid-cols-4"

@@ -29,7 +29,12 @@ import {
   parseReportRangeSlug,
   reportKeyForSlug,
 } from "@/lib/report-links";
-import { parsePaymentDate, parsePaymentMethod, parsePaymentSearch } from "@/lib/payment-list";
+import {
+  parsePaymentDate,
+  parsePaymentMethod,
+  parsePaymentSearch,
+  paymentCsvFileName,
+} from "@/lib/payment-list";
 import { visitMomentWords } from "@/lib/visit-repeat";
 import { parseVisitStatusFilter, visitsSearchText } from "@/lib/visits-words";
 
@@ -480,7 +485,8 @@ async function readPaymentsExport(
     "Date",
     "Amount",
     "Method",
-    "Contact",
+    "Reference",
+    "Client",
     "Company",
     "Invoice number",
     "Recorded by",
@@ -489,6 +495,7 @@ async function readPaymentsExport(
     payment.paidOn,
     centsToAmount(payment.amountCents),
     payment.methodWords,
+    payment.reference?.trim() || "",
     payment.contactName ?? "",
     payment.companyName ?? "",
     payment.invoiceNumber,
@@ -497,7 +504,10 @@ async function readPaymentsExport(
   return {
     ok: true,
     data: {
-      filename: `payments-${today}.csv`,
+      filename: paymentCsvFileName(
+        parsePaymentDate(params.from),
+        parsePaymentDate(params.to),
+      ),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },
