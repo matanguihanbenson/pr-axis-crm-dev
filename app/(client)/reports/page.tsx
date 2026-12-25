@@ -18,6 +18,7 @@ import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import { MoneySummaryCard } from "@/components/client/reports/MoneySummaryCard";
 import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
@@ -34,11 +35,13 @@ import {
 import { getReportOwed, OWED_MAX_ROWS, OWED_PAGE_SIZE, type ReportOwedData } from "@/lib/db/reports-owed";
 import { getReportTime } from "@/lib/db/reports-time";
 import { dateInZone } from "@/lib/booking";
+import { getReportMoney } from "@/lib/db/reports-money";
 import {
   getReportClients,
   getReports,
   moneyReportLine,
   rangeDates,
+  reportRange,
   REPORT_EMPTY,
   REPORT_RANGES,
   type ReportData,
@@ -57,10 +60,16 @@ import {
   reportInvoicesHref,
   reportKeyForSlug,
   reportPipelineHref,
+  reportRangeTitle,
   reportSlugForKey,
   reportVisitsHref,
   type ReportRangeSlug,
 } from "@/lib/report-links";
+import {
+  reportMoneyExpensesHref,
+  reportMoneyPaymentsHref,
+  reportMoneyTitle,
+} from "@/lib/report-money";
 import { REPORT_TIME_COPY, reportTimeLimit, reportTimeRange } from "@/lib/report-time";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -105,14 +114,9 @@ function MoneyInCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportR
   return (
     <Card>
       <CardHeader
-        title="Money in"
+        title="Money in by month"
         icon={<Wallet className="size-4" aria-hidden />}
-        description="Payments received in this range."
-        action={
-          <strong className="text-lg tabular-nums text-ink">
-            {money(moneyIn.totalCents, currency)}
-          </strong>
-        }
+        description="Payments received in this range, month by month. The range total is in Money this month."
       />
       <CardBody className="border-t border-hairline">
         {moneyIn.totalCents === 0 ? (
@@ -836,15 +840,26 @@ export default async function ReportsPage({
     );
   }
 
-  const result =
+  const slug = reportSlugForKey(key);
+  const [result, moneyResult] =
     view !== "overview"
-      ? null
-      : await getReports(supabase, tenant.id, {
-          key,
-          today,
-          timeZone,
-          currency: tenant.currency_code,
-        });
+      ? [null, null]
+      : await (async () => {
+          const range = reportRange(key, today, timeZone);
+          return Promise.all([
+            getReports(supabase, tenant.id, {
+              key,
+              today,
+              timeZone,
+              currency: tenant.currency_code,
+            }),
+            getReportMoney(supabase, tenant.id, {
+              from: range.from,
+              to: range.to,
+              currency: tenant.currency_code,
+            }),
+          ]);
+        })();
 
   if (result && !result.ok) {
     return (
@@ -853,9 +868,19 @@ export default async function ReportsPage({
       />
     );
   }
+  if (moneyResult && !moneyResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(moneyResult.error, {
+          tenantId: tenant.id,
+          module: "reports",
+        })}
+      />
+    );
+  }
 
   const data = result?.data ?? null;
-  const slug = reportSlugForKey(key);
+  const moneyRows = moneyResult?.ok ? moneyResult.data : [];
   return (
     <>
       <PageHeader
@@ -865,7 +890,7 @@ export default async function ReportsPage({
           <InfoPopover
             title="Reports"
             label="Reports"
-            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. Money uses your business currency. The Clients tab shows the same clients over the last 12 months, sorted by money paid, the share the top five bring in, and the clients who owe money with nothing paid."
+            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, money out, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Money this month shows money in from your payments, money out from your expenses and what is left over, each currency on its own. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. The Clients tab shows the same clients over the last 12 months, sorted by money paid, the share the top five bring in, and the clients who owe money with nothing paid."
           />
         }
       />
@@ -952,6 +977,13 @@ export default async function ReportsPage({
                 collectedWords: money(data.collected.totalCents, data.currency),
               })}
             </p>
+
+            <MoneySummaryCard
+              title={reportMoneyTitle(reportRangeTitle(slug))}
+              rows={moneyRows}
+              paymentsHref={reportMoneyPaymentsHref(slug)}
+              expensesHref={reportMoneyExpensesHref(slug)}
+            />
 
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <QuotesAndMoneyCard data={data} />
