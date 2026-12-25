@@ -6,7 +6,7 @@ export const EXPENSE_LIST_EMPTY = {
   "this-month": "No expenses this month.",
   "last-month": "No expenses last month.",
   "missing-receipt": "No expenses are missing a receipt.",
-  recurring: "No monthly repeat rules yet.",
+  recurring: "No repeat rules yet.",
 } as const;
 
 export const EXPENSE_STRIP = [

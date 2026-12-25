@@ -106,17 +106,58 @@ export const EXPENSE = {
   receiptDownload: "Download",
   receiptGone: "The receipt file is gone from storage. Add it again on this expense.",
   receiptLinkFailed: "The receipt link could not be made. Try again.",
-  repeatMonthly: "Repeat every month",
-  repeatHint: "The daily job makes next month's expense with the same details, on the same day. A receipt is not copied.",
-  repeatsMonthly: "Repeats monthly.",
-  repeatsNext: (date: string) => `Repeats monthly. Next on ${date}.`,
-  fromRepeat: "From a monthly repeat. It does not repeat again.",
-  copyNoReceipt: "This copy has no receipt. Each month's bill has its own file.",
+  copyNoReceipt: "This copy has no receipt. Each copy has its own file.",
   savedNoReceipt: "Saved, but the receipt did not upload. Open the expense and add it again.",
   projectsCut: (total: number) =>
     `This list shows the first ${EXPENSE_PICKER_LIMIT} of ${total} projects. A project further down is not in this list.`,
   contactsCut: (total: number) =>
     `This list shows the first ${EXPENSE_PICKER_LIMIT} of ${total} customers. A customer further down is not in this list.`,
+} as const;
+
+export const EXPENSE_REPEAT_RULES = [
+  { value: "none", label: "Does not repeat" },
+  { value: "monthly", label: "Every month" },
+  { value: "quarterly", label: "Every 3 months" },
+  { value: "yearly", label: "Every year" },
+] as const;
+
+export type ExpenseRepeatRule = (typeof EXPENSE_REPEAT_RULES)[number]["value"];
+
+export const EXPENSE_REPEAT_OPTIONS = EXPENSE_REPEAT_RULES.map((rule) => ({
+  value: rule.value,
+  label: rule.label,
+}));
+
+export function isExpenseRepeatRule(value: string): value is ExpenseRepeatRule {
+  return EXPENSE_REPEAT_RULES.some((rule) => rule.value === value);
+}
+
+export const EXPENSE_REPEAT_MONTHS: Record<ExpenseRepeatRule, number> = {
+  none: 0,
+  monthly: 1,
+  quarterly: 3,
+  yearly: 12,
+};
+
+export function expenseRepeatLabel(rule: ExpenseRepeatRule): string {
+  return EXPENSE_REPEAT_RULES.find((entry) => entry.value === rule)?.label ?? "Does not repeat";
+}
+
+export const EXPENSE_REPEAT = {
+  label: "Repeat this expense",
+  hint: "The daily check makes the next copy with the same amount, currency, category and note. A receipt is not copied.",
+  nextOn: (date: string) => `next on ${date}`,
+  stopped: "Stopped",
+  stop: "Stop repeating",
+  restart: "Restart repeating",
+  stopToast: "Stopping the repeat...",
+  restartToast: "Restarting the repeat...",
+  stoppedToast: "Repeat stopped",
+  stoppedDetail: "This expense makes no more copies.",
+  restartedToast: "Repeat restarted",
+  restartedDetail: (date: string) => `The next copy is on ${date}.`,
+  stateFailed: "The repeat was not changed. Try again.",
+  fromRepeat: "From a repeat. It does not repeat again.",
 } as const;
 
 /** The same day in another month, or that month's last day when the day is short. */
@@ -129,15 +170,72 @@ export function repeatPeriod(spentOn: string, months: number): string {
   return `${first.getUTCFullYear()}-${month}-${String(kept).padStart(2, "0")}`;
 }
 
-/** The next month the daily job will fill, from the original's own day. */
-export function nextRepeatDate(spentOn: string, today: string): string {
-  let months = 1;
-  let period = repeatPeriod(spentOn, months);
-  while (period <= today && months < 240) {
-    months += 1;
-    period = repeatPeriod(spentOn, months);
+/** The next copy day of one rule, counted from its anchor and its made count. */
+export function expenseRepeatNextDate(
+  anchor: string,
+  rule: ExpenseRepeatRule,
+  index: number,
+): string | null {
+  const step = EXPENSE_REPEAT_MONTHS[rule];
+  if (step === 0) return null;
+  const periods = Math.max(0, Math.trunc(index)) + 1;
+  return repeatPeriod(anchor, periods * step);
+}
+
+/** The first copy day after today, with the count that follows it. */
+export function expenseRepeatNextDue(
+  anchor: string,
+  rule: ExpenseRepeatRule,
+  index: number,
+  today: string,
+): { date: string; index: number } | null {
+  const step = EXPENSE_REPEAT_MONTHS[rule];
+  if (step === 0) return null;
+  let periods = Math.max(0, Math.trunc(index)) + 1;
+  let date = repeatPeriod(anchor, periods * step);
+  let guard = 0;
+  while (date <= today && guard < 240) {
+    periods += 1;
+    date = repeatPeriod(anchor, periods * step);
+    guard += 1;
   }
-  return period;
+  return { date, index: periods - 1 };
+}
+
+const REPEAT_MONTH_NAMES = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+/** A quiet day, as in `5 Jan`. */
+export function expenseRepeatDayWords(date: string): string {
+  const [year, month, day] = date.split("-");
+  const monthNumber = Number(month);
+  const name = REPEAT_MONTH_NAMES[monthNumber - 1];
+  if (!year || !name || !day) return date;
+  return `${Number(day)} ${name}`;
+}
+
+/** The plain line on the expense row: `Every month, next on 5 Jan`. */
+export function expenseRepeatLine(
+  rule: ExpenseRepeatRule,
+  nextDate: string | null,
+  stopped: boolean,
+): string {
+  const label = expenseRepeatLabel(rule);
+  if (stopped) return `${label}. ${EXPENSE_REPEAT.stopped}.`;
+  if (!nextDate) return label;
+  return `${label}, ${EXPENSE_REPEAT.nextOn(expenseRepeatDayWords(nextDate))}`;
 }
 
 /** `receipt-2026-12-23-hosting.pdf`, with the stored file's own ending. */

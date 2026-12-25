@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ExpenseCategory } from "@/lib/expenses";
+import type { ExpenseCategory, ExpenseRepeatRule } from "@/lib/expenses";
 import { expenseStripMonths, type ExpenseStripFilter } from "@/lib/expense-list";
 import { AppError } from "@/lib/errors";
 import { query, type Result } from "./result";
@@ -25,7 +25,10 @@ type ExpenseRow = {
   note: string | null;
   receipt_key: string | null;
   receipt_name: string | null;
-  repeat_monthly: boolean | null;
+  repeat_rule: ExpenseRepeatRule;
+  repeat_anchor: string | null;
+  repeat_index: number | null;
+  repeat_stopped_at: string | null;
   repeat_source_id: string | null;
   project: Joined<{ name: string }>;
   contact: Joined<{ name: string }>;
@@ -45,12 +48,15 @@ export type Expense = {
   note: string | null;
   receiptKey: string | null;
   receiptName: string | null;
-  repeatMonthly: boolean;
+  repeatRule: ExpenseRepeatRule;
+  repeatAnchor: string | null;
+  repeatIndex: number;
+  repeatStoppedAt: string | null;
   repeatSourceId: string | null;
 };
 
 const EXPENSE_SELECT =
-  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_monthly, repeat_source_id, project:projects(name), contact:contacts(name)";
+  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_rule, repeat_anchor, repeat_index, repeat_stopped_at, repeat_source_id, project:projects(name), contact:contacts(name)";
 
 function mapExpense(row: ExpenseRow): Expense {
   return {
@@ -67,7 +73,10 @@ function mapExpense(row: ExpenseRow): Expense {
     note: row.note,
     receiptKey: row.receipt_key,
     receiptName: row.receipt_name,
-    repeatMonthly: row.repeat_monthly === true,
+    repeatRule: row.repeat_rule ?? "none",
+    repeatAnchor: row.repeat_anchor ?? null,
+    repeatIndex: Number(row.repeat_index ?? 0),
+    repeatStoppedAt: row.repeat_stopped_at ?? null,
     repeatSourceId: row.repeat_source_id ?? null,
   };
 }
@@ -107,7 +116,10 @@ export async function listExpenses(
       } else if (options.filter === "missing-receipt") {
         request = request.is("receipt_key", null);
       } else if (options.filter === "recurring") {
-        request = request.eq("repeat_monthly", true).is("repeat_source_id", null);
+        request = request
+          .neq("repeat_rule", "none")
+          .is("repeat_stopped_at", null)
+          .is("repeat_source_id", null);
       }
     }
     const { data, error, count } = await request
@@ -278,7 +290,7 @@ export async function createExpense(
     projectId: string | null;
     contactId: string | null;
     note: string | null;
-    repeatMonthly: boolean;
+    repeatRule: ExpenseRepeatRule;
   },
 ): Promise<Result<{ id: string }>> {
   const made = await query<{ id: string } | null>(() =>
@@ -294,7 +306,8 @@ export async function createExpense(
         project_id: input.projectId,
         contact_id: input.contactId,
         note: input.note,
-        repeat_monthly: input.repeatMonthly,
+        repeat_rule: input.repeatRule,
+        repeat_anchor: input.repeatRule === "none" ? null : input.spentOn,
         created_by: userId,
       })
       .select("id")
@@ -315,6 +328,30 @@ export async function saveExpenseReceipt(
     supabase
       .from("expenses")
       .update({ receipt_key: receipt.key, receipt_name: receipt.name })
+      .eq("tenant_id", tenantId)
+      .eq("id", expenseId)
+      .select("id"),
+  );
+  if (!saved.ok) return saved;
+  if (saved.data.length === 0) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  return { ok: true, data: null };
+}
+
+/** Stop or restart one repeat. A restart continues after today, never backfills. */
+export async function setExpenseRepeatState(
+  supabase: SupabaseClient,
+  tenantId: string,
+  expenseId: string,
+  input: { stopped: boolean; anchor: string; index: number },
+): Promise<Result<null>> {
+  const saved = await query<{ id: string }[]>(() =>
+    supabase
+      .from("expenses")
+      .update({
+        repeat_stopped_at: input.stopped ? new Date().toISOString() : null,
+        repeat_anchor: input.anchor,
+        repeat_index: Math.max(0, Math.trunc(input.index)),
+      })
       .eq("tenant_id", tenantId)
       .eq("id", expenseId)
       .select("id"),
@@ -354,7 +391,10 @@ export async function updateExpense(
     projectId: string | null;
     contactId: string | null;
     note: string | null;
-    repeatMonthly: boolean;
+    repeatRule: ExpenseRepeatRule;
+    repeatAnchor: string | null;
+    repeatIndex: number;
+    repeatStoppedAt: string | null;
   },
 ): Promise<Result<null>> {
   const saved = await query<{ id: string }[]>(() =>
@@ -369,7 +409,10 @@ export async function updateExpense(
         project_id: input.projectId,
         contact_id: input.contactId,
         note: input.note,
-        repeat_monthly: input.repeatMonthly,
+        repeat_rule: input.repeatRule,
+        repeat_anchor: input.repeatAnchor,
+        repeat_index: input.repeatIndex,
+        repeat_stopped_at: input.repeatStoppedAt,
       })
       .eq("tenant_id", tenantId)
       .eq("id", expenseId)

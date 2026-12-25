@@ -11,21 +11,28 @@ import { Pagination } from "@/components/shared/Pagination";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { Checkbox, Input, Select, Textarea } from "@/components/ui/Input";
+import { Input, Select, Textarea } from "@/components/ui/Input";
 import {
   addExpenseAction,
   deleteExpenseAction,
   editExpenseAction,
   expenseReceiptLinkAction,
+  setExpenseRepeatStateAction,
 } from "@/app/(client)/expenses/actions";
 import type { Expense } from "@/lib/db/expenses";
 import {
   EXPENSE,
   EXPENSE_CATEGORY_LABEL,
   EXPENSE_CATEGORY_OPTIONS,
+  EXPENSE_REPEAT,
+  EXPENSE_REPEAT_OPTIONS,
+  expenseRepeatDayWords,
+  expenseRepeatLine,
+  expenseRepeatNextDate,
   isExpenseCategory,
-  nextRepeatDate,
+  isExpenseRepeatRule,
   type ExpenseCategory,
+  type ExpenseRepeatRule,
 } from "@/lib/expenses";
 import { expenseListHref, type ExpenseStripFilter } from "@/lib/expense-list";
 import { INVOICE_FILE_ACCEPT, INVOICE_FILE } from "@/lib/invoice-files";
@@ -83,7 +90,8 @@ export function ExpensesPanel({
   const [projectId, setProjectId] = useState(NO_VALUE);
   const [contactId, setContactId] = useState(NO_VALUE);
   const [note, setNote] = useState("");
-  const [repeatMonthly, setRepeatMonthly] = useState(false);
+  const [repeatRule, setRepeatRule] = useState<ExpenseRepeatRule>("none");
+  const [repeatBusy, setRepeatBusy] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<File | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -145,7 +153,7 @@ export function ExpensesPanel({
     setProjectId(NO_VALUE);
     setContactId(NO_VALUE);
     setNote("");
-    setRepeatMonthly(false);
+    setRepeatRule("none");
     setReceipt(null);
     setError(null);
     setOpen(true);
@@ -161,8 +169,8 @@ export function ExpensesPanel({
     setProjectId(expense.projectId ?? NO_VALUE);
     setContactId(expense.contactId ?? NO_VALUE);
     setNote(expense.note ?? "");
-    // A monthly copy never carries the repeat switch.
-    setRepeatMonthly(expense.repeatSourceId ? false : expense.repeatMonthly);
+    // A copy belongs to the repeat job, so it never carries a rule.
+    setRepeatRule(expense.repeatSourceId ? "none" : expense.repeatRule);
     setReceipt(null);
     setError(null);
     setOpen(true);
@@ -180,7 +188,7 @@ export function ExpensesPanel({
       projectId: projectId === NO_VALUE ? null : projectId,
       contactId: contactId === NO_VALUE ? null : contactId,
       note,
-      repeatMonthly,
+      repeatRule,
       receipt,
     };
     try {
@@ -208,6 +216,33 @@ export function ExpensesPanel({
       toast.error("Not saved", EXPENSE.failed);
     } finally {
       setPending(null);
+    }
+  }
+
+  async function toggleRepeat(expense: Expense) {
+    const nextStopped = expense.repeatStoppedAt === null;
+    setRepeatBusy(expense.id);
+    try {
+      const result = await setExpenseRepeatStateAction(expense.id, nextStopped);
+      if (result.error) {
+        toast.error("Not saved", result.error);
+        return;
+      }
+      if (nextStopped) {
+        toast.success(EXPENSE_REPEAT.stoppedToast, EXPENSE_REPEAT.stoppedDetail);
+      } else {
+        toast.success(
+          EXPENSE_REPEAT.restartedToast,
+          EXPENSE_REPEAT.restartedDetail(
+            result.nextDate ? expenseRepeatDayWords(result.nextDate) : "",
+          ),
+        );
+      }
+      router.refresh();
+    } catch {
+      toast.error("Not saved", EXPENSE_REPEAT.stateFailed);
+    } finally {
+      setRepeatBusy(null);
     }
   }
 
@@ -295,17 +330,40 @@ export function ExpensesPanel({
                         <p className="text-xs text-muted wrap-anywhere">{expense.note}</p>
                       ) : null}
                       {expense.repeatSourceId ? (
-                        <p className="text-xs text-muted">{EXPENSE.fromRepeat}</p>
+                        <p className="text-xs text-muted">{EXPENSE_REPEAT.fromRepeat}</p>
                       ) : null}
                       {expense.repeatSourceId && !expense.receiptName ? (
                         <p className="text-xs text-muted">{EXPENSE.copyNoReceipt}</p>
                       ) : null}
-                      {expense.repeatMonthly ? (
-                        <p className="text-xs text-muted">
-                          {nextRepeatDate(expense.spentOn, today) === expense.spentOn
-                            ? EXPENSE.repeatsMonthly
-                            : EXPENSE.repeatsNext(nextRepeatDate(expense.spentOn, today))}
-                        </p>
+                      {expense.repeatRule !== "none" ? (
+                        <div className="flex flex-wrap items-center gap-x-2">
+                          <p className="text-xs tabular-nums text-muted">
+                            {expenseRepeatLine(
+                              expense.repeatRule,
+                              expense.repeatStoppedAt
+                                ? null
+                                : expenseRepeatNextDate(
+                                    expense.repeatAnchor ?? expense.spentOn,
+                                    expense.repeatRule,
+                                    expense.repeatIndex,
+                                  ),
+                              expense.repeatStoppedAt !== null,
+                            )}
+                          </p>
+                          {canWrite ? (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              className="min-h-11 sm:min-h-0"
+                              isLoading={repeatBusy === expense.id}
+                              disabled={pending !== null || repeatBusy !== null}
+                              onClick={() => void toggleRepeat(expense)}
+                            >
+                              {expense.repeatStoppedAt ? EXPENSE_REPEAT.restart : EXPENSE_REPEAT.stop}
+                            </Button>
+                          ) : null}
+                        </div>
                       ) : null}
                       {expense.receiptName ? (
                         receiptGone.includes(expense.id) ? (
@@ -465,16 +523,18 @@ export function ExpensesPanel({
             onChange={(event) => setNote(event.target.value)}
           />
           {editing?.repeatSourceId ? (
-            <p className="text-xs text-muted">{EXPENSE.fromRepeat}</p>
+            <p className="text-xs text-muted">{EXPENSE_REPEAT.fromRepeat}</p>
           ) : (
             <div className="space-y-1">
-              <Checkbox
-                key={editing?.id ?? "new"}
-                label={EXPENSE.repeatMonthly}
-                defaultChecked={repeatMonthly}
-                onChange={setRepeatMonthly}
+              <Select
+                label={EXPENSE_REPEAT.label}
+                value={repeatRule}
+                options={EXPENSE_REPEAT_OPTIONS}
+                onChange={(value) => {
+                  if (isExpenseRepeatRule(value)) setRepeatRule(value);
+                }}
               />
-              <p className="text-xs text-muted">{EXPENSE.repeatHint}</p>
+              <p className="text-xs text-muted">{EXPENSE_REPEAT.hint}</p>
             </div>
           )}
           <div className="space-y-1">

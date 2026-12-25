@@ -197,7 +197,7 @@ test("zero numbers show a plain empty line for each filter and the missing-recei
   assert.equal(expenseStripEmptyLine("this-month"), "No expenses this month.");
   assert.equal(expenseStripEmptyLine("last-month"), "No expenses last month.");
   assert.equal(expenseStripEmptyLine("missing-receipt"), "No expenses are missing a receipt.");
-  assert.equal(expenseStripEmptyLine("recurring"), "No monthly repeat rules yet.");
+  assert.equal(expenseStripEmptyLine("recurring"), "No repeat rules yet.");
   assert.equal(EXPENSE_LIST_EMPTY.none, "No expenses yet. Add the first one to see what a job really earned.");
   assert.equal(expenseCountWords(0), "0 expenses");
   assert.equal(expenseCountWords(1), "1 expense");
@@ -242,7 +242,9 @@ test("the Expenses page reads the grouped views, keeps URL filters and shows the
   assert.match(db, /options\.filter === "missing-receipt"/);
   assert.match(db, /options\.filter === "recurring"/);
   assert.match(db, /\.is\("receipt_key", null\)/);
-  assert.match(db, /\.eq\("repeat_monthly", true\)\.is\("repeat_source_id", null\)/);
+  assert.match(db, /\.neq\("repeat_rule", "none"\)/);
+  assert.match(db, /\.is\("repeat_stopped_at", null\)/);
+  assert.match(db, /\.is\("repeat_source_id", null\)/);
   assert.match(db, /export async function listExpenseMissingReceiptTotals/);
   assert.match(db, /export async function listExpenseRepeatRules/);
   assert.match(db, /from\("expense_missing_receipt_totals"\)/);

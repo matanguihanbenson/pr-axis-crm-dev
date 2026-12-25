@@ -34,6 +34,9 @@ export const ACTIVITY_ACTIONS = [
   "expense.added",
   "expense.updated",
   "expense.deleted",
+  "expense.repeat_stopped",
+  "expense.repeat_started",
+  "expense.repeat_failed",
   "team.invited",
   "team.joined",
   "team.removed",
@@ -156,6 +159,12 @@ export function activitySentence(entry: ActivityWords): string {
       return `${actor} changed an expense paid to ${label}.`;
     case "expense.deleted":
       return `${actor} deleted an expense paid to ${label}.`;
+    case "expense.repeat_stopped":
+      return `${actor} stopped the repeat on the expense paid to ${label}.`;
+    case "expense.repeat_started":
+      return `${actor} started the repeat on the expense paid to ${label}.`;
+    case "expense.repeat_failed":
+      return `A repeat copy of the expense paid to ${label} could not be made. It is tried again on the next daily check.`;
     case "team.invited":
       return `${actor} invited team member ${label}.`;
     case "team.joined":
