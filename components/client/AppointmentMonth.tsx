@@ -10,6 +10,12 @@ import { CopyButton } from "@/components/shared/CopyButton";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Modal } from "@/components/shared/Modal";
 import { Popover } from "@/components/shared/Popover";
+import {
+  CALENDAR_MARKER_COPY,
+  calendarMarkerSlice,
+  groupCalendarMarkers,
+  type CalendarMarker,
+} from "@/lib/calendar-markers";
 import { cn } from "@/lib/utils/cn";
 import type { Appointment } from "@/lib/db/types";
 import { WEEKDAY_LABELS, monthRange, todayKey } from "@/lib/utils/calendar-week";
@@ -23,6 +29,7 @@ import {
   type AppointmentStatusTone,
 } from "@/features/appointment/schedule";
 import { AppointmentDayPanel } from "./AppointmentDayPanel";
+import { CalendarMarkerItem } from "./calendar/CalendarMarkerItem";
 
 const DOT: Record<AppointmentStatusTone, string> = {
   neutral: "bg-muted",
@@ -75,6 +82,7 @@ export function AppointmentMonth({
   monthNav,
   appointments,
   upcoming,
+  markers = [],
   names,
   timeZone,
   initialOpenDay,
@@ -93,6 +101,7 @@ export function AppointmentMonth({
   appointments: Appointment[];
   /** The next few bookings from today, filled by the page. */
   upcoming: Appointment[];
+  markers?: CalendarMarker[];
   names: Map<string, string>;
   timeZone?: string;
   initialOpenDay?: string;
@@ -131,6 +140,7 @@ export function AppointmentMonth({
     if (day) day.push(appointment);
     else byDay.set(key, [appointment]);
   }
+  const markersByDay = groupCalendarMarkers(markers);
 
   function renderCell(
     day: string,
@@ -140,42 +150,72 @@ export function AppointmentMonth({
     const dayAppointments = inMonth ? (byDay.get(day) ?? []) : [];
     const shown = dayAppointments.slice(0, MAX_DOTS);
     const extra = dayAppointments.length - shown.length;
+    const dayMarkers = inMonth ? (markersByDay.get(day) ?? []) : [];
+    const markerSlice = calendarMarkerSlice(dayMarkers);
     const isToday = day === today;
 
     return (
-      <button
-        ref={control.buttonRef}
-        type="button"
-        disabled={!inMonth}
-        aria-label={inMonth ? dayAriaLabel(day, dayAppointments.length) : undefined}
-        aria-expanded={inMonth ? control.isOpen : undefined}
-        aria-haspopup={inMonth ? "dialog" : undefined}
-        onClick={control.onClick}
+      <div
         className={cn(
-          "flex min-h-20 w-full flex-col items-start justify-between rounded-control border p-1 text-left md:min-h-24 md:p-2",
+          "relative flex min-h-20 w-full flex-col items-start justify-between rounded-control border p-1 text-left md:min-h-24 md:p-2",
           inMonth ? "border-hairline text-ink" : "cursor-default border-transparent text-muted/50",
           inMonth && !isToday && "hover:bg-surface",
           inMonth && day < today && !isToday && "text-muted",
           isToday && "border-accent",
         )}
       >
-        <span className="text-sm font-medium tabular-nums md:text-base">
-          {Number(day.slice(8))}
-        </span>
-        {shown.length > 0 ? (
-          <span className="flex items-center gap-0.5">
-            {shown.map((appointment) => (
-              <span
-                key={appointment.id}
-                className={cn("size-1 shrink-0 rounded-full md:size-1.5", DOT[STATUS_TONE[appointment.status]])}
-              />
-            ))}
-            {extra > 0 ? (
-              <span className="shrink-0 text-[0.625rem] leading-none text-muted">+{extra}</span>
+        <button
+          ref={control.buttonRef}
+          type="button"
+          disabled={!inMonth}
+          aria-label={inMonth ? dayAriaLabel(day, dayAppointments.length) : undefined}
+          aria-expanded={inMonth ? control.isOpen : undefined}
+          aria-haspopup={inMonth ? "dialog" : undefined}
+          onClick={control.onClick}
+          className="absolute inset-0 rounded-control focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        />
+        <div className="pointer-events-none relative flex w-full min-w-0 flex-1 flex-col gap-1">
+          <div className="flex w-full items-start justify-between gap-1">
+            <span className="text-sm font-medium tabular-nums md:text-base">
+              {Number(day.slice(8))}
+            </span>
+            {shown.length > 0 ? (
+              <span className="flex shrink-0 items-center gap-0.5 pt-1">
+                {shown.map((appointment) => (
+                  <span
+                    key={appointment.id}
+                    className={cn("size-1 shrink-0 rounded-full md:size-1.5", DOT[STATUS_TONE[appointment.status]])}
+                  />
+                ))}
+                {extra > 0 ? (
+                  <span className="shrink-0 text-[0.625rem] leading-none text-muted">+{extra}</span>
+                ) : null}
+              </span>
             ) : null}
-          </span>
-        ) : null}
-      </button>
+          </div>
+          {markerSlice.shown.length > 0 ? (
+            <ul className="flex w-full min-w-0 flex-col gap-0.5">
+              {markerSlice.shown.map((marker) => (
+                <li key={marker.id} className="min-w-0">
+                  <CalendarMarkerItem marker={marker} compact />
+                </li>
+              ))}
+              {markerSlice.extra > 0 && markerSlice.moreLabel ? (
+                <li className="min-w-0">
+                  <button
+                    type="button"
+                    onClick={control.onClick}
+                    aria-label={CALENDAR_MARKER_COPY.moreLabel(markerSlice.extra)}
+                    className="pointer-events-auto inline-flex min-h-11 w-full items-center rounded-control px-0.5 text-left text-[0.625rem] font-medium leading-tight text-muted hover:bg-raised hover:text-accent focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent md:min-h-0 md:py-0.5"
+                  >
+                    {markerSlice.moreLabel}
+                  </button>
+                </li>
+              ) : null}
+            </ul>
+          ) : null}
+        </div>
+      </div>
     );
   }
 
@@ -264,6 +304,7 @@ export function AppointmentMonth({
                           >
                             <AppointmentDayPanel
                               appointments={byDay.get(day) ?? []}
+                              markers={markersByDay.get(day) ?? []}
                               names={names}
                               timeZone={timeZone}
                               weekHref={weekHref}
@@ -351,6 +392,7 @@ export function AppointmentMonth({
         <Modal open onClose={() => setOpenDay(null)} title={dayHeading(openDay)} purpose="info">
           <AppointmentDayPanel
             appointments={byDay.get(openDay) ?? []}
+            markers={markersByDay.get(openDay) ?? []}
             names={names}
             timeZone={timeZone}
             weekHref={weekHref}

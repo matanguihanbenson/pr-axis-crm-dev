@@ -13,7 +13,9 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { Button } from "@/components/ui/Button";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys, getEnabledModuleIds } from "@/lib/auth/session";
+import { canSeeMoney } from "@/lib/auth/roles";
+import { calendarMarkerOptions } from "@/lib/calendar-markers";
 import { getVisitForEdit } from "@/lib/db/appointments";
 import { getCalendarMonthData } from "@/lib/db/calendar-month";
 import { getCalendarWeek, weekDayKeys } from "@/lib/db/calendar-content";
@@ -45,7 +47,7 @@ export default async function CalendarPage({
   const session = await getClientSession();
   if (!session.ok) return <ClientPageFailure error={session.error} />;
 
-  const { tenant } = session.data;
+  const { tenant, role } = session.data;
   const words = workWords(tenant.work_word);
   const supabase = await getServerSupabase();
   if (!supabase) {
@@ -85,10 +87,16 @@ export default async function CalendarPage({
   const addHref = calendarHref({ new: "1" });
   const editId = z.uuid().safeParse(params.edit).success ? (params.edit as string) : null;
 
-  const [calendarTokens, enabled] = await Promise.all([
+  const [calendarTokens, enabled, enabledFeatures] = await Promise.all([
     getConnectionTokens({ kind: "tenant", tenantId }, "google"),
     getEnabledModuleIds(tenantId),
+    getEnabledFeatureKeys(tenantId),
   ]);
+  const markerOptions = calendarMarkerOptions({
+    canSeeMoney: canSeeMoney(role),
+    currency: tenant.currency_code ?? null,
+    enabledFeatures,
+  });
 
   // Booking off means the public page returns not-found, so the page never
   // offers a link to it, even though the stored link stays in the database.
@@ -111,7 +119,7 @@ export default async function CalendarPage({
 
   let monthData: CalendarMonthData | null = null;
   if (view === "month") {
-    const loaded = await getCalendarMonthData(supabase, tenantId, month, today);
+    const loaded = await getCalendarMonthData(supabase, tenantId, month, today, markerOptions);
     if (!loaded.ok) {
       return <ClientPageFailure error={loaded.error} tenantId={tenantId} module="appointment" />;
     }

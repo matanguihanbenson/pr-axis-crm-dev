@@ -59,6 +59,7 @@ export function ExpensesPanel({
   projectsTotal,
   contactsTotal,
   totalsLine,
+  initialExpense = null,
 }: {
   canWrite: boolean;
   rows: Expense[];
@@ -77,20 +78,29 @@ export function ExpensesPanel({
   projectsTotal: number;
   contactsTotal: number;
   totalsLine: string;
+  initialExpense?: Expense | null;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Expense | null>(null);
-  const [spentOn, setSpentOn] = useState(today);
-  const [paidTo, setPaidTo] = useState("");
-  const [amount, setAmount] = useState("");
-  const [currencyCode, setCurrencyCode] = useState(currency);
-  const [category, setCategory] = useState<ExpenseCategory>("software");
-  const [projectId, setProjectId] = useState(NO_VALUE);
-  const [contactId, setContactId] = useState(NO_VALUE);
-  const [note, setNote] = useState("");
-  const [repeatRule, setRepeatRule] = useState<ExpenseRepeatRule>("none");
+  const [open, setOpen] = useState(Boolean(initialExpense));
+  const [editing, setEditing] = useState<Expense | null>(initialExpense);
+  const [spentOn, setSpentOn] = useState(initialExpense?.spentOn ?? today);
+  const [paidTo, setPaidTo] = useState(initialExpense?.paidTo ?? "");
+  const [amount, setAmount] = useState(
+    initialExpense ? (initialExpense.amountCents / 100).toFixed(2) : "",
+  );
+  const [currencyCode, setCurrencyCode] = useState(initialExpense?.currency ?? currency);
+  const [category, setCategory] = useState<ExpenseCategory>(initialExpense?.category ?? "software");
+  const [projectId, setProjectId] = useState(initialExpense?.projectId ?? NO_VALUE);
+  const [contactId, setContactId] = useState(initialExpense?.contactId ?? NO_VALUE);
+  const [note, setNote] = useState(initialExpense?.note ?? "");
+  const [repeatRule, setRepeatRule] = useState<ExpenseRepeatRule>(
+    initialExpense
+      ? initialExpense.repeatSourceId
+        ? "none"
+        : initialExpense.repeatRule
+      : "none",
+  );
   const [repeatBusy, setRepeatBusy] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<File | null>(null);
   const [pending, setPending] = useState<string | null>(null);
@@ -445,20 +455,26 @@ export function ExpensesPanel({
         description={EXPENSE.modalBody}
         width="32rem"
         footer={
-          <>
-            <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending !== null}>
+          canWrite ? (
+            <>
+              <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending !== null}>
+                {EXPENSE.cancel}
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                isLoading={pending === "save"}
+                disabled={pending !== null}
+                onClick={() => void save()}
+              >
+                {pending === "save" ? EXPENSE.saving : EXPENSE.save}
+              </Button>
+            </>
+          ) : (
+            <Button variant="ghost" onClick={() => setOpen(false)}>
               {EXPENSE.cancel}
             </Button>
-            <Button
-              type="button"
-              variant="primary"
-              isLoading={pending === "save"}
-              disabled={pending !== null}
-              onClick={() => void save()}
-            >
-              {pending === "save" ? EXPENSE.saving : EXPENSE.save}
-            </Button>
-          </>
+          )
         }
       >
         <div className="space-y-4">

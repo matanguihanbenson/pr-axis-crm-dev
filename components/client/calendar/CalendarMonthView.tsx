@@ -243,6 +243,7 @@ export function CalendarMonthView({
         monthNav={monthNav}
         appointments={data?.appointments ?? []}
         upcoming={data?.upcoming ?? []}
+        markers={data?.markers ?? []}
         names={names}
         timeZone={timeZone}
         initialOpenDay={activeDay ?? undefined}

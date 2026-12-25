@@ -3,7 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
+import { canSeeMoney } from "@/lib/auth/roles";
+import { calendarMarkerOptions } from "@/lib/calendar-markers";
 import { dateInZone, zonedTimeToUtc } from "@/lib/booking";
 import { fireAutomationTrigger, fireVisitReminderRescheduled } from "@/lib/automations-hooks";
 import { setAppointmentStatus } from "@/lib/db/appointments";
@@ -326,7 +328,7 @@ export async function loadCalendarMonthAction(input: {
   try {
     const session = await getClientSession();
     if (!session.ok) throw session.error;
-    const { tenant } = session.data;
+    const { tenant, role } = session.data;
     tenantId = tenant.id;
     await requireFeatureEnabled(tenantId, "appointment", "calendar");
 
@@ -335,7 +337,19 @@ export async function loadCalendarMonthAction(input: {
 
     const timeZone = tenant.timezone ?? "Asia/Manila";
     const today = dateInZone(new Date(), timeZone);
-    const result = await getCalendarMonthData(supabase, tenantId, parsed.data.month, today);
+    const enabledFeatures = await getEnabledFeatureKeys(tenantId);
+    const markerOptions = calendarMarkerOptions({
+      canSeeMoney: canSeeMoney(role),
+      currency: tenant.currency_code ?? null,
+      enabledFeatures,
+    });
+    const result = await getCalendarMonthData(
+      supabase,
+      tenantId,
+      parsed.data.month,
+      today,
+      markerOptions,
+    );
     if (!result.ok) throw result.error;
     return { ok: true, data: result.data };
   } catch (cause) {

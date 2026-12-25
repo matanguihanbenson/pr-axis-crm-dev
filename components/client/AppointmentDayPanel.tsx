@@ -3,12 +3,15 @@ import { CalendarDays } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Button } from "@/components/ui/Button";
 import { sortByStart } from "@/features/appointment/schedule";
+import { CALENDAR_MARKER_COPY, type CalendarMarker } from "@/lib/calendar-markers";
 import type { Appointment } from "@/lib/db/types";
 import { AppointmentRow } from "./AppointmentRow";
+import { CalendarMarkerItem } from "./calendar/CalendarMarkerItem";
 
 /** One day's schedule: the same rows and actions the week grid uses. */
 export function AppointmentDayPanel({
   appointments,
+  markers = [],
   names,
   timeZone,
   weekHref,
@@ -17,6 +20,7 @@ export function AppointmentDayPanel({
   onAppointmentSaved,
 }: {
   appointments: Appointment[];
+  markers?: CalendarMarker[];
   names: Map<string, string>;
   timeZone?: string;
   weekHref: string;
@@ -55,6 +59,21 @@ export function AppointmentDayPanel({
           />
         ))
       )}
+      {markers.length > 0 ? (
+        <section
+          aria-label={CALENDAR_MARKER_COPY.dayListTitle}
+          className="space-y-2 border-t border-hairline pt-3"
+        >
+          <h3 className="text-xs font-semibold text-muted">{CALENDAR_MARKER_COPY.dayListTitle}</h3>
+          <ul className="space-y-1.5">
+            {markers.map((marker) => (
+              <li key={marker.id}>
+                <CalendarMarkerItem marker={marker} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <Link href={weekHref} className="inline-block pt-1 text-xs text-accent hover:underline">
         See this week
       </Link>

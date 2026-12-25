@@ -1,3 +1,4 @@
+import type { CalendarMarker } from "@/lib/calendar-markers";
 import type { Appointment } from "@/lib/db/types";
 import { appointmentDayKey, upcomingAppointments } from "@/features/appointment/schedule";
 import { isDayKey, isMonthKey, shiftMonth } from "@/lib/utils/calendar-week";
@@ -17,6 +18,7 @@ export type CalendarMonthData = {
   appointments: Appointment[];
   names: Record<string, string>;
   upcoming: Appointment[];
+  markers?: CalendarMarker[];
 };
 
 export type CalendarMonthRead =

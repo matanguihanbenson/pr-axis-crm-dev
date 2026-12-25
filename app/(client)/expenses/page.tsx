@@ -10,6 +10,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import {
+  findExpense,
   listExpenseMonthTotals,
   listExpenseMissingReceiptTotals,
   listExpenseRepeatRules,
@@ -39,7 +40,7 @@ export const metadata: Metadata = { title: "Expenses" };
 export default async function ExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; filter?: string }>;
+  searchParams: Promise<{ page?: string; filter?: string; expense?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -71,6 +72,7 @@ export default async function ExpensesPage({
   const filter = (EXPENSE_STRIP_FILTERS as readonly string[]).includes(params.filter ?? "")
     ? (params.filter as ExpenseStripFilter)
     : null;
+  const expenseId = z.uuid().safeParse(params.expense).success ? (params.expense as string) : null;
   const currency = tenant.currency_code ?? "USD";
   const today = todayIn(tenant.timezone ?? "Asia/Manila");
   const zoom = await Promise.all([
@@ -138,6 +140,8 @@ export default async function ExpensesPage({
   const thisMonth = today.slice(0, 7);
   const pages = Math.max(1, Math.ceil(expenses.data.total / EXPENSE_PAGE_SIZE));
   if (page > 1 && page > pages) redirect(expenseListHref({ filter, page: pages }));
+  const opened = expenseId ? await findExpense(supabase, tenant.id, expenseId) : null;
+  const initialExpense = opened?.ok ? opened.data : null;
   const stripSummary = expenseStripSummary({
     monthRows: summary.data,
     missingReceiptRows: missing.data,
@@ -199,6 +203,7 @@ export default async function ExpensesPage({
             totals.data.find((row) => row.currency === currency)?.totalCents ?? 0,
             currency,
           )}
+          initialExpense={initialExpense}
         />
       </div>
     </>
