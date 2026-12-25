@@ -23,7 +23,17 @@ Check the start log for `Ready` and `curl http://127.0.0.1:3000/login` for 200.
 If the log says `Could not find a production build`, another process removed
 `.next`: stop it, rebuild, start again.
 
-Sign in as `client.test@pr-axis.dev` / `Pr-Axis-Client-2026`.
+Sign in as `client.test@pr-axis.dev` / `PrAxis-Client-2026`. Running
+`npm run seed:dev` rewrites the dev logins and prints them in
+`.local/dev-accounts.md`; read that file when a sign-in says the password is
+incorrect instead of guessing.
+
+When another chat is building, wait for `.next/BUILD_ID` before you start the
+server, and use a free port such as `--port 3005` if 3000 is taken.
+
+If every client page stays on its loading skeleton while the server HTML for
+the same page holds the real content, the `.next` folder is a mixed or damaged
+build. Stop the server, remove `.next`, rebuild, and start again.
 
 ## Preview panel caveat
 
