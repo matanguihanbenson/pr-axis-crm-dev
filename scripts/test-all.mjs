@@ -16,16 +16,17 @@ const files = readdirSync("tests")
 // hook still ends, and the run names it instead of stalling.
 const TEST_LIMIT_MS = 120_000;
 const PROCESS_LIMIT_MS = TEST_LIMIT_MS + 60_000;
-// Two files at a time. Serially the suite takes about 16 minutes, and most of a
-// single file's time is a wait on the database, so two in flight fit under the
-// twelve-minute budget. Three did not: the dev pooler allows 15 session clients
-// and the third lane pushed several files over it (EMAXCONNSESSION), which
-// failed files that had no fault of their own. A file whose result depends on
-// a figure no other
-// test owns, such as a rate-limit count, a mail day limit, a booking cleanup
-// sweep or the call claim, would read its neighbour's rows, so those files run
-// alone after the other lanes are done.
-const LANES = 2;
+// One file at a time. The dev pooler allows 15 session clients and the pool it
+// keeps open does not empty while a run is going, so two lanes reached that
+// limit partway through and failed files that had no fault of their own
+// (EMAXCONNSESSION, then "current transaction is aborted"): a run that had four
+// real faults reported thirty. One lane is slower and honest. Raise this only
+// with a larger pool, and check a full run twice before believing it. A file
+// whose result depends on a figure no other test owns, such as a rate-limit
+// count, a mail day limit, a booking cleanup sweep or the call claim, would
+// read its neighbour's rows, so those files still run alone after the lane is
+// done.
+const LANES = 1;
 const ALONE = [
   "admin-reports.test.mjs",
   "booking-page-limit.test.mjs",

@@ -11,6 +11,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "check:commit": "node scripts/check-commit.mjs",
     "check:decisions": "node scripts/check-decisions.mjs",
     "check:help": "bun scripts/check-help.ts",
     "check:prohibited": "node scripts/check-prohibited.mjs",
