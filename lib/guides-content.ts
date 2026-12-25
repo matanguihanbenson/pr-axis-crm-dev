@@ -2993,27 +2993,31 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "Find anything fast",
     answer:
-      "Use the search in the top bar, or press Ctrl+K (Cmd+K on Mac), to find a person, a company, a deal, a quote, an invoice or a project in this business. Each kind has its own group and the top five results, and each result opens its own page. Type to filter, use Up and Down to move the highlight, Enter to open it, and Esc to close. Records your plan or role does not include never appear.",
+      "Use the search in the top bar, or press Ctrl+K (Cmd+K on Mac), to find a contact, a lead, an invoice, a quote or a project in this business. Each kind has its own group with the closest five results and a plain See all line to its full list. Type to filter, use Up and Down to move the highlight, Enter to open it, and Esc to close. Records your plan does not include never appear, and an amount shows only in the business currency.",
     steps: [
       {
         text: "Press the search button at the top of any page, or press Ctrl+K (Cmd+K on Mac).",
         see: "The field **Search this business** opens with the cursor ready, and the line **Type a name or a number.**",
       },
       {
-        text: "Type a name, a number or a title.",
-        see: "**People**, **Companies**, **Deals**, **Quotes**, **Invoices** and **Projects** groups appear as you type. Each heading gives the number found, such as **People, 3**, and each group shows at most five results.",
+        text: "Type a name, a business name, a project name, a quote title or an invoice number like INV-1042.",
+        see: "**Contacts**, **Leads**, **Invoices**, **Quotes** and **Projects** groups appear as you type. Each heading gives the number found, such as **Contacts, 3**, and each group shows at most five results, each with its name, a second line that tells it apart and its amount in the business currency. An invoice number also matches when you type only its digits, such as 1042.",
       },
       {
-        text: "Read the line **Nothing matches that word.** when the word finds nothing.",
+        text: "Press **See all** under a group to open its full list with the same word in the search field.",
+        see: "The contacts, leads, invoices, quotes or projects list opens filtered by that word, with a plain line that names it and a link to clear it.",
+      },
+      {
+        text: "Read the line **Nothing matched \"log\". Try a client, an invoice number or a project.** when the word finds nothing.",
         see: "A line above the empty list, near the field. Change the word or check the spelling.",
       },
       {
         text: "Use Up and Down to move the highlight, Enter to open the highlighted result, and Esc to close.",
-        see: "The person opens **Contacts**, the company opens **Companies**, the deal opens **Pipeline**, and the quote, the invoice or the project opens its own page.",
+        see: "The contact opens its contact page, the lead opens its lead page, and the invoice, the quote or the project opens its own page.",
       },
     ],
     ifThisDoesNotWork: [
-      "If the search reads **Nothing matches that word.**, try a shorter word or check the spelling.",
+      "If the search says nothing matched, try a shorter word or check the spelling.",
       "If the search cannot load records, close the search and try again.",
     ],
     whatHappensNext:
@@ -3024,17 +3028,16 @@ export const ARTICLES: readonly HelpArticle[] = [
     labels: [
       "Search this business",
       "Type a name or a number.",
-      "Nothing matches that word.",
-      "People",
-      "Companies",
-      "Deals",
-      "Quotes",
-      "Invoices",
-      "Projects",
+      "Nothing matched",
+      "Try a client, an invoice number or a project.",
+      "See all",
       "Contacts",
-      "Dashboard",
+      "Leads",
+      "Invoices",
+      "Quotes",
+      "Projects",
     ],
-    routes: ["/dashboard", "/contacts", "/companies", "/pipeline", "/invoices", "/quotes", "/projects"],
+    routes: ["/dashboard", "/contacts", "/leads", "/invoices", "/quotes", "/projects"],
   },
 
   {
