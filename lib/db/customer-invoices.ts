@@ -164,6 +164,7 @@ export async function listCustomerInvoices(
     paymentRange?: { from: string; to: string };
     sentWithBalance?: boolean;
     overdueBefore?: string;
+    dueFrom?: string;
   } = {},
 ): Promise<Result<{ rows: CustomerInvoiceListRow[]; total: number; page: number }>> {
   const page = Math.max(1, options.page ?? 1);
@@ -178,6 +179,7 @@ export async function listCustomerInvoices(
         p_offset: from,
         p_contact_id: options.contactId ?? null,
         p_due_before: options.overdueBefore ?? null,
+        p_due_from: options.dueFrom ?? null,
       }),
     );
     if (!result.ok) return result;
@@ -245,6 +247,7 @@ export async function listCustomerInvoicesForExport(
     paymentRange?: { from: string; to: string };
     sentWithBalance?: boolean;
     overdueBefore?: string;
+    dueFrom?: string;
   } = {},
 ): Promise<Result<CustomerInvoiceListRow[]>> {
   const rows: CustomerInvoiceListRow[] = [];
@@ -260,6 +263,7 @@ export async function listCustomerInvoicesForExport(
           p_offset: offset,
           p_contact_id: options.contactId ?? null,
           p_due_before: options.overdueBefore ?? null,
+          p_due_from: options.dueFrom ?? null,
         }),
       );
       if (!result.ok) return result;

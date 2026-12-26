@@ -38,6 +38,9 @@ import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
   filterInvoiceRows,
+  invoiceLateLabel,
+  invoiceLateWindow,
+  parseInvoiceLateFilter,
   INVOICE_LIST_EMPTY,
   invoiceDueDateLabel,
   invoiceListHref,
@@ -114,9 +117,11 @@ export default async function InvoicesPage({
     ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
     : null;
   const stripFilter = !reportQuery && isInvoiceStripFilter(params.filter) ? params.filter : null;
+  const lateFilter = !reportQuery ? parseInvoiceLateFilter(params.filter) : null;
+  const lateWindow = lateFilter ? invoiceLateWindow(lateFilter, today) : null;
   const stripWindow = invoiceStripWindow(today, timeZone);
   const state =
-    report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+    report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue" || lateFilter
       ? ("sent" as const)
       : stripFilter === "drafts"
         ? ("draft" as const)
@@ -141,10 +146,15 @@ export default async function InvoicesPage({
             ? { from: stripWindow.monthStart, to: stripWindow.paidMonthEnd }
             : undefined,
       sentWithBalance:
-        report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+        report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue" || lateFilter
           ? true
           : undefined,
-      overdueBefore: stripFilter === "overdue" ? today : undefined,
+      overdueBefore: lateWindow
+        ? lateWindow.dueBefore
+        : stripFilter === "overdue"
+          ? today
+          : undefined,
+      dueFrom: lateWindow?.dueFrom ?? undefined,
     }),
     readContactFilterName(supabase, tenant.id, contactId),
     getCustomerInvoiceSummary(supabase, today),
@@ -209,7 +219,7 @@ export default async function InvoicesPage({
     nextQuery?: string;
     page?: number;
     report?: typeof report;
-    strip?: InvoiceStripFilter | null;
+    strip?: string | null;
   }) => {
     const nextReport = options.report === undefined ? report : options.report;
     return invoiceListHref({
@@ -224,10 +234,10 @@ export default async function InvoicesPage({
   };
   const href = (index: number) =>
     hrefFor({
-      nextState: stripFilter ? parsedState : state,
+      nextState: stripFilter || lateFilter ? parsedState : state,
       nextCompanyId: companyId,
       page: index,
-      strip: stripFilter,
+      strip: stripFilter ?? lateFilter,
     });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
 
@@ -242,9 +252,10 @@ export default async function InvoicesPage({
     Boolean(companyId) ||
     Boolean(contactId) ||
     Boolean(report) ||
-    Boolean(stripFilter);
-  const listState = stripFilter ? parsedState : state;
-  const listFilter = report?.filter ?? stripFilter ?? undefined;
+    Boolean(stripFilter) ||
+    Boolean(lateFilter);
+  const listState = stripFilter || lateFilter ? parsedState : state;
+  const listFilter = report?.filter ?? stripFilter ?? lateFilter ?? undefined;
   const clearContactHref = invoiceListHref({
     query,
     state: listState,
@@ -312,6 +323,20 @@ export default async function InvoicesPage({
             Showing: <span className="font-semibold">{stripLabel}</span>
           </span>
           <span className="text-muted">Press the filter again to clear it, or</span>
+          <Link
+            href={clearStripHref}
+            className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            clear the filter
+          </Link>
+        </p>
+      ) : null}
+      {lateFilter ? (
+        <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+          <span>
+            Showing: <span className="font-semibold">{invoiceLateLabel(lateFilter)}</span>
+          </span>
+          <span className="text-muted">Press a strip filter to change it, or</span>
           <Link
             href={clearStripHref}
             className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"

@@ -5,8 +5,11 @@ import {
   averageLateDays,
   bandLabel,
   daysLateFor,
+  owedAgeLabel,
   owedBand,
+  OWED_AGE_BANDS,
   OWED_BANDS,
+  type OwedAgeBandKey,
   type OwedBandKey,
 } from "@/lib/report-owed";
 import { query, type Result } from "./result";
@@ -70,6 +73,68 @@ function whole(value: number | string | null | undefined): number {
 
 function bandKey(value: string): OwedBandKey {
   return OWED_BANDS.some((band) => band.key === value) ? (value as OwedBandKey) : "not_due";
+}
+
+export type ReportOwedAgeBand = {
+  key: OwedAgeBandKey;
+  label: string;
+  count: number;
+  owedCents: number;
+};
+
+export type ReportOwedAge = {
+  owedCents: number;
+  count: number;
+  oldestDaysLate: number;
+  bands: ReportOwedAgeBand[];
+};
+
+type RawOwedAge = {
+  owedCents: number | string;
+  count: number | string;
+  oldestDaysLate: number | string;
+  bands: RawBand[];
+};
+
+/** The age block: one read, three buckets, and the oldest days late. */
+export async function getReportOwedAge(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { today: string },
+): Promise<Result<ReportOwedAge>> {
+  const result = await query<RawOwedAge>(() =>
+    supabase
+      .rpc("customer_invoices_owed_by_age", {
+        p_tenant_id: tenantId,
+        p_today: options.today,
+      })
+      .single<RawOwedAge>(),
+  );
+  if (!result.ok) return result;
+
+  const raw = result.data;
+  const totals = new Map<OwedAgeBandKey, { count: number; owedCents: number }>();
+  for (const band of raw.bands ?? []) {
+    if (!OWED_AGE_BANDS.some((entry) => entry.key === band.band)) continue;
+    totals.set(band.band as OwedAgeBandKey, {
+      count: whole(band.count),
+      owedCents: whole(band.owedCents),
+    });
+  }
+  return {
+    ok: true,
+    data: {
+      owedCents: whole(raw.owedCents),
+      count: whole(raw.count),
+      oldestDaysLate: whole(raw.oldestDaysLate),
+      bands: OWED_AGE_BANDS.map((band) => ({
+        key: band.key,
+        label: owedAgeLabel(band.key),
+        count: totals.get(band.key)?.count ?? 0,
+        owedCents: totals.get(band.key)?.owedCents ?? 0,
+      })),
+    },
+  };
 }
 
 /**

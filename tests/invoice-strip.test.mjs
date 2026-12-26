@@ -167,7 +167,10 @@ test("the page, export and migration wire the strip, Showing line and filters", 
   assert.match(page, /activeFilter=\{stripFilter\}/);
   assert.match(page, /Showing: <span className="font-semibold">\{stripLabel\}<\/span>/);
   assert.match(page, /clear the filter/);
-  assert.match(page, /overdueBefore: stripFilter === "overdue" \? today : undefined/);
+  assert.match(page, /overdueBefore: lateWindow/);
+  assert.match(page, /lateWindow\.dueBefore/);
+  assert.match(page, /dueFrom: lateWindow\?\.dueFrom/);
+  assert.match(page, /stripFilter === "overdue"\s*\n\s*\? today/);
   assert.match(page, /filter: listFilter/);
 
   const exportReader = readFileSync("lib/db/list-export.ts", "utf8");

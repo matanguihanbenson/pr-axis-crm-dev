@@ -42,6 +42,41 @@ export function invoiceStripEmptyLine(filter: InvoiceStripFilter): string {
   return INVOICE_LIST_EMPTY[filter];
 }
 
+/**
+ * The age buckets the Reports block opens. The window edges are the same rule
+ * the database reader uses: 1 to 7 days late, 8 to 30, and more than 30. The
+ * list reads the bucket from `filter` so search, paging and the clear link keep it.
+ */
+export const INVOICE_LATE_FILTERS = [
+  { key: "late-1-7", label: "1 to 7 days late", fromDays: 7, beforeDays: 0 },
+  { key: "late-8-30", label: "8 to 30 days late", fromDays: 30, beforeDays: 7 },
+  { key: "late-over-30", label: "More than 30 days late", fromDays: null, beforeDays: 30 },
+] as const;
+
+export type InvoiceLateFilter = (typeof INVOICE_LATE_FILTERS)[number]["key"];
+
+export function parseInvoiceLateFilter(value: unknown): InvoiceLateFilter | null {
+  if (typeof value !== "string") return null;
+  return INVOICE_LATE_FILTERS.find((entry) => entry.key === value)?.key ?? null;
+}
+
+export function invoiceLateLabel(filter: InvoiceLateFilter): string {
+  return INVOICE_LATE_FILTERS.find((entry) => entry.key === filter)?.label ?? "";
+}
+
+/** The due-date window for one age bucket, in the business day. */
+export function invoiceLateWindow(
+  filter: InvoiceLateFilter,
+  today: string,
+): { dueFrom: string | null; dueBefore: string } {
+  const entry = INVOICE_LATE_FILTERS.find((item) => item.key === filter) ?? INVOICE_LATE_FILTERS[0];
+  const dueBefore = addDays(today, -entry.beforeDays);
+  return {
+    dueFrom: entry.fromDays === null ? null : addDays(today, -entry.fromDays),
+    dueBefore,
+  };
+}
+
 /** The business month bounds and today, all in the business's own time zone. */
 export function invoiceStripWindow(today: string, timeZone: string): {
   today: string;

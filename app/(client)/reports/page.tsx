@@ -30,9 +30,19 @@ import {
   averageLateWords,
   daysLateWords,
   invoiceCountWords,
+  owedAgeHref,
+  owedAgeOldestWords,
   REPORT_OWED,
+  REPORT_OWED_AGE,
 } from "@/lib/report-owed";
-import { getReportOwed, OWED_MAX_ROWS, OWED_PAGE_SIZE, type ReportOwedData } from "@/lib/db/reports-owed";
+import {
+  getReportOwed,
+  getReportOwedAge,
+  OWED_MAX_ROWS,
+  OWED_PAGE_SIZE,
+  type ReportOwedAge,
+  type ReportOwedData,
+} from "@/lib/db/reports-owed";
 import { getReportTime } from "@/lib/db/reports-time";
 import { dateInZone } from "@/lib/booking";
 import { getReportMoney } from "@/lib/db/reports-money";
@@ -210,6 +220,54 @@ function StillOwedCard({ data, rangeSlug }: { data: ReportData; rangeSlug: Repor
         <div className="mt-4 border-t border-hairline pt-2">
           <ReportActionLink href={unpaidHref}>View unpaid invoices</ReportActionLink>
         </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+function OwedByAgeCard({ data, currency }: { data: ReportOwedAge; currency: string | null }) {
+  return (
+    <Card>
+      <CardHeader
+        title={REPORT_OWED_AGE.title}
+        icon={<ReceiptText className="size-4" aria-hidden />}
+        description={REPORT_OWED_AGE.description}
+        action={
+          <strong className="text-lg tabular-nums text-ink">
+            {money(data.owedCents, currency)}
+          </strong>
+        }
+      />
+      <CardBody className="border-t border-hairline">
+        {data.count === 0 ? (
+          <EmptyState compact icon={ReceiptText} title={REPORT_OWED_AGE.none} />
+        ) : (
+          <>
+            <ul className="divide-y divide-hairline">
+              {data.bands.map((band) => (
+                <li key={band.key}>
+                  <Link
+                    href={owedAgeHref(band.key)}
+                    className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
+                  >
+                    <span className="min-w-0 text-ink">
+                      <span className="block font-medium">{band.label}</span>
+                      <span className="block text-xs text-muted">
+                        {invoiceCountWords(band.count)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right font-medium tabular-nums text-ink">
+                      {money(band.owedCents, currency)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 text-xs text-muted">
+              {owedAgeOldestWords(data.oldestDaysLate)}
+            </p>
+          </>
+        )}
       </CardBody>
     </Card>
   );
@@ -841,9 +899,9 @@ export default async function ReportsPage({
   }
 
   const slug = reportSlugForKey(key);
-  const [result, moneyResult] =
+  const [result, moneyResult, ageResult] =
     view !== "overview"
-      ? [null, null]
+      ? [null, null, null]
       : await (async () => {
           const range = reportRange(key, today, timeZone);
           return Promise.all([
@@ -858,6 +916,7 @@ export default async function ReportsPage({
               to: range.to,
               currency: tenant.currency_code,
             }),
+            getReportOwedAge(supabase, tenant.id, { today }),
           ]);
         })();
 
@@ -879,8 +938,13 @@ export default async function ReportsPage({
     );
   }
 
+  if (ageResult && !ageResult.ok) {
+    await logPageFailure(ageResult.error, { tenantId: tenant.id, module: "reports" });
+  }
+
   const data = result?.data ?? null;
   const moneyRows = moneyResult?.ok ? moneyResult.data : [];
+  const owedAge = ageResult?.ok ? ageResult.data : null;
   return (
     <>
       <PageHeader
@@ -989,6 +1053,11 @@ export default async function ReportsPage({
               <QuotesAndMoneyCard data={data} />
               <StillOwedCard data={data} rangeSlug={slug} />
             </div>
+            {owedAge ? (
+              <div className="grid min-w-0 grid-cols-1 items-start gap-4">
+                <OwedByAgeCard data={owedAge} currency={data.currency} />
+              </div>
+            ) : null}
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <MoneyInCard data={data} rangeSlug={slug} />
               <VisitsCard data={data} rangeSlug={slug} />

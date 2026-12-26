@@ -47,6 +47,38 @@ export function bandLabel(key: OwedBandKey): string {
   return OWED_BANDS.find((band) => band.key === key)?.label ?? OWED_BANDS[0].label;
 }
 
+/** The three age buckets of the Reports block, and the edges of each one. */
+export const OWED_AGE_BANDS = [
+  { key: "late_1_7", label: "1 to 7 days late" },
+  { key: "late_8_30", label: "8 to 30 days late" },
+  { key: "late_over_30", label: "More than 30 days late" },
+] as const;
+
+export type OwedAgeBandKey = (typeof OWED_AGE_BANDS)[number]["key"];
+
+export const REPORT_OWED_AGE = {
+  title: "Money owed to you by age",
+  description: "Sent invoices past their due day with a balance, as of today.",
+  none: "Nothing is overdue right now.",
+} as const;
+
+export function owedAgeLabel(key: OwedAgeBandKey): string {
+  return OWED_AGE_BANDS.find((band) => band.key === key)?.label ?? OWED_AGE_BANDS[0].label;
+}
+
+/** The Invoices list filter that holds exactly one age bucket. */
+export function owedAgeHref(key: OwedAgeBandKey): string {
+  const filter =
+    key === "late_1_7" ? "late-1-7" : key === "late_8_30" ? "late-8-30" : "late-over-30";
+  return `/invoices?filter=${filter}`;
+}
+
+/** "The oldest is 41 days late." or "The oldest is 1 day late." */
+export function owedAgeOldestWords(days: number): string {
+  const whole = Math.max(0, Math.trunc(days));
+  return whole === 1 ? "The oldest is 1 day late." : `The oldest is ${whole} days late.`;
+}
+
 export function daysLateWords(days: number): string {
   if (days <= 0) return "Not yet due";
   return days === 1 ? "1 day late" : `${days} days late`;
