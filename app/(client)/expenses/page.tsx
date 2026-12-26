@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { z } from "zod";
 import { ExpenseListSummary } from "@/components/client/expenses/ExpenseListSummary";
+import { ExpenseShapeCard } from "@/components/client/expenses/ExpenseShapeCard";
 import { ExpensesPanel } from "@/components/client/expenses/ExpensesPanel";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -18,6 +19,13 @@ import {
   listExpenses,
 } from "@/lib/db/expenses";
 import { todayIn } from "@/lib/db/quotes";
+import {
+  categoryLabel,
+  expenseShape,
+  expenseShapeMonth,
+  type ExpenseShapeRange,
+} from "@/lib/expense-shape";
+import { keptCompareWords } from "@/lib/report-kept";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
@@ -40,7 +48,13 @@ export const metadata: Metadata = { title: "Expenses" };
 export default async function ExpensesPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string; filter?: string; expense?: string }>;
+  searchParams: Promise<{
+    page?: string;
+    filter?: string;
+    expense?: string;
+    range?: string;
+    category?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -73,6 +87,11 @@ export default async function ExpensesPage({
     ? (params.filter as ExpenseStripFilter)
     : null;
   const expenseId = z.uuid().safeParse(params.expense).success ? (params.expense as string) : null;
+  const range: ExpenseShapeRange = params.range === "last_month" ? "last_month" : "this_month";
+  const categoryKey =
+    typeof params.category === "string" && params.category.trim()
+      ? params.category.trim().toLowerCase().slice(0, 60)
+      : null;
   const currency = tenant.currency_code ?? "USD";
   const today = todayIn(tenant.timezone ?? "Asia/Manila");
   const zoom = await Promise.all([
@@ -80,6 +99,7 @@ export default async function ExpensesPage({
       page,
       pageSize: EXPENSE_PAGE_SIZE,
       filter: filter ?? undefined,
+      category: categoryKey ?? undefined,
       today,
     }),
     listExpenseMonthTotals(supabase, tenant.id),
@@ -149,6 +169,19 @@ export default async function ExpensesPage({
     today,
     currency,
   });
+  const shapeMonth = expenseShapeMonth(today, range);
+  const shape = expenseShape(summary.data, { month: shapeMonth, currency: tenant.currency_code ?? null });
+  const lastMonthShape =
+    range === "this_month"
+      ? expenseShape(summary.data, {
+          month: expenseShapeMonth(today, "last_month"),
+          currency: tenant.currency_code ?? null,
+        })
+      : null;
+  const compareWords =
+    range === "this_month" && lastMonthShape && lastMonthShape.totalCents > 0
+      ? keptCompareWords(shape.totalCents, lastMonthShape.totalCents, tenant.currency_code ?? null)
+      : null;
   const stripLabel = filter ? expenseStripLabel(filter) : null;
   const stripEmpty = filter ? expenseStripEmptyLine(filter) : null;
   const clearStripHref = expenseListHref({});
@@ -160,6 +193,20 @@ export default async function ExpensesPage({
         description="What you paid out, so every job shows what it really earned."
       />
       <div className="space-y-4">
+        <ExpenseShapeCard shape={shape} currency={tenant.currency_code ?? null} range={range} compareWords={compareWords} />
+        {categoryKey ? (
+          <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+            <span>
+              Showing: <span className="font-semibold">{categoryLabel(categoryKey)}</span>
+            </span>
+            <Link
+              href={`/expenses${range === "last_month" ? "?range=last_month" : ""}`}
+              className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline"
+            >
+              clear the category
+            </Link>
+          </p>
+        ) : null}
         <ExpenseListSummary
           summary={stripSummary}
           currency={currency}

@@ -6819,3 +6819,14 @@ Why: The screen search matches the download on every invoice, and Ana can chase 
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/reports-money.test.mjs`, `tests/invoice-list.test.mjs` and `tests/customer-invoices.test.mjs` pass 28 tests. No browser check, so the search over a long list and the new row action were not looked at on screen. No migration was added.
 Source: Owner request in this chat, 26 Dec 2026; app/(client)/invoices/page.tsx; lib/db/customer-invoices.ts; lib/db/list-export.ts; components/client/invoices/InvoiceReminderSendButton.tsx; lib/invoice-reminders.ts; tests/reports-money.test.mjs; tests/invoice-list.test.mjs; tests/customer-invoices.test.mjs; D-530; D-571.
+
+ID: D-573
+Date: 2026-12-26
+Owner: expenses shape chat
+Area: Expenses page, where the money went
+Problem: The Expenses page showed a long list and one total, so Ana could not tell that hosting was a third of her costs.
+Decision: Added one `Where your money went` card to the Expenses page for the chosen range (This month, or Last month through `?range=last_month`). It shows the total, then the five categories that took the most, each with the amount and its share, and an `Everything else` row only when more than five categories exist. The rows come from the existing `expense_month_category_totals` read the page already makes, filtered to the range month and the business currency, so there is no new read, no new table and no migration. The stored category is grouped trimmed and case-insensitively through `lib/expense-shape.ts`, and its label comes from the existing `EXPENSE_CATEGORY_LABEL`. Each row is a link to `/expenses` with the same range and a new `category` filter on `listExpenses`, so one press opens the list already filtered. The compare line is `keptCompareWords` from the Reports kept card, shown only for This month and only when last month has a total. With no business currency set the card shows `Set a business currency to see where your money went.`, with nothing in the range it shows `No money came in or out in this range.`, and another currency is named in a plain line, never added in.
+Why: The owner sees the shape of her spending in one calm block and can open the rows behind any category.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/expenses.test.mjs` passes 13 tests, including the new shape grouping, the trim and case grouping, the share, the Everything else row, the business-currency filter, the no-currency and empty shapes, and the page wiring. No browser check, so the card was not looked at on screen. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/expense-shape.ts; components/client/expenses/ExpenseShapeCard.tsx; app/(client)/expenses/page.tsx; lib/db/expenses.ts; lib/expenses.ts; lib/expense-list.ts; lib/report-kept.ts; tests/expenses.test.mjs; D-568; D-571.

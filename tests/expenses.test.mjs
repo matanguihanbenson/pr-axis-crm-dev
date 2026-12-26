@@ -225,3 +225,51 @@ test("a monthly copy shows no repeat switch", () => {
     /const repeatRule: ExpenseRepeatRule = existing\.data\.repeatSourceId\s*\? "none"\s*: parsed\.data\.repeatRule;/,
   );
 });
+
+test("the expense shape groups categories by amount in one currency", async () => {
+  const { expenseShape, expenseShapeMonth, expenseShapeWords, categoryLabel } = await import(
+    "@/lib/expense-shape"
+  );
+  assert.equal(expenseShapeMonth("2026-12-26", "this_month"), "2026-12");
+  assert.equal(expenseShapeMonth("2026-12-26", "last_month"), "2026-11");
+  assert.equal(expenseShapeMonth("2026-01-05", "last_month"), "2025-12");
+  const rows = [
+    { spentOn: "2026-12-02", category: "hosting", currency: "USD", amountCents: 42000 },
+    { spentOn: "2026-12-03", category: " HOSTING ", currency: "USD", amountCents: 2000 },
+    { spentOn: "2026-12-04", category: "ads", currency: "USD", amountCents: 30000 },
+    { spentOn: "2026-12-05", category: "software", currency: "USD", amountCents: 20000 },
+    { spentOn: "2026-12-06", category: "stock", currency: "USD", amountCents: 10000 },
+    { spentOn: "2026-12-07", category: "subcontractor", currency: "USD", amountCents: 5000 },
+    { spentOn: "2026-12-08", category: "hardware", currency: "USD", amountCents: 4000 },
+    { spentOn: "2026-12-09", category: "other", currency: "EUR", amountCents: 99900 },
+    { spentOn: "2026-11-09", category: "ads", currency: "USD", amountCents: 11100 },
+  ];
+  const shape = expenseShape(rows, { month: "2026-12", currency: "USD" });
+  assert.equal(shape.totalCents, 113000, "the euro row is never added");
+  assert.deepEqual(shape.otherCurrencies, ["EUR"]);
+  assert.equal(shape.rows.length, 5);
+  assert.equal(shape.rows[0].key, "hosting");
+  assert.equal(shape.rows[0].amountCents, 44000);
+  assert.equal(shape.rows[0].sharePercent, 39);
+  assert.equal(shape.rows[0].label, "Hosting and domains");
+  assert.equal(shape.othersCount, 1);
+  assert.equal(shape.othersCents, 4000);
+  assert.equal(expenseShapeWords(shape.rows[0], "$440"), "Hosting and domains, $440, 39%");
+  assert.equal(categoryLabel(""), "No category");
+  assert.deepEqual(expenseShape(rows, { month: "2026-12", currency: null }), {
+    totalCents: 0,
+    rows: [],
+    othersCents: 0,
+    othersCount: 0,
+    otherCurrencies: ["EUR", "USD"],
+  });
+
+  const page = readFileSync("app/(client)/expenses/page.tsx", "utf8");
+  assert.match(page, /<ExpenseShapeCard shape={shape}/);
+  assert.match(page, /expenseShape\(summary\.data, \{ month: shapeMonth, currency: tenant\.currency_code \?\? null \}\)/);
+  assert.match(page, /keptCompareWords\(shape\.totalCents, lastMonthShape\.totalCents/);
+  const card = readFileSync("components/client/expenses/ExpenseShapeCard.tsx", "utf8");
+  assert.match(card, /EXPENSE_SHAPE\.title/);
+  assert.match(card, /EXPENSE_SHAPE\.everyoneElse/);
+  assert.doesNotMatch(card, /shadow-/);
+});

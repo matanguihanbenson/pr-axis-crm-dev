@@ -90,6 +90,7 @@ export async function listExpenses(
     pageSize: number;
     projectId?: string;
     filter?: ExpenseStripFilter;
+    category?: string;
     today?: string;
   },
 ): Promise<Result<{ rows: Expense[]; total: number }>> {
@@ -103,6 +104,7 @@ export async function listExpenses(
       .select(EXPENSE_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId);
     if (options.projectId) request = request.eq("project_id", options.projectId);
+    if (options.category !== undefined) request = request.eq("category", options.category);
     if (options.filter) {
       const months = expenseStripMonths(options.today ?? new Date().toISOString().slice(0, 10));
       if (options.filter === "this-month") {
