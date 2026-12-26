@@ -16,6 +16,9 @@ if (!url || !anonKey || !serviceKey) {
   );
   const { listCustomerInvoices } = await import("@/lib/db/customer-invoices");
   const { REPORT_INCOME, incomeOthersWords, incomeShareWords } = await import("@/lib/report-income");
+  const { quoteWaitingWords, quoteWinWords, REPORT_QUOTE_WIN } = await import(
+    "@/lib/report-quotes"
+  );
   const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
   const { getVisitsPage } = await import("@/lib/db/visits");
 
@@ -829,13 +832,19 @@ if (!url || !anonKey || !serviceKey) {
       late1To30Count: 0,
       lateOver30Count: 0,
     });
-    assert.deepEqual(empty.quotes, {
+    assert.deepEqual(empty.quotes, { acceptedValueCents: 0, averageAcceptedCents: null });
+    assert.deepEqual(empty.quoteWin, {
       sentCount: 0,
       acceptedCount: 0,
       winRatePercent: null,
-      acceptedValueCents: 0,
-      averageAcceptedCents: null,
+      waitingCents: 0,
+      waitingCount: 0,
     });
+    assert.equal(REPORT_QUOTE_WIN.empty, "No quotes were sent in this range.");
+    assert.equal(quoteWinWords(4, 10), "4 of 10 accepted, 40%");
+    assert.equal(quoteWaitingWords(240000, 3, "USD"), "$2,400 waiting on a reply from 3 quotes");
+    assert.equal(quoteWaitingWords(50000, 1, "USD"), "$500 waiting on a reply from 1 quote");
+    assert.equal(quoteWinWords(0, 0), "0 of 0 accepted, 0%");
     assert.deepEqual(empty.collected, { totalCents: 0 });
     assert.deepEqual(empty.visits, { completedCount: 0, bookingValueCents: 0 });
     assert.deepEqual(empty.deals, {
@@ -873,40 +882,45 @@ if (!url || !anonKey || !serviceKey) {
 
   test("quotes sent in range give the win rate and the accepted values", async () => {
     const dec = await reportOf(tenantD, "this_month", clientD);
-    assert.deepEqual(dec.quotes, {
+    assert.deepEqual(dec.quotes, { acceptedValueCents: 10400, averageAcceptedCents: 5200 });
+    assert.deepEqual(dec.quoteWin, {
       sentCount: 4,
       acceptedCount: 2,
       winRatePercent: 50,
-      acceptedValueCents: 10400,
-      averageAcceptedCents: 5200,
+      waitingCents: 700,
+      waitingCount: 1,
     });
+    assert.equal(
+      quoteWaitingWords(dec.quoteWin.waitingCents, dec.quoteWin.waitingCount, "USD"),
+      "$7 waiting on a reply from 1 quote",
+    );
     assert.deepEqual(dec.collected, { totalCents: 5000 });
     assert.equal(
       moneyReportLine({
-        sentCount: dec.quotes.sentCount,
-        acceptedCount: dec.quotes.acceptedCount,
+        sentCount: dec.quoteWin.sentCount,
+        acceptedCount: dec.quoteWin.acceptedCount,
         collectedWords: "$50",
       }),
       "4 quotes sent, 2 accepted, $50 collected.",
     );
 
     const nov = await reportOf(tenantD, "last_month", clientD);
-    assert.deepEqual(nov.quotes, {
+    assert.deepEqual(nov.quotes, { acceptedValueCents: 99900, averageAcceptedCents: 99900 });
+    assert.deepEqual(nov.quoteWin, {
       sentCount: 1,
       acceptedCount: 1,
       winRatePercent: 100,
-      acceptedValueCents: 99900,
-      averageAcceptedCents: 99900,
+      waitingCents: 0,
+      waitingCount: 0,
     });
     assert.deepEqual(nov.collected, { totalCents: 0 });
   });
 
   test("zero quotes sent shows the plain line and no percentage", async () => {
     const empty = await reportOf(tenantC, "this_month", clientC);
-    assert.equal(empty.quotes.sentCount, 0);
-    assert.equal(empty.quotes.winRatePercent, null);
+    assert.equal(empty.quoteWin.sentCount, 0);
+    assert.equal(empty.quoteWin.winRatePercent, null);
     assert.equal(empty.quotes.averageAcceptedCents, null);
-    assert.equal(REPORT_EMPTY.quotes, "No quotes sent in this range");
     assert.equal(REPORT_EMPTY.acceptedQuotes, "No accepted quote in this range yet.");
     assert.equal(
       moneyReportLine({ sentCount: 0, acceptedCount: 0, collectedWords: "$0" }),
@@ -935,13 +949,9 @@ if (!url || !anonKey || !serviceKey) {
 
   test("the money report keeps another business's rows out", async () => {
     const cross = await reportOf(tenantD, "this_month", clientA);
-    assert.deepEqual(cross.quotes, {
-      sentCount: 0,
-      acceptedCount: 0,
-      winRatePercent: null,
-      acceptedValueCents: 0,
-      averageAcceptedCents: null,
-    });
+    assert.deepEqual(cross.quotes, { acceptedValueCents: 0, averageAcceptedCents: null });
+    assert.equal(cross.quoteWin.sentCount, 0);
+    assert.equal(cross.quoteWin.winRatePercent, null);
     assert.deepEqual(cross.collected, { totalCents: 0 });
     assert.equal(cross.stillOwed.totalCents, 0);
     assert.equal(cross.stillOwed.late1To30Count, 0);
@@ -955,7 +965,9 @@ if (!url || !anonKey || !serviceKey) {
     );
     assert.match(source, /title="Quotes and money"/);
     assert.match(source, /moneyReportLine/);
-    assert.match(source, /REPORT_EMPTY\.quotes/);
+    assert.match(source, /REPORT_QUOTE_WIN\.empty/);
+    assert.match(source, /quoteWinWords\(quoteWin\.acceptedCount, quoteWin\.sentCount\)/);
+    assert.match(source, /quoteWaitingWords\(quoteWin\.waitingCents, quoteWin\.waitingCount/);
     assert.match(source, /REPORT_EMPTY\.acceptedQuotes/);
     assert.match(source, /Not yet due/);
     assert.match(source, /1 to 30 days late/);

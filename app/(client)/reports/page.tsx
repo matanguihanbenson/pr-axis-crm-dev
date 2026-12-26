@@ -86,6 +86,11 @@ import {
   incomeShareWords,
   REPORT_INCOME,
 } from "@/lib/report-income";
+import {
+  quoteWaitingWords,
+  quoteWinWords,
+  REPORT_QUOTE_WIN,
+} from "@/lib/report-quotes";
 import { REPORT_TIME_COPY, reportTimeLimit, reportTimeRange } from "@/lib/report-time";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -279,6 +284,42 @@ function OwedByAgeCard({ data, currency }: { data: ReportOwedAge; currency: stri
   );
 }
 
+function QuoteWinCard({ data }: { data: ReportData }) {
+  const { quoteWin, currency } = data;
+  return (
+    <Card>
+      <CardHeader
+        title={REPORT_QUOTE_WIN.title}
+        icon={<FileText className="size-4" aria-hidden />}
+        description={REPORT_QUOTE_WIN.description}
+      />
+      <CardBody className="border-t border-hairline">
+        {quoteWin.sentCount === 0 ? (
+          <EmptyState compact icon={FileText} title={REPORT_QUOTE_WIN.empty} />
+        ) : (
+          <>
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Stat label={REPORT_QUOTE_WIN.sent} value={quoteWin.sentCount.toLocaleString("en-US")} />
+              <Stat
+                label={REPORT_QUOTE_WIN.accepted}
+                value={quoteWin.acceptedCount.toLocaleString("en-US")}
+              />
+            </dl>
+            <p className="mt-4 text-sm font-medium tabular-nums text-ink">
+              {quoteWinWords(quoteWin.acceptedCount, quoteWin.sentCount)}
+            </p>
+            <p className="mt-1 text-sm tabular-nums text-muted">
+              {quoteWin.waitingCount === 0
+                ? REPORT_QUOTE_WIN.noWaiting
+                : quoteWaitingWords(quoteWin.waitingCents, quoteWin.waitingCount, currency)}
+            </p>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}
+
 function QuotesAndMoneyCard({ data }: { data: ReportData }) {
   const { quotes, collected, currency } = data;
   return (
@@ -286,24 +327,10 @@ function QuotesAndMoneyCard({ data }: { data: ReportData }) {
       <CardHeader
         title="Quotes and money"
         icon={<FileText className="size-4" aria-hidden />}
-        description="Quotes sent, what was accepted, and money collected in this range."
+        description="The average and total accepted value, and money collected in this range."
       />
       <CardBody className="border-t border-hairline">
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Stat label="Quotes sent" value={quotes.sentCount.toLocaleString("en-US")} />
-          <Stat label="Quotes accepted" value={quotes.acceptedCount.toLocaleString("en-US")} />
-          <Stat
-            label="Win rate"
-            value={
-              quotes.sentCount === 0 ? (
-                <span className="text-sm font-normal text-muted">{REPORT_EMPTY.quotes}</span>
-              ) : (
-                `${quotes.winRatePercent ?? 0}%`
-              )
-            }
-          />
-        </dl>
-        <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-hairline pt-4 sm:grid-cols-2">
+        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Stat
             label="Average accepted value"
             value={
@@ -322,7 +349,7 @@ function QuotesAndMoneyCard({ data }: { data: ReportData }) {
               <>
                 {money(quotes.acceptedValueCents, currency)}
                 <p className="mt-1 text-xs font-normal text-muted">
-                  {acceptedCountWords(quotes.acceptedCount)}
+                  {acceptedCountWords(data.quoteWin.acceptedCount)}
                 </p>
               </>
             }
@@ -1060,8 +1087,8 @@ export default async function ReportsPage({
 
             <p className="text-sm text-ink">
               {moneyReportLine({
-                sentCount: data.quotes.sentCount,
-                acceptedCount: data.quotes.acceptedCount,
+                sentCount: data.quoteWin.sentCount,
+                acceptedCount: data.quoteWin.acceptedCount,
                 collectedWords: money(data.collected.totalCents, data.currency),
               })}
             </p>
@@ -1082,6 +1109,9 @@ export default async function ReportsPage({
                 <OwedByAgeCard data={owedAge} currency={data.currency} />
               </div>
             ) : null}
+            <div className="grid min-w-0 grid-cols-1 items-start gap-4">
+              <QuoteWinCard data={data} />
+            </div>
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
               <MoneyInCard data={data} rangeSlug={slug} />
               <VisitsCard data={data} rangeSlug={slug} />

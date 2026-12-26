@@ -7,6 +7,7 @@ import { invoicePaidCents } from "@/lib/money-paid";
 import { quoteTotalCents } from "@/lib/quotes-words";
 import { nextBusinessDay } from "@/lib/money-month";
 import { buildReportClients, type ReportClientsData } from "@/lib/report-clients";
+import { quoteWinRatePercent } from "@/lib/report-quotes";
 import {
   incomeSharePercent,
   REPORT_INCOME_TOP,
@@ -32,7 +33,6 @@ export const REPORT_EMPTY = {
   deals: "No deal was won or lost in this range.",
   topServices: "No service has a completed visit in this range.",
   bookingsPipeline: "No bookings or open pipeline in this range yet.",
-  quotes: "No quotes sent in this range",
   acceptedQuotes: "No accepted quote in this range yet.",
 } as const;
 
@@ -80,11 +80,15 @@ export type ReportData = {
     lateOver30Count: number;
   };
   quotes: {
+    acceptedValueCents: number;
+    averageAcceptedCents: number | null;
+  };
+  quoteWin: {
     sentCount: number;
     acceptedCount: number;
     winRatePercent: number | null;
-    acceptedValueCents: number;
-    averageAcceptedCents: number | null;
+    waitingCents: number;
+    waitingCount: number;
   };
   collected: { totalCents: number };
   visits: {
@@ -159,6 +163,7 @@ type QuoteRow = {
   status: string;
   sent_at: string | null;
   lines: Array<{ quantity: number | string; unit_price_cents: number | string }> | null;
+  invoices: Array<{ id: string }> | null;
 };
 
 function quoteCents(quote: QuoteRow): number {
@@ -435,8 +440,9 @@ export async function getReports(
     query<QuoteRow[]>(() =>
       supabase
         .from("quotes")
-        .select("status, sent_at, lines:quote_lines(quantity, unit_price_cents)")
+        .select("status, sent_at, lines:quote_lines(quantity, unit_price_cents), invoices:customer_invoices(id)")
         .eq("tenant_id", tenantId)
+        .neq("status", "draft")
         .gte("sent_at", range.startIso)
         .lt("sent_at", range.endIso),
     ),
@@ -502,15 +508,21 @@ export async function getReports(
   let sentQuoteCount = 0;
   let acceptedQuoteCount = 0;
   let acceptedValueCents = 0;
+  let waitingCents = 0;
+  let waitingCount = 0;
   for (const quote of quotesResult.data) {
     sentQuoteCount += 1;
-    if (quote.status === "accepted") {
+    const total = quoteCents(quote);
+    const invoiced = (quote.invoices ?? []).length > 0;
+    if (quote.status === "accepted" || invoiced) {
       acceptedQuoteCount += 1;
-      acceptedValueCents += quoteCents(quote);
+      acceptedValueCents += total;
+    } else if (quote.status === "sent") {
+      waitingCents += total;
+      waitingCount += 1;
     }
   }
-  const winRatePercent =
-    sentQuoteCount === 0 ? null : Math.round((acceptedQuoteCount / sentQuoteCount) * 100);
+  const winRatePercent = quoteWinRatePercent(acceptedQuoteCount, sentQuoteCount);
   const averageAcceptedCents =
     acceptedQuoteCount === 0 ? null : Math.round(acceptedValueCents / acceptedQuoteCount);
 
@@ -683,12 +695,13 @@ export async function getReports(
         late1To30Count,
         lateOver30Count,
       },
-      quotes: {
+      quotes: { acceptedValueCents, averageAcceptedCents },
+      quoteWin: {
         sentCount: sentQuoteCount,
         acceptedCount: acceptedQuoteCount,
         winRatePercent,
-        acceptedValueCents,
-        averageAcceptedCents,
+        waitingCents,
+        waitingCount,
       },
       collected: { totalCents: moneyInTotal },
       visits: { completedCount, bookingValueCents },

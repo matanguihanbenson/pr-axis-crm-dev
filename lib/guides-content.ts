@@ -7080,7 +7080,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Reports**.",
-        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line, the **Money this month** block and the nine blocks: **Quotes and money**, **Still owed**, **Money owed to you by age**, **Money in by month**, **Visits**, **Deals**, **Top services**, **Who your money comes from** and **Bookings and pipeline**.",
+        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line, the **Money this month** block and the nine blocks: **Quotes and money**, **Still owed**, **Money owed to you by age**, **How many quotes you win**, **Money in by month**, **Visits**, **Deals**, **Top services**, **Who your money comes from** and **Bookings and pipeline**.",
       },
       {
         text: "Pick a range on **Overview**: **This month**, **Last month**, **This quarter** or **This year**.",
@@ -7128,7 +7128,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read **Quotes and money**.",
-        see: "**Quotes sent**, **Quotes accepted** and the **Win rate** percentage for the range. Then **Average accepted value**, **Total accepted value** and **Collected this range**. When no quote was sent it says **No quotes sent in this range** instead of a percentage, and when none was accepted it says **No accepted quote in this range yet.**",
+        see: "**Average accepted value**, **Total accepted value** with the accepted quote count under it, and **Collected this range**. When none was accepted it says **No accepted quote in this range yet.** The quote counts and the win rate are in **How many quotes you win**.",
       },
       {
         text: "Read **Still owed**.",
@@ -7137,6 +7137,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Read **Money owed to you by age**.",
         see: "It splits what customers still owe past the due day into three age groups: **1 to 7 days late**, **8 to 30 days late** and **More than 30 days late**. The figure beside the title is the total, and each row shows how many invoices and how much is in that group. Press a row to open **Invoices** showing exactly those invoices, marked **Showing:** with the group name and a **clear the filter** link. Under the rows, read the oldest one, such as **The oldest is 41 days late.** Only sent invoices with money still owed count, so drafts, void and paid invoices never appear. Days are counted from the due day in your business time zone. When nothing is past due, the block reads **Nothing is overdue right now.**",
+      },
+      {
+        text: "Read **How many quotes you win**.",
+        see: "**Quotes sent** and **Accepted** in the range, then one line with the rate and both counts, such as **4 of 10 accepted, 40%**. Under it, one line for the money still waiting, such as **$2,400 waiting on a reply from 3 quotes**, or **No quote is waiting on a reply.** A quote counts on the day it was sent, in your business time zone. Drafts do not count. A quote that became an invoice counts as accepted. When none was sent, it says **No quotes were sent in this range.**",
       },
       {
         text: "Read **Money this month** under the range buttons. Its title follows the range, so a quarter range reads **Money this quarter**.",
@@ -7190,13 +7194,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/invoice-words.ts; D-460; D-493; D-520; D-530; D-559; D-561",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/invoice-words.ts; lib/quotes-words.ts; D-460; D-493; D-520; D-530; D-559; D-561",
     labels: [
       "Reports",
       "Overview",
       "Clients",
       "Owed to you",
       "Money owed to you by age",
+      "How many quotes you win",
+      "Quotes sent",
+      "Accepted",
+      "No quotes were sent in this range.",
+      "No quote is waiting on a reply.",
+      "waiting on a reply from",
       "1 to 7 days late",
       "8 to 30 days late",
       "Nothing is overdue right now.",
