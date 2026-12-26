@@ -7073,7 +7073,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Reports**.",
-        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line, the **Money this month** block and the eight blocks: **Quotes and money**, **Still owed**, **Money in by month**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
+        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line, the **Money this month** block and the nine blocks: **Quotes and money**, **Still owed**, **Money owed to you by age**, **Money in by month**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
       },
       {
         text: "Pick a range on **Overview**: **This month**, **Last month**, **This quarter** or **This year**.",
@@ -7128,6 +7128,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Sent invoices that still have a balance as of today, split into **Not yet due**, **1 to 30 days late** and **More than 30 days late**, with a count and amount on each row and the total at the top. An invoice due today counts as not yet due. Press a row to open the unpaid invoices list. When none has a balance, it says **No sent invoice has a balance.**",
       },
       {
+        text: "Read **Money owed to you by age**.",
+        see: "It splits what customers still owe past the due day into three age groups: **1 to 7 days late**, **8 to 30 days late** and **More than 30 days late**. The figure beside the title is the total, and each row shows how many invoices and how much is in that group. Press a row to open **Invoices** showing exactly those invoices, marked **Showing:** with the group name and a **clear the filter** link. Under the rows, read the oldest one, such as **The oldest is 41 days late.** Only sent invoices with money still owed count, so drafts, void and paid invoices never appear. Days are counted from the due day in your business time zone. When nothing is past due, the block reads **Nothing is overdue right now.**",
+      },
+      {
         text: "Read **Money this month** under the range buttons. Its title follows the range, so a quarter range reads **Money this quarter**.",
         see: "Three numbers: **Money in** from the payments you recorded in the range, **Money out** from the expenses recorded in the range, and **Left over**, which is money in minus money out. Under each number is the count it came from, such as **From 3 payments.**, with **View payments** and **View expenses** opening the matching list. When expenses are bigger, **Left over** shows a minus amount and **Down. You spent more than came in.** When nothing was recorded in the range, it reads **No payments or expenses in this range.**",
       },
@@ -7179,12 +7183,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; D-460; D-493; D-520; D-530",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; D-460; D-493; D-520; D-530; D-559",
     labels: [
       "Reports",
       "Overview",
       "Clients",
       "Owed to you",
+      "Money owed to you by age",
+      "1 to 7 days late",
+      "8 to 30 days late",
+      "Nothing is overdue right now.",
+      "clear the filter",
       "Time",
       "Total hours",
       "People with hours",
