@@ -24,13 +24,28 @@ import { featureKey } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { EmptyState } from "@/components/shared/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { CircleCheck } from "lucide-react";
+import {
+  TASK_ORDERS,
+  TASK_ORDER_LABEL,
+  TASK_VIEWS,
+  TASK_VIEW_EMPTY,
+  TASK_VIEW_LABEL,
+  taskOrder,
+  taskView,
+  taskViewCountWords,
+  taskViewHref,
+} from "@/lib/task-views";
+import { taskGroup } from "@/lib/db/tasks";
 
 export const metadata: Metadata = { title: "Tasks" };
 
 export default async function TasksPage({
   searchParams,
 }: {
-  searchParams: Promise<{ person?: string; view?: string; page?: string }>;
+  searchParams: Promise<{ person?: string; view?: string; page?: string; filter?: string; order?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -63,10 +78,14 @@ export default async function TasksPage({
   const today = dateInZone(new Date(), timeZone);
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const mode = z.enum(["open", "history"]).catch("open").parse(params.view);
+  const taskFilter = taskView(params.filter);
+  const order = taskOrder(params.order);
   function href(view: "open" | "history", index = 1, person = personId) {
     const search = new URLSearchParams();
     if (person) search.set("person", person);
     if (view !== "open") search.set("view", view);
+    if (view === "open" && taskFilter !== "all") search.set("filter", taskFilter);
+    if (view === "open" && order === "due") search.set("order", order);
     if (index > 1) search.set("page", String(index));
     return search.size ? `/tasks?${search}` : "/tasks";
   }
@@ -110,6 +129,17 @@ export default async function TasksPage({
   const pages = total === undefined ? 0 : Math.ceil(total / TASK_PAGE_SIZE);
   if (total !== undefined && page > 1 && page > pages) redirect(href(mode, Math.max(1, pages)));
   const owners = members.ok ? members.data.map(({ id, label }) => ({ id, label })) : [];
+  const openRows = openTasks?.ok ? openTasks.data.rows : [];
+  const doneRows = doneTasks?.ok ? doneTasks.data.rows : [];
+  const filteredOpen = openRows.filter((task) => taskFilter === "all" || taskFilter === "done" ? true : taskGroup(task, today) === taskFilter);
+  const viewRows =
+    taskFilter === "done" ? doneRows : taskFilter === "all" ? openRows : filteredOpen;
+  const sortedRows = [...viewRows].sort((left, right) =>
+    order === "due"
+      ? left.due_date.localeCompare(right.due_date) || left.title.localeCompare(right.title)
+      : right.created_at.localeCompare(left.created_at),
+  );
+  const showListEmpty = taskFilter !== "all" && sortedRows.length === 0;
 
   return (
     <>
@@ -139,10 +169,33 @@ export default async function TasksPage({
               <Link className="ml-3 underline" href={href(mode, 1, "")}>Show all tasks</Link>
             </p>
           )}
-          {total !== undefined && (
-            <p className="text-xs tabular-nums text-muted">
-              {total} {mode === "history" ? "events · Newest first" : "open · By due date"}
-            </p>
+          {mode === "history" && total !== undefined && (
+            <p className="text-xs tabular-nums text-muted">{total} events · Newest first</p>
+          )}
+          {mode === "open" && (
+            <div className="flex min-w-0 flex-col gap-2">
+              <ViewSwitcher
+                label="Task filter"
+                items={TASK_VIEWS.map((value) => ({
+                  value,
+                  label: TASK_VIEW_LABEL[value],
+                  href: taskViewHref({ view: value, order, person: personId }),
+                  isActive: taskFilter === value,
+                }))}
+              />
+              <ViewSwitcher
+                label="Task order"
+                items={TASK_ORDERS.map((value) => ({
+                  value,
+                  label: TASK_ORDER_LABEL[value],
+                  href: taskViewHref({ view: taskFilter, order: value, person: personId }),
+                  isActive: order === value,
+                }))}
+              />
+              <p className="text-sm font-medium tabular-nums text-ink">
+                {taskViewCountWords(taskFilter, sortedRows.length, openRows.length)}
+              </p>
+            </div>
           )}
         </header>
         {mode === "history" && historyEvents?.ok ? (
@@ -152,11 +205,23 @@ export default async function TasksPage({
           </>
         ) : mode === "history" && historyEvents && !historyEvents.ok ? (
           <PanelError failure={await logPageFailure(historyEvents.error, { tenantId: tenant.id, module: "tasks" })} />
+        ) : showListEmpty ? (
+          <EmptyState
+            icon={CircleCheck}
+            headingLevel={2}
+            title={TASK_VIEW_EMPTY[taskFilter].title}
+            description={TASK_VIEW_EMPTY[taskFilter].how}
+            action={
+              <Button href={taskViewHref({ person: personId })} variant="secondary" size="sm">
+                Clear the filter
+              </Button>
+            }
+          />
         ) : openTasks?.ok && doneTasks?.ok ? (
           <TaskList
-            key={href(mode, page)}
-            tasks={[...openTasks.data.rows, ...doneTasks.data.rows]}
-            doneTotal={doneTasks.data.total}
+            key={`${href(mode, page)}-${taskFilter}-${order}`}
+            tasks={sortedRows}
+            doneTotal={taskFilter === "done" ? doneRows.length : taskFilter === "all" ? doneTasks.data.total : 0}
             today={today}
             timeZone={timeZone}
             canWrite={canWrite}

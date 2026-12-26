@@ -6984,3 +6984,14 @@ Why: Payments now filters and orders the way the other lists do, and the by-clie
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/payments-views.test.mjs` passes 4 tests: the four views and two orders, the links that keep the search word, the count and client lines, the other-currency line, and the page wiring with one read per view. No browser check, so the filter row and the by-client list were not looked at on screen. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/payments-views.ts; lib/db/payments-sorted.ts; lib/db/payments-by-client.ts; app/(client)/payments/page.tsx; tests/payments-views.test.mjs; D-586.
+
+ID: D-588
+Date: 2026-12-26
+Owner: tasks filters chat
+Area: Tasks list
+Problem: The Tasks page had only an Open and an Activity switch and a fixed "open · By due date" order, so it could not filter to the work due today, the work that is late, or the work already done, and it had no count line.
+Decision: The Open view now has a filter row (**All tasks**, **Due today**, **Overdue**, **Done**) and an order row (**Newest first**, **Due soonest**), and a count line such as `6 tasks are overdue.` or `4 tasks are due today.` The choices live in the address (`filter` and `order`) and keep the person filter. No new read is added: the page already reads all open tasks and the done page once, and the filter uses the shared `taskGroup` rule on those rows, so no query runs per row. Each filter has a plain empty line with a button to clear the filter. The Done view sorts the done rows. The Open and Activity switch and the existing grouped list stay. No migration, no new table.
+Why: Ana can see what is due today, what is late, and what is done from the Tasks list itself, in the same words as the other lists.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/task-views.test.mjs` passes 4 tests: the four views and two orders, the count lines, the links that keep the person, and the page using the shared due rule with the same two reads. No browser check, so the rows were not looked at on screen. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/task-views.ts; app/(client)/tasks/page.tsx; lib/db/tasks.ts; tests/task-views.test.mjs; D-587.
