@@ -25,6 +25,7 @@ export function InvoiceReminderSendButton({
   currency,
   owedCents,
   timeZone,
+  variant = "panel",
 }: {
   invoiceId: string;
   canWrite: boolean;
@@ -34,6 +35,7 @@ export function InvoiceReminderSendButton({
   currency: string;
   owedCents: number;
   timeZone: string;
+  variant?: "panel" | "row";
 }) {
   const toast = useToast();
   const reminderContext = useInvoiceReminderContext();
@@ -88,20 +90,28 @@ export function InvoiceReminderSendButton({
     }
   }
 
+  const isRow = variant === "row";
+
   return (
     <div>
       <Button
         type="button"
         size="sm"
-        variant="primary"
+        variant={isRow ? "secondary" : "primary"}
         className="min-h-11"
         disabled={pending}
         isLoading={pending}
         onClick={openDialog}
       >
-        {pending ? INVOICE_REMINDER.sending : INVOICE_REMINDER.send}
+        {pending
+          ? INVOICE_REMINDER.sending
+          : isRow
+            ? INVOICE_REMINDER.press
+            : INVOICE_REMINDER.send}
       </Button>
-      <p className="mt-1 text-xs text-muted">{INVOICE_REMINDER.settingDescription}</p>
+      {isRow ? null : (
+        <p className="mt-1 text-xs text-muted">{INVOICE_REMINDER.settingDescription}</p>
+      )}
       {error ? (
         <p role="alert" className="mt-1 text-xs text-danger">
           {error}

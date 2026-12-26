@@ -153,7 +153,9 @@ test("the reports page renders the block from one read and keeps the older cards
   assert.match(page, /StillOwedCard/);
   assert.match(page, /VisitsCard/);
   assert.match(page, /DealsCard/);
-  assert.match(page, /TopClientsCard/);
+  assert.match(page, /IncomeCard/);
+  assert.match(page, /KeptCard/);
+  assert.match(page, /OwedByAgeCard/);
   assert.match(page, /TopServicesCard/);
   assert.match(page, /BookingsPipelineCard/);
 });

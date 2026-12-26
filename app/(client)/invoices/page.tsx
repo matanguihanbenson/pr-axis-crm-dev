@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { InvoiceRecordPaymentButton } from "@/components/client/invoices/InvoiceRecordPaymentButton";
+import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
 import { InvoicesListSummary } from "@/components/client/invoices/InvoicesListSummary";
 import { InvoicesSearch } from "@/components/client/invoices/InvoicesSearch";
@@ -39,7 +40,6 @@ import { reportRange } from "@/lib/db/reports";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import {
-  filterInvoiceRows,
   invoiceLateLabel,
   invoiceLateSummaryWords,
   invoiceLateWindow,
@@ -166,6 +166,7 @@ export default async function InvoicesPage({
           ? today
           : undefined,
       dueFrom: lateWindow?.dueFrom ?? undefined,
+      search: query || undefined,
     }),
     readContactFilterName(supabase, tenant.id, contactId),
     getCustomerInvoiceSummary(supabase, today),
@@ -223,12 +224,12 @@ export default async function InvoicesPage({
   const stripEmpty = stripFilter ? invoiceStripEmptyLine(stripFilter) : null;
   const clearStripHref = invoiceListHref({ query, state: parsedState, companyId, contactId });
 
-  const visibleInvoices = filterInvoiceRows(invoices.data.rows, query);
+  const visibleInvoices = invoices.data.rows;
   const searching = Boolean(query);
   const total = invoices.data.total;
   const pages = Math.ceil(total / INVOICE_PAGE_SIZE);
   const countLine = listCountLine({
-    shown: searching ? visibleInvoices.length : total,
+    shown: total,
     total,
     one: "invoice",
     many: "invoices",
@@ -480,6 +481,29 @@ export default async function InvoicesPage({
                               owedCents={invoice.owedCents}
                               today={today}
                               canWrite={canWrite}
+                              variant="row"
+                            />
+                          ),
+                        }
+                      : null,
+                    canWrite &&
+                    invoice.state === "sent" &&
+                    invoice.owedCents > 0 &&
+                    invoice.overdueDays !== null &&
+                    invoice.overdueDays > 0
+                      ? {
+                          label: "Send a reminder",
+                          icon: "mail",
+                          control: (
+                            <InvoiceReminderSendButton
+                              invoiceId={invoice.id}
+                              canWrite={canWrite}
+                              canRemind
+                              contactId={invoice.contactId}
+                              contactEmail={invoice.contactEmail}
+                              currency={invoice.currency}
+                              owedCents={invoice.owedCents}
+                              timeZone={timeZone}
                               variant="row"
                             />
                           ),

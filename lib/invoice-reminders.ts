@@ -17,6 +17,7 @@ export const INVOICE_REMINDER = {
   logTitle: "Reminders",
   empty: "No reminder has been sent yet.",
   send: "Send a reminder now",
+  press: "Send a reminder",
   sending: "Sending",
   sendingToast: "Sending the reminder...",
   sent: "Reminder sent",

@@ -11,6 +11,7 @@ import {
   type InvoicePaymentMethod,
 } from "@/lib/invoice-words";
 import { AppError } from "@/lib/errors";
+import { filterInvoiceRows } from "@/lib/invoice-list";
 import { query, queryPage, type Result } from "./result";
 
 export const INVOICE_PAGE_SIZE = 50;
@@ -30,6 +31,8 @@ export type CustomerInvoiceListRow = {
   stateWords: string;
   pastDue: boolean;
   overdueDays: number | null;
+  contactId: string | null;
+  contactEmail: string | null;
   /** Payments received inside the report range, when that filter is active. */
   paidInRangeCents?: number;
 };
@@ -81,6 +84,7 @@ export type CustomerInvoiceDetail = {
   createdAt: string;
   pastDue: boolean;
   overdueDays: number | null;
+  contactEmail: string | null;
   lines: CustomerInvoiceLine[];
   payments: CustomerInvoicePayment[];
 };
@@ -107,7 +111,7 @@ type ListRow = {
   state: CustomerInvoiceState;
   total_cents: number | string;
   created_at: string;
-  contact: Joined<{ name: string | null }>;
+  contact: Joined<{ id?: string; name: string | null; email?: string | null }>;
   company: Joined<{ name: string | null }>;
   payments: Array<{ amount_cents: number | string }> | null;
   paidRange?: Array<{ amount_cents: number | string }> | null;
@@ -148,6 +152,8 @@ function mapListRow(
     stateWords: INVOICE_STATE[row.state],
     pastDue: overdueDays !== null,
     overdueDays,
+    contactId: contact?.id ?? null,
+    contactEmail: contact?.email?.trim() || null,
     ...(withPaidRange ? { paidInRangeCents: sumPayments(row.paidRange ?? null) } : {}),
   };
 }
@@ -165,11 +171,37 @@ export async function listCustomerInvoices(
     sentWithBalance?: boolean;
     overdueBefore?: string;
     dueFrom?: string;
+    search?: string;
   } = {},
 ): Promise<Result<{ rows: CustomerInvoiceListRow[]; total: number; page: number }>> {
   const page = Math.max(1, options.page ?? 1);
   const from = (page - 1) * INVOICE_PAGE_SIZE;
   const to = from + INVOICE_PAGE_SIZE - 1;
+
+  // A search must see every invoice, not just the page on screen. It reads the
+  // same rows the spreadsheet download reads and filters them with the same
+  // rule, so the screen and the download can never disagree.
+  if (options.search?.trim()) {
+    const all = await listCustomerInvoicesForExport(supabase, tenantId, today, {
+      state: options.state,
+      companyId: options.companyId,
+      contactId: options.contactId,
+      paymentRange: options.paymentRange,
+      sentWithBalance: options.sentWithBalance,
+      overdueBefore: options.overdueBefore,
+      dueFrom: options.dueFrom,
+    });
+    if (!all.ok) return all;
+    const matches = filterInvoiceRows(all.data, options.search);
+    return {
+      ok: true,
+      data: {
+        rows: matches.slice(from, from + INVOICE_PAGE_SIZE),
+        total: matches.length,
+        page,
+      },
+    };
+  }
 
   if (options.sentWithBalance) {
     const result = await query<{ rows?: ListRow[]; total?: number | string }>(() =>
@@ -187,7 +219,11 @@ export async function listCustomerInvoices(
     return {
       ok: true,
       data: {
-        rows: rows.map((row) => mapListRow(row, today)),
+        rows: await withRowContacts(
+          supabase,
+          tenantId,
+          rows.map((row) => mapListRow(row, today)),
+        ),
         total: Number(result.data?.total ?? 0),
         page,
       },
@@ -199,14 +235,14 @@ export async function listCustomerInvoices(
       ? supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
       : supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
             { count: "exact" },
           )
           .eq("tenant_id", tenantId);
@@ -283,14 +319,14 @@ export async function listCustomerInvoicesForExport(
         ? supabase
             .from("customer_invoices")
             .select(
-              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
               { count: "exact" },
             )
             .eq("tenant_id", tenantId)
         : supabase
             .from("customer_invoices")
             .select(
-              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(name), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
               { count: "exact" },
             )
             .eq("tenant_id", tenantId);
@@ -359,7 +395,7 @@ type DetailRow = {
   paid_at: string | null;
   voided_at: string | null;
   created_at: string;
-  contact: Joined<{ name: string | null }>;
+  contact: Joined<{ id?: string; name: string | null; email?: string | null }>;
   company: Joined<{ name: string | null }>;
   quote: Joined<{ number: string | null; title: string | null }>;
   lines: Array<{
@@ -391,7 +427,7 @@ export async function getCustomerInvoice(
     supabase
       .from("customer_invoices")
       .select(
-        "id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, paid_by_payments, sent_at, paid_at, voided_at, created_at, contact:contacts(name), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(id, amount_cents, paid_on, method, note, recorded_by, created_at)",
+        "id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, paid_by_payments, sent_at, paid_at, voided_at, created_at, contact:contacts(id, name, email), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(id, amount_cents, paid_on, method, note, recorded_by, created_at)",
       )
       .eq("tenant_id", tenantId)
       .eq("id", id)
@@ -441,6 +477,7 @@ export async function getCustomerInvoice(
       number: row.number,
       companyId: row.company_id,
       contactId: row.contact_id,
+      contactEmail: one(row.contact)?.email?.trim() || null,
       quoteId: row.quote_id,
       quoteNumber: quote?.number ?? null,
       quoteTitle: quote?.title ?? null,
@@ -648,4 +685,35 @@ export async function removeCustomerInvoicePayment(
     return { ok: false, error: new AppError("CRM_DATA_FAILED") };
   }
   return { ok: true, data: removed.data };
+}
+
+/**
+ * The owed page function returns only a contact name, so the rows it returns
+ * pick up the contact id and email in one read, which the reminder action needs.
+ */
+async function withRowContacts(
+  supabase: SupabaseClient,
+  tenantId: string,
+  rows: CustomerInvoiceListRow[],
+): Promise<CustomerInvoiceListRow[]> {
+  if (!rows.some((row) => !row.contactId)) return rows;
+  const result = await query<Array<{ id: string; contact: Joined<{ id?: string; email?: string | null }> }>>(
+    () =>
+      supabase
+        .from("customer_invoices")
+        .select("id, contact:contacts(id, email)")
+        .eq("tenant_id", tenantId)
+        .in("id", rows.map((row) => row.id)),
+  );
+  if (!result.ok) return rows;
+  const contacts = new Map<string, { id: string; email: string | null }>();
+  for (const row of result.data) {
+    const contact = one(row.contact);
+    if (contact?.id) contacts.set(row.id, { id: contact.id, email: contact.email?.trim() || null });
+  }
+  return rows.map((row) => {
+    const contact = contacts.get(row.id);
+    if (!contact) return row;
+    return { ...row, contactId: contact.id, contactEmail: contact.email };
+  });
 }
