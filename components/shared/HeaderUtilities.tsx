@@ -75,7 +75,7 @@ export function HeaderUtilities() {
             >
               <Bell className="size-4" aria-hidden />
               {total > 0 ? (
-                <CountBadge count={total} className="absolute -top-1 -right-1.5" />
+                <CountBadge count={total} className="absolute -top-1 -right-0.5" />
               ) : null}
             </button>
           )}

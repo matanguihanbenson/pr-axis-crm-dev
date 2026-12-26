@@ -2636,6 +2636,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The deal title, the person, the company, the next step and its date, the source, and the value.",
       },
       {
+        text: "Read the quiet lines under a card's title. The first says when the client last spoke with you, such as **Last spoke 3 days ago**, **Last spoke yesterday**, **Last spoke today** or **No contact yet**. When that client has money owed on sent invoices, the next line gives the total and the oldest late day, such as **$450 owed, oldest 12 days late**, or **$450 owed** when nothing is late.",
+        see: "The last spoke line and the money owed line sit under the deal title and person. Only sent invoices with a balance count, so drafts, paid and void invoices never appear. Staff see the same card value and money owed line as the board shows today.",
+      },
+      {
         text: "Move the card by dragging it to another column, or open it and pick the stage there.",
         see: "**Stage changed**, and the card in its new column.",
       },
@@ -2657,7 +2661,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[pipeline/the-columns-and-stages]] for the column names and their order.",
     related: ["pipeline/the-columns-and-stages", "pipeline/the-empty-board"],
     source:
-      "app/(client)/pipeline/page.tsx; components/client/PipelineView.tsx; components/client/pipeline/PipelineValueHeader.tsx; components/client/pipeline/PipelineStageHeading.tsx; lib/db/opportunities-board.ts; agents/specs/leads-companies.md step 3",
+      "app/(client)/pipeline/page.tsx; components/client/PipelineView.tsx; components/client/pipeline/PipelineValueHeader.tsx; components/client/pipeline/PipelineStageHeading.tsx; components/client/pipeline/deal-labels.ts; lib/db/opportunities-board.ts; lib/db/pipeline-card-facts.ts; agents/specs/leads-companies.md step 3",
     labels: [
       "Pipeline",
       "Board",
@@ -2684,6 +2688,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No deals in this stage yet.",
       "No open deals yet.",
       "Deals with no value in your currency count in the deal count and add nothing to the total.",
+      "Last spoke today",
+      "Last spoke yesterday",
+      "Last spoke 3 days ago",
+      "No contact yet",
+      "$450 owed, oldest 12 days late",
+      "$450 owed",
     ],
     routes: ["/pipeline", "/leads"],
   },
@@ -2845,6 +2855,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Use **Quick actions** next to add a contact, add a lead, start an invoice, add a booking, or invite a member.",
         see: "The presses are **Add contact**, **Add lead**, **New invoice**, **Add booking**, and **Invite member**. You see only the actions your role and your plan allow.",
+      },
+      {
+        text: "Read each Dashboard row from left to right. Paired cards sit side by side: the main card is wide and the supporting card is narrow. On a phone, the wide card comes first and the narrow card sits under it.",
+        see: "The top strip and **Recent activity** stay full width. Pairs include **Needs you today** wide beside **Today** and **Quick actions**, **Money** wide beside the four counts, **Money this month** wide beside **Your week**, and **Follow-ups** wide beside **Leads by source, this week** and **Needs attention**.",
       },
       {
         text: "If the business has Quotes on, read **Money** in the **Overview** area. It adds up what customers still owe on sent invoices.",

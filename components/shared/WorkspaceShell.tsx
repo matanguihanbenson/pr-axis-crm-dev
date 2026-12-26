@@ -122,7 +122,13 @@ function NavHeader({
   const logoUrl = brand?.logoUrl ?? null;
 
   return (
-    <div className={collapsed ? "flex flex-col items-center gap-1" : "flex items-center gap-1"}>
+    <div
+      className={
+        collapsed
+          ? "flex w-full min-w-0 max-w-full flex-col items-center gap-1"
+          : "flex w-full min-w-0 max-w-full items-center gap-1"
+      }
+    >
       <Link
         href={home}
         aria-label={collapsed ? name : undefined}
@@ -143,7 +149,7 @@ function NavHeader({
           <NavIcon icon={<Icon icon={icon} size="sm" />} />
         )}
         {collapsed ? null : (
-          <span className="min-w-0">
+          <span className="min-w-0 flex-1">
             <span className="block truncate text-sm font-semibold text-ink">{name}</span>
             {detail ? <span className="block truncate text-xs text-muted">{detail}</span> : null}
           </span>

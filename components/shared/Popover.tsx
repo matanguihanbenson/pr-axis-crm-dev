@@ -149,7 +149,12 @@ export function Popover({
             role="dialog"
             aria-label={label}
             tabIndex={-1}
-            style={{ top: position?.top ?? -1000, left: position?.left ?? -1000, width }}
+            style={{
+              top: position?.top ?? -1000,
+              left: position?.left ?? -1000,
+              width,
+              maxWidth: `calc(100vw - ${EDGE * 2}px)`,
+            }}
             className={cn(
               "fixed z-50 rounded-card border border-hairline bg-raised text-left shadow-none outline-none",
               panelClassName ?? "p-4",

@@ -60,7 +60,7 @@ export function quietLine(days: number | null): string | null {
   return `Quiet for ${days} days`;
 }
 
-/** The newest activity on the card's contact, in quiet words. */
+/** Examples: "Last spoke today", "Last spoke 3 days ago", or "No contact yet". */
 export function lastSpokeLine(at: string | null, now = new Date()): string {
   if (!at) return "No contact yet";
   const time = new Date(at).getTime();
