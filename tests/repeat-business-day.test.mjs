@@ -46,9 +46,14 @@ if (!url || !serviceKey || !databaseUrl) {
   let aheadId;
 
   beforeAll(async () => {
-    await db.unsafe(
-      readFileSync("supabase/migrations/20261223260000_repeat_business_day.sql", "utf8"),
-    );
+    // The repeat-choices migration replaces this file's generator, so both are
+    // replayed in order; the older file alone still writes the generated column.
+    for (const file of [
+      "20261223260000_repeat_business_day.sql",
+      "20261223390000_expense_repeat_choices.sql",
+    ]) {
+      await db.unsafe(readFileSync(`supabase/migrations/${file}`, "utf8"));
+    }
     behindId = await makeTenant("behind", "America/Los_Angeles");
     aheadId = await makeTenant("ahead", "Asia/Manila");
     // PostgREST reads its function list from a cache, and the notify in the
@@ -125,7 +130,7 @@ if (!url || !serviceKey || !databaseUrl) {
         amount_cents: 1000,
         currency: "PHP",
         category: "hosting",
-        repeat_monthly: true,
+        repeat_rule: "monthly",
       })
       .select("id")
       .single();

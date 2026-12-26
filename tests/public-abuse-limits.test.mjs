@@ -80,6 +80,12 @@ const { signInAction } = await import("@/lib/auth/actions");
 const { createQuote, markQuote } = await import("@/lib/db/quotes");
 const { writeQuoteLink } = await import("@/lib/db/quote-links");
 
+// An acceptance needs a name and a signature, so the answered calls carry both.
+const ACCEPTANCE = {
+  signerName: "Ana Cruz",
+  signatureImage: `data:image/png;base64,${"A".repeat(64)}`,
+};
+
 const service = createClient(url, serviceKey, { auth: { persistSession: false } });
 const db = connectDatabase(databaseUrl);
 const stamp = Date.now();
@@ -379,7 +385,7 @@ test("a refused quote leaves the row alone and another address can still answer"
       .single()
   ).data;
 
-  const refused = await answerQuoteAction(quote.token, "accepted");
+  const refused = await answerQuoteAction(quote.token, "accepted", ACCEPTANCE);
   assert.equal(refused.saved, null);
   assert.match(refused.error, /You are doing that too quickly\. Try again in 10 minutes\./);
 
@@ -396,7 +402,7 @@ test("a refused quote leaves the row alone and another address can still answer"
   assert.deepEqual(after, before, "a refused quote changes nothing");
 
   currentIp = testIp(51);
-  const answered = await answerQuoteAction(quote.token, "accepted");
+  const answered = await answerQuoteAction(quote.token, "accepted", ACCEPTANCE);
   assert.equal(answered.error, null, String(answered.error));
   assert.equal(answered.saved, "accepted");
   const saved = (

@@ -12,9 +12,9 @@ function section(source, start, end) {
 
 test("the proxy refuses a revoked cookie before the page runs", () => {
   const proxy = readFileSync("proxy.ts", "utf8");
-  const afterUser = section(proxy, "if (user) {", "// The cookie refresh rebuilds the response");
-  assert.match(afterUser, /sessionIdFromAccessToken\(session\?\.access_token\)/);
-  assert.match(afterUser, /await isSessionActive\(user\.id, sessionId\)/);
+  assert.match(proxy, /const sessionId = typeof claims\?\.session_id === "string"/);
+  const afterUser = section(proxy, "if (userId) {", "// The cookie refresh rebuilds the response");
+  assert.match(afterUser, /await isSessionActive\(userId, sessionId\)/);
   assert.match(afterUser, /signedOut\.cookies\.delete\(cookie\.name\)/);
 });
 
