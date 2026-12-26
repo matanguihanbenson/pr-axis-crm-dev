@@ -14,6 +14,7 @@ import {
   parseInvoiceSearch,
 } from "@/lib/invoice-list";
 import { toDownloadCsv } from "@/lib/utils/csv";
+import { listExportFilename } from "@/lib/list-export-name";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
 import { readCompanyIds, readCompanyLastActivity, readCompanyOwed, quietCutoff } from "./company-filters";
@@ -248,7 +249,7 @@ async function readCompaniesExport(
   return {
     ok: true,
     data: {
-      filename: `companies-${today}.csv`,
+      filename: listExportFilename("companies", view, today),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },
@@ -352,7 +353,7 @@ async function readDealsExport(
     return {
       ok: true,
       data: {
-        filename: `deals-${today}.csv`,
+        filename: listExportFilename("deals", null, today),
         csv: toDownloadCsv(headers, rows),
         rowCount: rows.length,
       },
@@ -371,7 +372,7 @@ async function readDealsExport(
   if (!pipeline) {
     return {
       ok: true,
-      data: { filename: `deals-${today}.csv`, csv: toDownloadCsv(headers, []), rowCount: 0 },
+      data: { filename: listExportFilename("deals", null, today), csv: toDownloadCsv(headers, []), rowCount: 0 },
     };
   }
 
@@ -420,7 +421,7 @@ async function readDealsExport(
   return {
     ok: true,
     data: {
-      filename: `deals-${today}.csv`,
+      filename: listExportFilename("deals", null, today),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },
@@ -504,7 +505,7 @@ async function readInvoicesExport(
   return {
     ok: true,
     data: {
-      filename: lateFilter ? invoiceLateCsvFileName(lateFilter) : `invoices-${today}.csv`,
+      filename: listExportFilename("invoices", lateFilter, today),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },
@@ -567,10 +568,9 @@ async function readPaymentsExport(
   return {
     ok: true,
     data: {
-      filename: paymentCsvFileName(
-        parsePaymentDate(params.from),
-        parsePaymentDate(params.to),
-      ),
+      filename: view !== "all" || order === "biggest"
+        ? listExportFilename("payments", view !== "all" ? view : "biggest-first", today)
+        : paymentCsvFileName(from ?? "", monthBounds?.to ?? parsePaymentDate(params.to)),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },
@@ -626,7 +626,7 @@ async function readVisitsExport(
   return {
     ok: true,
     data: {
-      filename: `visits-${today}.csv`,
+      filename: listExportFilename("visits", null, today),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },
@@ -676,7 +676,7 @@ async function readQuotesExport(
   return {
     ok: true,
     data: {
-      filename: `quotes-${today}.csv`,
+      filename: listExportFilename("quotes", status, today),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },
@@ -696,7 +696,7 @@ async function readExpensesExport(
   return {
     ok: true,
     data: {
-      filename: `expenses-${today}.csv`,
+      filename: listExportFilename("expenses", null, today),
       csv: toDownloadCsv([...EXPENSE_CSV_HEADERS], csvRows),
       rowCount: csvRows.length,
     },
@@ -723,7 +723,7 @@ async function readServicesExport(
   return {
     ok: true,
     data: {
-      filename: `services-${today}.csv`,
+      filename: listExportFilename("services", null, today),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },

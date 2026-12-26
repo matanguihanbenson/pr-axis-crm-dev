@@ -7017,3 +7017,14 @@ Why: A download that does not match the screen is worse than no download: the ac
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/list-export-filters.test.mjs` passes 4 tests: the companies views and sort, the payments dates and order, the Currency column, and one read per export. These tests read the source; no CSV was opened and no download was run. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; lib/db/company-filters.ts; lib/companies-list.ts; lib/payments-views.ts; lib/payment-list.ts; tests/list-export-filters.test.mjs; D-589.
+
+ID: D-591
+Date: 2026-12-26
+Owner: export names chat
+Area: List exports
+Problem: Every download of one list carried the same date name, so two downloads in a day could not be told apart, and a filtered download gave no sign of its view.
+Decision: One `listExportFilename(kind, view, date)` in `lib/list-export-name.ts` names every export builder. A filtered list names its view (`companies-owes-you-money.csv`, `companies-quiet.csv`, `companies-added-this-month.csv`, `payments-this-month.csv`, `payments-last-month.csv`, `payments-by-client.csv`, `payments-biggest-first.csv`, `quotes-sent.csv` and the other quote statuses, and the existing invoice age names such as `invoices-1-to-7-days-late.csv`). An unfiltered list keeps `kind-date.csv`, and Payments with no view keeps its `payments-from-to` name. The Quotes download already received its status from the page and applies it through `listQuotesForExport`; its name now follows that status too. No view shares a name with another view. No migration, no new table, one read per export.
+Why: Ana can download two views in one day and tell them apart, and a file that reaches her accountant says what it holds.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/list-export-name.test.mjs` passes 4 tests: the view names, the date name for an unfiltered list, seven different names for seven views, and every builder calling the one function. No download was run, so no file was opened. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/list-export-name.ts; lib/db/list-export.ts; lib/invoice-list.ts; lib/payment-list.ts; tests/list-export-name.test.mjs; D-590.
