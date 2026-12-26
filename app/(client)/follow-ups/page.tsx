@@ -4,7 +4,8 @@ import Link from "next/link";
 import { BellRing } from "lucide-react";
 import { notFound } from "next/navigation";
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
-import { TaskList } from "@/components/client/tasks/TaskList";
+import { TaskActions } from "@/components/client/tasks/TaskActions";
+import { SnoozeRow } from "@/components/client/follow-ups/SnoozeRow";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -15,6 +16,7 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
+import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
 import { listFollowUps } from "@/lib/db/follow-up-nudges";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -27,6 +29,7 @@ import {
   quietDaysWords,
 } from "@/lib/follow-up-nudges";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
+import { taskDueWords } from "@/lib/db/tasks";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Follow-ups" };
@@ -83,7 +86,16 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
   const timeZone = session.data.tenant.timezone ?? "Asia/Manila";
   const currency = session.data.tenant.currency_code ?? null;
   const today = dateInZone(new Date(), timeZone);
-  const result = await listFollowUps(supabase, tenantId, { today, timeZone, currency });
+  const [result, reminderMode] = await Promise.all([
+    listFollowUps(supabase, tenantId, {
+      today,
+      timeZone,
+      currency,
+      userId: session.data.userId,
+    }),
+    getCustomerInvoiceReminderMode(supabase, tenantId),
+  ]);
+  const canRemind = canWrite && reminderMode.ok && reminderMode.data !== "off";
   if (!result.ok) {
     return <PanelError failure={await logPageFailure(result.error, { tenantId, module: "tasks" })} />;
   }
@@ -126,9 +138,12 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
         empty={FOLLOW_UPS_EMPTY.invoices}
       >
         {invoices.map((invoice) => (
-          <li
+          <SnoozeRow
             key={invoice.id}
-            className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2"
+            kind="invoice"
+            itemId={invoice.id}
+            what="invoice"
+            canWrite={canWrite}
           >
             <div className="min-w-0">
               <Link
@@ -141,19 +156,19 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
                 {invoiceMoneyWords(invoice.owedCents, invoice.currency)} ·{" "}
                 {daysLateWords(invoice.daysLate)}
               </p>
-            </div>
-            <InvoiceReminderSendButton
-              invoiceId={invoice.id}
-              canWrite={canWrite}
-              canRemind={canWrite}
+              <InvoiceReminderSendButton
+                invoiceId={invoice.id}
+                canWrite={canWrite}
+                canRemind={canRemind}
               contactId={invoice.contactId}
               contactEmail={invoice.contactEmail}
-              currency={invoice.currency}
-              owedCents={invoice.owedCents}
-              timeZone={timeZone}
-              variant="row"
-            />
-          </li>
+                currency={invoice.currency}
+                owedCents={invoice.owedCents}
+                timeZone={timeZone}
+                variant="row"
+              />
+            </div>
+          </SnoozeRow>
         ))}
       </Group>
 
@@ -164,7 +179,7 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
         empty={FOLLOW_UPS_EMPTY.quotes}
       >
         {quotes.map((quote) => (
-          <li key={quote.id} className="px-4 py-2">
+          <SnoozeRow key={quote.id} kind="quote" itemId={quote.id} what="quote" canWrite={canWrite}>
             <Link
               href={`/quotes/${quote.id}`}
               className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 hover:underline"
@@ -179,7 +194,7 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
               </span>
               <span className="text-xs text-accent">Open quote</span>
             </Link>
-          </li>
+          </SnoozeRow>
         ))}
       </Group>
 
@@ -190,7 +205,7 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
         empty={FOLLOW_UPS_EMPTY.deals}
       >
         {deals.map((deal) => (
-          <li key={deal.id} className="px-4 py-2">
+          <SnoozeRow key={deal.id} kind="deal" itemId={deal.id} what="deal" canWrite={canWrite}>
             <Link
               href={`/pipeline/${deal.id}`}
               className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 hover:underline"
@@ -204,7 +219,7 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
               </span>
               <span className="text-xs text-accent">Open deal</span>
             </Link>
-          </li>
+          </SnoozeRow>
         ))}
       </Group>
 
@@ -214,15 +229,24 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
         seeAll="/tasks"
         empty={FOLLOW_UPS_EMPTY.tasks}
       >
-        <li className="px-2 py-2">
-          <TaskList
-            tasks={tasks.map((row) => row.task)}
-            ownerLabels={{}}
-            today={today}
-            timeZone={timeZone}
-            canWrite={canWrite}
-          />
-        </li>
+        {tasks.map((row) => (
+          <SnoozeRow key={row.id} kind="task" itemId={row.id} what="task" canWrite={canWrite}>
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <Link
+                href={`/tasks/${row.task.id}`}
+                className="min-w-0 text-sm font-medium text-ink hover:underline"
+              >
+                <span className="block truncate">{row.task.title}</span>
+                <span className="block truncate text-xs font-normal text-muted">
+                  {row.task.project?.name ?? row.task.company?.name ?? row.task.contact?.name ?? "No project"}
+                  {" · "}
+                  {taskDueWords(row.task, today)}
+                </span>
+              </Link>
+              <TaskActions task={row.task} today={today} owners={[]} canWrite={canWrite} />
+            </div>
+          </SnoozeRow>
+        ))}
       </Group>
     </>
   );

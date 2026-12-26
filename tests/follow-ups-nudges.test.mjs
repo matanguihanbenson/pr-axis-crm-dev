@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import {
   FOLLOW_UPS_EMPTY,
@@ -59,15 +59,56 @@ describe("the follow-ups page words", () => {
     expect(reader).toContain("invoiceOverdueDaysFor");
     expect(reader).toContain("quoteView");
     expect(reader).toContain("last_activity_at");
-    expect(reader.match(/\.eq\("tenant_id", tenantId\)/g)?.length).toBe(4);
+    expect(reader.match(/\.eq\("tenant_id", tenantId\)/g)?.length).toBe(5);
     expect(reader).toContain("limit(SCAN_ROWS)");
 
     const page = readFileSync("app/(client)/follow-ups/page.tsx", "utf8");
     expect(page).toContain("listFollowUps(supabase, tenantId");
     expect(page).toContain("InvoiceReminderSendButton");
-    expect(page).toContain("TaskList");
+    expect(page).toContain("TaskActions");
     expect(page).toContain("See all");
     expect(page).toContain("FOLLOW_UPS_EMPTY.page");
     expect(page).not.toContain("from(\"customer_invoices\")");
+  });
+
+  test("the reminder button follows the tenant setting and a snooze hides the row", () => {
+    const page = readFileSync("app/(client)/follow-ups/page.tsx", "utf8");
+    expect(page).toContain("getCustomerInvoiceReminderMode(supabase, tenantId)");
+    expect(page).toContain("canRemind={canRemind}");
+    expect(page).toContain("canRemind = canWrite && reminderMode.ok");
+    expect(page.match(/SnoozeRow/g)?.length).toBeGreaterThanOrEqual(4);
+
+    const action = readFileSync("app/(client)/follow-ups/actions.ts", "utf8");
+    expect(action).toContain('"use server"');
+    expect(action).toContain("follow_up_snoozes");
+    expect(action).toContain("addFollowUpDays(today, SNOOZE_DAYS)");
+    expect(action).toContain('revalidatePath("/follow-ups")');
+    expect(action).toContain("getClientSession");
+
+    const row = readFileSync("components/client/follow-ups/SnoozeRow.tsx", "utf8");
+    expect(row).toContain("Saving the snooze for");
+    expect(row).toContain("type: \"loading\"");
+    expect(row).toContain("setHidden(true)");
+    expect(row).toContain("toast.error(\"Not saved\"");
+
+    const reader = readFileSync("lib/db/follow-up-nudges.ts", "utf8");
+    expect(reader).toContain('from("follow_up_snoozes")');
+    expect(reader).toContain("snoozed_until");
+    expect(reader).toContain("snoozed.has(`invoice:${row.id}`)");
+    expect(reader).toContain("snoozed.has(`quote:${row.id}`)");
+    expect(reader).toContain("snoozed.has(`deal:${row.id}`)");
+    expect(reader).toContain("snoozed.has(`task:${row.id}`)");
+
+    const migration = readFileSync(
+      "supabase/migrations/20261226150000_follow_up_snoozes.sql",
+      "utf8",
+    );
+    expect(migration).toContain("enable row level security");
+    expect(migration).toContain("public.current_tenant_id()");
+    expect(migration).toContain("user_id = auth.uid()");
+
+    expect(existsSync("components/client/follow-ups/FollowUpsList.tsx")).toBe(false);
+    expect(existsSync("components/client/follow-ups/FollowUpSearch.tsx")).toBe(false);
+    expect(existsSync("lib/db/follow-ups.ts")).toBe(false);
   });
 });

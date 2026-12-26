@@ -85,11 +85,11 @@ type InvoiceRow = {
 export async function listFollowUps(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { today: string; timeZone: string; currency: string | null },
+  options: { today: string; timeZone: string; currency: string | null; userId: string | null },
 ): Promise<Result<FollowUps>> {
   const code = options.currency ? options.currency.toUpperCase() : null;
 
-  const [invoices, quotes, deals, tasks] = await Promise.all([
+  const [invoices, quotes, deals, tasks, snoozes] = await Promise.all([
     query<InvoiceRow[]>(() =>
       supabase
         .from("customer_invoices")
@@ -161,7 +161,20 @@ export async function listFollowUps(
         .order("id", { ascending: true })
         .limit(SCAN_ROWS),
     ),
+    options.userId
+      ? query<Array<{ kind: string; item_id: string }>>(() =>
+          supabase
+            .from("follow_up_snoozes")
+            .select("kind, item_id")
+            .eq("tenant_id", tenantId)
+            .eq("user_id", options.userId)
+            .gte("snoozed_until", options.today)
+            .limit(SCAN_ROWS),
+        )
+      : Promise.resolve({ ok: true as const, data: [] as Array<{ kind: string; item_id: string }> }),
   ]);
+  if (snoozes && !snoozes.ok) return snoozes;
+  const snoozed = new Set((snoozes?.ok ? snoozes.data : []).map((row) => `${row.kind}:${row.item_id}`));
   if (!invoices.ok) return invoices;
   if (!quotes.ok) return quotes;
   if (!deals.ok) return deals;
@@ -171,6 +184,7 @@ export async function listFollowUps(
   const lateInvoices: LateInvoice[] = [];
   let owedCents = 0;
   for (const row of invoices.data) {
+    if (snoozed.has(`invoice:${row.id}`)) continue;
     const rowCode = (row.currency ?? "").toUpperCase();
     if (rowCode !== code) {
       if (rowCode) otherCurrencies.add(rowCode);
@@ -195,6 +209,7 @@ export async function listFollowUps(
 
   const waitingQuotes: WaitingQuote[] = [];
   for (const row of quotes.data) {
+    if (snoozed.has(`quote:${row.id}`)) continue;
     const view = quoteView(row.status, row.valid_until, options.today, row.answer_source);
     if (view.expired) continue;
     const total = (row.lines ?? []).reduce((sum, line) => {
@@ -228,6 +243,7 @@ export async function listFollowUps(
   const quietDeals: QuietDeal[] = [];
   const nowDay = options.today;
   for (const row of deals.data) {
+    if (snoozed.has(`deal:${row.id}`)) continue;
     const last = one(row.contact)?.last_activity_at ?? row.created_at;
     const quietDays = Math.round(
       (Date.parse(`${nowDay}T00:00:00Z`) - Date.parse(`${last.slice(0, 10)}T00:00:00Z`)) / 86_400_000,
@@ -245,7 +261,8 @@ export async function listFollowUps(
   }
   quietDeals.sort((left, right) => right.quietDays - left.quietDays || left.id.localeCompare(right.id));
 
-  const dueTasks: DueTask[] = tasks.data.map((row) => ({ id: row.id, task: row }));
+  const openTasks = tasks.data.filter((row) => !snoozed.has(`task:${row.id}`));
+  const dueTasks: DueTask[] = openTasks.map((row) => ({ id: row.id, task: row }));
 
   return {
     ok: true,

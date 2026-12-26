@@ -85,6 +85,7 @@ export const ERROR_CODES = [
   "CRM_GUIDE_CATEGORY_REQUIRED",
   "CRM_CONTACT_NOT_FOUND",
   "CRM_CONTACT_SAVE_FAILED",
+  "CRM_FOLLOW_UP_SNOOZE_FAILED",
   "CRM_PIPELINE_SAVE_FAILED",
   "CRM_MERGE_SAME_CONTACT",
   "CRM_IMPORT_TOO_LARGE",
@@ -256,6 +257,12 @@ export const ERROR_CATALOG: Record<ErrorCode, ErrorDefinition> = {
     messageUser: "This page did not load.",
     messageAdmin:
       "A page could not render. The error message, the digest and the time are in the detail and the health event, which the reference names.",
+  },
+  CRM_FOLLOW_UP_SNOOZE_FAILED: {
+    severity: "warning",
+    messageUser: "The snooze was not saved. The row stays in the list.",
+    messageAdmin:
+      "A Follow-ups snooze write failed. The database detail is in the health event and the reason is in the detail.",
   },
   CRM_AUDIT_WRITE_FAILED: {
     severity: "critical",
