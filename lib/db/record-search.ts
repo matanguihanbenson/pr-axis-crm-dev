@@ -43,6 +43,12 @@ function likePattern(term: string): string {
   return `%${escapeLikePattern(term)}%`;
 }
 
+/** The app's own words for a stored expense category, or the stored text. */
+function categoryWords(category: string): string {
+  const key = category.trim().toLowerCase();
+  return key ? key.charAt(0).toUpperCase() + key.slice(1) : "No category";
+}
+
 /** The line that tells a person or a lead apart: company, then email, then phone. */
 function personDetail(row: {
   company: Joined<{ name: string | null }>;
@@ -115,6 +121,7 @@ export async function searchBusinessRecords(
   const hasLeads = hasFeature("core_crm", "leads");
   const hasQuotes = hasFeature("core_crm", "quotes");
   const hasProjects = hasFeature("core_crm", "projects");
+  const hasExpenses = hasFeature("expenses", "expenses");
 
   const orTerm = escapeOrValue(search);
   const orPattern = `%${orTerm}%`;
@@ -127,6 +134,43 @@ export async function searchBusinessRecords(
   const customerLimit = 50;
 
   const definitions: GroupRead[] = [
+    {
+      key: "companies",
+      label: "Companies",
+      read: () =>
+        query<{ rows: RecordSearchItem[]; total: number }>(async () => {
+          if (!hasContacts) return { data: { rows: [], total: 0 }, error: null };
+          const { data, count, error } = await supabase
+            .from("companies")
+            .select("id, name, website, email", { count: "exact" })
+            .eq("tenant_id", tenantId)
+            .is("archived_at", null)
+            .or(`name.ilike.${orPattern},email.ilike.${orPattern},website.ilike.${orPattern}`)
+            .order("updated_at", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(limit);
+          if (error) return { data: null, error };
+          const rows = (data ?? []) as Array<{
+            id: string;
+            name: string;
+            website: string | null;
+            email: string | null;
+          }>;
+          return {
+            data: {
+              rows: rows.map((row) => ({
+                id: row.id,
+                title: row.name,
+                detail: [row.website, row.email].filter(Boolean).join(" · ") || null,
+                money: null,
+                href: `/companies/${row.id}`,
+              })),
+              total: count ?? 0,
+            },
+            error: null,
+          };
+        }),
+    },
     {
       key: "contacts",
       label: "Contacts",
@@ -335,6 +379,122 @@ export async function searchBusinessRecords(
         }),
     },
     {
+      key: "expenses",
+      label: "Expenses",
+      read: () =>
+        query<{ rows: RecordSearchItem[]; total: number }>(async () => {
+          if (!hasExpenses) return { data: { rows: [], total: 0 }, error: null };
+          // The same pattern the invoice list and the spreadsheet use: a plain
+          // case-insensitive contains on the stored text, capped in the query.
+          const { data, count, error } = await supabase
+            .from("expenses")
+            .select("id, spent_on, paid_to, amount_cents, currency, category", { count: "exact" })
+            .eq("tenant_id", tenantId)
+            .or(`paid_to.ilike.${orPattern},note.ilike.${orPattern},category.ilike.${orPattern}`)
+            .order("spent_on", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(limit);
+          if (error) return { data: null, error };
+          const rows = (data ?? []) as Array<{
+            id: string;
+            spent_on: string;
+            paid_to: string;
+            amount_cents: number | string;
+            currency: string | null;
+            category: string;
+          }>;
+          return {
+            data: {
+              rows: rows.map((row) => ({
+                id: row.id,
+                title: row.paid_to,
+                detail: datedDetail(categoryWords(row.category), row.spent_on, timeZone),
+                money: money(row.amount_cents, row.currency),
+                href: `/expenses?expense=${row.id}`,
+              })),
+              total: count ?? 0,
+            },
+            error: null,
+          };
+        }),
+    },
+    {
+      key: "payments",
+      label: "Payments",
+      read: async () => {
+        if (!hasQuotes) return { ok: true, data: { rows: [], total: 0 } };
+        const numberMatches = await query<Array<{ id: string }>>(() =>
+          supabase
+            .from("customer_invoices")
+            .select("id")
+            .eq("tenant_id", tenantId)
+            .ilike("number", singlePattern)
+            .order("issue_date", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(customerLimit),
+        );
+        if (!numberMatches.ok) return numberMatches;
+        const invoiceIds = numberMatches.data.map((row) => row.id);
+        const filters = [`note.ilike.${orPattern}`];
+        if (invoiceIds.length > 0) filters.push(`invoice_id.in.(${invoiceIds.join(",")})`);
+        return query<{ rows: RecordSearchItem[]; total: number }>(async () => {
+          const { data, count, error } = await supabase
+            .from("customer_invoice_payments")
+            .select(
+              "id, amount_cents, paid_on, invoice:customer_invoices!inner(id, number, currency, contact:contacts(name), company:companies(name))",
+              { count: "exact" },
+            )
+            .eq("tenant_id", tenantId)
+            .or(filters.join(","))
+            .order("paid_on", { ascending: false })
+            .order("id", { ascending: false })
+            .limit(limit);
+          if (error) return { data: null, error };
+          const rows = (data ?? []) as Array<{
+            id: string;
+            amount_cents: number | string;
+            paid_on: string;
+            invoice:
+              | {
+                  id: string;
+                  number: string;
+                  currency: string | null;
+                  contact: Joined<{ name: string | null }>;
+                  company: Joined<{ name: string | null }>;
+                }
+              | Array<{
+                  id: string;
+                  number: string;
+                  currency: string | null;
+                  contact: Joined<{ name: string | null }>;
+                  company: Joined<{ name: string | null }>;
+                }>
+              | null;
+          }>;
+          return {
+            data: {
+              rows: rows.flatMap((row) => {
+                const invoice = one(row.invoice);
+                if (!invoice) return [];
+                const client = one(invoice.contact)?.name ?? one(invoice.company)?.name ?? null;
+                return [
+                  {
+                    id: row.id,
+                    title: invoice.number,
+                    detail: datedDetail(client, row.paid_on, timeZone),
+                    money: money(row.amount_cents, invoice.currency),
+                    href: `/invoices/${invoice.id}`,
+                  },
+                ];
+              }),
+              total: count ?? 0,
+            },
+            error: null,
+          };
+        });
+      },
+    },
+    {
       key: "projects",
       label: "Projects",
       read: () =>
@@ -381,9 +541,12 @@ export async function searchBusinessRecords(
   ];
 
   const enabled = definitions.filter((definition) => {
-    if (definition.key === "contacts") return hasContacts;
+    if (definition.key === "contacts" || definition.key === "companies") return hasContacts;
     if (definition.key === "leads") return hasLeads;
-    if (definition.key === "invoices" || definition.key === "quotes") return hasQuotes;
+    if (definition.key === "invoices" || definition.key === "quotes" || definition.key === "payments") {
+      return hasQuotes;
+    }
+    if (definition.key === "expenses") return hasExpenses;
     return hasProjects;
   });
 

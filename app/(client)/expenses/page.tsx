@@ -54,6 +54,7 @@ export default async function ExpensesPage({
     expense?: string;
     range?: string;
     category?: string;
+    q?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -88,6 +89,8 @@ export default async function ExpensesPage({
     : null;
   const expenseId = z.uuid().safeParse(params.expense).success ? (params.expense as string) : null;
   const range: ExpenseShapeRange = params.range === "last_month" ? "last_month" : "this_month";
+  const searchQuery =
+    typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
   const categoryKey =
     typeof params.category === "string" && params.category.trim()
       ? params.category.trim().toLowerCase().slice(0, 60)
@@ -100,6 +103,7 @@ export default async function ExpensesPage({
       pageSize: EXPENSE_PAGE_SIZE,
       filter: filter ?? undefined,
       category: categoryKey ?? undefined,
+      search: searchQuery || undefined,
       today,
     }),
     listExpenseMonthTotals(supabase, tenant.id),
@@ -193,6 +197,19 @@ export default async function ExpensesPage({
         description="What you paid out, so every job shows what it really earned."
       />
       <div className="space-y-4">
+        {searchQuery ? (
+          <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+            <span>
+              Showing: <span className="font-semibold">{searchQuery}</span>
+            </span>
+            <Link
+              href={`/expenses${range === "last_month" ? "?range=last_month" : ""}`}
+              className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline"
+            >
+              clear the search
+            </Link>
+          </p>
+        ) : null}
         <ExpenseShapeCard shape={shape} currency={tenant.currency_code ?? null} range={range} compareWords={compareWords} />
         {categoryKey ? (
           <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">

@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ExpenseCategory, ExpenseRepeatRule } from "@/lib/expenses";
 import { expenseStripMonths, type ExpenseStripFilter } from "@/lib/expense-list";
 import { AppError } from "@/lib/errors";
+import { escapeLikePattern } from "@/lib/utils/postgrest";
 import { query, type Result } from "./result";
 
 type Joined<T> = T | T[] | null;
@@ -91,6 +92,7 @@ export async function listExpenses(
     projectId?: string;
     filter?: ExpenseStripFilter;
     category?: string;
+    search?: string;
     today?: string;
   },
 ): Promise<Result<{ rows: Expense[]; total: number }>> {
@@ -105,6 +107,10 @@ export async function listExpenses(
       .eq("tenant_id", tenantId);
     if (options.projectId) request = request.eq("project_id", options.projectId);
     if (options.category !== undefined) request = request.eq("category", options.category);
+    if (options.search?.trim()) {
+      const needle = escapeLikePattern(options.search.trim());
+      request = request.or(`paid_to.ilike.%${needle}%,note.ilike.%${needle}%`);
+    }
     if (options.filter) {
       const months = expenseStripMonths(options.today ?? new Date().toISOString().slice(0, 10));
       if (options.filter === "this-month") {

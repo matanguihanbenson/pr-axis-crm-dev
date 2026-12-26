@@ -268,6 +268,10 @@ if (!url || !serviceKey) {
     assert.equal(recordSeeAllHref("invoices", "INV-1"), "/invoices?q=INV-1");
     assert.equal(recordSeeAllHref("quotes", "logo"), "/quotes?q=logo");
     assert.equal(recordSeeAllHref("projects", "site"), "/projects?q=site");
+    assert.equal(recordSeeAllHref("companies", "acme"), "/companies?q=acme");
+    assert.equal(recordSeeAllHref("expenses", "hosting"), "/expenses?q=hosting");
+    assert.equal(recordSeeAllHref("payments", "acme"), "/payments?q=acme");
+    assert.equal(RECORD_SEARCH_GROUP_LIMIT, 3, "three newest rows per group");
   });
 
   test("closest matches come first, then the database newest-first order", () => {
@@ -322,9 +326,9 @@ if (!url || !serviceKey) {
     assert.deepEqual(empty.groups, []);
     assert.equal(
       recordSearchEmpty("log"),
-      'Nothing matched "log". Try a client, an invoice number or a project.',
+      'Nothing matched "log". Try a company, a person, an invoice or quote number, an expense or a payment.',
     );
-    assert.equal(recordSearchEmpty(`nothing-matches-${unique}`), `Nothing matched "nothing-matches-${unique}". Try a client, an invoice number or a project.`);
+    assert.equal(recordSearchEmpty(`nothing-matches-${unique}`), `Nothing matched "nothing-matches-${unique}". Try a company, a person, an invoice or quote number, an expense or a payment.`);
   });
 
   test("each group is capped while the total still counts every match", async () => {
@@ -408,7 +412,7 @@ if (!url || !serviceKey) {
     assert.equal(headerSource.includes("<input"), false, "the narrow header keeps a button");
     assert.equal(
       RECORD_SEARCH_PLACEHOLDER,
-      "Search contacts, leads, invoices, quotes and projects",
+      "Search companies, people, invoices, quotes, expenses and payments",
     );
     assert.equal(actionSource.includes("tenantId: input"), false, "a caller cannot pass a business");
 
@@ -418,3 +422,21 @@ if (!url || !serviceKey) {
     assert.match(readFileSync("lib/project-list.ts", "utf8"), /params\.set\("q", search\)/);
   });
 }
+
+test("the search covers companies, expenses and payments in one order", () => {
+  const reader = readFileSync("lib/db/record-search.ts", "utf8");
+  const order = ["companies", "contacts", "invoices", "quotes", "expenses", "payments"];
+  let cursor = -1;
+  for (const key of order) {
+    const at = reader.indexOf(`key: "${key}"`);
+    assert.ok(at > cursor, `${key} comes after the kind before it`);
+    cursor = at;
+  }
+  assert.match(reader, /from\("companies"\)/);
+  assert.match(reader, /from\("expenses"\)/);
+  assert.match(reader, /from\("customer_invoice_payments"\)/);
+  assert.match(reader, /\.eq\("tenant_id", tenantId\)/);
+  assert.match(reader, /\.limit\(limit\)/);
+  const words = readFileSync("lib/record-search.ts", "utf8");
+  assert.match(words, /Search companies, people, invoices, quotes, expenses and payments/);
+});

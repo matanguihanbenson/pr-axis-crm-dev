@@ -6,12 +6,12 @@
 
 export const RECORD_SEARCH_MIN = 2;
 export const RECORD_SEARCH_MAX_QUERY = 120;
-export const RECORD_SEARCH_GROUP_LIMIT = 5;
+export const RECORD_SEARCH_GROUP_LIMIT = 3;
 export const RECORD_SEARCH_DEBOUNCE_MS = 250;
 
 export const RECORD_SEARCH_PROMPT = "Type a name or a number.";
 export const RECORD_SEARCH_PLACEHOLDER =
-  "Search contacts, leads, invoices, quotes and projects";
+  "Search companies, people, invoices, quotes, expenses and payments";
 export const RECORD_SEARCH_LOADING = "Searching...";
 export const RECORD_SEARCH_FAILED = "Search could not load. Try again.";
 export const RECORD_SEARCH_SESSION_ENDED = "Your session ended. Sign in and try again.";
@@ -19,7 +19,7 @@ export const RECORD_SEARCH_CONFIG_MISSING = "The app is not configured. Contact 
 
 /** The empty line names the word that found nothing and what to try instead. */
 export function recordSearchEmpty(query: string): string {
-  return `Nothing matched "${query}". Try a client, an invoice number or a project.`;
+  return `Nothing matched "${query}". Try a company, a person, an invoice or quote number, an expense or a payment.`;
 }
 
 /** The small heading above one kind: "Contacts, 3". */
@@ -32,7 +32,15 @@ export function recordSeeAllLabel(label: string): string {
   return `See all ${label.toLowerCase()}`;
 }
 
-export type RecordSearchGroupKey = "contacts" | "leads" | "invoices" | "quotes" | "projects";
+export type RecordSearchGroupKey =
+  | "companies"
+  | "contacts"
+  | "invoices"
+  | "quotes"
+  | "expenses"
+  | "payments"
+  | "leads"
+  | "projects";
 
 export type RecordSearchItem = {
   id: string;
@@ -93,9 +101,12 @@ export function sortRecordItems<T extends { title: string }>(
 /** The list page for one group, with the same word in its own search field. */
 export function recordSeeAllHref(key: RecordSearchGroupKey, query: string): string {
   const word = encodeURIComponent(query.trim());
+  if (key === "companies") return `/companies?q=${word}`;
   if (key === "leads") return `/leads?tab=all&q=${word}`;
   if (key === "contacts") return `/contacts?q=${word}`;
   if (key === "invoices") return `/invoices?q=${word}`;
   if (key === "quotes") return `/quotes?q=${word}`;
+  if (key === "expenses") return `/expenses?q=${word}`;
+  if (key === "payments") return `/payments?q=${word}`;
   return `/projects?q=${word}`;
 }
