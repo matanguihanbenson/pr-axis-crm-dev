@@ -10,11 +10,11 @@ import { buildReportClients, type ReportClientsData } from "@/lib/report-clients
 import { quoteWinRatePercent } from "@/lib/report-quotes";
 import {
   incomeSharePercent,
-  MONEY_RECEIVED_RULE,
   REPORT_INCOME_TOP,
   type ReportClient,
   type ReportIncomeTotals,
 } from "@/lib/report-income";
+import { readMoneyReceived } from "./money-received";
 import { query, queryPage, type Result } from "./result";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
@@ -147,15 +147,6 @@ type OpenRow = {
   closed_at: string | null;
   archived_at: string | null;
   deleted_at: string | null;
-};
-
-type ClientPaymentRow = {
-  amount_cents: number | string;
-  invoice: Joined<{
-    id: string;
-    contact_id: string | null;
-    company_id: string | null;
-  }>;
 };
 
 type NamedRow = { id: string; name: string };
@@ -372,19 +363,7 @@ export async function getReports(
         .gte("paid_on", range.from)
         .lte("paid_on", range.to),
     ),
-    query<ClientPaymentRow[]>(() => {
-      const payments = supabase
-        .from("customer_invoice_payments")
-        .select(
-          "amount_cents, invoice:customer_invoices!inner(id, contact_id, company_id, tenant_id, state, currency)",
-        )
-        .eq("tenant_id", tenantId)
-        .gte("paid_on", range.from)
-        .lte("paid_on", range.to)
-        .eq("invoice.tenant_id", tenantId)
-        .in("invoice.state", [...MONEY_RECEIVED_RULE.states]);
-      return currency ? payments.eq("invoice.currency", currency) : payments;
-    }),
+    readMoneyReceived(supabase, tenantId, { from: range.from, to: range.to, currency }),
     queryPage<{ id: string }>(() =>
       supabase
         .from("appointments")
@@ -566,27 +545,25 @@ export async function getReports(
   // currencies together would be a wrong number, so nothing is counted.
   const clientPayments = currency ? clientPaymentsResult.data : [];
   for (const payment of clientPayments) {
-    const invoice = one(payment.invoice);
-    if (!invoice) continue;
-    const kind: ReportClient["kind"] | null = invoice.company_id
+    const kind: ReportClient["kind"] | null = payment.companyId
       ? "company"
-      : invoice.contact_id
+      : payment.contactId
         ? "contact"
         : null;
-    const id = kind === "company" ? invoice.company_id : invoice.contact_id;
+    const id = kind === "company" ? payment.companyId : payment.contactId;
     if (!kind || !id) continue;
     const key = `${kind}:${id}`;
     const held = clientTotals.get(key);
-    const amount = wholeCents(payment.amount_cents);
+    const amount = payment.amountCents;
     if (held) {
       held.amountCents += amount;
-      if (invoice.id) held.invoiceIds.add(invoice.id);
+      if (payment.invoiceId) held.invoiceIds.add(payment.invoiceId);
     } else {
       clientTotals.set(key, {
         kind,
         id,
         amountCents: amount,
-        invoiceIds: new Set(invoice.id ? [invoice.id] : []),
+        invoiceIds: new Set(payment.invoiceId ? [payment.invoiceId] : []),
       });
     }
   }

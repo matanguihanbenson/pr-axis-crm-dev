@@ -19,6 +19,9 @@ if (!url || !anonKey || !serviceKey) {
   const { quoteWaitingWords, quoteWinWords, REPORT_QUOTE_WIN } = await import(
     "@/lib/report-quotes"
   );
+  const { keptCents, keptCompareWords, overspentWords, REPORT_KEPT } = await import(
+    "@/lib/report-kept"
+  );
   const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
   const { getVisitsPage } = await import("@/lib/db/visits");
 
@@ -873,6 +876,15 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(incomeShareWords(240000, 800000), "30% of income");
     assert.equal(incomeOthersWords(310000, 9, "USD"), "Everyone else: $3,100 from 9 clients");
     assert.equal(incomeOthersWords(50000, 1, "USD"), "Everyone else: $500 from 1 client");
+    assert.equal(keptCents(400000, 120000), 280000);
+    assert.equal(REPORT_KEPT.empty, "No money came in or out in this range.");
+    assert.equal(REPORT_KEPT.noCurrency, "Set a business currency to see what you kept.");
+    assert.equal(overspentWords(100000, 130000, "USD"), "You spent $300 more than you took in.");
+    assert.equal(overspentWords(130000, 100000, "USD"), null);
+    assert.equal(keptCompareWords(280000, 240000, "USD"), "$400 more than last month");
+    assert.equal(keptCompareWords(200000, 240000, "USD"), "$400 less than last month");
+    assert.equal(keptCompareWords(240000, 240000, "USD"), "The same as last month");
+    assert.equal(keptCompareWords(240000, null, "USD"), null);
     assert.equal(
       REPORT_EMPTY.bookingsPipeline,
       "No bookings or open pipeline in this range yet.",
@@ -991,6 +1003,10 @@ if (!url || !anonKey || !serviceKey) {
     assert.match(source, /REPORT_INCOME\.empty/);
     assert.match(source, /incomeShareWords\(/);
     assert.match(source, /incomeOthersWords\(/);
+    assert.match(source, /<KeptCard/);
+    assert.match(source, /REPORT_KEPT\.title/);
+    assert.match(source, /showCompare=\{key === "this_month"\}/);
+    assert.match(source, /getKeptLastMonth\(supabase, tenant\.id,/);
     assert.match(source, /client\.href/);
     assert.match(source, /title="Top services"/);
     assert.match(source, /service\.valueCents/);

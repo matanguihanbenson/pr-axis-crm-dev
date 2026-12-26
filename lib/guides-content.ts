@@ -7148,6 +7148,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Three numbers: **Money in** from the payments you recorded in the range, **Money out** from the expenses recorded in the range, and **Left over**, which is money in minus money out. Under each number is the count it came from, such as **From 3 payments.**, with **View payments** and **View expenses** opening the matching list. When expenses are bigger, **Left over** shows a minus amount and **Down. You spent more than came in.** When nothing was recorded in the range, it reads **No payments or expenses in this range.**",
       },
       {
+        text: "Read **What you kept** under **Money this month**.",
+        see: "**Money in** from the payments you recorded on sent or paid invoices, **Money out** from the expenses you recorded, and **Kept**, which is money in minus money out, all in your business currency. When expenses are bigger, a line reads **You spent $300 more than you took in.** With **This month** chosen and last month having records, one more line compares the kept amount, such as **$400 more than last month**, **$400 less than last month** or **The same as last month**. Nothing is converted from another currency, so payments in another currency are not counted, and a business with no currency set sees **Set a business currency to see what you kept.** When nothing came in or out, it reads **No money came in or out in this range.**",
+      },
+      {
         text: "Read the currency of each number when your records use more than one.",
         see: "One group for each currency, with the business currency first. Each currency is counted on its own and two currencies are never added together. A currency with only expenses still shows, with **No payments yet.** under **Money in**.",
       },
@@ -7195,7 +7199,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/invoice-words.ts; lib/quotes-words.ts; D-460; D-493; D-520; D-530; D-559; D-561",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/report-kept.ts; lib/db/reports-kept.ts; lib/db/money-received.ts; lib/invoice-words.ts; lib/quotes-words.ts; D-460; D-493; D-520; D-530; D-559; D-561",
     labels: [
       "Reports",
       "Overview",
@@ -7203,6 +7207,16 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Owed to you",
       "Money owed to you by age",
       "How many quotes you win",
+      "What you kept",
+      "Money in",
+      "Money out",
+      "Kept",
+      "No money came in or out in this range.",
+      "Set a business currency to see what you kept.",
+      "more than last month",
+      "less than last month",
+      "The same as last month",
+      "more than you took in.",
       "Quotes sent",
       "Accepted",
       "No quotes were sent in this range.",

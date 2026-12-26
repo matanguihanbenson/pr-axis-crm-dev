@@ -79,7 +79,15 @@ import {
   reportMoneyExpensesHref,
   reportMoneyPaymentsHref,
   reportMoneyTitle,
+  type ReportMoneyTotals,
 } from "@/lib/report-money";
+import {
+  keptCents,
+  keptCompareWords,
+  overspentWords,
+  REPORT_KEPT,
+} from "@/lib/report-kept";
+import { getKeptLastMonth } from "@/lib/db/reports-kept";
 import {
   incomeInvoiceWords,
   incomeOthersWords,
@@ -158,6 +166,54 @@ function MoneyInCard({ data, rangeSlug }: { data: ReportData; rangeSlug: ReportR
             View payments
           </ReportActionLink>
         </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+function KeptCard({
+  data,
+  moneyRows,
+  lastMonthKept,
+  showCompare,
+}: {
+  data: ReportData;
+  moneyRows: ReportMoneyTotals[];
+  lastMonthKept: number | null;
+  showCompare: boolean;
+}) {
+  const { currency } = data;
+  const inCents = data.topClientIncome.totalCents;
+  const outCents = moneyRows.find((row) => row.currency === currency)?.outCents ?? 0;
+  const kept = keptCents(inCents, outCents);
+  const empty = !currency || (inCents === 0 && outCents === 0);
+  const overspent = overspentWords(inCents, outCents, currency);
+  const compare = showCompare ? keptCompareWords(kept, lastMonthKept, currency) : null;
+  return (
+    <Card>
+      <CardHeader
+        title={REPORT_KEPT.title}
+        icon={<Wallet className="size-4" aria-hidden />}
+        description={REPORT_KEPT.description}
+      />
+      <CardBody className="border-t border-hairline">
+        {empty ? (
+          <EmptyState
+            compact
+            icon={Wallet}
+            title={currency ? REPORT_KEPT.empty : REPORT_KEPT.noCurrency}
+          />
+        ) : (
+          <>
+            <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Stat label={REPORT_KEPT.moneyIn} value={money(inCents, currency)} />
+              <Stat label={REPORT_KEPT.moneyOut} value={money(outCents, currency)} />
+              <Stat label={REPORT_KEPT.kept} value={money(kept, currency)} />
+            </dl>
+            {overspent ? <p className="mt-3 text-sm text-ink">{overspent}</p> : null}
+            {compare ? <p className="mt-1 text-sm tabular-nums text-muted">{compare}</p> : null}
+          </>
+        )}
       </CardBody>
     </Card>
   );
@@ -950,9 +1006,9 @@ export default async function ReportsPage({
   }
 
   const slug = reportSlugForKey(key);
-  const [result, moneyResult, ageResult] =
+  const [result, moneyResult, ageResult, keptLastMonthResult] =
     view !== "overview"
-      ? [null, null, null]
+      ? [null, null, null, null]
       : await (async () => {
           const range = reportRange(key, today, timeZone);
           return Promise.all([
@@ -968,6 +1024,11 @@ export default async function ReportsPage({
               currency: tenant.currency_code,
             }),
             getReportOwedAge(supabase, tenant.id, { today }),
+            getKeptLastMonth(supabase, tenant.id, {
+              today,
+              timeZone,
+              currency: tenant.currency_code,
+            }),
           ]);
         })();
 
@@ -993,6 +1054,13 @@ export default async function ReportsPage({
     await logPageFailure(ageResult.error, { tenantId: tenant.id, module: "reports" });
   }
 
+  if (keptLastMonthResult && !keptLastMonthResult.ok) {
+    await logPageFailure(keptLastMonthResult.error, {
+      tenantId: tenant.id,
+      module: "reports",
+    });
+  }
+
   const data = result?.data ?? null;
   const moneyRows = moneyResult?.ok ? moneyResult.data : [];
   const owedAge = ageResult?.ok ? ageResult.data : null;
@@ -1005,7 +1073,7 @@ export default async function ReportsPage({
           <InfoPopover
             title="Reports"
             label="Reports"
-            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, money out, who your money comes from, completed visits, bookings made, top services, open pipeline and won or lost deals. Money this month shows money in from your payments, money out from your expenses and what is left over, each currency on its own. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. The Clients tab shows the same clients over the last 12 months, sorted by money paid, the share the top five bring in, and the clients who owe money with nothing paid."
+            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, money out, who your money comes from, completed visits, bookings made, top services, open pipeline and won or lost deals. Money this month shows money in from your payments, money out from your expenses and what is left over, each currency on its own. Still owed shows sent invoices with a balance as of today, split by how late each one is. What you kept is the payments you recorded minus the expenses you recorded in the range, in your business currency, with a line against last month when this month is chosen. Open pipeline value is rebuilt at the end of the range. The Clients tab shows the same clients over the last 12 months, sorted by money paid, the share the top five bring in, and the clients who owe money with nothing paid."
           />
         }
       />
@@ -1098,6 +1166,13 @@ export default async function ReportsPage({
               rows={moneyRows}
               paymentsHref={reportMoneyPaymentsHref(slug)}
               expensesHref={reportMoneyExpensesHref(slug)}
+            />
+
+            <KeptCard
+              data={data}
+              moneyRows={moneyRows}
+              lastMonthKept={keptLastMonthResult?.ok ? keptLastMonthResult.data : null}
+              showCompare={key === "this_month"}
             />
 
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
