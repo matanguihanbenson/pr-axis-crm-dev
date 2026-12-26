@@ -197,6 +197,41 @@ export const QUOTE_CHASE = {
   lastChased: (dateWords: string) => `Last chased ${dateWords}`,
 } as const;
 
+export const QUOTE_FOLLOW_UP = {
+  press: "Send a follow-up",
+  sending: "Sending the quote follow-up…",
+  sent: "Follow-up email sent to the customer.",
+  notSent: "Not sent",
+  failed:
+    "The follow-up email did not send. Nothing was sent and the quote did not change. Try again, then ask pr-axis.",
+  dialogTitle: "Send a follow-up",
+  dialogDescription:
+    "This is the message the customer will get. It goes out on the quote's own link and lands in this quote's history.",
+  send: "Send it",
+} as const;
+
+/** The plain text the follow-up dialog shows before it sends. */
+export function quoteFollowUpPreview(input: {
+  personName: string | null;
+  number: string;
+  title: string;
+  totalWords: string;
+  waitWords: string;
+}): string {
+  const first = (input.personName ?? "").trim().split(/\s+/)[0] || "there";
+  return [
+    `Hi ${first},`,
+    "",
+    `I wanted to follow up on quote ${input.number} for ${input.title}.`,
+    `Total: ${input.totalWords}`,
+    input.waitWords,
+    "",
+    "The quote's own link is added when this sends, so you can open it and answer.",
+    "",
+    "Thank you,",
+  ].join("\n");
+}
+
 export const QUOTE_COPY = {
   press: "Make a copy",
   toast: "Quote copied",

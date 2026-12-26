@@ -51,6 +51,7 @@ export type QuoteMailCopy = {
   totalWords: string;
   link: string;
   holdsWords: string;
+  waitedWords?: string;
 };
 
 function firstName(name: string | null): string {
@@ -66,6 +67,7 @@ export function quoteMailBody(copy: QuoteMailCopy): string {
     "",
     `Quote ${copy.number}: ${copy.title}`,
     `Total: ${copy.totalWords}`,
+    copy.waitedWords,
     copy.holdsWords,
     "",
     `Open this link to see the quote: ${copy.link}`,
@@ -86,6 +88,7 @@ export type QuoteSendInput = {
   totalWords: string;
   token: string;
   holdsWords: string;
+  waitedWords?: string;
   from: string;
   now?: Date;
   provider?: MailProvider;
@@ -107,6 +110,7 @@ export async function sendQuoteMail(
     totalWords: input.totalWords,
     link,
     holdsWords: input.holdsWords,
+    waitedWords: input.waitedWords,
   });
 
   const created = await createOutboundMessage(admin, input.tenantId, {
@@ -158,6 +162,7 @@ export function quoteChaseMailBody(copy: QuoteMailCopy): string {
     "",
     `I wanted to follow up on quote ${copy.number} for ${copy.title} from ${copy.businessName}.`,
     `Total: ${copy.totalWords}`,
+    copy.waitedWords,
     copy.holdsWords,
     "",
     `Open this link to see the quote: ${copy.link}`,
@@ -204,6 +209,7 @@ export type QuoteChaseMailInput = {
   totalWords: string;
   token: string;
   holdsWords: string;
+  waitedWords?: string;
   from: string;
   business: EmailBusinessFacts;
   now?: Date;

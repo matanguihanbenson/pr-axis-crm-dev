@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
-import { ChaseItButton } from "@/components/client/quotes/ChaseItButton";
+import { QuoteFollowUpButton } from "@/components/client/quotes/QuoteFollowUpButton";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
 import { QuoteListSummary } from "@/components/client/quotes/QuoteListSummary";
 import { QuotesSearch } from "@/components/client/quotes/QuotesSearch";
@@ -49,6 +49,8 @@ import { listCountLine } from "@/lib/list-count";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { platformFromAddress } from "@/lib/mail/test-message";
+import { quoteFollowUpPreview } from "@/lib/quotes-words";
 
 export const metadata: Metadata = { title: "Quotes" };
 
@@ -140,6 +142,7 @@ export default async function QuotesPage({ searchParams }: {
   const stripLabel = stripFilter ? quoteStripLabel(stripFilter) : null;
   const stripEmpty = stripFilter ? quoteStripEmptyLine(stripFilter) : null;
   const canWrite = can(role, "settings.write");
+  const mailReady = Boolean(platformFromAddress());
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
   const viewHref = (value: string) =>
     quoteListHref({ query, status: value, companyId, contactId });
@@ -314,8 +317,24 @@ export default async function QuotesPage({ searchParams }: {
                           </span>
                         ) : null}
                       </Link>
-                      {canWrite && quote.status === "sent" ? (
-                        <ChaseItButton quoteId={quote.id} />
+                      {canWrite && quote.status === "sent" && mailReady ? (
+                        <QuoteFollowUpButton
+                          quoteId={quote.id}
+                          subject={`Following up on quote ${quote.number} from ${tenant.business_name}`}
+                          body={quoteFollowUpPreview({
+                            personName: quote.contactName,
+                            number: quote.number,
+                            title: quote.title,
+                            totalWords: quoteTotalWords(quote.totalCents, currency),
+                            waitWords: quoteWaitingWords({
+                              status: quote.status,
+                              sentAt: quote.sentAt,
+                              answeredAt: quote.answeredAt,
+                              today,
+                              timeZone,
+                            }),
+                          })}
+                        />
                       ) : null}
                     </div>
                   ),

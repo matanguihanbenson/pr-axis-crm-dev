@@ -17,6 +17,16 @@ import {
   validUntilWords,
 } from "@/lib/quotes-words";
 
+/** "It has been waiting for 9 days.", or null when the send day is today. */
+function chaseWaitedWords(sentAt: string | null, today: string): string | undefined {
+  if (!sentAt) return undefined;
+  const days = Math.round(
+    (Date.parse(`${today}T00:00:00Z`) - Date.parse(`${sentAt.slice(0, 10)}T00:00:00Z`)) / 86_400_000,
+  );
+  if (days <= 0) return undefined;
+  return `It has been waiting for ${days === 1 ? "1 day" : `${days} days`}.`;
+}
+
 export type ChaseQuoteResult = {
   status: "sent" | "failed";
   message: string;
@@ -126,6 +136,7 @@ export async function chaseQuoteToCustomer(
     totalWords: quoteTotalWords(quote.totalCents, input.tenant.currency_code ?? null),
     token: quote.token,
     holdsWords: validUntilWords(quote.validUntil),
+    waitedWords: chaseWaitedWords(quote.sentAt, input.today),
     from: input.from,
     business,
     now,
