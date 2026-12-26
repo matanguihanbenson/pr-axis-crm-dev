@@ -7,6 +7,12 @@ import { invoicePaidCents } from "@/lib/money-paid";
 import { quoteTotalCents } from "@/lib/quotes-words";
 import { nextBusinessDay } from "@/lib/money-month";
 import { buildReportClients, type ReportClientsData } from "@/lib/report-clients";
+import {
+  incomeSharePercent,
+  REPORT_INCOME_TOP,
+  type ReportClient,
+  type ReportIncomeTotals,
+} from "@/lib/report-income";
 import { query, queryPage, type Result } from "./result";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
@@ -25,19 +31,11 @@ export const REPORT_EMPTY = {
   visits: "No completed visits in this range.",
   deals: "No deal was won or lost in this range.",
   topServices: "No service has a completed visit in this range.",
-  topClients: "No paid revenue in this range yet.",
   bookingsPipeline: "No bookings or open pipeline in this range yet.",
   quotes: "No quotes sent in this range",
   acceptedQuotes: "No accepted quote in this range yet.",
 } as const;
 
-export type ReportClient = {
-  kind: "contact" | "company";
-  id: string;
-  name: string;
-  href: string;
-  amountCents: number;
-};
 
 export type ReportTopService = {
   serviceId: string;
@@ -103,6 +101,7 @@ export type ReportData = {
   };
   topServices: ReportTopService[];
   topClients: ReportClient[];
+  topClientIncome: ReportIncomeTotals;
   bookings: { madeCount: number };
 };
 
@@ -147,7 +146,11 @@ type OpenRow = {
 
 type ClientPaymentRow = {
   amount_cents: number | string;
-  invoice: Joined<{ contact_id: string | null; company_id: string | null }>;
+  invoice: Joined<{
+    id: string;
+    contact_id: string | null;
+    company_id: string | null;
+  }>;
 };
 
 type NamedRow = { id: string; name: string };
@@ -363,15 +366,19 @@ export async function getReports(
         .gte("paid_on", range.from)
         .lte("paid_on", range.to),
     ),
-    query<ClientPaymentRow[]>(() =>
-      supabase
+    query<ClientPaymentRow[]>(() => {
+      const payments = supabase
         .from("customer_invoice_payments")
-        .select("amount_cents, invoice:customer_invoices!inner(contact_id, company_id, tenant_id)")
+        .select(
+          "amount_cents, invoice:customer_invoices!inner(id, contact_id, company_id, tenant_id, state, currency)",
+        )
         .eq("tenant_id", tenantId)
         .gte("paid_on", range.from)
         .lte("paid_on", range.to)
-        .eq("invoice.tenant_id", tenantId),
-    ),
+        .eq("invoice.tenant_id", tenantId)
+        .in("invoice.state", ["sent", "paid"]);
+      return currency ? payments.eq("invoice.currency", currency) : payments;
+    }),
     queryPage<{ id: string }>(() =>
       supabase
         .from("appointments")
@@ -540,7 +547,7 @@ export async function getReports(
 
   const clientTotals = new Map<
     string,
-    { kind: ReportClient["kind"]; id: string; amountCents: number }
+    { kind: ReportClient["kind"]; id: string; amountCents: number; invoiceIds: Set<string> }
   >();
   for (const payment of clientPaymentsResult.data) {
     const invoice = one(payment.invoice);
@@ -555,8 +562,17 @@ export async function getReports(
     const key = `${kind}:${id}`;
     const held = clientTotals.get(key);
     const amount = wholeCents(payment.amount_cents);
-    if (held) held.amountCents += amount;
-    else clientTotals.set(key, { kind, id, amountCents: amount });
+    if (held) {
+      held.amountCents += amount;
+      if (invoice.id) held.invoiceIds.add(invoice.id);
+    } else {
+      clientTotals.set(key, {
+        kind,
+        id,
+        amountCents: amount,
+        invoiceIds: new Set(invoice.id ? [invoice.id] : []),
+      });
+    }
   }
   const clientCompanyIds = [...clientTotals.values()]
     .filter((client) => client.kind === "company")
@@ -589,13 +605,19 @@ export async function getReports(
   const clientNames = new Map<string, string>();
   for (const company of clientCompanies.data) clientNames.set(`company:${company.id}`, company.name);
   for (const contact of clientContacts.data) clientNames.set(`contact:${contact.id}`, contact.name);
-  const topClients: ReportClient[] = [...clientTotals.entries()]
+  const incomeTotalCents = [...clientTotals.values()].reduce(
+    (sum, client) => sum + client.amountCents,
+    0,
+  );
+  const incomeClients: ReportClient[] = [...clientTotals.entries()]
     .map(([key, client]) => ({
       kind: client.kind,
       id: client.id,
       name: clientNames.get(key) ?? "",
       href: client.kind === "company" ? `/companies/${client.id}` : `/contacts/${client.id}`,
       amountCents: client.amountCents,
+      invoiceCount: client.invoiceIds.size,
+      sharePercent: incomeSharePercent(client.amountCents, incomeTotalCents),
     }))
     .filter((client) => client.name !== "")
     .sort(
@@ -603,8 +625,16 @@ export async function getReports(
         right.amountCents - left.amountCents ||
         left.name.localeCompare(right.name) ||
         left.id.localeCompare(right.id),
-    )
-    .slice(0, 5);
+    );
+  const topClients = incomeClients.slice(0, REPORT_INCOME_TOP);
+  const topClientIncome: ReportIncomeTotals = {
+    totalCents: incomeTotalCents,
+    clientCount: incomeClients.length,
+    othersPaidCents: incomeClients
+      .slice(REPORT_INCOME_TOP)
+      .reduce((sum, client) => sum + client.amountCents, 0),
+    othersClientCount: Math.max(0, incomeClients.length - REPORT_INCOME_TOP),
+  };
 
   let wonCount = 0;
   let wonValueCents = 0;
@@ -672,6 +702,7 @@ export async function getReports(
       },
       topServices,
       topClients,
+      topClientIncome,
       bookings: { madeCount: bookingsMadeResult.data.total },
     },
   };

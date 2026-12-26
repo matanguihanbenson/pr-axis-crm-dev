@@ -15,6 +15,7 @@ if (!url || !anonKey || !serviceKey) {
     "@/lib/db/reports"
   );
   const { listCustomerInvoices } = await import("@/lib/db/customer-invoices");
+  const { REPORT_INCOME, incomeOthersWords, incomeShareWords } = await import("@/lib/report-income");
   const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
   const { getVisitsPage } = await import("@/lib/db/visits");
 
@@ -709,6 +710,12 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(a.topClients[0].href, `/companies/${topCompanyA}`);
     assert.equal(a.topClients[1].kind, "contact");
     assert.equal(a.topClients[1].href, `/contacts/${visitContactA}`);
+    assert.equal(a.topClients[0].invoiceCount, 1);
+    assert.equal(a.topClients[0].sharePercent, 52);
+    assert.equal(a.topClientIncome.totalCents, 9500);
+    assert.equal(a.topClientIncome.clientCount, 2);
+    assert.equal(a.topClientIncome.othersPaidCents, 0);
+    assert.equal(a.topClientIncome.othersClientCount, 0);
     assert.deepEqual(
       b.topClients.map((client) => `${client.name} ${client.amountCents}`),
       ["Other Business Person 77777"],
@@ -847,7 +854,16 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(REPORT_EMPTY.topServices, "No service has a completed visit in this range.");
     assert.deepEqual(empty.topClients, []);
     assert.deepEqual(empty.bookings, { madeCount: 0 });
-    assert.equal(REPORT_EMPTY.topClients, "No paid revenue in this range yet.");
+    assert.deepEqual(empty.topClientIncome, {
+      totalCents: 0,
+      clientCount: 0,
+      othersPaidCents: 0,
+      othersClientCount: 0,
+    });
+    assert.equal(REPORT_INCOME.empty, "No money came in during this range.");
+    assert.equal(incomeShareWords(240000, 800000), "30% of income");
+    assert.equal(incomeOthersWords(310000, 9, "USD"), "Everyone else: $3,100 from 9 clients");
+    assert.equal(incomeOthersWords(50000, 1, "USD"), "Everyone else: $500 from 1 client");
     assert.equal(
       REPORT_EMPTY.bookingsPipeline,
       "No bookings or open pipeline in this range yet.",
@@ -957,10 +973,12 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(nov.bookings.madeCount, 1);
   });
 
-  test("the reports page shows the top clients, top services and bookings and pipeline cards", async () => {
+  test("the reports page shows the income, top services and bookings and pipeline cards", async () => {
     const source = (await import("node:fs")).readFileSync("app/(client)/reports/page.tsx", "utf8");
-    assert.match(source, /title="Top clients"/);
-    assert.match(source, /REPORT_EMPTY\.topClients/);
+    assert.match(source, /title=\{REPORT_INCOME\.title\}/);
+    assert.match(source, /REPORT_INCOME\.empty/);
+    assert.match(source, /incomeShareWords\(/);
+    assert.match(source, /incomeOthersWords\(/);
     assert.match(source, /client\.href/);
     assert.match(source, /title="Top services"/);
     assert.match(source, /service\.valueCents/);

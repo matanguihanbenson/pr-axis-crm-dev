@@ -80,6 +80,12 @@ import {
   reportMoneyPaymentsHref,
   reportMoneyTitle,
 } from "@/lib/report-money";
+import {
+  incomeInvoiceWords,
+  incomeOthersWords,
+  incomeShareWords,
+  REPORT_INCOME,
+} from "@/lib/report-income";
 import { REPORT_TIME_COPY, reportTimeLimit, reportTimeRange } from "@/lib/report-time";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -463,36 +469,54 @@ function TopServicesCard({ data, rangeSlug }: { data: ReportData; rangeSlug: Rep
   );
 }
 
-function TopClientsCard({ data }: { data: ReportData }) {
+function IncomeCard({ data }: { data: ReportData }) {
+  const { topClients, topClientIncome, currency } = data;
   return (
     <Card>
       <CardHeader
-        title="Top clients"
+        title={REPORT_INCOME.title}
         icon={<Users className="size-4" aria-hidden />}
-        description="The five clients with the most paid revenue in this range."
+        description={REPORT_INCOME.description}
       />
       <CardBody className="border-t border-hairline">
-        {data.topClients.length === 0 ? (
-          <EmptyState compact icon={Users} title={REPORT_EMPTY.topClients} />
+        {topClients.length === 0 ? (
+          <EmptyState compact icon={Users} title={REPORT_INCOME.empty} />
         ) : (
-          <ol className="divide-y divide-hairline">
-            {data.topClients.map((client) => (
-              <li
-                key={`${client.kind}-${client.id}`}
-                className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
-              >
-                <Link
-                  href={client.href}
-                  className="touch-target inline-flex min-w-0 items-center font-medium wrap-anywhere text-ink underline-offset-2 hover:text-accent hover:underline"
+          <>
+            <ol className="divide-y divide-hairline">
+              {topClients.map((client) => (
+                <li
+                  key={`${client.kind}-${client.id}`}
+                  className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
                 >
-                  {client.name}
-                </Link>
-                <span className="shrink-0 tabular-nums text-ink">
-                  {money(client.amountCents, data.currency)}
-                </span>
-              </li>
-            ))}
-          </ol>
+                  <span className="min-w-0">
+                    <Link
+                      href={client.href}
+                      className="touch-target inline-flex min-w-0 items-center font-medium wrap-anywhere text-ink underline-offset-2 hover:text-accent hover:underline"
+                    >
+                      {client.name}
+                    </Link>
+                    <span className="block text-xs text-muted">
+                      {incomeInvoiceWords(client.invoiceCount)} ·{" "}
+                      {incomeShareWords(client.amountCents, topClientIncome.totalCents)}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right font-medium tabular-nums text-ink">
+                    {money(client.amountCents, currency)}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            {topClientIncome.othersClientCount > 0 ? (
+              <p className="mt-3 border-t border-hairline pt-3 text-xs tabular-nums text-muted">
+                {incomeOthersWords(
+                  topClientIncome.othersPaidCents,
+                  topClientIncome.othersClientCount,
+                  currency,
+                )}
+              </p>
+            ) : null}
+          </>
         )}
       </CardBody>
     </Card>
@@ -954,7 +978,7 @@ export default async function ReportsPage({
           <InfoPopover
             title="Reports"
             label="Reports"
-            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, money out, top clients, completed visits, bookings made, top services, open pipeline and won or lost deals. Money this month shows money in from your payments, money out from your expenses and what is left over, each currency on its own. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. The Clients tab shows the same clients over the last 12 months, sorted by money paid, the share the top five bring in, and the clients who owe money with nothing paid."
+            body="Every block reads the records for this business. The range changes quotes sent and accepted, money collected, money in, money out, who your money comes from, completed visits, bookings made, top services, open pipeline and won or lost deals. Money this month shows money in from your payments, money out from your expenses and what is left over, each currency on its own. Still owed shows sent invoices with a balance as of today, split by how late each one is. Open pipeline value is rebuilt at the end of the range. The Clients tab shows the same clients over the last 12 months, sorted by money paid, the share the top five bring in, and the clients who owe money with nothing paid."
           />
         }
       />
@@ -1067,7 +1091,7 @@ export default async function ReportsPage({
               <BookingsPipelineCard data={data} rangeSlug={slug} />
             </div>
             <div className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
-              <TopClientsCard data={data} />
+              <IncomeCard data={data} />
               <TopServicesCard data={data} rangeSlug={slug} />
             </div>
           </>

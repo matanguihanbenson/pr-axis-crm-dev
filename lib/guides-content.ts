@@ -7080,7 +7080,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     steps: [
       {
         text: "Open **Reports**.",
-        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line, the **Money this month** block and the nine blocks: **Quotes and money**, **Still owed**, **Money owed to you by age**, **Money in by month**, **Visits**, **Deals**, **Top services**, **Top clients** and **Bookings and pipeline**.",
+        see: "The **Overview** and **Clients** tabs, then on **Overview** the summary line, the **Money this month** block and the nine blocks: **Quotes and money**, **Still owed**, **Money owed to you by age**, **Money in by month**, **Visits**, **Deals**, **Top services**, **Who your money comes from** and **Bookings and pipeline**.",
       },
       {
         text: "Pick a range on **Overview**: **This month**, **Last month**, **This quarter** or **This year**.",
@@ -7163,8 +7163,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The five services with the most completed visit value in the range. Each row shows the value and the visit count, and pressing a name opens the visits list for that service. When no service has one, it says **No service has a completed visit in this range.**",
       },
       {
-        text: "Read **Top clients**.",
-        see: "The five clients with the most paid revenue in the range, with the amount beside each name. Press a name to open its contact or company page. When there is none, it says **No paid revenue in this range yet.**",
+        text: "Read **Who your money comes from**.",
+        see: "The five clients who paid the most in the range, each with the amount paid, the invoice count and the share of the range income, such as **3 invoices · 38% of income**. A line under the rows adds everyone else, such as **Everyone else: $3,100 from 9 clients**. Press a name to open its contact or company page. When no money came in, it says **No money came in during this range.** Only payments in your business currency on sent or paid invoices count, on the day it arrived in your business time zone.",
       },
       {
         text: "Read **Bookings and pipeline**.",
@@ -7190,7 +7190,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; D-460; D-493; D-520; D-530; D-559",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/invoice-words.ts; D-460; D-493; D-520; D-530; D-559; D-561",
     labels: [
       "Reports",
       "Overview",
@@ -7251,8 +7251,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No deal was won or lost in this range.",
       "Top services",
       "No service has a completed visit in this range.",
-      "Top clients",
-      "No paid revenue in this range yet.",
+      "Who your money comes from",
+      "No money came in during this range.",
+      "Everyone else",
+      "of income",
       "Bookings and pipeline",
       "Bookings made",
       "No bookings or open pipeline in this range yet.",
