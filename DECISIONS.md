@@ -6962,3 +6962,14 @@ Why: The tree no longer carries the two unused cards.
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/quote-facts.test.mjs` and `tests/invoice-facts.test.mjs` pass 8 tests. The Payments filters are not built and were not checked. No browser check. No migration.
 Source: Owner request in this chat, 26 Dec 2026; components/client/invoices/InvoicesListSummary.tsx; components/client/quotes/QuoteListSummary.tsx; tests/invoice-strip.test.mjs; D-584.
+
+ID: D-586
+Date: 2026-12-26
+Owner: payments filters chat
+Area: Payments list readers
+Problem: The Payments list takes its order from the `list_payments_page` database function, which always returns newest first, so "Biggest first" and a by-client view had no reader.
+Decision: Two readers, and nothing on screen yet. `readPaymentsBiggest` in `lib/db/payments-sorted.ts` is a direct tenant-scoped read of payments ordered by `amount_cents` then `created_at`, bounded at 200 rows, used only for the biggest order; its money total covers the rows it reads. `readPaymentsByClient` in `lib/db/payments-by-client.ts` is one tenant-scoped read of the last 90 days of payments, grouping each client's payments and total in the business currency. Both join the invoice for its currency and the client names. Neither replaces `listPayments`. No migration, no new table.
+Why: Each order and the by-client list gets its facts from one bounded read, never a query per row.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. No test file yet, because no page uses the readers. No browser check. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/db/payments-sorted.ts; lib/db/payments-by-client.ts; lib/db/customer-payments.ts; D-585.
