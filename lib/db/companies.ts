@@ -30,34 +30,86 @@ export async function listCompanies(
 
 export type CompanyListRow = Company & { people_count: number; logo_url: string | null };
 
+type CompanyListOptions = {
+  search?: string;
+  limit: number;
+  offset: number;
+  /** Only these companies, from a filter read. Empty means no company. */
+  ids?: string[];
+  /** Only companies added on this day or later, as YYYY-MM-DD. */
+  addedSince?: string;
+  order?: "name" | "newest";
+  /** The money order: these ids are already sorted and the page slices them. */
+  owedIds?: string[];
+};
+
+function mapCompanyRow(
+  row: Company & { logo_url?: string | null; contacts?: Array<{ count: number }> },
+): CompanyListRow {
+  const { contacts, ...company } = row;
+  return {
+    ...company,
+    logo_url: row.logo_url ?? null,
+    people_count: Number(contacts?.[0]?.count ?? 0),
+  };
+}
+
 /** The list read. The people count comes from the database, not from fetched rows. */
 export async function listCompaniesWithCounts(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { search?: string; limit: number; offset: number },
+  options: CompanyListOptions,
 ): Promise<Result<{ rows: CompanyListRow[]; total: number }>> {
+  const owedIds = options.owedIds;
+  if (owedIds) {
+    // The money order needs every owing company before it can show a page, so
+    // it reads the owing set once, ordered by the ids it was handed.
+    if (owedIds.length === 0) return { ok: true, data: { rows: [], total: 0 } };
+    return query<{ rows: CompanyListRow[]; total: number }>(async () => {
+      let request = supabase
+        .from("companies")
+        .select("*, contacts(count)")
+        .eq("tenant_id", tenantId)
+        .is("archived_at", null)
+        .in("id", owedIds);
+      const search = options.search?.trim();
+      if (search) request = request.or(companySearchOrFilter(search));
+      const { data, error } = await request;
+      if (error) return { data: null, error };
+      const position = new Map(owedIds.map((id, index) => [id, index]));
+      const rows = (data ?? [])
+        .map(mapCompanyRow)
+        .sort((left, right) => (position.get(left.id) ?? 0) - (position.get(right.id) ?? 0));
+      return {
+        data: { rows: rows.slice(options.offset, options.offset + options.limit), total: rows.length },
+        error: null,
+      };
+    });
+  }
+
   return query<{ rows: CompanyListRow[]; total: number }>(async () => {
     let request = supabase
       .from("companies")
       .select("*, contacts(count)", { count: "exact" })
       .eq("tenant_id", tenantId)
       .is("archived_at", null)
-      .order("name", { ascending: true })
+      .order(options.order === "newest" ? "created_at" : "name", {
+        ascending: options.order !== "newest",
+      })
+      .order("id", { ascending: true })
       .range(options.offset, options.offset + options.limit - 1);
+    if (options.ids) {
+      if (options.ids.length === 0) return { data: { rows: [], total: 0 }, error: null };
+      request = request.in("id", options.ids.slice(0, 500));
+    }
+    if (options.addedSince) request = request.gte("created_at", `${options.addedSince}T00:00:00.000Z`);
     const search = options.search?.trim();
     if (search) {
       request = request.or(companySearchOrFilter(search));
     }
     const { data, error, count } = await request;
     if (error) return { data: null, error };
-    const rows = (data ?? []).map(
-      (row: Company & { logo_url?: string | null; contacts?: Array<{ count: number }> }) => ({
-        ...row,
-        logo_url: row.logo_url ?? null,
-        contacts: undefined,
-        people_count: Number(row.contacts?.[0]?.count ?? 0),
-      }),
-    );
+    const rows = (data ?? []).map(mapCompanyRow);
     return { data: { rows, total: count ?? rows.length }, error: null };
   });
 }

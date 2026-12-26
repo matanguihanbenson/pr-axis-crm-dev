@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, mock, test } from "bun:test";
 import assert from "node:assert/strict";
 import { createClient } from "@supabase/supabase-js";
@@ -262,3 +263,60 @@ if (!url || !anonKey || !serviceKey) {
     );
   });
 }
+
+test("the company filters, orders, links and words stay together", async () => {
+  const {
+    COMPANY_FILTERS,
+    COMPANY_FILTER_LABEL,
+    COMPANY_LIST_EMPTY,
+    COMPANY_SORT_FALLBACK,
+    companiesListHref,
+    companyFilter,
+    companyOtherCurrencyWords,
+    companyOwedCountWords,
+    companySort,
+  } = await import("@/lib/companies-list");
+  const { quietCutoff } = await import("@/lib/db/company-filters");
+  assert.deepEqual([...COMPANY_FILTERS], ["all", "owes", "quiet", "new"]);
+  assert.equal(COMPANY_FILTER_LABEL.owes, "Owes you money");
+  assert.equal(COMPANY_FILTER_LABEL.quiet, "No contact in 30 days");
+  assert.equal(COMPANY_FILTER_LABEL.new, "Added this month");
+  assert.equal(companyFilter("nonsense"), "all");
+  assert.equal(companySort("nonsense"), "newest");
+  assert.equal(
+    companiesListHref({ q: "acme", filter: "owes", sort: "owed" }),
+    "/companies?q=acme&filter=owes&sort=owed",
+  );
+  assert.equal(companiesListHref({ filter: "all", sort: "newest" }), "/companies");
+  assert.equal(
+    companyOwedCountWords(12, 430000, "$4,300"),
+    "12 companies owe you money, $4,300 in total.",
+  );
+  assert.equal(
+    companyOwedCountWords(1, 10000, "$100"),
+    "1 company owes you money, $100 in total.",
+  );
+  assert.equal(companyOtherCurrencyWords(["EUR"]), "Invoices in EUR are not counted.");
+  assert.equal(companyOtherCurrencyWords([]), null);
+  assert.equal(quietCutoff("2026-12-26"), "2026-11-26");
+  assert.ok(COMPANY_SORT_FALLBACK.includes("newest first"));
+  for (const filter of COMPANY_FILTERS) {
+    assert.ok(COMPANY_LIST_EMPTY[filter].title.length > 0);
+    assert.ok(COMPANY_LIST_EMPTY[filter].how.includes("Clear the filter") || filter === "all");
+  }
+
+  const page = readFileSync("app/(client)/companies/page.tsx", "utf8");
+  assert.match(page, /COMPANY_FILTERS\.map/);
+  assert.match(page, /COMPANY_SORTS\.map/);
+  assert.match(page, /companyOwedCountWords\(owedMap\.size/);
+  assert.match(page, /COMPANY_SORT_FALLBACK/);
+  assert.match(page, /readCompanyOwed\(supabase, tenantId, currency\)/);
+  assert.match(page, /readCompanyLastActivity\(supabase, tenantId\)/);
+  assert.match(page, /addedSince: filter === "new"/);
+  const reader = readFileSync("lib/db/companies.ts", "utf8");
+  assert.match(reader, /owedIds/);
+  assert.match(reader, /\.in\("id", owedIds\)/);
+  const facts = readFileSync("lib/db/company-filters.ts", "utf8");
+  assert.match(facts, /state"?, "sent"?\)?/);
+  assert.match(facts, /\.eq\("tenant_id", tenantId\)/);
+});

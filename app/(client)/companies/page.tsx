@@ -16,6 +16,29 @@ import { AddCompanyDialog } from "@/components/client/AddCompanyDialog";
 import { CompanyListMark } from "@/components/client/companies/CompanyListMark";
 import { CompanyRowActions } from "@/components/client/companies/CompanyRowActions";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
+import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import {
+  COMPANY_FILTERS,
+  COMPANY_FILTER_LABEL,
+  COMPANY_LIST_EMPTY,
+  COMPANY_SORT_FALLBACK,
+  COMPANY_SORT_LABEL,
+  COMPANY_SORTS,
+  companiesListHref,
+  companyFilter,
+  companyOtherCurrencyWords,
+  companyOwedCountWords,
+  companySort,
+  type CompanyFilter,
+  type CompanySort,
+} from "@/lib/companies-list";
+import {
+  quietCutoff,
+  readCompanyIds,
+  readCompanyLastActivity,
+  readCompanyOwed,
+} from "@/lib/db/company-filters";
+import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -29,12 +52,20 @@ import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { companyPeopleLine } from "@/lib/companies";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { dateInZone } from "@/lib/booking";
 
 export const metadata: Metadata = { title: "Companies" };
 
 const PAGE_SIZE = 50;
 
-type PageParams = { q?: string; page?: string; sort?: string; dir?: string; new?: string };
+type PageParams = {
+  q?: string;
+  page?: string;
+  sort?: string;
+  dir?: string;
+  new?: string;
+  filter?: string;
+};
 
 async function CompaniesTable({
   tenantId,
@@ -42,23 +73,65 @@ async function CompaniesTable({
   search,
   page,
   params,
+  filter,
+  sort,
+  today,
+  timeZone,
 }: {
   tenantId: string;
   currency: string | null;
   search: string;
   page: number;
   params: PageParams;
+  filter: CompanyFilter;
+  sort: CompanySort;
+  today: string;
+  timeZone: string;
 }) {
   const supabase = await getServerSupabase();
   if (!supabase) {
     return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
   }
 
+  // One read of each filter fact, never one query per company.
+  const needsOwed = filter === "owes" || sort === "owed";
+  const [owed, activity, allIds] = await Promise.all([
+    needsOwed ? readCompanyOwed(supabase, tenantId, currency) : Promise.resolve(null),
+    filter === "quiet" ? readCompanyLastActivity(supabase, tenantId) : Promise.resolve(null),
+    filter === "quiet" ? readCompanyIds(supabase, tenantId) : Promise.resolve(null),
+  ]);
+  if (owed && !owed.ok) {
+    await logPageFailure(owed.error, { tenantId, module: "companies" });
+  }
+  if (activity && !activity.ok) {
+    await logPageFailure(activity.error, { tenantId, module: "companies" });
+  }
+  const owedMap = owed && owed.ok ? owed.data.byCompany : new Map<string, number>();
+  const owedIds = [...owedMap.entries()]
+    .toSorted(([leftId, leftCents], [rightId, rightCents]) =>
+      rightCents - leftCents || leftId.localeCompare(rightId),
+    )
+    .map(([id]) => id);
+  const quietIds =
+    activity && activity.ok && allIds && allIds.ok
+      ? allIds.data.filter((id) => {
+          const newest = activity.data.get(id) ?? null;
+          return !newest || newest.slice(0, 10) < quietCutoff(today);
+        })
+      : null;
+  const moneyOrder = sort === "owed" && filter === "owes";
+  const ids =
+    filter === "owes" ? owedIds : filter === "quiet" ? (quietIds ?? []) : undefined;
+
   const [companies, allCompanies, companyFields] = await Promise.all([
     listCompaniesWithCounts(supabase, tenantId, {
       search,
       limit: PAGE_SIZE,
       offset: (page - 1) * PAGE_SIZE,
+      ids,
+      owedIds: moneyOrder ? owedIds : undefined,
+      addedSince: filter === "new" ? `${today.slice(0, 7)}-01` : undefined,
+      order: sort === "newest" || !moneyOrder ? "newest" : "name",
     }),
     countCompanies(supabase, tenantId),
     listFieldDefs(supabase, tenantId, "company"),
@@ -82,10 +155,22 @@ async function CompaniesTable({
     if (search) query.set("q", search);
     if (params.sort) query.set("sort", params.sort);
     if (params.dir) query.set("dir", params.dir);
+    if (filter !== "all") query.set("filter", filter);
     if (target > 1) query.set("page", String(target));
     const text = query.toString();
     return text ? `/companies?${text}` : "/companies";
   };
+
+  const money = (cents: number) => invoiceMoneyWords(cents, currency);
+  const owedSummary =
+    filter === "owes" && owed && owed.ok
+      ? [
+          companyOwedCountWords(owedMap.size, owed.data.totalCents, money(owed.data.totalCents)),
+          companyOtherCurrencyWords(owed.data.otherCurrencies),
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : null;
 
   const columns: Column<CompanyListRow>[] = [
     {
@@ -161,6 +246,30 @@ async function CompaniesTable({
 
         {companies.ok ? (
           <>
+            <div className="flex flex-col gap-2 px-4 py-3">
+              <ViewSwitcher
+                label="Company filter"
+                items={COMPANY_FILTERS.map((value) => ({
+                  value,
+                  label: COMPANY_FILTER_LABEL[value],
+                  href: companiesListHref({ q: search, filter: value, sort }),
+                  isActive: filter === value,
+                }))}
+              />
+              <ViewSwitcher
+                label="Company order"
+                items={COMPANY_SORTS.map((value) => ({
+                  value,
+                  label: COMPANY_SORT_LABEL[value],
+                  href: companiesListHref({ q: search, filter, sort: value }),
+                  isActive: sort === value,
+                }))}
+              />
+              {owedSummary ? <p className="text-sm tabular-nums text-ink">{owedSummary}</p> : null}
+              {sort === "owed" && filter !== "owes" ? (
+                <p className="text-xs text-muted">{COMPANY_SORT_FALLBACK}</p>
+              ) : null}
+            </div>
             <DataTable
             embedded
             rowHref={(row) => `/companies/${row.id}`}
@@ -188,16 +297,26 @@ async function CompaniesTable({
                 <EmptyState
                   headingLevel={2}
                   icon={Building2}
-                  title={search ? "No companies match that search." : "No companies yet."}
+                  title={
+                    search
+                      ? "No companies match that search."
+                      : COMPANY_LIST_EMPTY[filter].title
+                  }
                   description={
                     search
                       ? "Try another name or website, or clear the search."
-                      : "Win a lead with a company, or add a company name to a person."
+                      : filter !== "all"
+                        ? COMPANY_LIST_EMPTY[filter].how
+                        : "Win a lead with a company, or add a company name to a person."
                   }
                   action={
-                    search ? (
-                      <Button size="sm" variant="secondary" href="/companies">
-                        Clear search
+                    search || filter !== "all" ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        href={filter !== "all" ? companiesListHref({ q: search }) : "/companies"}
+                      >
+                        {filter !== "all" && !search ? "Clear the filter" : "Clear"}
                       </Button>
                     ) : (
                       <Button size="sm" variant="secondary" href="/leads?tab=found">
@@ -253,6 +372,9 @@ export default async function CompaniesPage({
   const params = await searchParams;
   const page = Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1);
   const search = params.q?.trim() ?? "";
+  const filter = companyFilter(params.filter);
+  const sort = companySort(params.sort);
+  const today = dateInZone(new Date(), tenant.timezone ?? "Asia/Manila");
   const canWrite = can(role, "contacts.write");
 
   return (
@@ -284,6 +406,10 @@ export default async function CompaniesPage({
           search={search}
           page={page}
           params={params}
+          filter={filter}
+          sort={sort}
+          today={today}
+          timeZone={tenant.timezone ?? "Asia/Manila"}
         />
       </Suspense>
     </>

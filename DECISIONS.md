@@ -6863,3 +6863,14 @@ Why: The owner sees the money, the open documents and the progress in one place 
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/project-detail.test.mjs` and `tests/project-profit.test.mjs` pass 14 tests after two expectation updates to the recorded-payments rule and the new money fields. No browser check, so the cards were not looked at on screen.
 Source: Owner request in this chat, 26 Dec 2026; app/(client)/projects/[id]/page.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectDocumentsCard.tsx; lib/db/project-documents.ts; lib/db/projects.ts; lib/projects.ts; lib/company-money.ts; tests/project-detail.test.mjs; tests/project-profit.test.mjs; D-571.
+
+ID: D-577
+Date: 2026-12-26
+Owner: companies list filters chat
+Area: Companies list
+Problem: The Companies list had one order and no filters, so with 140 companies the owner could not see who owed money, who had gone quiet, or what was added this month.
+Decision: The list now has a filter control in the shape of the Invoices late filters (`Every company`, `Owes you money`, `No contact in 30 days`, `Added this month`) and an order control (`Newest first`, `Name A to Z`, `Money owed, biggest first`). Both keep the search word and the other choice in the address through `lib/companies-list.ts`, so a link opens the same view. Owes you money means sent invoices with a balance in the business currency, read once by `readCompanyOwed`; no contact in 30 days means the newest contact activity for the company is older than 30 days or missing, read once by `readCompanyLastActivity` and `readCompanyIds`; added this month filters on the calendar month start. The money order only applies to the owes view; on the other views it falls back to newest first and says so in one short line. The count line reads `12 companies owe you money, $4,300 in total.` with a plain line when another currency is left out. Each filter has its own plain empty state with a line and a button to clear it. No query runs per company, no migration, no new table or column.
+Why: Ana finds the companies that need her attention, and the count tells her what they owe, without a second screen.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/companies.test.mjs` passes 8 tests, including the filter and order words, the links that keep the search, the count line, the other-currency line, the 30 day cutoff, the empty states and the page wiring. No browser check, so the controls were not looked at on screen. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/companies-list.ts; lib/db/company-filters.ts; lib/db/companies.ts; app/(client)/companies/page.tsx; tests/companies.test.mjs; D-571; D-574.
