@@ -207,7 +207,10 @@ test("grace banner uses the real date and shows the days left", () => {
 });
 
 test("a failed subscription starts grace once, duplicate does not extend it, and admin lists it", async () => {
-  const failedAt = new Date();
+  // The grace end and the days left are measured by the database clock, so the
+  // event time comes from that clock too. The test machine runs a second or
+  // two ahead, and a grace end built here would read as one day more than seven.
+  const [{ now: failedAt }] = await db.unsafe("select now() as now");
   const first = await POST(signedRequest(pastDueEvent(tenantA.id, failedAt.toISOString())));
   assert.equal(first.status, 200);
   const firstBody = await first.json();
