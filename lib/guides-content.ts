@@ -1844,7 +1844,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below it you see the activity timeline, open deals, quotes, invoices, next follow-up, booking, messages and the last email. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. When Quotes is on, the **Money** block near **Time** shows **Total billed**, **Paid** and **Still owed** with a **Statement** link next to **Still owed**, a short history line and recent invoices. Below it, **Recent money activity** lists the newest invoices, payments and quotes for this person. When Projects is on, the **Projects** block shows each project with its stage, due date and tracked hours, and the **Time** block shows logged hours for this person. Each empty section says there is nothing yet.",
+      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below the details, **With this person** lists what happened with them, newest first, with filter chips and the total count. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. When Quotes is on, the **Money** block near **Time** shows **Total billed**, **Paid** and **Still owed** with a **Statement** link next to **Still owed**, a short history line and recent invoices. When Projects is on, the **Projects** block shows each project with its stage, due date and tracked hours, and the **Time** block shows logged hours for this person. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
@@ -1855,12 +1855,12 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Edit details** opens the edit form. **New quote** opens a new quote. **New invoice** opens the accepted quotes to bill. **Book a visit** opens the calendar on a new visit when the calendar is on. **Log a note** jumps to the note under **Notes and tags**. When the person is archived, the header shows the **Archived** mark and **Restore contact**; press it to send the person back to **Contacts**. **Delete contact** hides the person and keeps the history.",
       },
       {
-        text: "Read the **Timeline** under the header.",
-        see: "**Next visit**, **Open invoices** and **Overdue amount** when those features are on. Below them, the story of this person, newest first, grouped under **Today**, **Yesterday** and then each date: quote sent, quote accepted or declined, invoice sent, payment received, follow-up sent or done, file added, deal moved and note added. Each row shows the date and time, a short line and the amount where it makes sense. Press a row to open its record. Press **Show older** to load the next 20 rows.",
+        text: "Read **With this person** under the person's details and above the overview blocks.",
+        see: "The heading shows the total, such as **With this person (34)**. Each row is one event, newest first, with a small type label, a short line and its date: **Quote sent**, **Quote accepted**, **Quote declined**, **Invoice sent**, **Invoice paid**, **Money received**, **Appointment booked**, **Task completed**, **Email sent** or **Note added**. Each row opens its record when there is one. The list starts with the newest ten rows, and **Show more** loads twenty more from the server on each press. The filters are **All**, **Money**, **Messages**, **Visits** and **Notes**. A role that cannot see money sees no money rows and no **Money** filter, and an amount shows only where money shows today.",
       },
       {
-        text: "When there is nothing yet, read **Nothing has happened with this contact yet.**",
-        see: "A row appears after a quote is sent or answered, an invoice is sent, a payment is recorded, a follow-up is sent or done, a file is added, a deal moves or a note is saved.",
+        text: "When the person has nothing yet, read **Nothing has happened with this person yet.**",
+        see: "The line sits in the list with an **Add a note** link that jumps to **Notes and tags**. A row appears after a quote is sent or answered, an invoice is sent or paid, a payment is recorded, an appointment is booked, a task is completed, an email is sent or a note is saved.",
       },
       {
         text: "If Projects is on, read **Projects** for the work linked to this person.",
@@ -1901,14 +1901,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Press **Download statement** to save the page as a PDF, or **Copy statement link** to share a read-only page with the customer.",
         see: "**Download statement** saves a PDF with the same rows and business name in your business colour. **Copy statement link** makes a read-only page the customer can open without signing in and copies the link; it shows only this person's open invoices. Press **Turn off statement link** and confirm with **Turn off** to stop the link working. A closed link reads **This statement is not available.**",
-      },
-      {
-        text: "Read **Recent money activity** below **Money**.",
-        see: "The newest invoices, payments and quotes for this person, newest first, at most eight rows. Each row shows its date, a short line such as **Invoice INV-100 created**, **Payment received on invoice INV-100** or **Quote Q-100 sent: Kitchen remodel**, and the amount in your business currency. Press a row to open its invoice or quote. Press **See all** to open the **Activity** tab for the rest. Each row belongs to this person only.",
-      },
-      {
-        text: "When this person has no invoices, payments or quotes, read **No invoices, payments or quotes for this person yet.**",
-        see: "The **Recent money activity** card stays with its plain line when Quotes is on, and it shows only to a user allowed to see money.",
       },
       {
         text: "Read **Next follow-up**.",
@@ -1997,7 +1989,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/ContactTimeline.tsx; components/client/ContactStory.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/contact-story.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; components/ui/Card.tsx; lib/contact-activity.ts; lib/db/contact-activity.ts; components/client/contacts/ContactRecentActivityCard.tsx; tests/contact-story.test.mjs; D-490; D-511; D-514; D-521; D-526; D-535; D-537",
+      "app/(client)/contacts/[id]/page.tsx; components/client/contacts/ContactWithPerson.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; components/shared/ViewSwitcher.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/db/contact-visits.ts; lib/contact-with-person.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; components/ui/Card.tsx; tests/contact-with-person.test.mjs; D-490; D-511; D-514; D-521; D-526; D-535; D-537; D-556",
     labels: [
       "Contacts",
       "Contact",
@@ -2005,14 +1997,23 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Tags",
       "No company linked yet.",
       "No tag is set on this person.",
-      "Timeline",
+      "With this person",
+      "Nothing has happened with this person yet.",
+      "Add a note",
+      "Quote sent",
+      "Quote accepted",
+      "Quote declined",
+      "Invoice sent",
+      "Invoice paid",
+      "Money received",
+      "Appointment booked",
+      "Task completed",
+      "Email sent",
+      "Note added",
+      "All",
       "Next visit",
       "Open invoices",
       "Overdue amount",
-      "Today",
-      "Yesterday",
-      "Show older",
-      "Nothing has happened with this contact yet.",
       "Projects",
       "Time",
       "Total logged",
@@ -2027,9 +2028,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "First invoiced",
       "Last payment",
       "No payment recorded yet.",
-      "Recent money activity",
-      "No invoices, payments or quotes for this person yet.",
-      "See all",
       "No projects yet.",
       "No invoices for this customer yet.",
       "Statement",

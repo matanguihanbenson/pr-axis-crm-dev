@@ -18,6 +18,8 @@ export type Visit = {
   status: VisitStatus;
   cancelled: boolean;
   test: boolean;
+  /** When the visit was booked, for the contact history list. */
+  bookedAt: string;
 };
 
 export type VisitsPage = {
@@ -103,6 +105,7 @@ type Row = {
   id: string;
   title: string;
   starts_at: string;
+  created_at?: string | null;
   status: VisitStatus;
   is_test: boolean;
   staff_name: string | null;
@@ -131,7 +134,7 @@ export async function getContactVisits(
   const rows = await query<Row[]>(() =>
     supabase
       .from("appointments")
-      .select("id, title, starts_at, status, is_test, staff_name, price_cents, service:services(name)")
+      .select("id, title, starts_at, created_at, status, is_test, staff_name, price_cents, service:services(name)")
       .eq("tenant_id", tenantId)
       .eq("contact_id", contactId)
       .eq("is_test", false)
@@ -156,6 +159,7 @@ export async function getContactVisits(
       status: row.status,
       cancelled: row.status === "cancelled",
       test: row.is_test,
+      bookedAt: row.created_at ?? row.starts_at,
     } satisfies Visit;
   });
 

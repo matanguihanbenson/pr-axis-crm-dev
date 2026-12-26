@@ -83,12 +83,6 @@ test("contact money uses the Dashboard rules for invoiced, paid and still owed",
   assert.equal(data.currency, "USD");
   assert.equal(data.totalInvoices, 4);
   assert.equal(data.addedOn, null);
-  assert.equal(data.activity.filter((row) => row.kind === "invoice").length, 4);
-  assert.equal(data.activity.filter((row) => row.kind === "payment").length, 2);
-  const firstPayment = data.activity.find((row) => row.kind === "payment");
-  assert.equal(firstPayment.amountCents, 4000, "a part payment keeps its own amount");
-  assert.equal(firstPayment.line, "Payment received on invoice INV-0001");
-
   assert.equal(CONTACT_MONEY_PAGE_SIZE, 3);
   assert.equal(data.rows.length, 3, "the first view shows the last three invoices");
   assert.equal(data.hasMore, true);

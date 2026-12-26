@@ -25,7 +25,7 @@ export function ViewSwitcher({
           href={item.href}
           aria-current={item.isActive ? "page" : undefined}
           className={cn(
-            "touch-target flex flex-auto items-center justify-center rounded-control px-2.5 py-1 text-xs",
+            "touch-target min-h-11 flex flex-auto items-center justify-center rounded-control px-2.5 py-1 text-xs",
             item.isActive ? "bg-raised font-semibold text-ink" : "text-muted hover:text-ink",
           )}
         >

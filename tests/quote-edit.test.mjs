@@ -63,7 +63,6 @@ mock.module("@/lib/db/activity", () => ({
 const { quoteFormInitial } = await import("@/lib/quotes-words");
 const { QUOTE_REFUSED } = await import("@/lib/quotes-words");
 const { activitySentence } = await import("@/lib/activity");
-const { contactStoryLines } = await import("@/lib/contact-story");
 const { updateQuoteAction } = await import("@/app/(client)/quotes/actions");
 
 const TENANT_A = {
@@ -733,15 +732,4 @@ test("the page button, help steps, activity words and Timeline carry the draft e
     }),
     "Ana Cruz updated quote Q-007.",
   );
-
-  const story = readFileSync("lib/contact-story.ts", "utf8");
-  assert.ok(story.includes('"quote.updated"'));
-  assert.equal(
-    contactStoryLines.quoteUpdated("Q-007", "Brake work"),
-    "Quote Q-007 updated: Brake work",
-  );
-
-  const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
-  assert.ok(timeline.includes('row.action === "quote.updated"'));
-  assert.ok(timeline.includes("contactStoryLines.quoteUpdated"));
 });

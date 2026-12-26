@@ -1,6 +1,4 @@
 import { stillToPayCents } from "@/lib/client-page";
-import type { ContactActivityEvent } from "@/lib/contact-activity";
-import { contactStoryLines } from "@/lib/contact-story";
 import {
   INVOICE_STATES,
   INVOICE_STATE,
@@ -64,8 +62,6 @@ export type ContactMoneyData = {
   page: number;
   hasMore: boolean;
   totalInvoices: number;
-  /** Invoice and payment rows from this same read, for Recent money activity. */
-  activity: ContactActivityEvent[];
 };
 
 export type ContactMoneyOptions = {
@@ -223,7 +219,6 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
   let firstInvoicedOn: string | null = null;
   let lastPaymentOn: string | null = null;
   const owedRows: Array<{ owedCents: number }> = [];
-  const activity: ContactActivityEvent[] = [];
   const businessCurrency = optionalText(options.currency);
 
   for (const invoice of parsed) {
@@ -270,35 +265,10 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
     if (!firstInvoicedOn || invoice.issueDate < firstInvoicedOn) {
       firstInvoicedOn = invoice.issueDate;
     }
-    const invoiceAt = invoice.createdAt || `${invoice.issueDate}T12:00:00.000Z`;
-    const invoiceDate =
-      businessDayIn(invoiceAt, timeZone) ?? invoice.issueDate;
-    const rowCurrency = businessCurrency ?? invoice.currency;
-    activity.push({
-      key: `invoice:${invoice.id}`,
-      kind: "invoice",
-      at: invoiceAt,
-      date: invoiceDate,
-      line: contactStoryLines.invoiceCreated(invoice.number),
-      amountCents: invoice.totalCents,
-      currency: rowCurrency,
-      href: `/invoices/${invoice.id}`,
-    });
-    invoice.payments.forEach((payment, index) => {
+    invoice.payments.forEach((payment) => {
       if (payment.paidOn && payment.paidOn <= today && payment.paidOn > (lastPaymentOn ?? "")) {
         lastPaymentOn = payment.paidOn;
       }
-      const paymentAt = payment.paidOn ? `${payment.paidOn}T12:00:00.000Z` : invoiceAt;
-      activity.push({
-        key: `payment:${invoice.id}:${index}`,
-        kind: "payment",
-        at: paymentAt,
-        date: payment.paidOn ?? invoiceDate,
-        line: contactStoryLines.payment(invoice.number),
-        amountCents: payment.amountCents,
-        currency: rowCurrency,
-        href: `/invoices/${invoice.id}`,
-      });
     });
     if (handMarked && invoice.paidAt && invoice.paidAt <= today && invoice.paidAt > (lastPaymentOn ?? "")) {
       lastPaymentOn = invoice.paidAt;
@@ -356,6 +326,5 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
     page,
     hasMore: parsed.length > visible.length,
     totalInvoices: parsed.length,
-    activity,
   };
 }
