@@ -12,6 +12,22 @@ import { DataTable } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Pagination } from "@/components/shared/Pagination";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import {
+  PROJECT_SORTS,
+  PROJECT_SORT_LABEL,
+  PROJECT_VIEWS,
+  PROJECT_VIEW_EMPTY,
+  PROJECT_VIEW_LABEL,
+  projectActivityWords,
+  projectViewHref,
+  projectOtherCurrencyWords,
+  projectOwedCountWords,
+  projectOwedWords,
+  projectSort,
+  projectView,
+} from "@/lib/project-facts";
+import { readProjectOwed } from "@/lib/db/project-facts";
+import { readCompanyLastActivity } from "@/lib/db/company-filters";
 import { ProjectDialog } from "@/components/client/projects/ProjectDialog";
 import { ProjectHoursCell } from "@/components/client/projects/ProjectHoursCell";
 import { ProjectListSummary } from "@/components/client/projects/ProjectListSummary";
@@ -71,7 +87,13 @@ const views = ["all", ...PROJECT_STAGES] as const;
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ stage?: string; page?: string; filter?: string; q?: string }>;
+  searchParams: Promise<{
+    stage?: string;
+    page?: string;
+    filter?: string;
+    q?: string;
+    sort?: string;
+  }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -107,19 +129,37 @@ export default async function ProjectsPage({
     ? params.filter
     : null;
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
-  const stageFilter = stage === "all" ? null : (stage as ProjectStage);
+  const view = projectView(stage, filter);
+  const sort = projectSort(params.sort);
+  const stageFilter = view === "in_progress" || view === "done" ? (view as ProjectStage) : null;
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = dateInZone(new Date(), timeZone);
   const currency = tenant.currency_code ?? null;
 
+  // One read of the owed facts for the page, and one of the newest contact activity.
+  const [owedFacts, activity] = await Promise.all([
+    readProjectOwed(supabase, tenant.id, currency, null, today),
+    readCompanyLastActivity(supabase, tenant.id),
+  ]);
+  if (!owedFacts.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(owedFacts.error, { tenantId: tenant.id, module: "projects" })}
+      />
+    );
+  }
+  const byCompany = owedFacts.data.byCompany;
+
   const projects = await listProjectsPage(supabase, tenant.id, {
     stage: stageFilter,
     page,
-    filter,
+    filter: view === "owes" ? null : filter,
     search,
     today,
     weekStart: weekStartDate(today),
+    order: sort,
+    companyIds: view === "owes" ? [...byCompany.keys()] : null,
   });
   if (!projects.ok) {
     return (
@@ -131,7 +171,7 @@ export default async function ProjectsPage({
 
   const { rows, total, counts, page: currentPage, pageCount } = projects.data;
   const href = (index: number) =>
-    projectListHref({ filter, stage, page: index, search });
+    projectViewHref({ view, sort, page: index, q: search });
   if (currentPage > 1 && currentPage > pageCount) redirect(href(pageCount));
 
   const [features, enabledModuleIds] = await Promise.all([
@@ -237,7 +277,7 @@ export default async function ProjectsPage({
   });
   const stripLabel = filter ? projectStripLabel(filter) : null;
   const stripEmpty = filter ? projectStripEmptyLine(filter) : null;
-  const clearHref = projectListHref({ stage: stage === "all" ? undefined : stage });
+  const clearHref = projectViewHref({});
 
   const columns = [
     {
@@ -254,6 +294,19 @@ export default async function ProjectsPage({
               currency,
             })}
           />
+          <span className="mt-0.5 block truncate text-xs font-normal tabular-nums text-muted">
+            {projectOwedWords({
+              count: project.companyId ? (byCompany.get(project.companyId)?.count ?? 0) : 0,
+              cents: project.companyId ? (byCompany.get(project.companyId)?.cents ?? 0) : 0,
+              oldestDays: project.companyId ? (byCompany.get(project.companyId)?.oldestDays ?? 0) : 0,
+              currency,
+            })}
+            {" · "}
+            {projectActivityWords(
+              project.companyId && activity.ok ? (activity.data.get(project.companyId) ?? null) : null,
+              new Date(),
+            )}
+          </span>
         </span>
       ),
     },
@@ -348,7 +401,7 @@ export default async function ProjectsPage({
               Showing matches for <span className="font-semibold">{search}</span>
             </span>
             <Link
-              href={projectListHref({ filter, stage })}
+              href={projectViewHref({ view, sort })}
               className="inline-flex min-h-11 items-center px-1 text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               clear the search
@@ -375,14 +428,55 @@ export default async function ProjectsPage({
       </div>
       <Card>
         <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 max-sm:[&>nav]:grid max-sm:[&>nav]:w-full max-sm:[&>nav]:grid-cols-3">
-          <ViewSwitcher label="Project stage" items={projectStageFilterItems(counts, stage)} />
+          <div className="flex min-w-0 flex-col gap-2">
+            <ViewSwitcher
+              label="Project filter"
+              items={PROJECT_VIEWS.map((value) => ({
+                value,
+                label: PROJECT_VIEW_LABEL[value],
+                href: projectViewHref({ q: search, view: value, sort }),
+                isActive: view === value,
+              }))}
+            />
+            <ViewSwitcher
+              label="Project order"
+              items={PROJECT_SORTS.map((value) => ({
+                value,
+                label: PROJECT_SORT_LABEL[value],
+                href: projectViewHref({ q: search, view, sort: value }),
+                isActive: sort === value,
+              }))}
+            />
+            {view === "owes" ? (
+              <p className="text-sm tabular-nums text-ink">
+                {projectOwedCountWords(
+                  [...byCompany.keys()].length,
+                  owedFacts.data.totalCents,
+                  formatMoney(owedFacts.data.totalCents / 100, currency ?? "USD"),
+                )}
+              </p>
+            ) : null}
+            {view === "owes" && projectOtherCurrencyWords(owedFacts.data.otherCurrencies) ? (
+              <p className="text-xs text-muted">
+                {projectOtherCurrencyWords(owedFacts.data.otherCurrencies)}
+              </p>
+            ) : null}
+          </div>
           <p className="text-xs tabular-nums text-muted">
             {total} {total === 1 ? "project" : "projects"}
           </p>
         </header>
         <CardBody flush className="border-t border-hairline">
           {rows.length === 0 ? (
-            stripEmpty ? (
+            view !== "all" ? (
+              <div className="space-y-2 p-4">
+                <p className="text-sm font-medium text-ink">{PROJECT_VIEW_EMPTY[view].title}</p>
+                <p className="text-sm text-muted">{PROJECT_VIEW_EMPTY[view].how}</p>
+                <Button href={projectViewHref({ q: search })} variant="secondary" size="sm">
+                  Clear the filter
+                </Button>
+              </div>
+            ) : stripEmpty ? (
               <p className="p-4 text-sm text-muted">{stripEmpty}</p>
             ) : search ? (
               <p className="p-4 text-sm text-muted">

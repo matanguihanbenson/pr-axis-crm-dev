@@ -240,6 +240,8 @@ export async function listProjectsPage(
     search?: string | null;
     today?: string;
     weekStart?: string;
+    order?: "newest" | "name" | "start";
+    companyIds?: string[] | null;
   } = {},
 ): Promise<Result<{ rows: Project[]; total: number; counts: ProjectCounts; page: number; pageCount: number }>> {
   const page = Math.max(1, Math.floor(options.page ?? 1));
@@ -293,6 +295,16 @@ export async function listProjectsPage(
       .eq("tenant_id", tenantId);
     if (options.stage) request = request.eq("stage", options.stage);
     if (options.search) request = request.ilike("name", `%${escapeLikePattern(options.search)}%`);
+    if (options.companyIds && options.companyIds.length === 0) {
+      return {
+        data: { rows: [], total: 0, counts, page, pageCount: 1 },
+        error: null,
+      };
+    }
+    if (options.companyIds) request = request.in("company_id", options.companyIds);
+    if (options.order === "name") request = request.order("name", { ascending: true });
+    else if (options.order === "start")
+      request = request.order("start_date", { ascending: true, nullsFirst: false });
     if (options.filter === "active") request = request.eq("stage", "in_progress");
     if (options.filter === "profit-month") {
       const months = projectStripMonths(today);
