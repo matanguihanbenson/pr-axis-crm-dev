@@ -6842,7 +6842,7 @@ Status: agent's call - pending riv
 Outcome: `npm run check:help` passes (82 articles, 2,499 labels). `npm run typecheck` passes. `tests/webhooks.test.mjs` passes 12 tests. A signed-in screen check of the Contacts empty list on a fresh business passed all four themes in light and dark at 320 px: 112 checks with 0 problems, including the first-run line, the 44 px **Add contact** target, 4 px radius, no visible shadow, no overflow and the add-person form opening.
 Source: Owner request in this chat, 26 Dec 2026; lib/guides-content.ts; components/client/ContactsBrowser.tsx; tests/webhooks.test.mjs; lib/db/contact-timeline.ts; lib/company-money.ts; lib/db/company-documents.ts; D-558; D-569.
 
-ID: D-574
+ID: D-575
 Date: 2026-12-26
 Owner: global search chat
 Area: The global search overlay
