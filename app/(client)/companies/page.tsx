@@ -239,7 +239,11 @@ async function CompaniesTable({
             ) : null}
             <DownloadCsvButton
               kind="companies"
-              params={{ q: search, sort: params.sort, dir: params.dir }}
+              params={{
+                q: search,
+                filter: filter === "all" ? undefined : filter,
+                sort,
+              }}
             />
           </div>
         </header>

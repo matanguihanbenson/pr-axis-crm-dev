@@ -282,6 +282,8 @@ export default async function PaymentsPage({
                   to,
                   method: method || undefined,
                   invoice: invoiceId,
+                  view: view === "all" ? undefined : view,
+                  order,
                 }}
               />
             </div>

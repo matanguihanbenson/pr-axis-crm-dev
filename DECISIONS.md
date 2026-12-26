@@ -6995,3 +6995,14 @@ Why: Ana can see what is due today, what is late, and what is done from the Task
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/task-views.test.mjs` passes 4 tests: the four views and two orders, the count lines, the links that keep the person, and the page using the shared due rule with the same two reads. No browser check, so the rows were not looked at on screen. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/task-views.ts; app/(client)/tasks/page.tsx; lib/db/tasks.ts; tests/task-views.test.mjs; D-587.
+
+ID: D-589
+Date: 2026-12-26
+Owner: export filters chat
+Area: List exports
+Problem: The Companies and Payments CSV downloads did not receive the view or order the screen had chosen, so a download could differ from the list on screen.
+Decision: `ListExportQuery` gains an `order` field, and the lists pass their view to the download. Companies passes `q`, `filter` (owes, quiet or new) and `sort`; Payments passes `q`, dates, method, invoice, `view` and `order`. No reader applies them yet; that is the next commit. No contact or project kind is added, and no file name changes. No migration.
+Why: The route already resolves the tenant and the module; the missing part was that the chosen view never reached it.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. No test file, because no behaviour changed yet. No browser check. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; app/(client)/companies/page.tsx; app/(client)/payments/page.tsx; D-580; D-587.

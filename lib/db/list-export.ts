@@ -78,6 +78,7 @@ export type ListExportQuery = {
   outcome?: string;
   status?: string;
   view?: string;
+  order?: string;
   staff?: string;
   service?: string;
   owner?: string;
