@@ -6951,3 +6951,14 @@ Why: Each list opens with one look, not two, and the Quotes list answers what is
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/quote-facts.test.mjs` and `tests/invoice-facts.test.mjs` pass 8 tests: the quote fact words and links, the zero fact left out, the other-currency line, the invoices strip carrying the waiting fact, one strip per page, and the one quote read. No browser check, so both strips were not looked at on screen. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/quote-facts.ts; lib/db/quote-facts.ts; lib/invoice-facts.ts; components/client/InvoiceFactsStrip.tsx; app/(client)/quotes/page.tsx; app/(client)/invoices/page.tsx; tests/quote-facts.test.mjs; tests/invoice-facts.test.mjs; D-583.
+
+ID: D-585
+Date: 2026-12-26
+Owner: cleanup chat
+Area: Invoices and Quotes lists
+Problem: D-584 stopped using the two old list summary cards but left their files and one of their tests in the tree.
+Decision: `components/client/invoices/InvoicesListSummary.tsx` and `components/client/quotes/QuoteListSummary.tsx` are deleted with `tests/invoice-strip.test.mjs`. `git grep` shows no page or component uses them after D-584; the only remaining mentions are text inside `lib/guides-content.ts` (not mine to edit) and a type name in `lib/db/quotes.ts` that is a data row, not the component. The Payments list filters planned for this job were not built: the list order lives inside the `list_payments_page` database function, so a "Biggest first" order needs a new read path or a migration, and both are outside what was possible in this window. No migration.
+Why: The tree no longer carries the two unused cards.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/quote-facts.test.mjs` and `tests/invoice-facts.test.mjs` pass 8 tests. The Payments filters are not built and were not checked. No browser check. No migration.
+Source: Owner request in this chat, 26 Dec 2026; components/client/invoices/InvoicesListSummary.tsx; components/client/quotes/QuoteListSummary.tsx; tests/invoice-strip.test.mjs; D-584.
