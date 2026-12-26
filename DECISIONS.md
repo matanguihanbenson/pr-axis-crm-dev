@@ -7040,7 +7040,7 @@ Status: agent's call - pending riv
 Outcome: `npm run check:help` passes: 82 articles, 14 topics, 350 addresses, 2526 labels, 164 cross-links and 38 pictures. `npx tsc --noEmit` passes. `npm run check:decisions` passes. The signed-in screen check covered 176 states at 1280 px and 320 px across charcoal, midnight, sand and forest in light and dark, with long contact, company, category and invoice names, populated and empty states and the no-currency states. Every target card and the reminder row had no overlap or clipping and 44 px phone targets; only pre-existing small controls outside the new surfaces were noted. The full screenshot pass was stopped after the row and dialog fixes, so the final visual pass was not completed. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/guides-content.ts; lib/expense-shape.ts; components/shared/DataTable.tsx; components/shared/RowActions.tsx; components/shared/ConfirmDialog.tsx; components/shared/Modal.tsx; D-565; D-571; D-572; D-573.
 
-ID: D-592
+ID: D-593
 Date: 2026-12-26
 Owner: quotes order chat
 Area: Quotes list
@@ -7049,4 +7049,4 @@ Decision: The Quotes page has an order row (**Newest first**, **Biggest first**,
 Why: Quotes now orders the way the other lists do, and the download still matches the screen.
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/quote-orders.test.mjs` passes 3 tests: the three orders, the address that keeps the search word and the status, the two order names, and the page and export sorting the one read. No browser check, so the row was not looked at. No download was run. No migration.
-Source: Owner request in this chat, 26 Dec 2026; lib/quote-list.ts; app/(client)/quotes/page.tsx; components/client/quotes/QuotesSearch.tsx; lib/db/list-export.ts; lib/list-export-name.ts; tests/quote-orders.test.mjs; D-591.
+Source: Owner request in this chat, 26 Dec 2026; lib/quote-list.ts; app/(client)/quotes/page.tsx; components/client/quotes/QuotesSearch.tsx; lib/db/list-export.ts; lib/list-export-name.ts; tests/quote-orders.test.mjs; D-591; D-592.
