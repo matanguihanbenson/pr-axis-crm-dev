@@ -6929,3 +6929,14 @@ Why: All three lists now filter in the same words, and the owes view says how ma
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/contacts-filters.test.mjs` passes 4 tests: the four filter words, the month start and quiet cutoff, the owes count line and other-currency line, and that the reader keeps one read per fact, keeps `owed` and `no-tags`, and keeps the first-run block. No browser check, so the tiles and the count line were not looked at on screen. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/contacts-list.ts; lib/db/contacts.ts; lib/db/contacts-summary.ts; components/client/contacts/ContactsListSummary.tsx; components/client/ContactsBrowser.tsx; app/(client)/contacts/page.tsx; tests/contacts-filters.test.mjs; D-577; D-580.
+
+ID: D-583
+Date: 2026-12-26
+Owner: invoices facts chat
+Area: Invoices list
+Problem: The Invoices list opened with a card summary whose tiles did not say how many invoices were late and what they total, and nothing said what falls due in the next week.
+Decision: A short facts strip now sits above the Invoices list, inside a new `InvoiceFactsStrip` outside `components/client/invoices/`: **3 late, $1,200 owed**, **$800 due in the next 7 days**, **$4,500 paid this month** and **2 drafts waiting**. Each fact is one press to its list (`filter=overdue`, `filter=waiting`, `filter=paid-month`, `filter=drafts`) and keeps the search word in the address. A fact that is zero is left out, so there are no zero cards. Only the business currency is counted; another currency gets one plain line, `Invoices in EUR are not counted.` The late, paid and draft facts reuse the existing strip summary; the seven day fact comes from one tenant-scoped read of sent invoices due between today and today plus seven in `readInvoiceDueSoon`, with payments taken off. No query runs per row. The existing late filters, the existing summary card and the page shape stay. No migration, no new table.
+Why: The top of the list answers what is late, what is about to fall due, what came in this month and what is waiting to go out, in one glance and one press each.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/invoice-facts.test.mjs` passes 4 tests: the four fact words, the links that keep the search word, a zero fact left out, the other-currency line, and the page's one due-soon read with the strip rendered above the existing summary. No browser check, so the strip was not looked at on screen. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/invoice-facts.ts; lib/db/invoice-facts.ts; components/client/InvoiceFactsStrip.tsx; app/(client)/invoices/page.tsx; tests/invoice-facts.test.mjs; D-571; D-581.

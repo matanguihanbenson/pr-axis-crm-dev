@@ -21,6 +21,10 @@ import { InvoiceRecordPaymentButton } from "@/components/client/invoices/Invoice
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
 import { InvoicesListSummary } from "@/components/client/invoices/InvoicesListSummary";
+import { InvoiceFactsStrip } from "@/components/client/InvoiceFactsStrip";
+import { invoiceFacts, invoiceFactsOtherCurrencyWords } from "@/lib/invoice-facts";
+import { readInvoiceDueSoon } from "@/lib/db/invoice-facts";
+import { addDays } from "@/lib/booking";
 import { InvoicesSearch } from "@/components/client/invoices/InvoicesSearch";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
@@ -219,6 +223,30 @@ export default async function InvoicesPage({
       />
     );
   }
+  const invoiceCurrency = tenant.currency_code ?? null;
+  const dueSoon = await readInvoiceDueSoon(
+    supabase,
+    tenant.id,
+    invoiceCurrency,
+    today,
+    addDays(today, 7),
+  );
+  if (!dueSoon.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(dueSoon.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  const dueSoonCents = dueSoon.data.cents;
+  const factsOtherCurrencies = [
+    ...new Set([
+      ...dueSoon.data.otherCurrencies,
+      ...stripSummary.data.overdueTotals
+        .map((row) => row.currency)
+        .filter((code) => code !== (invoiceCurrency ?? "USD").toUpperCase()),
+    ]),
+  ].toSorted();
   const canWrite = can(role, "settings.write");
   const stripLabel = stripFilter ? invoiceStripLabel(stripFilter) : null;
   const stripEmpty = stripFilter ? invoiceStripEmptyLine(stripFilter) : null;
@@ -331,6 +359,24 @@ export default async function InvoicesPage({
         }
       />
       <div className="space-y-4">
+      <InvoiceFactsStrip
+        facts={invoiceFacts({
+          lateCount: stripSummary.data.overdueCount,
+          lateCents:
+            stripSummary.data.overdueTotals.find(
+              (row) => row.currency === (tenant.currency_code ?? "USD").toUpperCase(),
+            )?.cents ?? 0,
+          dueSoonCents,
+          paidCents:
+            stripSummary.data.paidMonthTotals.find(
+              (row) => row.currency === (tenant.currency_code ?? "USD").toUpperCase(),
+            )?.cents ?? 0,
+          draftCount: stripSummary.data.draftCount,
+          currency: tenant.currency_code ?? null,
+          q: query,
+        })}
+        otherLine={invoiceFactsOtherCurrencyWords(factsOtherCurrencies)}
+      />
       <InvoicesListSummary
         summary={stripSummary.data}
         currency={tenant.currency_code ?? null}
