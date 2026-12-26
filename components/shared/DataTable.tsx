@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { ChevronDown, ChevronUp, ChevronsUpDown } from "lucide-react";
-import { Stack } from "@astryxdesign/core/Stack";
 import {
   Table,
   TableBody,
@@ -180,9 +179,12 @@ export function DataTable<T>({
         ))}
         {actions ? (
           <TableCell className="box-border flex w-full items-center justify-between gap-3 max-xl:border-t max-xl:border-hairline max-xl:bg-raised/30 xl:table-cell xl:w-40 xl:text-right">
-            <Stack as="span" direction="horizontal" gap={0.5} align="center" className="ml-auto shrink-0" data-no-row-nav>
+            <span
+              className="ml-auto flex shrink-0 items-center justify-end gap-1 max-xl:min-w-0 max-xl:max-w-full max-xl:flex-wrap"
+              data-no-row-nav
+            >
               {actions(row)}
-            </Stack>
+            </span>
           </TableCell>
         ) : null}
       </TableRow>

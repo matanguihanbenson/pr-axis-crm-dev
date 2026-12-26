@@ -8,6 +8,7 @@ export const EXPENSE_SHAPE_RANGE_LABEL: Record<ExpenseShapeRange, string> = {
   last_month: "Last month",
 };
 
+/** When another currency is present, the card says, for example, "Expenses in EUR are not counted." */
 export const EXPENSE_SHAPE = {
   title: "Where your money went",
   description: "The five categories that took the most money in this range, with the share of the total each one took.",

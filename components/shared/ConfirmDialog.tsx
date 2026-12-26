@@ -62,7 +62,7 @@ export function ConfirmDialog({
           keeps the same header, divider, body, divider, footer frame as every
           other modal. */}
       <div className="space-y-3">
-        <p className="text-sm text-ink">{description}</p>
+        <p className="text-sm text-ink wrap-anywhere">{description}</p>
         {children}
       </div>
     </Modal>

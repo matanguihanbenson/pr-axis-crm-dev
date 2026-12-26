@@ -79,7 +79,7 @@ export function Modal({
         {hasBody ? (
           <>
             <div className="border-t border-hairline" />
-            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
+            <div className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto px-5 py-4">{children}</div>
           </>
         ) : null}
 

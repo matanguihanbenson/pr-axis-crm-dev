@@ -1713,15 +1713,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "app/(client)/contacts/page.tsx; app/(client)/contacts/archived/page.tsx; app/(client)/contacts/archived/actions.ts; components/client/ArchivedContactsBrowser.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactsListSummary.tsx; components/client/contacts/ContactCsvButton.tsx; app/(client)/contacts/export/route.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/db/contacts-summary.ts; lib/contacts-list.ts; lib/list-count.ts; supabase/migrations/20261223350000_contacts_strip_summary.sql",
     labels: [
       "Contacts",
-      "Contacts in",
-      "New this 30 days",
-      "Owed by contacts",
+      "All contacts",
+      "Added this month",
+      "Owes you money",
       "No tags yet",
       "Same as the 30 days before",
       "Showing:",
       "clear the filter",
-      "No contacts are new in the last 30 days.",
-      "No contacts owe money.",
+      "No contacts were added this month. Clear the filter to see them all.",
+      "No contact owes you money. Clear the filter to see them all.",
       "No contacts without tags.",
       "Archived",
       "Archived contacts",
@@ -2360,7 +2360,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read **Money with this company**.",
-        see: "**Still owed** is the total left on sent invoices after the payments you recorded, with how many invoices that is. **Oldest late** is the longest time a payment is past its due day, in days, or **Nothing is late.** when none is. **Paid this year** is the payments recorded for this company since January 1. When the company owes nothing, the block reads **Nothing is owed to you by this company.**, and with no payment this year it reads **No payment is recorded for this company this year.** Under the figures, one line says when someone at the company last spoke with you, such as **Last spoke today**, **Last spoke yesterday**, **Last spoke 3 days ago** or **No contact yet**.",
+        see: "**Still owed** is the total left on sent invoices after the payments you recorded, with how many invoices that is. **Oldest late** is the longest time a payment is past its due day, in days, or **Nothing is late.** when none is. **Still owed** and **Paid this year** count only your business currency, with the same rules as Reports. An invoice in another currency is not added in. **Paid this year** counts the payments you recorded on sent or paid invoices this year. When the company owes nothing, the block reads **Nothing is owed to you by this company.**, and with no payment this year it reads **No payment is recorded for this company this year.** Under the figures, one line says when someone at the company last spoke with you, such as **Last spoke today**, **Last spoke yesterday**, **Last spoke 3 days ago** or **No contact yet**.",
       },
       {
         text: "Read **Recent invoices and quotes** under it.",
@@ -2426,7 +2426,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/company-and-person",
     ],
     source:
-      "app/(client)/companies/[id]/page.tsx; components/client/company/CompanyHeaderCard.tsx; components/client/company/CompanyOverviewCards.tsx; components/client/company/CompanyDocumentsCard.tsx; components/client/company/CompanyContentBlocks.tsx; components/client/CompanyTimeline.tsx; components/client/CompanyLogoControl.tsx; components/shared/LinkedRecordLists.tsx; lib/db/company-content.ts; lib/db/company-overview.ts; lib/db/company-documents.ts; lib/company-money.ts; lib/invoice-words.ts; lib/quotes-words.ts; lib/db/company-timeline.ts; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-521; D-526; D-569",
+      "app/(client)/companies/[id]/page.tsx; components/client/company/CompanyHeaderCard.tsx; components/client/company/CompanyOverviewCards.tsx; components/client/company/CompanyDocumentsCard.tsx; components/client/company/CompanyContentBlocks.tsx; components/client/CompanyTimeline.tsx; components/client/CompanyLogoControl.tsx; components/shared/LinkedRecordLists.tsx; lib/db/company-content.ts; lib/db/company-overview.ts; lib/db/company-documents.ts; lib/company-money.ts; lib/invoice-words.ts; lib/quotes-words.ts; lib/db/company-timeline.ts; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; D-521; D-526; D-569; D-571",
     labels: [
       "Companies",
       "Company",
@@ -2552,7 +2552,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the file in a spreadsheet. It has a header row with plain column names and one row per record.",
-        see: "The columns by list: **Contacts**: Name, Email, Phone, Company, Tags, Created date. **Companies**: Name, Main contact name, Phone, Email, Created date. **Deals**: Title, Stage, Amount, Currency, Contact name, Company name, Expected close date, Created date. **Invoices**: Number, Customer name, Status, Issue date, Due date, Total, Amount paid, Balance. **Visits**: Day and time, Person, Service, Price, State, Handled by. **Quotes**: Number, Customer name, Status, Issue date, Expiry date, Total, Currency. **Services**: Name, Active, Price, Duration, Created date.",
+        see: "The columns by list: **Contacts**: Name, Email, Phone, Company, Tags, Created date. **Companies**: Name, Main contact name, Phone, Email, Created date. **Deals**: Title, Stage, Amount, Currency, Contact name, Company name, Expected close date, Created date. **Invoices**: Number, Customer name, Status, Issue date, Due date, Total, Amount paid, Balance, Currency. **Visits**: Day and time, Person, Service, Price, State, Handled by. **Quotes**: Number, Customer name, Status, Issue date, Expiry date, Total, Currency. **Services**: Name, Active, Price, Duration, Created date. The spreadsheet download has a **Currency** column at the end, so each row shows the currency of that invoice.",
       },
       {
         text: "Check how the rows match the screen.",
@@ -2581,7 +2581,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/invoices-page",
     ],
     source:
-      "components/client/DownloadCsvButton.tsx; lib/utils/csv.ts; lib/db/list-export.ts; app/(client)/export/route.ts; lib/toast.ts; commit 931f213; D-463",
+      "components/client/DownloadCsvButton.tsx; lib/utils/csv.ts; lib/db/list-export.ts; app/(client)/export/route.ts; lib/toast.ts; commit 931f213; D-463; D-565; D-571",
     labels: [
       "Download CSV",
       "Preparing the CSV...",
@@ -2617,6 +2617,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Total",
       "Amount paid",
       "Balance",
+      "Currency",
     ],
     routes: ["/contacts", "/companies", "/pipeline", "/invoices"],
   },
@@ -3048,7 +3049,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The contacts, leads, invoices, quotes or projects list opens filtered by that word, with a plain line that names it and a link to clear it.",
       },
       {
-        text: "Read the line **Nothing matched \"log\". Try a client, an invoice number or a project.** when the word finds nothing.",
+        text: "Read the line **Nothing matched \"log\". Try a company, a person, an invoice or quote number, an expense or a payment.** when the word finds nothing.",
         see: "A line above the empty list, near the field. Change the word or check the spelling.",
       },
       {
@@ -3069,7 +3070,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Search this business",
       "Type a name or a number.",
       "Nothing matched",
-      "Try a client, an invoice number or a project.",
+      "Try a company, a person, an invoice or quote number, an expense or a payment.",
       "See all",
       "Contacts",
       "Leads",
@@ -3233,7 +3234,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Follow-ups",
       "Everyone",
       "Me",
-      "Search follow-ups",
+      "What needs you today",
+      "Invoices past their due day",
+      "Quotes waiting on a reply",
+      "Deals with no activity for 14 days",
+      "Tasks due today or overdue",
+      "Nothing is overdue right now.",
+      "No invoice is past its due day.",
+      "No quote is waiting for a reply.",
+      "No deal has been quiet for 14 days.",
+      "No task is due today or late.",
+      "Open deal",
       "Search",
       "Clear",
       "Overdue",
@@ -3243,7 +3254,6 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No due date",
       "Open task",
       "Mark done",
-      "Snooze to tomorrow",
       "Task snoozed",
       "Snoozing the task...",
       "It is due tomorrow.",
@@ -5884,11 +5894,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open one age group from **Reports**, such as **1 to 7 days late**, **8 to 30 days late** or **More than 30 days late**.",
-        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency, and it shows only while no company, contact or search narrows the list. **Download CSV** exports the same rows the list shows, search and filters included. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
+        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency, and it shows only while no company, contact or search narrows the list. **Download CSV** exports the same rows the list shows, search and filters included. The spreadsheet download has a **Currency** column at the end, so each row shows the currency of that invoice. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
       },
       {
-        text: "Type an invoice number or customer name in **Search invoices**.",
-        see: "The list shows only matching invoices and the count line shows how many match, for example **4 of 18 invoices**. Press **Clear search** to show all invoices again.",
+        text: "Type in **Search invoices** to look through every invoice for this business, not only the rows on this page.",
+        see: "The count above the list shows how many invoices match your search, and the list goes back to the first page.",
       },
       {
         text: "Under **Automatic reminders**, choose **Off** (default), **Remind me to send a nudge**, or **Send one reminder 3 days after the due day**, then press **Save reminder setting**.",
@@ -5903,8 +5913,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Only invoices in that status show, and the card filter clears. The summary line still counts open invoices, and a sent invoice past the due day shows **Overdue by 6 days**.",
       },
       {
-        text: "Press an invoice number to open the invoice, or use the row menu for **Open invoice** or **Copy invoice number**.",
-        see: "The invoice page with its lines, payments and status presses. Read [[calendar-reviews/invoice-page]].",
+        text: "Press an invoice number to open the invoice, or use the row menu for **Open invoice**, **Copy invoice number** or **Send a reminder**.",
+        see: "The invoice page with its lines, payments and status presses. On an invoice that is past its due day and still owes money, the row actions include **Send a reminder**. It opens the same reminder dialog as the invoice page, names the email and the amount still owed, and sends the same email. When it sends, the reminder is added to that invoice's history, the same as a reminder sent from the invoice page. Only people who can change invoices see it. Read [[calendar-reviews/invoice-page]].",
       },
       {
         text: "When a search finds nothing, read **No invoices match that search.** Press **All invoices** to clear the search and filters. When a status filter leaves the list empty, read **No matching invoices** and **Choose another status or open all invoices.**",
@@ -5921,7 +5931,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder now**, [[calendar-reviews/payments-page]] to see every payment in one list, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/report-owed.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/invoice-reminders.ts; lib/report-owed.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560; D-571; D-572",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
@@ -5955,11 +5965,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Issue day",
       "Due day",
       "Total",
+      "Currency",
       "Still owed",
       "Status",
       "Overdue by 1 day",
       "Open invoice",
       "Copy invoice number",
+      "Send a reminder",
       "Record a payment",
       "Automatic reminders",
       "When an invoice is late",
@@ -5985,11 +5997,15 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "What a job cost you",
     answer:
-      "**Expenses** is the page that records what you paid out, so a job shows what it really earned. Every row has a receipt and, when you pick one, the project or customer it belongs to. A strip at the top shows four totals in the business currency.",
+      "**Expenses** is the page that records what you paid out, so a job shows what it really earned. Every row has a receipt and, when you pick one, the project or customer it belongs to. A card at the top shows where your money went, and a strip below shows four totals in the business currency.",
     steps: [
       {
-        text: "Open **Expenses** in the menu and read the strip at the top of the page.",
-        see: "Four numbers in the business currency: **This month** with the total spent and the count of expenses, **Last month** with the total spent, **Missing a receipt** with the total of expenses with no receipt attached, and **Recurring** with the count of repeat rules that still run and their value each month. The **Top categories this month** card sits below the strip and lists up to three categories with their sums.",
+        text: "Read **Where your money went** at the top of Expenses.",
+        see: "It shows the total for this month, then the five categories that took the most money, biggest first. Each row gives the category, the amount and the share of the total, such as **Hosting and domains, $440, 39%**.\n\nPress a row to open the expenses in that category for the same month. The line above the list names the category, and **clear the category** shows every expense again. **Everything else** adds the categories after the top five, and shows only when more than five categories were used.\n\nWith **This month** chosen, one line compares this month's spending with last month, such as **$120 more than last month**, **$120 less than last month** or **The same as last month**. Press **Last month** to see last month's shape instead.\n\nOnly expenses in your business currency are counted. When an expense is in another currency, the card says so, such as **Expenses in EUR are not counted.** With no business currency set, the card reads **Set a business currency to see where your money went.** When nothing was spent in the range, it reads **No money came in or out in this range.**",
+      },
+      {
+        text: "Open **Expenses** in the menu and read the strip below **Where your money went**.",
+        see: "Four numbers in the business currency: **This month** with the total spent and the count of expenses, **Last month** with the total spent, **Missing a receipt** with the total of expenses with no receipt attached, and **Recurring** with the count of repeat rules that still run and their value each month.",
       },
       {
         text: "Press one number in the strip to filter the list below.",
@@ -6051,7 +6067,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record what a customer paid, then compare it with what the job cost.",
     related: [],
     source:
-      "app/(client)/expenses/page.tsx; app/(client)/expenses/actions.ts; components/client/expenses/ExpensesPanel.tsx; components/client/expenses/ExpenseListSummary.tsx; lib/expenses.ts; lib/expense-list.ts; lib/db/expenses.ts; supabase/migrations/20261223300000_expense_strip_totals.sql; lib/modules.ts",
+      "app/(client)/expenses/page.tsx; app/(client)/expenses/actions.ts; components/client/expenses/ExpensesPanel.tsx; components/client/expenses/ExpenseShapeCard.tsx; components/client/expenses/ExpenseListSummary.tsx; lib/expenses.ts; lib/expense-shape.ts; lib/expense-list.ts; lib/report-kept.ts; lib/invoice-words.ts; lib/db/expenses.ts; supabase/migrations/20261223300000_expense_strip_totals.sql; lib/modules.ts; D-571; D-573",
     labels: [
       "Expenses",
       "Add an expense",
@@ -6092,6 +6108,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No repeat rules yet.",
       "This part of the page did not load.",
       "Top categories this month",
+      "Where your money went",
+      "Everything else",
+      "clear the category",
+      "Set a business currency to see where your money went.",
+      "No money came in or out in this range.",
+      "Expenses in EUR are not counted.",
+      "more than last month",
+      "less than last month",
+      "The same as last month",
       "Software and tools",
       "Hosting and domains",
       "Ads",
@@ -6519,7 +6544,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Projects",
       "The work that runs for a while, with its stage and due date.",
       "Add project",
-      "Project stage",
+      "Owes you money",
+      "Newest first",
+      "Name A to Z",
+      "Starting soonest",
+      "Nothing is owed on this project",
+      "No contact yet",
       "All",
       "Plan",
       "In progress",
@@ -7176,8 +7206,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Money in** from the payments you recorded on sent or paid invoices, **Money out** from the expenses you recorded, and **Kept**, which is money in minus money out, all in your business currency. When expenses are bigger, a line reads **You spent $300 more than you took in.** With **This month** chosen and last month having records, one more line compares the kept amount, such as **$400 more than last month**, **$400 less than last month** or **The same as last month**. Nothing is converted from another currency, so payments in another currency are not counted, and a business with no currency set sees **Set a business currency to see what you kept.** When nothing came in or out, it reads **No money came in or out in this range.**",
       },
       {
-        text: "Read the currency of each number when your records use more than one.",
-        see: "One group for each currency, with the business currency first. Each currency is counted on its own and two currencies are never added together. A currency with only expenses still shows, with **No payments yet.** under **Money in**.",
+        text: "Every money figure on this page counts the same payments: recorded payments on sent or paid invoices, on the day they arrived, in your business currency.",
+        see: "Nothing is converted. When a payment is in another currency, a line under the range says so, such as **Payments in EUR are not counted.**",
       },
       {
         text: "Read **Money in by month**.",
@@ -7223,7 +7253,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/report-kept.ts; lib/db/reports-kept.ts; lib/db/money-received.ts; lib/invoice-words.ts; lib/quotes-words.ts; D-460; D-493; D-520; D-530; D-559; D-561",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/report-kept.ts; lib/db/reports-kept.ts; lib/db/money-received.ts; lib/invoice-words.ts; lib/quotes-words.ts; D-460; D-493; D-520; D-530; D-559; D-561; D-571",
     labels: [
       "Reports",
       "Overview",
@@ -7305,6 +7335,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Everyone else",
       "of income",
       "Payments in another currency are not counted.",
+      "Payments in EUR are not counted.",
       "Bookings and pipeline",
       "Bookings made",
       "No bookings or open pipeline in this range yet.",

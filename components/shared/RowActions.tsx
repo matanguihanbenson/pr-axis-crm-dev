@@ -170,7 +170,10 @@ export function RowActions({ name, items }: { name: string; items: Array<RowActi
 
   return (
     <>
-      <Stack as="span" direction="horizontal" gap={1.5} align="center" data-no-row-nav>
+      <span
+        className="flex items-center justify-end gap-1.5 max-xl:min-w-0 max-xl:max-w-full max-xl:flex-wrap"
+        data-no-row-nav
+      >
         {primary.map((item, index) => (
           item.control ? (
             <Stack key={`${item.label}-${index}`} as="span" direction="horizontal" align="center" data-no-row-nav>
@@ -222,7 +225,7 @@ export function RowActions({ name, items }: { name: string; items: Array<RowActi
             )}
           />
         ) : null}
-      </Stack>
+      </span>
       {confirmation ? (
         <ConfirmDialog
           open
