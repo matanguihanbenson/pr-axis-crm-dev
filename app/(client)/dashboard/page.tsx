@@ -142,7 +142,7 @@ async function QuickActions({
         key="contact"
         triggerLabel="Add contact"
         triggerVariant="secondary"
-        triggerClassName="min-h-11 w-full justify-start lg:w-auto"
+        triggerClassName="min-h-11 w-full justify-start"
       />,
     );
   }
@@ -157,7 +157,7 @@ async function QuickActions({
             key="lead"
             sources={sources.data}
             triggerVariant="secondary"
-            triggerClassName="min-h-11 w-full justify-start lg:w-auto"
+            triggerClassName="min-h-11 w-full justify-start"
           />,
         );
       } else {
@@ -173,7 +173,7 @@ async function QuickActions({
         href="/quotes?status=accepted"
         variant="secondary"
         icon={<ReceiptText className="size-4" aria-hidden />}
-        className="min-h-11 w-full justify-start lg:w-auto"
+        className="min-h-11 w-full justify-start"
       >
         New invoice
       </Button>,
@@ -187,7 +187,7 @@ async function QuickActions({
         href="/calendar?new=1"
         variant="secondary"
         icon={<CalendarPlus className="size-4" aria-hidden />}
-        className="min-h-11 w-full justify-start lg:w-auto"
+        className="min-h-11 w-full justify-start"
       >
         Add booking
       </Button>,
@@ -201,7 +201,7 @@ async function QuickActions({
         href="/settings/users?invite=1"
         variant="secondary"
         icon={<UserPlus className="size-4" aria-hidden />}
-        className="min-h-11 w-full justify-start lg:w-auto"
+        className="min-h-11 w-full justify-start"
       >
         Invite member
       </Button>,
@@ -221,6 +221,7 @@ async function TodayCardSection({
   currency,
   userId,
   role,
+  stacked = false,
 }: {
   tenantId: string;
   enabled: string[];
@@ -230,6 +231,7 @@ async function TodayCardSection({
   currency: string | null;
   userId: string;
   role: Parameters<typeof getDashboardTodayCard>[2]["role"];
+  stacked?: boolean;
 }) {
   const db = await getServerSupabase();
   if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
@@ -243,7 +245,7 @@ async function TodayCardSection({
     role,
   });
   if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
-  return <DashboardTodayCard data={result.data} />;
+  return <DashboardTodayCard data={result.data} stacked={stacked} />;
 }
 
 async function NeedsTodaySection({
@@ -289,12 +291,14 @@ async function NeedsYou({
   features,
   currency,
   needsYou,
+  stacked = false,
 }: {
   tenantId: string;
   enabled: string[];
   features: string[];
   currency: string | null;
   needsYou: Promise<NeedsYouSnapshot>;
+  stacked?: boolean;
 }) {
   const now = await needsYou;
   const sections: TodaySection[] = [];
@@ -372,7 +376,7 @@ async function NeedsYou({
   }
   return (
     <>
-      {sections.length > 0 && <NeedsYouToday sections={sections} currency={currency} />}
+      {sections.length > 0 && <NeedsYouToday sections={sections} currency={currency} stacked={stacked} />}
       {failures}
     </>
   );
@@ -821,39 +825,45 @@ export default async function DashboardPage({
             title="Today"
             description="Start with what needs a decision first."
           />
-          <Suspense fallback={<PanelSkeleton label="Loading today" compact />}>
-            <TodayCardSection
-              tenantId={tenant.id}
-              enabled={enabled}
-              features={features}
-              timeZone={timeZone}
-              asOf={asOf}
-              currency={tenant.currency_code ?? null}
-              userId={session.data.userId}
-              role={role}
-            />
-          </Suspense>
-          <Suspense fallback={<PanelSkeleton label="Loading needs you today" />}>
-            <NeedsYou
-              tenantId={tenant.id}
-              enabled={enabled}
-              features={features}
-              currency={tenant.currency_code ?? null}
-              needsYou={needsYouToday}
-            />
-          </Suspense>
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-10">
+            <div className="min-w-0 lg:col-span-7">
+              <Suspense fallback={<PanelSkeleton label="Loading needs you today" />}>
+                <NeedsYou
+                  tenantId={tenant.id}
+                  enabled={enabled}
+                  features={features}
+                  currency={tenant.currency_code ?? null}
+                  needsYou={needsYouToday}
+                />
+              </Suspense>
+            </div>
+            <aside className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-3">
+              <Suspense fallback={<PanelSkeleton label="Loading today" compact />}>
+                <TodayCardSection
+                  tenantId={tenant.id}
+                  enabled={enabled}
+                  features={features}
+                  timeZone={timeZone}
+                  asOf={asOf}
+                  currency={tenant.currency_code ?? null}
+                  userId={session.data.userId}
+                  role={role}
+                  stacked
+                />
+              </Suspense>
+              <Suspense fallback={<PanelSkeleton label="Loading quick actions" compact />}>
+                <QuickActions
+                  tenantId={tenant.id}
+                  canAddContact={canAddContact}
+                  canAddLead={canAddLead}
+                  canInvoice={canInvoice}
+                  canBook={canBook}
+                  canInvite={canInvite}
+                />
+              </Suspense>
+            </aside>
+          </div>
         </section>
-
-        <Suspense fallback={<PanelSkeleton label="Loading quick actions" compact />}>
-          <QuickActions
-            tenantId={tenant.id}
-            canAddContact={canAddContact}
-            canAddLead={canAddLead}
-            canInvoice={canInvoice}
-            canBook={canBook}
-            canInvite={canInvite}
-          />
-        </Suspense>
 
         <section aria-labelledby="dashboard-overview-heading" className="grid grid-cols-1 gap-3">
           <DashboardAreaHeading
@@ -885,23 +895,30 @@ export default async function DashboardPage({
               </Suspense>
             </div>
           </div>
-          {invoicesOn && (
-            <Suspense fallback={<PanelSkeleton label="Loading money this month" compact />}>
-              <MoneyThisMonthSection
-                tenantId={tenant.id}
-                today={today}
-                timeZone={timeZone}
-                currency={tenant.currency_code ?? null}
-              />
-            </Suspense>
+          {(invoicesOn || projectsOn) && (
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-10">
+              {invoicesOn && (
+                <div className={cn("min-w-0", projectsOn ? "lg:col-span-7" : "lg:col-span-10")}>
+                  <Suspense fallback={<PanelSkeleton label="Loading money this month" compact />}>
+                    <MoneyThisMonthSection
+                      tenantId={tenant.id}
+                      today={today}
+                      timeZone={timeZone}
+                      currency={tenant.currency_code ?? null}
+                    />
+                  </Suspense>
+                </div>
+              )}
+              {projectsOn && (
+                <div className={cn("min-w-0", invoicesOn ? "lg:col-span-3" : "lg:col-span-10")}>
+                  <Suspense fallback={<PanelSkeleton label="Loading your week" />}>
+                    <YourWeekSection tenantId={tenant.id} role={role} />
+                  </Suspense>
+                </div>
+              )}
+            </div>
           )}
         </section>
-
-        {projectsOn && (
-          <Suspense fallback={<PanelSkeleton label="Loading your week" />}>
-            <YourWeekSection tenantId={tenant.id} role={role} />
-          </Suspense>
-        )}
 
         {(pipeline || reporting || showAttention) && (
           <section aria-labelledby="dashboard-work-heading" className="grid grid-cols-1 gap-3">

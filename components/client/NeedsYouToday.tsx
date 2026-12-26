@@ -118,9 +118,11 @@ function SectionHeader({
 export function NeedsYouToday({
   sections,
   currency,
+  stacked = false,
 }: {
   sections: TodaySection[];
   currency: string | null;
+  stacked?: boolean;
 }) {
   if (!sections.length) return null;
 
@@ -135,9 +137,9 @@ export function NeedsYouToday({
         <div
           className={cn(
             "grid grid-cols-1 gap-px bg-hairline",
-            sections.length > 1 && "md:grid-cols-2",
-            sections.length === 3 && "xl:grid-cols-3",
-            sections.length === 4 && "xl:grid-cols-4",
+            !stacked && sections.length > 1 && "md:grid-cols-2",
+            !stacked && sections.length === 3 && "xl:grid-cols-3",
+            !stacked && sections.length === 4 && "xl:grid-cols-4",
           )}
         >
           {sections.map((section) => (

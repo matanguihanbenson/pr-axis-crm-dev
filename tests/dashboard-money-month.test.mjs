@@ -226,8 +226,8 @@ test("the dashboard adds Money this month inside Overview, after the existing ca
   assert.ok(monthAt < weekAt, "the card stays in Overview before Your week");
   assert.match(
     page,
-    /\{invoicesOn && \(\s*<Suspense fallback=\{<PanelSkeleton label="Loading money this month" compact \/>\}/,
-    "the card is gated on the invoices feature",
+    /\{invoicesOn && \(\s*<div className=\{cn\("min-w-0", projectsOn \? "lg:col-span-7" : "lg:col-span-10"\)\}>\s*<Suspense fallback=\{<PanelSkeleton label="Loading money this month" compact \/>\}/,
+    "the card is gated on the invoices feature and fills the row when Your week is off",
   );
   assert.match(page, /getMoneyThisMonth\(db, tenantId, today, timeZone\)/);
   assert.match(page, /const timeZone = tenant\.timezone \?\? "Asia\/Manila";/);

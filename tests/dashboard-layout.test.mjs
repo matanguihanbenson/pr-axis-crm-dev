@@ -32,14 +32,36 @@ test("the dashboard leads with what needs you today, then today, overview and fo
 
 test("the dashboard uses 70:30 pairs and stacks in one column on narrow screens", () => {
   const page = readFileSync("app/(client)/dashboard/page.tsx", "utf8");
+  const needsYou = readFileSync("components/client/NeedsYouToday.tsx", "utf8");
+  const todayCard = readFileSync("components/client/DashboardTodayCard.tsx", "utf8");
+  const quickActions = readFileSync("components/client/DashboardQuickActions.tsx", "utf8");
 
-  assert.match(page, /grid grid-cols-1 items-start gap-4 lg:grid-cols-10/);
+  assert.equal((page.match(/grid grid-cols-1 items-start gap-4 lg:grid-cols-10/g) ?? []).length, 4);
   assert.match(page, /lg:col-span-7/);
   assert.match(page, /lg:col-span-3/);
   assert.match(page, /compact=\{invoicesOn\}/);
   assert.match(page, /compact\s*\n?\s*\?\s*"grid-cols-2"/);
   assert.match(page, /className="min-w-0 lg:col-span-7"/);
   assert.doesNotMatch(page, /lg:grid-cols-5/);
+
+  assert.match(
+    page,
+    /<div className="min-w-0 lg:col-span-7">\s*<Suspense fallback=\{<PanelSkeleton label="Loading needs you today" \/>\}>/,
+    "Needs you today is the wide column",
+  );
+  assert.match(
+    page,
+    /<aside className="grid min-w-0 grid-cols-1 gap-4 lg:col-span-3">\s*<Suspense fallback=\{<PanelSkeleton label="Loading today" compact \/>\}>[\s\S]*?<TodayCardSection[\s\S]*?stacked[\s\S]*?<QuickActions/,
+    "Today and Quick actions stack in the narrow side column",
+  );
+  assert.match(page, /<MoneyThisMonthSection[\s\S]*?<YourWeekSection/);
+  assert.match(page, /projectsOn \? "lg:col-span-7" : "lg:col-span-10"/, "Money this month is wide beside Your week");
+  assert.match(page, /invoicesOn \? "lg:col-span-3" : "lg:col-span-10"/, "Your week is narrow beside Money this month");
+  assert.match(needsYou, /stacked = false/);
+  assert.match(needsYou, /!stacked && sections\.length === 4 && "xl:grid-cols-4"/);
+  assert.match(todayCard, /stacked = false/);
+  assert.match(todayCard, /!stacked && data\.groups\.length === 2 && "sm:grid-cols-2"/);
+  assert.match(quickActions, /grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1/);
 });
 
 test("the dashboard headings link to full pages and the small cards explain themselves", () => {

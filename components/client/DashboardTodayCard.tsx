@@ -50,7 +50,13 @@ function GroupRows({
   );
 }
 
-export function DashboardTodayCard({ data }: { data: TodayCardData }) {
+export function DashboardTodayCard({
+  data,
+  stacked = false,
+}: {
+  data: TodayCardData;
+  stacked?: boolean;
+}) {
   return (
     <Card>
       <CardHeader
@@ -75,9 +81,9 @@ export function DashboardTodayCard({ data }: { data: TodayCardData }) {
           <div
             className={cn(
               "grid grid-cols-1 gap-px bg-hairline",
-              data.groups.length === 2 && "sm:grid-cols-2",
-              data.groups.length === 3 && "md:grid-cols-3",
-              data.groups.length >= 4 && "md:grid-cols-2 xl:grid-cols-4",
+              !stacked && data.groups.length === 2 && "sm:grid-cols-2",
+              !stacked && data.groups.length === 3 && "md:grid-cols-3",
+              !stacked && data.groups.length >= 4 && "md:grid-cols-2 xl:grid-cols-4",
             )}
           >
             {data.groups.map((group) => {
