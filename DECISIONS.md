@@ -6720,3 +6720,14 @@ Why: Ana can see her win rate plainly, with the counts beside it, and how much m
 Status: agent's call - pending riv
 Outcome: `npm run typecheck` passes. `tests/reports.test.mjs` passes 17 tests, including the new `quoteWin` counts, the `$7 waiting on a reply from 1 quote` fixture line and the share of the rate words. `npm run check:help` passes (82 articles, 2,475 labels). No browser check was done, so the card was not looked at on screen.
 Source: Owner request in this chat, 26 Dec 2026; app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-quotes.ts; lib/quotes-words.ts; lib/invoice-words.ts; lib/guides-content.ts (Reports article only); tests/reports.test.mjs; D-460; D-562.
+
+ID: D-564
+Date: 2026-12-26
+Owner: reports review chat
+Area: Reports, Invoices age filter, review of D-559 to D-563
+Problem: A read-back of tonight's four changes found three faults. The Invoices money line above an age filter counted the whole age window even when a company, contact or search narrowed the list below it, so the line and the list could disagree. The share of income in `Who your money comes from` was measured against a total that still held payers whose name row was missing, while the rows and the everyone-else line count only named clients, so the shares could add up short. The state set sent or paid was written twice, once in `MONEY_RECEIVED_RULE.states` and again in the payments read, and `isMoneyReceivedState` was exported but never used.
+Decision: The money line now shows only while no company, contact or search narrows the list, and the help copy says so. The income total and every share are measured on the named clients the card counts, after the empty names are dropped. The payments read now uses `MONEY_RECEIVED_RULE.states`, and the unused `isMoneyReceivedState` is gone. Nothing else changed: the age windows, the CSV rows and file names, the quote win rule and all four card designs were checked and are correct as shipped.
+Why: A number on the screen must not disagree with the list right under it, and one rule must have one statement.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/invoice-strip.test.mjs` and `tests/reports.test.mjs` pass (23 pass, 0 fail), including a new check that the money line is hidden when the list is narrowed. `npm run check:help` passes (82 articles, 2,475 labels). No browser check was done.
+Source: Owner review request in this chat, 26 Dec 2026; app/(client)/invoices/page.tsx; lib/db/reports.ts; lib/report-income.ts; lib/guides-content.ts (Invoices article only); tests/invoice-strip.test.mjs; D-559; D-560; D-562; D-563.

@@ -5860,7 +5860,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open one age group from **Reports**, such as **1 to 7 days late**, **8 to 30 days late** or **More than 30 days late**.",
-        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
+        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency, and it shows only while no company, contact or search narrows the list. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
       },
       {
         text: "Type an invoice number or customer name in **Search invoices**.",

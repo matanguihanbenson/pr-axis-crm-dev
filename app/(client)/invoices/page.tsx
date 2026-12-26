@@ -365,7 +365,7 @@ export default async function InvoicesPage({
           </Link>
         </p>
       ) : null}
-      {lateSummary?.ok && lateSummary.data.count > 0 ? (
+      {lateSummary?.ok && lateSummary.data.count > 0 && !companyId && !contactId && !searching ? (
         <p className="text-sm tabular-nums text-ink">
           {invoiceLateSummaryWords(
             lateSummary.data.count,

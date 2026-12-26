@@ -12,10 +12,6 @@ export const MONEY_RECEIVED_RULE = {
     "A payment counts on the day it arrived, in your business time zone. Only payments in your business currency on sent or paid invoices count.",
 } as const;
 
-export function isMoneyReceivedState(state: string): boolean {
-  return (MONEY_RECEIVED_RULE.states as readonly string[]).includes(state);
-}
-
 export const REPORT_INCOME = {
   title: "Who your money comes from",
   description: `The five clients who paid the most in this range, with their invoices and share. ${MONEY_RECEIVED_RULE.words}`,

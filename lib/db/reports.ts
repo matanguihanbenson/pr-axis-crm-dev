@@ -10,6 +10,7 @@ import { buildReportClients, type ReportClientsData } from "@/lib/report-clients
 import { quoteWinRatePercent } from "@/lib/report-quotes";
 import {
   incomeSharePercent,
+  MONEY_RECEIVED_RULE,
   REPORT_INCOME_TOP,
   type ReportClient,
   type ReportIncomeTotals,
@@ -381,7 +382,7 @@ export async function getReports(
         .gte("paid_on", range.from)
         .lte("paid_on", range.to)
         .eq("invoice.tenant_id", tenantId)
-        .in("invoice.state", ["sent", "paid"]);
+        .in("invoice.state", [...MONEY_RECEIVED_RULE.states]);
       return currency ? payments.eq("invoice.currency", currency) : payments;
     }),
     queryPage<{ id: string }>(() =>
@@ -617,10 +618,6 @@ export async function getReports(
   const clientNames = new Map<string, string>();
   for (const company of clientCompanies.data) clientNames.set(`company:${company.id}`, company.name);
   for (const contact of clientContacts.data) clientNames.set(`contact:${contact.id}`, contact.name);
-  const incomeTotalCents = [...clientTotals.values()].reduce(
-    (sum, client) => sum + client.amountCents,
-    0,
-  );
   const incomeClients: ReportClient[] = [...clientTotals.entries()]
     .map(([key, client]) => ({
       kind: client.kind,
@@ -629,7 +626,7 @@ export async function getReports(
       href: client.kind === "company" ? `/companies/${client.id}` : `/contacts/${client.id}`,
       amountCents: client.amountCents,
       invoiceCount: client.invoiceIds.size,
-      sharePercent: incomeSharePercent(client.amountCents, incomeTotalCents),
+      sharePercent: 0,
     }))
     .filter((client) => client.name !== "")
     .sort(
@@ -638,6 +635,15 @@ export async function getReports(
         left.name.localeCompare(right.name) ||
         left.id.localeCompare(right.id),
     );
+  // Shares are measured against the named clients the card counts, so a payer
+  // with no name left cannot make the rows and the share disagree.
+  const incomeTotalCents = incomeClients.reduce(
+    (sum, client) => sum + client.amountCents,
+    0,
+  );
+  for (const client of incomeClients) {
+    client.sharePercent = incomeSharePercent(client.amountCents, incomeTotalCents);
+  }
   const topClients = incomeClients.slice(0, REPORT_INCOME_TOP);
   const topClientIncome: ReportIncomeTotals = {
     totalCents: incomeTotalCents,
