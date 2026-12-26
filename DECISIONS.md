@@ -6973,3 +6973,14 @@ Why: Each order and the by-client list gets its facts from one bounded read, nev
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. No test file yet, because no page uses the readers. No browser check. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/db/payments-sorted.ts; lib/db/payments-by-client.ts; lib/db/customer-payments.ts; D-585.
+
+ID: D-587
+Date: 2026-12-26
+Owner: payments filters chat
+Area: Payments list
+Problem: The Payments list had a range filter and a method filter but no short filter row like the other lists, no biggest order, and no way to see which clients paid.
+Decision: The list now opens with a filter row (**All payments**, **This month**, **Last month**, **By client**) and an order row (**Newest first**, **Biggest first**). Both keep the search word and the other choice in the address through `paymentViewHref`, which uses the existing `range` value for the month views and a new `view=by-client` value. A count line reads `18 payments, $6,400 received in this month.`, and the by-client view shows the clients with payments in the last 90 days, each with its total in the business currency, from `readPaymentsByClient`; a press opens that client's payments through the search word. The biggest order uses `readPaymentsBiggest`, the direct read added in D-586, and its money total covers the rows it reads (up to 200). Only the business currency is counted, with one plain line for another currency. Each view has a plain empty line with a button to clear it. No query per row. No migration, no new table.
+Why: Payments now filters and orders the way the other lists do, and the by-client view answers who paid and how much without a second screen.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/payments-views.test.mjs` passes 4 tests: the four views and two orders, the links that keep the search word, the count and client lines, the other-currency line, and the page wiring with one read per view. No browser check, so the filter row and the by-client list were not looked at on screen. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/payments-views.ts; lib/db/payments-sorted.ts; lib/db/payments-by-client.ts; app/(client)/payments/page.tsx; tests/payments-views.test.mjs; D-586.
