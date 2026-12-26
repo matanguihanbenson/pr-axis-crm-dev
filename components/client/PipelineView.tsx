@@ -24,7 +24,7 @@ import { useToast } from "@/components/shared/useToast";
 import { useCachedViews } from "@/components/client/useCachedViews";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { OpportunityDialog } from "./OpportunityDialog";
-import { closeDateLine, dueLine, hasNextStep, quietDaysLast, quietLine } from "./pipeline/deal-labels";
+import { closeDateLine, dueLine, hasNextStep, lastSpokeLine, owedLine, quietDaysLast, quietLine } from "./pipeline/deal-labels";
 import { PipelineStageHeading } from "./pipeline/PipelineStageHeading";
 import { PipelineValueHeader } from "./pipeline/PipelineValueHeader";
 import {
@@ -1190,6 +1190,8 @@ function Card({
     ? (members.find((member) => member.id === card.action_owner)?.label ?? null)
     : null;
   const quietText = quietLine(quietDaysLast(card.contact.last_activity_at));
+  const spokeText = lastSpokeLine(card.contact.last_activity_at);
+  const owedText = owedLine(card.money_owed);
   const identity = [
     card.contact.company?.name,
     card.contact.name === card.title ? null : card.contact.name,
@@ -1306,6 +1308,10 @@ function Card({
           <span className="block break-words text-sm font-medium text-ink">{card.title}</span>
           {identity && (
             <span className="mt-0.5 block text-xs break-words text-muted">{identity}</span>
+          )}
+          <span className="mt-0.5 block break-words text-xs text-muted">{spokeText}</span>
+          {owedText && (
+            <span className="block break-words text-xs tabular-nums text-muted">{owedText}</span>
           )}
           <span className="mt-1 block text-xs break-words text-muted">
             {hasNextStep(card)

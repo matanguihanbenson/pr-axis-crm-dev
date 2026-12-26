@@ -306,9 +306,34 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(labels.quietLine(8), "Quiet for 8 days");
     assert.equal(labels.quietLine(9), "Quiet for 9 days");
 
+    const now = new Date("2026-12-14T12:00:00Z");
+    assert.equal(labels.lastSpokeLine(null, now), "No contact yet");
+    assert.equal(labels.lastSpokeLine("2026-12-14T12:00:00Z", now), "Last spoke today");
+    assert.equal(labels.lastSpokeLine("2026-12-13T12:00:00Z", now), "Last spoke yesterday");
+    assert.equal(labels.lastSpokeLine("2026-12-11T12:00:00Z", now), "Last spoke 3 days ago");
+    assert.equal(
+      labels.owedLine({ owedCents: 45000, currency: "USD", oldestDaysLate: 12 }),
+      "$450 owed, oldest 12 days late",
+    );
+    assert.equal(
+      labels.owedLine({ owedCents: 45000, currency: "USD", oldestDaysLate: null }),
+      "$450 owed",
+    );
+    assert.equal(
+      labels.owedLine({ owedCents: 100, currency: "USD", oldestDaysLate: 1 }),
+      "$1 owed, oldest 1 day late",
+    );
+    assert.equal(
+      labels.owedLine({ owedCents: 0, currency: "USD", oldestDaysLate: 12 }),
+      null,
+    );
+    assert.equal(labels.owedLine(null), null);
+
     const board = readFileSync("components/client/PipelineView.tsx", "utf8");
     assert.match(board, /quietLine\(/);
     assert.match(board, /quietText/);
+    assert.match(board, /lastSpokeLine\(/);
+    assert.match(board, /owedLine\(/);
     assert.match(board, /closeDateLine\(card\.expected_close_date\)/);
     assert.match(board, /dueLine\(card\.action_due\)/);
 

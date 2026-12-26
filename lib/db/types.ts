@@ -218,10 +218,18 @@ export type OpportunityContact = Pick<
   company: Pick<Company, "id" | "name" | "archived_at"> | null;
 };
 
+export type CardMoneyOwed = {
+  owedCents: number;
+  currency: string | null;
+  oldestDaysLate: number | null;
+};
+
 export type OpportunityCard = Opportunity & {
   contact: OpportunityContact;
   message_count: number;
   next_appointment: string | null;
+  /** Board-only facts for the card's client, filled by the board reader. */
+  money_owed?: CardMoneyOwed | null;
 };
 
 export type Message = {

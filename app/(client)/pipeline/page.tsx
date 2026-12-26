@@ -17,6 +17,7 @@ import { listArchivedDeals } from "@/lib/db/opportunity-archive";
 import { reportRange } from "@/lib/db/reports";
 import { listFieldDefs, readFieldValuesForRecords } from "@/lib/db/custom-fields";
 import { openPipelineCards, pipelineTags } from "@/lib/db/opportunities-board";
+import { attachPipelineCardFacts } from "@/lib/db/pipeline-card-facts";
 import {
   getTenantCurrency,
   listPipelines,
@@ -144,14 +145,20 @@ export default async function PipelinePage({
     { key: "created", direction: "desc" },
   );
   if (!dealFields.ok) return <ErrorBox error={dealFields.error} showCode={role === "praxis_admin"} />;
-  const dealFieldValues = await readFieldValuesForRecords(
-    supabase,
-    tenantId,
-    dealFields.data.active.map((field) => field.id),
-    openCards.map((card) => card.id),
-  );
+  const [dealFieldValues, cardFacts] = await Promise.all([
+    readFieldValuesForRecords(
+      supabase,
+      tenantId,
+      dealFields.data.active.map((field) => field.id),
+      openCards.map((card) => card.id),
+    ),
+    attachPipelineCardFacts(supabase, tenantId, openCards, today),
+  ]);
   if (!dealFieldValues.ok) {
     return <ErrorBox error={dealFieldValues.error} showCode={role === "praxis_admin"} />;
+  }
+  if (!cardFacts.ok) {
+    return <ErrorBox error={cardFacts.error} showCode={role === "praxis_admin"} />;
   }
   return (
     <>
@@ -181,7 +188,7 @@ export default async function PipelinePage({
         archivedPipelines={allPipelines.data.filter((row) => row.archived_at !== null)}
         pipeline={pipeline}
         stages={stages.data}
-        cards={openCards}
+        cards={cardFacts.data}
         currency={tenantCurrency}
         canManage={can(role, "settings.write")}
         canClose={can(role, "contacts.write")}

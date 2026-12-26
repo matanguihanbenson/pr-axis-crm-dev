@@ -1,4 +1,5 @@
-import type { OpportunityCard } from "@/lib/db/types";
+import type { CardMoneyOwed, OpportunityCard } from "@/lib/db/types";
+import { invoiceMoneyWords } from "@/lib/invoice-words";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -57,4 +58,23 @@ export function quietDaysLast(at: string | null, now = new Date()): number | nul
 export function quietLine(days: number | null): string | null {
   if (days === null || days <= QUIET_AFTER_DAYS) return null;
   return `Quiet for ${days} days`;
+}
+
+/** The newest activity on the card's contact, in quiet words. */
+export function lastSpokeLine(at: string | null, now = new Date()): string {
+  if (!at) return "No contact yet";
+  const time = new Date(at).getTime();
+  if (Number.isNaN(time)) return "No contact yet";
+  const days = Math.max(0, Math.floor((now.getTime() - time) / DAY_MS));
+  if (days === 0) return "Last spoke today";
+  if (days === 1) return "Last spoke yesterday";
+  return `Last spoke ${days} days ago`;
+}
+
+/** "$450 owed, oldest 12 days late" when the client has sent invoices with a balance. */
+export function owedLine(fact: CardMoneyOwed | null | undefined): string | null {
+  if (!fact || fact.owedCents <= 0) return null;
+  const owed = `${invoiceMoneyWords(fact.owedCents, fact.currency)} owed`;
+  if (fact.oldestDaysLate == null || fact.oldestDaysLate <= 0) return owed;
+  return `${owed}, oldest ${fact.oldestDaysLate} ${fact.oldestDaysLate === 1 ? "day" : "days"} late`;
 }

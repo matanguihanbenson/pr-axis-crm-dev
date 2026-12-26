@@ -39,6 +39,7 @@ export async function saveFollowUp(id: string, version: string, input: unknown) 
   }
 }
 import { can } from "@/lib/auth/roles";
+import { dateInZone } from "@/lib/booking";
 import { getClientSession } from "@/lib/auth/session";
 import { recordActivity, userActor } from "@/lib/db/activity";
 import { createCompany, listCompanyChoices, setContactCompany, updateCompany } from "@/lib/db/companies";
@@ -54,6 +55,7 @@ import {
   pipelineTags,
   type PipelineBoardData,
 } from "@/lib/db/opportunities-board";
+import { attachPipelineCardFacts } from "@/lib/db/pipeline-card-facts";
 import {
   checkWrites,
   listFieldDefs,
@@ -949,19 +951,28 @@ export async function loadPipelineViewAction(input: {
 
     const openCards = openPipelineCards(cards.data, stages.data);
     const allTags = pipelineTags(cards.data);
-    const values = await readFieldValuesForRecords(
-      supabase,
-      tenantId,
-      dealFields.data.active.map((field) => field.id),
-      openCards.map((card) => card.id),
-    );
+    const [values, facts] = await Promise.all([
+      readFieldValuesForRecords(
+        supabase,
+        tenantId,
+        dealFields.data.active.map((field) => field.id),
+        openCards.map((card) => card.id),
+      ),
+      attachPipelineCardFacts(
+        supabase,
+        tenantId,
+        openCards,
+        dateInZone(new Date(), session.data.tenant.timezone ?? "UTC"),
+      ),
+    ]);
     if (!values.ok) throw values.error;
+    if (!facts.ok) throw facts.error;
 
     return {
       ok: true,
       data: {
         stages: stages.data,
-        cards: openCards,
+        cards: facts.data,
         allTags,
         dealFieldValues: values.data,
       },

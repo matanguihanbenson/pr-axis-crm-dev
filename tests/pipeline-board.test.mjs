@@ -23,8 +23,9 @@ if (!url || !anonKey || !serviceKey) {
   console.log("SKIP pipeline board test: Supabase environment is not set.");
 } else {
   const { listOpportunityCards } = await import("@/lib/db/opportunities");
-  const { DEFAULT_NEXT_ACTION } = await import("@/components/client/pipeline/deal-labels");
+  const { DEFAULT_NEXT_ACTION, owedLine } = await import("@/components/client/pipeline/deal-labels");
   const { listPipelines, listStagesForPipeline } = await import("@/lib/db/pipeline");
+  const { attachPipelineCardFacts } = await import("@/lib/db/pipeline-card-facts");
   const { PipelineStageHeading } = await import("@/components/client/pipeline/PipelineStageHeading");
   const { PipelineValueHeader } = await import("@/components/client/pipeline/PipelineValueHeader");
   const {
@@ -162,6 +163,7 @@ if (!url || !anonKey || !serviceKey) {
 
     const shared = await makeContact(tenantA, "Shared Person", null);
     const quiet13 = await makeContact(tenantA, "Quiet Thirteen", "2026-12-01T12:00:00Z");
+    ids.quiet13Contact = quiet13;
     const quiet14 = await makeContact(tenantA, "Quiet Fourteen", "2026-11-30T12:00:00Z");
     excludedContact = await makeContact(tenantA, "Lost Person", null);
 
@@ -217,6 +219,50 @@ if (!url || !anonKey || !serviceKey) {
       .update({ closed_at: "2026-12-05T10:00:00Z" })
       .eq("id", ids.closedInOpenStage);
     assert.equal(closedAt.error, null, String(closedAt.error));
+
+    const invoices = await service.from("customer_invoices").insert([
+      {
+        tenant_id: tenantA,
+        number: `INV-${stamp}-1`,
+        contact_id: quiet13,
+        issue_date: "2026-11-18",
+        due_date: "2026-12-02",
+        currency: "USD",
+        state: "sent",
+        total_cents: 30000,
+      },
+      {
+        tenant_id: tenantA,
+        number: `INV-${stamp}-2`,
+        contact_id: quiet13,
+        issue_date: "2026-11-24",
+        due_date: "2026-12-08",
+        currency: "USD",
+        state: "sent",
+        total_cents: 15000,
+      },
+      {
+        tenant_id: tenantA,
+        number: `INV-${stamp}-3`,
+        contact_id: shared,
+        issue_date: "2026-11-01",
+        due_date: "2026-11-15",
+        currency: "USD",
+        state: "draft",
+        total_cents: 99900,
+      },
+      {
+        tenant_id: tenantA,
+        number: `INV-${stamp}-4`,
+        contact_id: shared,
+        issue_date: "2026-11-01",
+        due_date: "2026-11-15",
+        currency: "USD",
+        state: "paid",
+        total_cents: 88800,
+      },
+    ]);
+    assert.equal(invoices.error, null, String(invoices.error));
 
     const pipelinesB = await listPipelines(service, tenantB);
     pipelineB = pipelinesB.data[0].id;
@@ -316,6 +362,24 @@ if (!url || !anonKey || !serviceKey) {
     });
     return { cards: cards.data, summary };
   }
+
+  test("each open card carries its client's money owed from one board read", async () => {
+    const { cards } = await board();
+    const withFacts = await attachPipelineCardFacts(clientA, tenantA, cards, TODAY);
+    assert.equal(withFacts.ok, true, JSON.stringify(withFacts));
+    if (!withFacts.ok) return;
+    const quiet = withFacts.data.find((card) => card.id === ids.quiet13);
+    assert.ok(quiet, "the quiet deal card is present");
+    assert.deepEqual(quiet.money_owed, {
+      owedCents: 45000,
+      currency: "USD",
+      oldestDaysLate: 12,
+    });
+    assert.equal(owedLine(quiet.money_owed), "$450 owed, oldest 12 days late");
+    const sharedCard = withFacts.data.find((card) => card.id === ids.noValue);
+    assert.equal(sharedCard.money_owed, null, "draft and paid invoices are not owed");
+    assert.equal(owedLine(sharedCard.money_owed), null);
+  });
 
   test("only this business's deals are read and totalled", async () => {
     const { cards, summary } = await board();

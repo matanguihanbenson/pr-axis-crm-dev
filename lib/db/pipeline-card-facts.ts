@@ -1,0 +1,71 @@
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-words";
+import { query, type Result } from "./result";
+import type { CardMoneyOwed, OpportunityCard } from "./types";
+
+type InvoiceOwedRow = {
+  contact_id: string | null;
+  due_date: string;
+  currency: string | null;
+  state: CustomerInvoiceState;
+  total_cents: number | string;
+  payments: Array<{ amount_cents: number | string }> | null;
+};
+
+/**
+ * The money each card's client still owes, read once for the whole board.
+ * Only sent invoices with a balance count, the same rule the Statement and
+ * invoice list use. The oldest late day is the oldest due day past today.
+ */
+export async function attachPipelineCardFacts(
+  supabase: SupabaseClient,
+  tenantId: string,
+  cards: OpportunityCard[],
+  today: string,
+): Promise<Result<OpportunityCard[]>> {
+  if (cards.length === 0) return { ok: true, data: cards };
+  const contactIds = [...new Set(cards.map((card) => card.contact.id))];
+  const result = await query<InvoiceOwedRow[]>(() =>
+    supabase
+      .from("customer_invoices")
+      .select(
+        "contact_id, due_date, currency, state, total_cents, payments:customer_invoice_payments(amount_cents)",
+      )
+      .eq("tenant_id", tenantId)
+      .in("contact_id", contactIds)
+      .eq("state", "sent")
+      .order("due_date", { ascending: true }),
+  );
+  if (!result.ok) return result;
+
+  const rows = Array.isArray(result.data) ? result.data : [];
+  const byContact = new Map<string, CardMoneyOwed>();
+  for (const row of rows) {
+    if (!row.contact_id || row.state !== "sent") continue;
+    const totalCents = Number(row.total_cents);
+    const paidCents = (row.payments ?? []).reduce((sum, payment) => {
+      const amount = Number(payment.amount_cents);
+      return Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
+    }, 0);
+    const owedCents = Math.max(totalCents - paidCents, 0);
+    if (!Number.isFinite(owedCents) || owedCents <= 0) continue;
+    const overdueDays = invoiceOverdueDaysFor(row.state, row.due_date, owedCents, today);
+    const existing = byContact.get(row.contact_id);
+    const oldestDaysLate = Math.max(existing?.oldestDaysLate ?? 0, overdueDays ?? 0);
+    byContact.set(row.contact_id, {
+      owedCents: (existing?.owedCents ?? 0) + owedCents,
+      currency: existing?.currency ?? (row.currency ? row.currency.toUpperCase() : null),
+      oldestDaysLate: oldestDaysLate > 0 ? oldestDaysLate : null,
+    });
+  }
+
+  return {
+    ok: true,
+    data: cards.map((card) => ({
+      ...card,
+      money_owed: byContact.get(card.contact.id) ?? null,
+    })),
+  };
+}
