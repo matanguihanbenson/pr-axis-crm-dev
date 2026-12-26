@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
@@ -123,7 +123,8 @@ test("the activity row carries the record id and the webhook sends it", () => {
   const activity = readFileSync("lib/db/activity.ts", "utf8");
   assert.match(activity, /target_id: input\.targetId \?\? null/);
   assert.match(activity, /recordId: input\.targetId \?\? null/);
-  assert.match(activity, /target_label, target_id, reason, created_at/);
+  assert.match(activity, /target_label: input\.targetLabel\.slice\(0, 240\)/);
+  assert.match(activity, /source: input\.source\?\.trim\(\)\.slice\(0, 120\) \|\| null/);
 });
 
 test("each new event records one row with its own id", () => {
@@ -187,17 +188,17 @@ test("the older call sites name their record too", () => {
   assert.equal(plan.includes("targetId"), false);
 });
 
-test("the contact Timeline reads the lead and form rows once", () => {
-  const story = readFileSync("lib/contact-story.ts", "utf8");
-  assert.ok(story.includes('"lead.created"'));
-  assert.ok(story.includes('"form.submitted"'));
-  assert.ok(story.includes("Lead added:"));
-  assert.ok(story.includes("Website form submitted by"));
+test("the contact Timeline builds With this person from its own record rows", () => {
+  assert.equal(existsSync("lib/contact-story.ts"), false, "the old story reader is gone");
   const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
-  assert.ok(timeline.includes('.in("action", ["lead.created", "form.submitted"])'));
-  assert.ok(timeline.includes('.eq("target_id", contactId)'));
-  assert.ok(timeline.includes("href: `/contacts/${contactId}`"));
-  // Task done and quote sent already have a row from their own table.
+  assert.ok(timeline.includes("buildContactWithPerson({"));
+  assert.ok(timeline.includes('.from("quotes")'));
+  assert.ok(timeline.includes('.from("customer_invoices")'));
+  assert.ok(timeline.includes('.from("task_history")'));
+  assert.ok(timeline.includes('.from("messages")'));
+  assert.equal(timeline.includes("activity_log"), false, "the Timeline does not repeat activity rows");
+  assert.equal(timeline.includes('"lead.created"'), false);
+  assert.equal(timeline.includes('"form.submitted"'), false);
   assert.equal(timeline.includes('"task.completed"'), false);
   assert.equal(timeline.includes('"quote.sent"'), false);
 });

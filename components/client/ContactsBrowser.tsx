@@ -6,6 +6,7 @@ import { ArchiveRestore, Users } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { loadContactsPageAction } from "@/app/(client)/contacts/actions";
 import { setContactsArchivedAction, setContactsDeletedAction } from "@/app/(client)/bulk/actions";
+import { AddPersonDialog } from "@/components/client/AddPersonDialog";
 import { BulkActionBar, type BulkProgress } from "@/components/client/BulkActionBar";
 import { ContactFilters } from "@/components/client/ContactFilters";
 import { ContactRowActions } from "@/components/client/contacts/ContactRowActions";
@@ -416,6 +417,7 @@ export function ContactsBrowser({
   const stripFilterActive = Boolean(view.filter && view.filter !== "contacts");
   const filtering = Boolean(view.q || view.company || view.tag || stripFilterActive);
   const hasFilters = Boolean(filtering || view.showDeleted);
+  const firstRun = !hasFilters && data.allTotal === 0;
   const clearStripHref = contactsHref({ ...view, filter: null, page: 1 });
   const pageCount = Math.max(1, Math.ceil(data.total / CONTACTS_PAGE_SIZE));
   const tableParams: TableParams = {
@@ -597,12 +599,16 @@ export function ContactsBrowser({
                           ? "Try another filter or clear the filters."
                           : view.showDeleted
                             ? "Deleted contacts stay here for 30 days and can be restored from their record."
-                            : "Win a lead on the Pipeline page, and the person appears here."
+                            : firstRun
+                              ? "A contact is a customer you work with, and their phone, email and company stay in one place here."
+                              : "Win a lead on the Pipeline page, and the person appears here."
                   }
                   action={
                     hasFilters ? (
                       <Button onClick={clearFilters}>{searching ? "Clear search" : "Clear filters"}</Button>
-                    ) : view.showDeleted ? undefined : (
+                    ) : view.showDeleted ? undefined : firstRun ? (
+                      <AddPersonDialog triggerLabel="Add contact" triggerClassName="min-h-11" />
+                    ) : (
                       <Button href="/pipeline">Go to the Pipeline</Button>
                     )
                   }
