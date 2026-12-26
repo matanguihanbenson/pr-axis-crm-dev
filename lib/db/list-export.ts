@@ -664,7 +664,15 @@ async function readQuotesExport(
     "Currency",
   ];
   const currency = tenant.currency_code ?? "";
-  const rows = quotes.data.map((quote) => [
+  const exportOrder = params.order === "order-biggest" || params.order === "order-waiting" ? params.order : null;
+  const orderedQuotes = exportOrder
+    ? [...quotes.data].sort((left, right) =>
+        exportOrder === "order-biggest"
+          ? right.totalCents - left.totalCents
+          : left.createdAt.localeCompare(right.createdAt),
+      )
+    : quotes.data;
+  const rows = orderedQuotes.map((quote) => [
     quote.number,
     quote.contactName ?? "",
     quote.statusWords,
@@ -676,7 +684,11 @@ async function readQuotesExport(
   return {
     ok: true,
     data: {
-      filename: listExportFilename("quotes", status, today),
+      filename: listExportFilename(
+        "quotes",
+        status !== "all" ? status : params.order === "order-biggest" || params.order === "order-waiting" ? params.order : null,
+        today,
+      ),
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },

@@ -42,6 +42,9 @@ import {
   QUOTE_STRIP_FILTERS,
   quoteListDateLabel,
   quoteListHref,
+  quoteOrder,
+  QUOTE_ORDERS,
+  QUOTE_ORDER_LABEL,
   quoteListSummary,
   quoteStripEmptyLine,
   quoteStripLabel,
@@ -60,7 +63,7 @@ const views = ["all", "draft", "sent", "accepted", "declined", "expired"] as con
 const statuses = [...views, "nudge", ...QUOTE_STRIP_FILTERS] as const;
 
 export default async function QuotesPage({ searchParams }: {
-  searchParams: Promise<{ status?: string; page?: string; company?: string; contact?: string; q?: string }>;
+  searchParams: Promise<{ status?: string; page?: string; company?: string; contact?: string; q?: string; order?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -95,6 +98,7 @@ export default async function QuotesPage({ searchParams }: {
   const companyId = z.string().uuid().optional().catch(() => undefined).parse(params.company);
   const contactId = z.uuid().safeParse(params.contact).success ? params.contact : undefined;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 80) : "";
+  const order = quoteOrder(params.order);
   const [quotes, summaryRows, contactName] = await Promise.all([
     listQuotes(supabase, tenant.id, today, {
       page,
@@ -133,7 +137,7 @@ export default async function QuotesPage({ searchParams }: {
   const allTotal = quotes.allTotal ?? total;
   const pages = Math.ceil(total / QUOTE_PAGE_SIZE);
   const href = (index: number) =>
-    quoteListHref({ query, status, companyId, contactId, page: index });
+    quoteListHref({ query, status, companyId, contactId, page: index, order });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
   const quoteFactRead = await readQuoteFacts(supabase, tenant.id, { today, timeZone, currency });
@@ -153,7 +157,21 @@ export default async function QuotesPage({ searchParams }: {
   const mailReady = Boolean(platformFromAddress());
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
   const viewHref = (value: string) =>
-    quoteListHref({ query, status: value, companyId, contactId });
+    quoteListHref({ query, status: value, companyId, contactId, order });
+  const orderItems = QUOTE_ORDERS.map((value) => ({
+    value,
+    label: QUOTE_ORDER_LABEL[value],
+    href: quoteListHref({ query, status, companyId, contactId, order: value }),
+    isActive: order === value,
+  }));
+  const listRows =
+    order === "newest"
+      ? quotes.data
+      : [...quotes.data].sort((left, right) =>
+          order === "biggest"
+            ? right.totalCents - left.totalCents
+            : left.createdAt.localeCompare(right.createdAt),
+        );
   const clearContactHref = quoteListHref({ query, status, companyId });
   const searching = Boolean(query);
   const clearStripHref = quoteListHref({ query, companyId, contactId });
@@ -231,14 +249,16 @@ export default async function QuotesPage({ searchParams }: {
                 company: companyId,
                 contact: contactId,
                 q: query || undefined,
+                order: order === "newest" ? undefined : `order-${order}`,
               }}
             />
           </div>
+          <ViewSwitcher label="Quote order" items={orderItems} />
           {contactId ? (
             <ContactFilterChip name={contactName.data} clearHref={clearContactHref} />
           ) : null}
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between">
-            <QuotesSearch query={query} status={status} companyId={companyId} contactId={contactId} />
+            <QuotesSearch query={query} status={status} companyId={companyId} contactId={contactId} order={order} />
             <p role="status" aria-live="polite" className="text-sm font-medium tabular-nums text-ink">
               {listCountLine({ shown: total, total: allTotal, one: "quote", many: "quotes" })}
               <span className="font-normal text-muted"> · Newest first</span>
@@ -286,7 +306,7 @@ export default async function QuotesPage({ searchParams }: {
             <DataTable
               embedded
               rowHref={(quote) => `/quotes/${quote.id}`}
-              rows={quotes.data}
+              rows={listRows}
               getRowKey={(quote) => quote.id}
               actions={(quote) => (
                 <RowActions

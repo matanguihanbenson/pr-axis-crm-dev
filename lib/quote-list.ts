@@ -130,21 +130,37 @@ export function quoteSearchOrFilter(search: string, contactIds: readonly string[
   return filters.join(",");
 }
 
+export const QUOTE_ORDERS = ["newest", "biggest", "waiting"] as const;
+export type QuoteOrder = (typeof QUOTE_ORDERS)[number];
+
+export const QUOTE_ORDER_LABEL: Record<QuoteOrder, string> = {
+  newest: "Newest first",
+  biggest: "Biggest first",
+  waiting: "Waiting longest",
+};
+
+export function quoteOrder(value: unknown): QuoteOrder {
+  return value === "biggest" || value === "waiting" ? value : "newest";
+}
+
 export function quoteListHref({
   query,
   status,
   companyId,
   contactId,
   page,
+  order,
 }: {
   query?: string;
   status?: string;
   companyId?: string;
   contactId?: string;
   page?: number;
+  order?: QuoteOrder;
 }): string {
   const params = new URLSearchParams();
   if (status && status !== "all") params.set("status", status);
+  if (order && order !== "newest") params.set("order", order);
   if (query?.trim()) params.set("q", query.trim());
   if (companyId) params.set("company", companyId);
   if (contactId) params.set("contact", contactId);

@@ -30,6 +30,8 @@ const VIEW_SLUG: Partial<Record<ListExportNameKind, Record<string, string>>> = {
     declined: "declined",
     expired: "expired",
     nudge: "needs-a-nudge",
+    "order-biggest": "biggest-first",
+    "order-waiting": "waiting-longest",
   },
 };
 

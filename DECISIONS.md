@@ -7028,3 +7028,25 @@ Why: Ana can download two views in one day and tell them apart, and a file that 
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/list-export-name.test.mjs` passes 4 tests: the view names, the date name for an unfiltered list, seven different names for seven views, and every builder calling the one function. No download was run, so no file was opened. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/list-export-name.ts; lib/db/list-export.ts; lib/invoice-list.ts; lib/payment-list.ts; tests/list-export-name.test.mjs; D-590.
+
+ID: D-592
+Date: 2026-12-26
+Owner: help and screen check chat
+Area: Help copy, Reports, company, invoices, expenses, shared tables and dialogs
+Problem: The help copy for the new Reports, company, invoice and Expenses screens was not in the guide, and the new cards and the reminder row action were never checked on screen. The signed-in check found invoice row actions clipped at 320 px and a horizontal scrollbar in the reminder dialog for a long email. The labels of the words shipped by the contacts, global search, follow-ups and projects chats were not in the help label lists.
+Decision: `lib/guides-content.ts` now carries the six supplied help blocks: the Reports payments and currency step, the company Money with this company currency sentence, the invoice search step, the row reminder step, the download Currency column, and the Expenses Where your money went step with its empty and no-currency lines. The labels for the other chats' shipped words now replace the stale ones in the contacts, find-anything-fast, follow-ups and projects articles. Row actions in `components/shared/DataTable.tsx` and `components/shared/RowActions.tsx` now wrap below `xl` only, so phone rows stay inside the card and desktop rows keep one line. `components/shared/ConfirmDialog.tsx` wraps the long reminder description anywhere, and `components/shared/Modal.tsx` hides horizontal overflow in the body. No migration, no new table.
+Why: Help must name the words the app shows, and a phone row or dialog must not hide its own controls or text.
+Status: agent's call - pending riv
+Outcome: `npm run check:help` passes: 82 articles, 14 topics, 350 addresses, 2526 labels, 164 cross-links and 38 pictures. `npx tsc --noEmit` passes. `npm run check:decisions` passes. The signed-in screen check covered 176 states at 1280 px and 320 px across charcoal, midnight, sand and forest in light and dark, with long contact, company, category and invoice names, populated and empty states and the no-currency states. Every target card and the reminder row had no overlap or clipping and 44 px phone targets; only pre-existing small controls outside the new surfaces were noted. The full screenshot pass was stopped after the row and dialog fixes, so the final visual pass was not completed. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/guides-content.ts; lib/expense-shape.ts; components/shared/DataTable.tsx; components/shared/RowActions.tsx; components/shared/ConfirmDialog.tsx; components/shared/Modal.tsx; D-565; D-571; D-572; D-573.
+
+ID: D-592
+Date: 2026-12-26
+Owner: quotes order chat
+Area: Quotes list
+Problem: Quotes was the only list with no order row, so Ana could not put the biggest quote first or find the quote that waited longest.
+Decision: The Quotes page has an order row (**Newest first**, **Biggest first**, **Waiting longest**), beside its status row. `quoteListHref` carries `order`, and `QuotesSearch` passes it on, so the search word, the status and the order stay in the address. The page sorts the one read it already has: newest by created date, biggest by total, waiting longest by oldest created date first. The download receives the order and sorts the same read the same way. `listExportFilename` gains two views, `order-biggest` to `quotes-biggest-first.csv` and `order-waiting` to `quotes-waiting-longest.csv`, used only when no status is chosen; with a status the file keeps the status name, so the two files never collide. No migration, no new table, one read, no query per row.
+Why: Quotes now orders the way the other lists do, and the download still matches the screen.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/quote-orders.test.mjs` passes 3 tests: the three orders, the address that keeps the search word and the status, the two order names, and the page and export sorting the one read. No browser check, so the row was not looked at. No download was run. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/quote-list.ts; app/(client)/quotes/page.tsx; components/client/quotes/QuotesSearch.tsx; lib/db/list-export.ts; lib/list-export-name.ts; tests/quote-orders.test.mjs; D-591.

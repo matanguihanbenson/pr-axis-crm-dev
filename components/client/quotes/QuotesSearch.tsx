@@ -4,18 +4,20 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { SearchField } from "@/components/shared/SearchField";
 import { Button } from "@/components/ui/Button";
-import { quoteListHref } from "@/lib/quote-list";
+import { quoteListHref, type QuoteOrder } from "@/lib/quote-list";
 
 export function QuotesSearch({
   query,
   status,
   companyId,
   contactId,
+  order,
 }: {
   query: string;
   status: string;
   companyId?: string;
   contactId?: string;
+  order?: QuoteOrder;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState(query);
@@ -30,7 +32,7 @@ export function QuotesSearch({
 
   function go(nextQuery: string) {
     router.replace(
-      quoteListHref({ query: nextQuery, status, companyId, contactId }),
+      quoteListHref({ query: nextQuery, status, companyId, contactId, order }),
       { scroll: false },
     );
   }
