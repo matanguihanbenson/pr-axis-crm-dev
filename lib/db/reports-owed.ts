@@ -13,6 +13,7 @@ import {
   type OwedBandKey,
 } from "@/lib/report-owed";
 import { query, type Result } from "./result";
+import { invoiceLateBand, type InvoiceLateFilter } from "@/lib/invoice-list";
 
 export const OWED_PAGE_SIZE = 25;
 export const OWED_MAX_ROWS = 500;
@@ -135,6 +136,23 @@ export async function getReportOwedAge(
       })),
     },
   };
+}
+
+/**
+ * The count and amount owed for one Invoices age filter. It reads the same
+ * age function the Reports block uses, so the list line and the block agree.
+ */
+export async function getInvoiceLateBandSummary(
+  supabase: SupabaseClient,
+  tenantId: string,
+  filter: InvoiceLateFilter,
+  options: { today: string },
+): Promise<Result<{ count: number; owedCents: number }>> {
+  const age = await getReportOwedAge(supabase, tenantId, options);
+  if (!age.ok) return age;
+  const key = invoiceLateBand(filter);
+  const band = age.data.bands.find((entry) => entry.key === key);
+  return { ok: true, data: { count: band?.count ?? 0, owedCents: band?.owedCents ?? 0 } };
 }
 
 /**

@@ -172,10 +172,18 @@ test("the page, export and migration wire the strip, Showing line and filters", 
   assert.match(page, /dueFrom: lateWindow\?\.dueFrom/);
   assert.match(page, /stripFilter === "overdue"\s*\n\s*\? today/);
   assert.match(page, /filter: listFilter/);
+  assert.match(page, /getInvoiceLateBandSummary\(supabase, tenant\.id, lateFilter, \{ today \}\)/);
+  assert.match(page, /invoiceLateSummaryWords\(/);
+  assert.match(page, /lateSummary\.data\.count > 0/);
 
   const exportReader = readFileSync("lib/db/list-export.ts", "utf8");
   assert.match(exportReader, /isInvoiceStripFilter\(params\.filter\)/);
-  assert.match(exportReader, /overdueBefore: stripFilter === "overdue" \? today : undefined/);
+  assert.match(exportReader, /parseInvoiceLateFilter\(params\.filter\)/);
+  assert.match(exportReader, /lateFilter \? invoiceLateCsvFileName\(lateFilter\) : `invoices-\$\{today\}\.csv`/);
+  assert.match(exportReader, /dueFrom: lateWindow\?\.dueFrom/);
+  assert.match(exportReader, /overdueBefore: lateWindow/);
+  assert.match(exportReader, /\|\| lateFilter\s*\n\s*\? true/);
+  assert.match(exportReader, /\n\s*: stripFilter === "overdue"\s*\n\s*\? today\s*\n\s*: undefined/,);
   assert.match(exportReader, /stripFilter === "paid-month"/);
   assert.match(exportReader, /sentWithBalance:/);
 

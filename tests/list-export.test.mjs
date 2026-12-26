@@ -23,6 +23,7 @@ if (!url || !serviceKey) {
 const { readListExport } = await import("@/lib/db/list-export");
 const { todayIn } = await import("@/lib/db/quotes");
 const { listCustomerInvoices } = await import("@/lib/db/customer-invoices");
+const { invoiceLateWindow } = await import("@/lib/invoice-list");
 const { getVisitsPage } = await import("@/lib/db/visits");
 const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
 const { reportRange } = await import("@/lib/db/reports");
@@ -811,6 +812,61 @@ test("report-filtered invoices export matches the visible filtered list", async 
     `INV-REP-NOV-${stamp}`,
     `INV-REP-OPEN-${stamp}`,
   ].sort());
+});
+
+test("an age-filtered invoices export keeps the due window and names the file", async () => {
+  const tenantAO = { id: tenantA, timezone: "UTC", currency_code: "USD" };
+  const window = invoiceLateWindow("late-8-30", TODAY);
+  const visible = await listCustomerInvoices(service, tenantA, TODAY, {
+    state: "sent",
+    sentWithBalance: true,
+    overdueBefore: window.dueBefore,
+    dueFrom: window.dueFrom,
+  });
+  assert.equal(visible.ok, true, String(visible.error));
+
+  const result = await readListExport(
+    service,
+    tenantAO,
+    { kind: "invoices", filter: "late-8-30" },
+    { now: NOW },
+  );
+  assert.equal(result.ok, true, String(result.ok ? "" : result.error));
+  assert.equal(result.data.filename, "invoices-8-to-30-days-late.csv");
+  const rows = rowsOf(result);
+  assert.deepEqual(rows[0], [
+    "Number",
+    "Customer name",
+    "Status",
+    "Issue date",
+    "Due date",
+    "Total",
+    "Amount paid",
+    "Balance",
+  ]);
+  const numbers = rows.slice(1).map((row) => row[0]);
+  assert.equal(numbers.length, visible.data.total, "same rows as the filtered list");
+  assert.equal(numbers.includes(`INV-REP-NOV-${stamp}`), true, "the 26 days late invoice");
+  assert.equal(numbers.includes(`INV-REP-DEC-${stamp}`), false, "not an invoice that is not due yet");
+
+  const older = await readListExport(
+    service,
+    tenantAO,
+    { kind: "invoices", filter: "late-over-30" },
+    { now: NOW },
+  );
+  assert.equal(older.ok, true, String(older.ok ? "" : older.error));
+  assert.equal(older.data.filename, "invoices-more-than-30-days-late.csv");
+  assert.equal(rowsOf(older).length, 1, "headers only when nothing is over 30 days late");
+
+  const recent = await readListExport(
+    service,
+    tenantAO,
+    { kind: "invoices", filter: "late-1-7" },
+    { now: NOW },
+  );
+  assert.equal(recent.ok, true, String(recent.ok ? "" : recent.error));
+  assert.equal(recent.data.filename, "invoices-1-to-7-days-late.csv");
 });
 
 test("report-filtered visits export matches the visible filtered list", async () => {

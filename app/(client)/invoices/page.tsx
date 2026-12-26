@@ -30,6 +30,7 @@ import {
 } from "@/lib/db/customer-invoices";
 import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
 import { getInvoicesStripSummary } from "@/lib/db/invoices-summary";
+import { getInvoiceLateBandSummary } from "@/lib/db/reports-owed";
 import { readContactFilterName } from "@/lib/db/contact-filter";
 import { readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
@@ -39,6 +40,7 @@ import { logPageFailure } from "@/lib/errors/page";
 import {
   filterInvoiceRows,
   invoiceLateLabel,
+  invoiceLateSummaryWords,
   invoiceLateWindow,
   parseInvoiceLateFilter,
   INVOICE_LIST_EMPTY,
@@ -133,7 +135,15 @@ export default async function InvoicesPage({
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
 
   // Six independent reads, so the page waits on one round trip, not six.
-  const [invoices, contactName, summary, stripSummary, reminderMode, invoiceLimitLine] = await Promise.all([
+  const [
+    invoices,
+    contactName,
+    summary,
+    stripSummary,
+    reminderMode,
+    invoiceLimitLine,
+    lateSummary,
+  ] = await Promise.all([
     listCustomerInvoices(supabase, tenant.id, today, {
       state: stateFilter,
       companyId,
@@ -161,6 +171,9 @@ export default async function InvoicesPage({
     getInvoicesStripSummary(supabase, tenant.id, { today, timeZone }),
     getCustomerInvoiceReminderMode(supabase, tenant.id),
     readPlanLimitLine(supabase, tenant.id, "invoices_month"),
+    lateFilter
+      ? getInvoiceLateBandSummary(supabase, tenant.id, lateFilter, { today })
+      : Promise.resolve(null),
   ]);
   if (!invoices.ok) {
     return (
@@ -194,6 +207,13 @@ export default async function InvoicesPage({
     return (
       <PanelError
         failure={await logPageFailure(reminderMode.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  if (lateSummary && !lateSummary.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(lateSummary.error, { tenantId: tenant.id, module: "quotes" })}
       />
     );
   }
@@ -343,6 +363,15 @@ export default async function InvoicesPage({
           >
             clear the filter
           </Link>
+        </p>
+      ) : null}
+      {lateSummary?.ok && lateSummary.data.count > 0 ? (
+        <p className="text-sm tabular-nums text-ink">
+          {invoiceLateSummaryWords(
+            lateSummary.data.count,
+            lateSummary.data.owedCents,
+            tenant.currency_code ?? null,
+          )}
         </p>
       ) : null}
       {report ? (

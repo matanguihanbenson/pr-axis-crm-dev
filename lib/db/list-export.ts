@@ -4,7 +4,13 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { dateInZone } from "@/lib/booking";
 import { INVOICE_STATES, type CustomerInvoiceState } from "@/lib/invoice-words";
-import { invoiceStripWindow, isInvoiceStripFilter } from "@/lib/invoice-list";
+import {
+  invoiceLateCsvFileName,
+  invoiceLateWindow,
+  invoiceStripWindow,
+  isInvoiceStripFilter,
+  parseInvoiceLateFilter,
+} from "@/lib/invoice-list";
 import { toDownloadCsv } from "@/lib/utils/csv";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
@@ -407,9 +413,11 @@ async function readInvoicesExport(
     ? { ...reportQuery, range: reportRange(reportQuery.key, today, timeZone) }
     : null;
   const stripFilter = !reportQuery && isInvoiceStripFilter(params.filter) ? params.filter : null;
+  const lateFilter = !reportQuery ? parseInvoiceLateFilter(params.filter) : null;
+  const lateWindow = lateFilter ? invoiceLateWindow(lateFilter, today) : null;
   const stripWindow = invoiceStripWindow(today, timeZone);
   const state =
-    report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+    report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue" || lateFilter
       ? ("sent" as const)
       : stripFilter === "drafts"
         ? ("draft" as const)
@@ -427,10 +435,15 @@ async function readInvoicesExport(
           ? { from: stripWindow.monthStart, to: stripWindow.paidMonthEnd }
           : undefined,
     sentWithBalance:
-      report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue"
+      report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue" || lateFilter
         ? true
         : undefined,
-    overdueBefore: stripFilter === "overdue" ? today : undefined,
+    overdueBefore: lateWindow
+      ? lateWindow.dueBefore
+      : stripFilter === "overdue"
+        ? today
+        : undefined,
+    dueFrom: lateWindow?.dueFrom ?? undefined,
   });
   if (!invoices.ok) return invoices;
 
@@ -457,7 +470,7 @@ async function readInvoicesExport(
   return {
     ok: true,
     data: {
-      filename: `invoices-${today}.csv`,
+      filename: lateFilter ? invoiceLateCsvFileName(lateFilter) : `invoices-${today}.csv`,
       csv: toDownloadCsv(headers, rows),
       rowCount: rows.length,
     },

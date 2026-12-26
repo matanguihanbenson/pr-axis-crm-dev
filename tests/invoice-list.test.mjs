@@ -5,11 +5,26 @@ import {
   filterInvoiceRows,
   INVOICE_LIST_EMPTY,
   invoiceDueDateLabel,
+  invoiceLateBand,
+  invoiceLateCsvFileName,
+  invoiceLateSummaryWords,
   invoiceListHref,
   invoiceMatchesSearch,
   parseInvoiceSearch,
 } from "@/lib/invoice-list";
 import { INVOICE_EMPTY } from "@/lib/invoice-words";
+
+test("an age filter names its CSV file and counts its money in words", () => {
+  assert.equal(invoiceLateCsvFileName("late-1-7"), "invoices-1-to-7-days-late.csv");
+  assert.equal(invoiceLateCsvFileName("late-8-30"), "invoices-8-to-30-days-late.csv");
+  assert.equal(invoiceLateCsvFileName("late-over-30"), "invoices-more-than-30-days-late.csv");
+  assert.equal(invoiceLateBand("late-1-7"), "late_1_7");
+  assert.equal(invoiceLateBand("late-8-30"), "late_8_30");
+  assert.equal(invoiceLateBand("late-over-30"), "late_over_30");
+  assert.equal(invoiceLateSummaryWords(3, 240000, "USD"), "3 invoices, $2,400 owed");
+  assert.equal(invoiceLateSummaryWords(1, 5050, "USD"), "1 invoice, $50.50 owed");
+  assert.equal(invoiceLateSummaryWords(2, 240000, "PHP"), "2 invoices, ₱2,400 owed");
+});
 
 const rows = [
   { id: "1", number: "INV-0001", customerName: "Quinn Buyer", companyName: "Buyer Co" },

@@ -1,4 +1,7 @@
+import { invoiceCountWords as owedInvoiceCountWords } from "@/lib/report-owed";
+import type { OwedAgeBandKey } from "@/lib/report-owed";
 import { addDays } from "@/lib/booking";
+import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { listCountLine } from "@/lib/list-count";
 import { quoteListMonthRange } from "@/lib/quote-list";
 import { stripMoneyValues } from "@/lib/strip-money";
@@ -48,9 +51,30 @@ export function invoiceStripEmptyLine(filter: InvoiceStripFilter): string {
  * list reads the bucket from `filter` so search, paging and the clear link keep it.
  */
 export const INVOICE_LATE_FILTERS = [
-  { key: "late-1-7", label: "1 to 7 days late", fromDays: 7, beforeDays: 0 },
-  { key: "late-8-30", label: "8 to 30 days late", fromDays: 30, beforeDays: 7 },
-  { key: "late-over-30", label: "More than 30 days late", fromDays: null, beforeDays: 30 },
+  {
+    key: "late-1-7",
+    label: "1 to 7 days late",
+    csv: "1-to-7-days-late",
+    band: "late_1_7",
+    fromDays: 7,
+    beforeDays: 0,
+  },
+  {
+    key: "late-8-30",
+    label: "8 to 30 days late",
+    csv: "8-to-30-days-late",
+    band: "late_8_30",
+    fromDays: 30,
+    beforeDays: 7,
+  },
+  {
+    key: "late-over-30",
+    label: "More than 30 days late",
+    csv: "more-than-30-days-late",
+    band: "late_over_30",
+    fromDays: null,
+    beforeDays: 30,
+  },
 ] as const;
 
 export type InvoiceLateFilter = (typeof INVOICE_LATE_FILTERS)[number]["key"];
@@ -62,6 +86,26 @@ export function parseInvoiceLateFilter(value: unknown): InvoiceLateFilter | null
 
 export function invoiceLateLabel(filter: InvoiceLateFilter): string {
   return INVOICE_LATE_FILTERS.find((entry) => entry.key === filter)?.label ?? "";
+}
+
+/** The Reports age band that holds exactly the same invoices as this filter. */
+export function invoiceLateBand(filter: InvoiceLateFilter): OwedAgeBandKey {
+  return INVOICE_LATE_FILTERS.find((entry) => entry.key === filter)?.band ?? "late_1_7";
+}
+
+/** "invoices-1-to-7-days-late.csv" for the CSV download of one age bucket. */
+export function invoiceLateCsvFileName(filter: InvoiceLateFilter): string {
+  const slug = INVOICE_LATE_FILTERS.find((entry) => entry.key === filter)?.csv ?? "late";
+  return `invoices-${slug}.csv`;
+}
+
+/** "3 invoices, $2,400 owed" above the list for one age bucket. */
+export function invoiceLateSummaryWords(
+  count: number,
+  owedCents: number,
+  currency: string | null,
+): string {
+  return `${owedInvoiceCountWords(count)}, ${invoiceMoneyWords(owedCents, currency)} owed`;
 }
 
 /** The due-date window for one age bucket, in the business day. */

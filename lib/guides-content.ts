@@ -5859,6 +5859,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The list shows only the invoices for that card, the card is marked active, and the filter stays in the address so a reload keeps it. A line under the cards reads **Showing:** with the card name and **clear the filter**. Press the active card again or press **clear the filter** to show every invoice. **Download CSV** follows the active card and the other filters.",
       },
       {
+        text: "Open one age group from **Reports**, such as **1 to 7 days late**, **8 to 30 days late** or **More than 30 days late**.",
+        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
+      },
+      {
         text: "Type an invoice number or customer name in **Search invoices**.",
         see: "The list shows only matching invoices and the count line shows how many match, for example **4 of 18 invoices**. Press **Clear search** to show all invoices again.",
       },
@@ -5893,7 +5897,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder now**, [[calendar-reviews/payments-page]] to see every payment in one list, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/report-owed.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
@@ -5910,6 +5914,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No payments were received this month.",
       "No draft invoices.",
       "No invoice matches this filter. Press the filter again to clear it.",
+      "1 to 7 days late",
+      "8 to 30 days late",
+      "More than 30 days late",
       "All",
       "Draft",
       "Sent",
