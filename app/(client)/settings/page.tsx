@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { CalendarDays, CreditCard, History, ListChecks, Mail, Plug, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
+import { CalendarDays, CreditCard, History, ListChecks, Mail, Plug, Send, ShieldCheck, Store, UserPlus, Users } from "lucide-react";
 import { ConnectionsSection } from "@/components/shared/ConnectionsSection";
 import { BookingLinkCard } from "@/components/client/BookingLinkCard";
 import { CloseAccountCard } from "@/components/client/CloseAccountCard";
@@ -15,7 +15,7 @@ import { ClientPageFailure } from "@/components/shared/ClientFailure";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
-import { Card, CardBody, CardHeader } from "@/components/ui/Card";
+import { Card, CardHeader } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { bookingSlotSettingsFrom } from "@/lib/booking";
 import { getClientSession, getEnabledModuleIds } from "@/lib/auth/session";
@@ -103,16 +103,12 @@ export default async function SettingsPage({
                 title="Your fields"
                 description="Extra details you track on a person, a company or a deal."
                 icon={<ListChecks className="size-4" aria-hidden />}
+                action={
+                  <Button href="/settings/fields" size="sm">
+                    Open Your fields
+                  </Button>
+                }
               />
-              <CardBody className="border-t border-hairline pt-4">
-                <Button
-                  href="/settings/fields"
-                  size="sm"
-                  icon={<ListChecks className="size-4" aria-hidden />}
-                >
-                  Open Your fields
-                </Button>
-              </CardBody>
             </Card>
           ) : null}
           <p className="text-xs text-muted">
@@ -126,84 +122,67 @@ export default async function SettingsPage({
       id: "team",
       content: (
         <>
-          <Card>
+          <Card className="divide-y divide-hairline">
             <CardHeader
               title="Team"
               description="The people who sign in for this business, and what each one may do."
               icon={<Users className="size-4" aria-hidden />}
-            />
-            <CardBody className="border-t border-hairline pt-4">
-              {canWrite && role === "client_admin" ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    href="/settings/users"
-                    size="sm"
-                    icon={<Users className="size-4" aria-hidden />}
-                  >
-                    Open Users
-                  </Button>
-                  <Button
-                    href="/settings/users?invite=1"
-                    size="sm"
-                    variant="secondary"
-                    icon={<UserPlus className="size-4" aria-hidden />}
-                  >
-                    Invite member
-                  </Button>
-                </div>
-              ) : role === "client_user" ? (
-                <div className="space-y-2">
-                  <Button
-                    href="/settings/users"
-                    size="sm"
-                    variant="secondary"
-                    icon={<Users className="size-4" aria-hidden />}
-                  >
-                    Open Users
-                  </Button>
+              action={
+                canWrite && role === "client_admin" ? (
+                  <section className="flex flex-wrap gap-2">
+                    <Button href="/settings/users" size="sm">
+                      Open Users
+                    </Button>
+                    <Button
+                      href="/settings/users?invite=1"
+                      size="sm"
+                      variant="primary"
+                      icon={<UserPlus className="size-4" aria-hidden />}
+                    >
+                      Invite member
+                    </Button>
+                  </section>
+                ) : role === "client_user" ? (
+                  <section className="space-y-2">
+                    <Button
+                      href="/settings/users"
+                      size="sm"
+                      variant="secondary"
+                    >
+                      Open Users
+                    </Button>
+                    <p className="text-xs text-muted">Only the business owner can manage the team.</p>
+                  </section>
+                ) : (
                   <p className="text-xs text-muted">Only the business owner can manage the team.</p>
-                </div>
-              ) : (
-                <p className="text-xs text-muted">Only the business owner can manage the team.</p>
-              )}
-            </CardBody>
-          </Card>
-          {role === "client_admin" ? (
-            <>
-              <Card>
+                )
+              }
+            />
+            {role === "client_admin" ? (
+              <>
                 <CardHeader
                   title="Sign-in and security"
                   description="See where this account is signed in, and recent sign-in activity."
                   icon={<ShieldCheck className="size-4" aria-hidden />}
+                  action={
+                    <Button href="/settings/security" size="sm">
+                      Open Sign-in and security
+                    </Button>
+                  }
                 />
-                <CardBody className="border-t border-hairline pt-4">
-                  <Button
-                    href="/settings/security"
-                    size="sm"
-                    icon={<ShieldCheck className="size-4" aria-hidden />}
-                  >
-                    Open Sign-in and security
-                  </Button>
-                </CardBody>
-              </Card>
-              <Card>
                 <CardHeader
                   title="Activity"
                   description="See who changed contacts, deals, invoices, the team, and the plan, and when."
                   icon={<History className="size-4" aria-hidden />}
+                  action={
+                    <Button href="/activity" size="sm">
+                      Open Activity
+                    </Button>
+                  }
                 />
-                <CardBody className="border-t border-hairline pt-4">
-                  <Button
-                    href="/activity"
-                    size="sm"
-                    icon={<History className="size-4" aria-hidden />}
-                  >
-                    Open Activity
-                  </Button>
-                </CardBody>
-              </Card>
-            </>
-          ) : null}
+              </>
+            ) : null}
+          </Card>
           {isClientRole(role) ? (
             <DataExportCard canDownload={can(role, "data.export")} />
           ) : null}
@@ -219,62 +198,40 @@ export default async function SettingsPage({
             state={planState?.ok ? planState.data : null}
             catalog={paymentCatalog}
           />
-          <Card>
+          <Card className="divide-y divide-hairline">
             <CardHeader
               title="Plan"
-              description={`Current plan: ${PLAN_LABEL[tenant.plan]}`}
+              description={`Current plan: ${PLAN_LABEL[tenant.plan]}. ${role === "client_admin"
+                ? "Move to another plan or buy an extra business slot."
+                : "Only the business owner can change the plan."}`}
               icon={<CreditCard className="size-4" aria-hidden />}
+              action={
+                role === "client_admin" ? (
+                  <Button href="/settings/plan" size="sm">
+                    Open Plan and payment
+                  </Button>
+                ) : null
+              }
             />
-            <CardBody className="border-t border-hairline pt-4">
-              {role === "client_admin" ? (
-                <>
-                  <p className="text-xs text-muted">
-                    Move to another plan or buy an extra business slot.
-                  </p>
-                  <div className="mt-3">
-                    <Button
-                      href="/settings/plan"
-                      size="sm"
-                      icon={<CreditCard className="size-4" aria-hidden />}
-                    >
-                      Open Plan and payment
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs text-muted">Only the business owner can change the plan.</p>
-              )}
-            </CardBody>
+            <CardHeader
+              title={MODULE_STORE_PAGE.title}
+              description={`${MODULE_STORE_PAGE.description} ${role === "client_admin"
+                ? MODULE_STORE_PAGE.topLine
+                : MODULE_STORE_PAGE.ownerLine}`}
+              icon={<Store className="size-4" aria-hidden />}
+              action={
+                role === "client_admin" ? (
+                  <Button href="/settings/store" size="sm">
+                    {MODULE_STORE_PAGE.open}
+                  </Button>
+                ) : null
+              }
+            />
           </Card>
           <HowToPayCard
             instructions={howToPay?.ok ? howToPay.data : null}
             canEdit={role === "client_admin"}
           />
-          <Card>
-            <CardHeader
-              title={MODULE_STORE_PAGE.title}
-              description={MODULE_STORE_PAGE.description}
-              icon={<Store className="size-4" aria-hidden />}
-            />
-            <CardBody className="border-t border-hairline pt-4">
-              {role === "client_admin" ? (
-                <>
-                  <p className="text-xs text-muted">{MODULE_STORE_PAGE.topLine}</p>
-                  <div className="mt-3">
-                    <Button
-                      href="/settings/store"
-                      size="sm"
-                      icon={<Store className="size-4" aria-hidden />}
-                    >
-                      {MODULE_STORE_PAGE.open}
-                    </Button>
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs text-muted">{MODULE_STORE_PAGE.ownerLine}</p>
-              )}
-            </CardBody>
-          </Card>
         </>
       ),
     },
@@ -282,22 +239,32 @@ export default async function SettingsPage({
       id: "email",
       content: (
         <>
-          {isClientRole(role) ? (
-            <Card>
-              <CardHeader
-                title="Email templates"
-                description="The emails your business sends, with your logo and wording."
-                icon={<Mail className="size-4" aria-hidden />}
-              />
-              <CardBody className="border-t border-hairline pt-4">
-                <Button
-                  href="/settings/emails"
-                  size="sm"
+          {isClientRole(role) || can(role, "contacts.write") ? (
+            <Card className="divide-y divide-hairline">
+              {isClientRole(role) ? (
+                <CardHeader
+                  title="Email templates"
+                  description="The emails your business sends, with your logo and wording."
                   icon={<Mail className="size-4" aria-hidden />}
-                >
-                  Open Email templates
-                </Button>
-              </CardBody>
+                  action={
+                    <Button href="/settings/emails" size="sm">
+                      Open Email templates
+                    </Button>
+                  }
+                />
+              ) : null}
+              {can(role, "contacts.write") ? (
+                <CardHeader
+                  title="Send a test message"
+                  description="Send one message to yourself to check the wording and delivery."
+                  icon={<Send className="size-4" aria-hidden />}
+                  action={
+                    <Button href="/settings/test-message" size="sm">
+                      Send a test message
+                    </Button>
+                  }
+                />
+              ) : null}
             </Card>
           ) : null}
           <EmailSendingDomainCard
@@ -305,24 +272,6 @@ export default async function SettingsPage({
             canWrite={role === "client_admin"}
             suggestedDomain={suggestedDomain}
           />
-          {can(role, "contacts.write") ? (
-            <Card>
-              <CardHeader
-                title="Send a test message"
-                description="Send one message to yourself to check the wording and delivery."
-                icon={<Mail className="size-4" aria-hidden />}
-              />
-              <CardBody className="border-t border-hairline pt-4">
-                <Button
-                  href="/settings/test-message"
-                  size="sm"
-                  icon={<Mail className="size-4" aria-hidden />}
-                >
-                  Send a test message
-                </Button>
-              </CardBody>
-            </Card>
-          ) : null}
           <ReviewSettingsCard
             mode={reviewSettings?.ok ? reviewSettings.data.mode : "ours"}
             link={reviewSettings?.ok ? reviewSettings.data.link : null}
@@ -334,37 +283,33 @@ export default async function SettingsPage({
     {
       id: "bookings",
       content: (
-        <Card>
-          <CardHeader
-            title="Bookings"
-            description="Opening hours, slot length, meeting options and the intro on your booking page."
-            icon={<CalendarDays className="size-4" aria-hidden />}
-          />
-          <CardBody className="border-t border-hairline pt-4">
-            {bookingEnabled ? (
-              <div className="space-y-4">
-                {bookingLink?.ok ? (
-                  <BookingLinkCard
-                    url={bookingLink.data.url}
-                    active={bookingLink.data.active}
-                    canWrite={canWrite}
-                    settings={bookingSlotSettingsFrom(tenant)}
-                    businessHours={tenant.business_hours}
-                  />
-                ) : null}
-                <Button
-                  href="/booking"
-                  size="sm"
-                  icon={<CalendarDays className="size-4" aria-hidden />}
-                >
-                  Open Booking and Appointments
-                </Button>
-              </div>
-            ) : (
-              <p className="text-xs text-muted">Bookings are off for this business.</p>
-            )}
-          </CardBody>
-        </Card>
+        <>
+          <Card>
+            <CardHeader
+              title="Bookings"
+              description="Opening hours, slot length, meeting options and the intro on your booking page."
+              icon={<CalendarDays className="size-4" aria-hidden />}
+              action={
+                bookingEnabled ? (
+                  <Button href="/booking" size="sm">
+                    Open Booking and Appointments
+                  </Button>
+                ) : (
+                  <p className="text-xs text-muted">Bookings are off for this business.</p>
+                )
+              }
+            />
+          </Card>
+          {bookingEnabled && bookingLink?.ok ? (
+            <BookingLinkCard
+              url={bookingLink.data.url}
+              active={bookingLink.data.active}
+              canWrite={canWrite}
+              settings={bookingSlotSettingsFrom(tenant)}
+              businessHours={tenant.business_hours}
+            />
+          ) : null}
+        </>
       ),
     },
     {
@@ -376,28 +321,24 @@ export default async function SettingsPage({
               title="Integrations"
               description="See which connections work and which one still needs a key."
               icon={<Plug className="size-4" aria-hidden />}
+              action={
+                <Button href="/settings/integrations" size="sm">
+                  Open Integrations
+                </Button>
+              }
             />
-            <CardBody className="border-t border-hairline pt-4">
-              <Button
-                href="/settings/integrations"
-                size="sm"
-                icon={<Plug className="size-4" aria-hidden />}
-              >
-                Open Integrations
-              </Button>
-            </CardBody>
           </Card>
           <ConnectionsSection
-          layout="settings"
-          items={items}
-          scope="tenant"
-          returnTo="/settings?tab=connections"
-          canWrite={canWrite}
-          error={error}
-          notice={notice}
-          metaAppId={metaApp?.clientId ?? null}
-          whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
-        />
+            layout="settings"
+            items={items}
+            scope="tenant"
+            returnTo="/settings?tab=connections"
+            canWrite={canWrite}
+            error={error}
+            notice={notice}
+            metaAppId={metaApp?.clientId ?? null}
+            whatsappLoginConfigId={metaApp?.loginConfigId ?? null}
+          />
         </>
       ),
     },

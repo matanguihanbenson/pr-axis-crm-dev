@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Building2, CalendarDays, CreditCard, Mail, Plug, Users } from "lucide-react";
 import { cn } from "@/lib/utils/cn";
 import {
   SETTINGS_HASH_TABS,
@@ -16,6 +17,15 @@ import {
   parseSettingsTab,
   type SettingsTabId,
 } from "@/lib/settings-tabs";
+
+const sectionIcons = {
+  business: Building2,
+  team: Users,
+  money: CreditCard,
+  email: Mail,
+  bookings: CalendarDays,
+  connections: Plug,
+};
 
 type DirtyContextValue = {
   setDirty: (tab: SettingsTabId, dirty: boolean) => void;
@@ -93,33 +103,53 @@ export function SettingsTabs({
 
   return (
     <DirtyContext.Provider value={contextValue}>
-      <div className="mb-4 overflow-x-auto">
-        <div
+      <nav aria-label="Settings" className="mb-4 overflow-x-auto">
+        <section
           role="tablist"
           aria-label="Settings sections"
-          className="flex w-max min-w-full gap-0.5 rounded-control border border-hairline bg-surface p-0.5"
+          className="grid grid-cols-2 gap-1 rounded-card border border-hairline bg-surface p-1 sm:grid-cols-3 lg:grid-cols-6"
         >
-          {SETTINGS_TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              id={`settings-tab-${tab.id}`}
-              aria-selected={active === tab.id}
-              aria-controls={`settings-panel-${tab.id}`}
-              onClick={() => choose(tab.id)}
-              className={cn(
-                "touch-target shrink-0 rounded-control px-3 py-1.5 text-xs whitespace-nowrap",
-                active === tab.id
-                  ? "bg-raised font-semibold text-ink"
-                  : "text-muted hover:text-ink",
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-      </div>
+          {SETTINGS_TABS.map((tab, index) => {
+            const Icon = sectionIcons[tab.id];
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${tab.id}`}
+                aria-selected={active === tab.id}
+                aria-controls={`settings-panel-${tab.id}`}
+                tabIndex={active === tab.id ? 0 : -1}
+                onKeyDown={(event) => {
+                  const count = SETTINGS_TABS.length;
+                  const destination = {
+                    ArrowRight: (index + 1) % count,
+                    ArrowLeft: (index + count - 1) % count,
+                    Home: 0,
+                    End: count - 1,
+                  }[event.key];
+                  if (destination === undefined) return;
+                  event.preventDefault();
+                  const next = SETTINGS_TABS[destination]?.id;
+                  if (!next) return;
+                  choose(next);
+                  document.getElementById(`settings-tab-${next}`)?.focus();
+                }}
+                onClick={() => choose(tab.id)}
+                className={cn(
+                  "touch-target shrink-0 flex min-h-9 items-center justify-center gap-1.5 rounded-control border px-1 py-1.5 text-xs focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent",
+                  active === tab.id
+                    ? "border-hairline bg-raised font-semibold text-ink"
+                    : "border-transparent text-muted hover:bg-raised hover:text-ink",
+                )}
+              >
+                <Icon className="size-3.5 shrink-0" aria-hidden />
+                {tab.label}
+              </button>
+            );
+          })}
+        </section>
+      </nav>
 
       {warning ? (
         <p role="status" className="mb-3 text-xs text-warn">
@@ -137,7 +167,7 @@ export function SettingsTabs({
             role="tabpanel"
             aria-labelledby={`settings-tab-${tab.id}`}
             hidden={active !== tab.id}
-            className="space-y-4"
+            className="min-w-0 space-y-3"
           >
             {panel.content}
           </section>
