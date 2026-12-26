@@ -6798,7 +6798,7 @@ Status: agent's call - pending riv
 Outcome: `npm run check:help` passes (82 articles, 2,493 labels). `npm run typecheck` passes. `tests/dashboard-layout.test.mjs`, `tests/deal-page.test.mjs`, `tests/deal-overview.test.mjs`, `tests/help-article-nav.test.mjs`, `tests/help-centre-search.test.mjs` and `tests/record-search.test.mjs` pass 43 tests. A signed-in browser check with a long business name covered all four themes in light and dark at 320 px and 1280 px, including the open notifications panel, mobile navigation, business switcher and account menu; 440 geometry checks passed with no overlap, no clipping and 44 px targets on the phone. At 1280 px the header icon buttons stay 28 px by existing desktop design.
 Source: Owner request in this chat, 26 Dec 2026; lib/guides-content.ts; components/client/pipeline/deal-labels.ts; components/shared/WorkspaceShell.tsx; components/shared/HeaderUtilities.tsx; components/shared/Popover.tsx; tests/dashboard-layout.test.mjs; tests/deal-page.test.mjs; tests/deal-overview.test.mjs; tests/help-article-nav.test.mjs; tests/help-centre-search.test.mjs; tests/record-search.test.mjs; D-561; D-567.
 
-ID: D-570
+ID: D-571
 Date: 2026-12-26
 Owner: money currency chat
 Area: Money figures across Reports, Invoices, the company page, the Pipeline board and the invoice CSV
