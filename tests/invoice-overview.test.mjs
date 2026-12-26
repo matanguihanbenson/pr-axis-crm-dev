@@ -222,6 +222,10 @@ test("the page loads server overview data, shows quote link and keeps one action
   }
   assert.match(reminderButton, /type: "loading"/);
   assert.match(reminderButton, /duration: null/);
+  assert.match(recordButton, /variant\?: "panel" \| "row"/);
+  assert.match(recordButton, /if \(variant === "row"\)/);
+  assert.match(recordButton, /const dialog = \(/);
+  assert.equal((recordButton.match(/<Modal/g) ?? []).length, 1, "one dialog for both presses");
   assert.match(reminderButton, /INVOICE_REMINDER\.sendingToast/);
   assert.doesNotMatch(reminderButton, /router\.refresh\(\)/);
   assert.match(payments, /INVOICE_PAYMENT\.empty/);

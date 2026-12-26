@@ -176,6 +176,10 @@ test("the page, export and migration wire the strip, Showing line and filters", 
   assert.match(page, /invoiceLateSummaryWords\(/);
   assert.match(page, /lateSummary\.data\.count > 0 && !companyId && !contactId && !searching/);
 
+  assert.match(page, /<InvoiceRecordPaymentButton/);
+  assert.match(page, /variant="row"/);
+  assert.match(page, /canWrite && invoice\.state === "sent" && invoice\.owedCents > 0/);
+
   const exportReader = readFileSync("lib/db/list-export.ts", "utf8");
   assert.match(exportReader, /isInvoiceStripFilter\(params\.filter\)/);
   assert.match(exportReader, /parseInvoiceLateFilter\(params\.filter\)/);

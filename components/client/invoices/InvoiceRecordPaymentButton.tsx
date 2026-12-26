@@ -32,6 +32,7 @@ export function InvoiceRecordPaymentButton({
   owedCents,
   today,
   canWrite,
+  variant = "panel",
 }: {
   invoiceId: string;
   state: CustomerInvoiceState;
@@ -39,6 +40,8 @@ export function InvoiceRecordPaymentButton({
   owedCents: number;
   today: string;
   canWrite: boolean;
+  /** "row" is the compact press for a list row; it opens the same dialog. */
+  variant?: "panel" | "row";
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -137,14 +140,8 @@ export function InvoiceRecordPaymentButton({
     }
   }
 
-  return (
-    <div>
-      <Button type="button" size="sm" variant="secondary" onClick={openDialog}>
-        {INVOICE_PAYMENT.press}
-      </Button>
-      <p className="mt-1 text-xs text-muted">{INVOICE_PAYMENT.description}</p>
-
-      <Modal
+  const dialog = (
+    <Modal
         open={open}
         onClose={() => {
           if (!pending) setOpen(false);
@@ -203,7 +200,33 @@ export function InvoiceRecordPaymentButton({
             </p>
           ) : null}
         </div>
-      </Modal>
+    </Modal>
+  );
+
+  if (variant === "row") {
+    return (
+      <>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="min-h-11"
+          onClick={openDialog}
+        >
+          {INVOICE_PAYMENT.press}
+        </Button>
+        {dialog}
+      </>
+    );
+  }
+
+  return (
+    <div>
+      <Button type="button" size="sm" variant="secondary" onClick={openDialog}>
+        {INVOICE_PAYMENT.press}
+      </Button>
+      <p className="mt-1 text-xs text-muted">{INVOICE_PAYMENT.description}</p>
+      {dialog}
     </div>
   );
 }

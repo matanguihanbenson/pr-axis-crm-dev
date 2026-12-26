@@ -5872,7 +5872,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read a row: **Number**, **Customer**, **Issue day**, **Due day**, **Total**, **Still owed** and **Status**.",
-        see: "**No customer** when the person is missing. Due dates use your business time zone. A sent invoice with money still owed shows **Overdue by 6 days** under the due day. The line shows **Overdue by 1 day** for one day late.",
+        see: "**No customer** when the person is missing. Due dates use your business time zone. A sent invoice with money still owed shows **Overdue by 6 days** under the due day. The line shows **Overdue by 1 day** for one day late. A sent invoice with money still owed also has **Record a payment** in its row. It opens the same payment dialog as the invoice page, with the amount already filled. After the payment is saved, the row shows the lower **Still owed** and the count line above the list changes. Draft, void and paid invoices have no such press.",
       },
       {
         text: "Choose a status filter to narrow the list to one status.",
@@ -5897,7 +5897,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder now**, [[calendar-reviews/payments-page]] to see every payment in one list, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/report-owed.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/report-owed.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
@@ -5936,6 +5936,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Overdue by 1 day",
       "Open invoice",
       "Copy invoice number",
+      "Record a payment",
       "Automatic reminders",
       "When an invoice is late",
       "Off",

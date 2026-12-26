@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
+import { InvoiceRecordPaymentButton } from "@/components/client/invoices/InvoiceRecordPaymentButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
 import { InvoicesListSummary } from "@/components/client/invoices/InvoicesListSummary";
 import { InvoicesSearch } from "@/components/client/invoices/InvoicesSearch";
@@ -467,6 +468,23 @@ export default async function InvoicesPage({
                 <RowActions
                   name={invoice.number}
                   items={[
+                    canWrite && invoice.state === "sent" && invoice.owedCents > 0
+                      ? {
+                          label: "Record payment",
+                          icon: "complete",
+                          control: (
+                            <InvoiceRecordPaymentButton
+                              invoiceId={invoice.id}
+                              state={invoice.state}
+                              currency={invoice.currency}
+                              owedCents={invoice.owedCents}
+                              today={today}
+                              canWrite={canWrite}
+                              variant="row"
+                            />
+                          ),
+                        }
+                      : null,
                     { label: "Open invoice", icon: "view", href: `/invoices/${invoice.id}` },
                     { label: "Copy invoice number", icon: "copy", copyText: invoice.number },
                   ]}
