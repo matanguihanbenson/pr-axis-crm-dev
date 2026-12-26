@@ -6,6 +6,7 @@ import { CompanyEditDialog } from "@/components/client/CompanyEditDialog";
 import { ContactFields } from "@/components/client/ContactFields";
 import { CompanyTimelinePanel } from "@/components/client/CompanyTimeline";
 import { CompanyContentBlocks } from "@/components/client/company/CompanyContentBlocks";
+import { CompanyDocumentsCard } from "@/components/client/company/CompanyDocumentsCard";
 import { CompanyHeaderCard } from "@/components/client/company/CompanyHeaderCard";
 import { CompanyOverviewCards } from "@/components/client/company/CompanyOverviewCards";
 import { RecordFiles } from "@/components/client/files/RecordFiles";
@@ -24,6 +25,7 @@ import {
   COMPANY_TIMELINE_PAGE_SIZE,
   getCompanyTimelinePage,
 } from "@/lib/db/company-timeline";
+import { listCompanyDocuments } from "@/lib/db/company-documents";
 import { getCompanyOverview } from "@/lib/db/company-overview";
 import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
 import { listProjectsForCompany } from "@/lib/db/projects";
@@ -93,7 +95,8 @@ export default async function CompanyPage({ params, searchParams }: {
     Math.max(1, Number.parseInt(tl ?? "1", 10) || 1),
   );
 
-  const [content, timeline, repeats, projects, companyFields, overview, files] = await Promise.all([
+  const [content, timeline, repeats, projects, companyFields, overview, files, documents] =
+    await Promise.all([
     getCompanyContent(supabase, tenantId, id, enabled, timeZone, tenant.currency_code),
     getCompanyTimelinePage(supabase, tenantId, id, {
       limit: timelinePage * COMPANY_TIMELINE_PAGE_SIZE,
@@ -124,6 +127,13 @@ export default async function CompanyPage({ params, searchParams }: {
       features: { hasQuotes, hasTasks, hasCalendar },
     }),
     listRecordFiles(supabase, tenantId, { kind: "company", id }),
+    hasQuotes
+      ? listCompanyDocuments(supabase, tenantId, id, {
+          today,
+          timeZone,
+          currency: tenant.currency_code ?? null,
+        })
+      : null,
   ]);
 
   const header = (
@@ -191,6 +201,10 @@ export default async function CompanyPage({ params, searchParams }: {
   const filesFailure = files.ok
     ? null
     : await logPageFailure(files.error, { tenantId, module: "companies" });
+  const documentsFailure =
+    documents && !documents.ok
+      ? await logPageFailure(documents.error, { tenantId, module: "quotes" })
+      : null;
   const canWriteContacts = can(role, "contacts.write");
   const canWriteQuotes = hasQuotes && can(role, "settings.write");
 
@@ -267,10 +281,16 @@ export default async function CompanyPage({ params, searchParams }: {
             overview={overview.data}
             timeZone={timeZone}
             showActivity={showActivity}
+            now={now}
           />
         ) : overviewFailure ? (
           <PanelError failure={overviewFailure} />
         ) : null}
+        {documents && (documents.ok ? (
+          <CompanyDocumentsCard documents={documents.data} />
+        ) : documentsFailure ? (
+          <PanelError failure={documentsFailure} />
+        ) : null)}
         <CompanyTimelinePanel
           data={timeline.data}
           timeZone={timeZone}

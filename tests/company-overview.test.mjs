@@ -92,17 +92,22 @@ test("the company page uses the new sections, actions and rules", () => {
   assert.match(header, /\["Industry", facts\.industry \?\? "No industry"\]/);
   assert.match(header, /\["Owner", facts\.owner \?\? "No owner"\]/);
   assert.match(header, /\["Created", formatDate\(company\.createdAt, timeZone\)\]/);
-  assert.match(cards, /title="Money"/);
+  assert.match(cards, /title={COMPANY_MONEY\.title}/);
   assert.match(cards, /title="Work"/);
   assert.match(cards, /title="Activity"/);
-  assert.match(cards, /Open quotes/);
-  assert.match(cards, /Unpaid invoices/);
-  assert.match(cards, /Paid this year/);
+  assert.match(cards, /COMPANY_MONEY\.openQuotes/);
+  assert.match(cards, /COMPANY_MONEY\.stillOwed/);
+  assert.match(cards, /COMPANY_MONEY\.oldestLate/);
+  assert.match(cards, /oldestLateWords\(money\.oldestLateDays\)/);
+  assert.match(cards, /lastSpokeWords\(overview\.lastActivityAt, now\)/);
+  assert.match(page, /<CompanyDocumentsCard documents={documents\.data} \/>/);
+  assert.match(page, /listCompanyDocuments\(supabase, tenantId, id, \{/);
+  assert.match(cards, /COMPANY_MONEY\.paidThisYear/);
   assert.match(cards, /Upcoming visits/);
   assert.match(cards, /Open tasks/);
   assert.match(cards, /COMPANY_OVERVIEW_EMPTY\.quotes/);
-  assert.match(cards, /COMPANY_OVERVIEW_EMPTY\.invoices/);
-  assert.match(cards, /COMPANY_OVERVIEW_EMPTY\.paid/);
+  assert.match(cards, /COMPANY_MONEY\.nothingOwed/);
+  assert.match(cards, /COMPANY_MONEY\.noPayment/);
   assert.match(cards, /COMPANY_OVERVIEW_EMPTY\.visits/);
   assert.match(cards, /COMPANY_OVERVIEW_EMPTY\.tasks/);
   assert.match(cards, /COMPANY_OVERVIEW_EMPTY\.activity/);
@@ -620,8 +625,57 @@ if (!url || !serviceKey) {
     assert.equal(money.unpaidInvoiceCount, 2);
     assert.equal(money.unpaidInvoiceCents, 11000);
     assert.equal(money.paidThisYearCents, 26000);
+    assert.equal(money.oldestLateDays, 5);
     assert.equal(money.currency, "USD");
+    assert.equal(result.data.lastActivityAt, null);
     assert.ok(quoteSent);
+  });
+
+  test("the recent document list reads five newest invoices and quotes for this company", async () => {
+    const { listCompanyDocuments } = await import("@/lib/db/company-documents");
+    const result = await listCompanyDocuments(service, tenantA, fullCompany, {
+      today: TODAY,
+      timeZone: TIME_ZONE,
+      currency: "USD",
+    });
+    assert.equal(result.ok, true, JSON.stringify(result.error?.detail ?? result.error));
+    if (!result.ok) return;
+    const documents = result.data;
+    assert.ok(documents.length > 0 && documents.length <= 5);
+    const numbers = documents.map((document) => document.number);
+    assert.equal(numbers.includes(`Q-OV-${stamp}-5`), false);
+    assert.equal(numbers.includes(`Q-OV-${stamp}-6`), false);
+    for (const document of documents) {
+      assert.ok(document.number.length > 0);
+      assert.ok(document.dateLabel.length > 0);
+      assert.ok(document.amountWords.includes("$"), document.amountWords);
+      assert.ok(document.stateWords.length > 0);
+      assert.equal(
+        document.href,
+        document.kind === "invoice" ? `/invoices/${document.id}` : `/quotes/${document.id}`,
+      );
+    }
+
+    const other = await listCompanyDocuments(service, tenantA, otherCompany, {
+      today: TODAY,
+      timeZone: TIME_ZONE,
+      currency: "USD",
+    });
+    assert.equal(other.ok, true);
+    if (other.ok) assert.deepEqual(other.data, []);
+  });
+
+  test("the company money words are plain and exact", async () => {
+    const { COMPANY_MONEY, lastSpokeWords, oldestLateWords } = await import("@/lib/company-money");
+    assert.equal(COMPANY_MONEY.title, "Money with this company");
+    const at = new Date("2026-12-20T12:00:00Z");
+    assert.equal(lastSpokeWords(null, at), "No contact yet");
+    assert.equal(lastSpokeWords("2026-12-20T09:00:00Z", at), "Last spoke today");
+    assert.equal(lastSpokeWords("2026-12-19T12:00:00Z", at), "Last spoke yesterday");
+    assert.equal(lastSpokeWords("2026-12-17T12:00:00Z", at), "Last spoke 3 days ago");
+    assert.equal(oldestLateWords(null), "Nothing is late.");
+    assert.equal(oldestLateWords(1), "1 day late");
+    assert.equal(oldestLateWords(12), "12 days late");
   });
 
   test("work lists only this company's upcoming visits and open tasks with links and dates", async () => {
@@ -692,9 +746,11 @@ if (!url || !serviceKey) {
         quoteValueCents: 0,
         unpaidInvoiceCount: 0,
         unpaidInvoiceCents: 0,
+        oldestLateDays: null,
         paidThisYearCents: 0,
         currency: "USD",
       },
+      lastActivityAt: null,
       visits: [],
       tasks: [],
       activity: [],

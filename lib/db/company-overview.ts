@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ActivityAction, ActivityTargetType } from "@/lib/activity";
 import { activitySentence } from "@/lib/activity";
 import { todayIn } from "@/lib/db/quotes";
+import { invoiceOverdueDaysFor } from "@/lib/invoice-words";
 import { formatDate } from "@/lib/utils/format";
 import {
   quoteTotalCents,
@@ -28,6 +29,8 @@ export type CompanyMoneyOverview = {
   quoteValueCents: number;
   unpaidInvoiceCount: number;
   unpaidInvoiceCents: number;
+  /** The oldest days-late figure among sent invoices with a balance, or null. */
+  oldestLateDays: number | null;
   paidThisYearCents: number;
   currency: string | null;
 };
@@ -59,6 +62,8 @@ export type CompanyActivityItem = {
 
 export type CompanyOverview = {
   money: CompanyMoneyOverview;
+  /** The newest contact activity for the people at this company, or null. */
+  lastActivityAt: string | null;
   visits: CompanyOverviewVisit[];
   tasks: CompanyOverviewTask[];
   activity: CompanyActivityItem[];
@@ -88,7 +93,7 @@ function one<T>(value: Joined<T>): T | null {
 }
 
 type CompanyRow = { id: string; name: string };
-type ContactRow = { id: string; name: string };
+type ContactRow = { id: string; name: string; last_activity_at: string | null };
 type QuoteRow = {
   id: string;
   status: QuoteStatus;
@@ -99,6 +104,7 @@ type QuoteRow = {
 type InvoiceRow = {
   id: string;
   state: "draft" | "sent" | "paid" | "void";
+  due_date: string;
   total_cents: number | string;
   currency: string;
   paid_at: string | null;
@@ -147,9 +153,11 @@ function emptyOverview(currency: string | null): CompanyOverview {
       quoteValueCents: 0,
       unpaidInvoiceCount: 0,
       unpaidInvoiceCents: 0,
+      oldestLateDays: null,
       paidThisYearCents: 0,
       currency,
     },
+    lastActivityAt: null,
     visits: [],
     tasks: [],
     activity: [],
@@ -195,7 +203,7 @@ export async function getCompanyOverview(
   const contactsResult = await query<ContactRow[]>(() =>
     supabase
       .from("contacts")
-      .select("id, name")
+      .select("id, name, last_activity_at")
       .eq("tenant_id", tenantId)
       .eq("company_id", companyId)
       .is("deleted_at", null),
@@ -221,7 +229,7 @@ export async function getCompanyOverview(
         supabase
           .from("customer_invoices")
           .select(
-            "id, state, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
+            "id, state, due_date, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
           )
           .eq("tenant_id", tenantId)
           .eq("company_id", companyId),
@@ -233,7 +241,7 @@ export async function getCompanyOverview(
         supabase
           .from("customer_invoices")
           .select(
-            "id, state, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
+            "id, state, due_date, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
           )
           .eq("tenant_id", tenantId)
           .in("contact_id", contactIds),
@@ -343,6 +351,7 @@ export async function getCompanyOverview(
   }
   let unpaidInvoiceCount = 0;
   let unpaidInvoiceCents = 0;
+  let oldestLateDays: number | null = null;
   let paidThisYearCents = 0;
   let invoiceCurrency: string | null = null;
   for (const row of invoiceRows.values()) {
@@ -354,6 +363,10 @@ export async function getCompanyOverview(
       if (owedCents > 0) {
         unpaidInvoiceCount += 1;
         unpaidInvoiceCents += owedCents;
+        const lateDays = invoiceOverdueDaysFor("sent", row.due_date, owedCents, today);
+        if (lateDays !== null && (oldestLateDays === null || lateDays > oldestLateDays)) {
+          oldestLateDays = lateDays;
+        }
       }
     }
     for (const payment of payments) {
@@ -421,9 +434,16 @@ export async function getCompanyOverview(
         quoteValueCents,
         unpaidInvoiceCount,
         unpaidInvoiceCents,
+        oldestLateDays,
         paidThisYearCents,
         currency: currency ?? invoiceCurrency,
       },
+      lastActivityAt:
+        contactsResult.data
+          .map((contact) => contact.last_activity_at)
+          .filter((value): value is string => !!value)
+          .toSorted()
+          .at(-1) ?? null,
       visits,
       tasks,
       activity,

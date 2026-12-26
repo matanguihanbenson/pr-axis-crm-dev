@@ -12,6 +12,7 @@ import {
   COMPANY_OVERVIEW_EMPTY,
   type CompanyOverview,
 } from "@/lib/db/company-overview";
+import { COMPANY_MONEY, lastSpokeWords, oldestLateWords } from "@/lib/company-money";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { formatDateTime } from "@/lib/utils/format";
 
@@ -39,10 +40,12 @@ export function CompanyOverviewCards({
   overview,
   timeZone,
   showActivity,
+  now,
 }: {
   overview: CompanyOverview;
   timeZone: string;
   showActivity: boolean;
+  now: Date;
 }) {
   const { money, visits, tasks, activity } = overview;
   const currency = money.currency;
@@ -51,9 +54,9 @@ export function CompanyOverviewCards({
     <section aria-label="Company overview" className="grid min-w-0 grid-cols-1 items-start gap-4 lg:grid-cols-2">
       <Card className="lg:col-span-2">
         <CardHeader
-          title="Money"
+          title={COMPANY_MONEY.title}
           icon={<Wallet className="size-4" aria-hidden />}
-          description="Open quotes, unpaid invoices and payments recorded this year."
+          description={COMPANY_MONEY.description}
           action={
             <Link
               href="/invoices"
@@ -64,15 +67,15 @@ export function CompanyOverviewCards({
           }
         />
         <CardBody className="border-t border-hairline">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-3">
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
             {money.quoteCount > 0 ? (
               <Stat
-                label="Open quotes"
+                label={COMPANY_MONEY.openQuotes}
                 value={`${countWords(money.quoteCount, "quote", "quotes")} · ${invoiceMoneyWords(money.quoteValueCents, currency)}`}
               />
             ) : (
               <div className="min-w-0">
-                <dt className="text-xs text-muted">Open quotes</dt>
+                <dt className="text-xs text-muted">{COMPANY_MONEY.openQuotes}</dt>
                 <dd className="mt-0.5">
                   <EmptyLine>{COMPANY_OVERVIEW_EMPTY.quotes}</EmptyLine>
                 </dd>
@@ -80,31 +83,40 @@ export function CompanyOverviewCards({
             )}
             {money.unpaidInvoiceCount > 0 ? (
               <Stat
-                label="Unpaid invoices"
+                label={COMPANY_MONEY.stillOwed}
                 value={`${countWords(money.unpaidInvoiceCount, "invoice", "invoices")} · ${invoiceMoneyWords(money.unpaidInvoiceCents, currency)}`}
               />
             ) : (
               <div className="min-w-0">
-                <dt className="text-xs text-muted">Unpaid invoices</dt>
+                <dt className="text-xs text-muted">{COMPANY_MONEY.stillOwed}</dt>
                 <dd className="mt-0.5">
-                  <EmptyLine>{COMPANY_OVERVIEW_EMPTY.invoices}</EmptyLine>
+                  <EmptyLine>{COMPANY_MONEY.nothingOwed}</EmptyLine>
                 </dd>
               </div>
             )}
+            <div className="min-w-0">
+              <dt className="text-xs text-muted">{COMPANY_MONEY.oldestLate}</dt>
+              <dd className="mt-0.5 text-sm tabular-nums text-ink wrap-anywhere">
+                {oldestLateWords(money.oldestLateDays)}
+              </dd>
+            </div>
             {money.paidThisYearCents > 0 ? (
               <Stat
-                label="Paid this year"
+                label={COMPANY_MONEY.paidThisYear}
                 value={invoiceMoneyWords(money.paidThisYearCents, currency)}
               />
             ) : (
               <div className="min-w-0">
-                <dt className="text-xs text-muted">Paid this year</dt>
+                <dt className="text-xs text-muted">{COMPANY_MONEY.paidThisYear}</dt>
                 <dd className="mt-0.5">
-                  <EmptyLine>{COMPANY_OVERVIEW_EMPTY.paid}</EmptyLine>
+                  <EmptyLine>{COMPANY_MONEY.noPayment}</EmptyLine>
                 </dd>
               </div>
             )}
           </dl>
+          <p className="mt-4 border-t border-hairline pt-3 text-sm text-muted wrap-anywhere">
+            {lastSpokeWords(overview.lastActivityAt, now)}
+          </p>
         </CardBody>
       </Card>
 
