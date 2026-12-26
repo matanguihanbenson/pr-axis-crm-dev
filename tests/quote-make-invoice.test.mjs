@@ -549,9 +549,10 @@ test("the database, page, button, timeline and help copy carry the one-invoice r
   assert.match(page, /Invoice made:/);
   assert.ok(page.includes(INVOICE_MAKE.confirm) === false, "the button owns the confirm copy");
 
-  const story = readFileSync("lib/contact-story.ts", "utf8");
-  assert.match(story, /"invoice\.created"/);
-  assert.match(story, /invoiceCreated/);
+  const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
+  assert.match(timeline, /\.from\("customer_invoices"\)/);
+  assert.ok(timeline.includes('.eq("contact_id", contactId)'));
+  assert.ok(timeline.includes("INVOICE_STATE[row.state]"));
 
   const guides = readFileSync("lib/guides-content.ts", "utf8");
   const start = guides.indexOf('slug: "quotes"');

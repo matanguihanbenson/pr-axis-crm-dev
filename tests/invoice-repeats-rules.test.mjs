@@ -157,11 +157,12 @@ test("the copy keeps the customer, note, lines, prices, currency and gap", () =>
 
 test("the copy reaches the Activity page and the contact Timeline", () => {
   const activity = readFileSync("lib/activity.ts", "utf8");
-  const story = readFileSync("lib/contact-story.ts", "utf8");
   const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
   assert.ok(activity.includes('"invoice.repeated"'));
   assert.ok(activity.includes("made a repeat draft invoice"));
-  assert.ok(story.includes('"invoice.repeated"'));
-  assert.ok(story.includes("Repeat draft invoice"));
-  assert.ok(timeline.includes('row.action === "invoice.repeated"'));
+  assert.ok(weeksRules.includes("v_contact_id := v_repeat.contact_id;"));
+  assert.ok(weeksRules.includes("tenant_id, number, company_id, contact_id, quote_id,"));
+  assert.match(timeline, /\.from\("customer_invoices"\)/);
+  assert.ok(timeline.includes('.eq("contact_id", contactId)'));
+  assert.ok(timeline.includes('row.state === "draft"'));
 });
