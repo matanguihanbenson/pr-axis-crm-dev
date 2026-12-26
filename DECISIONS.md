@@ -7006,3 +7006,14 @@ Why: The route already resolves the tenant and the module; the missing part was 
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. No test file, because no behaviour changed yet. No browser check. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; app/(client)/companies/page.tsx; app/(client)/payments/page.tsx; D-580; D-587.
+
+ID: D-590
+Date: 2026-12-26
+Owner: export filters chat
+Area: List exports
+Problem: The Companies download ignored the owes, quiet and added-this-month views and the sort, and the Payments download ignored the month views, the 90 day view and the biggest order. The Payments file had no currency, so two monies could not be told apart.
+Decision: `readCompaniesExport` now reads the chosen view: owes uses `readCompanyOwed` and the owed order, quiet uses `readCompanyLastActivity` and `quietCutoff` against the full id list, and new uses the first day of this month. The chosen sort reaches `listCompaniesWithCounts` as `name` or `newest`, with the owed order only for the owes view. The old client-side sort that ignored the view is removed. `readPaymentsExport` now turns the view into dates: this month and last month use `paymentRangeBounds`, by-client uses the last 90 days, and the biggest order sorts the one read by amount. The Payments file gains a **Currency** column after Amount. Still one read per export. The Projects list has no export button and no export kind, so nothing changed there. No file name changes. No migration.
+Why: A download that does not match the screen is worse than no download: the accountant gets the wrong rows.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/list-export-filters.test.mjs` passes 4 tests: the companies views and sort, the payments dates and order, the Currency column, and one read per export. These tests read the source; no CSV was opened and no download was run. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; lib/db/company-filters.ts; lib/companies-list.ts; lib/payments-views.ts; lib/payment-list.ts; tests/list-export-filters.test.mjs; D-589.

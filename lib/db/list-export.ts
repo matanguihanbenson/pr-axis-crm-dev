@@ -16,6 +16,11 @@ import {
 import { toDownloadCsv } from "@/lib/utils/csv";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
+import { readCompanyIds, readCompanyLastActivity, readCompanyOwed, quietCutoff } from "./company-filters";
+import { companySort } from "@/lib/companies-list";
+import { paymentOrder, paymentView } from "@/lib/payments-views";
+import { paymentRangeBounds } from "@/lib/payment-list";
+import { addDays } from "@/lib/booking";
 import { EXPENSE_CSV_HEADERS, expenseCsvRows } from "@/lib/expenses";
 import { listCustomerInvoicesForExport } from "./customer-invoices";
 import { listAllExpenses } from "./expenses";
@@ -178,16 +183,43 @@ async function readMainContactsByCompany(
 
 async function readCompaniesExport(
   supabase: SupabaseClient,
-  tenant: Pick<Tenant, "id" | "timezone">,
+  tenant: ExportTenant,
   params: ListExportQuery,
   now: Date,
 ): Promise<Result<ListExport>> {
+  const view =
+    params.filter === "owes" || params.filter === "quiet" || params.filter === "new"
+      ? params.filter
+      : null;
+  const listOrder = companySort(params.sort);
+  const viewToday = dateInZone(now, tenant.timezone ?? "Asia/Manila");
+  const owed = view === "owes" ? await readCompanyOwed(supabase, tenant.id, tenant.currency_code ?? null) : null;
+  const owedIds = owed?.ok ? [...owed.data.byCompany.keys()] : [];
+  let quietIds: string[] | undefined;
+  if (view === "quiet") {
+    const [activity, allIds] = await Promise.all([
+      readCompanyLastActivity(supabase, tenant.id),
+      readCompanyIds(supabase, tenant.id),
+    ]);
+    if (!activity.ok) return activity;
+    if (!allIds.ok) return allIds;
+    const cutoff = quietCutoff(viewToday);
+    quietIds = allIds.data.filter((id) => {
+      const newest = activity.data.get(id) ?? null;
+      return !newest || newest.slice(0, 10) < cutoff;
+    });
+  }
+  const exportIds = view === "owes" ? owedIds : view === "quiet" ? (quietIds ?? []) : undefined;
   const companies: CompanyListRow[] = [];
   for (let offset = 0; ; offset += 1000) {
     const page = await listCompaniesWithCounts(supabase, tenant.id, {
       search: params.q,
       limit: 1000,
       offset,
+      ids: exportIds,
+      owedIds: listOrder === "owed" && view === "owes" ? owedIds : undefined,
+      addedSince: view === "new" ? `${viewToday.slice(0, 7)}-01` : undefined,
+      order: listOrder === "name" ? "name" : "newest",
     });
     if (!page.ok) return page;
     companies.push(...page.data.rows);
@@ -201,11 +233,7 @@ async function readCompaniesExport(
   );
   if (!mainContacts.ok) return mainContacts;
 
-  const sort = parseSort(params.sort, params.dir, { key: "name", direction: "asc" });
-  const sorted = sortRows(companies, sort, {
-    name: (row) => row.name.toLowerCase(),
-    people: (row) => row.people_count,
-  });
+  const sorted = companies;
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const headers = ["Name", "Main contact name", "Phone", "Email", "Created date"];
@@ -492,9 +520,18 @@ async function readPaymentsExport(
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = todayIn(timeZone, now);
   const invoiceId = z.uuid().safeParse(params.invoice).success ? params.invoice : undefined;
+  const view = paymentView(params.view, params.range ?? null);
+  const monthBounds =
+    view === "this-month"
+      ? paymentRangeBounds("month", today)
+      : view === "last-month"
+        ? paymentRangeBounds("last-month", today)
+        : null;
+  const from =
+    monthBounds?.from ?? (view === "by-client" ? addDays(today, -90) : parsePaymentDate(params.from));
   const payments = await listPaymentsForExport(supabase, tenant.id, {
-    from: parsePaymentDate(params.from),
-    to: parsePaymentDate(params.to),
+    from,
+    to: monthBounds?.to ?? parsePaymentDate(params.to),
     method: parsePaymentMethod(params.method),
     query: parsePaymentSearch(params.q),
     invoiceId,
@@ -503,6 +540,7 @@ async function readPaymentsExport(
   const headers = [
     "Date",
     "Amount",
+    "Currency",
     "Method",
     "Reference",
     "Client",
@@ -510,9 +548,15 @@ async function readPaymentsExport(
     "Invoice number",
     "Recorded by",
   ];
-  const rows = payments.data.map((payment) => [
+  const order = paymentOrder(params.order);
+  const ordered =
+    order === "biggest"
+      ? [...payments.data].sort((left, right) => right.amountCents - left.amountCents)
+      : payments.data;
+  const rows = ordered.map((payment) => [
     payment.paidOn,
     centsToAmount(payment.amountCents),
+    payment.currency,
     payment.methodWords,
     payment.reference?.trim() || "",
     payment.contactName ?? "",
