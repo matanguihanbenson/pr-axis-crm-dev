@@ -458,6 +458,7 @@ async function readInvoicesExport(
     "Total",
     "Amount paid",
     "Balance",
+    "Currency",
   ];
   const matching = filterInvoiceRows(invoices.data, parseInvoiceSearch(params.q));
   const rows = matching.map((invoice) => [
@@ -469,6 +470,7 @@ async function readInvoicesExport(
     centsToAmount(invoice.totalCents),
     centsToAmount(invoice.paidCents),
     centsToAmount(invoice.owedCents),
+    invoice.currency,
   ]);
   return {
     ok: true,

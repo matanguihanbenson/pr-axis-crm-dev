@@ -615,7 +615,7 @@ if (!url || !serviceKey) {
     assert.equal(other.email, null);
   });
 
-  test("money totals count open quotes, unpaid invoices and payments this year", async () => {
+  test("money totals count open quotes, unpaid invoices and recorded payments this year", async () => {
     const result = await getCompanyOverview(service, tenantA, fullCompany, options());
     assert.equal(result.ok, true, JSON.stringify(result.error?.detail ?? result.error));
     if (!result.ok) return;
@@ -624,7 +624,7 @@ if (!url || !serviceKey) {
     assert.equal(money.quoteValueCents, 25000);
     assert.equal(money.unpaidInvoiceCount, 2);
     assert.equal(money.unpaidInvoiceCents, 11000);
-    assert.equal(money.paidThisYearCents, 26000);
+    assert.equal(money.paidThisYearCents, 19000);
     assert.equal(money.oldestLateDays, 5);
     assert.equal(money.currency, "USD");
     assert.equal(result.data.lastActivityAt, null);

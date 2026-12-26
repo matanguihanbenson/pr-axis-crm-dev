@@ -718,6 +718,7 @@ test("invoices export keeps state and company filters, amounts and tenant scope"
     "Total",
     "Amount paid",
     "Balance",
+    "Currency",
   ]);
   assert.equal(filtered.length, 3);
   assert.equal(filtered.some((row) => row[0] === `INV-EXP-B1-${stamp}`), false);
@@ -748,6 +749,7 @@ test("invoices export keeps state and company filters, amounts and tenant scope"
     "120.00",
     "0.00",
     "120.00",
+    "USD",
   ]);
 
   const paid = rowsOf(
@@ -793,6 +795,7 @@ test("report-filtered invoices export matches the visible filtered list", async 
     "Total",
     "Amount paid",
     "Balance",
+    "Currency",
   ]);
 
   const visibleUnpaid = await listCustomerInvoices(service, tenantA, TODAY, { sentWithBalance: true });
@@ -843,6 +846,7 @@ test("an age-filtered invoices export keeps the due window and names the file", 
     "Total",
     "Amount paid",
     "Balance",
+    "Currency",
   ]);
   const numbers = rows.slice(1).map((row) => row[0]);
   assert.equal(numbers.length, visible.data.total, "same rows as the filtered list");

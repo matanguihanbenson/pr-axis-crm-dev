@@ -92,6 +92,7 @@ import {
   incomeInvoiceWords,
   incomeOthersWords,
   incomeShareWords,
+  otherCurrencyWords,
   REPORT_INCOME,
 } from "@/lib/report-income";
 import {
@@ -183,7 +184,7 @@ function KeptCard({
   showCompare: boolean;
 }) {
   const { currency } = data;
-  const inCents = data.topClientIncome.totalCents;
+  const inCents = data.moneyIn.totalCents;
   const outCents = moneyRows.find((row) => row.currency === currency)?.outCents ?? 0;
   const kept = keptCents(inCents, outCents);
   const empty = !currency || (inCents === 0 && outCents === 0);
@@ -1064,6 +1065,7 @@ export default async function ReportsPage({
   const data = result?.data ?? null;
   const moneyRows = moneyResult?.ok ? moneyResult.data : [];
   const owedAge = ageResult?.ok ? ageResult.data : null;
+  const otherCurrenciesText = data ? otherCurrencyWords(data.moneyIn.otherCurrencies) : null;
   return (
     <>
       <PageHeader
@@ -1140,6 +1142,8 @@ export default async function ReportsPage({
 
         {view === "overview" && data ? (
           <>
+            {/* Two currencies never become one amount: the page names the one
+                it leaves out. */}
             <header className="flex flex-wrap items-center justify-between gap-2">
               <ViewSwitcher
                 label="Report range"
@@ -1152,6 +1156,10 @@ export default async function ReportsPage({
               />
               <p className="text-xs tabular-nums text-muted">{rangeDates(data.range)}</p>
             </header>
+
+            {otherCurrenciesText ? (
+              <p className="text-xs text-muted">{otherCurrenciesText}</p>
+            ) : null}
 
             <p className="text-sm text-ink">
               {moneyReportLine({

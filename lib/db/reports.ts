@@ -14,7 +14,7 @@ import {
   type ReportClient,
   type ReportIncomeTotals,
 } from "@/lib/report-income";
-import { readMoneyReceived } from "./money-received";
+import { countedMoney, moneyByMonth, readMoneyReceived } from "./money-received";
 import { query, queryPage, type Result } from "./result";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
@@ -68,6 +68,7 @@ export type ReportData = {
   moneyIn: {
     totalCents: number;
     months: Array<{ key: string; label: string; fullLabel: string; amountCents: number }>;
+    otherCurrencies: string[];
   };
   stillOwed: {
     totalCents: number;
@@ -111,11 +112,6 @@ export type ReportData = {
 };
 
 type MonthRef = { year: number; month: number };
-
-type PaymentRow = {
-  amount_cents: number | string;
-  paid_on: string;
-};
 
 type InvoiceRow = {
   due_date: string;
@@ -345,7 +341,6 @@ export async function getReports(
   const visitRange = `and(starts_at.gte.${range.startIso},starts_at.lt.${range.endIso}),and(starts_at.is.null,booking_date.gte.${range.from},booking_date.lte.${range.to})`;
 
   const [
-    paymentsResult,
     clientPaymentsResult,
     bookingsMadeResult,
     invoicesResult,
@@ -355,15 +350,7 @@ export async function getReports(
     laterArchivedResult,
     quotesResult,
   ] = await Promise.all([
-    query<PaymentRow[]>(() =>
-      supabase
-        .from("customer_invoice_payments")
-        .select("amount_cents, paid_on")
-        .eq("tenant_id", tenantId)
-        .gte("paid_on", range.from)
-        .lte("paid_on", range.to),
-    ),
-    readMoneyReceived(supabase, tenantId, { from: range.from, to: range.to, currency }),
+    readMoneyReceived(supabase, tenantId, { from: range.from, to: range.to }),
     queryPage<{ id: string }>(() =>
       supabase
         .from("appointments")
@@ -428,7 +415,6 @@ export async function getReports(
     ),
   ]);
 
-  if (!paymentsResult.ok) return paymentsResult;
   if (!clientPaymentsResult.ok) return clientPaymentsResult;
   if (!bookingsMadeResult.ok) return bookingsMadeResult;
   if (!invoicesResult.ok) return invoicesResult;
@@ -438,19 +424,16 @@ export async function getReports(
   if (!laterArchivedResult.ok) return laterArchivedResult;
   if (!quotesResult.ok) return quotesResult;
 
-  const monthTotals = new Map(range.months.map((month) => [month.key, 0]));
-  let moneyInTotal = 0;
-  for (const payment of paymentsResult.data) {
-    const amount = wholeCents(payment.amount_cents);
-    moneyInTotal += amount;
-    const key = payment.paid_on.slice(0, 7);
-    if (monthTotals.has(key)) monthTotals.set(key, (monthTotals.get(key) ?? 0) + amount);
-  }
+  // One rule for every money-in figure on the page: recorded payments on sent
+  // or paid invoices, in the business currency, on the day they arrived.
+  const countedIn = countedMoney(clientPaymentsResult.data, currency);
+  const moneyInTotal = countedIn.totalCents;
+  const paidByMonth = moneyByMonth(countedIn.rows);
   const moneyInMonths = range.months.map((month) => ({
     key: month.key,
     label: range.months.length === 1 ? month.fullLabel : month.shortLabel,
     fullLabel: month.fullLabel,
-    amountCents: monthTotals.get(month.key) ?? 0,
+    amountCents: paidByMonth.get(month.key) ?? 0,
   }));
 
   let notYetDueCents = 0;
@@ -543,7 +526,7 @@ export async function getReports(
   >();
   // Without a business currency there is no figure to show, and adding two
   // currencies together would be a wrong number, so nothing is counted.
-  const clientPayments = currency ? clientPaymentsResult.data : [];
+  const clientPayments = countedIn.rows;
   for (const payment of clientPayments) {
     const kind: ReportClient["kind"] | null = payment.companyId
       ? "company"
@@ -669,7 +652,11 @@ export async function getReports(
     data: {
       range,
       currency,
-      moneyIn: { totalCents: moneyInTotal, months: moneyInMonths },
+      moneyIn: {
+        totalCents: moneyInTotal,
+        months: moneyInMonths,
+        otherCurrencies: countedIn.otherCurrencies,
+      },
       stillOwed: {
         totalCents: notYetDueCents + late1To30Cents + lateOver30Cents,
         notYetDueCents,

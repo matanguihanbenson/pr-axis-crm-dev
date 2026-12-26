@@ -355,6 +355,10 @@ export async function getCompanyOverview(
   let paidThisYearCents = 0;
   let invoiceCurrency: string | null = null;
   for (const row of invoiceRows.values()) {
+    if (!invoiceCurrency) invoiceCurrency = row.currency || null;
+    // Two currencies never become one amount. With no business currency set,
+    // nothing is counted and the card says so.
+    if (!currency || (row.currency ?? "").toUpperCase() !== currency.toUpperCase()) continue;
     const totalCents = Number(row.total_cents);
     const payments = row.payments ?? [];
     const paidCents = payments.reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
@@ -369,17 +373,14 @@ export async function getCompanyOverview(
         }
       }
     }
+    // The same paid rule Reports counts: recorded payments on sent or paid
+    // invoices, on the day they arrived, in the business currency.
+    if (row.state !== "sent" && row.state !== "paid") continue;
     for (const payment of payments) {
       if (payment.paid_on.startsWith(`${year}-`)) {
         paidThisYearCents += Number(payment.amount_cents);
       }
     }
-    if (row.state === "paid" && payments.length === 0 && row.paid_at) {
-      if (todayIn(timeZone, new Date(row.paid_at)).startsWith(`${year}-`)) {
-        paidThisYearCents += totalCents;
-      }
-    }
-    if (!invoiceCurrency) invoiceCurrency = row.currency || null;
   }
 
   const visits = visitsResult.data.map((row) => ({

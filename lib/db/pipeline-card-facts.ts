@@ -27,6 +27,15 @@ export async function attachPipelineCardFacts(
 ): Promise<Result<OpportunityCard[]>> {
   if (cards.length === 0) return { ok: true, data: cards };
   const contactIds = [...new Set(cards.map((card) => card.contact.id))];
+  const tenant = await query<{ currency_code: string | null } | null>(() =>
+    supabase
+      .from("tenants")
+      .select("currency_code")
+      .eq("id", tenantId)
+      .maybeSingle<{ currency_code: string | null }>(),
+  );
+  if (!tenant.ok) return tenant;
+  const currency = tenant.data?.currency_code ? tenant.data.currency_code.toUpperCase() : null;
   const result = await query<InvoiceOwedRow[]>(() =>
     supabase
       .from("customer_invoices")
@@ -44,6 +53,9 @@ export async function attachPipelineCardFacts(
   const byContact = new Map<string, CardMoneyOwed>();
   for (const row of rows) {
     if (!row.contact_id || row.state !== "sent") continue;
+    // Another currency is never added in, and with no business currency there
+    // is no amount to show.
+    if (!currency || (row.currency ?? "").toUpperCase() !== currency) continue;
     const totalCents = Number(row.total_cents);
     const paidCents = (row.payments ?? []).reduce((sum, payment) => {
       const amount = Number(payment.amount_cents);

@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { reportRange } from "./reports";
 import { getReportMoney } from "./reports-money";
-import { readMoneyReceived } from "./money-received";
+import { countedMoney, readMoneyReceived } from "./money-received";
 import type { Result } from "./result";
 
 /**
@@ -19,11 +19,7 @@ export async function getKeptLastMonth(
   if (!options.currency) return { ok: true, data: null };
   const range = reportRange("last_month", options.today, options.timeZone);
   const [received, money] = await Promise.all([
-    readMoneyReceived(supabase, tenantId, {
-      from: range.from,
-      to: range.to,
-      currency: options.currency,
-    }),
+    readMoneyReceived(supabase, tenantId, { from: range.from, to: range.to }),
     getReportMoney(supabase, tenantId, {
       from: range.from,
       to: range.to,
@@ -32,7 +28,7 @@ export async function getKeptLastMonth(
   ]);
   if (!received.ok) return received;
   if (!money.ok) return money;
-  const inCents = received.data.reduce((sum, row) => sum + row.amountCents, 0);
+  const inCents = countedMoney(received.data, options.currency).totalCents;
   const outCents = money.data.find((row) => row.currency === options.currency)?.outCents ?? 0;
   if (inCents === 0 && outCents === 0) return { ok: true, data: null };
   return { ok: true, data: inCents - outCents };

@@ -22,6 +22,17 @@ export const REPORT_INCOME = {
 
 export const REPORT_INCOME_TOP = 5;
 
+/**
+ * "Payments in EUR are not counted." Names the code, because a business name
+ * in one currency is not the same as a name in another.
+ */
+export function otherCurrencyWords(codes: readonly string[]): string | null {
+  const list = codes.filter((code) => code.trim().length > 0);
+  if (list.length === 0) return null;
+  if (list.length === 1) return `Payments in ${list[0]} are not counted.`;
+  return `Payments in ${list.slice(0, -1).join(", ")} and ${list.at(-1)} are not counted.`;
+}
+
 export type ReportClient = {
   kind: "contact" | "company";
   id: string;

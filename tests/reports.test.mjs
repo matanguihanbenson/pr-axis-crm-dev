@@ -22,6 +22,8 @@ if (!url || !anonKey || !serviceKey) {
   const { keptCents, keptCompareWords, overspentWords, REPORT_KEPT } = await import(
     "@/lib/report-kept"
   );
+  const { otherCurrencyWords } = await import("@/lib/report-income");
+  const { countedMoney, moneyByMonth } = await import("@/lib/db/money-received");
   const { listArchivedDeals } = await import("@/lib/db/opportunity-archive");
   const { getVisitsPage } = await import("@/lib/db/visits");
 
@@ -877,6 +879,26 @@ if (!url || !anonKey || !serviceKey) {
     assert.equal(incomeOthersWords(310000, 9, "USD"), "Everyone else: $3,100 from 9 clients");
     assert.equal(incomeOthersWords(50000, 1, "USD"), "Everyone else: $500 from 1 client");
     assert.equal(keptCents(400000, 120000), 280000);
+    assert.equal(otherCurrencyWords([]), null);
+    assert.equal(otherCurrencyWords(["EUR"]), "Payments in EUR are not counted.");
+    assert.equal(
+      otherCurrencyWords(["EUR", "GBP"]),
+      "Payments in EUR and GBP are not counted."
+    );
+    const received = [
+      { invoiceId: "a", companyId: null, contactId: null, currency: "USD", paidOn: "2026-12-02", amountCents: 10000 },
+      { invoiceId: "b", companyId: null, contactId: null, currency: "EUR", paidOn: "2026-12-03", amountCents: 90000 },
+      { invoiceId: "c", companyId: null, contactId: null, currency: "USD", paidOn: "2026-12-09", amountCents: 5000 },
+    ];
+    const counted = countedMoney(received, "USD");
+    assert.equal(counted.totalCents, 15000, "a euro payment is never added to dollars");
+    assert.deepEqual(counted.otherCurrencies, ["EUR"]);
+    assert.equal(moneyByMonth(counted.rows).get("2026-12"), 15000);
+    assert.deepEqual(countedMoney(received, null), {
+      rows: [],
+      totalCents: 0,
+      otherCurrencies: ["EUR", "USD"],
+    });
     assert.equal(REPORT_KEPT.empty, "No money came in or out in this range.");
     assert.equal(REPORT_KEPT.noCurrency, "Set a business currency to see what you kept.");
     assert.equal(overspentWords(100000, 130000, "USD"), "You spent $300 more than you took in.");
@@ -1003,6 +1025,8 @@ if (!url || !anonKey || !serviceKey) {
     assert.match(source, /REPORT_INCOME\.empty/);
     assert.match(source, /incomeShareWords\(/);
     assert.match(source, /incomeOthersWords\(/);
+    assert.match(source, /otherCurrencyWords\(data\.moneyIn\.otherCurrencies\)/);
+    assert.match(source, /const inCents = data\.moneyIn\.totalCents;/);
     assert.match(source, /<KeptCard/);
     assert.match(source, /REPORT_KEPT\.title/);
     assert.match(source, /showCompare=\{key === "this_month"\}/);
