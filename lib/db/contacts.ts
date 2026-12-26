@@ -2,7 +2,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { MODULES } from "@/lib/modules";
 import { AppError } from "@/lib/errors";
 import type { Contact } from "./types";
-import { contactStripWindow, type ContactStripFilter } from "@/lib/contacts-list";
+import {
+  contactMonthStart,
+  contactQuietCutoff,
+  contactStripWindow,
+  type ContactStripFilter,
+} from "@/lib/contacts-list";
 import { mapSqlAuditFailure } from "./audit";
 import { getContactsStripSummary } from "./contacts-summary";
 import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
@@ -59,14 +64,28 @@ async function prepareContactFilters(
     onlyArchived: false,
   };
   if (filters.filter === "new") {
-    const window = contactStripWindow(
+    const monthStart = contactMonthStart(
       filters.today ?? new Date().toISOString().slice(0, 10),
       filters.timeZone ?? "Asia/Manila",
     );
-    return {
-      ok: true,
-      data: { ...live, createdFrom: window.startIso, createdBefore: window.endIso },
-    };
+    return { ok: true, data: { ...live, createdFrom: monthStart } };
+  }
+  if (filters.filter === "quiet") {
+    const cutoff = contactQuietCutoff(filters.today ?? new Date().toISOString().slice(0, 10));
+    const people = await query<Array<{ id: string; last_activity_at: string | null }>>(() =>
+      supabase
+        .from("contacts")
+        .select("id, last_activity_at")
+        .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
+        .is("archived_at", null)
+        .limit(1000),
+    );
+    if (!people.ok) return people;
+    const ids = people.data
+      .filter((row) => !row.last_activity_at || row.last_activity_at.slice(0, 10) < cutoff)
+      .map((row) => row.id);
+    return { ok: true, data: { ...live, owedIds: ids } };
   }
   if (filters.filter === "owed") {
     let ids = filters.owedContactIds;

@@ -31,6 +31,10 @@ export function ContactsListSummary({
       values: contactStripOwedValues(summary.owed, currency),
       detail: null,
     },
+    quiet: {
+      values: [summary.quietCount.toLocaleString("en-US")],
+      detail: null,
+    },
     "no-tags": {
       values: [summary.noTagCount.toLocaleString("en-US")],
       detail: null,

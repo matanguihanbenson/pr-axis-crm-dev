@@ -7,15 +7,17 @@ export const CONTACTS_PAGE_SIZE = 50;
 
 export const CONTACTS_LIST_EMPTY = {
   contacts: "No contacts yet.",
-  new: "No contacts are new in the last 30 days.",
-  owed: "No contacts owe money.",
+  new: "No contacts were added this month. Clear the filter to see them all.",
+  owed: "No contact owes you money. Clear the filter to see them all.",
+  quiet: "No contact has been quiet for 30 days. Clear the filter to see them all.",
   "no-tags": "No contacts without tags.",
 } as const;
 
 export const CONTACTS_STRIP = [
-  { key: "contacts", label: "Contacts in" },
-  { key: "new", label: "New this 30 days" },
-  { key: "owed", label: "Owed by contacts" },
+  { key: "contacts", label: "All contacts" },
+  { key: "owed", label: "Owes you money" },
+  { key: "quiet", label: "No contact in 30 days" },
+  { key: "new", label: "Added this month" },
   { key: "no-tags", label: "No tags yet" },
 ] as const;
 
@@ -23,8 +25,9 @@ export type ContactStripFilter = (typeof CONTACTS_STRIP)[number]["key"];
 
 export const CONTACT_STRIP_FILTERS = [
   "contacts",
-  "new",
   "owed",
+  "quiet",
+  "new",
   "no-tags",
 ] as const;
 
@@ -38,6 +41,37 @@ export function contactStripLabel(filter: ContactStripFilter): string {
 
 export function contactStripEmptyLine(filter: ContactStripFilter): string {
   return CONTACTS_LIST_EMPTY[filter];
+}
+
+/** The first day of the business's current month, at its own midnight. */
+export function contactMonthStart(today: string, timeZone: string): string {
+  const safe = isValidDateString(today) ? today : "1970-01-01";
+  return zonedTimeToUtc(`${safe.slice(0, 7)}-01`, "00:00", timeZone).toISOString();
+}
+
+/** The day that starts the quiet window: today minus 30 days. */
+export function contactQuietCutoff(today: string): string {
+  const safe = isValidDateString(today) ? today : "1970-01-01";
+  return addDays(safe, -30);
+}
+
+/** "7 contacts owe you money, $3,100 in total across 4 companies." */
+export function contactOwedCountWords(input: {
+  contacts: number;
+  companies: number;
+  moneyWords: string;
+}): string {
+  if (input.contacts === 0) return "No contact owes you money.";
+  const companies = input.companies === 1 ? "1 company" : `${input.companies} companies`;
+  const who = input.contacts === 1 ? "1 contact owes you money" : `${input.contacts} contacts owe you money`;
+  return `${who}, ${input.moneyWords} in total across ${companies}.`;
+}
+
+/** "Invoices in EUR are not counted." */
+export function contactOwedOtherCurrencyWords(codes: readonly string[]): string | null {
+  if (codes.length === 0) return null;
+  if (codes.length === 1) return `Invoices in ${codes[0]} are not counted.`;
+  return `Invoices in ${codes.slice(0, -1).join(", ")} and ${codes.at(-1)} are not counted.`;
 }
 
 export function contactCompanyWords(count: number): string {
@@ -104,6 +138,7 @@ export type ContactsStripSummary = {
   noTagCount: number;
   owed: ContactsStripOwedRow[];
   owedContactIds: string[];
+  quietCount: number;
 };
 
 function whole(value: number | string | null | undefined): number {
@@ -116,7 +151,10 @@ function count(value: number | string | null | undefined): number {
   return Number.isFinite(amount) && amount > 0 ? Math.floor(amount) : 0;
 }
 
-export function buildContactsStripSummary(raw: ContactsStripRaw): ContactsStripSummary {
+export function buildContactsStripSummary(
+  raw: ContactsStripRaw,
+  quietCount = 0,
+): ContactsStripSummary {
   const newCount = count(raw.newContacts);
   const previousCount = count(raw.previousContacts);
   const owed: ContactsStripOwedRow[] = [];
@@ -138,6 +176,7 @@ export function buildContactsStripSummary(raw: ContactsStripRaw): ContactsStripS
     noTagCount: count(raw.noTags),
     owed,
     owedContactIds,
+    quietCount: count(quietCount),
   };
 }
 

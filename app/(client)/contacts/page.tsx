@@ -21,6 +21,7 @@ import {
   isContactStripFilter,
 } from "@/lib/contacts-list";
 import { countContacts, listContacts, listContactTags } from "@/lib/db/contacts";
+import { query } from "@/lib/db/result";
 import { getContactsStripSummary } from "@/lib/db/contacts-summary";
 import { listCompanies } from "@/lib/db/companies";
 import { readPlanLimitLine } from "@/lib/db/limits";
@@ -81,6 +82,21 @@ async function ContactsData({
     readPlanLimitLine(supabase, tenantId, "contacts"),
   ]);
   const stripSummary = summary.ok ? summary.data : null;
+  let owedCompanyCount = 0;
+  if (filter === "owed" && stripSummary && stripSummary.owedContactIds.length > 0) {
+    const owedPeople = await query<Array<{ company_id: string | null }>>(() =>
+      supabase
+        .from("contacts")
+        .select("company_id")
+        .eq("tenant_id", tenantId)
+        .in("id", stripSummary.owedContactIds),
+    );
+    if (owedPeople.ok) {
+      owedCompanyCount = new Set(
+        owedPeople.data.map((row) => row.company_id).filter((id): id is string => Boolean(id)),
+      ).size;
+    }
+  }
   const filters = {
     ...visibility,
     search: params.q,
@@ -134,6 +150,7 @@ async function ContactsData({
       currency={currency}
       summary={stripSummary}
       summaryFailure={stripFailure}
+      owedCompanyCount={owedCompanyCount}
       initial={{
         rows: contacts.ok ? contacts.data : [],
         total: total.ok ? total.data : 0,

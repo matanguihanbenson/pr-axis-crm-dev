@@ -27,8 +27,11 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { bulkBatches, bulkCountWord, type BulkAction, type BulkOutcome } from "@/lib/bulk";
 import {
   CONTACTS_PAGE_SIZE,
+  contactOwedCountWords,
+  contactOwedOtherCurrencyWords,
   contactStripEmptyLine,
   contactStripLabel,
+  contactStripOwedValues,
   isContactStripFilter,
   type ContactsListData,
   type ContactsListQuery,
@@ -116,6 +119,7 @@ export function ContactsBrowser({
   currency,
   summary,
   summaryFailure,
+  owedCompanyCount = 0,
   initial,
 }: {
   canExport: boolean;
@@ -127,6 +131,7 @@ export function ContactsBrowser({
   totalFailure: PageFailure | null;
   summary: ContactsStripSummary | null;
   summaryFailure: PageFailure | null;
+  owedCompanyCount?: number;
   limitLine?: PlanLimitLineModel | null;
   initial: {
     rows: Contact[];
@@ -413,6 +418,26 @@ export function ContactsBrowser({
 
   const searching = Boolean(view.q.trim());
   const stripLabel = view.filter ? contactStripLabel(view.filter) : null;
+  const owedRow = summary?.owed.find(
+    (row) => row.currency.toUpperCase() === (currency ?? "USD").toUpperCase(),
+  );
+  const owedOtherCurrency = summary
+    ? summary.owed
+        .map((row) => row.currency.toUpperCase())
+        .filter((code) => code !== (currency ?? "USD").toUpperCase())
+    : [];
+  const owedCountLine =
+    view.filter === "owed" && summary
+      ? contactOwedCountWords({
+          contacts: summary.owedContactIds.length,
+          companies: owedCompanyCount,
+          moneyWords:
+            contactStripOwedValues(
+              [owedRow ?? { currency: currency ?? "USD", owedCents: 0 }],
+              currency,
+            )[0] ?? "",
+        })
+      : null;
   const stripEmpty = view.filter ? contactStripEmptyLine(view.filter) : null;
   const stripFilterActive = Boolean(view.filter && view.filter !== "contacts");
   const filtering = Boolean(view.q || view.company || view.tag || stripFilterActive);
@@ -474,6 +499,12 @@ export function ContactsBrowser({
               currency={currency}
               activeFilter={view.filter}
             />
+          ) : null}
+          {owedCountLine ? (
+            <p className="text-sm tabular-nums text-ink">{owedCountLine}</p>
+          ) : null}
+          {view.filter === "owed" && contactOwedOtherCurrencyWords(owedOtherCurrency) ? (
+            <p className="text-xs text-muted">{contactOwedOtherCurrencyWords(owedOtherCurrency)}</p>
           ) : null}
           {view.filter && stripLabel ? (
             <p
