@@ -8,13 +8,14 @@ import { invoiceMoneyWords } from "@/lib/invoice-words";
  */
 export const MONEY_RECEIVED_RULE = {
   states: ["sent", "paid"] as const,
+  short: "Payments in another currency are not counted.",
   words:
-    "A payment counts on the day it arrived, in your business time zone. Only payments in your business currency on sent or paid invoices count.",
+    "A payment counts on the day it arrived, in your business time zone. Only payments in your business currency on sent or paid invoices count. Payments in another currency are not counted, and no amount is converted, so a business with no currency set shows nothing here.",
 } as const;
 
 export const REPORT_INCOME = {
   title: "Who your money comes from",
-  description: `The five clients who paid the most in this range, with their invoices and share. ${MONEY_RECEIVED_RULE.words}`,
+  description: `The five clients who paid the most in this range, with their invoices and share. ${MONEY_RECEIVED_RULE.short}`,
   empty: "No money came in during this range.",
   everyoneElse: "Everyone else",
 } as const;

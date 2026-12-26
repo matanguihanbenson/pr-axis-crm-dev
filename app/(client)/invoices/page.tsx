@@ -397,6 +397,7 @@ export default async function InvoicesPage({
               kind="invoices"
               params={{
                 state: listState,
+                q: query || undefined,
                 company: companyId,
                 contact: contactId,
                 range: report?.slug,

@@ -5860,7 +5860,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Open one age group from **Reports**, such as **1 to 7 days late**, **8 to 30 days late** or **More than 30 days late**.",
-        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency, and it shows only while no company, contact or search narrows the list. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
+        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency, and it shows only while no company, contact or search narrows the list. **Download CSV** exports the same rows the list shows, search and filters included. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
       },
       {
         text: "Type an invoice number or customer name in **Search invoices**.",
@@ -7168,7 +7168,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read **Who your money comes from**.",
-        see: "The five clients who paid the most in the range, each with the amount paid, the invoice count and the share of the range income, such as **3 invoices · 38% of income**. A line under the rows adds everyone else, such as **Everyone else: $3,100 from 9 clients**. Press a name to open its contact or company page. When no money came in, it says **No money came in during this range.** Only payments in your business currency on sent or paid invoices count, on the day it arrived in your business time zone.",
+        see: "The five clients who paid the most in the range, each with the amount paid, the invoice count and the share of the range income, such as **3 invoices · 38% of income**. A line under the rows adds everyone else, such as **Everyone else: $3,100 from 9 clients**. Press a name to open its contact or company page. When no money came in, it says **No money came in during this range.** Only payments in your business currency on sent or paid invoices count, on the day it arrived in your business time zone. Payments in another currency are not counted and no amount is converted, so a business with no currency set shows **No money came in during this range.**",
       },
       {
         text: "Read **Bookings and pipeline**.",
@@ -7265,6 +7265,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No money came in during this range.",
       "Everyone else",
       "of income",
+      "Payments in another currency are not counted.",
       "Bookings and pipeline",
       "Bookings made",
       "No bookings or open pipeline in this range yet.",

@@ -5,11 +5,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { dateInZone } from "@/lib/booking";
 import { INVOICE_STATES, type CustomerInvoiceState } from "@/lib/invoice-words";
 import {
+  filterInvoiceRows,
   invoiceLateCsvFileName,
   invoiceLateWindow,
   invoiceStripWindow,
   isInvoiceStripFilter,
   parseInvoiceLateFilter,
+  parseInvoiceSearch,
 } from "@/lib/invoice-list";
 import { toDownloadCsv } from "@/lib/utils/csv";
 import { pickMainContact } from "./company-timeline";
@@ -457,7 +459,8 @@ async function readInvoicesExport(
     "Amount paid",
     "Balance",
   ];
-  const rows = invoices.data.map((invoice) => [
+  const matching = filterInvoiceRows(invoices.data, parseInvoiceSearch(params.q));
+  const rows = matching.map((invoice) => [
     invoice.number,
     invoice.customerName ?? "",
     invoice.stateWords,

@@ -869,6 +869,35 @@ test("an age-filtered invoices export keeps the due window and names the file", 
   assert.equal(recent.data.filename, "invoices-1-to-7-days-late.csv");
 });
 
+test("an invoices export follows the list search", async () => {
+  const tenantAO = { id: tenantA, timezone: "UTC" };
+  const all = rowsOf(
+    await readListExport(service, tenantAO, { kind: "invoices", state: "draft" }, { now: NOW }),
+  );
+  assert.equal(all.length, 3, "headers plus two draft invoices");
+
+  const narrowed = rowsOf(
+    await readListExport(
+      service,
+      tenantAO,
+      { kind: "invoices", state: "draft", q: `INV-EXP-A1-${stamp}` },
+      { now: NOW },
+    ),
+  );
+  assert.equal(narrowed.length, 2, "headers plus the one invoice the search finds");
+  assert.equal(narrowed[1][0], `INV-EXP-A1-${stamp}`);
+
+  const none = rowsOf(
+    await readListExport(
+      service,
+      tenantAO,
+      { kind: "invoices", state: "draft", q: "INV-EXP-NOTHING" },
+      { now: NOW },
+    ),
+  );
+  assert.equal(none.length, 1, "headers only when the search finds nothing");
+});
+
 test("report-filtered visits export matches the visible filtered list", async () => {
   const tenantAO = { id: tenantA, timezone: "UTC", currency_code: "USD" };
   const range = reportRange("this_month", TODAY, "UTC");

@@ -6731,3 +6731,14 @@ Why: A number on the screen must not disagree with the list right under it, and 
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/invoice-strip.test.mjs` and `tests/reports.test.mjs` pass (23 pass, 0 fail), including a new check that the money line is hidden when the list is narrowed. `npm run check:help` passes (82 articles, 2,475 labels). No browser check was done.
 Source: Owner review request in this chat, 26 Dec 2026; app/(client)/invoices/page.tsx; lib/db/reports.ts; lib/report-income.ts; lib/guides-content.ts (Invoices article only); tests/invoice-strip.test.mjs; D-559; D-560; D-562; D-563.
+
+ID: D-565
+Date: 2026-12-26
+Owner: reports review chat
+Area: Invoices CSV export search, Reports income currency
+Problem: Two known faults were left open by D-564. The Invoices CSV ignored the list's search box, so a searched list exported more rows than the screen showed. And `Who your money comes from` added payments in every currency into one figure when a business had no currency set, which is a wrong number.
+Decision: The Invoices Download CSV button now sends the same `q` the list uses, and `readInvoicesExport` narrows the rows with `filterInvoiceRows` and `parseInvoiceSearch`, the same search rule as the screen, for every Invoices filter including the age filter, which keeps its due-date window unchanged. A search in another currency question: the income read now counts nothing when the tenant has no currency set, because there is no business currency to add to; no amount is converted and no other currency is picked, so the card shows its empty line. The rule words in `lib/report-income.ts` now say payments in another currency are not counted, the card description says it in one sentence, and the Reports help step says it in full. The Invoices help step now says the CSV exports the same rows as the list, search and filters included.
+Why: The file must hold the rows the owner sees, and two currencies must never be added into one money figure.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/list-export.test.mjs`, `tests/invoice-strip.test.mjs` and `tests/reports.test.mjs` pass (33 pass, 0 fail), including a new reader test where a search narrows the draft invoice file from two rows to one and a search that finds nothing leaves the header row only. `npm run check:help` passes (82 articles, 2,476 labels). No browser check was done.
+Source: Owner decision in this chat, 26 Dec 2026; app/(client)/invoices/page.tsx; lib/db/list-export.ts; lib/db/reports.ts; lib/report-income.ts; lib/invoice-list.ts; lib/guides-content.ts (Invoices and Reports articles); tests/list-export.test.mjs; D-560; D-562; D-564.

@@ -562,7 +562,10 @@ export async function getReports(
     string,
     { kind: ReportClient["kind"]; id: string; amountCents: number; invoiceIds: Set<string> }
   >();
-  for (const payment of clientPaymentsResult.data) {
+  // Without a business currency there is no figure to show, and adding two
+  // currencies together would be a wrong number, so nothing is counted.
+  const clientPayments = currency ? clientPaymentsResult.data : [];
+  for (const payment of clientPayments) {
     const invoice = one(payment.invoice);
     if (!invoice) continue;
     const kind: ReportClient["kind"] | null = invoice.company_id
