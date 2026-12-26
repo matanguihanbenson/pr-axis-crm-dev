@@ -43,12 +43,12 @@ test("the four numbers keep drafts and void out, and add only the business curre
   assert.deepEqual(empty.otherCosts, []);
 });
 
-test("a paid invoice marked by hand counts as fully paid", () => {
+test("a paid invoice marked by hand adds no recorded payment", () => {
   const money = projectMoneyTotals([
     { state: "paid", totalCents: 2600000, paidCents: 0, owedCents: 0, currency: "PHP", paidByPayments: false },
   ]);
-  assert.equal(money.totalPaidCents, 2600000);
-  assert.equal(jobProfit(money, [{ amountCents: 400000, currency: "PHP" }], "PHP").leftCents, 2200000);
+  assert.equal(money.totalPaidCents, 0);
+  assert.equal(jobProfit(money, [{ amountCents: 400000, currency: "PHP" }], "PHP").leftCents, -400000);
 });
 
 test("left over per hour is a plain division, and no hours means no figure", () => {

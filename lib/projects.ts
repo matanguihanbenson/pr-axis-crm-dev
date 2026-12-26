@@ -138,6 +138,10 @@ export type ProjectMoney = {
   totalPaidCents: number;
   owedCents: number;
   currency: string | null;
+  /** Sent invoices past their due day with a balance. */
+  overdueCount: number;
+  /** Codes of the currencies the business does not count, sorted. */
+  otherCurrencies: string[];
 };
 
 export type ProjectInvoiceMoneyRow = {
@@ -145,6 +149,7 @@ export type ProjectInvoiceMoneyRow = {
   totalCents: number;
   paidCents: number;
   owedCents: number;
+  overdueDays?: number | null;
   currency: string;
   paidByPayments: boolean;
 };
@@ -167,6 +172,8 @@ export const PROJECT_MONEY_EMPTY: ProjectMoney = {
   totalPaidCents: 0,
   owedCents: 0,
   currency: null,
+  overdueCount: 0,
+  otherCurrencies: [],
 };
 
 /**
@@ -174,29 +181,45 @@ export const PROJECT_MONEY_EMPTY: ProjectMoney = {
  * total and payments; a paid invoice counts as fully paid even when it was
  * marked paid by hand instead of with recorded payments.
  */
-export function projectMoneyTotals(invoices: ReadonlyArray<ProjectInvoiceMoneyRow>): ProjectMoney {
+export function projectMoneyTotals(
+  invoices: ReadonlyArray<ProjectInvoiceMoneyRow>,
+  currency?: string | null,
+): ProjectMoney {
+  const code = currency === undefined ? undefined : currency ? currency.toUpperCase() : null;
+  const counted =
+    code === undefined
+      ? invoices
+      : invoices.filter((invoice) => (invoice.currency ?? "").toUpperCase() === code);
+  const others = new Set<string>();
+  for (const invoice of invoices) {
+    const rowCode = (invoice.currency ?? "").toUpperCase();
+    if (code && rowCode && rowCode !== code) others.add(rowCode);
+  }
   let totalInvoicedCents = 0;
   let totalPaidCents = 0;
   let owedCents = 0;
-  let currency: string | null = null;
-  for (const invoice of invoices) {
-    if (!currency) currency = invoice.currency || null;
+  let overdueCount = 0;
+  let firstCurrency: string | null = null;
+  for (const invoice of counted) {
+    if (!firstCurrency) firstCurrency = invoice.currency || null;
     if (invoice.state === "sent" || invoice.state === "paid") {
       totalInvoicedCents += invoice.totalCents;
+      // Recorded payments only, the rule the rest of the app counts.
+      totalPaidCents += Math.min(invoice.paidCents, invoice.totalCents);
     }
-    totalPaidCents += invoicePaidCents({
-      state: invoice.state,
-      totalCents: invoice.totalCents,
-      paidCents: invoice.paidCents,
-    });
-    if (invoice.state === "sent") owedCents += invoice.owedCents;
+    if (invoice.state === "sent") {
+      owedCents += invoice.owedCents;
+      if ((invoice.overdueDays ?? 0) > 0) overdueCount += 1;
+    }
   }
   return {
-    invoiceCount: invoices.length,
+    invoiceCount: counted.length,
     totalInvoicedCents,
     totalPaidCents,
     owedCents,
-    currency,
+    currency: firstCurrency,
+    overdueCount,
+    otherCurrencies: [...others].toSorted(),
   };
 }
 

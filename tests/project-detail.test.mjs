@@ -105,6 +105,8 @@ test("the money block shows the three numbers, each linked to the invoices list"
     totalPaidCents: 29000,
     owedCents: 6000,
     currency: "USD",
+    overdueCount: 1,
+    otherCurrencies: [],
   };
   const html = renderToStaticMarkup(createElement(ProjectMoneyCard, { money }));
   for (const [label, cents] of [
@@ -131,7 +133,7 @@ test("the money block reads the exact empty line when the project has no invoice
   assert.equal(html.includes("Total invoiced"), false);
 });
 
-test("the money totals count sent and paid invoices, payments and hand-paid invoices, and skip draft and void", () => {
+test("the money totals count sent and paid invoices and recorded payments, and skip draft and void", () => {
   const rows = [
     { state: "sent", totalCents: 10000, paidCents: 4000, owedCents: 6000, currency: "USD", paidByPayments: false },
     { state: "paid", totalCents: 20000, paidCents: 20000, owedCents: 0, currency: "USD", paidByPayments: true },
@@ -142,11 +144,24 @@ test("the money totals count sent and paid invoices, payments and hand-paid invo
   assert.deepEqual(projectMoneyTotals(rows), {
     invoiceCount: 5,
     totalInvoicedCents: 35000,
-    totalPaidCents: 29000,
+    totalPaidCents: 24000,
     owedCents: 6000,
     currency: "USD",
+    overdueCount: 0,
+    otherCurrencies: [],
   });
+  // An invoice marked paid by hand has no recorded payment, so it adds nothing.
+  assert.equal(projectMoneyTotals([rows[2]]).totalPaidCents, 0);
   assert.deepEqual(projectMoneyTotals([]), PROJECT_MONEY_EMPTY);
+  assert.deepEqual(projectMoneyTotals([]), {
+    invoiceCount: 0,
+    totalInvoicedCents: 0,
+    totalPaidCents: 0,
+    owedCents: 0,
+    currency: null,
+    overdueCount: 0,
+    otherCurrencies: [],
+  });
   const onlyDraft = projectMoneyTotals([rows[3]]);
   assert.equal(onlyDraft.invoiceCount, 1);
   assert.equal(onlyDraft.totalInvoicedCents, 0);

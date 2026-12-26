@@ -11,6 +11,7 @@ import { ProjectDialog } from "@/components/client/projects/ProjectDialog";
 import { ProjectNotesForm } from "@/components/client/projects/ProjectNotesForm";
 import { ProjectStageSelect } from "@/components/client/projects/ProjectStageSelect";
 import { ProjectHeaderCard } from "@/components/client/projects/ProjectHeaderCard";
+import { ProjectDocumentsCard } from "@/components/client/projects/ProjectDocumentsCard";
 import { ProjectMoneyCard } from "@/components/client/projects/ProjectMoneyCard";
 import { ProjectVisitsCard } from "@/components/client/projects/ProjectVisitsCard";
 import { ProjectActivityCard } from "@/components/client/projects/ProjectActivityCard";
@@ -37,6 +38,8 @@ import {
   listProjectQuotes,
 } from "@/lib/db/projects";
 import { listExpenses } from "@/lib/db/expenses";
+import { listProjectDocuments } from "@/lib/db/project-documents";
+import { lastSpokeWords } from "@/lib/company-money";
 import { listTasks } from "@/lib/db/tasks";
 import { getProjectTimePage } from "@/lib/db/time-entries";
 import { AppError } from "@/lib/errors";
@@ -125,6 +128,7 @@ export default async function ProjectPage({
       companyId: project.companyId,
       contactId: project.contactId,
       today,
+      currency,
     }),
     getProjectVisits(supabase, tenant.id, {
       contactId: project.contactId,
@@ -148,6 +152,15 @@ export default async function ProjectPage({
       limit: TIME_PAGE_SIZE,
       offset: 0,
     }),
+    hasQuotes
+      ? listProjectDocuments(supabase, tenant.id, {
+          companyId: project.companyId,
+          contactId: project.contactId,
+          today,
+          timeZone,
+          currency,
+        })
+      : Promise.resolve(null),
   ]);
   const costPage = Math.max(1, z.coerce.number().int().catch(1).parse((await searchParams).costs));
   const costResult = hasQuotes || hasExpenses
@@ -165,7 +178,7 @@ export default async function ProjectPage({
     );
   }
   const projectCosts = costResult && costResult.ok ? costResult.data.rows : [];
-  const [events, notesSavedAt, money, visits, tasks, members, quotes, timePage] = resultList;
+  const [events, notesSavedAt, money, visits, tasks, members, quotes, timePage, documents] = resultList;
   for (const item of resultList) {
     if (item && !item.ok) {
       return (
@@ -185,6 +198,15 @@ export default async function ProjectPage({
   const ownerLabels = Object.fromEntries(owners.map((row) => [row.id, row.label]));
   const projectQuotes = quotes && quotes.ok ? quotes.data : [];
   const projectTime = timePage && timePage.ok ? timePage.data : emptyProjectTime();
+  const projectDocuments = documents && documents.ok ? documents.data : null;
+  const invoicesHref = project.companyId ? `/invoices?company=${project.companyId}` : "/invoices";
+  const progressFacts = [
+    project.startDate
+      ? `Started ${formatDate(`${project.startDate}T12:00:00Z`, "UTC")}`
+      : "No start day set",
+    lastSpokeWords(projectDocuments?.lastActivityAt ?? null, now),
+    `${projectMoney.overdueCount} ${projectMoney.overdueCount === 1 ? "invoice" : "invoices"} past ${projectMoney.overdueCount === 1 ? "its" : "their"} due day`,
+  ];
   const quotesHref = project.companyId
     ? `/quotes?company=${project.companyId}`
     : "/quotes";
@@ -222,7 +244,9 @@ export default async function ProjectPage({
           </Card>
         ) : null}
 
-        <ProjectMoneyCard money={projectMoney} />
+        <p className="text-sm text-muted wrap-anywhere">{progressFacts.join(" · ")}</p>
+
+        <ProjectMoneyCard money={projectMoney} invoicesHref={invoicesHref} />
 
         <Card>
           <CardHeader
@@ -295,46 +319,9 @@ export default async function ProjectPage({
         </div>
 
         <div className="grid min-w-0 grid-cols-1 items-start gap-4 break-words lg:grid-cols-2">
-          <Card>
-            <CardHeader
-              title="Quotes"
-              icon={<FileText className="size-4" aria-hidden />}
-              action={
-                hasQuotes ? (
-                  <Button href={quotesHref} variant="secondary" size="sm">
-                    Open quotes
-                  </Button>
-                ) : null
-              }
-            />
-            <CardBody flush className="border-t border-hairline">
-              {projectQuotes.length === 0 ? (
-                <p className="p-4 text-sm text-muted">{PROJECTS_EMPTY.quotes}</p>
-              ) : (
-                <ul className="divide-y divide-hairline">
-                  {projectQuotes.map((quote) => (
-                    <li key={quote.id}>
-                      <Link
-                        href={`/quotes/${quote.id}`}
-                        className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm hover:text-accent"
-                      >
-                        <span className="min-w-0">
-                          <span className="block truncate font-medium text-ink">{quote.title}</span>
-                          <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                            <span className="tabular-nums">{quote.number}</span>
-                            <Badge tone="neutral">{quote.statusWords}</Badge>
-                          </span>
-                        </span>
-                        <span className="shrink-0 text-xs font-medium tabular-nums text-ink">
-                          {quoteTotalWords(quote.totalCents, currency)}
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardBody>
-          </Card>
+          {projectDocuments ? (
+            <ProjectDocumentsCard documents={projectDocuments} seeAllHref={invoicesHref} />
+          ) : null}
 
           <Card>
             <CardHeader title="Notes" />

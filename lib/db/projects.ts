@@ -502,11 +502,11 @@ export async function listProjectQuotes(
 export async function getProjectMoney(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { companyId: string | null; contactId: string | null; today: string },
+  options: { companyId: string | null; contactId: string | null; today: string; currency?: string | null },
 ): Promise<Result<ProjectMoney>> {
   const companyId = z.uuid().safeParse(options.companyId).success ? options.companyId : null;
   const contactId = z.uuid().safeParse(options.contactId).success ? options.contactId : null;
-  if (!companyId && !contactId) return { ok: true, data: projectMoneyTotals([]) };
+  if (!companyId && !contactId) return { ok: true, data: projectMoneyTotals([], options.currency) };
   const invoices = await readInvoices(
     supabase,
     tenantId,
@@ -516,7 +516,10 @@ export async function getProjectMoney(
   if (!invoices.ok) return invoices;
   return {
     ok: true,
-    data: projectMoneyTotals(invoices.data.map(({ detail }) => detail)),
+    data: projectMoneyTotals(
+      invoices.data.map(({ detail }) => detail),
+      options.currency,
+    ),
   };
 }
 

@@ -6852,3 +6852,14 @@ Why: One search finds the company, the quote and the expense, so the owner stops
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/record-search.test.mjs`, `tests/global-search.test.mjs` and `tests/expenses.test.mjs` pass 29 tests, including the live database reads for the new groups, the group order, the three-row limit, the See all links and the empty line. No browser check, so the overlay was not looked at on screen. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/record-search.ts; lib/db/record-search.ts; lib/db/expenses.ts; app/(client)/expenses/page.tsx; components/client/GlobalSearch.tsx; tests/record-search.test.mjs; tests/global-search.test.mjs; tests/expenses.test.mjs; D-573.
+
+ID: D-576
+Date: 2026-12-26
+Owner: project page money chat
+Area: Project page, money, open documents and progress
+Problem: A project page showed a name, a client and a status, and the owner could not tell whether the project had been paid or what was still open on it.
+Decision: The money card is now `Money on this project`, with total invoiced on sent invoices linked to the project's client, total paid, and what is still owed, in the business currency. Paid counts recorded payments only on sent or paid invoices, the same rule as Reports and the company page, so a hand-marked paid invoice adds nothing. Other currencies are named in a plain line, never added in, and `Nothing is owed on this project right now.` shows when the balance is zero. A new `What is open here` card replaces the separate Quotes card and lists the five newest invoices and quotes for the client, newest first, each with number, date, amount, state and any days late, plus the invoice and quote counts and a `See all invoices` line when more than five invoices exist. It is one bounded read of each kind plus one contact activity read, all tenant scoped, in `lib/db/project-documents.ts`. A quiet progress line under the header reads `Started <day>`, the client's last activity through the shared `lastSpokeWords`, and `N invoices past their due day`. The Tasks card already carries the `Add a task` action with this project chosen, so no second one was added. No migration and no new table.
+Why: The owner sees the money, the open documents and the progress in one place on the project page.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/project-detail.test.mjs` and `tests/project-profit.test.mjs` pass 14 tests after two expectation updates to the recorded-payments rule and the new money fields. No browser check, so the cards were not looked at on screen.
+Source: Owner request in this chat, 26 Dec 2026; app/(client)/projects/[id]/page.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectDocumentsCard.tsx; lib/db/project-documents.ts; lib/db/projects.ts; lib/projects.ts; lib/company-money.ts; tests/project-detail.test.mjs; tests/project-profit.test.mjs; D-571.
