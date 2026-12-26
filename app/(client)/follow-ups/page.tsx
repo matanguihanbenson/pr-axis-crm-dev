@@ -1,48 +1,76 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { BellRing } from "lucide-react";
 import { notFound } from "next/navigation";
-import { z } from "zod";
-import { FollowUpsList } from "@/components/client/follow-ups/FollowUpsList";
-import { FollowUpSearch } from "@/components/client/follow-ups/FollowUpSearch";
+import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
+import { TaskList } from "@/components/client/tasks/TaskList";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PanelSkeleton } from "@/components/shared/PanelSkeleton";
-import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
+import { EmptyState } from "@/components/shared/EmptyState";
 import { Card } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { dateInZone } from "@/lib/booking";
-import { listFollowUps } from "@/lib/db/follow-ups";
-import { followUpAssignees } from "@/lib/db/follow-up";
+import { listFollowUps } from "@/lib/db/follow-up-nudges";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
-import { FOLLOW_UP_SUMMARY, followUpHref } from "@/lib/follow-ups";
+import {
+  FOLLOW_UPS_EMPTY,
+  FOLLOW_UPS_TITLES,
+  daysLateWords,
+  followUpsSummary,
+  otherCurrencyLine,
+  quietDaysWords,
+} from "@/lib/follow-up-nudges";
+import { invoiceMoneyWords } from "@/lib/invoice-words";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Follow-ups" };
 
-async function FollowUps({
-  tenantId,
-  userId,
-  today,
-  search,
-  owner,
-  due,
-  canWrite,
+const SEE_ALL = "touch-target inline-flex min-h-11 items-center text-xs text-accent hover:underline";
+
+function Group({
+  title,
+  count,
+  seeAll,
+  empty,
+  children,
 }: {
-  tenantId: string;
-  userId: string;
-  today: string;
-  search: string;
-  owner: "me" | null;
-  due: "today" | null;
-  canWrite: boolean;
+  title: string;
+  count: number;
+  seeAll: string;
+  empty: string;
+  children: React.ReactNode;
 }) {
+  return (
+    <Card>
+      <header className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline px-4 py-3">
+        <h2 className="min-w-0 text-sm font-semibold text-ink">
+          {title} <span className="font-normal tabular-nums text-muted">({count})</span>
+        </h2>
+        {count > 5 ? (
+          <Link href={seeAll} className={SEE_ALL}>
+            See all {count}
+          </Link>
+        ) : null}
+      </header>
+      {count === 0 ? (
+        <p className="px-4 py-3 text-sm text-muted">{empty}</p>
+      ) : (
+        <ul className="divide-y divide-hairline">{children}</ul>
+      )}
+    </Card>
+  );
+}
+
+async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boolean }) {
   const supabase = await getServerSupabase();
-  if (!supabase) {
+  const session = await getClientSession();
+  if (!supabase || !session.ok) {
     return (
       <PanelError
         failure={await logPageFailure(new AppError("CRM_CONFIG_MISSING"), {
@@ -52,86 +80,155 @@ async function FollowUps({
       />
     );
   }
-
-  const [result, members] = await Promise.all([
-    listFollowUps(supabase, tenantId, {
-      today,
-      ownerId: owner === "me" ? userId : null,
-      search,
-      due,
-    }),
-    followUpAssignees(supabase),
-  ]);
-
+  const timeZone = session.data.tenant.timezone ?? "Asia/Manila";
+  const currency = session.data.tenant.currency_code ?? null;
+  const today = dateInZone(new Date(), timeZone);
+  const result = await listFollowUps(supabase, tenantId, { today, timeZone, currency });
   if (!result.ok) {
+    return <PanelError failure={await logPageFailure(result.error, { tenantId, module: "tasks" })} />;
+  }
+
+  const { invoices, quotes, deals, tasks, totals } = result.data;
+  const owedWords = invoiceMoneyWords(totals.owedCents, currency);
+  const summary = followUpsSummary({
+    invoices: totals.invoiceCount,
+    owedWords,
+    quotes: totals.quoteCount,
+    deals: totals.dealCount,
+    tasks: totals.taskCount,
+  });
+  const other = otherCurrencyLine(totals.otherCurrencies);
+  const nothing =
+    totals.invoiceCount + totals.quoteCount + totals.dealCount + totals.taskCount === 0;
+
+  if (nothing) {
     return (
-      <PanelError failure={await logPageFailure(result.error, { tenantId, module: "tasks" })} />
+      <Card>
+        <EmptyState
+          headingLevel={2}
+          icon={BellRing}
+          title={FOLLOW_UPS_EMPTY.page}
+          description={FOLLOW_UPS_EMPTY.pageHint}
+        />
+      </Card>
     );
   }
 
-  const ownerLabels = members.ok
-    ? Object.fromEntries(members.data.map((member) => [member.id, member.label]))
-    : {};
-  const filtered = Boolean(search) || owner === "me" || due === "today";
-
   return (
     <>
-      <p className="text-sm font-medium tabular-nums text-ink">
-        {FOLLOW_UP_SUMMARY.open(result.data.total, result.data.overdue)}
-      </p>
-      {due === "today" && (
-        <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
-          <span>
-            Showing: <span className="font-semibold">Due today or late</span>
-          </span>
-          <span className="text-muted">or</span>
-          <Link
-            href={followUpHref({ q: search, owner })}
-            className="inline-flex min-h-11 items-center text-accent underline-offset-2 hover:underline"
-          >
-            clear the filter
-          </Link>
-        </p>
-      )}
+      <p className="text-sm font-medium tabular-nums text-ink">{summary}</p>
+      {other ? <p className="text-xs text-muted">{other}</p> : null}
 
-      <Card>
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
-          <ViewSwitcher
-            label="Follow-up owner"
-            items={[
-              { value: "all", label: "Everyone", href: followUpHref({ q: search, due }), isActive: owner === null },
-              { value: "me", label: "Me", href: followUpHref({ q: search, owner: "me", due }), isActive: owner === "me" },
-            ]}
-          />
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <FollowUpSearch initial={search} />
-            {filtered && (
-              <Link href="/follow-ups" className="touch-target text-xs text-accent hover:underline">
-                Clear
+      <Group
+        title={FOLLOW_UPS_TITLES.invoices}
+        count={totals.invoiceCount}
+        seeAll="/invoices"
+        empty={FOLLOW_UPS_EMPTY.invoices}
+      >
+        {invoices.map((invoice) => (
+          <li
+            key={invoice.id}
+            className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-2"
+          >
+            <div className="min-w-0">
+              <Link
+                href={`/invoices/${invoice.id}`}
+                className="block truncate text-sm font-medium text-ink hover:underline"
+              >
+                {invoice.client ?? "No client"} · {invoice.number}
               </Link>
-            )}
-          </div>
-        </header>
-        <FollowUpsList
-          rows={result.data.rows}
-          total={result.data.total}
-          overdue={result.data.overdue}
-          today={today}
-          ownerLabels={ownerLabels}
-          canWrite={canWrite}
-          filtered={filtered}
-          clearHref="/follow-ups"
-        />
-      </Card>
+              <p className="truncate text-xs text-muted tabular-nums">
+                {invoiceMoneyWords(invoice.owedCents, invoice.currency)} ·{" "}
+                {daysLateWords(invoice.daysLate)}
+              </p>
+            </div>
+            <InvoiceReminderSendButton
+              invoiceId={invoice.id}
+              canWrite={canWrite}
+              canRemind={canWrite}
+              contactId={invoice.contactId}
+              contactEmail={invoice.contactEmail}
+              currency={invoice.currency}
+              owedCents={invoice.owedCents}
+              timeZone={timeZone}
+              variant="row"
+            />
+          </li>
+        ))}
+      </Group>
+
+      <Group
+        title={FOLLOW_UPS_TITLES.quotes}
+        count={totals.quoteCount}
+        seeAll="/quotes"
+        empty={FOLLOW_UPS_EMPTY.quotes}
+      >
+        {quotes.map((quote) => (
+          <li key={quote.id} className="px-4 py-2">
+            <Link
+              href={`/quotes/${quote.id}`}
+              className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 hover:underline"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-ink">
+                  {quote.client ?? "No client"} · {quote.number}
+                </span>
+                <span className="block truncate text-xs text-muted tabular-nums">
+                  {quote.amountWords} · {quote.waitWords}
+                </span>
+              </span>
+              <span className="text-xs text-accent">Open quote</span>
+            </Link>
+          </li>
+        ))}
+      </Group>
+
+      <Group
+        title={FOLLOW_UPS_TITLES.deals}
+        count={totals.dealCount}
+        seeAll="/pipeline"
+        empty={FOLLOW_UPS_EMPTY.deals}
+      >
+        {deals.map((deal) => (
+          <li key={deal.id} className="px-4 py-2">
+            <Link
+              href={`/pipeline/${deal.id}`}
+              className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-2 hover:underline"
+            >
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-medium text-ink">{deal.name}</span>
+                <span className="block truncate text-xs text-muted tabular-nums">
+                  {deal.client ?? "No client"}
+                  {deal.valueWords ? ` · ${deal.valueWords}` : ""} · {quietDaysWords(deal.quietDays)}
+                </span>
+              </span>
+              <span className="text-xs text-accent">Open deal</span>
+            </Link>
+          </li>
+        ))}
+      </Group>
+
+      <Group
+        title={FOLLOW_UPS_TITLES.tasks}
+        count={totals.taskCount}
+        seeAll="/tasks"
+        empty={FOLLOW_UPS_EMPTY.tasks}
+      >
+        <li className="px-2 py-2">
+          <TaskList
+            tasks={tasks.map((row) => row.task)}
+            ownerLabels={{}}
+            today={today}
+            timeZone={timeZone}
+            canWrite={canWrite}
+          />
+        </li>
+      </Group>
     </>
   );
 }
 
-export default async function FollowUpsPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; owner?: string; due?: string }>;
-}) {
+export default async function FollowUpsPage() {
   const session = await getClientSession();
   if (!session.ok) {
     const failure = await logPageFailure(
@@ -141,40 +238,25 @@ export default async function FollowUpsPage({
     return <PageError failure={failure} />;
   }
 
-  const { tenant, role, userId } = session.data;
+  const { tenant, role } = session.data;
   if (!isClientRole(role)) notFound();
   await requireFeatureEnabled(tenant.id, "core_crm", "tasks");
-
-  const params = await searchParams;
-  const search = z.string().trim().max(80).catch("").parse(params.q);
-  const owner = params.owner === "me" ? "me" : null;
-  const due = params.due === "today" ? "today" : null;
-  const today = dateInZone(new Date(), tenant.timezone ?? "UTC");
 
   return (
     <>
       <PageHeader
         title="Follow-ups"
-        description="Every open task in one place, in the order it needs you."
+        description="What needs you today, in one list."
         info={
           <InfoPopover
             title="Follow-ups"
             label="Follow-ups"
-            body="This page gathers every open task. Overdue work comes first, then today, this week, later, and tasks with no due date. Mark a task done to clear it from the list, or snooze it to tomorrow."
+            body="This page gathers the things that need a nudge: invoices past their due day, quotes waiting on a reply, deals quiet for 14 days, and tasks due today or late. Each group shows the five oldest, with a line to the full list. Mark a task done, or send a reminder, right from the row."
           />
         }
       />
-
       <Suspense fallback={<PanelSkeleton label="Loading follow-ups" />}>
-        <FollowUps
-          tenantId={tenant.id}
-          userId={userId}
-          today={today}
-          search={search}
-          owner={owner}
-          due={due}
-          canWrite={can(role, "contacts.write")}
-        />
+        <Board tenantId={tenant.id} canWrite={can(role, "contacts.write")} />
       </Suspense>
     </>
   );
