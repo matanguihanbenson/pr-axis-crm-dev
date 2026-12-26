@@ -4436,7 +4436,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read the email when it arrives, and check the line under the switch to see whether it is on: **Recap emails are on.** or **Recap emails are off.**",
-        see: "One short email with the range in words, such as **7 to 13 December**, then **New leads**, **Quotes sent**, **Quotes accepted** with their value, **Quotes waiting on a reply**, **Money received**, **Still owed now**, **Late invoices** with their amount, and **Tasks due in the next 7 days**. When the week has nothing to report, the email says **Nothing new came in last week, and nothing is waiting on you.** instead of a list of zeros.",
+        see: "One short email with the range in words, such as **8 to 14 December**, then **New leads**, **Quotes sent**, **Quotes accepted** with their value, **Quotes waiting on a reply**, **Money received**, **Still owed now**, **Late invoices** with their amount, and **Tasks due in the next 7 days**. When the week has nothing to report, the email says **Nothing new came in last week, and nothing is waiting on you.** instead of a list of zeros.",
       },
       {
         text: "Press one of the links at the foot of the email to open the page behind the numbers: **Open Reports** for money, **Open Quotes**, **Open Tasks** or **Open Leads**.",
@@ -6294,23 +6294,27 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "The Payments page",
     answer:
-      "**Payments** lists every payment recorded on your invoices in one place. Use it to see the month strip and **Still owing**, filter by month, date, method or search, read the count and total, open the invoice, or download the filtered list as a CSV file.",
+      "**Payments** lists every payment recorded on your invoices in one place. Use it to see the month strip and **Still owing**, filter by month, date, method or search, read the count and total, open the invoice, or download the filtered list as a CSV file. The month strip adds only the payments you record on an invoice, on the **Day it arrived** you enter for each one.",
     steps: [
       {
         text: "Open **Payments** in the sidebar.",
         see: "The title **Payments**, the line **Money received on your invoices, with who recorded it.**, the month strip above the list, and the **Still owing** block under the strip.",
       },
       {
+        text: "Record a payment on the invoice a customer paid. Open the invoice and press **Record a payment**.",
+        see: "The dialog asks for **Amount**, **Day it arrived**, **How it arrived** and **Note (optional)**. Press **Record payment**. The payment is saved on that invoice, so it always has the invoice number and the client, and it shows on **Payments** and in the month strip. The note you type shows in the **Reference** column, or **No reference** when it is empty. **Mark as paid** changes the invoice state and records no payment, so the strip does not change.",
+      },
+      {
         text: "Read the month strip: **Received this month**, **Received last month** and **Change from last month**.",
-        see: "Each figure comes from the recorded payments. A rise shows a plus amount such as **+$250.00** with **25% more than last month**, and a fall shows a minus amount with **25% less than last month**. **$0.00** with **Same as last month** when the two months match, or **No payments last month** when last month had none. If a figure cannot be read, it shows **Could not load** and the rest of the page still works.",
+        see: "Each figure adds the payments recorded on this business's sent or paid invoices, in your business currency, on the **Day it arrived** you entered. It does not read your bank. So a payment you have not recorded yet, a payment you recorded on another day, a payment on a draft or void invoice, and a payment in another currency do not count. A rise shows a plus amount such as **+$250.00** with **25% more than last month**, and a fall shows a minus amount with **25% less than last month**. **$0.00** with **Same as last month** when the two months match, **About the same as last month** when the change is under one percent, or **No payments last month** when last month had none. If a figure cannot be read, it shows **Could not load** and the rest of the page still works.",
       },
       {
         text: "Read **Still owing** under the strip for the total unpaid on invoices past their due date and how many invoices that is.",
         see: "For example **$2,500 unpaid on 2 overdue invoices.** The three oldest overdue invoices are listed with the invoice number, customer or company, due date, days late and amount owed. Press one to open that invoice. When nothing is overdue, read **No invoices are overdue.**",
       },
       {
-        text: "Narrow the list with **Month**, **How it arrived**, **Paid from**, **Paid through** and **Search payments**. Choose one month or **All months**, and choose a method such as **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, or choose **All methods**.",
-        see: "The list, the count line and the summary line update at once. The address keeps the filters, so a link opens the same filtered list. Choosing a month clears the date range boxes and the named range buttons. Press **Clear filters** to remove every filter.",
+        text: "Narrow the list with the range buttons **This month**, **Last month**, **This quarter**, **This year** and **All time**, or with **Search payments**, **How it arrived**, **Month**, **Paid from** and **Paid through**. Choose one month or **All months**, and choose a method such as **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, or choose **All methods**.",
+        see: "The line under the strip names the active range, such as **Showing: This month**, and the count and total update at once. The address keeps the filters, so a link opens the same filtered list. Choosing a month clears the date boxes and the range buttons. Press **Clear filters** to remove every filter.",
       },
       {
         text: "Read the summary line for the current filter. It shows the number of payments and the total amount.",
@@ -6321,12 +6325,12 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**Payments** opens with a **For invoice** chip. Press **Clear** to remove that filter, or **Clear filters** to remove every filter.",
       },
       {
-        text: "Read a row: **Date**, **Amount**, **Method**, **Contact**, **Company**, **Invoice** and **Recorded by**.",
-        see: "**No contact** or **No company** when that fact is missing, and **Team member** when no name is set. Press the invoice number to open the invoice. Rows show newest first.",
+        text: "Read a row: **Date**, **Client**, **Invoice**, **Amount**, **Method**, **Reference**, **Company** and **Recorded by**.",
+        see: "**No contact** or **No company** when that fact is missing, **No reference** when the note is empty, and **Team member** when no name is set. Press the invoice number to open the invoice. Rows show newest first.",
       },
       {
         text: "Press **Download CSV** to download the filtered list. The file uses the same filters and rows as the list.",
-        see: "A file such as **payments-2026-12-20.csv** with the columns **Date**, **Amount**, **Method**, **Contact**, **Company**, **Invoice number** and **Recorded by**.",
+        see: "A file such as **payments-2026-12-01-to-2026-12-31.csv**, or **payments-all-time.csv** when no dates are set, with the columns **Date**, **Amount**, **Method**, **Reference**, **Client**, **Company**, **Invoice number** and **Recorded by**.",
       },
       {
         text: "When no payments match, read the plain line and use **Clear filters**.",
@@ -6334,6 +6338,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
+      "If the month strip does not match your bank, check the **Day it arrived** and the invoice. The strip adds only payments you recorded on an invoice, in your business currency, on that day. A payment you have not recorded yet, one you recorded on another day, one on a draft or void invoice, and one in another currency do not count. Open the invoice and press **Record a payment** to add a missing payment.",
       "If **Payments** is missing from the sidebar, the Invoices part is off for the business. Ask the owner to turn it on.",
       "If the start date is after the end date, read **Choose an end date on or after the start date.** and change one of the dates.",
       "If a figure shows **Could not load**, refresh the page to try again. The rest of the page keeps working.",
@@ -6353,6 +6358,19 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Change from last month",
       "Still owing",
       "Could not load",
+      "About the same as last month",
+      "Payment range",
+      "This month",
+      "Last month",
+      "This quarter",
+      "This year",
+      "All time",
+      "Client",
+      "Reference",
+      "No reference",
+      "Day it arrived",
+      "Note (optional)",
+      "Record payment",
       "Month",
       "All months",
       "No invoices are overdue.",
