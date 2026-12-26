@@ -1,7 +1,7 @@
 import { invoiceMoneyWords } from "@/lib/invoice-words";
 
 /** The short facts above the Invoices list, each one a press to its list. */
-export type InvoiceFactKey = "late" | "due7" | "paid" | "drafts";
+export type InvoiceFactKey = "waiting" | "late" | "due7" | "paid" | "drafts";
 
 export type InvoiceFact = { key: InvoiceFactKey; words: string; href: string };
 
@@ -34,6 +34,8 @@ export function invoiceFactsOtherCurrencyWords(codes: readonly string[]): string
 }
 
 export function invoiceFacts(input: {
+  waitingCount: number;
+  waitingCents: number;
   lateCount: number;
   lateCents: number;
   dueSoonCents: number;
@@ -43,6 +45,13 @@ export function invoiceFacts(input: {
   q?: string | null;
 }): InvoiceFact[] {
   const facts: InvoiceFact[] = [];
+  if (input.waitingCount > 0) {
+    facts.push({
+      key: "waiting",
+      words: `${input.waitingCount} waiting, ${invoiceMoneyWords(input.waitingCents, input.currency)}`,
+      href: invoiceFactsHref({ q: input.q, filter: "waiting" }),
+    });
+  }
   if (input.lateCount > 0) {
     facts.push({
       key: "late",

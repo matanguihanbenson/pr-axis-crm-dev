@@ -16,7 +16,9 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { QuoteFollowUpButton } from "@/components/client/quotes/QuoteFollowUpButton";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
-import { QuoteListSummary } from "@/components/client/quotes/QuoteListSummary";
+import { InvoiceFactsStrip } from "@/components/client/InvoiceFactsStrip";
+import { quoteFacts, quoteFactsOtherCurrencyWords } from "@/lib/quote-facts";
+import { readQuoteFacts } from "@/lib/db/quote-facts";
 import { QuotesSearch } from "@/components/client/quotes/QuotesSearch";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -134,6 +136,12 @@ export default async function QuotesPage({ searchParams }: {
     quoteListHref({ query, status, companyId, contactId, page: index });
   if (page > 1 && page > pages) redirect(href(Math.max(1, pages)));
   const currency = tenant.currency_code ?? null;
+  const quoteFactRead = await readQuoteFacts(supabase, tenant.id, { today, timeZone, currency });
+  const quoteFactData = quoteFactRead.ok ? quoteFactRead.data : null;
+  const businessCode = (currency ?? "USD").toUpperCase();
+  const waitingCents =
+    quoteFactData?.awaiting.find((row) => row.currency === businessCode)?.cents ?? 0;
+  const waitingCount = quoteFactData ? quoteFactData.waitingQuotes : 0;
   const summary = quoteListSummary(summaryRows.data, { today, timeZone });
   const hasQuotes = allTotal > 0;
   const stripFilter = (QUOTE_STRIP_FILTERS as readonly string[]).includes(status)
@@ -176,14 +184,24 @@ export default async function QuotesPage({ searchParams }: {
         ) : undefined}
       />
       <div className="space-y-4">
-        <QuoteListSummary
-          summary={summary}
-          currency={currency}
-          hasQuotes={hasQuotes}
-          activeFilter={stripFilter}
-          query={query}
-          companyId={companyId}
-          contactId={contactId}
+        <InvoiceFactsStrip
+          facts={
+            quoteFactData
+              ? quoteFacts({
+                  waitingCount,
+                  waitingCents,
+                  acceptedMonthCount: quoteFactData.acceptedCount,
+                  sentMonthCount: quoteFactData.sentCount,
+                  acceptedMonthCents: quoteFactData.acceptedCents,
+                  draftCount: quoteFactData.draftCount,
+                  currency,
+                  q: query,
+                })
+              : []
+          }
+          otherLine={
+            quoteFactData ? quoteFactsOtherCurrencyWords(quoteFactData.otherCurrencies) : null
+          }
         />
         {stripFilter && stripLabel ? (
           <p

@@ -57,7 +57,7 @@ describe("the invoice facts strip", () => {
     expect(page.match(/readInvoiceDueSoon\(/g)?.length).toBe(1);
     expect(page).toContain("<InvoiceFactsStrip");
     expect(page).toContain("invoiceFactsOtherCurrencyWords(factsOtherCurrencies)");
-    expect(page).toContain("<InvoicesListSummary");
+    expect(page).not.toContain("InvoicesListSummary");
     expect(page).toContain("stripFilter");
     expect(page).toContain("lateFilter");
 

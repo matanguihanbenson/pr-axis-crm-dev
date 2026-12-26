@@ -20,7 +20,6 @@ import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { InvoiceRecordPaymentButton } from "@/components/client/invoices/InvoiceRecordPaymentButton";
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
 import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceReminderSetting";
-import { InvoicesListSummary } from "@/components/client/invoices/InvoicesListSummary";
 import { InvoiceFactsStrip } from "@/components/client/InvoiceFactsStrip";
 import { invoiceFacts, invoiceFactsOtherCurrencyWords } from "@/lib/invoice-facts";
 import { readInvoiceDueSoon } from "@/lib/db/invoice-facts";
@@ -361,6 +360,11 @@ export default async function InvoicesPage({
       <div className="space-y-4">
       <InvoiceFactsStrip
         facts={invoiceFacts({
+          waitingCount: stripSummary.data.waitingCount,
+          waitingCents:
+            stripSummary.data.waitingTotals.find(
+              (row) => row.currency === (tenant.currency_code ?? "USD").toUpperCase(),
+            )?.cents ?? 0,
           lateCount: stripSummary.data.overdueCount,
           lateCents:
             stripSummary.data.overdueTotals.find(
@@ -376,14 +380,6 @@ export default async function InvoicesPage({
           q: query,
         })}
         otherLine={invoiceFactsOtherCurrencyWords(factsOtherCurrencies)}
-      />
-      <InvoicesListSummary
-        summary={stripSummary.data}
-        currency={tenant.currency_code ?? null}
-        activeFilter={stripFilter}
-        query={query}
-        companyId={companyId}
-        contactId={contactId}
       />
       {stripFilter && stripLabel ? (
         <p role="status" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">

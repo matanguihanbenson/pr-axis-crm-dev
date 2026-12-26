@@ -1,8 +1,8 @@
 import Link from "next/link";
-import type { InvoiceFact } from "@/lib/invoice-facts";
+export type StripFact = { key: string; words: string; href: string };
 
 /** The short facts above the Invoices list. A fact with nothing in it is left out. */
-export function InvoiceFactsStrip({ facts, otherLine }: { facts: InvoiceFact[]; otherLine: string | null }) {
+export function InvoiceFactsStrip({ facts, otherLine }: { facts: StripFact[]; otherLine: string | null }) {
   if (facts.length === 0 && !otherLine) return null;
   return (
     <div className="space-y-1">
