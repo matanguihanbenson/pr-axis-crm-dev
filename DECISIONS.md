@@ -7050,3 +7050,14 @@ Why: Quotes now orders the way the other lists do, and the download still matche
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/quote-orders.test.mjs` passes 3 tests: the three orders, the address that keeps the search word and the status, the two order names, and the page and export sorting the one read. No browser check, so the row was not looked at. No download was run. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/quote-list.ts; app/(client)/quotes/page.tsx; components/client/quotes/QuotesSearch.tsx; lib/db/list-export.ts; lib/list-export-name.ts; tests/quote-orders.test.mjs; D-591; D-592.
+
+ID: D-594
+Date: 2026-12-26
+Owner: export gaps chat
+Area: Contacts list export
+Problem: Contacts had no entry in the shared export route, so the accountant could not download a contact view. The old `/contacts/export` route reads a different shape and stays as it is.
+Decision: A `contacts` export kind joins `LIST_EXPORT_KINDS`, with one bounded, tenant-scoped read through `listContacts`: the strip filter, the search word, the company and the tag all reach it. The owes view takes its ids from `getContactsStripSummary`, the same read the screen uses, and company names come from one bounded company read. The file names come from `listExportFilename`, so the owes view is `contacts-owe-you-money.csv` and the other views name themselves. The Contacts header gains a **Download this list** button for a role with `data.export`, and that button label now reads the same on every list. The export has no money column, so no Currency column is needed. The old route is untouched. No migration, no new table.
+Why: Every list should hand Ana its own rows.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/contacts-export.test.mjs` passes 3 tests: the view names, the reader's filter and search wiring with one `listContacts` call, and the button, route entry and label. The browser contact sort runs in the browser, so the export uses the read order, not that sort. No download was run. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; lib/list-export-name.ts; lib/db/contacts.ts; lib/db/contacts-summary.ts; app/(client)/contacts/page.tsx; components/client/DownloadCsvButton.tsx; tests/contacts-export.test.mjs; D-590; D-591.

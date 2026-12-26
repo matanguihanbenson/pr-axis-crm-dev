@@ -17,6 +17,9 @@ import { toDownloadCsv } from "@/lib/utils/csv";
 import { listExportFilename } from "@/lib/list-export-name";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
+import { listContacts } from "./contacts";
+import { getContactsStripSummary } from "./contacts-summary";
+import { isContactStripFilter } from "@/lib/contacts-list";
 import { readCompanyIds, readCompanyLastActivity, readCompanyOwed, quietCutoff } from "./company-filters";
 import { companySort } from "@/lib/companies-list";
 import { paymentOrder, paymentView } from "@/lib/payments-views";
@@ -54,6 +57,7 @@ import { parseVisitStatusFilter, visitsSearchText } from "@/lib/visits-words";
 
 export const LIST_EXPORT_KINDS = [
   "companies",
+  "contacts",
   "deals",
   "invoices",
   "payments",
@@ -577,6 +581,62 @@ async function readPaymentsExport(
   };
 }
 
+async function readContactsExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  params: ListExportQuery,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = dateInZone(now, timeZone);
+  const filter = isContactStripFilter(params.filter) ? params.filter : null;
+  let owedContactIds: readonly string[] | undefined;
+  if (filter === "owed") {
+    const summary = await getContactsStripSummary(supabase, tenant.id, { today, timeZone });
+    if (!summary.ok) return summary;
+    owedContactIds = summary.data.owedContactIds;
+  }
+  const companyId = z.uuid().safeParse(params.company).success ? params.company : undefined;
+  const contacts: Contact[] = [];
+  for (let offset = 0; ; offset += 1000) {
+    const page = await listContacts(supabase, tenant.id, {
+      search: params.q,
+      companyId,
+      tag: params.tag,
+      filter,
+      today,
+      timeZone,
+      owedContactIds,
+      limit: 1000,
+      offset,
+    });
+    if (!page.ok) return page;
+    contacts.push(...page.data);
+    if (page.data.length < 1000) break;
+  }
+  const companies = await listCompanies(supabase, tenant.id, { includeArchived: true });
+  if (!companies.ok) return companies;
+  const companyNames = new Map(companies.data.map((company) => [company.id, company.name]));
+  const headers = ["Name", "Email", "Phone", "Company", "Tags", "Stage", "Created date"];
+  const rows = contacts.map((contact) => [
+    contact.name,
+    contact.email ?? "",
+    contact.phone ?? "",
+    contact.company_id ? companyNames.get(contact.company_id) ?? "" : "",
+    contact.tags.join(", "),
+    contact.lifecycle,
+    createdDay(contact.created_at, timeZone),
+  ]);
+  return {
+    ok: true,
+    data: {
+      filename: listExportFilename("contacts", filter, today),
+      csv: toDownloadCsv(headers, rows),
+      rowCount: rows.length,
+    },
+  };
+}
+
 async function readVisitsExport(
   supabase: SupabaseClient,
   tenant: ExportTenant,
@@ -756,6 +816,8 @@ export async function readListExport(
   switch (params.kind) {
     case "companies":
       return readCompaniesExport(supabase, tenant, params, now);
+    case "contacts":
+      return readContactsExport(supabase, tenant, params, now);
     case "deals":
       return readDealsExport(supabase, tenant, params, now);
     case "invoices":

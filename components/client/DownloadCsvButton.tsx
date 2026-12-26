@@ -67,7 +67,7 @@ export function DownloadCsvButton({
       isLoading={pending}
       onClick={download}
     >
-      Download CSV
+      Download this list
     </Button>
   );
 }

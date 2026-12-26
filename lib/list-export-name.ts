@@ -2,6 +2,7 @@ import { invoiceLateCsvFileName, parseInvoiceLateFilter } from "./invoice-list";
 
 export type ListExportNameKind =
   | "companies"
+  | "contacts"
   | "deals"
   | "invoices"
   | "payments"
@@ -15,6 +16,12 @@ const VIEW_SLUG: Partial<Record<ListExportNameKind, Record<string, string>>> = {
     owes: "owes-you-money",
     quiet: "quiet",
     new: "added-this-month",
+  },
+  contacts: {
+    owed: "owe-you-money",
+    quiet: "quiet",
+    new: "added-this-month",
+    "no-tags": "no-tags",
   },
   payments: {
     "this-month": "this-month",

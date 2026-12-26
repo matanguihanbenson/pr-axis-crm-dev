@@ -7,6 +7,7 @@ import { ContactsBrowser } from "@/components/client/ContactsBrowser";
 import { Button } from "@/components/ui/Button";
 import { ErrorBox } from "@/components/shared/ErrorBox";
 import { InfoPopover } from "@/components/shared/InfoPopover";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { PageError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { PanelSkeleton } from "@/components/shared/PanelSkeleton";
@@ -217,6 +218,17 @@ export default async function ContactsPage({
             <Button variant="secondary" href="/contacts/import" icon={<Upload className="size-4" aria-hidden />}>
               Import people
             </Button>
+            {can(role, "data.export") ? (
+              <DownloadCsvButton
+                kind="contacts"
+                params={{
+                  q: params.q,
+                  filter: params.filter,
+                  company: params.company,
+                  tag: params.tag,
+                }}
+              />
+            ) : null}
             <AddPersonDialog
               defaultOpen={params.new === "1"}
               closeHref={params.new === "1" ? "/contacts" : undefined}
