@@ -7083,3 +7083,14 @@ Why: A file that says it holds the list must keep the order the list shows.
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/contacts-export.test.mjs` passes 4 tests, including the new one that checks the sort keys, the direction, the activity value, one `listContacts` call and the sorted rows. The earlier assertion fixed in the projects commit passes on its own file again. No download was run. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; components/client/ContactsBrowser.tsx; tests/contacts-export.test.mjs; D-594.
+
+ID: D-597
+Date: 2026-12-26
+Owner: invoice paid line chat
+Area: Invoices list and invoice page
+Problem: A part-paid invoice showed only what was still owed, so Ana could not see what had come in against it without opening it.
+Decision: One helper, `invoicePaidLineWords` in `lib/invoice-words.ts`, writes the line: `$400.00 of $1,000.00 paid, $600.00 left` when some money is in and a balance is left, `Paid in full` when the balance is clear, and no line when nothing is paid. It reads the payment totals the page and the detail page already load from `paidCents`, `totalCents` and `owedCents`, so no read or query is added. The line sits under **Still owed** on the Invoices list row and below the money block on the invoice page. Money stays in the invoice's own currency with no conversion, and the line stays quiet when the invoice currency is not the business currency. No migration, no new table.
+Why: The row should say what has come in, not only what is left.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/invoice-paid-line.test.mjs` passes 4 tests: the part-paid line, no line at zero paid, `Paid in full` for a cleared balance and for a paid state, and no line for another currency. No browser check, so the row and the money block were not looked at. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/invoice-words.ts; app/(client)/invoices/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; lib/db/customer-invoices.ts; tests/invoice-paid-line.test.mjs; D-588.

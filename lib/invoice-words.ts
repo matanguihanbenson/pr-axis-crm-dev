@@ -376,3 +376,23 @@ export function invoiceOverdueDaysFor(
   const days = invoiceOverdueDays(today, dueDate);
   return days > 0 ? days : null;
 }
+
+/**
+ * "$400 of $1,000 paid, $600 left" on the row and in the money block.
+ * Nothing paid gives no line; a cleared balance says "Paid in full".
+ */
+export function invoicePaidLineWords(input: {
+  totalCents: number;
+  paidCents: number;
+  owedCents: number;
+  currency: string | null;
+  businessCurrency: string | null;
+  isPaid: boolean;
+}): string | null {
+  if (input.paidCents <= 0) return null;
+  if (input.isPaid || input.owedCents <= 0) return "Paid in full";
+  const business = input.businessCurrency?.toUpperCase() ?? null;
+  const own = input.currency?.toUpperCase() ?? null;
+  if (business && own && business !== own) return null;
+  return `${invoiceTotalWords(input.paidCents, input.currency)} of ${invoiceTotalWords(input.totalCents, input.currency)} paid, ${invoiceTotalWords(input.owedCents, input.currency)} left`;
+}

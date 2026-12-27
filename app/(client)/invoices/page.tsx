@@ -64,6 +64,7 @@ import {
   INVOICE_STATES,
   invoiceOverdueWords,
   invoiceSummaryWords,
+  invoicePaidLineWords,
   invoiceTotalWords,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
@@ -615,7 +616,24 @@ export default async function InvoicesPage({
                   header: "Still owed",
                   numeric: true,
                   className: "font-medium tabular-nums text-ink wrap-anywhere",
-                  render: (invoice) => invoiceTotalWords(invoice.owedCents, invoice.currency),
+                  render: (invoice) => {
+                    const paidLine = invoicePaidLineWords({
+                      totalCents: invoice.totalCents,
+                      paidCents: invoice.paidCents,
+                      owedCents: invoice.owedCents,
+                      currency: invoice.currency,
+                      businessCurrency: tenant.currency_code ?? null,
+                      isPaid: invoice.state === "paid",
+                    });
+                    return (
+                      <>
+                        <span className="block">{invoiceTotalWords(invoice.owedCents, invoice.currency)}</span>
+                        {paidLine ? (
+                          <span className="mt-0.5 block text-xs font-normal text-muted">{paidLine}</span>
+                        ) : null}
+                      </>
+                    );
+                  },
                 },
                 {
                   key: "status",

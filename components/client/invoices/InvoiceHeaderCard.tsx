@@ -6,6 +6,7 @@ import type { CustomerInvoiceDetail } from "@/lib/db/customer-invoices";
 import {
   INVOICE_DETAIL_EMPTY,
   INVOICE_STATE_TONE,
+  invoicePaidLineWords,
   invoiceTotalWords,
 } from "@/lib/invoice-words";
 import { formatDate } from "@/lib/utils/format";
@@ -84,6 +85,19 @@ export function InvoiceHeaderCard({
             </dd>
           </div>
         </dl>
+        {(() => {
+          const paidLine = invoicePaidLineWords({
+            totalCents: invoice.totalCents,
+            paidCents,
+            owedCents: invoice.owedCents,
+            currency: invoice.currency,
+            businessCurrency: invoice.currency,
+            isPaid: invoice.state === "paid",
+          });
+          return paidLine ? (
+            <p className="text-sm tabular-nums text-ink">{paidLine}</p>
+          ) : null;
+        })()}
 
         <div className="flex flex-wrap items-start gap-x-6 gap-y-2 border-t border-hairline pt-3">
           <LinkedRecordLink
