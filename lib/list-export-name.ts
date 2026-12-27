@@ -6,6 +6,7 @@ export type ListExportNameKind =
   | "deals"
   | "invoices"
   | "payments"
+  | "projects"
   | "visits"
   | "quotes"
   | "services"
@@ -22,6 +23,11 @@ const VIEW_SLUG: Partial<Record<ListExportNameKind, Record<string, string>>> = {
     quiet: "quiet",
     new: "added-this-month",
     "no-tags": "no-tags",
+  },
+  projects: {
+    owes: "owe-you-money",
+    in_progress: "in-progress",
+    done: "done",
   },
   payments: {
     "this-month": "this-month",

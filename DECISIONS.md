@@ -7061,3 +7061,14 @@ Why: Every list should hand Ana its own rows.
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/contacts-export.test.mjs` passes 3 tests: the view names, the reader's filter and search wiring with one `listContacts` call, and the button, route entry and label. The browser contact sort runs in the browser, so the export uses the read order, not that sort. No download was run. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; lib/list-export-name.ts; lib/db/contacts.ts; lib/db/contacts-summary.ts; app/(client)/contacts/page.tsx; components/client/DownloadCsvButton.tsx; tests/contacts-export.test.mjs; D-590; D-591.
+
+ID: D-595
+Date: 2026-12-26
+Owner: export gaps chat
+Area: Projects list export
+Problem: Projects had no export, so its owes and stage views could not reach a sheet.
+Decision: A `projects` export kind joins `LIST_EXPORT_KINDS` and the route map under the projects feature. One bounded, tenant-scoped read through `listProjectsPage` takes the view (`all`, `in_progress`, `done`, `owes`), the strip filter, the search word and the order; the owes view takes its company ids from `readProjectOwed`, the same read the screen uses. The file has a **Value** column and a **Currency** column that holds the business currency. Names come from `listExportFilename`: `projects-owe-you-money.csv`, `projects-in-progress.csv`, `projects-done.csv`, and the date name when unfiltered. The Projects header gains the **Download this list** button for a role with `data.export`. No migration, no new table, no query per row.
+Why: Every list should hand Ana its own rows, and the last two lists were the only gap.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/projects-export.test.mjs` passes 3 tests: the view names, the reader's view, order and search wiring with one `listProjectsPage` call and the Value and Currency columns, and the button plus the route entry. No download was run. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; lib/list-export-name.ts; lib/db/projects.ts; lib/db/project-facts.ts; app/(client)/projects/page.tsx; app/(client)/export/route.ts; tests/projects-export.test.mjs; D-594.

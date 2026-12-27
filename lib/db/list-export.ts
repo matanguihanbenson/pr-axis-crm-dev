@@ -18,6 +18,11 @@ import { listExportFilename } from "@/lib/list-export-name";
 import { pickMainContact } from "./company-timeline";
 import { listCompanies, listCompaniesWithCounts, type CompanyListRow } from "./companies";
 import { listContacts } from "./contacts";
+import { listProjectsPage, type Project } from "./projects";
+import { readProjectOwed } from "./project-facts";
+import type { ProjectStage } from "@/lib/projects";
+import type { ProjectStripFilter } from "@/lib/project-list";
+import { projectSort, projectView } from "@/lib/project-facts";
 import { getContactsStripSummary } from "./contacts-summary";
 import { isContactStripFilter } from "@/lib/contacts-list";
 import { readCompanyIds, readCompanyLastActivity, readCompanyOwed, quietCutoff } from "./company-filters";
@@ -61,6 +66,7 @@ export const LIST_EXPORT_KINDS = [
   "deals",
   "invoices",
   "payments",
+  "projects",
   "visits",
   "quotes",
   "services",
@@ -637,6 +643,60 @@ async function readContactsExport(
   };
 }
 
+async function readProjectsExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  params: ListExportQuery,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = dateInZone(now, timeZone);
+  const currency = tenant.currency_code ?? null;
+  const view = projectView(params.stage ?? null, params.filter ?? null);
+  const stageParam = view === "in_progress" || view === "done" ? (view as ProjectStage) : null;
+  const order = projectSort(params.sort);
+  let companyIds: string[] | null = null;
+  if (view === "owes") {
+    const owed = await readProjectOwed(supabase, tenant.id, currency, null, today);
+    if (!owed.ok) return owed;
+    companyIds = [...owed.data.byCompany.keys()];
+  }
+  const rows: Project[] = [];
+  for (let page = 1; ; page += 1) {
+    const result = await listProjectsPage(supabase, tenant.id, {
+      stage: stageParam,
+      page,
+      filter: (params.filter ?? null) as ProjectStripFilter | null,
+      search: params.q ?? null,
+      today,
+      order,
+      companyIds,
+    });
+    if (!result.ok) return result;
+    rows.push(...result.data.rows);
+    if (page >= result.data.pageCount) break;
+  }
+  const headers = ["Name", "Company", "Contact", "Stage", "Start date", "Due date", "Value", "Currency"];
+  const csvRows = rows.map((project) => [
+    project.name,
+    project.companyName ?? "",
+    project.contactName ?? "",
+    project.stage,
+    project.startDate ?? "",
+    project.dueDate ?? "",
+    project.valueCents == null ? "" : centsToAmount(project.valueCents),
+    project.valueCents == null ? "" : (currency ?? ""),
+  ]);
+  return {
+    ok: true,
+    data: {
+      filename: listExportFilename("projects", view === "all" ? null : view, today),
+      csv: toDownloadCsv(headers, csvRows),
+      rowCount: csvRows.length,
+    },
+  };
+}
+
 async function readVisitsExport(
   supabase: SupabaseClient,
   tenant: ExportTenant,
@@ -824,6 +884,8 @@ export async function readListExport(
       return readInvoicesExport(supabase, tenant, params, now);
     case "payments":
       return readPaymentsExport(supabase, tenant, params, now);
+    case "projects":
+      return readProjectsExport(supabase, tenant, params, now);
     case "visits":
       return readVisitsExport(supabase, tenant, params, now);
     case "quotes":

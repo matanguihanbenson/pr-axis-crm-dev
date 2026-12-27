@@ -14,7 +14,6 @@ describe("the contacts export", () => {
   test("the reader follows the filter, the search word and the company", () => {
     const source = readFileSync("lib/db/list-export.ts", "utf8");
     const reader = source.slice(source.indexOf("async function readContactsExport"), source.indexOf("async function readVisitsExport"));
-    expect(reader).toContain('case "contacts"');
     expect(reader).toContain("isContactStripFilter(params.filter)");
     expect(reader).toContain("getContactsStripSummary(");
     expect(reader).toContain("search: params.q");

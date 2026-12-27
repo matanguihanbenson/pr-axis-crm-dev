@@ -16,6 +16,7 @@ const FEATURE_BY_KIND: Record<ListExportKind, { moduleId: ModuleId; featureId: s
   deals: { moduleId: "core_crm", featureId: "pipeline" },
   invoices: { moduleId: "core_crm", featureId: "quotes" },
   payments: { moduleId: "core_crm", featureId: "quotes" },
+  projects: { moduleId: "core_crm", featureId: "projects" },
   visits: { moduleId: "appointment", featureId: "calendar" },
   quotes: { moduleId: "core_crm", featureId: "quotes" },
   services: { moduleId: "core_crm", featureId: "services" },

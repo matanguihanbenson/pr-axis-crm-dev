@@ -28,6 +28,8 @@ import {
 } from "@/lib/project-facts";
 import { readProjectOwed } from "@/lib/db/project-facts";
 import { readCompanyLastActivity } from "@/lib/db/company-filters";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
+import { can } from "@/lib/auth/roles";
 import { ProjectDialog } from "@/components/client/projects/ProjectDialog";
 import { ProjectHoursCell } from "@/components/client/projects/ProjectHoursCell";
 import { ProjectListSummary } from "@/components/client/projects/ProjectListSummary";
@@ -382,12 +384,25 @@ export default async function ProjectsPage({
         title="Projects"
         description="The work that runs for a while, with its stage and due date."
         actions={
+          <>
+          {can(role, "data.export") ? (
+            <DownloadCsvButton
+              kind="projects"
+              params={{
+                q: search,
+                filter: filter ?? undefined,
+                stage: view,
+                sort,
+              }}
+            />
+          ) : null}
           <ProjectDialog
             currency={currency}
             triggerLabel="Add project"
             triggerVariant="primary"
             triggerSize="sm"
           />
+          </>
         }
       />
       <div className="mb-4 space-y-2">
