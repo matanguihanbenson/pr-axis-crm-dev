@@ -7072,3 +7072,14 @@ Why: Every list should hand Ana its own rows, and the last two lists were the on
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/projects-export.test.mjs` passes 3 tests: the view names, the reader's view, order and search wiring with one `listProjectsPage` call and the Value and Currency columns, and the button plus the route entry. No download was run. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; lib/list-export-name.ts; lib/db/projects.ts; lib/db/project-facts.ts; app/(client)/projects/page.tsx; app/(client)/export/route.ts; tests/projects-export.test.mjs; D-594.
+
+ID: D-596
+Date: 2026-12-26
+Owner: export gaps chat
+Area: Contacts list export
+Problem: The Contacts screen sorts in the browser, so the Contacts download came out in the read order, and two rows could sit in a different order in the file than on the list.
+Decision: `readContactsExport` now sorts the rows it already read, using the `sort` and `dir` in the address the same way the screen does: the default is activity newest first, and name and company sort by their lowercased text in the chosen direction. The sort runs in the reader on the one bounded read, so the page and the read are unchanged and no query is added per row. The name of the file does not change.
+Why: A file that says it holds the list must keep the order the list shows.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/contacts-export.test.mjs` passes 4 tests, including the new one that checks the sort keys, the direction, the activity value, one `listContacts` call and the sorted rows. The earlier assertion fixed in the projects commit passes on its own file again. No download was run. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/db/list-export.ts; components/client/ContactsBrowser.tsx; tests/contacts-export.test.mjs; D-594.

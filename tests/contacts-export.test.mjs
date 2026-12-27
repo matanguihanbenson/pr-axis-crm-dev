@@ -23,6 +23,17 @@ describe("the contacts export", () => {
     expect(source).toContain('case "contacts":\n      return readContactsExport');
   });
 
+  test("the export sorts the way the screen sorts", () => {
+    const source = readFileSync("lib/db/list-export.ts", "utf8");
+    const reader = source.slice(source.indexOf("async function readContactsExport"), source.indexOf("async function readVisitsExport"));
+    expect(reader).toContain('params.sort === "name" || params.sort === "company"');
+    expect(reader).toContain('params.dir === "asc" || params.dir === "desc"');
+    expect(reader).toContain("contact.last_activity_at ?? \"\"");
+    expect(reader).toContain("[...contacts].sort(");
+    expect(reader).toContain("sortedContacts.map((contact)");
+    expect(reader.match(/listContacts\(/g)?.length).toBe(1);
+  });
+
   test("the contacts list has the download action", () => {
     const page = readFileSync("app/(client)/contacts/page.tsx", "utf8");
     expect(page).toContain('kind="contacts"');

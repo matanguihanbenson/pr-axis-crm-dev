@@ -623,8 +623,25 @@ async function readContactsExport(
   const companies = await listCompanies(supabase, tenant.id, { includeArchived: true });
   if (!companies.ok) return companies;
   const companyNames = new Map(companies.data.map((company) => [company.id, company.name]));
+  const sortKey = params.sort === "name" || params.sort === "company" ? params.sort : "activity";
+  const direction =
+    params.dir === "asc" || params.dir === "desc"
+      ? params.dir
+      : sortKey === "activity"
+        ? "desc"
+        : "asc";
+  const step = direction === "asc" ? 1 : -1;
+  const value = (contact: Contact): string =>
+    sortKey === "name"
+      ? contact.name.toLowerCase()
+      : sortKey === "company"
+        ? (contact.company_id ? companyNames.get(contact.company_id) ?? "" : "").toLowerCase()
+        : contact.last_activity_at ?? "";
+  const sortedContacts = [...contacts].sort(
+    (left, right) => value(left).localeCompare(value(right)) * step,
+  );
   const headers = ["Name", "Email", "Phone", "Company", "Tags", "Stage", "Created date"];
-  const rows = contacts.map((contact) => [
+  const rows = sortedContacts.map((contact) => [
     contact.name,
     contact.email ?? "",
     contact.phone ?? "",
