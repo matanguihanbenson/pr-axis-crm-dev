@@ -184,7 +184,8 @@ export async function listFollowUps(
   const lateInvoices: LateInvoice[] = [];
   let owedCents = 0;
   for (const row of invoices.data) {
-    if (snoozed.has(`invoice:${row.id}`)) continue;
+    // The nudge comes first: an invoice that is paid off no longer needs a
+    // nudge, so a Later record must not keep it hidden.
     const rowCode = (row.currency ?? "").toUpperCase();
     if (rowCode !== code) {
       if (rowCode) otherCurrencies.add(rowCode);
@@ -194,6 +195,7 @@ export async function listFollowUps(
     const owed = Math.max(Number(row.total_cents) - paid, 0);
     const daysLate = invoiceOverdueDaysFor(row.state, row.due_date, owed, options.today);
     if (daysLate === null) continue;
+    if (snoozed.has(`invoice:${row.id}`)) continue;
     owedCents += owed;
     lateInvoices.push({
       id: row.id,
@@ -209,9 +211,11 @@ export async function listFollowUps(
 
   const waitingQuotes: WaitingQuote[] = [];
   for (const row of quotes.data) {
-    if (snoozed.has(`quote:${row.id}`)) continue;
+    // Only a sent quote still waits; an accepted, declined or ended quote is
+    // gone from the read or ends the nudge, so its Later record no longer hides it.
     const view = quoteView(row.status, row.valid_until, options.today, row.answer_source);
     if (view.expired) continue;
+    if (snoozed.has(`quote:${row.id}`)) continue;
     const total = (row.lines ?? []).reduce((sum, line) => {
       const quantity = Number(line.quantity);
       const unit = Number(line.unit_price_cents);
@@ -243,12 +247,12 @@ export async function listFollowUps(
   const quietDeals: QuietDeal[] = [];
   const nowDay = options.today;
   for (const row of deals.data) {
-    if (snoozed.has(`deal:${row.id}`)) continue;
     const last = one(row.contact)?.last_activity_at ?? row.created_at;
     const quietDays = Math.round(
       (Date.parse(`${nowDay}T00:00:00Z`) - Date.parse(`${last.slice(0, 10)}T00:00:00Z`)) / 86_400_000,
     );
     if (quietDays < FOLLOW_UPS_QUIET_DAYS) continue;
+    if (snoozed.has(`deal:${row.id}`)) continue;
     const valueCents = row.value_amount == null ? 0 : Number(row.value_amount) * 100;
     const valueCode = (row.value_currency_code ?? code ?? "").toUpperCase();
     quietDeals.push({
@@ -261,7 +265,10 @@ export async function listFollowUps(
   }
   quietDeals.sort((left, right) => right.quietDays - left.quietDays || left.id.localeCompare(right.id));
 
-  const openTasks = tasks.data.filter((row) => !snoozed.has(`task:${row.id}`));
+  // A done task is not in the read; a task still open and due keeps its Later.
+  const openTasks = tasks.data.filter(
+    (row) => row.status === "open" && !snoozed.has(`task:${row.id}`),
+  );
   const dueTasks: DueTask[] = openTasks.map((row) => ({ id: row.id, task: row }));
 
   return {

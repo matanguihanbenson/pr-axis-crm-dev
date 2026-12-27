@@ -7116,3 +7116,14 @@ Why: Help must name the words the app shows after each shipped batch.
 Status: agent's call - pending riv
 Outcome: `npm run check:help` passes: 82 articles, 14 topics, 350 addresses, 2543 labels, 165 cross-links and 38 pictures. `npx tsc --noEmit` passes. `npm run check:decisions` passes. No browser or screen check, so the new help was not viewed in the app, and no download was run. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/guides-content.ts; lib/invoice-facts.ts; lib/quote-facts.ts; lib/quote-list.ts; lib/list-export-name.ts; components/client/DownloadCsvButton.tsx; app/(client)/follow-ups/page.tsx; components/client/follow-ups/SnoozeRow.tsx; lib/follow-up-nudges.ts; lib/record-search.ts; D-578; D-579; D-593; D-594.
+
+ID: D-600
+Date: 2026-12-27
+Owner: follow-ups snooze chat
+Area: Follow-ups page
+Problem: A row Ana put away with Later stayed hidden for the seven days even when its nudge stopped being true: an invoice paid off, a quote answered, a deal that moved again, a task now done.
+Decision: In `lib/db/follow-up-nudges.ts` the Later check now comes after the truth check in each of the four groups, and never before it. A late invoice is tested by `invoiceOverdueDaysFor` first, a waiting quote by `quoteView` (an answered or ended quote ends the nudge), a quiet deal by the 14 quiet days, and a task by `status === "open"`. A snooze record only hides a row that still needs a nudge; a row that no longer needs one drops out even while the record exists. Still one read per group, no extra read, no migration, no new table.
+Why: Later means later today, not later whatever happens. A fixed problem must come back out of hiding.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/follow-ups-nudges.test.mjs` passes 7 tests, including the new order test. No browser check, so the page was not viewed. No migration.
+Source: Owner request in this chat, 27 Dec 2026; lib/db/follow-up-nudges.ts; lib/invoice-words.ts; lib/quotes-words.ts; lib/follow-up-nudges.ts; tests/follow-ups-nudges.test.mjs; D-599.

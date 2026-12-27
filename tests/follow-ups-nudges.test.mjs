@@ -111,4 +111,25 @@ describe("the follow-ups page words", () => {
     expect(existsSync("components/client/follow-ups/FollowUpSearch.tsx")).toBe(false);
     expect(existsSync("lib/db/follow-ups.ts")).toBe(false);
   });
+
+  test("a Later record ends when the nudge stops being true", () => {
+    const reader = readFileSync("lib/db/follow-up-nudges.ts", "utf8");
+    const at = (text) => {
+      const index = reader.indexOf(text);
+      expect(index).toBeGreaterThan(-1);
+      return index;
+    };
+    // The truth check comes first, so a priced or answered row drops out even
+    // while a snooze record exists.
+    expect(at("snoozed.has(`invoice:${row.id}`)")).toBeGreaterThan(
+      at("if (daysLate === null) continue;"),
+    );
+    expect(at("snoozed.has(`quote:${row.id}`)")).toBeGreaterThan(
+      at("if (view.expired) continue;"),
+    );
+    expect(at("snoozed.has(`deal:${row.id}`)")).toBeGreaterThan(
+      at("if (quietDays < FOLLOW_UPS_QUIET_DAYS) continue;"),
+    );
+    expect(at("row.status === \"open\"")).toBeGreaterThan(-1);
+  });
 });
