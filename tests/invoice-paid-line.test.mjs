@@ -19,9 +19,14 @@ describe("the paid line on an invoice", () => {
     expect(invoicePaidLineWords({ ...base, paidCents: 0, owedCents: 100000 })).toBeNull();
   });
 
-  test("says Paid in full when the balance is clear", () => {
+  test("says Paid in full only when recorded payments cover the total", () => {
     expect(invoicePaidLineWords({ ...base, paidCents: 100000, owedCents: 0 })).toBe("Paid in full");
-    expect(invoicePaidLineWords({ ...base, isPaid: true })).toBe("Paid in full");
+    expect(invoicePaidLineWords({ ...base, paidCents: 0, owedCents: 0, isPaid: true })).toBe(
+      "Marked paid, no payment recorded",
+    );
+    expect(invoicePaidLineWords({ ...base, paidCents: 100000, owedCents: 0, isPaid: true })).toBe(
+      "Paid in full",
+    );
   });
 
   test("stays quiet for another currency, with no conversion", () => {

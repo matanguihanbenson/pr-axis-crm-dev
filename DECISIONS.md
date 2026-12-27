@@ -7094,3 +7094,14 @@ Why: The row should say what has come in, not only what is left.
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/invoice-paid-line.test.mjs` passes 4 tests: the part-paid line, no line at zero paid, `Paid in full` for a cleared balance and for a paid state, and no line for another currency. No browser check, so the row and the money block were not looked at. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/invoice-words.ts; app/(client)/invoices/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; lib/db/customer-invoices.ts; tests/invoice-paid-line.test.mjs; D-588.
+
+ID: D-598
+Date: 2026-12-26
+Owner: invoice paid line chat
+Area: Invoice page money block
+Problem: A hand-marked paid invoice has no recorded payment, but the paid line said `Paid in full`, while the rest of the app counts recorded payments only.
+Decision: `invoicePaidLineWords` now checks the recorded paid amount before the paid state: a cleared balance with recorded payments that cover the total says `Paid in full`; a cleared balance with no recorded payment on a paid invoice says `Marked paid, no payment recorded`. The invoice page passes the recorded paid amount to `InvoiceHeaderCard` as `recordedPaidCents`, so the "Amount paid" figure and the line do not disagree. Still one helper and one line. No new read, no migration, no new table.
+Why: The line must count what the app counts, and a hand-marked invoice must not claim money came in.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/invoice-paid-line.test.mjs` passes 4 tests, including the new hand-marked case and `Paid in full` with recorded payments. No browser check. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/invoice-words.ts; components/client/invoices/InvoiceHeaderCard.tsx; app/(client)/invoices/[id]/page.tsx; tests/invoice-paid-line.test.mjs; D-597.

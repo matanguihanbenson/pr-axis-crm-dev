@@ -34,10 +34,12 @@ type InvoiceHeaderData = Pick<
 export function InvoiceHeaderCard({
   invoice,
   paidCents,
+  recordedPaidCents,
   overdueWords,
 }: {
   invoice: InvoiceHeaderData;
   paidCents: number;
+  recordedPaidCents?: number;
   overdueWords: string | null;
 }) {
   const contactHref =
@@ -88,7 +90,7 @@ export function InvoiceHeaderCard({
         {(() => {
           const paidLine = invoicePaidLineWords({
             totalCents: invoice.totalCents,
-            paidCents,
+            paidCents: recordedPaidCents ?? paidCents,
             owedCents: invoice.owedCents,
             currency: invoice.currency,
             businessCurrency: invoice.currency,

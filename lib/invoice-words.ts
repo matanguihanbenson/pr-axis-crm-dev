@@ -379,7 +379,8 @@ export function invoiceOverdueDaysFor(
 
 /**
  * "$400 of $1,000 paid, $600 left" on the row and in the money block.
- * Nothing paid gives no line; a cleared balance says "Paid in full".
+ * Nothing paid gives no line. A cleared balance says "Paid in full" only when
+ * recorded payments cover the total; a hand-marked invoice says so instead.
  */
 export function invoicePaidLineWords(input: {
   totalCents: number;
@@ -389,8 +390,11 @@ export function invoicePaidLineWords(input: {
   businessCurrency: string | null;
   isPaid: boolean;
 }): string | null {
+  if (input.owedCents <= 0) {
+    if (input.paidCents > 0) return "Paid in full";
+    return input.isPaid ? "Marked paid, no payment recorded" : null;
+  }
   if (input.paidCents <= 0) return null;
-  if (input.isPaid || input.owedCents <= 0) return "Paid in full";
   const business = input.businessCurrency?.toUpperCase() ?? null;
   const own = input.currency?.toUpperCase() ?? null;
   if (business && own && business !== own) return null;

@@ -212,6 +212,7 @@ export default async function InvoiceDetailPage({
         <InvoiceHeaderCard
           invoice={data}
           paidCents={paidCentsShown}
+          recordedPaidCents={data.paidCents}
           overdueWords={overdueWords}
         />
 
