@@ -7105,3 +7105,14 @@ Why: The line must count what the app counts, and a hand-marked invoice must not
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/invoice-paid-line.test.mjs` passes 4 tests, including the new hand-marked case and `Paid in full` with recorded payments. No browser check. No migration.
 Source: Owner request in this chat, 26 Dec 2026; lib/invoice-words.ts; components/client/invoices/InvoiceHeaderCard.tsx; app/(client)/invoices/[id]/page.tsx; tests/invoice-paid-line.test.mjs; D-597.
+
+ID: D-599
+Date: 2026-12-26
+Owner: help and screen check chat
+Area: Help copy, Invoices, Quotes, Follow-ups and Search
+Problem: The batches after the six help blocks shipped new screen words that the guide did not name: the Invoices and Quotes facts strips, the Quotes order row, view download file names, the four-group Follow-ups page and the wider Search groups. The shared download button also now reads Download this list on every list.
+Decision: `lib/guides-content.ts` now has the Invoices facts strip step with waiting, late, due-soon, paid-this-month and draft facts, one press per fact, kept search word, omitted zero facts and business currency only; the Quotes facts strip with waiting, win rate, accepted-this-month and drafts, plus the Newest first, Biggest first and Waiting longest order row with the download following the order; a download step on both list articles with view names such as invoices-1-to-7-days-late.csv and quotes-sent.csv, order names such as quotes-waiting-longest.csv, and the date name for an unfiltered list; the Follow-ups article rewritten for the four groups, top line, five oldest rows, See all, seven-day Later button and Send a reminder only when reminders are on; and the Search article updated for Companies, Expenses and Payments groups with counts and See all. Stale mention of Download CSV now reads Download this list across the guide, including the contacts, payments and reports articles. No screen work, no migration, no new table.
+Why: Help must name the words the app shows after each shipped batch.
+Status: agent's call - pending riv
+Outcome: `npm run check:help` passes: 82 articles, 14 topics, 350 addresses, 2543 labels, 165 cross-links and 38 pictures. `npx tsc --noEmit` passes. `npm run check:decisions` passes. No browser or screen check, so the new help was not viewed in the app, and no download was run. No migration.
+Source: Owner request in this chat, 26 Dec 2026; lib/guides-content.ts; lib/invoice-facts.ts; lib/quote-facts.ts; lib/quote-list.ts; lib/list-export-name.ts; components/client/DownloadCsvButton.tsx; app/(client)/follow-ups/page.tsx; components/client/follow-ups/SnoozeRow.tsx; lib/follow-up-nudges.ts; lib/record-search.ts; D-578; D-579; D-593; D-594.

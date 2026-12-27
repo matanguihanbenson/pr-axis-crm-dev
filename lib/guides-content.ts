@@ -2540,14 +2540,14 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The list",
     title: "Download a list as a CSV file",
     answer:
-      "On **Contacts**, **Companies**, **Pipeline**, **Invoices**, **Visits**, **Quotes**, **Services** and **Expenses**, the **Download CSV** button next to the list controls saves the records you can see as a spreadsheet file.",
+      "On **Contacts**, **Companies**, **Pipeline**, **Invoices**, **Visits**, **Quotes**, **Services** and **Expenses**, the **Download this list** button next to the list controls saves the records you can see as a spreadsheet file.",
     steps: [
       {
         text: "Open the list and set its search, filters and sort. On **Pipeline**, pick the pipeline first.",
-        see: "The **Download CSV** button next to the list controls.",
+        see: "The **Download this list** button next to the list controls.",
       },
       {
-        text: "Press **Download CSV**.",
+        text: "Press **Download this list**.",
         see: "The toast **Preparing the CSV...** while the file is made. When it is ready, the file downloads and the toast says **CSV downloaded** with the file name. If it fails, the toast says **CSV not downloaded** and **The file did not download. Try again.**",
       },
       {
@@ -2568,7 +2568,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
     ],
     ifThisDoesNotWork: [
-      "If the toast says **CSV not downloaded** and **The file did not download. Try again.**, press **Download CSV** again.",
+      "If the toast says **CSV not downloaded** and **The file did not download. Try again.**, press **Download this list** again.",
       "If the file has fewer rows than the list, check the search and filters. The file matches the screen. When a report filter is active, the file has the report rows.",
       "If a phone cell begins with an apostrophe, that is the formula guard for a phone number that starts with +.",
     ],
@@ -2583,7 +2583,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     source:
       "components/client/DownloadCsvButton.tsx; lib/utils/csv.ts; lib/db/list-export.ts; app/(client)/export/route.ts; lib/toast.ts; commit 931f213; D-463; D-565; D-571",
     labels: [
-      "Download CSV",
+      "Download this list",
       "Preparing the CSV...",
       "CSV downloaded",
       "CSV not downloaded",
@@ -3034,7 +3034,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "Find anything fast",
     answer:
-      "Use the search in the top bar, or press Ctrl+K (Cmd+K on Mac), to find a contact, a lead, an invoice, a quote or a project in this business. Each kind has its own group with the closest five results and a plain See all line to its full list. Type to filter, use Up and Down to move the highlight, Enter to open it, and Esc to close. Records your plan does not include never appear, and an amount shows only in the business currency.",
+      "Use the search in the top bar, or press Ctrl+K (Cmd+K on Mac), to find a company, a contact, a lead, an invoice, a quote, a project, an expense or a payment in this business. Each kind has its own group with the count, the closest five results and a plain See all line to its full list. Type to filter, use Up and Down to move the highlight, Enter to open it, and Esc to close. Records your plan does not include never appear, and an amount shows only in the business currency.",
     steps: [
       {
         text: "Press the search button at the top of any page, or press Ctrl+K (Cmd+K on Mac).",
@@ -3042,11 +3042,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Type a name, a business name, a project name, a quote title or an invoice number like INV-1042.",
-        see: "**Contacts**, **Leads**, **Invoices**, **Quotes** and **Projects** groups appear as you type. Each heading gives the number found, such as **Contacts, 3**, and each group shows at most five results, each with its name, a second line that tells it apart and its amount in the business currency. An invoice number also matches when you type only its digits, such as 1042.",
+        see: "**Companies**, **Contacts**, **Leads**, **Invoices**, **Quotes**, **Expenses**, **Payments** and **Projects** groups appear as you type. Each heading gives the number found, such as **Contacts, 3**, each group shows at most five results, and a **See all** line opens the full list with the same word. Each result shows its name, a second line that tells it apart and its amount in the business currency. An invoice number also matches when you type only its digits, such as 1042.",
       },
       {
         text: "Press **See all** under a group to open its full list with the same word in the search field.",
-        see: "The contacts, leads, invoices, quotes or projects list opens filtered by that word, with a plain line that names it and a link to clear it.",
+        see: "The full list for that group opens filtered by the same word, with a plain line that names it and a link to clear it.",
       },
       {
         text: "Read the line **Nothing matched \"log\". Try a company, a person, an invoice or quote number, an expense or a payment.** when the word finds nothing.",
@@ -3072,10 +3072,13 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Nothing matched",
       "Try a company, a person, an invoice or quote number, an expense or a payment.",
       "See all",
+      "Companies",
       "Contacts",
       "Leads",
       "Invoices",
       "Quotes",
+      "Expenses",
+      "Payments",
       "Projects",
     ],
     routes: ["/dashboard", "/contacts", "/leads", "/invoices", "/quotes", "/projects"],
@@ -3180,87 +3183,74 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Every day",
     title: "Follow-ups",
     answer:
-      "**Follow-ups** puts every open task in one list, so you can see what to do first. The page counts your open work and how many tasks are late, then groups the tasks as **Overdue**, **Today**, **This week**, **Later** and **No due date**. Each task keeps its own due day, owner and link to a person, a company or a deal.",
+      "**Follow-ups** gathers what needs a nudge today in one list, in four groups: invoices past their due day, quotes waiting on a reply, deals with no activity for 14 days, and tasks due today or overdue. A line at the top gives the totals, and each group shows the five oldest rows with a **See all** link when more exist. Press **Later** on a row to hide it for seven days. On a late invoice, **Send a reminder** shows only when reminders are on.",
     steps: [
       {
         text: "Open **Follow-ups** in the menu on the left.",
-        see: "A line above the list reads how many tasks are open and how many are overdue.",
+        see: "The header reads **What needs you today, in one list.** A line above the groups gives the totals, such as **4 things need you today: $2,400 owed on 3 late invoices, 2 quotes waiting, 1 quiet deal, 2 tasks due.** When money is owed in another currency, a line says **Invoices in EUR are not counted.**",
       },
       {
-        text: "Read the groups from the top: **Overdue** first, then **Today**, **This week**, **Later** and **No due date**.",
-        see: "Each group heading shows its own count. A group with no task is not shown.",
+        text: "Read the four groups from the top: **Invoices past their due day**, **Quotes waiting on a reply**, **Deals with no activity for 14 days** and **Tasks due today or overdue**.",
+        see: "Each group heading shows its count, such as **Invoices past their due day (3)**. A group shows its five oldest rows and adds **See all** with the count when more exist, opening Invoices, Quotes, Pipeline or Tasks. When a group has nothing, it reads **No invoice is past its due day.**, **No quote is waiting for a reply.**, **No deal has been quiet for 14 days.** or **No task is due today or late.** When nothing needs you, the page reads **Nothing is overdue right now.** and **Follow-ups fill up as invoices pass their due day, quotes wait for an answer, deals go quiet for 14 days, and tasks come due.**",
       },
       {
-        text: "Read each row: the task title, the person or company it belongs to, the deal and its stage, the due day in plain words, and the owner.",
-        see: "A due day reads **3 days late**, **1 day late**, **Today** or **Fri 26 Dec**.",
+        text: "Read each row: an invoice shows the client, number, amount owed and days late; a quote shows the client, number, amount and how long it has waited; a deal shows the name, client, value and quiet days; a task shows the title, project or client and due day.",
+        see: "An invoice row with money owed reads **16 days late** under the amount. A quote row has **Open quote** and **Send a follow-up**. A deal row has **Open deal**. A task row has **Mark done**. Every group row also has **Later** when you can change records.",
       },
       {
-        text: "Choose **Everyone** or **Me** above the list to show one owner's work.",
-        see: "The choice stays in the page address, so a refresh keeps it.",
+        text: "Press **Later** on a row to hide it for seven days.",
+        see: "The row stays until the server confirms. The loading toast reads **Saving the snooze for quote…**, then **Hidden for 7 days** with **This quote comes back on its own.** The row leaves the group, and the group count and the top line drop it. It returns on its own after seven days. If the save fails, the toast reads **Not saved** and the row stays with **The snooze was not saved. The row stays in the list.**",
       },
       {
-        text: "Type a task title, a person or a company in **Search follow-ups** and press **Search**.",
-        see: "The list narrows to matching tasks. Press **Clear** to read every open task again.",
+        text: "Press **Send a reminder** on an invoice row that is past its due day and still owes money.",
+        see: "It shows only when you can change invoices and the business reminder setting is on. When **Automatic reminders** is **Off**, no **Send a reminder** button shows on the row. It opens the same reminder dialog as the invoice page, names the email and the amount still owed, and sends the same email. When it sends, the reminder is added to that invoice's history, the same as a reminder sent from the invoice page.",
       },
       {
-        text: "Press a row's **Open task** to read its details, or press its title.",
-        see: "The task details page shows its notes, owner, linked record and activity history.",
-      },
-      {
-        text: "Choose **Mark done** in the actions on the right of a row.",
-        see: "The row leaves the list at once. The toast **Task done** appears after the server saves it. If the save fails, the row comes back and the toast reads **Not saved** with **Retry**.",
-      },
-      {
-        text: "Choose **Snooze to tomorrow** to push a task to the next day.",
-        see: "The toast **Snoozing the task...** then **Task snoozed**, and the task moves to the **Today** group the next time the page loads.",
-      },
-      {
-        text: "Choose **Clear** above the list to remove the search and the owner filter.",
-        see: "Every open task is shown again.",
+        text: "Press **See all** in a group heading to open the full list for that group.",
+        see: "Invoices opens **Invoices**, quotes opens **Quotes**, deals opens **Pipeline**, and tasks opens **Tasks**. The full list has every row for that group, not only the five oldest.",
       },
     ],
     ifThisDoesNotWork: [
-      "If the page reads **No follow-ups yet.**, no task is open. Add one from Tasks or from a contact's page.",
-      "If the page reads **No follow-up matches this search and owner.**, press **Clear** to show every open task.",
-      "If **Mark done** fails, the row comes back and the toast reads **Not saved**. Press **Retry** in the toast.",
-      "If **Snooze to tomorrow** fails, the toast says the task did not move. Reload the page and try again.",
+      "If the page reads **Nothing is overdue right now.**, no invoice, quote, deal or task needs a nudge today.",
+      "If **Send a reminder** does not show on a late invoice, you cannot change invoices or **Automatic reminders** is **Off**.",
+      "If **Later** is missing on a row, your role cannot change that record.",
+      "If the toast reads **Not saved**, the snooze did not save. The row stays in the list; press **Later** again.",
+      "If a line reads **Invoices in EUR are not counted.**, only invoices in your business currency are in the top line.",
     ],
     whatHappensNext:
-      "A completed task moves to **Completed** on [[start-here/tasks]], where you can reopen it. Read [[start-here/the-dashboard]] for the counts that lead to this page.",
-    related: ["start-here/tasks", "start-here/the-dashboard"],
+      "Read [[calendar-reviews/invoices-page]] or [[calendar-reviews/quotes-page]] to work the full list behind a group, or [[start-here/tasks]] to see every task.",
+    related: ["calendar-reviews/invoices-page", "calendar-reviews/quotes-page", "start-here/tasks"],
     source:
-      "app/(client)/follow-ups/page.tsx; components/client/follow-ups/FollowUpsList.tsx; lib/follow-ups.ts; lib/db/follow-ups.ts; lib/modules.ts; D-522",
+      "app/(client)/follow-ups/page.tsx; app/(client)/follow-ups/actions.ts; components/client/follow-ups/SnoozeRow.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; components/client/quotes/QuoteFollowUpButton.tsx; lib/follow-up-nudges.ts; lib/db/follow-up-nudges.ts; lib/invoice-reminders.ts; lib/db/customer-invoice-reminders.ts; supabase/migrations/20261226150000_follow_up_snoozes.sql; D-578; D-579; D-595",
     labels: [
       "Follow-ups",
-      "Everyone",
-      "Me",
+      "What needs you today, in one list.",
       "What needs you today",
       "Invoices past their due day",
       "Quotes waiting on a reply",
       "Deals with no activity for 14 days",
       "Tasks due today or overdue",
       "Nothing is overdue right now.",
+      "Follow-ups fill up as invoices pass their due day, quotes wait for an answer, deals go quiet for 14 days, and tasks come due.",
       "No invoice is past its due day.",
       "No quote is waiting for a reply.",
       "No deal has been quiet for 14 days.",
       "No task is due today or late.",
-      "Open deal",
-      "Search",
-      "Clear",
-      "Overdue",
-      "Today",
-      "This week",
+      "See all",
       "Later",
-      "No due date",
-      "Open task",
+      "Send a reminder",
+      "Send a follow-up",
+      "Open quote",
+      "Open deal",
       "Mark done",
-      "Task snoozed",
-      "Snoozing the task...",
-      "It is due tomorrow.",
-      "No follow-ups yet.",
-      "No follow-up matches this search and owner.",
-      "Clear the filter",
-      "No linked record",
+      "Saving the snooze for",
+      "Hidden for 7 days",
+      "comes back on its own.",
+      "The snooze was not saved. The row stays in the list.",
+      "Not saved",
+      "Automatic reminders",
+      "Off",
+      "Invoices in EUR are not counted.",
     ],
     routes: ["/follow-ups", "/tasks", "/tasks/[id]"],
   },
@@ -5554,23 +5544,23 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Quotes",
     title: "The Quotes page",
     answer:
-      "Use the **Quotes** page to find, check and chase quotes. The strip at the top shows four money numbers in your business currency: **Waiting for an answer**, **Accepted this month**, **Declined or expired this month** and **Drafts**. Each number is a press that filters the list below; press it again to clear the filter. The active filter stays in the address, so a reload keeps it. Type a quote number, title or contact name in **Search quotes**, or choose one of the tabs: **All**, **Draft**, **Sent**, **Accepted**, **Declined** or **Expired**. **Needs a nudge** also shows as a tab when a quote needs another message from you. Each row shows the quote number, title, how long it has been waiting, contact, status, date and total. A sent quote that is not answered and not expired has **Chase it**, which sends one follow-up email on the quote's own link. A quote can be chased once per day. If nothing matches, the page says **No quotes match that search.** or a plain empty line for the filter.",
+      "Use the **Quotes** page to find, check and chase quotes. The facts strip at the top shows up to four facts in your business currency, such as **3 waiting, $2,400**, **4 of 10 accepted, 40%**, **$1,800 accepted this month** and **2 drafts waiting**. A fact with nothing in it is left out. Each fact is a press that filters the list below and keeps your search word; press it again or **clear the filter** to see all quotes. The order row chooses **Newest first**, **Biggest first** or **Waiting longest**. Type a quote number, title or contact name in **Search quotes**, or choose one of the tabs: **All**, **Draft**, **Sent**, **Accepted**, **Declined** or **Expired**. **Needs a nudge** also shows as a tab when a quote needs another message from you. Each row shows the quote number, title, how long it has been waiting, contact, status, date and total. A sent quote that is not answered and not expired has **Chase it**, which sends one follow-up email on the quote's own link. A quote can be chased once per day. If nothing matches, the page says **No quotes match that search.** or a plain empty line for the filter.",
     steps: [
       {
         text: "Open **Quotes**.",
         see: "The strip at the top, then **Search quotes**, the count, the tabs and **New quote**. Use the tabs **All**, **Draft**, **Sent**, **Accepted**, **Declined** and **Expired**. **Needs a nudge** also shows as a tab when at least one quote needs another message from you, with the number of quotes on it.",
       },
       {
-        text: "Read the four numbers in the strip at the top of the page.",
-        see: "**Waiting for an answer** is the total of sent quotes that are not answered and not expired. **Accepted this month** is the total of quotes accepted this month in your time zone. **Declined or expired this month** is the total of quotes declined this month and quotes whose **Valid until** day passed this month. **Drafts** is the total of draft quotes still in date. Each number is in your business currency, and a zero number still shows.",
+        text: "Read the facts strip above the quotes list.",
+        see: "It shows up to four facts in your business currency: **3 waiting, $2,400** for sent quotes waiting on an answer, the win rate **4 of 10 accepted, 40%**, the value **$1,800 accepted this month**, and drafts waiting such as **2 drafts waiting**. Each fact is a press that filters the list below, and your search word stays. A fact with nothing in it is left out. Press the active fact again or **clear the filter** to show all quotes.",
       },
       {
-        text: "Press one of the four strip numbers to filter the list below.",
-        see: "The list shows only the quotes for that number. A line above the list reads **Showing:** and the filter name, with **clear the filter**. The filter stays in the address, so a reload keeps it. Press the same number again to clear it.",
+        text: "Choose the order row above the list: **Newest first**, **Biggest first** or **Waiting longest**.",
+        see: "The list follows the chosen order and the order stays in the address, so a reload keeps it. **Download this list** follows the order too, so a waiting-longest list downloads as **quotes-waiting-longest.csv**.",
       },
       {
         text: "Read the count to see how many quotes are listed.",
-        see: "The count reads **12 quotes** when all quotes show. After a search, a tab or a strip filter, it shows how many match out of all quotes, such as **3 of 12 quotes**, then **Newest first**.",
+        see: "The count reads **12 quotes** when all quotes show. After a search, a tab or a fact, it shows how many match out of all quotes, such as **3 of 12 quotes**.",
       },
       {
         text: "Type a quote number, title or contact name in **Search quotes**.",
@@ -5597,8 +5587,12 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The contact name opens the contact page. The row opens the quote page. Each row has a menu with **Open quote**, **Make a copy** and **Copy quote number**.",
       },
       {
+        text: "Press **Download this list** to save the quotes you are looking at.",
+        see: "The file follows the active view and order. A status tab names the view, such as **quotes-sent.csv**. The biggest and waiting orders name the order, such as **quotes-waiting-longest.csv**. An unfiltered list with no order keeps the date name, such as **quotes-2026-12-26.csv**. The toast **CSV downloaded** names the file.",
+      },
+      {
         text: "If a filter or search finds nothing, read its empty line.",
-        see: "A zero strip number still shows; press it and the list reads its empty line: **No quotes are waiting for an answer.**, **No quotes were accepted this month.**, **No quotes were declined or expired this month.** or **No draft quotes.** Press the filter again or **clear the filter** to show all quotes. A search with no match reads **No quotes match that search.** and says **Try another quote number, title or contact name, or clear the search.** Press **All quotes** to see every quote. With no quotes, the page reads **No quotes yet**. A tab with no quotes reads **No matching quotes**. **Needs a nudge** with no quotes reads **No quotes need a nudge**.",
+        see: "A fact with nothing in it is left out. Press a fact and a list with no quotes reads its empty line: **No quotes are waiting for an answer.**, **No quotes were accepted this month.**, **No quotes were declined or expired this month.** or **No draft quotes.** Press the filter again or **clear the filter** to show all quotes. A search with no match reads **No quotes match that search.** and says **Try another quote number, title or contact name, or clear the search.** Press **All quotes** to see every quote. With no quotes, the page reads **No quotes yet**. A tab with no quotes reads **No matching quotes**. **Needs a nudge** with no quotes reads **No quotes need a nudge**.",
       },
     ],
     ifThisDoesNotWork: [
@@ -5614,7 +5608,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/quotes]] to make a quote and send it to the customer, or [[calendar-reviews/services]] to check your services and prices.",
     related: ["calendar-reviews/quotes", "calendar-reviews/services", "contacts-companies/the-contact-page"],
     source:
-      "app/(client)/quotes/page.tsx; components/client/quotes/QuoteListSummary.tsx; components/client/quotes/ChaseItButton.tsx; components/client/quotes/QuotesSearch.tsx; app/(client)/quotes/chase.ts; lib/quote-list.ts; lib/quotes-words.ts; lib/mail/quote-send.ts; lib/db/quote-chase.ts; lib/list-count.ts; supabase/migrations/20261223280000_quote_chase.sql; owner request 23 Dec 2026",
+      "app/(client)/quotes/page.tsx; components/client/InvoiceFactsStrip.tsx; components/client/DownloadCsvButton.tsx; components/shared/ViewSwitcher.tsx; components/client/quotes/QuoteFollowUpButton.tsx; components/client/quotes/ChaseItButton.tsx; components/client/quotes/QuotesSearch.tsx; app/(client)/quotes/chase.ts; lib/quote-facts.ts; lib/db/quote-facts.ts; lib/quote-list.ts; lib/report-quotes.ts; lib/list-export-name.ts; lib/quotes-words.ts; lib/mail/quote-send.ts; lib/db/quote-chase.ts; lib/list-count.ts; supabase/migrations/20261223280000_quote_chase.sql; D-595",
     labels: [
       "Quotes",
       "All",
@@ -5637,6 +5631,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No end date",
       "No person",
       "Newest first",
+      "Biggest first",
+      "Waiting longest",
+      "Quote order",
+      "Invoice facts",
+      "accepted this month",
+      "drafts waiting",
+      "1 draft waiting",
+      "Download this list",
       "Waiting for an answer",
       "Accepted this month",
       "Declined or expired this month",
@@ -5878,23 +5880,27 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "The Invoices page",
     answer:
-      "**Invoices** lists what you have billed your customers and where each invoice stands, including **Still owed**. The four cards at the top show what is waiting for payment and what is overdue per currency, what was paid this month, and how many drafts you have. Use it to search, filter by status or card, read the count, and open one invoice.",
+      "**Invoices** lists what you have billed your customers and where each invoice stands, including **Still owed**. The facts strip above the list shows short facts in your business currency, such as **5 waiting, $2,000**, **3 late, $1,200 owed**, **$800 due in the next 7 days**, **$4,500 paid this month** and **2 drafts waiting**. Each fact is a press that filters the list. Use it to search, filter by status or fact, read the count, and open one invoice.",
     steps: [
       {
         text: "Open **Invoices**.",
-        see: "**Quotes** at the top, the four cards **Waiting for payment**, **Overdue**, **Paid this month** and **Drafts**, the invoice status filters **All**, **Draft**, **Sent**, **Paid** and **Void**, the count line such as **18 invoices** with **Newest first**, the search box, and a summary line such as **4 open, $5,200 unpaid. 2 sent past the due day.**",
+        see: "**Quotes** at the top, the facts strip with short facts such as **5 waiting, $2,000** or **3 late, $1,200 owed**, the invoice status filters **All**, **Draft**, **Sent**, **Paid** and **Void**, the count line such as **18 invoices** with **Newest first**, the search box, and a summary line such as **4 open, $5,200 unpaid. 2 sent past the due day.**",
       },
       {
-        text: "Read the four cards at the top of the page. **Waiting for payment** adds the unpaid balance on sent invoices per currency, with the invoice count. **Overdue** adds the unpaid balance on sent invoices past the due day per currency, with the count. **Paid this month** adds the payments received in this business month per currency, and **Drafts** counts unsent invoices with the total they would bill.",
-        see: "Zero numbers still show such as **$0.00** and **0 invoices**, each currency on its own line, and **Would bill** on a draft total. The day and month boundaries use your business time zone. An invoice is overdue only after its due day has passed in that time zone.",
+        text: "Read the facts strip above the list.",
+        see: "Each fact is a press: **5 waiting, $2,000** opens the invoices waiting on payment, **3 late, $1,200 owed** opens the late invoices, **$800 due in the next 7 days** opens the invoices due soon, **$4,500 paid this month** opens this month's payments, and **2 drafts waiting** opens the drafts. A fact with nothing in it is left out. The figures count only your business currency, and a line says when invoices in another currency are not counted.",
       },
       {
-        text: "Press a card to filter the list.",
-        see: "The list shows only the invoices for that card, the card is marked active, and the filter stays in the address so a reload keeps it. A line under the cards reads **Showing:** with the card name and **clear the filter**. Press the active card again or press **clear the filter** to show every invoice. **Download CSV** follows the active card and the other filters.",
+        text: "Press a fact to filter the list.",
+        see: "The list shows only the invoices for that fact, the fact is marked active, and the filter stays in the address so a reload keeps it. Your search word stays when you press a fact. A line under the strip reads **Showing:** with the filter name and **clear the filter**. Press the active fact again or press **clear the filter** to show every invoice. **Download this list** follows the active fact and the other filters.",
       },
       {
         text: "Open one age group from **Reports**, such as **1 to 7 days late**, **8 to 30 days late** or **More than 30 days late**.",
-        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency, and it shows only while no company, contact or search narrows the list. **Download CSV** exports the same rows the list shows, search and filters included. The spreadsheet download has a **Currency** column at the end, so each row shows the currency of that invoice. **Download CSV** exports only those invoices and names the file **invoices-1-to-7-days-late.csv**, **invoices-8-to-30-days-late.csv** or **invoices-more-than-30-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
+        see: "The list shows only sent invoices with a balance that are due in that window. **Showing:** names the group. A line above the list counts it, such as **3 invoices, $2,400 owed** in your business currency, and it shows only while no company, contact or search narrows the list. **Download this list** exports the same rows the list shows, search and filters included, and the spreadsheet has a **Currency** column at the end. **Download this list** names the file after the age group, such as **invoices-1-to-7-days-late.csv**. Press **clear the filter** to show every invoice. When no invoice is in the window, the count line is not shown.",
+      },
+      {
+        text: "Press **Download this list** to save the invoices on screen.",
+        see: "The file name follows the view. An age group names the view, such as **invoices-1-to-7-days-late.csv**. An unfiltered list keeps the date name, such as **invoices-2026-12-26.csv**. The file has the same rows, search and filters as the list, and its **Currency** column at the end shows each invoice's currency.",
       },
       {
         text: "Type in **Search invoices** to look through every invoice for this business, not only the rows on this page.",
@@ -5931,7 +5937,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder now**, [[calendar-reviews/payments-page]] to see every payment in one list, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesListSummary.tsx; components/client/invoices/InvoicesSearch.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; lib/invoice-list.ts; lib/invoice-words.ts; lib/invoice-reminders.ts; lib/report-owed.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560; D-571; D-572",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/InvoiceFactsStrip.tsx; components/client/DownloadCsvButton.tsx; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesSearch.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; lib/invoice-facts.ts; lib/db/invoice-facts.ts; lib/invoice-list.ts; lib/invoice-words.ts; lib/invoice-reminders.ts; lib/report-owed.ts; lib/list-export-name.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560; D-571; D-572; D-595",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
@@ -5941,6 +5947,14 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Paid this month",
       "Drafts",
       "Would bill",
+      "Invoice facts",
+      "due in the next 7 days",
+      "paid this month",
+      "drafts waiting",
+      "Nothing is due in the next 7 days.",
+      "Invoices in EUR are not counted.",
+      "Download this list",
+      "invoices-1-to-7-days-late.csv",
       "Showing:",
       "clear the filter",
       "No invoices are waiting for payment.",
@@ -6384,7 +6398,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**No contact** or **No company** when that fact is missing, **No reference** when the note is empty, and **Team member** when no name is set. Press the invoice number to open the invoice. Rows show newest first.",
       },
       {
-        text: "Press **Download CSV** to download the filtered list. The file uses the same filters and rows as the list.",
+        text: "Press **Download this list** to download the filtered list. The file uses the same filters and rows as the list.",
         see: "A file such as **payments-2026-12-01-to-2026-12-31.csv**, or **payments-all-time.csv** when no dates are set, with the columns **Date**, **Amount**, **Method**, **Reference**, **Client**, **Company**, **Invoice number** and **Recorded by**.",
       },
       {
@@ -6458,7 +6472,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No company",
       "Team member",
       "Newest first",
-      "Download CSV",
+      "Download this list",
       "Invoice number",
       "No payments recorded yet.",
       "Record a payment on an invoice to see it here.",
@@ -7235,7 +7249,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Press a link under a block to open the related list for the same range. For example, **View won deals** opens **Pipeline** with the won deals for the range, and **View payments** opens **Invoices** with the payments for the range.",
-        see: "The list with the report range and filter active. Press **Download CSV** on the list to download the rows as a CSV file.",
+        see: "The list with the report range and filter active. Press **Download this list** on the list to download the rows as a CSV file.",
       },
     ],
     ifThisDoesNotWork: [
@@ -7344,7 +7358,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "View payments",
       "Pipeline",
       "Invoices",
-      "Download CSV",
+      "Download this list",
     ],
     routes: ["/reports", "/pipeline", "/invoices"],
   },
