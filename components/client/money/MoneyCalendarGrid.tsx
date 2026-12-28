@@ -95,7 +95,10 @@ export function MoneyCalendarGrid({
                         <span>{MONEY_CALENDAR.marks.out}</span>
                       ) : null}
                     </span>
-                    <span className="text-xs leading-tight tabular-nums text-ink wrap-anywhere">
+                    {/* A phone cell is about 38px wide, so the full amount
+                        would stack one character per line. The marks stay, and
+                        the day panel names every amount. */}
+                    <span className="hidden text-xs leading-tight tabular-nums text-ink wrap-anywhere sm:block">
                       {cell.totalsWords.join(" · ")}
                     </span>
                   </>

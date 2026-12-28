@@ -97,11 +97,13 @@ export async function getOldestOwedInvoice(
     total_cents: number | string;
     due_date: string;
     contact: { name: string | null } | Array<{ name: string | null }> | null;
-    payments: Array<{ amount_cents: number | string }> | null;
+    payments: Array<{ amount_cents: number | string; refunded_at: string | null }> | null;
   }>>(() =>
     supabase
       .from("customer_invoices")
-      .select("total_cents, due_date, contact:contacts(name), payments:customer_invoice_payments(amount_cents)")
+      .select(
+        "total_cents, due_date, contact:contacts(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
+      )
       .eq("tenant_id", tenantId)
       .eq("state", "sent")
       .lt("due_date", options.today)
@@ -111,7 +113,7 @@ export async function getOldestOwedInvoice(
         total_cents: number | string;
         due_date: string;
         contact: { name: string | null } | Array<{ name: string | null }> | null;
-        payments: Array<{ amount_cents: number | string }> | null;
+        payments: Array<{ amount_cents: number | string; refunded_at: string | null }> | null;
       }>>(),
   );
   if (!rows.ok) return rows;

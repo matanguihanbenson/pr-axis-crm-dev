@@ -1,15 +1,27 @@
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { YEAR_MONTHS, type YearMonthFacts } from "@/lib/year-months";
 
-/** A native bar on the same 0 to 100 scale for both sides of the year. */
+/**
+ * A bar on the same 0 to 100 scale for both sides of the year. It is painted
+ * with the theme colours rather than a native progress fill, because the
+ * native fill ignores the theme accent and stayed green in every theme.
+ */
 function Bar({ percent, tone, label }: { percent: number; tone: "in" | "out"; label: string }) {
+  const width = Math.min(100, Math.max(0, Math.round(percent)));
   return (
-    <progress
-      className={`block h-2 w-full overflow-hidden rounded-[4px] ${tone === "in" ? "accent-accent" : "accent-muted"}`}
-      max={100}
-      value={percent}
+    <span
+      role="progressbar"
       aria-label={label}
-    />
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={width}
+      className="block h-2 w-full overflow-hidden rounded-[4px] bg-hairline"
+    >
+      <span
+        className={`block h-full rounded-[4px] ${tone === "in" ? "bg-accent" : "bg-muted"}`}
+        style={{ width: `${width}%` }}
+      />
+    </span>
   );
 }
 

@@ -24,7 +24,10 @@ export function PayLateTable({
           <p className="p-4 text-sm text-muted">{PAY_LATE.empty}</p>
         ) : (
           <>
-            <table className="w-full text-sm">
+            {/* Five columns cannot fit a phone, so the table scrolls sideways
+                instead of squeezing the client name to one letter. */}
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[30rem] text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted">
                   <th scope="col" className="px-4 py-2">
@@ -61,6 +64,7 @@ export function PayLateTable({
                 ))}
               </tbody>
             </table>
+            </div>
             <div className="space-y-1 border-t border-hairline px-4 py-2">
               <p className="text-xs text-muted">{PAY_LATE.note}</p>
               {more > 0 ? <p className="text-xs text-muted">{PAY_LATE.more(more)}</p> : null}

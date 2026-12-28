@@ -927,15 +927,6 @@ function OwedTab({
                       <tr key={band.key}>
                         <td className="py-2 pr-2 text-ink wrap-anywhere">
                           <span className="font-medium">{band.label}</span>
-                          {band.key === "late_over_60" && oldest ? (
-                            <span className="mt-0.5 block text-xs text-muted wrap-anywhere">
-                              {REPORT_OWED.oldest(
-                                oldest.client ?? REPORT_OWED.noInvoices,
-                                money(oldest.owedCents, currency),
-                                oldest.daysLate,
-                              )}
-                            </span>
-                          ) : null}
                         </td>
                         <td className="py-2 pr-2 text-right tabular-nums text-muted">
                           {band.count === 0 ? REPORT_OWED.ageNone : band.count}
@@ -948,6 +939,17 @@ function OwedTab({
                   </tbody>
                 </table>
                 <p className="text-xs text-muted">{REPORT_OWED.ageSum}</p>
+                {/* The oldest debt is named whatever band it falls in, so a
+                    young late invoice is still called out. */}
+                {oldest ? (
+                  <p className="text-xs text-muted wrap-anywhere">
+                    {REPORT_OWED.oldest(
+                      oldest.client ?? REPORT_OWED.noInvoices,
+                      money(oldest.owedCents, currency),
+                      oldest.daysLate,
+                    )}
+                  </p>
+                ) : null}
               </section>
 
               <div className="mt-4 overflow-x-auto border-t border-hairline pt-4">
