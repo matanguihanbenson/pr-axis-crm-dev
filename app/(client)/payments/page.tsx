@@ -23,17 +23,21 @@ import { getClientSession } from "@/lib/auth/session";
 import {
   listPayments,
   PAYMENT_PAGE_SIZE,
+  readPaymentContactName,
   readPaymentInvoiceNumber,
   readPaymentsOverdue,
   readPaymentsStrip,
+  readPaymentsStripByContact,
 } from "@/lib/db/customer-payments";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { listCountLine } from "@/lib/list-count";
 import { PAYMENT_REFUND } from "@/lib/payment-refund-words";
 import {
+  PAYMENT_CONTACT_FILTER,
   PAYMENT_LIST_EMPTY,
   PAYMENT_STRIP_COPY,
+  parsePaymentContact,
   parsePaymentDate,
   parsePaymentMethod,
   parsePaymentMonth,
@@ -84,6 +88,7 @@ export default async function PaymentsPage({
     page?: string;
     view?: string;
     order?: string;
+    contact?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -113,7 +118,10 @@ export default async function PaymentsPage({
 
   const params = await searchParams;
   const query = parsePaymentSearch(params.q);
-  const view = paymentView(params.view, parsePaymentRange(params.range));
+  const contactId = parsePaymentContact(params.contact);
+  // A client filter shows that client's payments, so the by-client roll-up
+  // would list other clients and is not offered under the filter.
+  const view = contactId ? ("all" as const) : paymentView(params.view, parsePaymentRange(params.range));
   const order = paymentOrder(params.order);
   const range =
     view === "this-month" ? parsePaymentRange("month") : view === "last-month" ? parsePaymentRange("last-month") : parsePaymentRange(params.range);
@@ -134,7 +142,7 @@ export default async function PaymentsPage({
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const showMoney = canSeeMoney(role);
 
-  const [payments, invoiceNumber, strip, overdue, byClient] = await Promise.all([
+  const [payments, invoiceNumber, strip, overdue, byClient, contactName] = await Promise.all([
     view === "by-client"
       ? Promise.resolve({
           ok: true as const,
@@ -150,6 +158,7 @@ export default async function PaymentsPage({
             currency,
             page,
             pageSize: PAYMENT_PAGE_SIZE,
+            contactId: contactId || undefined,
           }).then((result) =>
             result.ok
               ? {
@@ -169,16 +178,26 @@ export default async function PaymentsPage({
             to,
             method,
             invoiceId,
+            contactId: contactId || undefined,
             page,
           }),
     readPaymentInvoiceNumber(supabase, tenant.id, invoiceId),
-    readPaymentsStrip(supabase, tenant.id, {
-      currency,
-      thisFrom: thisMonth.from,
-      thisTo: thisMonth.to,
-      lastFrom: lastMonth.from,
-      lastTo: lastMonth.to,
-    }),
+    contactId
+      ? readPaymentsStripByContact(supabase, tenant.id, {
+          contactId,
+          currency,
+          thisFrom: thisMonth.from,
+          thisTo: thisMonth.to,
+          lastFrom: lastMonth.from,
+          lastTo: lastMonth.to,
+        })
+      : readPaymentsStrip(supabase, tenant.id, {
+          currency,
+          thisFrom: thisMonth.from,
+          thisTo: thisMonth.to,
+          lastFrom: lastMonth.from,
+          lastTo: lastMonth.to,
+        }),
     readPaymentsOverdue(supabase, tenant.id, today),
     view === "by-client"
       ? readPaymentsByClient(supabase, tenant.id, {
@@ -186,6 +205,9 @@ export default async function PaymentsPage({
           since: addDays(today, -90),
         })
       : Promise.resolve(null),
+    // A client id that is not this business's contact reads no name, so the
+    // page shows its normal empty list and never another business's money.
+    readPaymentContactName(supabase, tenant.id, contactId),
   ]);
   if (!payments.ok) {
     return (
@@ -216,11 +238,24 @@ export default async function PaymentsPage({
   const total = payments.data.total;
   const pages = Math.ceil(total / PAYMENT_PAGE_SIZE);
   const hrefFor = (nextPage: number) =>
-    paymentListHref({ query, from, to, method, invoiceId, range, month, page: nextPage });
+    paymentListHref({
+      query,
+      from,
+      to,
+      method,
+      invoiceId,
+      contactId,
+      range,
+      month,
+      page: nextPage,
+    });
   if (page > 1 && page > pages) redirect(hrefFor(Math.max(1, pages)));
 
   const rows = payments.data.rows;
-  const hasFilter = Boolean(query || from || to || method || invoiceId || month);
+  const hasFilter = Boolean(query || from || to || method || invoiceId || month || contactId);
+  // The client filter keeps the words and the dates, and drops only itself.
+  const filteredContactName = contactName.ok ? contactName.data : null;
+  const allPaymentsHref = paymentListHref({ query, from, to, method, invoiceId, range, month });
   const hasOnlyDates = Boolean((from || to) && !query && !method && !invoiceId);
   const countLine = listCountLine({ shown: total, total, one: "payment", many: "payments" });
   const summaryLine = showMoney
@@ -257,6 +292,17 @@ export default async function PaymentsPage({
       <div className="space-y-4">
         <ListSummaryStrip tiles={tiles} />
         <StillOwingCard overdue={overdueData} currency={currency} showMoney={showMoney} />
+        {filteredContactName ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink">
+            <span>{PAYMENT_CONTACT_FILTER.line(filteredContactName)}</span>
+            <Link
+              href={allPaymentsHref}
+              className="inline-flex min-h-11 items-center rounded-control px-2 text-xs font-medium text-accent underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+            >
+              {PAYMENT_CONTACT_FILTER.showAll}
+            </Link>
+          </p>
+        ) : null}
         <p role="status" aria-live="polite" className="text-sm text-ink">
           <span className="font-medium">{paymentShowingWords(range, month)}</span>
           <span className="font-medium tabular-nums"> · {summaryLine}</span>
@@ -284,6 +330,7 @@ export default async function PaymentsPage({
                   to,
                   method: method || undefined,
                   invoice: invoiceId,
+                  contact: contactId || undefined,
                   view: view === "all" ? undefined : view,
                   order,
                 }}
@@ -308,7 +355,7 @@ export default async function PaymentsPage({
                 items={PAYMENT_VIEWS.map((value) => ({
                   value,
                   label: PAYMENT_VIEW_LABEL[value],
-                  href: paymentViewHref({ q: query, view: value, order }),
+                  href: paymentViewHref({ q: query, view: value, order, contactId }),
                   isActive: view === value,
                 }))}
               />
@@ -317,7 +364,7 @@ export default async function PaymentsPage({
                 items={PAYMENT_ORDERS.map((value) => ({
                   value,
                   label: PAYMENT_ORDER_LABEL[value],
-                  href: paymentViewHref({ q: query, view, order: value }),
+                  href: paymentViewHref({ q: query, view, order: value, contactId }),
                   isActive: order === value,
                 }))}
               />

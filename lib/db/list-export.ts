@@ -549,6 +549,7 @@ async function readPaymentsExport(
     method: parsePaymentMethod(params.method),
     query: parsePaymentSearch(params.q),
     invoiceId,
+    contactId: z.uuid().safeParse(params.contact).success ? params.contact : undefined,
   });
   if (!payments.ok) return payments;
   const headers = [

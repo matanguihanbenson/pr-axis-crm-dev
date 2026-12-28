@@ -11,9 +11,9 @@ export const MONEY_WITH = {
   lastPayment: (amount: string, day: string) => `Last payment: ${amount} on ${day}`,
   paidOnTime: (name: string) => `${name} has paid on time every time.`,
   lateOnOne: (name: string, days: number) => `${name} is ${days} days late on one invoice.`,
-  /** More than one late invoice keeps the oldest day, the worst one to chase. */
+  /** The day belongs to the oldest invoice alone, so the count leads. */
   lateOnMany: (name: string, days: number, count: number) =>
-    `${name} is ${days} days late on ${count} invoices.`,
+    `${name} has ${count} invoices late, the oldest ${days === 1 ? "1 day" : `${days} days`}.`,
   neverInvoiced: (name: string) => `${name} has not been invoiced yet.`,
   invoicesLink: "See their invoices",
   paymentsLink: "See their payments",

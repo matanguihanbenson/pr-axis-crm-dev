@@ -21,7 +21,7 @@ export function ContactMoneyWithCard({
   contactId: string;
 }) {
   const amounts = moneyWithAmounts(facts, currency);
-  const paymentsHref = `/payments?q=${encodeURIComponent(name)}`;
+  const paymentsHref = `/payments?contact=${contactId}`;
 
   return (
     <section

@@ -279,6 +279,18 @@ export function parsePaymentSearch(value: unknown): string {
   return typeof value === "string" ? value.trim().slice(0, 80) : "";
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `?contact=<id>`, the real client filter. Anything else is no filter. */
+export function parsePaymentContact(value: unknown): string {
+  return typeof value === "string" && UUID_PATTERN.test(value.trim()) ? value.trim() : "";
+}
+
+export const PAYMENT_CONTACT_FILTER = {
+  line: (name: string) => `Showing payments from ${name}.`,
+  showAll: "Show all payments",
+} as const;
+
 export function parsePaymentDate(value: unknown): string {
   if (typeof value !== "string") return "";
   const text = value.trim();
@@ -312,6 +324,7 @@ export function paymentListHref({
   to,
   method,
   invoiceId,
+  contactId,
   range,
   month,
   page,
@@ -321,6 +334,7 @@ export function paymentListHref({
   to?: string;
   method?: string;
   invoiceId?: string;
+  contactId?: string;
   range?: PaymentRange | "";
   month?: string;
   page?: number;
@@ -342,6 +356,8 @@ export function paymentListHref({
   const paidMethod = parsePaymentMethod(method);
   if (paidMethod) params.set("method", paidMethod);
   if (invoiceId) params.set("invoice", invoiceId);
+  const client = parsePaymentContact(contactId);
+  if (client) params.set("contact", client);
   if (page && page > 1) params.set("page", String(page));
   const text = params.toString();
   return text ? `/payments?${text}` : "/payments";

@@ -40,13 +40,16 @@ export function paymentViewHref({
   q,
   view,
   order,
+  contactId,
 }: {
   q?: string | null;
   view?: PaymentView;
   order?: PaymentOrder;
+  contactId?: string | null;
 }): string {
   const search = new URLSearchParams();
   if (q?.trim()) search.set("q", q.trim());
+  if (contactId?.trim()) search.set("contact", contactId.trim());
   if (view === "this-month") search.set("range", "month");
   if (view === "last-month") search.set("range", "last-month");
   if (view === "by-client") search.set("view", "by-client");

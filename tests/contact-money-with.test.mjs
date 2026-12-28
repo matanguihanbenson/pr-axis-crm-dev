@@ -89,7 +89,10 @@ test("the sentence uses the contact name and covers each state", () => {
     [invoice("sent", "2026-10-16", 100000), invoice("sent", "2026-12-10", 100000)],
     { today: "2026-12-29", receivedThisYearCents: 0 },
   );
-  assert.equal(moneyWithSentence("Ana Studio", lateMany), "Ana Studio is 74 days late on 2 invoices.");
+  assert.equal(
+    moneyWithSentence("Ana Studio", lateMany),
+    "Ana Studio has 2 invoices late, the oldest 74 days.",
+  );
 
   const none = buildMoneyWith([], { today: "2026-12-29", receivedThisYearCents: 0 });
   assert.equal(moneyWithSentence("Ana Studio", none), "Ana Studio has not been invoiced yet.");

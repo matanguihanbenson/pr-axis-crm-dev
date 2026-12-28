@@ -43,15 +43,16 @@ const BIGGEST_LIMIT = 200;
 export async function readPaymentsBiggest(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { currency: string; page: number; pageSize: number },
+  options: { currency: string; page: number; pageSize: number; contactId?: string },
 ): Promise<Result<BiggestPayments>> {
   const result = await query<Row[]>(async () => {
-    const request = supabase
+    let request = supabase
       .from("customer_invoice_payments")
       .select(
-        "id, invoice_id, amount_cents, paid_on, method, note, recorded_by, created_at, invoice:customer_invoices(number, currency, contact:contacts(name), company:companies(name))",
+        `id, invoice_id, amount_cents, paid_on, method, note, recorded_by, created_at, invoice:customer_invoices${options.contactId ? "!inner" : ""}(number, currency, contact:contacts(name), company:companies(name))`,
       )
       .eq("tenant_id", tenantId);
+    if (options.contactId) request = request.eq("invoice.contact_id", options.contactId);
     // Awaiting a PostgREST builder unwraps it to its response type; the builder
     // is what comes back, so the cast restores it.
     const filtered = refundFilter(await refundRuleReady(supabase), request);
