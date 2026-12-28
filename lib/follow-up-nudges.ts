@@ -58,6 +58,14 @@ export function quietDaysWords(days: number): string {
   return days === 1 ? "Quiet 1 day" : `Quiet ${days} days`;
 }
 
+/** "Waiting 9 days", the line a sent quote shows while it waits. */
+export function quoteWaitWords(sentAt: string | null, today: string): string {
+  const sentDay = sentAt ? sentAt.slice(0, 10) : today;
+  const days = daysBetween(sentDay, today);
+  if (days <= 0) return "Sent today";
+  return days === 1 ? "Waiting 1 day" : `Waiting ${days} days`;
+}
+
 /** "Invoices in EUR are not counted." */
 export function otherCurrencyLine(codes: readonly string[]): string | null {
   const list = codes.filter((code) => code.length > 0);

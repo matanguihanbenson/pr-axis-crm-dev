@@ -8,6 +8,7 @@ import {
   Users,
   Wallet,
   Wrench,
+  BellRing,
 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -23,9 +24,16 @@ import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { requireModuleEnabled } from "@/lib/auth/modules";
-import { isClientRole } from "@/lib/auth/roles";
+
 import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import { featureKey } from "@/lib/modules";
+import { can, isClientRole } from "@/lib/auth/roles";
+import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
+import { QuoteFollowUpButton } from "@/components/client/quotes/QuoteFollowUpButton";
+import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
+import { getReportChase, type ReportChaseData } from "@/lib/db/reports-chase";
+import { otherCurrencyLine } from "@/lib/follow-up-nudges";
+import { chaseCountHeading, REPORT_CHASE } from "@/lib/report-chase";
 import {
   averageLateWords,
   daysLateWords,
@@ -336,6 +344,119 @@ function OwedByAgeCard({ data, currency }: { data: ReportOwedAge; currency: stri
             </p>
           </>
         )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function ChaseCard({
+  data,
+  canWrite,
+  canRemind,
+  today,
+  timeZone,
+}: {
+  data: ReportChaseData;
+  canWrite: boolean;
+  canRemind: boolean;
+  today: string;
+  timeZone: string;
+}) {
+  const nothing = data.invoiceCount === 0 && data.quoteCount === 0;
+  const otherLine = otherCurrencyLine(data.otherCurrencies);
+  return (
+    <Card>
+      <CardHeader
+        title={REPORT_CHASE.title}
+        icon={<BellRing className="size-4" aria-hidden />}
+        description={REPORT_CHASE.description}
+      />
+      <CardBody className="border-t border-hairline">
+        {nothing ? (
+          <EmptyState compact icon={BellRing} title={REPORT_CHASE.empty} />
+        ) : (
+          <div className="space-y-4">
+            <section>
+              <h3 className="text-sm font-medium text-ink">
+                {chaseCountHeading(REPORT_CHASE.lateInvoices, data.invoiceCount)}
+              </h3>
+              {data.invoices.length === 0 ? (
+                <p className="mt-1 text-sm text-muted">{REPORT_CHASE.emptyInvoices}</p>
+              ) : (
+                <ul className="mt-1 divide-y divide-hairline">
+                  {data.invoices.map((invoice) => (
+                    <li key={invoice.id} className="py-2">
+                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                        <span className="min-w-0">
+                          <Link
+                            href={`/invoices/${invoice.id}`}
+                            className="block min-h-11 truncate text-sm font-medium text-ink underline-offset-2 hover:underline"
+                          >
+                            {invoice.client ?? "No client"} · {invoice.number}
+                          </Link>
+                          <span className="block text-xs tabular-nums text-muted">
+                            {money(invoice.owedCents, invoice.currency)} ·{" "}
+                            {daysLateWords(invoice.daysLate)}
+                          </span>
+                        </span>
+                        <InvoiceReminderSendButton
+                          invoiceId={invoice.id}
+                          canWrite={canWrite}
+                          canRemind={canRemind}
+                          contactId={invoice.contactId}
+                          contactEmail={invoice.contactEmail}
+                          currency={invoice.currency}
+                          owedCents={invoice.owedCents}
+                          timeZone={timeZone}
+                          variant="row"
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+            <section className="border-t border-hairline pt-4">
+              <h3 className="text-sm font-medium text-ink">
+                {chaseCountHeading(REPORT_CHASE.quietQuotes, data.quoteCount)}
+              </h3>
+              {data.quotes.length === 0 ? (
+                <p className="mt-1 text-sm text-muted">{REPORT_CHASE.emptyQuotes}</p>
+              ) : (
+                <ul className="mt-1 divide-y divide-hairline">
+                  {data.quotes.map((quote) => (
+                    <li key={quote.id} className="py-2">
+                      <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                        <span className="min-w-0">
+                          <Link
+                            href={`/quotes/${quote.id}`}
+                            className="block min-h-11 truncate text-sm font-medium text-ink underline-offset-2 hover:underline"
+                          >
+                            {quote.client ?? "No client"} · {quote.number}
+                          </Link>
+                          <span className="block text-xs tabular-nums text-muted">
+                            {quote.amountWords} · {quote.waitWords}
+                          </span>
+                        </span>
+                        <QuoteFollowUpButton
+                          quoteId={quote.id}
+                          variant="row"
+                          number={quote.number}
+                          contactEmail={quote.contactEmail}
+                          lastChasedAt={quote.lastChasedAt}
+                          canRemind={canRemind}
+                          today={today}
+                          timeZone={timeZone}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+        )}
+        {otherLine ? <p className="mt-3 text-xs text-muted">{otherLine}</p> : null}
       </CardBody>
     </Card>
   );
@@ -1007,9 +1128,9 @@ export default async function ReportsPage({
   }
 
   const slug = reportSlugForKey(key);
-  const [result, moneyResult, ageResult, keptLastMonthResult] =
+  const [result, moneyResult, ageResult, keptLastMonthResult, chaseResult, reminderModeResult] =
     view !== "overview"
-      ? [null, null, null, null]
+      ? [null, null, null, null, null, null]
       : await (async () => {
           const range = reportRange(key, today, timeZone);
           return Promise.all([
@@ -1030,6 +1151,11 @@ export default async function ReportsPage({
               timeZone,
               currency: tenant.currency_code,
             }),
+            getReportChase(supabase, tenant.id, {
+              today,
+              currency: tenant.currency_code,
+            }),
+            getCustomerInvoiceReminderMode(supabase, tenant.id),
           ]);
         })();
 
@@ -1062,9 +1188,17 @@ export default async function ReportsPage({
     });
   }
 
+  if (chaseResult && !chaseResult.ok) {
+    await logPageFailure(chaseResult.error, { tenantId: tenant.id, module: "reports" });
+  }
+
   const data = result?.data ?? null;
   const moneyRows = moneyResult?.ok ? moneyResult.data : [];
   const owedAge = ageResult?.ok ? ageResult.data : null;
+  const chase = chaseResult?.ok ? chaseResult.data : null;
+  const canWrite = can(role, "contacts.write");
+  const reminderMode = reminderModeResult?.ok ? reminderModeResult.data : "off";
+  const canRemind = canWrite && reminderMode !== "off";
   const otherCurrenciesText = data ? otherCurrencyWords(data.moneyIn.otherCurrencies) : null;
   return (
     <>
@@ -1190,6 +1324,17 @@ export default async function ReportsPage({
             {owedAge ? (
               <div className="grid min-w-0 grid-cols-1 items-start gap-4">
                 <OwedByAgeCard data={owedAge} currency={data.currency} />
+              </div>
+            ) : null}
+            {chase ? (
+              <div className="grid min-w-0 grid-cols-1 items-start gap-4">
+                <ChaseCard
+                  data={chase}
+                  canWrite={canWrite}
+                  canRemind={canRemind}
+                  today={today}
+                  timeZone={timeZone}
+                />
               </div>
             ) : null}
             <div className="grid min-w-0 grid-cols-1 items-start gap-4">

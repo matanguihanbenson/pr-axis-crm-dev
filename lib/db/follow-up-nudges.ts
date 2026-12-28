@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { invoiceMoneyWords, invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-words";
 import { quoteTotalWords, quoteView, type QuoteAnswerSource, type QuoteStatus } from "@/lib/quotes-words";
 import { query, type Result } from "./result";
-import { FOLLOW_UPS_QUIET_DAYS } from "@/lib/follow-up-nudges";
+import { FOLLOW_UPS_QUIET_DAYS, quoteWaitWords } from "@/lib/follow-up-nudges";
 import type { TaskListItem } from "./tasks";
 
 const SCAN_ROWS = 200;
@@ -225,25 +225,13 @@ export async function listFollowUps(
       if (!Number.isFinite(quantity) || !Number.isFinite(unit)) return sum;
       return sum + Math.round(quantity * unit);
     }, 0);
-    const sentDay = row.sent_at ? row.sent_at.slice(0, 10) : options.today;
-    const waitedDays = Math.max(
-      0,
-      Math.round(
-        (Date.parse(`${options.today}T00:00:00Z`) - Date.parse(`${sentDay}T00:00:00Z`)) / 86_400_000,
-      ),
-    );
     waitingQuotes.push({
       id: row.id,
       number: row.number,
       client: one(row.contact)?.name ?? null,
       contactEmail: one(row.contact)?.email?.trim() || null,
       amountWords: quoteTotalWords(total, options.currency),
-      waitWords:
-        waitedDays <= 0
-          ? "Sent today"
-          : waitedDays === 1
-            ? "Waiting 1 day"
-            : `Waiting ${waitedDays} days`,
+      waitWords: quoteWaitWords(row.sent_at, options.today),
       sentAt: row.sent_at,
       lastChasedAt: row.last_chased_at ?? null,
     });
