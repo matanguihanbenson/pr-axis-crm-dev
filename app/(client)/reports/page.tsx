@@ -21,6 +21,9 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { MoneySummaryCard } from "@/components/client/reports/MoneySummaryCard";
 import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
+import { TimeByClientCard } from "@/components/client/reports/TimeByClientCard";
+import { getTimeByClient } from "@/lib/db/reports-time-clients";
+import { TIME_BY_CLIENT_DAYS } from "@/lib/report-time-clients";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { requireModuleEnabled } from "@/lib/auth/modules";
@@ -52,7 +55,7 @@ import {
   type ReportOwedData,
 } from "@/lib/db/reports-owed";
 import { getReportTime } from "@/lib/db/reports-time";
-import { dateInZone } from "@/lib/booking";
+import { addDays, dateInZone } from "@/lib/booking";
 import { getReportMoney } from "@/lib/db/reports-money";
 import {
   getReportClients,
@@ -1116,6 +1119,14 @@ export default async function ReportsPage({
           personLimit,
         })
       : null;
+  const timeByClientResult =
+    view === "time"
+      ? await getTimeByClient(supabase, tenant.id, {
+          from: addDays(today, -(TIME_BY_CLIENT_DAYS - 1)),
+          to: today,
+        })
+      : null;
+
   if (timeResult && !timeResult.ok) {
     return (
       <PanelError
@@ -1263,6 +1274,10 @@ export default async function ReportsPage({
             slug={slug}
             limit={limit}
           />
+        ) : null}
+
+        {view === "time" && timeByClientResult?.ok ? (
+          <TimeByClientCard data={timeByClientResult.data} />
         ) : null}
 
         {view === "time" && timeResult?.ok ? (
