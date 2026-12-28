@@ -42,15 +42,16 @@ function fakeAdmin() {
       return state.rpcOutcome ?? { data: 2, error: null };
     },
     from: (table) => ({
-      select: () => ({
-        is: () => ({
-          not: () => ({
-            order: () => ({
-              limit: async () => ({ data: state.runs ?? [], error: null }),
-            }),
-          }),
-        }),
-      }),
+      select: () => {
+        const readChain = {
+          eq: () => readChain,
+          is: () => readChain,
+          not: () => readChain,
+          order: () => readChain,
+          limit: async () => ({ data: state.runs ?? [], error: null }),
+        };
+        return readChain;
+      },
       update: (row) => {
         state.updates.push({ table, row });
         return runChain(state.runs?.[0] ?? { id: "run-1" });
@@ -60,7 +61,7 @@ function fakeAdmin() {
 }
 
 const { runDueInvoiceRepeats } = await import("@/lib/invoice-repeat-run");
-const { repeatCadenceWords, repeatModeWords, INVOICE_REPEAT } = await import(
+const { repeatCadenceWords, repeatModeWords, repeatLastRunWords, INVOICE_REPEAT } = await import(
   "@/lib/invoice-repeats"
 );
 
@@ -160,6 +161,54 @@ test("the list words name the cadence and what each copy becomes", () => {
   assert.equal(repeatModeWords("send"), "sent on the day");
   assert.equal(INVOICE_REPEAT.on, "On");
   assert.equal(INVOICE_REPEAT.next, "Next copy");
+});
+
+test("the last copy line says made or sent today, and a failed send says not sent", () => {
+  const draft = { periodDate: "2027-01-01", deliveredAt: null, deliveryError: null, mode: "draft" };
+  const sent = {
+    periodDate: "2027-01-01",
+    deliveredAt: "2027-01-01T09:00:00.000Z",
+    deliveryError: null,
+    mode: "send",
+  };
+  const failed = {
+    periodDate: "2027-01-01",
+    deliveredAt: null,
+    deliveryError: "The mail provider did not take the message.",
+    mode: "send",
+  };
+  assert.equal(repeatLastRunWords(draft, "2027-01-01"), "Made today");
+  assert.equal(repeatLastRunWords(sent, "2027-01-01"), "Sent today");
+  assert.equal(repeatLastRunWords(failed, "2027-01-01"), "Not sent");
+  assert.equal(repeatLastRunWords(draft, "2027-01-02"), "Made on Jan 1, 2027");
+  assert.equal(repeatLastRunWords(sent, "2027-01-02"), "Sent on Jan 1, 2027");
+  assert.equal(INVOICE_REPEAT.lastCopy, "Last copy");
+});
+
+test("the invoice cron runs the repeat step after its own work, guarded and in its own try", () => {
+  const route = readFileSync("app/api/cron/invoice-reminders/route.ts", "utf8");
+  assert.equal(route.includes("runDueInvoiceRepeats"), true);
+  assert.equal(route.includes("guardRequest"), true);
+  assert.match(route, /try \{\s*const run = await runDueInvoiceRepeats/);
+  assert.match(route, /catch \(cause\) \{/);
+  // One RPC now lives in the runner, not twice in the route.
+  assert.equal(route.includes('admin.rpc("generate_due_customer_invoice_repeats"'), false);
+  assert.equal(
+    route.lastIndexOf("runDueInvoiceRepeats") > route.lastIndexOf("processQueuedInvoiceReminders"),
+    true,
+  );
+});
+
+test("the Repeat page reads only the runs of the rows it shows", () => {
+  const page = readFileSync("app/(client)/invoices/repeats/page.tsx", "utf8");
+  assert.equal(page.includes("listRepeatLastRuns"), true);
+  assert.equal(page.includes("repeats.data.map((repeat) => repeat.id)"), true);
+  assert.equal(page.includes("todayIn"), true);
+
+  const list = readFileSync("components/client/invoices/RepeatSchedules.tsx", "utf8");
+  assert.equal(list.includes("repeatLastRunWords"), true);
+  assert.equal(list.includes("INVOICE_REPEAT.lastCopy"), true);
+  assert.equal(list.includes("lastRun?.deliveryError"), true);
 });
 
 test("the migration adds the mode and the delivery record to the repeat tables", () => {

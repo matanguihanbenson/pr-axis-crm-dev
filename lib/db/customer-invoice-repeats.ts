@@ -64,6 +64,63 @@ export type CustomerInvoiceRepeat = {
   stoppedAt: string | null;
 };
 
+type RepeatRunRow = {
+  repeat_id: string;
+  period_date: string;
+  invoice_id: string | null;
+  delivered_at: string | null;
+  delivery_error: string | null;
+  created_at: string;
+  invoice: Joined<{ number: string | null }>;
+};
+
+export type CustomerInvoiceRepeatRun = {
+  repeatId: string;
+  periodDate: string;
+  invoiceId: string | null;
+  invoiceNumber: string | null;
+  deliveredAt: string | null;
+  deliveryError: string | null;
+  createdAt: string;
+};
+
+/**
+ * The newest run of each repeat on the page. One read for the rows shown, and a
+ * repeat that never ran has no row at all.
+ */
+export async function listRepeatLastRuns(
+  supabase: SupabaseClient,
+  tenantId: string,
+  repeatIds: string[],
+): Promise<Result<CustomerInvoiceRepeatRun[]>> {
+  if (repeatIds.length === 0) return { ok: true, data: [] };
+  const result = await query<RepeatRunRow[]>(() =>
+    supabase
+      .from("customer_invoice_repeat_runs")
+      .select(
+        "repeat_id, period_date, invoice_id, delivered_at, delivery_error, created_at, invoice:customer_invoices(number)",
+      )
+      .eq("tenant_id", tenantId)
+      .in("repeat_id", repeatIds)
+      .order("period_date", { ascending: false })
+      .order("id", { ascending: false })
+      .limit(Math.min(repeatIds.length * 4, 200)),
+  );
+  if (!result.ok) return result;
+  return {
+    ok: true,
+    data: (result.data ?? []).map((row) => ({
+      repeatId: row.repeat_id,
+      periodDate: row.period_date,
+      invoiceId: row.invoice_id,
+      invoiceNumber: one(row.invoice)?.number ?? null,
+      deliveredAt: row.delivered_at,
+      deliveryError: row.delivery_error,
+      createdAt: row.created_at,
+    })),
+  };
+}
+
 const REPEAT_SELECT =
   "id, source_invoice_id, contact_id, company_id, customer_name, frequency, interval_weeks, first_date, next_date, state, mode, copies_made, ends_after, paused_reason, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
 

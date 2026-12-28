@@ -4,10 +4,14 @@ import Link from "next/link";
 import { Badge } from "@/components/ui/Badge";
 import { OptimisticSwitch } from "@/components/shared/OptimisticSwitch";
 import { setInvoiceRepeatStateAction } from "@/app/(client)/invoices/actions";
-import type { CustomerInvoiceRepeat } from "@/lib/db/customer-invoice-repeats";
+import type {
+  CustomerInvoiceRepeat,
+  CustomerInvoiceRepeatRun,
+} from "@/lib/db/customer-invoice-repeats";
 import {
   INVOICE_REPEAT,
   repeatCadenceWords,
+  repeatLastRunWords,
   repeatModeWords,
 } from "@/lib/invoice-repeats";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
@@ -19,9 +23,14 @@ import { formatDate } from "@/lib/utils/format";
  */
 export function RepeatSchedules({
   repeats,
+  lastRuns,
+  today,
   canWrite,
 }: {
   repeats: CustomerInvoiceRepeat[];
+  /** The newest run of each repeat, keyed by repeat id. */
+  lastRuns: Record<string, CustomerInvoiceRepeatRun>;
+  today: string;
   canWrite: boolean;
 }) {
   if (repeats.length === 0) {
@@ -32,6 +41,7 @@ export function RepeatSchedules({
     <ul className="divide-y divide-hairline rounded-control border border-hairline">
       {repeats.map((repeat) => {
         const stopped = repeat.state === "stopped";
+        const lastRun = lastRuns[repeat.id] ?? null;
         return (
           <li key={repeat.id} className="space-y-2 px-4 py-3">
             <div className="flex flex-wrap items-start justify-between gap-3">
@@ -51,6 +61,23 @@ export function RepeatSchedules({
                     ? INVOICE_REPEAT.stopped
                     : `${INVOICE_REPEAT.next}: ${formatDate(repeat.nextDate, "UTC")}`}
                 </p>
+                {lastRun ? (
+                  <p className="text-xs tabular-nums text-muted">
+                    {INVOICE_REPEAT.lastCopy}: {lastRun.invoiceNumber ?? repeat.customerName} ·{" "}
+                    {repeatLastRunWords(
+                      {
+                        periodDate: lastRun.periodDate,
+                        deliveredAt: lastRun.deliveredAt,
+                        deliveryError: lastRun.deliveryError,
+                        mode: repeat.mode,
+                      },
+                      today,
+                    )}
+                  </p>
+                ) : null}
+                {lastRun?.deliveryError ? (
+                  <p className="text-xs text-danger wrap-anywhere">{lastRun.deliveryError}</p>
+                ) : null}
               </div>
               <div className="flex flex-col items-end gap-2">
                 <Badge

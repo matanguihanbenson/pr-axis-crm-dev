@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { AppError } from "@/lib/errors";
+import { failAction } from "@/lib/errors/log";
+import { runDueInvoiceRepeats } from "@/lib/invoice-repeat-run";
 import { processQueuedInvoiceReminders } from "@/lib/invoice-reminder-send";
 import { sendWeeklyRecaps } from "@/lib/weekly-recap-send";
 import { guardRequest } from "@/lib/http/request-guard";
@@ -57,9 +60,21 @@ async function handleRequest(request: Request) {
   // never fails the reminder run and never marks the week as sent.
   const recap = await sendWeeklyRecaps(admin, { from });
 
-  // The repeat generator is idempotent per period, so this daily call only
-  // covers a day the hourly database job missed; it never doubles a copy.
-  const repeats = await admin.rpc("generate_due_customer_invoice_repeats", {});
+  // The repeat run is idempotent per period, so this daily call only covers a
+  // day the hourly database job missed; it never doubles a copy. It owns its
+  // own failure: a repeat that cannot be sent must not stop the reminder run.
+  let repeats = { created: 0, sent: 0, failed: 0, ok: true };
+  try {
+    const run = await runDueInvoiceRepeats(admin, { from });
+    repeats = run.ok
+      ? { created: run.made, sent: run.sent, failed: run.failed, ok: true }
+      : { created: 0, sent: 0, failed: 0, ok: false };
+  } catch (cause) {
+    await failAction(cause instanceof AppError ? cause : new AppError("CRM_DATA_FAILED"), {
+      module: "quotes",
+    });
+    repeats = { created: 0, sent: 0, failed: 0, ok: false };
+  }
 
   // The expense repeat keeps one row per month in expense_repeat_runs, so a
   // second run of this job on the same day copies nothing.
@@ -75,7 +90,7 @@ async function handleRequest(request: Request) {
     skipped: result.skipped,
     failed: result.failed,
     recap: { sent: recap.sent, skipped: recap.skipped, refused: recap.refused },
-    repeats: { created: typeof repeats.data === "number" ? repeats.data : 0, ok: !repeats.error },
+    repeats,
     expenseRepeats: {
       created: typeof expenseRepeats.data === "number" ? expenseRepeats.data : 0,
       ok: !expenseRepeats.error,

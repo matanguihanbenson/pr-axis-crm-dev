@@ -8,7 +8,12 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { can, isClientRole } from "@/lib/auth/roles";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { getClientSession } from "@/lib/auth/session";
-import { listCustomerInvoiceRepeats } from "@/lib/db/customer-invoice-repeats";
+import {
+  listCustomerInvoiceRepeats,
+  listRepeatLastRuns,
+  type CustomerInvoiceRepeatRun,
+} from "@/lib/db/customer-invoice-repeats";
+import { todayIn } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { INVOICE_REPEAT } from "@/lib/invoice-repeats";
@@ -55,6 +60,18 @@ export default async function InvoiceRepeatsPage() {
     );
   }
 
+  const lastRuns = await listRepeatLastRuns(
+    supabase,
+    tenant.id,
+    repeats.data.map((repeat) => repeat.id),
+  );
+  const lastRunByRepeat: Record<string, CustomerInvoiceRepeatRun> = {};
+  if (lastRuns.ok) {
+    for (const run of lastRuns.data) {
+      if (!lastRunByRepeat[run.repeatId]) lastRunByRepeat[run.repeatId] = run;
+    }
+  }
+  const today = todayIn(tenant.timezone ?? "Asia/Manila");
   const canWrite = can(role, "settings.write");
 
   return (
@@ -71,7 +88,12 @@ export default async function InvoiceRepeatsPage() {
       <Card>
         <CardHeader title={INVOICE_REPEAT.listTitle} />
         <CardBody className="border-t border-hairline">
-          <RepeatSchedules repeats={repeats.data} canWrite={canWrite} />
+          <RepeatSchedules
+            repeats={repeats.data}
+            lastRuns={lastRunByRepeat}
+            today={today}
+            canWrite={canWrite}
+          />
         </CardBody>
       </Card>
     </>

@@ -1,4 +1,5 @@
 import { invoiceMoneyWords } from "@/lib/invoice-words";
+import { formatDate } from "@/lib/utils/format";
 
 export const INVOICE_REPEAT_FREQUENCIES = ["weekly", "weeks", "monthly", "quarterly", "yearly"] as const;
 
@@ -70,6 +71,10 @@ export const INVOICE_REPEAT = {
   openClient: "Open the client",
   on: "On",
   onHint: "On makes the copy. Off pauses the repeat.",
+  lastCopy: "Last copy",
+  madeToday: "Made today",
+  sentToday: "Sent today",
+  notSent: "Not sent",
   noClient: "No client",
   active: "Active",
   paused: "Paused",
@@ -177,6 +182,41 @@ function frequencyWords(frequency: InvoiceRepeatFrequency, intervalWeeks = 1): s
 }
 
 /** The quiet line: "Repeats monthly. Next copy on 2027-01-22." */
+export type RepeatRunState = "made" | "sent" | "failed";
+
+/** What the last copy did: made, sent, or not sent with a reason. */
+export function repeatRunState(run: {
+  deliveredAt: string | null;
+  deliveryError: string | null;
+  mode: InvoiceRepeatMode;
+}): RepeatRunState {
+  if (run.deliveryError) return "failed";
+  return run.deliveredAt && run.mode === "send" ? "sent" : "made";
+}
+
+/** The quiet words under a repeat row for its last copy. */
+export function repeatLastRunWords(
+  run: {
+    periodDate: string;
+    deliveredAt: string | null;
+    deliveryError: string | null;
+    mode: InvoiceRepeatMode;
+  },
+  today: string,
+): string {
+  const todayWords = run.periodDate === today;
+  const state = repeatRunState(run);
+  if (state === "failed") return INVOICE_REPEAT.notSent;
+  if (state === "sent") {
+    return todayWords ? INVOICE_REPEAT.sentToday : `Sent on ${dayWords(run.periodDate)}`;
+  }
+  return todayWords ? INVOICE_REPEAT.madeToday : `Made on ${dayWords(run.periodDate)}`;
+}
+
+function dayWords(day: string): string {
+  return formatDate(day, "UTC");
+}
+
 /** The plain cadence for a list row: every month, every 2 weeks. */
 export function repeatCadenceWords(
   frequency: InvoiceRepeatFrequency,

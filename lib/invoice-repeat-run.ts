@@ -58,8 +58,9 @@ export async function runDueInvoiceRepeats(
   const pending = await admin
     .from("customer_invoice_repeat_runs")
     .select(
-      "id, tenant_id, invoice_id, repeat:customer_invoice_repeats(mode, tenant:tenants(id, business_name, currency_code)), invoice:customer_invoices(number)",
+      "id, tenant_id, invoice_id, repeat:customer_invoice_repeats!inner(mode, tenant:tenants(id, business_name, currency_code)), invoice:customer_invoices(number)",
     )
+    .eq("repeat.mode", "send")
     .is("delivered_at", null)
     .not("invoice_id", "is", null)
     .order("created_at", { ascending: true })
