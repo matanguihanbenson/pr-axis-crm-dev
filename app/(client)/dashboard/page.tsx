@@ -8,9 +8,9 @@ import { getNeedsYouToday, type NeedsYouSnapshot } from "@/lib/db/dashboard-toda
 import { getDashboardNeedsToday } from "@/lib/db/dashboard-needs-today";
 import { getRecentActivity } from "@/lib/db/dashboard-activity";
 import { followUpQueue } from "@/lib/db/follow-up";
-import { dateInZone } from "@/lib/booking";
+import { addDays, dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
-import { can, canSeeMoney } from "@/lib/auth/roles";
+import { can, canSeeMoney, isClientRole } from "@/lib/auth/roles";
 import { listLeadSources } from "@/lib/db/leads";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
@@ -41,6 +41,7 @@ import { FirstRunChecklist } from "@/components/client/FirstRunChecklist";
 import { MoneyCard } from "@/components/client/MoneyCard";
 import { MoneyThisMonthCard } from "@/components/client/MoneyThisMonthCard";
 import { DashboardMonthMoneyCard } from "@/components/client/DashboardMonthMoneyCard";
+import { DashboardWeekAheadCard } from "@/components/client/DashboardWeekAheadCard";
 import { YourWeekCard } from "@/components/client/YourWeekCard";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -59,6 +60,7 @@ import {
 } from "@/lib/db/first-run-checklist";
 import { getMoneyAtAGlance } from "@/lib/db/money";
 import { getMoneyThisMonth } from "@/lib/db/money-month";
+import { listTasks } from "@/lib/db/tasks";
 import { reportRange } from "@/lib/db/reports";
 import { getReportMoney } from "@/lib/db/reports-money";
 import { getDashboardTimeWeek } from "@/lib/db/dashboard-time";
@@ -505,6 +507,27 @@ async function YourMoneyThisMonthSection({
   );
 }
 
+async function YourWeekAheadSection({
+  tenantId,
+  today,
+  role,
+  userId,
+}: {
+  tenantId: string;
+  today: string;
+  role: Parameters<typeof getDashboardTimeWeek>[1]["role"];
+  userId: string;
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const result = await listTasks(db, tenantId, {
+    dueOnOrBefore: addDays(today, 7),
+    ownerId: role === "client_user" ? userId : undefined,
+  });
+  if (!result.ok) return <SectionFailure error={result.error} tenantId={tenantId} />;
+  return <DashboardWeekAheadCard tasks={result.data.rows} today={today} />;
+}
+
 async function YourWeekSection({
   tenantId,
   role,
@@ -801,6 +824,7 @@ export default async function DashboardPage({
   const showAttention = contacts && (enabled.includes("instant_reply") || enabled.includes("nurture"));
   const reporting = enabled.includes("reporting");
   const invoicesOn = features.includes(featureKey("core_crm", "quotes"));
+  const tasksOn = enabled.includes("core_crm") && features.includes(featureKey("core_crm", "tasks"));
   const projectsOn =
     enabled.includes("core_crm") && features.includes(featureKey("core_crm", "projects"));
   const today = dateInZone(asOf, timeZone);
@@ -913,6 +937,16 @@ export default async function DashboardPage({
                 today={today}
                 timeZone={timeZone}
                 currency={tenant.currency_code ?? null}
+              />
+            </Suspense>
+          )}
+          {tasksOn && isClientRole(role) && (
+            <Suspense fallback={<PanelSkeleton label="Loading your week ahead" compact />}>
+              <YourWeekAheadSection
+                tenantId={tenant.id}
+                today={today}
+                role={role}
+                userId={session.data.userId}
               />
             </Suspense>
           )}
