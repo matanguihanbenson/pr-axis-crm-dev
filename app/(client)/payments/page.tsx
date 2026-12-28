@@ -27,7 +27,6 @@ import {
   readPaymentInvoiceNumber,
   readPaymentsOverdue,
   readPaymentsStrip,
-  readPaymentsStripByContact,
 } from "@/lib/db/customer-payments";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -182,22 +181,14 @@ export default async function PaymentsPage({
             page,
           }),
     readPaymentInvoiceNumber(supabase, tenant.id, invoiceId),
-    contactId
-      ? readPaymentsStripByContact(supabase, tenant.id, {
-          contactId,
-          currency,
-          thisFrom: thisMonth.from,
-          thisTo: thisMonth.to,
-          lastFrom: lastMonth.from,
-          lastTo: lastMonth.to,
-        })
-      : readPaymentsStrip(supabase, tenant.id, {
-          currency,
-          thisFrom: thisMonth.from,
-          thisTo: thisMonth.to,
-          lastFrom: lastMonth.from,
-          lastTo: lastMonth.to,
-        }),
+    readPaymentsStrip(supabase, tenant.id, {
+      currency,
+      thisFrom: thisMonth.from,
+      thisTo: thisMonth.to,
+      lastFrom: lastMonth.from,
+      lastTo: lastMonth.to,
+      contactId: contactId || undefined,
+    }),
     readPaymentsOverdue(supabase, tenant.id, today),
     view === "by-client"
       ? readPaymentsByClient(supabase, tenant.id, {
