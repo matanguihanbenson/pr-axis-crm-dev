@@ -135,7 +135,7 @@ export default async function ContactDetailPage({
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
     active === "activity" ? getContactTimeline(supabase, tenantId, id, enabled, before ?? after, !before && !!after) : null,
-    page && hasProjects ? listProjectsForContact(supabase, tenantId, id) : null,
+    page && hasProjects ? listProjectsForContact(supabase, tenantId, id, record.company_id) : null,
     page && hasProjects
       ? getContactTimePage(supabase, {
           contactId: id,

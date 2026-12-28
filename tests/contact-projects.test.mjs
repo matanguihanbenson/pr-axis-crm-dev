@@ -71,8 +71,15 @@ test("projects block shows status, tracked hours and project links, and empties 
   assert.match(blockSource, /href=\{`\/projects\/\$\{project\.id\}`\}/);
   assert.match(pageBlocksSource, /emptyLine=\{PROJECTS_EMPTY\.contact\}/);
   assert.match(pageBlocksSource, /hoursByProject=\{hoursByProject\}/);
+  assert.match(pageSource, /listProjectsForContact\(supabase, tenantId, id, record\.company_id\)/);
   assert.match(pageSource, /getProjectTimeTotals\(supabase, tenantId, \{/);
   assert.match(pageSource, /projectIds: projects\.data\.map\(\(project\) => project\.id\)/);
+  const projectReader = readFileSync("lib/db/projects.ts", "utf8");
+  const contactReader = projectReader.slice(
+    projectReader.indexOf("async function listProjectsBy"),
+    projectReader.indexOf("export function listProjectsForCompany"),
+  );
+  assert.match(contactReader, /request\.or\(`contact_id\.eq\.\$\{id\},company_id\.eq\.\$\{companyId\}`\)/);
   const timeReader = readFileSync("lib/db/time-entries.ts", "utf8");
   const totals = timeReader.slice(timeReader.indexOf("export async function getProjectTimeTotals"));
   assert.match(totals, /\.eq\("tenant_id", tenantId\)/);

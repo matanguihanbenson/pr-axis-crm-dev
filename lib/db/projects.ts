@@ -397,14 +397,20 @@ async function listProjectsBy(
   column: "company_id" | "contact_id",
   id: string,
   limit = PROJECT_PAGE_SIZE,
+  companyId?: string | null,
 ): Promise<Result<Project[]>> {
   if (!z.uuid().safeParse(id).success) return { ok: true, data: [] };
   const result = await query<RawProject[]>(async () => {
-    const { data, error } = await supabase
+    let request = supabase
       .from("projects")
       .select(PROJECT_SELECT)
-      .eq("tenant_id", tenantId)
-      .eq(column, id)
+      .eq("tenant_id", tenantId);
+    if (column === "contact_id" && companyId && z.uuid().safeParse(companyId).success) {
+      request = request.or(`contact_id.eq.${id},company_id.eq.${companyId}`);
+    } else {
+      request = request.eq(column, id);
+    }
+    const { data, error } = await request
       .order("due_date", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: false })
       .limit(limit);
@@ -423,12 +429,14 @@ export function listProjectsForCompany(
   return listProjectsBy(supabase, tenantId, "company_id", companyId);
 }
 
+/** Projects direct to the person, plus the person's company projects, the same set the contact Time block counts. */
 export function listProjectsForContact(
   supabase: SupabaseClient,
   tenantId: string,
   contactId: string,
+  companyId?: string | null,
 ): Promise<Result<Project[]>> {
-  return listProjectsBy(supabase, tenantId, "contact_id", contactId);
+  return listProjectsBy(supabase, tenantId, "contact_id", contactId, PROJECT_PAGE_SIZE, companyId);
 }
 
 /** Each live contact's company, for the won-deal Start a project prefill. */

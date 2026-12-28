@@ -7193,3 +7193,14 @@ Why: A client who answers only in a chat must still get a chase, and Ana must no
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/reminder-message.test.mjs` (4), `tests/quote-public-link.test.mjs` (7) and `tests/invoice-public-link.test.mjs` (7) pass 18 tests together. No browser check, so the press, the toast and the refusal line were not viewed. No migration.
 Source: Owner request in this chat, 28 Dec 2026; lib/reminder-message.ts; lib/clipboard.ts; lib/quote-client-link.ts; components/client/reminders/CopyReminderButton.tsx; components/client/invoices/InvoiceActionsCard.tsx; app/(client)/invoices/[id]/page.tsx; app/(client)/quotes/[id]/page.tsx; lib/invoice-words.ts; lib/quotes-words.ts; lib/follow-up-nudges.ts; tests/reminder-message.test.mjs; D-605.
+
+ID: D-607
+Date: 2026-12-28
+Owner: help and screen check chat
+Area: Contact page, tracked time
+Problem: The contact page Time block counted logged hours on projects linked to the person or to the person's company, but the Projects block listed and counted only projects assigned to the person directly. A contact with company projects saw hours in Time and `No projects yet.` or different tracked hours in Projects, and the same project read differently on the contact page and the project page.
+Decision: `listProjectsForContact` in `lib/db/projects.ts` takes an optional company id. When it is given, the one project read uses `contact_id = person OR company_id = person's company`, the same set the contact Time block counts. The contact page passes `record.company_id`, so the Projects block rows, their tracked hours from `getProjectTimeTotals`, and the Time block all count the same projects, and each project row matches its project page and the Projects list. Still one project read and one time read, no new component, no design change, no migration.
+Why: One contact page must not show two different sets of tracked hours for the same person.
+Status: agent's call - pending riv
+Outcome: `tests/contact-projects.test.mjs` passes 1 test. `npx tsc --noEmit` passes. No browser check, so the contact Projects block was not viewed with a company project. No migration.
+Source: Owner request in this chat, 28 Dec 2026; lib/db/projects.ts; app/(client)/contacts/[id]/page.tsx; lib/db/time-entries.ts; lib/db/contact-time.ts; tests/contact-projects.test.mjs; D-537.
