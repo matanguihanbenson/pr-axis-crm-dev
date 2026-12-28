@@ -79,6 +79,27 @@ export function ContactStatementView({ statement }: { statement: ContactStatemen
         </ul>
       )}
 
+      {statement.refunds.length > 0 ? (
+        <section className="space-y-2" aria-label={CONTACT_STATEMENT.refunds}>
+          <p className="text-xs font-medium text-muted">{CONTACT_STATEMENT.refunds}</p>
+          <ul className="divide-y divide-hairline border-y border-hairline">
+            {statement.refunds.map((refund) => (
+              <li
+                key={refund.id}
+                className="flex flex-wrap items-baseline justify-between gap-2 py-2 text-sm"
+              >
+                <span className="tabular-nums text-muted wrap-anywhere">
+                  <time dateTime={refund.day}>{refund.lineWords}</time>
+                </span>
+                {refund.invoiceNumber ? (
+                  <span className="text-xs text-muted wrap-anywhere">{refund.invoiceNumber}</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
       <footer className="space-y-3 border-t border-hairline pt-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <p className="text-sm font-medium text-ink">{CONTACT_STATEMENT.totalOwed}</p>

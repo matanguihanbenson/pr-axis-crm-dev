@@ -396,3 +396,56 @@ test("the statement page, PDF route, public page and guards are wired to the sha
   assert.match(migration, /create unique index if not exists contacts_statement_token_key/i);
   assert.match(migration, /contacts_statement_token_check/i);
 });
+
+test("a refunded payment is its own line and the totals do not count it twice", () => {
+  const statement = buildContactStatement({
+    contactName: "Ana",
+    businessName: "Ana Studio",
+    logoUrl: null,
+    currency: "PHP",
+    today: "2026-12-20",
+    rows: [
+      {
+        id: "inv-1",
+        number: "INV-1",
+        state: "sent",
+        issue_date: "2026-10-01",
+        due_date: "2026-10-31",
+        currency: "PHP",
+        total_cents: 100000,
+        payments: [
+          { amount_cents: 100000, refunded_at: "2026-11-12T08:00:00.000Z" },
+        ],
+      },
+    ],
+  });
+  assert.equal(statement.refunds.length, 1, "one refund line");
+  assert.equal(statement.refunds[0].lineWords, "Refunded 12 November · −₱1,000.00");
+  assert.equal(statement.rows[0].paidCents, 0, "a refunded payment is not paid money");
+  assert.equal(statement.rows[0].owedCents, 100000, "the balance comes back");
+  assert.equal(statement.totalOwedCents, 100000);
+});
+
+test("a statement without the refund column shows no refund line", () => {
+  const statement = buildContactStatement({
+    contactName: "Ana",
+    businessName: "Ana Studio",
+    logoUrl: null,
+    currency: "PHP",
+    today: "2026-12-20",
+    rows: [
+      {
+        id: "inv-1",
+        number: "INV-1",
+        state: "sent",
+        issue_date: "2026-10-01",
+        due_date: "2026-10-31",
+        currency: "PHP",
+        total_cents: 100000,
+        payments: [{ amount_cents: 40000 }],
+      },
+    ],
+  });
+  assert.equal(statement.refunds.length, 0);
+  assert.equal(statement.rows[0].paidCents, 40000);
+});

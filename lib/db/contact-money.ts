@@ -5,7 +5,7 @@ import {
   mapContactMoney,
   type ContactMoneyData,
 } from "@/lib/contact-money";
-import { paymentsEmbed, receivedOnly } from "./payment-refunds";
+import { paymentsEmbed } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type RawContactMoneyInvoice = {
@@ -59,7 +59,9 @@ export async function getContactMoney(
   return {
     ok: true,
     data: mapContactMoney(
-      result.data.map((row) => ({ ...row, payments: receivedOnly(row.payments) })),
+      // Refunded payments stay in the read: the Money block splits them into
+      // received money and the refund line, and never counts one twice.
+      result.data,
       {
       today: options.today,
       timeZone: options.timeZone,

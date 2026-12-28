@@ -233,3 +233,30 @@ test("contact money is below the existing blocks near Time, gated on invoices an
   assert.match(component, /min-h-11/);
   assert.doesNotMatch(component, /shadow-/);
 });
+
+test("a refunded payment lowers Paid and shows one quiet refund line", () => {
+  const data = mapContactMoney(
+    [
+      invoice({
+        payments: [
+          { amount_cents: 800000, paid_on: "2026-10-04", refunded_at: "2026-11-12T08:00:00.000Z" },
+        ],
+      }),
+    ],
+    { today: TODAY, currency: "PHP" },
+  );
+  assert.equal(data.paidCents, 0, "money that came back is not paid money");
+  assert.equal(data.refundedCents, 800000);
+  const html = renderToStaticMarkup(createElement(ContactMoneyCard, { data, contactId: "c-1" }));
+  assert.ok(html.includes("₱8,000.00 refunded"), "the quiet line shows");
+});
+
+test("no refund line when nothing came back", () => {
+  const data = mapContactMoney(
+    [invoice({ payments: [{ amount_cents: 80000, paid_on: "2026-10-04" }] })],
+    { today: TODAY, currency: "PHP" },
+  );
+  assert.equal(data.refundedCents, 0);
+  const html = renderToStaticMarkup(createElement(ContactMoneyCard, { data, contactId: "c-1" }));
+  assert.equal(html.includes("refunded"), false);
+});

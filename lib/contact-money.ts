@@ -17,6 +17,7 @@ export const CONTACT_MONEY_COPY = {
   description: "What this customer has been billed, paid and still owes.",
   invoiced: "Total billed",
   paid: "Paid",
+  refunded: "refunded",
   stillOwed: "Still owed",
   invoices: "Invoices",
   empty: "No invoices for this customer yet.",
@@ -52,6 +53,7 @@ export type ContactMoneyInvoice = {
 export type ContactMoneyData = {
   invoicedCents: number;
   paidCents: number;
+  refundedCents: number;
   owedCents: number;
   hasInvoices: boolean;
   currency: string | null;
@@ -133,11 +135,13 @@ type RawContactMoneyInvoice = {
 type RawContactMoneyPayment = {
   amount_cents?: unknown;
   paid_on?: unknown;
+  refunded_at?: unknown;
 };
 
 type ParsedPayment = {
   amountCents: number;
   paidOn: string | null;
+  refundedAt: string | null;
 };
 
 type ParsedInvoice = {
@@ -160,7 +164,13 @@ function parsePayments(value: unknown): ParsedPayment[] {
     if (!row) return [];
     const amountCents = whole(row.amount_cents);
     if (amountCents === 0) return [];
-    return [{ amountCents, paidOn: dayText(row.paid_on) }];
+    return [
+      {
+        amountCents,
+        paidOn: dayText(row.paid_on),
+        refundedAt: businessDayIn(optionalText(row.refunded_at), "Asia/Manila"),
+      },
+    ];
   });
 }
 
@@ -216,14 +226,22 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
 
   let invoicedCents = 0;
   let paidCents = 0;
+  let refundedCents = 0;
   let firstInvoicedOn: string | null = null;
   let lastPaymentOn: string | null = null;
   const owedRows: Array<{ owedCents: number }> = [];
   const businessCurrency = optionalText(options.currency);
 
   for (const invoice of parsed) {
-    const paidAllCents = invoice.payments.reduce((sum, payment) => sum + payment.amountCents, 0);
-    const recordedToDateCents = invoice.payments.reduce(
+    // A refunded payment is money that came back: it is not paid money, and it
+    // adds to the refund line on its own.
+    const kept = invoice.payments.filter((payment) => !payment.refundedAt);
+    refundedCents += invoice.payments.reduce(
+      (sum, payment) => (payment.refundedAt ? sum + payment.amountCents : sum),
+      0,
+    );
+    const paidAllCents = kept.reduce((sum, payment) => sum + payment.amountCents, 0);
+    const recordedToDateCents = kept.reduce(
       (sum, payment) =>
         payment.paidOn && payment.paidOn <= today ? sum + payment.amountCents : sum,
       0,
@@ -280,8 +298,9 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
   const visible = parsed.slice(0, page * CONTACT_MONEY_PAGE_SIZE);
   const fallbackCurrency = parsed.find((invoice) => invoice.currency)?.currency ?? null;
   const rows: ContactMoneyInvoice[] = visible.map((invoice) => {
-    const paidAllCents = invoice.payments.reduce((sum, payment) => sum + payment.amountCents, 0);
-    const paidToDateCents = invoice.payments.reduce(
+    const kept = invoice.payments.filter((payment) => !payment.refundedAt);
+    const paidAllCents = kept.reduce((sum, payment) => sum + payment.amountCents, 0);
+    const paidToDateCents = kept.reduce(
       (sum, payment) =>
         payment.paidOn && payment.paidOn <= today ? sum + payment.amountCents : sum,
       0,
@@ -316,6 +335,7 @@ export function mapContactMoney(raw: unknown, options: ContactMoneyOptions): Con
   return {
     invoicedCents,
     paidCents,
+    refundedCents,
     owedCents,
     hasInvoices: parsed.length > 0,
     currency: businessCurrency ?? fallbackCurrency,

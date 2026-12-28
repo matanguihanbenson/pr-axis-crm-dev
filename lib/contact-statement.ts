@@ -6,6 +6,7 @@ import {
 } from "@/lib/invoice-words";
 import { invoicePaidCents } from "@/lib/money-paid";
 import { dateWords } from "@/lib/quotes-words";
+import { formatMoney } from "@/lib/utils/money";
 
 export const CONTACT_STATEMENT = {
   open: "Statement",
@@ -17,6 +18,8 @@ export const CONTACT_STATEMENT = {
   forCustomer: (name: string | null) => `Statement for ${name ?? "this customer"}`,
   empty: "Nothing is owed for this customer.",
   totalOwed: "Total still owed",
+  refunds: "Refunds",
+  refundLine: (dayWords: string, amountWords: string) => `Refunded ${dayWords} · −${amountWords}`,
   invoice: "Invoice",
   issueDate: "Issue date",
   dueDate: "Due date",
@@ -40,6 +43,15 @@ export const CONTACT_STATEMENT = {
   sentBy: "This statement was sent by PR-AXIS CRM.",
 } as const;
 
+/** "12 November" for a refund line, the style the statement copy asks for. */
+function refundDayWords(day: string): string {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${day}T12:00:00.000Z`));
+}
+
 export const isStatementToken = isClientToken;
 
 export function statementLink(token: string, origin?: string): string {
@@ -57,7 +69,20 @@ export type ContactStatementInvoiceInput = {
   total_cents: number | string;
   token?: string | null;
   created_at?: string | null;
-  payments?: ReadonlyArray<{ amount_cents: number | string }> | null;
+  payments?: ReadonlyArray<{
+    amount_cents: number | string;
+    refunded_at?: string | null;
+  }> | null;
+};
+
+export type ContactStatementRefund = {
+  id: string;
+  invoiceNumber: string;
+  day: string;
+  dayWords: string;
+  amountCents: number;
+  amountWords: string;
+  lineWords: string;
 };
 
 export type ContactStatementRow = {
@@ -88,6 +113,7 @@ export type ContactStatement = {
   totalOwedCents: number;
   totalOwedWords: string;
   hasOpenInvoices: boolean;
+  refunds: ContactStatementRefund[];
 };
 
 export function buildContactStatement(options: {
@@ -123,7 +149,10 @@ export function buildContactStatement(options: {
       continue;
     }
     const totalCents = Math.max(0, Math.round(Number(input.total_cents) || 0));
+    // A refunded payment came back: it is not paid money, and it gets its own
+    // line below the table so the statement still adds up.
     const recordedPaid = (input.payments ?? []).reduce((sum, payment) => {
+      if (payment?.refunded_at) return sum;
       const amount = Number(payment?.amount_cents);
       return Number.isFinite(amount) && amount > 0 ? sum + Math.round(amount) : sum;
     }, 0);
@@ -197,6 +226,36 @@ export function buildContactStatement(options: {
     };
   });
 
+  const refunds: ContactStatementRefund[] = [];
+  for (const input of options.rows) {
+    if (!input || typeof input.id !== "string") continue;
+    const number = typeof input.number === "string" ? input.number.trim() : "";
+    for (const payment of input.payments ?? []) {
+      const refundedAt = typeof payment?.refunded_at === "string" ? payment.refunded_at.trim() : "";
+      const day = refundedAt.slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue;
+      const amount = Number(payment?.amount_cents);
+      if (!Number.isFinite(amount) || amount <= 0) continue;
+      const amountCents = Math.round(amount);
+      const rowCurrency =
+        typeof input.currency === "string" && input.currency.trim()
+          ? input.currency.trim().toUpperCase()
+          : currency;
+      const dayWords = refundDayWords(day);
+      const amountWords = formatMoney(amountCents / 100, rowCurrency);
+      refunds.push({
+        id: `${input.id}-${day}-${amountCents}`,
+        invoiceNumber: number,
+        day,
+        dayWords,
+        amountCents,
+        amountWords,
+        lineWords: CONTACT_STATEMENT.refundLine(dayWords, amountWords),
+      });
+    }
+  }
+  refunds.sort((left, right) => left.day.localeCompare(right.day) || left.id.localeCompare(right.id));
+
   const totalOwedCents = stillToPayCents(rows);
   return {
     contactName: options.contactName,
@@ -207,5 +266,6 @@ export function buildContactStatement(options: {
     totalOwedCents,
     totalOwedWords: invoiceTotalWords(totalOwedCents, currency),
     hasOpenInvoices: rows.length > 0,
+    refunds,
   };
 }

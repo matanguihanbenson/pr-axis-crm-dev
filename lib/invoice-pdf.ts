@@ -817,6 +817,7 @@ export type ContactStatementPdfFacts = {
   businessName: string;
   contactName: string | null;
   rows: ContactStatement["rows"];
+  refunds: ContactStatement["refunds"];
   totalOwedWords: string;
   theme: ThemeId;
   mode: ModeId;
@@ -832,6 +833,7 @@ export function contactStatementPdfFacts(
     businessName: statement.businessName || brand.businessName,
     contactName: statement.contactName,
     rows: statement.rows,
+    refunds: statement.refunds,
     totalOwedWords: statement.totalOwedWords,
     theme: chosenTheme(brand.theme),
     mode: chosenMode(brand.mode),
@@ -1146,6 +1148,21 @@ export function buildContactStatementPdf(facts: ContactStatementPdfFacts): Promi
         drawWrappedText(CONTACT_STATEMENT.empty, "regular", 10, palette.muted, 14);
       } else {
         for (const row of facts.rows) drawStatementRow(row);
+      }
+
+      if (facts.refunds.length > 0) {
+        const heading = wrapLines(doc, CONTACT_STATEMENT.refunds, W, "medium", 9);
+        if (y + 26 > BOTTOM) pageBreak(false);
+        y += 12;
+        drawLines(doc, heading, X, y, "medium", 9, palette.muted, 12);
+        y += heading.length * 12 + 2;
+        for (const refund of facts.refunds) {
+          const lines = wrapLines(doc, refund.lineWords, W, "regular", 9.5);
+          if (y + lines.length * 13 + 6 > BOTTOM) pageBreak(false);
+          y += 4;
+          drawLines(doc, lines, X, y, "regular", 9.5, palette.muted, 13);
+          y += lines.length * 13;
+        }
       }
 
       drawTotal();

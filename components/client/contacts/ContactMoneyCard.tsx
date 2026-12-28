@@ -12,6 +12,7 @@ import {
   type ContactMoneyData,
 } from "@/lib/contact-money";
 import { invoiceMoneyWords } from "@/lib/invoice-words";
+import { formatMoney } from "@/lib/utils/money";
 import { CONTACT_STATEMENT } from "@/lib/contact-statement";
 
 export function ContactMoneyCard({
@@ -87,7 +88,16 @@ export function ContactMoneyCard({
                 />
                 <Stat
                   label={CONTACT_MONEY_COPY.paid}
-                  value={invoiceMoneyWords(data.paidCents, currency)}
+                  value={
+                    <>
+                      {invoiceMoneyWords(data.paidCents, currency)}
+                      {data.refundedCents > 0 ? (
+                        <span className="mt-0.5 block text-xs font-normal text-muted tabular-nums">
+                          {`${formatMoney(data.refundedCents / 100, currency)} ${CONTACT_MONEY_COPY.refunded}`}
+                        </span>
+                      ) : null}
+                    </>
+                  }
                   labelClassName="min-h-11"
                 />
                 <Stat
