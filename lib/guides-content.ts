@@ -6309,7 +6309,7 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "A short-lived link opens the file. Press **Download** to save it with a plain name like **receipt-2026-12-23-hosting.pdf**. If the file is gone from storage, the row says **The receipt file is gone from storage. Add it again on this expense.** Only people who may change money see these presses.",
       },
       {
-        text: "Pick a **Repeat this expense** choice if the cost comes back: **Does not repeat**, **Every month**, **Every 3 months** or **Every year**. Then press **Save expense**.",
+        text: "Pick a **Repeat** choice if the cost comes back: **Does not repeat**, **Every month**, **Every 3 months** or **Every year**. Then press **Save expense**.",
         see: "The daily check makes the next copy on its day with the same paid to, category, amount, currency, project, customer and note. A copy is a normal expense, so it counts once in the month totals and in **Recurring**. A day a short month does not have lands on that month's last day, and the day of the month never drifts. A copy has no receipt, and the row says so.",
       },
       {
@@ -6360,7 +6360,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Delete",
       "Delete this expense?",
       "Delete expense",
-      "Repeat this expense",
+      "Repeat",
       "Does not repeat",
       "Every month",
       "Every 3 months",
