@@ -26,6 +26,7 @@ import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
 import { getClientWorth } from "@/lib/db/client-worth";
 import { TaxSetAsideCard } from "@/components/client/reports/TaxSetAsideCard";
 import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
+import { MonthPageCard } from "@/components/client/reports/MonthPageCard";
 import { readReceivedCents, readTaxPercent } from "@/lib/db/tax-set-aside";
 import { TAX_SET_ASIDE_DAYS } from "@/lib/tax-set-aside";
 import { CLIENT_WORTH_DAYS } from "@/lib/client-worth";
@@ -37,7 +38,7 @@ import { requireModuleEnabled } from "@/lib/auth/modules";
 
 import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
 import { featureKey } from "@/lib/modules";
-import { can, isClientRole } from "@/lib/auth/roles";
+import { can, canSeeMoney, isClientRole } from "@/lib/auth/roles";
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
 import { QuoteFollowUpButton } from "@/components/client/quotes/QuoteFollowUpButton";
 import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
@@ -1313,6 +1314,10 @@ export default async function ReportsPage({
             receivedCents={taxReceivedResult.data}
             currency={tenant.currency_code}
           />
+        ) : null}
+
+        {view === "clients" ? (
+          <MonthPageCard today={today} canDownload={canSeeMoney(role)} />
         ) : null}
 
         {view === "clients" ? (

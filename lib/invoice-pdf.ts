@@ -19,6 +19,8 @@ import {
 } from "@/lib/invoice-words";
 import { defaultMode, defaultTheme, themes, type ModeId, type ThemeId } from "@/lib/themes";
 import type { QuoteLineView } from "@/lib/quotes-words";
+import { formatDate } from "@/lib/utils/format";
+import { MONTH_PAGE, monthPageLines, monthPageMoney, type MonthPageFacts } from "@/lib/month-page";
 
 /**
  * The invoice as a PDF. It draws the same facts as the invoice page and the
@@ -1209,4 +1211,108 @@ export async function buildContactStatementPdfForBusiness(
       }),
     };
   }
+}
+
+/** One A4 page for the owner: a month's figures, in the business palette. */
+export function buildMonthPagePdf(facts: MonthPageFacts, brand: MonthPageBrand): Promise<Buffer> {
+  const palette = paletteFor(brand.theme ?? defaultTheme, brand.mode ?? defaultMode);
+  const loadedFonts = fonts();
+
+  return new Promise<Buffer>((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: "A4",
+      margin: 0,
+      bufferPages: true,
+      compress: true,
+      info: {
+        Title: `${facts.businessName} ${facts.monthLabel}`,
+        Author: facts.businessName,
+        Creator: "pr-axis",
+      },
+    });
+    const chunks: Buffer[] = [];
+    doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+
+    doc.registerFont("regular", loadedFonts.regular);
+    doc.registerFont("medium", loadedFonts.medium);
+    doc.registerFont("semibold", loadedFonts.semibold);
+
+    roundedCard(doc, palette);
+    doc.rect(X, TOP, 28, 3).fill(palette.accent);
+    let y = TOP + 16;
+
+    let logoW = 0;
+    let logoH = 0;
+    if (brand.logo) {
+      try {
+        const imageBytes = Buffer.from(brand.logo);
+        const image = (
+          doc as unknown as { openImage(src: Buffer): { width: number; height: number } }
+        ).openImage(imageBytes);
+        if (image.width > 0 && image.height > 0) {
+          const scale = Math.min(96 / image.width, 42 / image.height);
+          logoW = image.width * scale;
+          logoH = image.height * scale;
+          doc.image(imageBytes, X + W - logoW, y, { width: logoW, height: logoH });
+        }
+      } catch {
+        logoW = 0;
+        logoH = 0;
+      }
+    }
+
+    const nameWidth = W - (logoW > 0 ? logoW + 16 : 0);
+    const nameLines = wrapLines(doc, facts.businessName, nameWidth, "semibold", 20);
+    drawLines(doc, nameLines, X, y, "semibold", 20, palette.text, 24);
+    y = Math.max(y + nameLines.length * 24, y + logoH) + 4;
+
+    drawLines(doc, [MONTH_PAGE.title], X, y, "medium", 11, palette.text, 15);
+    y += 17;
+    drawLines(doc, [facts.monthLabel], X, y, "regular", 10.5, palette.muted, 14);
+    y += 24;
+    drawHairline(doc, palette, y);
+    y += 12;
+
+    for (const line of monthPageLines(facts)) {
+      drawLines(doc, wrapLines(doc, line.label, W - 160, "regular", 10.5), X, y, "regular", 10.5, palette.muted, 14);
+      drawLines(doc, [line.value], X + W - 160, y, "medium", 10.5, palette.text, 14, "right", 160);
+      y += 20;
+    }
+
+    if (facts.clients.length > 0) {
+      y += 8;
+      drawHairline(doc, palette, y);
+      y += 12;
+      drawLines(doc, [MONTH_PAGE.clients], X, y, "medium", 10.5, palette.text, 14);
+      y += 20;
+      for (const client of facts.clients) {
+        const name = client.name || MONTH_PAGE.noName;
+        drawLines(doc, wrapLines(doc, name, W - 160, "regular", 10.5), X, y, "regular", 10.5, palette.muted, 14);
+        drawLines(doc, [monthPageMoney(client.cents, facts.currency)], X + W - 160, y, "medium", 10.5, palette.text, 14, "right", 160);
+        y += 20;
+      }
+    }
+
+    const footer = `${facts.businessName} · Made on ${formatDate(facts.madeOn, "UTC")}`;
+    drawLines(doc, wrapLines(doc, footer, W, "regular", 8.5), X, FOOTER_Y, "regular", 8.5, palette.muted, 12);
+
+    doc.end();
+  });
+}
+
+export type MonthPageBrand = {
+  theme: ThemeId | null | undefined;
+  mode: ModeId | null | undefined;
+  logo: Buffer | null;
+};
+
+/** Loads the business logo once and draws the month page. */
+export async function buildMonthPagePdfForBusiness(
+  facts: MonthPageFacts,
+  tenant: { logo_url: string | null; theme: ThemeId | null; mode: ModeId | null },
+): Promise<Buffer> {
+  const logo = await loadInvoiceLogo(tenant.logo_url);
+  return buildMonthPagePdf(facts, { theme: tenant.theme, mode: tenant.mode, logo });
 }

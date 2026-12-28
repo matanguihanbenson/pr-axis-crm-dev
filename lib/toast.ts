@@ -289,6 +289,18 @@ export const TOAST_COPY = {
     message: `${filename} downloaded.`,
     icon: Download,
   }),
+  monthPageBuilding: (): ToastInput => ({
+    type: "loading",
+    title: "Building the page...",
+    icon: Download,
+    duration: null,
+  }),
+  monthPageReady: (filename: string): ToastInput => ({
+    type: "success",
+    title: "Page downloaded",
+    message: `${filename} downloaded.`,
+    icon: Download,
+  }),
   dataExportBuilding: (): ToastInput => ({
     type: "loading",
     title: DATA_EXPORT_COPY.loading,
