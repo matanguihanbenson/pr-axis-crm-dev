@@ -289,6 +289,18 @@ export const TOAST_COPY = {
     message: `${filename} downloaded.`,
     icon: Download,
   }),
+  invoiceSendScheduled: (line: string): ToastInput => ({
+    type: "success",
+    title: "Send scheduled",
+    message: `${line}. You can cancel it until it goes.`,
+    icon: Clock,
+  }),
+  invoiceSendCancelled: (): ToastInput => ({
+    type: "success",
+    title: "Send cancelled",
+    message: "The invoice stayed a draft.",
+    icon: Clock,
+  }),
   monthPageBuilding: (): ToastInput => ({
     type: "loading",
     title: "Building the page...",

@@ -29,6 +29,8 @@ export const ACTIVITY_ACTIONS = [
   "invoice.updated",
   "invoice.repeated",
   "invoice.sent",
+  "invoice.send_scheduled",
+  "invoice.send_cancelled",
   "invoice.paid",
   "invoice.voided",
   "invoice.reminded",
@@ -167,6 +169,10 @@ function plainSentence(entry: ActivityWords, actor: string, label: string): stri
       return `${actor} made a repeat draft invoice ${label}.`;
     case "invoice.sent":
       return `${actor} sent invoice ${label}.`;
+    case "invoice.send_scheduled":
+      return `${actor} set invoice ${label} to send later.`;
+    case "invoice.send_cancelled":
+      return `${actor} cancelled the send of invoice ${label}.`;
     case "invoice.paid":
       return `${actor} marked invoice ${label} paid.`;
     case "invoice.voided":

@@ -55,6 +55,13 @@ import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { sendInvoiceToCustomer } from "./send";
+import {
+  INVOICE_SCHEDULE,
+  parseScheduleTime,
+  scheduleDayOk,
+  scheduledSendIso,
+} from "@/lib/invoice-schedule";
+import { clearScheduledSend, writeScheduledSend } from "@/lib/db/invoice-schedule";
 
 type InvoiceActionResult = {
   error: string | null;
@@ -247,6 +254,82 @@ export async function sendInvoiceAction(invoiceId: string): Promise<{ error: str
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_SEND.failed, tenantId) };
+  }
+}
+
+/** Send later: keeps the draft and stores the instant the scheduler reads. */
+export async function scheduleInvoiceSendAction(
+  invoiceId: string,
+  day: string,
+  time: string,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
+    const timeZone = session.tenant.timezone ?? "Asia/Manila";
+    const today = todayIn(timeZone);
+    if (!scheduleDayOk(day, today)) return { error: INVOICE_SCHEDULE.invalidDay };
+    const clock = parseScheduleTime(time);
+    if (!clock) return { error: INVOICE_SCHEDULE.invalidTime };
+    const atIso = scheduledSendIso(day, clock, timeZone);
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const saved = await writeScheduledSend(admin, tenantId, invoiceId, atIso);
+    if (!saved.ok) throw saved.error;
+    if (!saved.data) return { error: INVOICE_SEND.notDraft };
+
+    const invoiceNumber = await readInvoiceNumber(supabase, tenantId, invoiceId);
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "invoice.send_scheduled",
+      targetType: "invoice",
+      targetLabel: invoiceNumber ?? "Unknown invoice",
+      targetId: invoiceId,
+    });
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_SCHEDULE.failed, tenantId) };
+  }
+}
+
+/** Cancel a scheduled send before it goes. The invoice stays a draft. */
+export async function cancelScheduledInvoiceSendAction(
+  invoiceId: string,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const cleared = await clearScheduledSend(admin, tenantId, invoiceId);
+    if (!cleared.ok) throw cleared.error;
+    if (!cleared.data) return { error: INVOICE_REFUSED.notFound };
+
+    const invoiceNumber = await readInvoiceNumber(supabase, tenantId, invoiceId);
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "invoice.send_cancelled",
+      targetType: "invoice",
+      targetLabel: invoiceNumber ?? "Unknown invoice",
+      targetId: invoiceId,
+    });
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_SCHEDULE.failed, tenantId) };
   }
 }
 

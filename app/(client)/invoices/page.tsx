@@ -15,6 +15,7 @@ import { PlanLimitLine } from "@/components/shared/PlanLimitLine";
 import { ReportRangeLine } from "@/components/shared/ReportRangeLine";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { INVOICE_SCHEDULE, scheduledSendLate, scheduledSendLine } from "@/lib/invoice-schedule";
 import { Card, CardBody } from "@/components/ui/Card";
 import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { InvoiceRecordPaymentButton } from "@/components/client/invoices/InvoiceRecordPaymentButton";
@@ -565,12 +566,23 @@ export default async function InvoicesPage({
                   key: "number",
                   header: "Number",
                   render: (invoice) => (
-                    <Link
-                      href={`/invoices/${invoice.id}`}
-                      className="inline-flex min-h-11 items-center font-medium tabular-nums text-ink underline-offset-2 hover:underline focus-visible:underline"
-                    >
-                      {invoice.number}
-                    </Link>
+                    <span className="flex flex-col">
+                      <Link
+                        href={`/invoices/${invoice.id}`}
+                        className="inline-flex min-h-11 items-center font-medium tabular-nums text-ink underline-offset-2 hover:underline focus-visible:underline"
+                      >
+                        {invoice.number}
+                      </Link>
+                      {invoice.state === "draft" && invoice.scheduledSendAt ? (
+                        <span className="text-xs text-muted">
+                          {scheduledSendLine(invoice.scheduledSendAt, new Date(), timeZone)}
+                        </span>
+                      ) : null}
+                      {invoice.state === "draft" &&
+                      scheduledSendLate(invoice.scheduledSendAt ?? null, new Date()) ? (
+                        <span className="text-xs text-danger">{INVOICE_SCHEDULE.late}</span>
+                      ) : null}
+                    </span>
                   ),
                 },
                 {

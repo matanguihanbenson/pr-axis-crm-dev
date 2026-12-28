@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { runDueInvoiceRepeats } from "@/lib/invoice-repeat-run";
+import { runScheduledInvoiceSends } from "@/lib/invoice-scheduled-send";
 import { processQueuedInvoiceReminders } from "@/lib/invoice-reminder-send";
 import { sendWeeklyRecaps } from "@/lib/weekly-recap-send";
 import { guardRequest } from "@/lib/http/request-guard";
@@ -76,6 +77,18 @@ async function handleRequest(request: Request) {
     repeats = { created: 0, sent: 0, failed: 0, ok: false };
   }
 
+  // A draft with a send time that has passed goes out through the same send
+  // path as the Send press. A refusal keeps its time, so the next run retries.
+  let scheduled = { sent: 0, failed: 0, ok: true };
+  try {
+    scheduled = await runScheduledInvoiceSends(admin, { from });
+  } catch (cause) {
+    await failAction(cause instanceof AppError ? cause : new AppError("CRM_DATA_FAILED"), {
+      module: "quotes",
+    });
+    scheduled = { sent: 0, failed: 0, ok: false };
+  }
+
   // The expense repeat keeps one row per month in expense_repeat_runs, so a
   // second run of this job on the same day copies nothing.
   const expenseRepeats = await admin.rpc("generate_due_expense_repeats", {});
@@ -91,6 +104,7 @@ async function handleRequest(request: Request) {
     failed: result.failed,
     recap: { sent: recap.sent, skipped: recap.skipped, refused: recap.refused },
     repeats,
+    scheduled,
     expenseRepeats: {
       created: typeof expenseRepeats.data === "number" ? expenseRepeats.data : 0,
       ok: !expenseRepeats.error,

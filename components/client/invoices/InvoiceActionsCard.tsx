@@ -25,6 +25,9 @@ export function InvoiceActionsCard({
   currency,
   owedCents,
   today,
+  scheduledAt,
+  scheduledLine,
+  scheduledLate,
   canRemind,
   contactId,
   contactEmail,
@@ -42,6 +45,9 @@ export function InvoiceActionsCard({
   currency: string;
   owedCents: number;
   today: string;
+  scheduledAt: string | null;
+  scheduledLine: string | null;
+  scheduledLate: boolean;
   canRemind: boolean;
   contactId: string | null;
   contactEmail: string | null;
@@ -65,7 +71,14 @@ export function InvoiceActionsCard({
         ) : null}
         {canWrite ? (
           <>
-            <InvoiceStateButtons invoiceId={invoiceId} state={state} />
+            <InvoiceStateButtons
+              invoiceId={invoiceId}
+              state={state}
+              today={today}
+              scheduledAt={scheduledAt}
+              scheduledLine={scheduledLine}
+              scheduledLate={scheduledLate}
+            />
             <div className="grid gap-4 border-t border-hairline pt-4">
               <InvoiceRecordPaymentButton
                 invoiceId={invoiceId}

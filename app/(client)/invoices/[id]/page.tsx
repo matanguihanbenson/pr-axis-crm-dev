@@ -32,6 +32,8 @@ import { readInvoiceReminderContact } from "@/lib/invoice-reminder-contact";
 import { getInvoiceOverview } from "@/lib/db/invoice-overview";
 import { hasPlanFeature, readPlanLimitLine } from "@/lib/db/limits";
 import { todayIn } from "@/lib/db/quotes";
+import { readScheduledSend } from "@/lib/db/invoice-schedule";
+import { scheduledSendLate, scheduledSendLine } from "@/lib/invoice-schedule";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { invoiceLink } from "@/lib/mail/invoice-send";
@@ -185,6 +187,16 @@ export default async function InvoiceDetailPage({
       />
     );
   }
+  const scheduled = await readScheduledSend(supabase, tenant.id, id);
+  if (!scheduled.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(scheduled.error, { tenantId: tenant.id, module: "quotes" })}
+      />
+    );
+  }
+  const scheduledSendAt = data.state === "draft" ? scheduled.data : null;
+
   const overview = await getInvoiceOverview(
     supabase,
     tenant.id,
@@ -386,6 +398,11 @@ export default async function InvoiceDetailPage({
               currency={currency}
               owedCents={data.owedCents}
               today={today}
+              scheduledAt={scheduledSendAt}
+              scheduledLine={
+                scheduledSendAt ? scheduledSendLine(scheduledSendAt, new Date(), timeZone) : null
+              }
+              scheduledLate={scheduledSendLate(scheduledSendAt, new Date())}
               canRemind={canRemind}
               contactId={data.contactId}
               contactEmail={reminderContact.data.email}

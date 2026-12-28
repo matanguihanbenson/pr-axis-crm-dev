@@ -36,6 +36,8 @@ export type CustomerInvoiceListRow = {
   contactEmail: string | null;
   /** Payments received inside the report range, when that filter is active. */
   paidInRangeCents?: number;
+  /** The instant a send later is set for, or null. */
+  scheduledSendAt?: string | null;
 };
 
 export type CustomerInvoiceLine = {
@@ -116,6 +118,7 @@ type ListRow = {
   company: Joined<{ name: string | null }>;
   payments: Array<{ amount_cents: number | string }> | null;
   paidRange?: Array<{ amount_cents: number | string }> | null;
+  scheduled_send_at?: string | null;
 };
 
 function sumPayments(payments: Array<{ amount_cents: number | string }> | null): number {
@@ -155,6 +158,7 @@ function mapListRow(
     overdueDays,
     contactId: contact?.id ?? null,
     contactEmail: contact?.email?.trim() || null,
+    scheduledSendAt: row.scheduled_send_at ?? null,
     ...(withPaidRange ? { paidInRangeCents: sumPayments(row.paidRange ?? null) } : {}),
   };
 }
@@ -236,7 +240,7 @@ export async function listCustomerInvoices(
       ? supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
@@ -244,7 +248,7 @@ export async function listCustomerInvoices(
       : supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
