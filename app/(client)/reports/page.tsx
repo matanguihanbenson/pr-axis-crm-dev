@@ -27,6 +27,11 @@ import { getClientWorth } from "@/lib/db/client-worth";
 import { TaxSetAsideCard } from "@/components/client/reports/TaxSetAsideCard";
 import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
 import { MonthPageCard } from "@/components/client/reports/MonthPageCard";
+import { ExpenseCategoriesCard } from "@/components/client/reports/ExpenseCategoriesCard";
+import { getExpenseCategories } from "@/lib/db/report-expense-categories";
+import {
+  REPORT_EXPENSE_CATEGORIES_DAYS,
+} from "@/lib/report-expense-categories";
 import { readReceivedCents, readTaxPercent } from "@/lib/db/tax-set-aside";
 import { TAX_SET_ASIDE_DAYS } from "@/lib/tax-set-aside";
 import { CLIENT_WORTH_DAYS } from "@/lib/client-worth";
@@ -1245,6 +1250,30 @@ export default async function ReportsPage({
   const owedAge = ageResult?.ok ? ageResult.data : null;
   const chase = chaseResult?.ok ? chaseResult.data : null;
   const canWrite = can(role, "contacts.write");
+  const expenseCategoriesResult =
+    view === "overview" &&
+    canSeeMoney(role) &&
+    features.includes(featureKey("expenses", "expenses"))
+      ? await getExpenseCategories(
+          supabase,
+          tenant.id,
+          {
+            from: addDays(today, -(REPORT_EXPENSE_CATEGORIES_DAYS - 1)),
+            to: today,
+          },
+          tenant.currency_code ?? null,
+        )
+      : null;
+  if (expenseCategoriesResult && !expenseCategoriesResult.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(expenseCategoriesResult.error, {
+          tenantId: tenant.id,
+          module: "reports",
+        })}
+      />
+    );
+  }
   const reminderMode = reminderModeResult?.ok ? reminderModeResult.data : "off";
   const canRemind = canWrite && reminderMode !== "off";
   const otherCurrenciesText = data ? otherCurrencyWords(data.moneyIn.otherCurrencies) : null;
@@ -1391,6 +1420,13 @@ export default async function ReportsPage({
               paymentsHref={reportMoneyPaymentsHref(slug)}
               expensesHref={reportMoneyExpensesHref(slug)}
             />
+
+            {expenseCategoriesResult?.ok ? (
+              <ExpenseCategoriesCard
+                data={expenseCategoriesResult.data}
+                currency={tenant.currency_code ?? null}
+              />
+            ) : null}
 
             <KeptCard
               data={data}
