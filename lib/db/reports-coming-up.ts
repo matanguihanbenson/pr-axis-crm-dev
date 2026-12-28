@@ -1,7 +1,13 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { buildComingUp, COMING_UP_DAYS, type ComingUpItem } from "@/lib/reports-coming-up";
+import {
+  buildComingUp,
+  COMING_UP_DAYS,
+  dueInvoiceItems,
+  repeatItems,
+  type ComingUpItem,
+} from "@/lib/reports-coming-up";
 import { repeatNextDate } from "@/lib/invoice-repeats";
 import { addDays } from "@/lib/booking";
 import { paymentsEmbed } from "./payment-refunds";
@@ -26,6 +32,14 @@ type RawBill = {
   note: string | null;
 };
 
+type RawRepeat = {
+  id: string;
+  customer_name: string;
+  next_date: string;
+  total_cents: number | string;
+  currency: string;
+};
+
 function oneName(value: RawInvoice["contact"]): string | null {
   if (!value) return null;
   return (Array.isArray(value) ? value[0] : value)?.name ?? null;
@@ -44,10 +58,10 @@ export async function getReportsComingUp(
     currency: string | null;
     invoices: boolean;
     bills: boolean;
+    repeats: boolean;
   },
 ): Promise<Result<ReturnType<typeof buildComingUp>>> {
   const by = addDays(options.today, COMING_UP_DAYS);
-  const code = (options.currency ?? "").trim().toUpperCase();
 
   const invoices = options.invoices
     ? await query<RawInvoice[]>(async () => {
@@ -66,6 +80,20 @@ export async function getReportsComingUp(
     : null;
   if (invoices && !invoices.ok) return invoices;
 
+  const repeats = options.repeats
+    ? await query<RawRepeat[]>(() =>
+        supabase
+          .from("customer_invoice_repeats")
+          .select("id, customer_name, next_date, total_cents, currency")
+          .eq("tenant_id", tenantId)
+          .eq("state", "active")
+          .gte("next_date", options.today)
+          .lte("next_date", by)
+          .returns<RawRepeat[]>(),
+      )
+    : null;
+  if (repeats && !repeats.ok) return repeats;
+
   const bills = options.bills
     ? await query<RawBill[]>(() =>
         supabase
@@ -80,28 +108,47 @@ export async function getReportsComingUp(
     : null;
   if (bills && !bills.ok) return bills;
 
-  const inItems: ComingUpItem[] = [];
-  for (const invoice of invoices?.data ?? []) {
-    const invoiceCode = (invoice.currency ?? "").trim().toUpperCase();
-    if (code && invoiceCode !== code) continue;
-    const arrived = (invoice.payments ?? []).filter((payment) => !payment.refunded_at);
-    const paid = arrived.reduce(
-      (sum, payment) => sum + Math.max(0, Math.round(Number(payment.amount_cents) || 0)),
-      0,
-    );
-    const cents = Math.max(Math.round(Number(invoice.total_cents) || 0) - paid, 0);
-    if (cents <= 0) continue;
-    inItems.push({
-      name: oneName(invoice.contact) ?? "No client",
-      cents,
-      day: invoice.due_date,
-      daysLate: 0,
-    });
-  }
+  const window = { today: options.today, by, currency: options.currency };
+  const inItems: ComingUpItem[] = [
+    ...dueInvoiceItems(
+      (invoices?.data ?? []).map((invoice) => ({
+        name: oneName(invoice.contact) ?? "No client",
+        cents: Math.max(
+          Math.round(Number(invoice.total_cents) || 0) -
+            (invoice.payments ?? [])
+              .filter((payment) => !payment.refunded_at)
+              .reduce(
+                (sum, payment) =>
+                  sum + Math.max(0, Math.round(Number(payment.amount_cents) || 0)),
+                0,
+              ),
+          0,
+        ),
+        dueDate: invoice.due_date,
+        currency: invoice.currency ?? "",
+      })),
+      window,
+    ),
+    ...repeatItems(
+      (repeats?.data ?? []).map((repeat) => ({
+        id: repeat.id,
+        name: repeat.customer_name.trim() || "No client",
+        cents: Math.max(0, Math.round(Number(repeat.total_cents) || 0)),
+        currency: repeat.currency,
+        nextDate: repeat.next_date,
+      })),
+      window,
+    ),
+  ];
 
   const outItems: ComingUpItem[] = [];
+  let foreignBills = 0;
+  const code = (options.currency ?? "").trim().toUpperCase();
   for (const bill of bills?.data ?? []) {
-    if (code && bill.currency.trim().toUpperCase() !== code) continue;
+    if (code && bill.currency.trim().toUpperCase() !== code) {
+      foreignBills += 1;
+      continue;
+    }
     // The next copy is the first monthly period on or after today, with the
     // same day-of-month rule the repeat job uses.
     let day = bill.spent_on;
@@ -119,6 +166,12 @@ export async function getReportsComingUp(
 
   return {
     ok: true,
-    data: buildComingUp({ in: inItems, out: outItems, by, currency: options.currency }),
+    data: buildComingUp({
+      in: inItems,
+      out: outItems,
+      by,
+      currency: options.currency,
+      foreignBills,
+    }),
   };
 }

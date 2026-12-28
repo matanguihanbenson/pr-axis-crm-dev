@@ -24,6 +24,7 @@ import { InvoiceReminderSetting } from "@/components/client/invoices/InvoiceRemi
 import { InvoiceFactsStrip } from "@/components/client/InvoiceFactsStrip";
 import { invoiceFacts, invoiceFactsOtherCurrencyWords } from "@/lib/invoice-facts";
 import { readInvoiceDueSoon } from "@/lib/db/invoice-facts";
+import { parsePaymentDate } from "@/lib/payment-list";
 import { addDays } from "@/lib/booking";
 import { InvoicesSearch } from "@/components/client/invoices/InvoicesSearch";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -89,6 +90,8 @@ export default async function InvoicesPage({
     range?: string;
     filter?: string;
     q?: string;
+    dueFrom?: string;
+    dueTo?: string;
   }>;
 }) {
   const session = await getClientSession();
@@ -139,6 +142,11 @@ export default async function InvoicesPage({
   const page = z.coerce.number().int().positive().max(1000000).catch(1).parse(params.page);
   const query = parseInvoiceSearch(params.q);
   const stateFilter = state === "all" ? undefined : (state as CustomerInvoiceState);
+  // A due window narrows the unpaid list to one span of days, from another
+  // page's link; both ends are plain days, so a bad one is no filter at all.
+  const dueFromDay = parsePaymentDate(params.dueFrom);
+  const dueToDay = parsePaymentDate(params.dueTo);
+  const dueWindow = dueFromDay && dueToDay ? { from: dueFromDay, before: addDays(dueToDay, 1) } : null;
 
   // Six independent reads, so the page waits on one round trip, not six.
   const [
@@ -162,15 +170,21 @@ export default async function InvoicesPage({
             ? { from: stripWindow.monthStart, to: stripWindow.paidMonthEnd }
             : undefined,
       sentWithBalance:
-        report?.filter === "unpaid" || stripFilter === "waiting" || stripFilter === "overdue" || lateFilter
+        report?.filter === "unpaid" ||
+        stripFilter === "waiting" ||
+        stripFilter === "overdue" ||
+        lateFilter ||
+        dueWindow
           ? true
           : undefined,
-      overdueBefore: lateWindow
-        ? lateWindow.dueBefore
-        : stripFilter === "overdue"
-          ? today
-          : undefined,
-      dueFrom: lateWindow?.dueFrom ?? undefined,
+      overdueBefore: dueWindow
+        ? dueWindow.before
+        : lateWindow
+          ? lateWindow.dueBefore
+          : stripFilter === "overdue"
+            ? today
+            : undefined,
+      dueFrom: dueWindow?.from ?? lateWindow?.dueFrom ?? undefined,
       search: query || undefined,
     }),
     readContactFilterName(supabase, tenant.id, contactId),

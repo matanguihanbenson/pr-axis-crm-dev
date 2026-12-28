@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { CalendarClock } from "lucide-react";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
@@ -5,18 +6,45 @@ import {
   COMING_UP,
   comingUpAmounts,
   type ComingUpFacts,
+  type ComingUpRow,
 } from "@/lib/reports-coming-up";
+
+function SideLink({
+  href,
+  amount,
+  label,
+  isWords,
+}: {
+  href: string;
+  amount: string;
+  label: string;
+  isWords: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      className="touch-target inline-flex min-h-11 max-w-full flex-wrap items-baseline gap-x-1 rounded-control text-ink underline-offset-2 hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+    >
+      <span className="text-lg font-semibold tabular-nums">{amount}</span>
+      {isWords ? null : <span className="text-xs text-muted">{label}</span>}
+    </Link>
+  );
+}
 
 export function ComingUpCard({
   facts,
   sentence,
-  lines,
+  rows,
   currency,
+  inHref,
+  outHref,
 }: {
   facts: ComingUpFacts;
   sentence: string;
-  lines: readonly string[];
+  rows: readonly ComingUpRow[];
   currency: string | null;
+  inHref: string;
+  outHref: string;
 }) {
   const amounts = comingUpAmounts(facts, currency);
   return (
@@ -31,32 +59,39 @@ export function ComingUpCard({
           <EmptyState compact icon={CalendarClock} title={COMING_UP.empty} />
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <p className="text-lg font-semibold tabular-nums text-ink">{amounts.in}</p>
-                {facts.in.cents > 0 ? (
-                  <p className="text-xs text-muted">{COMING_UP.expectedIn}</p>
-                ) : null}
-              </div>
-              <div>
-                <p className="text-lg font-semibold tabular-nums text-ink">{amounts.out}</p>
-                {facts.out.cents > 0 ? (
-                  <p className="text-xs text-muted">{COMING_UP.goingOut}</p>
-                ) : null}
-              </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-4">
+              <SideLink
+                href={inHref}
+                amount={amounts.in}
+                label={COMING_UP.expectedIn}
+                isWords={facts.in.cents === 0}
+              />
+              <SideLink
+                href={outHref}
+                amount={amounts.out}
+                label={COMING_UP.goingOut}
+                isWords={facts.out.cents === 0}
+              />
             </div>
             <p className="mt-3 text-sm text-ink">{sentence}</p>
-            {lines.length > 0 ? (
+            {rows.length > 0 ? (
               <ul className="mt-3 divide-y divide-hairline border-t border-hairline">
-                {lines.map((line) => (
+                {rows.map((line) => (
                   <li
-                    key={line}
-                    className="flex min-h-11 items-center py-2 text-sm tabular-nums text-ink wrap-anywhere"
+                    key={`${line.name}-${line.day}-${line.amount}`}
+                    className="flex min-h-11 min-w-0 items-center gap-2 py-2 text-sm"
                   >
-                    {line}
+                    <span className="min-w-0 truncate text-ink">{line.name}</span>
+                    <span className="ml-auto shrink-0 tabular-nums text-muted">
+                      {line.amount} · {line.day}
+                      {line.late ? ` · ${line.late}` : null}
+                    </span>
                   </li>
                 ))}
               </ul>
+            ) : null}
+            {facts.leftOut ? (
+              <p className="mt-3 text-xs text-muted">{facts.leftOut}</p>
             ) : null}
           </>
         )}
