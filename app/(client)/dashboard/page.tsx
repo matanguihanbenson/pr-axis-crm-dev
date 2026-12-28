@@ -10,7 +10,7 @@ import { getRecentActivity } from "@/lib/db/dashboard-activity";
 import { followUpQueue } from "@/lib/db/follow-up";
 import { dateInZone } from "@/lib/booking";
 import { dueGroup } from "@/lib/follow-up";
-import { can } from "@/lib/auth/roles";
+import { can, canSeeMoney } from "@/lib/auth/roles";
 import { listLeadSources } from "@/lib/db/leads";
 import { AddLeadDialog } from "@/components/client/AddLeadDialog";
 import { AddPersonDialog } from "@/components/client/AddPersonDialog";
@@ -40,6 +40,7 @@ import { ErrorBox } from "@/components/shared/ErrorBox";
 import { FirstRunChecklist } from "@/components/client/FirstRunChecklist";
 import { MoneyCard } from "@/components/client/MoneyCard";
 import { MoneyThisMonthCard } from "@/components/client/MoneyThisMonthCard";
+import { DashboardMonthMoneyCard } from "@/components/client/DashboardMonthMoneyCard";
 import { YourWeekCard } from "@/components/client/YourWeekCard";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -58,6 +59,8 @@ import {
 } from "@/lib/db/first-run-checklist";
 import { getMoneyAtAGlance } from "@/lib/db/money";
 import { getMoneyThisMonth } from "@/lib/db/money-month";
+import { reportRange } from "@/lib/db/reports";
+import { getReportMoney } from "@/lib/db/reports-money";
 import { getDashboardTimeWeek } from "@/lib/db/dashboard-time";
 import type { Result } from "@/lib/db/result";
 import { AppError } from "@/lib/errors";
@@ -471,6 +474,37 @@ async function MoneyThisMonthSection({
   return <MoneyThisMonthCard data={result.data} currency={currency} />;
 }
 
+async function YourMoneyThisMonthSection({
+  tenantId,
+  today,
+  timeZone,
+  currency,
+}: {
+  tenantId: string;
+  today: string;
+  timeZone: string;
+  currency: string | null;
+}) {
+  const db = await getServerSupabase();
+  if (!db) return <ErrorBox error={{ code: "CRM_CONFIG_MISSING" }} />;
+  const range = reportRange("this_month", today, timeZone);
+  const [money, owed] = await Promise.all([
+    getReportMoney(db, tenantId, { from: range.from, to: range.to, currency }),
+    getMoneyAtAGlance(db, tenantId, today),
+  ]);
+  if (!money.ok) return <SectionFailure error={money.error} tenantId={tenantId} />;
+  if (!owed.ok) return <SectionFailure error={owed.error} tenantId={tenantId} />;
+  const oldest = owed.data.rows.find((row) => row.daysLate > 0) ?? null;
+  return (
+    <DashboardMonthMoneyCard
+      rows={money.data}
+      owedCents={owed.data.owedCents}
+      oldest={oldest ? { clientName: oldest.customerName, daysLate: oldest.daysLate } : null}
+      currency={currency}
+    />
+  );
+}
+
 async function YourWeekSection({
   tenantId,
   role,
@@ -872,6 +906,16 @@ export default async function DashboardPage({
             description={invoicesOn ? "Money and the latest key counts." : "The latest key counts."}
             href={reporting ? "/reports" : invoicesOn ? "/invoices" : undefined}
           />
+          {invoicesOn && reporting && canSeeMoney(role) && (
+            <Suspense fallback={<PanelSkeleton label="Loading your money this month" compact />}>
+              <YourMoneyThisMonthSection
+                tenantId={tenant.id}
+                today={today}
+                timeZone={timeZone}
+                currency={tenant.currency_code ?? null}
+              />
+            </Suspense>
+          )}
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-10">
             {invoicesOn && (
               <div className="min-w-0 lg:col-span-7">
