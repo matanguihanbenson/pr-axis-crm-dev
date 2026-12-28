@@ -21,7 +21,7 @@ import { ProjectTemplateActions } from "@/components/client/projects/ProjectTemp
 import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { can } from "@/lib/auth/roles";
+import { can, canSeeMoney } from "@/lib/auth/roles";
 import {
   getClientSession,
   getEnabledFeatureKeys,
@@ -113,6 +113,7 @@ export default async function ProjectPage({
   const today = dateInZone(now, timeZone);
   const weekStart = weekStartDate(today);
   const canWrite = can(role, "contacts.write");
+  const showsMoney = canSeeMoney(role);
   const [features, enabledModuleIds] = await Promise.all([
     getEnabledFeatureKeys(tenant.id),
     getEnabledModuleIds(tenant.id),
@@ -264,7 +265,16 @@ export default async function ProjectPage({
 
         <p className="text-sm text-muted wrap-anywhere">{progressFacts.join(" · ")}</p>
 
-        <ProjectMoneyCard money={projectMoney} invoicesHref={invoicesHref} />
+        {showsMoney ? (
+          <ProjectMoneyCard
+            money={projectMoney}
+            valueCents={project.valueCents}
+            currency={currency}
+            expenses={projectCosts}
+            costsEnabled={hasExpenses}
+            invoicesHref={invoicesHref}
+          />
+        ) : null}
 
         <Card>
           <CardHeader
@@ -302,7 +312,7 @@ export default async function ProjectPage({
           </CardBody>
         </Card>
 
-        {hasQuotes ? (
+        {hasQuotes && showsMoney ? (
           <ProjectProfitCard
             profit={jobProfit(projectMoney, projectCosts, currency ?? "USD")}
             currency={currency ?? "USD"}

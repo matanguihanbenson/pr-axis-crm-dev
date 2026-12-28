@@ -22,6 +22,7 @@ const {
   PROJECT_HEADER_EMPTY,
   PROJECT_MONEY_EMPTY,
   PROJECT_RECENT_ACTIVITY,
+  projectMoneyBlock,
   projectMoneyTotals,
 } = await import("@/lib/projects");
 const { invoiceTotalWords } = await import("@/lib/invoice-words");
@@ -98,7 +99,7 @@ test("the header card reads plain empty lines when facts are missing", () => {
   assert.doesNotMatch(html, /href="\/companies\//);
 });
 
-test("the money block shows the three numbers, each linked to the invoices list", () => {
+test("the money block shows the six lines, with Left for you as Paid minus Costs", () => {
   const money = {
     invoiceCount: 2,
     totalInvoicedCents: 35000,
@@ -108,11 +109,25 @@ test("the money block shows the three numbers, each linked to the invoices list"
     overdueCount: 1,
     otherCurrencies: [],
   };
-  const html = renderToStaticMarkup(createElement(ProjectMoneyCard, { money }));
+  const html = renderToStaticMarkup(
+    createElement(ProjectMoneyCard, {
+      money,
+      valueCents: 240000,
+      currency: "USD",
+      expenses: [
+        { amountCents: 8000, currency: "USD" },
+        { amountCents: 4000, currency: "USD" },
+      ],
+      costsEnabled: true,
+    }),
+  );
   for (const [label, cents] of [
-    ["Total invoiced", 35000],
-    ["Total paid", 29000],
+    ["Project value", 240000],
+    ["Invoiced", 35000],
+    ["Paid", 29000],
     ["Still owed", 6000],
+    ["Costs", 12000],
+    ["Left for you", 17000],
   ]) {
     assert.ok(html.includes(label), `missing label ${label}`);
     assert.ok(
@@ -121,16 +136,63 @@ test("the money block shows the three numbers, each linked to the invoices list"
     );
   }
   assert.equal((html.match(/href="\/invoices"/g) ?? []).length, 3);
+  assert.equal(html.includes('href="/expenses"'), true);
   assert.equal(html.includes(PROJECTS_EMPTY.invoices), false);
 });
 
-test("the money block reads the exact empty line when the project has no invoices", () => {
+test("the money block reads the exact empty line when the project has no money at all", () => {
   const html = renderToStaticMarkup(
-    createElement(ProjectMoneyCard, { money: PROJECT_MONEY_EMPTY }),
+    createElement(ProjectMoneyCard, {
+      money: PROJECT_MONEY_EMPTY,
+      valueCents: null,
+      currency: "USD",
+      expenses: [],
+      costsEnabled: true,
+    }),
   );
-  assert.ok(html.includes("No invoices on this project."));
+  assert.ok(html.includes("No money on this project yet."));
   assert.equal(html.includes('href="/invoices"'), false);
-  assert.equal(html.includes("Total invoiced"), false);
+  assert.equal(html.includes("Invoiced"), false);
+});
+
+test("the money block counts the business currency only and names the rest", () => {
+  const money = {
+    invoiceCount: 2,
+    totalInvoicedCents: 100000,
+    totalPaidCents: 60000,
+    owedCents: 40000,
+    currency: "USD",
+    overdueCount: 0,
+    otherCurrencies: ["EUR", "PHP"],
+  };
+  const block = projectMoneyBlock({
+    valueCents: 120000,
+    money,
+    expenses: [
+      { amountCents: 5000, currency: "USD" },
+      { amountCents: 9000, currency: "PHP" },
+    ],
+    currency: "USD",
+    costsEnabled: true,
+  });
+  assert.equal(block.invoicedCents, 100000);
+  assert.equal(block.paidCents, 60000);
+  assert.equal(block.costsCents, 5000);
+  assert.equal(block.leftCents, 55000);
+  assert.equal(block.otherInvoices, "Invoices in EUR and PHP are not counted.");
+  assert.deepEqual(block.otherCosts, [{ currency: "PHP", amountCents: 9000 }]);
+  assert.equal(block.empty, false);
+
+  const off = projectMoneyBlock({
+    valueCents: null,
+    money: PROJECT_MONEY_EMPTY,
+    expenses: [{ amountCents: 9000, currency: "USD" }],
+    currency: "USD",
+    costsEnabled: false,
+  });
+  assert.equal(off.costsCents, null);
+  assert.equal(off.leftCents, null);
+  assert.equal(off.empty, false);
 });
 
 test("the money totals count sent and paid invoices and recorded payments, and skip draft and void", () => {

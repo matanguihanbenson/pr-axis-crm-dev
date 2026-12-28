@@ -73,16 +73,23 @@ test("the copy names both empty states and the switched-off line", () => {
   assert.equal(PROJECT_COST_PAGE_SIZE, 3);
 });
 
-test("the card shows the costs part only when the expenses module is on", () => {
+test("the costs part lives in the Money block, and the profit card keeps the hours and costs", () => {
+  const moneyCard = readFileSync("components/client/projects/ProjectMoneyCard.tsx", "utf8");
+  assert.ok(moneyCard.includes("PROJECT_MONEY.costsOff"));
+  assert.ok(moneyCard.includes("PROJECT_MONEY.left"));
+  assert.ok(moneyCard.includes("projectMoneyBlock"));
+
   const card = readFileSync("components/client/projects/ProjectProfitCard.tsx", "utf8");
-  assert.ok(card.includes("if (costsEnabled) {"));
-  assert.ok(card.includes("PROJECT_PROFIT.costsOff"));
   assert.ok(card.includes("PROJECT_PROFIT.noCosts"));
   assert.ok(card.includes("PROJECT_PROFIT.noInvoices"));
   assert.ok(card.includes("leftPerHourCents(profit.leftCents, totalMinutes)"));
+  // The six numbers have one home, the Money block, so the profit card holds none of them.
+  assert.equal(card.includes("PROJECT_PROFIT.invoiced"), false);
+  assert.equal(card.includes("PROJECT_PROFIT.costs"), false);
+
   const page = readFileSync("app/(client)/projects/[id]/page.tsx", "utf8");
   assert.match(page, /const hasExpenses = enabledModuleIds\.includes\("expenses"\)/);
-  assert.match(page, /\{hasQuotes \? \(\s*<ProjectProfitCard/);
+  assert.match(page, /\{hasQuotes && showsMoney \? \(\s*<ProjectProfitCard/);
   assert.ok(page.includes('listExpenses(supabase, tenant.id, {'));
   assert.ok(page.includes("projectId: project.id"));
 });

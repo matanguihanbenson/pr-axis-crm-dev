@@ -32,16 +32,10 @@ export function ProjectProfitCard({
   invoicesHref: string;
   showMoreHref: string | null;
 }) {
+  // The six numbers live in the Money block above; this card keeps the hours,
+  // the per-hour figure and the costs behind them.
   const leftWords = invoiceTotalWords(profit.leftCents, currency);
   const perHour = leftPerHourCents(profit.leftCents, totalMinutes);
-  const numbers: Array<[string, string]> = [
-    [PROJECT_PROFIT.invoiced, invoiceTotalWords(profit.invoicedCents, currency)],
-    [PROJECT_PROFIT.paid, invoiceTotalWords(profit.paidCents, currency)],
-  ];
-  if (costsEnabled) {
-    numbers.push([PROJECT_PROFIT.costs, invoiceTotalWords(profit.costsCents, currency)]);
-    numbers.push([PROJECT_PROFIT.left, leftWords]);
-  }
 
   return (
     <Card>
@@ -51,23 +45,6 @@ export function ProjectProfitCard({
         description={PROJECT_PROFIT.description}
       />
       <CardBody className="space-y-4 border-t border-hairline">
-        <dl className="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-          {numbers.map(([label, words]) => (
-            <div key={label} className="min-w-0">
-              <dt className="text-xs text-muted">{label}</dt>
-              <dd className="mt-0.5 text-sm font-medium tabular-nums text-ink wrap-anywhere">
-                {words}
-              </dd>
-            </div>
-          ))}
-        </dl>
-
-        {costsEnabled ? (
-          <p className="text-xs text-muted">{PROJECT_PROFIT.beforeHours}</p>
-        ) : (
-          <p className="text-xs text-muted">{PROJECT_PROFIT.costsOff}</p>
-        )}
-
         <p className="text-sm text-ink">
           {totalMinutes > 0 && perHour !== null
             ? `${PROJECT_PROFIT.hoursLine(minutesWords(totalMinutes))} ${PROJECT_PROFIT.perHour(

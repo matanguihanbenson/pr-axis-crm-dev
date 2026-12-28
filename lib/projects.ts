@@ -96,6 +96,75 @@ export const PROJECT_PROFIT = {
     `Costs in ${currency} stay on their own line: ${total}.`,
 } as const;
 
+export const PROJECT_MONEY = {
+  title: "Money on this project",
+  description:
+    "The project value, the invoices linked to this project by company or client with the payments recorded against them, and the costs linked to it.",
+  value: "Project value",
+  invoiced: "Invoiced",
+  paid: "Paid",
+  owed: "Still owed",
+  costs: "Costs",
+  left: "Left for you",
+  noValue: "No value",
+  notCounted: "Not counted",
+  empty: "No money on this project yet.",
+  costsOff: PROJECT_PROFIT.costsOff,
+  notCountedInvoices: (codes: string[]): string =>
+    codes.length === 1
+      ? `Invoices in ${codes[0]} are not counted.`
+      : `Invoices in ${codes.slice(0, -1).join(", ")} and ${codes.at(-1)} are not counted.`,
+  notCountedCosts: (total: string, currency: string): string =>
+    `Costs in ${currency} are not counted: ${total}.`,
+} as const;
+
+export type ProjectMoneyBlock = {
+  empty: boolean;
+  valueCents: number | null;
+  invoicedCents: number;
+  paidCents: number;
+  owedCents: number;
+  /** Null when the Expenses module is off for this business. */
+  costsCents: number | null;
+  leftCents: number | null;
+  invoiceCount: number;
+  otherInvoices: string | null;
+  otherCosts: Array<{ currency: string; amountCents: number }>;
+};
+
+/**
+ * The six Money lines in one place. Invoiced, Paid and Still owed come from the
+ * invoice reader, Costs only from the expenses tied to the project, and Left
+ * for you is Paid minus Costs. Only the business currency is added; another
+ * currency keeps its own named line.
+ */
+export function projectMoneyBlock(input: {
+  valueCents: number | null;
+  money: ProjectMoney;
+  expenses: ReadonlyArray<{ amountCents: number; currency: string }>;
+  currency: string | null;
+  costsEnabled: boolean;
+}): ProjectMoneyBlock {
+  const code = (input.currency ?? input.money.currency ?? "USD").toUpperCase();
+  const profit = jobProfit(input.money, input.costsEnabled ? input.expenses : [], code);
+  return {
+    empty:
+      input.valueCents == null && input.money.invoiceCount === 0 && input.expenses.length === 0,
+    valueCents: input.valueCents,
+    invoicedCents: profit.invoicedCents,
+    paidCents: profit.paidCents,
+    owedCents: input.money.owedCents,
+    costsCents: input.costsEnabled ? profit.costsCents : null,
+    leftCents: input.costsEnabled ? profit.leftCents : null,
+    invoiceCount: input.money.invoiceCount,
+    otherInvoices:
+      input.money.otherCurrencies.length > 0
+        ? PROJECT_MONEY.notCountedInvoices(input.money.otherCurrencies)
+        : null,
+    otherCosts: profit.otherCosts,
+  };
+}
+
 export const PROJECT_COST_PAGE_SIZE = 3;
 
 export type JobProfit = {
