@@ -54,6 +54,26 @@ export const PROJECTS_EMPTY = {
   activity: "No activity recorded yet.",
 } as const;
 
+export const PROJECT_FROM_QUOTE = {
+  press: "Start a project",
+  starting: "Starting the project...",
+  toast: "Project started",
+  failedTitle: "Not started",
+  failed: "The project was not started. Try again.",
+  confirmTitle: "Start a project from this quote?",
+  confirm: (number: string) => `This starts a project from accepted quote ${number}.`,
+  nameLabel: "Project name",
+  nameHint: "Filled from the quote title. Change it if you like.",
+  confirmPress: "Start the project",
+  done: (name: string) => `${name} is open on the Plan stage.`,
+  open: "Open the project",
+  fromLabel: "From quote",
+  existing: "This quote already has a project.",
+  notAccepted: "Only an accepted quote can start a project.",
+  notFound: "That quote is not in this business.",
+  noName: "Add a name for this project.",
+} as const;
+
 export const PROJECT_PROFIT = {
   title: "Job profit",
   description: "What this job brought in, what it cost, and what is left.",

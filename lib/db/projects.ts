@@ -23,7 +23,7 @@ import { readInvoices } from "./timeline-shared";
 export const PROJECT_PAGE_SIZE = 50;
 
 const PROJECT_SELECT =
-  "id, name, company_id, contact_id, value_cents, start_date, due_date, stage, notes, estimated_minutes, updated_at, company:companies(id, name), contact:contacts(id, name)";
+  "id, name, company_id, contact_id, quote_id, value_cents, start_date, due_date, stage, notes, estimated_minutes, updated_at, company:companies(id, name), contact:contacts(id, name)";
 
 type Relation = { id: string; name: string } | Relation[] | null;
 
@@ -32,6 +32,7 @@ type RawProject = {
   name: string;
   company_id: string | null;
   contact_id: string | null;
+  quote_id: string | null;
   value_cents: number | string | null;
   start_date: string | null;
   due_date: string | null;
@@ -50,6 +51,7 @@ export type Project = {
   companyName: string | null;
   contactId: string | null;
   contactName: string | null;
+  quoteId: string | null;
   valueCents: number | null;
   startDate: string | null;
   dueDate: string | null;
@@ -63,6 +65,7 @@ export type ProjectInput = {
   name: string;
   companyId: string | null;
   contactId: string | null;
+  quoteId?: string | null;
   valueCents: number | null;
   startDate: string | null;
   dueDate: string | null;
@@ -131,6 +134,7 @@ function toProject(row: RawProject): Project {
     companyName: company?.name ?? null,
     contactId: contact?.id ?? row.contact_id,
     contactName: contact?.name ?? null,
+    quoteId: row.quote_id ?? null,
     valueCents: value != null && Number.isFinite(value) ? value : null,
     startDate: row.start_date,
     dueDate: row.due_date,
@@ -147,6 +151,7 @@ function projectRow(input: ProjectInput) {
     company_id: input.companyId,
     contact_id: input.contactId,
     value_cents: input.valueCents,
+    ...(input.quoteId !== undefined ? { quote_id: input.quoteId } : {}),
     start_date: input.startDate,
     due_date: input.dueDate,
     stage: input.stage,
@@ -169,6 +174,57 @@ export async function createProject(
     if (error) return { data: null, error };
     return { data: data as { id: string }, error: null };
   });
+}
+
+export type QuoteProject = { id: string; name: string };
+
+/** The one project already started from a quote, or null when none exists. */
+export async function getProjectForQuote(
+  supabase: SupabaseClient,
+  tenantId: string,
+  quoteId: string,
+): Promise<Result<QuoteProject | null>> {
+  if (!z.uuid().safeParse(quoteId).success) return { ok: true, data: null };
+  const result = await query<QuoteProject | null>(() =>
+    supabase
+      .from("projects")
+      .select("id, name")
+      .eq("tenant_id", tenantId)
+      .eq("quote_id", quoteId)
+      .order("created_at", { ascending: true })
+      .order("id", { ascending: true })
+      .limit(1)
+      .maybeSingle<QuoteProject>(),
+  );
+  if (!result.ok) return result;
+  return { ok: true, data: result.data ?? null };
+}
+
+/** The quote a project came from, for the line on the project page. */
+export async function getProjectQuoteSource(
+  supabase: SupabaseClient,
+  tenantId: string,
+  projectId: string,
+): Promise<Result<{ id: string; number: string } | null>> {
+  if (!z.uuid().safeParse(projectId).success) return { ok: true, data: null };
+  type RawQuote = { id: string; number: string };
+  const result = await query<{ quote_id: string | null; quote: RawQuote | RawQuote[] | null } | null>(
+    async () => {
+      const { data, error } = await supabase
+        .from("projects")
+        .select("quote_id, quote:quotes(id, number)")
+        .eq("tenant_id", tenantId)
+        .eq("id", projectId)
+        .maybeSingle<{ quote_id: string | null; quote: RawQuote | RawQuote[] | null }>();
+      if (error) return { data: null, error };
+      return { data, error: null };
+    },
+  );
+  if (!result.ok) return result;
+  if (!result.data?.quote_id) return { ok: true, data: null };
+  const quote = Array.isArray(result.data.quote) ? (result.data.quote[0] ?? null) : result.data.quote;
+  if (!quote) return { ok: true, data: null };
+  return { ok: true, data: { id: result.data.quote_id, number: quote.number } };
 }
 
 export async function updateProject(

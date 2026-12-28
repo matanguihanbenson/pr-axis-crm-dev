@@ -11,13 +11,17 @@ import { QuoteHistoryCard } from "@/components/client/quotes/QuoteHistoryCard";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
 import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
 import { MakeInvoiceButton } from "@/components/client/invoices/MakeInvoiceButton";
+import { StartProjectButton } from "@/components/client/projects/StartProjectButton";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { can, isClientRole } from "@/lib/auth/roles";
-import { getClientSession } from "@/lib/auth/session";
+import { getClientSession, getEnabledFeatureKeys } from "@/lib/auth/session";
+import { featureKey } from "@/lib/modules";
+import { getProjectForQuote } from "@/lib/db/projects";
+import { PROJECT_FROM_QUOTE } from "@/lib/projects";
 import { getInvoiceForQuote } from "@/lib/db/customer-invoices";
 import { getQuote, todayIn } from "@/lib/db/quotes";
 import { getQuoteLinkToken, quoteHasLiveLink } from "@/lib/db/quote-links";
@@ -95,11 +99,25 @@ export default async function QuoteDetailPage({
   const closed = quoteClosed(data.status, data.validUntil, today, data.answerSource)
     ? QUOTE_SEND.closed
     : null;
-  const [liveLink, linkToken, quoteInvoice] = await Promise.all([
+  const [liveLink, linkToken, quoteInvoice, features] = await Promise.all([
     quoteHasLiveLink(supabase, tenant.id, id, today),
     getQuoteLinkToken(supabase, tenant.id, id),
     getInvoiceForQuote(supabase, tenant.id, id),
+    getEnabledFeatureKeys(tenant.id),
   ]);
+  const projectsOn = features.includes(featureKey("core_crm", "projects"));
+  const quoteProject = projectsOn ? await getProjectForQuote(supabase, tenant.id, id) : null;
+  if (quoteProject && !quoteProject.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(quoteProject.error, {
+          tenantId: tenant.id,
+          module: "quotes",
+        })}
+      />
+    );
+  }
+  const existingProject = quoteProject?.ok ? quoteProject.data : null;
   if (!quoteInvoice.ok) {
     return (
       <PanelError
@@ -141,6 +159,23 @@ export default async function QuoteDetailPage({
             ) : null}
             {canWrite && !existingInvoice && (data.status === "accepted" || data.status === "sent") ? (
               <MakeInvoiceButton quoteId={data.id} needsConfirm={data.status === "sent"} />
+            ) : null}
+            {existingProject ? (
+              <p className="text-sm text-muted">
+                {PROJECT_FROM_QUOTE.existing}{" "}
+                <Link
+                  href={`/projects/${existingProject.id}`}
+                  className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-2 hover:underline"
+                >
+                  {PROJECT_FROM_QUOTE.open}
+                </Link>
+              </p>
+            ) : canWrite && projectsOn && data.status === "accepted" ? (
+              <StartProjectButton
+                quoteId={data.id}
+                quoteNumber={data.number}
+                defaultName={data.title}
+              />
             ) : null}
             {canWrite && data.status === "draft" ? (
               <Button href={`/quotes/${data.id}/edit`} variant="secondary" size="sm" className="min-h-11">

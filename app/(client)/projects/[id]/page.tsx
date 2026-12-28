@@ -32,6 +32,7 @@ import { followUpAssignees } from "@/lib/db/follow-up";
 import {
   getProject,
   getProjectLastNotesSavedAt,
+  getProjectQuoteSource,
   getProjectMoney,
   getProjectVisits,
   listProjectEvents,
@@ -47,6 +48,7 @@ import { logPageFailure } from "@/lib/errors/page";
 import { featureKey } from "@/lib/modules";
 import {
   PROJECT_COST_PAGE_SIZE,
+  PROJECT_FROM_QUOTE,
   PROJECT_MONEY_EMPTY,
   PROJECT_RECENT_ACTIVITY,
   PROJECTS_EMPTY,
@@ -161,6 +163,7 @@ export default async function ProjectPage({
           currency,
         })
       : Promise.resolve(null),
+    hasQuotes ? getProjectQuoteSource(supabase, tenant.id, project.id) : Promise.resolve(null),
   ]);
   const costPage = Math.max(1, z.coerce.number().int().catch(1).parse((await searchParams).costs));
   const costResult = hasQuotes || hasExpenses
@@ -178,7 +181,8 @@ export default async function ProjectPage({
     );
   }
   const projectCosts = costResult && costResult.ok ? costResult.data.rows : [];
-  const [events, notesSavedAt, money, visits, tasks, members, quotes, timePage, documents] = resultList;
+  const [events, notesSavedAt, money, visits, tasks, members, quotes, timePage, documents, quoteSource] =
+    resultList;
   for (const item of resultList) {
     if (item && !item.ok) {
       return (
@@ -199,6 +203,7 @@ export default async function ProjectPage({
   const projectQuotes = quotes && quotes.ok ? quotes.data : [];
   const projectTime = timePage && timePage.ok ? timePage.data : emptyProjectTime();
   const projectDocuments = documents && documents.ok ? documents.data : null;
+  const projectQuote = quoteSource && quoteSource.ok ? quoteSource.data : null;
   const invoicesHref = project.companyId ? `/invoices?company=${project.companyId}` : "/invoices";
   const progressFacts = [
     project.startDate
@@ -228,6 +233,19 @@ export default async function ProjectPage({
 
       <div className="space-y-4">
         <ProjectHeaderCard project={project} currency={currency} />
+
+        {projectQuote ? (
+          <p className="text-sm text-muted">
+            {PROJECT_FROM_QUOTE.fromLabel}{" "}
+            <Link
+              href={`/quotes/${projectQuote.id}`}
+              className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-2 hover:underline"
+            >
+              {projectQuote.number}
+            </Link>
+            .
+          </p>
+        ) : null}
 
         {!project.companyId ? (
           <Card>

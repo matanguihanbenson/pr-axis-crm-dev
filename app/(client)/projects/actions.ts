@@ -13,11 +13,15 @@ import {
   createProjectWithTemplate,
 } from "@/lib/db/project-templates";
 import {
+  createProject,
+  getProjectForQuote,
   saveProjectNotes,
   setProjectStage,
   updateProject,
   type ProjectInput,
 } from "@/lib/db/projects";
+import { getQuote } from "@/lib/db/quotes";
+import { PROJECT_FROM_QUOTE } from "@/lib/projects";
 import { AppError, userMessage } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { guardAction } from "@/lib/http/action-guard";
@@ -173,6 +177,55 @@ export async function createProjectAction(input: unknown): Promise<ProjectAction
     };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+/** One press starts a project from an accepted quote, with its person and value. */
+export async function startProjectFromQuoteAction(
+  quoteId: string,
+  name: string,
+): Promise<ProjectActionResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(quoteId).success) return { error: PROJECT_FROM_QUOTE.notFound };
+    const parsedName = z.string().trim().min(1).max(200).safeParse(name);
+    if (!parsedName.success) return { error: PROJECT_FROM_QUOTE.noName };
+
+    const timeZone = session.tenant.timezone ?? "Asia/Manila";
+    const today = dateInZone(new Date(), timeZone);
+    const quote = await getQuote(supabase, tenantId, quoteId, today);
+    if (!quote.ok) return { error: await caught(quote.error, PROJECT_FROM_QUOTE.failed, tenantId) };
+    if (!quote.data) return { error: PROJECT_FROM_QUOTE.notFound };
+    if (quote.data.status !== "accepted") return { error: PROJECT_FROM_QUOTE.notAccepted };
+
+    const existing = await getProjectForQuote(supabase, tenantId, quoteId);
+    if (!existing.ok) {
+      return { error: await caught(existing.error, PROJECT_FROM_QUOTE.failed, tenantId) };
+    }
+    if (existing.data) return { error: PROJECT_FROM_QUOTE.existing, id: existing.data.id };
+
+    const created = await createProject(supabase, tenantId, {
+      name: parsedName.data,
+      companyId: null,
+      contactId: quote.data.contactId,
+      quoteId,
+      valueCents: quote.data.totalCents > 0 ? quote.data.totalCents : null,
+      startDate: null,
+      dueDate: null,
+      stage: "plan",
+      notes: null,
+    });
+    if (!created.ok) return { error: await caught(created.error, PROJECT_FROM_QUOTE.failed, tenantId) };
+
+    revalidatePath("/quotes");
+    revalidatePath(`/quotes/${quoteId}`);
+    revalidatePath("/projects");
+    revalidatePath(`/projects/${created.data.id}`);
+    return { error: null, id: created.data.id };
+  } catch (cause) {
+    return { error: await caught(cause, PROJECT_FROM_QUOTE.failed, tenantId) };
   }
 }
 
