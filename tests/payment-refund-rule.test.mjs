@@ -82,3 +82,28 @@ test("the rule lives in one module and no other file names the column", () => {
   assert.ok(rule.includes('export const PAYMENT_REFUND_COLUMN = "refunded_at"'));
   assert.ok(rule.includes("export async function withoutRefunded"));
 });
+
+test("the money readings go through the one rule", () => {
+  const files = [
+    "lib/db/client-worth.ts",
+    "lib/db/money-received.ts",
+    "lib/db/month-page.ts",
+    "lib/db/year-page.ts",
+    "lib/db/tax-set-aside.ts",
+  ];
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    const reads = (source.match(/from\("customer_invoice_payments"\)/g) ?? []).length;
+    assert.ok(source.includes("withoutRefunded("), `${file} uses the rule`);
+    assert.equal(
+      (source.match(/withoutRefunded\(/g) ?? []).length,
+      reads,
+      `${file} wraps every payments read`,
+    );
+  }
+  assert.equal(
+    (readFileSync("lib/db/tax-set-aside.ts", "utf8").match(/withoutRefunded\(/g) ?? []).length,
+    2,
+    "the 90 day read and the quarter read both use it",
+  );
+});

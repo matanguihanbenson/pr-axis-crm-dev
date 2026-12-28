@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { clientWorthBlock, type ClientWorthData, type ClientWorthInput } from "@/lib/client-worth";
 import { groupClientTime } from "@/lib/db/reports-time-clients";
 import { query, type Result } from "./result";
+import { withoutRefunded } from "./payment-refunds";
 
 type RawEntry = {
   minutes: number | null;
@@ -89,14 +90,18 @@ async function readPaidByClient(
 ): Promise<
   Result<{ paid: Map<string, number>; names: Map<string, string> }>
 > {
-  const rows = await query<RawPayment[]>(() =>
-    supabase
-      .from("customer_invoice_payments")
-      .select("amount_cents, invoice:customer_invoices(contact:contacts(id, name))")
-      .eq("tenant_id", tenantId)
-      .gte("paid_on", window.from)
-      .lte("paid_on", window.to),
-  );
+  const rows = await query<RawPayment[]>(async () => {
+    const request = await withoutRefunded(
+      supabase,
+      supabase
+        .from("customer_invoice_payments")
+        .select("amount_cents, invoice:customer_invoices(contact:contacts(id, name))")
+        .eq("tenant_id", tenantId)
+        .gte("paid_on", window.from)
+        .lte("paid_on", window.to),
+    );
+    return request;
+  });
   if (!rows.ok) return rows;
   const paid = new Map<string, number>();
   const names = new Map<string, string>();

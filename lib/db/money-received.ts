@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MONEY_RECEIVED_RULE } from "@/lib/report-income";
 import { query, type Result } from "./result";
+import { withoutRefunded } from "./payment-refunds";
 
 export type MoneyReceivedRow = {
   invoiceId: string | null;
@@ -38,8 +39,10 @@ export async function readMoneyReceived(
   tenantId: string,
   options: { from: string; to: string },
 ): Promise<Result<MoneyReceivedRow[]>> {
-  const result = await query<RawRow[]>(() =>
-    supabase
+  const result = await query<RawRow[]>(async () => {
+    const request = await withoutRefunded(
+      supabase,
+      supabase
       .from("customer_invoice_payments")
       .select(
         "amount_cents, paid_on, invoice:customer_invoices!inner(id, contact_id, company_id, tenant_id, state, currency)",
@@ -49,7 +52,9 @@ export async function readMoneyReceived(
       .lte("paid_on", options.to)
       .eq("invoice.tenant_id", tenantId)
       .in("invoice.state", [...MONEY_RECEIVED_RULE.states]),
-  );
+    );
+    return request;
+  });
   if (!result.ok) return result;
 
   const rows: MoneyReceivedRow[] = [];

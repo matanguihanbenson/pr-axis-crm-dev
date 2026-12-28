@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Result } from "./result";
 import { query } from "./result";
+import { withoutRefunded } from "./payment-refunds";
 import { getTimeByClient } from "./reports-time-clients";
 import { readTaxPercent } from "./tax-set-aside";
 import {
@@ -86,8 +87,10 @@ export async function getMonthPageFacts(
         .gte("issue_date", month.from)
         .lte("issue_date", month.to),
     ),
-    query<PaymentRow[]>(() =>
-      supabase
+    query<PaymentRow[]>(async () => {
+      const request = await withoutRefunded(
+        supabase,
+        supabase
         .from("customer_invoice_payments")
         .select(
           "amount_cents, invoice:customer_invoices!inner(contact_id, currency, state, tenant_id, contact:contacts(name))",
@@ -96,7 +99,9 @@ export async function getMonthPageFacts(
         .gte("paid_on", month.from)
         .lte("paid_on", month.to)
         .eq("invoice.tenant_id", tenant.id),
-    ),
+      );
+      return request;
+    }),
     query<ExpenseRow[]>(() =>
       supabase
         .from("expenses")

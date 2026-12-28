@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { query, type Result } from "./result";
 import { readTaxPercent } from "./tax-set-aside";
+import { withoutRefunded } from "./payment-refunds";
 import { categoryLabel } from "@/lib/expense-shape";
 import {
   buildYearPageFacts,
@@ -63,8 +64,10 @@ export async function getYearPageFacts(
   madeOn: string,
 ): Promise<Result<YearPageFacts>> {
   const [payments, expenses, invoices, leads, taxPercent] = await Promise.all([
-    query<PaymentRow[]>(() =>
-      supabase
+    query<PaymentRow[]>(async () => {
+      const request = await withoutRefunded(
+        supabase,
+        supabase
         .from("customer_invoice_payments")
         .select(
           "amount_cents, paid_on, invoice:customer_invoices!inner(contact_id, currency, state, tenant_id, contact:contacts(name))",
@@ -73,7 +76,9 @@ export async function getYearPageFacts(
         .gte("paid_on", year.from)
         .lte("paid_on", year.to)
         .eq("invoice.tenant_id", tenant.id),
-    ),
+      );
+      return request;
+    }),
     query<ExpenseRow[]>(() =>
       supabase
         .from("expenses")

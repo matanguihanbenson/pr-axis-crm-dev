@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { TAX_SET_ASIDE_KEY, storedTaxPercent, taxQuarterBounds } from "@/lib/tax-set-aside";
 import { query, type Result } from "./result";
 import { readModuleConfig } from "./module-config";
+import { withoutRefunded } from "./payment-refunds";
 
 /** The share the owner set, or null when the field is empty. */
 export async function readTaxPercent(
@@ -21,14 +22,18 @@ export async function readReceivedCents(
   tenantId: string,
   window: { from: string; to: string },
 ): Promise<Result<number>> {
-  const rows = await query<Array<{ amount_cents: number }>>(() =>
-    client
-      .from("customer_invoice_payments")
-      .select("amount_cents")
-      .eq("tenant_id", tenantId)
-      .gte("paid_on", window.from)
-      .lte("paid_on", window.to),
-  );
+  const rows = await query<Array<{ amount_cents: number }>>(async () => {
+    const request = await withoutRefunded(
+      client,
+      client
+        .from("customer_invoice_payments")
+        .select("amount_cents")
+        .eq("tenant_id", tenantId)
+        .gte("paid_on", window.from)
+        .lte("paid_on", window.to),
+    );
+    return request;
+  });
   if (!rows.ok) return rows;
   return {
     ok: true,
@@ -62,15 +67,19 @@ export async function readReceivedByQuarter(
 ): Promise<Result<ReceivedByQuarter>> {
   const first = taxQuarterBounds(year, 1);
   const last = taxQuarterBounds(year, 4);
-  const rows = await query<QuarterPaymentRow[]>(() =>
-    client
-      .from("customer_invoice_payments")
-      .select("amount_cents, paid_on, invoice:customer_invoices!inner(currency, tenant_id)")
-      .eq("tenant_id", tenantId)
-      .gte("paid_on", first.from)
-      .lte("paid_on", last.to)
-      .eq("invoice.tenant_id", tenantId),
-  );
+  const rows = await query<QuarterPaymentRow[]>(async () => {
+    const request = await withoutRefunded(
+      client,
+      client
+        .from("customer_invoice_payments")
+        .select("amount_cents, paid_on, invoice:customer_invoices!inner(currency, tenant_id)")
+        .eq("tenant_id", tenantId)
+        .gte("paid_on", first.from)
+        .lte("paid_on", last.to)
+        .eq("invoice.tenant_id", tenantId),
+    );
+    return request;
+  });
   if (!rows.ok) return rows;
 
   const code = (currency ?? "").toUpperCase();
