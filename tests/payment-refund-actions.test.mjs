@@ -5,22 +5,15 @@ import { readFileSync } from "node:fs";
 mock.module("server-only", () => ({}));
 
 const { resetRefundRuleProbe } = await import("@/lib/db/payment-refunds");
-const {
-  attachRefundMarks,
-  markPaymentRefunded,
-  refundInstant,
-  refundsOff,
-  undoPaymentRefund,
-} = await import("@/lib/db/customer-payment-refunds");
+const { attachRefundMarks, markPaymentRefunded, refundsOff, undoPaymentRefund } = await import(
+  "@/lib/db/customer-payment-refunds"
+);
 
 /** A small stand-in for the payment requests the refund writes make. */
 function fakeClient(options = {}) {
-  const { column = true, updatedRows = [{ id: "p1", invoice_id: "inv1" }] } = options;
+  const { column = true, rpcResult = true } = options;
   const calls = [];
   function execute(call) {
-    if (call.update) {
-      return { data: call.update.refunded_at === null || updatedRows.length > 0 ? updatedRows : [], error: null };
-    }
     if (call.select === "refunded_at") {
       return column ? { data: [], error: null } : { data: null, error: { code: "42703" } };
     }
@@ -28,15 +21,11 @@ function fakeClient(options = {}) {
   }
   const client = {
     from(table) {
-      const call = { table, filters: [], update: null, select: null };
+      const call = { table, filters: [], select: null };
       calls.push(call);
       const builder = {
         select(columns) {
           call.select = columns;
-          return builder;
-        },
-        update(patch) {
-          call.update = patch;
           return builder;
         },
         eq(columnName, value) {
@@ -70,6 +59,10 @@ function fakeClient(options = {}) {
       };
       return builder;
     },
+    rpc(name, args) {
+      calls.push({ rpc: name, args });
+      return Promise.resolve({ data: rpcResult, error: null });
+    },
   };
   return { client, calls };
 }
@@ -82,31 +75,28 @@ test("a refund and its undo stay inside one business", async () => {
     reason: null,
     userId: "user-1",
   });
-  const update = mark.calls.find((call) => call.update);
-  assert.ok(update, "the refund writes one row");
-  assert.deepEqual(
-    update.filters.find(([column]) => column === "tenant_id"),
-    ["tenant_id", "tenant-a"],
-    "the write names the business",
-  );
-  assert.deepEqual(
-    update.filters.find(([column]) => column === "id"),
-    ["id", "p1"],
-  );
+  const marked = mark.calls.find((call) => call.rpc);
+  assert.ok(marked, "the refund goes through the database function");
+  assert.deepEqual(marked.args, {
+    p_tenant: "tenant-a",
+    p_payment: "p1",
+    p_day: "2026-12-20",
+    p_reason: null,
+  });
 
   resetRefundRuleProbe();
   const undo = fakeClient();
   await undoPaymentRefund(undo.client, "tenant-b", "p1");
-  const cleared = undo.calls.find((call) => call.update);
-  assert.deepEqual(
-    cleared.filters.find(([column]) => column === "tenant_id"),
-    ["tenant_id", "tenant-b"],
-  );
+  const cleared = undo.calls.find((call) => call.rpc);
+  assert.deepEqual(cleared.args, {
+    p_tenant: "tenant-b",
+    p_payment: "p1",
+  });
 });
 
 test("a refund marks the full amount once, and a second press changes nothing", async () => {
   resetRefundRuleProbe();
-  const first = fakeClient();
+  const first = fakeClient({ rpcResult: true });
   const marked = await markPaymentRefunded(first.client, "tenant-a", "p1", {
     day: "2026-12-20",
     reason: "Wrong card",
@@ -114,20 +104,16 @@ test("a refund marks the full amount once, and a second press changes nothing", 
   });
   assert.equal(marked.ok, true);
   assert.equal(marked.data.changed, true);
-  const write = first.calls.find((call) => call.update);
-  assert.deepEqual(write.update, {
-    refunded_at: refundInstant("2026-12-20"),
-    refund_reason: "Wrong card",
-    refunded_by: "user-1",
+  const write = first.calls.find((call) => call.rpc);
+  assert.deepEqual(write.args, {
+    p_tenant: "tenant-a",
+    p_payment: "p1",
+    p_day: "2026-12-20",
+    p_reason: "Wrong card",
   });
-  assert.deepEqual(
-    write.filters.find(([column]) => column === "refunded_at"),
-    ["refunded_at", null],
-    "only a payment that is not refunded yet can be marked",
-  );
 
   resetRefundRuleProbe();
-  const second = fakeClient({ updatedRows: [] });
+  const second = fakeClient({ rpcResult: false });
   const again = await markPaymentRefunded(second.client, "tenant-a", "p1", {
     day: "2026-12-21",
     reason: null,
@@ -139,19 +125,35 @@ test("a refund marks the full amount once, and a second press changes nothing", 
 
 test("undo clears the day, the reason and the user", async () => {
   resetRefundRuleProbe();
-  const undo = fakeClient({ updatedRows: [{ id: "p1" }] });
+  const undo = fakeClient({ rpcResult: true });
   const result = await undoPaymentRefund(undo.client, "tenant-a", "p1");
   assert.equal(result.ok, true);
   assert.equal(result.data.changed, true);
-  const write = undo.calls.find((call) => call.update);
-  assert.deepEqual(write.update, {
-    refunded_at: null,
-    refund_reason: null,
-    refunded_by: null,
+  const write = undo.calls.find((call) => call.rpc);
+  assert.deepEqual(write.args, {
+    p_tenant: "tenant-a",
+    p_payment: "p1",
   });
-  assert.deepEqual(
-    write.filters.find(([column]) => column === "refunded_at"),
-    ["refunded_at", null],
+});
+
+test("the refund writes through the database function, never a direct table update", async () => {
+  const source = readFileSync("lib/db/customer-payment-refunds.ts", "utf8");
+  assert.ok(source.includes('rpc("mark_customer_invoice_payment_refunded"'));
+  assert.ok(source.includes('rpc("undo_customer_invoice_payment_refund"'));
+  assert.equal(source.includes(".update("), false, "the table stays read-only to the signed-in role");
+  const migration = readFileSync(
+    "supabase/migrations/20261228250000_invoice_payment_refund_writes.sql",
+    "utf8",
+  );
+  assert.ok(migration.includes("security definer"));
+  assert.ok(migration.includes("public.app_current_tenant_id()"));
+  assert.ok(migration.includes("public.app_current_role() is distinct from 'client_admin'"));
+  assert.ok(migration.includes("grant execute on function public.mark_customer_invoice_payment_refunded"));
+  assert.ok(migration.includes("grant execute on function public.undo_customer_invoice_payment_refund"));
+  assert.equal(
+    migration.includes("grant update") || migration.includes("grant all"),
+    false,
+    "no wider table grant is added",
   );
 });
 
@@ -166,7 +168,7 @@ test("a database without the refund columns says refunds are off, and nothing is
   });
   assert.equal(marked.ok, false, "no write runs without the column");
   assert.equal(
-    calls.some((call) => call.update),
+    calls.some((call) => call.rpc),
     false,
   );
   const undone = await undoPaymentRefund(client, "tenant-a", "p1");
@@ -200,15 +202,40 @@ test("the press and the mark stay hidden from a role that cannot see money", () 
   const page = readFileSync("app/(client)/payments/[id]/page.tsx", "utf8");
   assert.ok(page.includes("canRefund={showMoney && canWrite}"));
   const invoice = readFileSync("components/client/invoices/InvoicePayments.tsx", "utf8");
-  assert.ok(invoice.includes("showMoney && payment.refundedOn"));
+  assert.ok(invoice.includes("payment.refundedOn"));
   assert.ok(invoice.includes("PAYMENT_REFUND.invoiceLine"));
+});
+
+test("the list row and the invoice reach the payment page before a refund", () => {
+  const list = readFileSync("app/(client)/payments/page.tsx", "utf8");
+  assert.ok(
+    list.includes("rowHref={(payment) => `/payments/${payment.id}`}") &&
+      list.includes("<RowNavigator>") &&
+      list.includes("</RowNavigator>"),
+    "the whole list row opens the payment and its click is wired",
+  );
+  assert.ok(
+    list.includes("href={`/payments/${payment.id}`}") && list.includes("PAYMENT_REFUND.received"),
+    "the Received status also opens the payment",
+  );
+  const invoice = readFileSync("components/client/invoices/InvoicePayments.tsx", "utf8");
+  assert.ok(
+    invoice.includes("showMoney ? (") && invoice.includes("href={`/payments/${payment.id}`}"),
+    "the invoice shows the payment link before and after a refund",
+  );
+  assert.ok(invoice.includes("PAYMENT_REFUND.open"));
 });
 
 test("the invoice's own money never counts a refunded payment", () => {
   const reader = readFileSync("lib/db/customer-invoices.ts", "utf8");
   assert.ok(
-    reader.includes("receivedOnly(payments).reduce"),
-    "the detail paid amount leaves a refunded payment out",
+    reader.includes("sumPayments(row.payments)"),
+    "the detail paid amount leaves a refunded payment out from the raw rows",
+  );
+  assert.equal(
+    reader.includes("receivedOnly(payments).reduce((sum, payment) => sum + payment.amountCents, 0)"),
+    false,
+    "the mapped rows do not carry refunded_at, so they cannot be filtered again",
   );
   assert.ok(reader.includes("paymentsEmbed("), "the payments embed asks for the mark only with the column");
 });

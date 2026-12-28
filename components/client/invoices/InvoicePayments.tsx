@@ -183,10 +183,14 @@ export function InvoicePayments({
                 {payment.note ? (
                   <p className="text-xs text-muted wrap-anywhere">{payment.note}</p>
                 ) : null}
-                {showMoney && payment.refundedOn ? (
+                {showMoney ? (
                   <p className="text-xs text-muted">
-                    {PAYMENT_REFUND.refundedOn(formatDate(payment.refundedOn, "UTC"))}
-                    {" · "}
+                    {payment.refundedOn ? (
+                      <>
+                        {PAYMENT_REFUND.refundedOn(formatDate(payment.refundedOn, "UTC"))}
+                        {" · "}
+                      </>
+                    ) : null}
                     <a href={`/payments/${payment.id}`} className="underline-offset-2 hover:underline">
                       {PAYMENT_REFUND.open}
                     </a>

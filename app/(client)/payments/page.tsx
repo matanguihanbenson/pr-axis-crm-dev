@@ -11,6 +11,7 @@ import { DataTable } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { ListSummaryStrip, type ListSummaryTile } from "@/components/shared/ListSummaryStrip";
 import { Pagination } from "@/components/shared/Pagination";
+import { RowNavigator } from "@/components/shared/RowNavigator";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -395,9 +396,10 @@ export default async function PaymentsPage({
                 }
               />
             ) : (
-              <DataTable
+              <RowNavigator>
+                <DataTable
                 embedded
-                rowHref={(payment) => `/invoices/${payment.invoiceId}`}
+                rowHref={(payment) => `/payments/${payment.id}`}
                 rows={rows}
                 getRowKey={(payment) => payment.id}
                 columns={[
@@ -452,7 +454,12 @@ export default async function PaymentsPage({
                                 {PAYMENT_REFUND.refundedOn(formatDate(payment.refundedOn, "UTC"))}
                               </Link>
                             ) : (
-                              PAYMENT_REFUND.received
+                              <Link
+                                href={`/payments/${payment.id}`}
+                                className="inline-flex min-h-11 items-center underline-offset-2 hover:underline focus-visible:underline"
+                              >
+                                {PAYMENT_REFUND.received}
+                              </Link>
                             ),
                         },
                       ]
@@ -482,7 +489,8 @@ export default async function PaymentsPage({
                     render: (payment) => payment.recordedByName?.trim() || "Team member",
                   },
                 ]}
-              />
+                />
+              </RowNavigator>
             )}
           </CardBody>
           {pages > 1 && (

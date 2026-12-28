@@ -494,7 +494,7 @@ export async function getCustomerInvoice(
         b.paidOn.localeCompare(a.paidOn) || b.createdAt.localeCompare(a.createdAt),
     );
   const totalCents = Number(row.total_cents);
-  const paidCents = receivedOnly(payments).reduce((sum, payment) => sum + payment.amountCents, 0);
+  const paidCents = sumPayments(row.payments);
   const owedCents = owedCentsFor(row.state, totalCents, paidCents);
   const overdueDays = invoiceOverdueDaysFor(row.state, row.due_date, owedCents, today);
 

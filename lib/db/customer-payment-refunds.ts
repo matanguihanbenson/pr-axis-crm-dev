@@ -150,14 +150,11 @@ export async function attachRefundMarks(
   return marks;
 }
 
-/** The day the money went back, kept at noon so it never slips a day. */
-export function refundInstant(day: string): string {
-  return `${day}T12:00:00.000Z`;
-}
-
 /**
- * Marks one payment at full amount. The update carries the tenant id and asks
- * for a row that is not refunded yet, so two presses cannot refund it twice.
+ * Marks one payment at full amount through the database function, the same door
+ * every other payment write uses. The function carries the tenant id, checks
+ * the role, keeps the day at noon UTC and changes nothing for a row that is
+ * already refunded, so two presses cannot refund it twice.
  */
 export async function markPaymentRefunded(
   client: SupabaseClient,
@@ -168,25 +165,20 @@ export async function markPaymentRefunded(
   if (!(await refundRuleReady(client))) {
     return { ok: false, error: new AppError("CRM_DATA_FAILED", { detail: { reason: "refunds off" } }) };
   }
-  const result = await query<Array<{ id: string; invoice_id: string }>>(async () => {
-    const { data, error } = await client
-      .from("customer_invoice_payments")
-      .update({
-        refunded_at: refundInstant(input.day),
-        refund_reason: input.reason,
-        refunded_by: input.userId,
-      })
-      .eq("tenant_id", tenantId)
-      .eq("id", paymentId)
-      .is("refunded_at", null)
-      .select("id, invoice_id");
-    return { data: (data as Array<{ id: string; invoice_id: string }> | null) ?? [], error };
+  const result = await query<boolean>(async () => {
+    const { data, error } = await client.rpc("mark_customer_invoice_payment_refunded", {
+      p_tenant: tenantId,
+      p_payment: paymentId,
+      p_day: input.day,
+      p_reason: input.reason,
+    });
+    return { data: data === true, error };
   });
   if (!result.ok) return result;
-  return { ok: true, data: { changed: result.data.length === 1 } };
+  return { ok: true, data: { changed: result.data } };
 }
 
-/** Puts the payment back to received and clears the mark with its reason and user. */
+/** Puts the payment back to received through the database function and clears the mark with its reason and user. */
 export async function undoPaymentRefund(
   client: SupabaseClient,
   tenantId: string,
@@ -195,16 +187,13 @@ export async function undoPaymentRefund(
   if (!(await refundRuleReady(client))) {
     return { ok: false, error: new AppError("CRM_DATA_FAILED", { detail: { reason: "refunds off" } }) };
   }
-  const result = await query<Array<{ id: string }>>(async () => {
-    const { data, error } = await client
-      .from("customer_invoice_payments")
-      .update({ refunded_at: null, refund_reason: null, refunded_by: null })
-      .eq("tenant_id", tenantId)
-      .eq("id", paymentId)
-      .not("refunded_at", "is", null)
-      .select("id");
-    return { data: (data as Array<{ id: string }> | null) ?? [], error };
+  const result = await query<boolean>(async () => {
+    const { data, error } = await client.rpc("undo_customer_invoice_payment_refund", {
+      p_tenant: tenantId,
+      p_payment: paymentId,
+    });
+    return { data: data === true, error };
   });
   if (!result.ok) return result;
-  return { ok: true, data: { changed: result.data.length === 1 } };
+  return { ok: true, data: { changed: result.data } };
 }
