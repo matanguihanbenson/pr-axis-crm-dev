@@ -15,6 +15,7 @@ import {
   type QuoteStatus,
 } from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { queryPage, type Result } from "./result";
 import { taskDueWords } from "./tasks";
 
@@ -178,11 +179,14 @@ export async function getContactWorkSummary(
     : Promise.resolve({ ok: true as const, data: { rows: [] as QuoteRow[], total: 0 } });
 
   const invoicesPromise = features.hasQuotes
-    ? queryPage<InvoiceRow>(() =>
-        supabase
+    ? queryPage<InvoiceRow>(async () => {
+        const payments = await paymentsEmbed(supabase);
+        // A refunded payment stays on this invoice row on purpose: the list is
+        // history, and only the money sums leave it out.
+        return supabase
           .from("customer_invoices")
           .select(
-            "id, number, state, total_cents, currency, created_at, payments:customer_invoice_payments(amount_cents)",
+            `id, number, state, total_cents, currency, created_at, payments:${payments}`,
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
@@ -190,8 +194,8 @@ export async function getContactWorkSummary(
           .eq("contact_id", contactId)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
-          .returns<InvoiceRow[]>(),
-      )
+          .returns<InvoiceRow[]>();
+      })
     : Promise.resolve({ ok: true as const, data: { rows: [] as InvoiceRow[], total: 0 } });
 
   const visitsPromise = features.hasCalendar
@@ -267,7 +271,7 @@ export async function getContactWorkSummary(
   let totalDueCents = 0;
   const invoices = invoicesResult.data.rows.map((row) => {
     const totalCents = Number(row.total_cents);
-    const paidCents = (row.payments ?? []).reduce(
+    const paidCents = receivedOnly(row.payments).reduce(
       (sum, payment) => sum + Number(payment.amount_cents),
       0,
     );

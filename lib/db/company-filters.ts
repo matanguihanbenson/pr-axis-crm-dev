@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 export type CompanyOwed = {
@@ -15,7 +16,7 @@ type InvoiceRow = {
   company_id: string | null;
   currency: string | null;
   total_cents: number | string;
-  payments: Array<{ amount_cents: number | string }> | null;
+  payments: Array<{ amount_cents: number | string; refunded_at?: string | null }> | null;
 };
 
 /**
@@ -29,14 +30,16 @@ export async function readCompanyOwed(
   tenantId: string,
   currency: string | null,
 ): Promise<Result<CompanyOwed>> {
+  const payments = await paymentsEmbed(supabase);
   const result = await query<InvoiceRow[]>(() =>
     supabase
       .from("customer_invoices")
-      .select("company_id, currency, total_cents, payments:customer_invoice_payments(amount_cents)")
+      .select(`company_id, currency, total_cents, payments:${payments}`)
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
       .eq("state", "sent")
-      .not("company_id", "is", null),
+      .not("company_id", "is", null)
+      .returns<InvoiceRow[]>(),
   );
   if (!result.ok) return result;
 
@@ -51,7 +54,10 @@ export async function readCompanyOwed(
       continue;
     }
     if (!row.company_id) continue;
-    const paid = (row.payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+    const paid = receivedOnly(row.payments).reduce(
+      (sum, payment) => sum + Number(payment.amount_cents),
+      0,
+    );
     const owed = Math.max(Number(row.total_cents) - paid, 0);
     if (!Number.isFinite(owed) || owed <= 0) continue;
     byCompany.set(row.company_id, (byCompany.get(row.company_id) ?? 0) + owed);

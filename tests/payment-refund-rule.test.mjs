@@ -7,6 +7,7 @@ mock.module("server-only", () => ({}));
 const {
   PAYMENT_REFUND_COLUMN,
   countsAsReceived,
+  paymentsEmbed,
   receivedOnly,
   refundRuleReady,
   resetRefundRuleProbe,
@@ -133,10 +134,107 @@ test("the paid amount on an invoice, the statement and the client list use the r
   ]) {
     const source = readFileSync(file, "utf8");
     assert.ok(
-      source.includes("refunded_at") || source.includes("receivedOnly") || source.includes("withoutRefunded"),
+      source.includes("refunded_at") ||
+        source.includes("receivedOnly") ||
+        source.includes("withoutRefunded") ||
+        source.includes("paymentsEmbed"),
       `${file} asks for the refund mark or applies the rule`,
     );
   }
+});
+
+test("a money reader drops a refunded payment from what it totals", () => {
+  const invoice = {
+    total_cents: 40000,
+    payments: [
+      { amount_cents: 25000, refunded_at: null },
+      { amount_cents: 15000, refunded_at: "2026-12-02T00:00:00.000Z" },
+    ],
+  };
+  const paid = receivedOnly(invoice.payments).reduce((sum, row) => sum + row.amount_cents, 0);
+  assert.equal(paid, 25000, "a refunded payment adds nothing");
+  assert.equal(Math.max(invoice.total_cents - paid, 0), 15000, "the invoice still owes it");
+});
+
+test("a select asks for the refund mark only when the column is there", async () => {
+  resetRefundRuleProbe();
+  const { client } = fakeRequest(false);
+  assert.equal(await paymentsEmbed(client), "customer_invoice_payments(amount_cents)");
+  resetRefundRuleProbe();
+  const { client: ready } = fakeRequest(true);
+  assert.equal(
+    await paymentsEmbed(ready),
+    "customer_invoice_payments(amount_cents, refunded_at)",
+    "the mark is asked for only with the column",
+  );
+});
+
+test("every money reader goes through the one rule", () => {
+  const files = [
+    "lib/db/client-page.ts",
+    "lib/db/company-filters.ts",
+    "lib/db/company-overview.ts",
+    "lib/db/contact-money.ts",
+    "lib/db/invoice-facts.ts",
+    "lib/db/money-month.ts",
+    "lib/db/payments-by-client.ts",
+    "lib/db/payments-sorted.ts",
+    "lib/db/pipeline-card-facts.ts",
+    "lib/db/project-facts.ts",
+    "lib/db/calendar-markers.ts",
+    "lib/db/record-search.ts",
+  ];
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    assert.ok(
+      source.includes("receivedOnly(") ||
+        source.includes("withoutRefunded(") ||
+        source.includes("paymentsEmbed("),
+      `${file} uses the rule`,
+    );
+  }
+});
+
+test("no select asks for the refund column unconditionally", () => {
+  const code = [
+    "customer-invoices.ts",
+    "customer-invoice-links.ts",
+    "contact-statements.ts",
+    "reports.ts",
+    "open-chase.ts",
+    "follow-up-nudges.ts",
+    "client-page.ts",
+    "company-overview.ts",
+    "money-month.ts",
+    "project-documents.ts",
+    "contact-timeline.ts",
+    "contact-work.ts",
+  ];
+  for (const file of code) {
+    const source = readFileSync(`lib/db/${file}`, "utf8");
+    assert.equal(
+      source.includes("customer_invoice_payments(amount_cents, refunded_at)"),
+      false,
+      `${file} asks for the mark through paymentsEmbed`,
+    );
+  }
+});
+
+test("the history readers keep every payment row on purpose", () => {
+  for (const file of [
+    "lib/db/contact-timeline.ts",
+    "lib/db/contact-work.ts",
+    "lib/db/project-documents.ts",
+    "lib/db/tenant-data-export.ts",
+  ]) {
+    const source = readFileSync(file, "utf8");
+    assert.ok(source.includes("on purpose"), `${file} says why the row stays`);
+  }
+  const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
+  assert.ok(
+    timeline.includes("for (const payment of payments)"),
+    "the timeline still lists every payment, refunded ones included",
+  );
 });
 
 test("the sums migration copies the five functions and adds only the refund filter", () => {

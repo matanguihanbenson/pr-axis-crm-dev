@@ -9,6 +9,7 @@ import {
 } from "@/lib/invoice-words";
 import { quoteView, QUOTE_STATUS, type QuoteAnswerSource, type QuoteStatus } from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, queryPage, type Result } from "./result";
 import { z } from "zod";
 
@@ -85,10 +86,13 @@ export async function listProjectDocuments(
     return { ok: true, data: { rows: [], invoiceCount: 0, quoteCount: 0, lastActivityAt: null } };
   }
 
+  // A refunded payment stays on this invoice row on purpose: the list is
+  // history, and only the money sums leave it out.
+  const payments = await paymentsEmbed(supabase);
   const invoiceRequest = () => {
     const base = supabase
       .from("customer_invoices")
-      .select("id, number, issue_date, due_date, state, total_cents, currency, created_at, payments:customer_invoice_payments(amount_cents)", {
+      .select(`id, number, issue_date, due_date, state, total_cents, currency, created_at, payments:${payments}`, {
         count: "exact",
       })
       .eq("tenant_id", tenantId)
@@ -96,7 +100,8 @@ export async function listProjectDocuments(
     return (companyId ? base.eq("company_id", companyId) : base.eq("contact_id", contactId))
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
-      .limit(FIVE_ROWS);
+      .limit(FIVE_ROWS)
+      .returns<InvoiceRow[]>();
   };
 
   const quoteSelect =
@@ -134,7 +139,10 @@ export async function listProjectDocuments(
 
   const invoiceRows = invoices.data.rows;
   const rows: ProjectDocument[] = invoiceRows.map((row) => {
-    const paid = (row.payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+    const paid = receivedOnly(row.payments).reduce(
+      (sum, payment) => sum + Number(payment.amount_cents),
+      0,
+    );
     const owed = row.state === "sent" ? Math.max(Number(row.total_cents) - paid, 0) : 0;
     return {
       id: row.id,

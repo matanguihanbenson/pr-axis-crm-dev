@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-words";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, type Result } from "./result";
 import type { CardMoneyOwed, OpportunityCard } from "./types";
 
@@ -11,7 +12,7 @@ type InvoiceOwedRow = {
   currency: string | null;
   state: CustomerInvoiceState;
   total_cents: number | string;
-  payments: Array<{ amount_cents: number | string }> | null;
+  payments: Array<{ amount_cents: number | string; refunded_at?: string | null }> | null;
 };
 
 /**
@@ -36,17 +37,19 @@ export async function attachPipelineCardFacts(
   );
   if (!tenant.ok) return tenant;
   const currency = tenant.data?.currency_code ? tenant.data.currency_code.toUpperCase() : null;
-  const result = await query<InvoiceOwedRow[]>(() =>
-    supabase
+  const result = await query<InvoiceOwedRow[]>(async () => {
+    const payments = await paymentsEmbed(supabase);
+    return supabase
       .from("customer_invoices")
       .select(
-        "contact_id, due_date, currency, state, total_cents, payments:customer_invoice_payments(amount_cents)",
+        `contact_id, due_date, currency, state, total_cents, payments:${payments}`,
       )
       .eq("tenant_id", tenantId)
       .in("contact_id", contactIds)
       .eq("state", "sent")
-      .order("due_date", { ascending: true }),
-  );
+      .order("due_date", { ascending: true })
+      .returns<InvoiceOwedRow[]>();
+  });
   if (!result.ok) return result;
 
   const rows = Array.isArray(result.data) ? result.data : [];
@@ -57,7 +60,7 @@ export async function attachPipelineCardFacts(
     // is no amount to show.
     if (!currency || (row.currency ?? "").toUpperCase() !== currency) continue;
     const totalCents = Number(row.total_cents);
-    const paidCents = (row.payments ?? []).reduce((sum, payment) => {
+    const paidCents = receivedOnly(row.payments).reduce((sum, payment) => {
       const amount = Number(payment.amount_cents);
       return Number.isFinite(amount) && amount > 0 ? sum + amount : sum;
     }, 0);

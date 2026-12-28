@@ -13,6 +13,7 @@ import {
   type MoneyMonthPayment,
 } from "@/lib/money-month";
 import { getMoneyAtAGlance } from "./money";
+import { receivedOnly, withoutRefunded, paymentsEmbed } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type RawMonthInvoice = {
@@ -22,12 +23,13 @@ type RawMonthInvoice = {
   currency: string | null;
   paid_by_payments: boolean | null;
   paid_at: string | null;
-  payments: Array<{ amount_cents: number | string }> | null;
+  payments: Array<{ amount_cents: number | string; refunded_at?: string | null }> | null;
 };
 
 type RawPayment = {
   amount_cents: number | string;
   paid_on: string;
+  refunded_at?: string | null;
 };
 
 export type MoneyThisMonthInvoice = {
@@ -86,10 +88,11 @@ export async function getMoneyThisMonth(
   const [glance, monthInvoices, monthPayments] = await Promise.all([
     getMoneyAtAGlance(supabase, tenantId, today),
     query<RawMonthInvoice[]>(async () => {
+      const payments = await paymentsEmbed(supabase);
       const { data, error } = await supabase
         .from("customer_invoices")
         .select(
-          "state, issue_date, total_cents, currency, paid_by_payments, paid_at, payments:customer_invoice_payments(amount_cents)",
+          `state, issue_date, total_cents, currency, paid_by_payments, paid_at, payments:${payments}`,
         )
         .eq("tenant_id", tenantId)
         .or(
@@ -98,12 +101,16 @@ export async function getMoneyThisMonth(
       return { data: (data as RawMonthInvoice[] | null) ?? [], error };
     }),
     query<RawPayment[]>(async () => {
-      const { data, error } = await supabase
-        .from("customer_invoice_payments")
-        .select("amount_cents, paid_on")
-        .eq("tenant_id", tenantId)
-        .gte("paid_on", sixMonthStart)
-        .lte("paid_on", today);
+      const request = await withoutRefunded(
+        supabase,
+        supabase
+          .from("customer_invoice_payments")
+          .select("amount_cents, paid_on")
+          .eq("tenant_id", tenantId)
+          .gte("paid_on", sixMonthStart)
+          .lte("paid_on", today),
+      );
+      const { data, error } = await request;
       return { data: (data as RawPayment[] | null) ?? [], error };
     }),
   ]);
@@ -113,7 +120,7 @@ export async function getMoneyThisMonth(
 
   const invoices: MoneyMonthInvoice[] = monthInvoices.data.flatMap((row) => {
     if (!INVOICE_STATES.has(row.state as MoneyMonthInvoice["state"])) return [];
-    const paidCents = (row.payments ?? []).reduce(
+    const paidCents = receivedOnly(row.payments).reduce(
       (sum, payment) => sum + Number(payment.amount_cents ?? 0),
       0,
     );

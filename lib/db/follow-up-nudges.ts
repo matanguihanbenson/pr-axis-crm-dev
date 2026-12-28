@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { invoiceMoneyWords, invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-words";
 import { quoteTotalWords, quoteView, type QuoteAnswerSource, type QuoteStatus } from "@/lib/quotes-words";
 import { query, type Result } from "./result";
-import { receivedOnly } from "./payment-refunds";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { FOLLOW_UPS_QUIET_DAYS, quoteWaitWords } from "@/lib/follow-up-nudges";
 import type { TaskListItem } from "./tasks";
 
@@ -93,11 +93,12 @@ export async function listFollowUps(
   const code = options.currency ? options.currency.toUpperCase() : null;
 
   const [invoices, quotes, deals, tasks, snoozes] = await Promise.all([
-    query<InvoiceRow[]>(() =>
-      supabase
+    query<InvoiceRow[]>(async () => {
+      const payments = await paymentsEmbed(supabase);
+      return supabase
         .from("customer_invoices")
         .select(
-          "id, number, due_date, state, total_cents, currency, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
+          `id, number, due_date, state, total_cents, currency, created_at, contact:contacts(id, name, email), company:companies(name), payments:${payments}`,
         )
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
@@ -106,8 +107,8 @@ export async function listFollowUps(
         .order("due_date", { ascending: true })
         .order("id", { ascending: true })
         .limit(SCAN_ROWS)
-        .returns<InvoiceRow[]>(),
-    ),
+        .returns<InvoiceRow[]>();
+    }),
     query<
       Array<{
         id: string;

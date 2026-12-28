@@ -3,6 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { paymentMethodWords } from "@/lib/payment-list";
 import type { PaymentListRow } from "./customer-payments";
+import { withoutRefunded } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type Relation = { number: string; currency: string; contact: Joined; company: Joined } | null;
@@ -44,18 +45,22 @@ export async function readPaymentsBiggest(
   tenantId: string,
   options: { currency: string; page: number; pageSize: number },
 ): Promise<Result<BiggestPayments>> {
-  const result = await query<Row[]>(() =>
-    supabase
+  const result = await query<Row[]>(async () => {
+    const request = supabase
       .from("customer_invoice_payments")
       .select(
         "id, invoice_id, amount_cents, paid_on, method, note, recorded_by, created_at, invoice:customer_invoices(number, currency, contact:contacts(name), company:companies(name))",
       )
-      .eq("tenant_id", tenantId)
+      .eq("tenant_id", tenantId);
+    // Awaiting a PostgREST builder unwraps it to its response type; the builder
+    // is what comes back, so the cast restores it.
+    const filtered = (await withoutRefunded(supabase, request)) as unknown as typeof request;
+    return filtered
       .order("amount_cents", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(BIGGEST_LIMIT)
-      .returns<Row[]>(),
-  );
+      .returns<Row[]>();
+  });
   if (!result.ok) return result;
 
   const code = options.currency.toUpperCase();

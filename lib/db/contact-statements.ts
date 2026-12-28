@@ -8,6 +8,7 @@ import {
   type ContactStatementInvoiceInput,
 } from "@/lib/contact-statement";
 import { todayIn } from "@/lib/db/quotes";
+import { paymentsEmbed } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type Joined<T> = T | T[] | null;
@@ -39,8 +40,9 @@ type RawStatementInvoice = ContactStatementInvoiceInput & {
 const CONTACT_SELECT =
   "id, name, tenant_id, tenant:tenants(business_name, logo_url, currency_code, timezone)";
 const TOKEN_CONTACT_SELECT = `id, name, tenant_id, statement_token, tenant:tenants(business_name, logo_url, currency_code, timezone)`;
-const INVOICE_SELECT =
-  "id, number, state, issue_date, due_date, currency, total_cents, token, created_at, payments:customer_invoice_payments(amount_cents, refunded_at)";
+function invoiceSelect(payments: string): string {
+  return `id, number, state, issue_date, due_date, currency, total_cents, token, created_at, payments:${payments}`;
+}
 
 async function readStatement(
   supabase: SupabaseClient,
@@ -51,10 +53,11 @@ async function readStatement(
   const tenant = one(contact.tenant);
   const tenantId = contact.tenant_id;
   const contactId = contact.id;
+  const payments = await paymentsEmbed(supabase);
   const invoices = await query<RawStatementInvoice[]>(() =>
     supabase
       .from("customer_invoices")
-      .select(INVOICE_SELECT)
+      .select(invoiceSelect(payments))
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
       .eq("contact_id", contactId)

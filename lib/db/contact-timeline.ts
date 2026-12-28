@@ -26,6 +26,7 @@ import { workWords } from "@/lib/visit-words";
 import { getContactVisits, visitStatusWords, type Visit } from "./contact-visits";
 import { getContact } from "./contacts";
 import { previewOf, untilWords } from "./contact-page";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, type Result } from "./result";
 import { todayIn } from "./quotes";
 
@@ -224,18 +225,20 @@ export async function getContactTimelinePage(
           )
         : Promise.resolve({ ok: true as const, data: [] as QuoteRow[] }),
       features.hasInvoices
-        ? query<InvoiceRow[]>(() =>
-            supabase
+        ? query<InvoiceRow[]>(async () => {
+            const payments = await paymentsEmbed(supabase, "id, amount_cents, method, paid_on, created_at");
+            return supabase
               .from("customer_invoices")
               .select(
-                "id, number, state, currency, total_cents, due_date, sent_at, paid_at, created_at, customer_invoice_payments(id, amount_cents, method, paid_on, created_at)",
+                `id, number, state, currency, total_cents, due_date, sent_at, paid_at, created_at, ${payments}`,
               )
               .eq("tenant_id", tenantId)
               .is("deleted_at", null)
               .eq("contact_id", contactId)
               .order("created_at", { ascending: false })
-              .limit(BULK_LIMIT),
-          )
+              .limit(BULK_LIMIT)
+              .returns<InvoiceRow[]>();
+          })
         : Promise.resolve({ ok: true as const, data: [] as InvoiceRow[] }),
       features.hasTasks
         ? query<TaskHistoryRow[]>(() =>
@@ -357,7 +360,10 @@ export async function getContactTimelinePage(
   for (const row of invoiceRows) {
     const invoiceCurrency = row.currency ?? currency;
     const payments = row.customer_invoice_payments ?? [];
-    const paidCents = payments.reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+    const paidCents = receivedOnly(payments).reduce(
+      (sum, payment) => sum + Number(payment.amount_cents),
+      0,
+    );
     const closed = row.state === "paid" || row.state === "void";
     const owedCents = closed ? 0 : Math.max(0, Number(row.total_cents) - paidCents);
     const overdueDays = invoiceOverdueDaysFor(row.state, row.due_date, owedCents, today);
@@ -416,6 +422,8 @@ export async function getContactTimelinePage(
         href: `/invoices/${row.id}`,
       });
     }
+    // A refunded payment stays in the timeline on purpose: it is history, and
+    // only the owed sums above leave it out.
     for (const payment of payments) {
       entries.push({
         key: `payment-${row.id}-${payment.id}`,

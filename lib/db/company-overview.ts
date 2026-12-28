@@ -12,6 +12,7 @@ import {
   type QuoteAnswerSource,
   type QuoteStatus,
 } from "@/lib/quotes-words";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, type Result } from "./result";
 import { taskDueWords } from "./tasks";
 
@@ -108,7 +109,7 @@ type InvoiceRow = {
   total_cents: number | string;
   currency: string;
   paid_at: string | null;
-  payments: Array<{ amount_cents: number | string; paid_on: string }> | null;
+  payments: Array<{ amount_cents: number | string; paid_on: string; refunded_at?: string | null }> | null;
 };
 type VisitRow = {
   id: string;
@@ -210,6 +211,7 @@ export async function getCompanyOverview(
   );
   if (!contactsResult.ok) return contactsResult;
   const contactIds = contactsResult.data.map((contact) => contact.id);
+  const payments = await paymentsEmbed(supabase);
 
   const quotesPromise = features.hasQuotes && contactIds.length
     ? query<QuoteRow[]>(() =>
@@ -230,11 +232,12 @@ export async function getCompanyOverview(
         supabase
           .from("customer_invoices")
           .select(
-            "id, state, due_date, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
+            `id, state, due_date, total_cents, currency, paid_at, payments:${payments}`,
           )
           .eq("tenant_id", tenantId)
           .is("deleted_at", null)
-          .eq("company_id", companyId),
+          .eq("company_id", companyId)
+          .returns<InvoiceRow[]>(),
       )
     : Promise.resolve({ ok: true as const, data: [] as InvoiceRow[] });
 
@@ -243,11 +246,12 @@ export async function getCompanyOverview(
         supabase
           .from("customer_invoices")
           .select(
-            "id, state, due_date, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
+            `id, state, due_date, total_cents, currency, paid_at, payments:${payments}`,
           )
           .eq("tenant_id", tenantId)
           .is("deleted_at", null)
-          .in("contact_id", contactIds),
+          .in("contact_id", contactIds)
+          .returns<InvoiceRow[]>(),
       )
     : Promise.resolve({ ok: true as const, data: [] as InvoiceRow[] });
 
@@ -350,7 +354,7 @@ export async function getCompanyOverview(
 
   const invoiceRows = new Map<string, InvoiceRow>();
   for (const row of [...companyInvoicesResult.data, ...contactInvoicesResult.data]) {
-    invoiceRows.set(row.id, row);
+    invoiceRows.set(row.id, { ...row, payments: receivedOnly(row.payments) });
   }
   let unpaidInvoiceCount = 0;
   let unpaidInvoiceCents = 0;

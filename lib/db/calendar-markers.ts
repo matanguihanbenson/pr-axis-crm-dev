@@ -11,6 +11,7 @@ import {
   type CalendarMarkerQuoteInput,
 } from "@/lib/calendar-markers";
 import { monthRange } from "@/lib/utils/calendar-week";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type EmptyResult<T> = { ok: true; data: T };
@@ -39,11 +40,12 @@ export async function getCalendarMarkers(
 
   const invoicesRead =
     showMoney && options.includeInvoices
-      ? query<CalendarMarkerInvoiceInput[]>(() =>
-          supabase
+      ? query<CalendarMarkerInvoiceInput[]>(async () => {
+          const payments = await paymentsEmbed(supabase);
+          return supabase
             .from("customer_invoices")
             .select(
-              "id, number, due_date, state, total_cents, currency, payments:customer_invoice_payments(amount_cents)",
+              `id, number, due_date, state, total_cents, currency, payments:${payments}`,
             )
             .eq("tenant_id", tenantId)
             .is("deleted_at", null)
@@ -52,8 +54,8 @@ export async function getCalendarMarkers(
             .lte("due_date", to)
             .order("due_date", { ascending: true })
             .order("id", { ascending: true })
-            .returns<CalendarMarkerInvoiceInput[]>(),
-        )
+            .returns<CalendarMarkerInvoiceInput[]>();
+        })
       : none<CalendarMarkerInvoiceInput[]>([]);
 
   const quotesRead =
@@ -130,7 +132,7 @@ export async function getCalendarMarkers(
       includeQuotes: options.includeQuotes,
       includeProjects: options.includeProjects,
       includeExpenses: options.includeExpenses,
-      invoices: invoices.data,
+      invoices: invoices.data.map((row) => ({ ...row, payments: receivedOnly(row.payments) })),
       quotes: quotes.data,
       projects: projects.data,
       expenses: expenses.data,

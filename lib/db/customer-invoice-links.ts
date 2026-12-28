@@ -8,7 +8,7 @@ import {
   type QuoteLineView,
 } from "@/lib/quotes-words";
 import { query, type Result } from "./result";
-import { receivedOnly } from "./payment-refunds";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 
 type Joined<T> = T | T[] | null;
 
@@ -114,8 +114,8 @@ export type CustomerInvoiceForSend = {
   lines: QuoteLineView[];
 };
 
-const SEND_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, created_at, refunded_at), tenant:tenants(business_name, logo_url, theme, mode, business_phone, contact_phone, contact_email, booking_link), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
+const sendSelect = (payments: string) =>
+  `id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name, email), company:companies(name), payments:${payments}, tenant:tenants(business_name, logo_url, theme, mode, business_phone, contact_phone, contact_email, booking_link), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)`;
 
 /**
  * One invoice for the send path. It runs for one business and reads only that
@@ -126,12 +126,14 @@ export async function getCustomerInvoiceForSend(
   tenantId: string,
   id: string,
 ): Promise<Result<CustomerInvoiceForSend | null>> {
+  const paymentColumns = await paymentsEmbed(admin);
   const result = await query<SendRow | null>(() =>
     admin
       .from("customer_invoices")
-      .select(SEND_SELECT)
+      .select(sendSelect(paymentColumns))
       .eq("tenant_id", tenantId)
       .eq("id", id)
+      .returns<SendRow>()
       .maybeSingle(),
   );
   if (!result.ok) return result;
@@ -317,8 +319,8 @@ type TokenRow = {
   payments: TokenPaymentRow[] | null;
 };
 
-const TOKEN_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(amount_cents, paid_on, created_at, refunded_at), tenant:tenants(business_name, logo_url, timezone, payment_instructions)";
+const tokenSelect = (payments: string) =>
+  `id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:${payments}, tenant:tenants(business_name, logo_url, timezone, payment_instructions)`;
 
 /**
  * What the customer's link shows. The read runs with the service role client,
@@ -331,14 +333,16 @@ export async function getCustomerInvoiceByToken(
   token: string,
 ): Promise<Result<CustomerInvoiceTokenView>> {
   if (!/^[0-9a-f]{32,64}$/i.test(token)) return { ok: true, data: EMPTY_VIEW };
+  const paymentColumns = await paymentsEmbed(admin);
   const row = await query<TokenRow | null>(() =>
     admin
       .from("customer_invoices")
-      .select(TOKEN_SELECT)
+      .select(tokenSelect(paymentColumns))
       .eq("token", token)
       .is("deleted_at", null)
       .in("state", ["sent", "paid"])
-      .maybeSingle<TokenRow>(),
+      .returns<TokenRow>()
+      .maybeSingle(),
   );
   if (!row.ok) return row;
   if (!row.data) return { ok: true, data: EMPTY_VIEW };

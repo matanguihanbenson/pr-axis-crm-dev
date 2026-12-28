@@ -16,7 +16,7 @@ import {
 } from "@/lib/report-income";
 import { countedMoney, moneyByMonth, readMoneyReceived } from "./money-received";
 import { query, queryPage, type Result } from "./result";
-import { receivedOnly, withoutRefunded } from "./payment-refunds";
+import { paymentsEmbed, receivedOnly, withoutRefunded } from "./payment-refunds";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
@@ -362,13 +362,15 @@ export async function getReports(
         .gte("created_at", range.startIso)
         .lt("created_at", range.endIso),
     ),
-    query<InvoiceRow[]>(() =>
-      supabase
+    query<InvoiceRow[]>(async () => {
+      const payments = await paymentsEmbed(supabase);
+      return supabase
         .from("customer_invoices")
-        .select("due_date, total_cents, payments:customer_invoice_payments(amount_cents, refunded_at)")
+        .select(`due_date, total_cents, payments:${payments}`)
         .eq("tenant_id", tenantId)
-        .eq("state", "sent"),
-    ),
+        .eq("state", "sent")
+        .returns<InvoiceRow[]>();
+    }),
     query<VisitRow[]>(() =>
       supabase
         .from("appointments")
@@ -753,22 +755,26 @@ export async function getReportClients(
     }),
     // An invoice marked paid by hand has no payment row, so the Clients tab reads
     // it here and adds the rest of its total on its own paid day.
-    query<ClientHandPaidRow[]>(() =>
-      supabase
+    query<ClientHandPaidRow[]>(async () => {
+      const payments = await paymentsEmbed(supabase);
+      return supabase
         .from("customer_invoices")
-        .select("contact_id, total_cents, paid_at, payments:customer_invoice_payments(amount_cents, refunded_at)")
+        .select(`contact_id, total_cents, paid_at, payments:${payments}`)
         .eq("tenant_id", tenantId)
         .eq("state", "paid")
         .gte("paid_at", fromIso)
-        .lt("paid_at", endExclusive),
-    ),
-    query<ClientOwedRow[]>(() =>
-      supabase
+        .lt("paid_at", endExclusive)
+        .returns<ClientHandPaidRow[]>();
+    }),
+    query<ClientOwedRow[]>(async () => {
+      const payments = await paymentsEmbed(supabase);
+      return supabase
         .from("customer_invoices")
-        .select("contact_id, total_cents, payments:customer_invoice_payments(amount_cents, refunded_at)")
+        .select(`contact_id, total_cents, payments:${payments}`)
         .eq("tenant_id", tenantId)
-        .eq("state", "sent"),
-    ),
+        .eq("state", "sent")
+        .returns<ClientOwedRow[]>();
+    }),
     query<Array<{ contact_id: string | null }>>(() =>
       supabase
         .from("customer_invoices")

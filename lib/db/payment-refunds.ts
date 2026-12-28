@@ -57,6 +57,19 @@ export async function withoutRefunded<T>(client: SupabaseClient, request: T): Pr
 }
 
 /**
+ * The payments embed for an invoice select. A select that names a column the
+ * database does not have fails, so the mark is asked for only when the probe
+ * found the column.
+ */
+export async function paymentsEmbed(
+  client: SupabaseClient,
+  columns = "amount_cents",
+): Promise<string> {
+  const mark = (await refundRuleReady(client)) ? `, ${PAYMENT_REFUND_COLUMN}` : "";
+  return `customer_invoice_payments(${columns}${mark})`;
+}
+
+/**
  * The same rule for a payment row that is already in memory: a refunded row
  * counts as nothing until job 2 lets the owner refund one.
  */
@@ -65,6 +78,6 @@ export function countsAsReceived(row: { refunded_at?: string | null }): boolean 
 }
 
 /** The same rule for a list of payment rows already in memory. */
-export function receivedOnly<T>(rows: T[] | null | undefined): T[] {
+export function receivedOnly<T>(rows: readonly T[] | null | undefined): T[] {
   return (rows ?? []).filter((row) => !(row as { refunded_at?: string | null }).refunded_at);
 }

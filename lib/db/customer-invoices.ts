@@ -14,7 +14,7 @@ import { AppError } from "@/lib/errors";
 import { isDepositInvoiceLine } from "@/lib/invoice-deposit";
 import { filterInvoiceRows } from "@/lib/invoice-list";
 import { query, queryPage, type Result } from "./result";
-import { receivedOnly } from "./payment-refunds";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 
 export const INVOICE_PAGE_SIZE = 50;
 
@@ -236,12 +236,13 @@ export async function listCustomerInvoices(
     };
   }
 
-  const result = await queryPage<ListRow>(() => {
+  const result = await queryPage<ListRow>(async () => {
+    const payments = await paymentsEmbed(supabase);
     let request = options.paymentRange
       ? supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+            `id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:${payments}, paidRange:customer_invoice_payments!inner(amount_cents, paid_on)`,
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
@@ -249,7 +250,7 @@ export async function listCustomerInvoices(
       : supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
+            `id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:${payments}`,
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
@@ -266,7 +267,8 @@ export async function listCustomerInvoices(
     return request
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
-      .range(from, to);
+      .range(from, to)
+      .returns<ListRow[]>();
   });
 
   if (!result.ok) return result;
@@ -323,12 +325,13 @@ export async function listCustomerInvoicesForExport(
 
   const pageSize = 1000;
   while (rows.length < total) {
-    const result = await queryPage<ListRow>(() => {
+    const result = await queryPage<ListRow>(async () => {
+      const payments = await paymentsEmbed(supabase);
       let request = options.paymentRange
         ? supabase
             .from("customer_invoices")
             .select(
-              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+              `id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:${payments}, paidRange:customer_invoice_payments!inner(amount_cents, paid_on)`,
               { count: "exact" },
             )
             .eq("tenant_id", tenantId)
@@ -336,7 +339,7 @@ export async function listCustomerInvoicesForExport(
         : supabase
             .from("customer_invoices")
             .select(
-              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
+              `id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:${payments}`,
               { count: "exact" },
             )
             .eq("tenant_id", tenantId)
@@ -352,7 +355,8 @@ export async function listCustomerInvoicesForExport(
       return request
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
-        .range(offset, offset + pageSize - 1);
+        .range(offset, offset + pageSize - 1)
+        .returns<ListRow[]>();
     });
     if (!result.ok) return result;
     total = result.data.total;

@@ -10,6 +10,7 @@ import {
   type ClientProject,
   type ClientQuote,
 } from "@/lib/client-page";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { PROJECT_STAGE_LABEL, isProjectStage } from "@/lib/projects";
 import { query, type Result } from "./result";
 
@@ -73,11 +74,12 @@ type InvoiceRow = {
   state: string;
   total_cents: number | string;
   token: string | null;
-  payments: Array<{ amount_cents: number | string }> | null;
+  payments: Array<{ amount_cents: number | string; refunded_at?: string | null }> | null;
 };
 
-const INVOICE_SELECT =
-  "id, number, issue_date, state, total_cents, token, payments:customer_invoice_payments(amount_cents)";
+function invoiceSelect(payments: string): string {
+  return `id, number, issue_date, state, total_cents, token, payments:${payments}`;
+}
 
 type ProjectRow = {
   id: string;
@@ -112,6 +114,7 @@ export async function getClientPageByToken(
   const tenantId = row.tenant_id;
   const contactId = row.id;
 
+  const payments = await paymentsEmbed(admin);
   const [quotes, invoices, projects] = await Promise.all([
     query<QuoteRow[]>(() =>
       admin
@@ -127,13 +130,14 @@ export async function getClientPageByToken(
     query<InvoiceRow[]>(() =>
       admin
         .from("customer_invoices")
-        .select(INVOICE_SELECT)
+        .select(invoiceSelect(payments))
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
         .eq("contact_id", contactId)
         .in("state", ["sent", "paid", "void"])
         .order("issue_date", { ascending: false })
-        .limit(100),
+        .limit(100)
+        .returns<InvoiceRow[]>(),
     ),
     query<ProjectRow[]>(() =>
       admin
@@ -170,7 +174,10 @@ export async function getClientPageByToken(
     const paidCents =
       invoice.state === "paid"
         ? totalCents
-        : (invoice.payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+        : receivedOnly(invoice.payments).reduce(
+            (sum, payment) => sum + Number(payment.amount_cents),
+            0,
+          );
     return {
       id: invoice.id,
       number: invoice.number,

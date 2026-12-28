@@ -6,7 +6,7 @@ import { invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-
 import { quoteTotalWords, quoteView, type QuoteAnswerSource, type QuoteStatus } from "@/lib/quotes-words";
 import { REPORT_CHASE_ROWS } from "@/lib/report-chase";
 import { query, type Result } from "./result";
-import { receivedOnly } from "./payment-refunds";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 
 const SCAN_ROWS = 30;
 
@@ -86,11 +86,12 @@ export async function getOpenChase(
 
   const contactId = options.contactId ?? null;
   const [invoices, quotes] = await Promise.all([
-    query<InvoiceRow[]>(() => {
+    query<InvoiceRow[]>(async () => {
+      const payments = await paymentsEmbed(supabase);
       const request = supabase
         .from("customer_invoices")
         .select(
-          "id, number, due_date, state, total_cents, currency, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
+          `id, number, due_date, state, total_cents, currency, contact:contacts(id, name, email), company:companies(name), payments:${payments}`,
         )
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)

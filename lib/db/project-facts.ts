@@ -2,6 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-words";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 export type ProjectOwedFact = { count: number; cents: number; oldestDays: number };
@@ -19,7 +20,7 @@ type InvoiceRow = {
   state: CustomerInvoiceState;
   total_cents: number | string;
   currency: string;
-  payments: Array<{ amount_cents: number | string }> | null;
+  payments: Array<{ amount_cents: number | string; refunded_at?: string | null }> | null;
 };
 
 /** Owed facts for the page's client companies, in one tenant-scoped read. */
@@ -36,14 +37,15 @@ export async function readProjectOwed(
     return { ok: true, data: { byCompany, totalCents: 0, otherCurrencies: [] } };
   }
 
+  const payments = await paymentsEmbed(supabase);
   let request = supabase
     .from("customer_invoices")
-    .select("id, company_id, due_date, state, total_cents, currency, payments:customer_invoice_payments(amount_cents)")
+    .select(`id, company_id, due_date, state, total_cents, currency, payments:${payments}`)
     .eq("tenant_id", tenantId)
     .eq("state", "sent")
     .not("company_id", "is", null);
   if (companyIds) request = request.in("company_id", [...companyIds]);
-  const result = await query<InvoiceRow[]>(() => request.limit(500));
+  const result = await query<InvoiceRow[]>(() => request.limit(500).returns<InvoiceRow[]>());
   if (!result.ok) return result;
 
   const code = currency ? currency.toUpperCase() : null;
@@ -55,7 +57,10 @@ export async function readProjectOwed(
       continue;
     }
     if (!row.company_id) continue;
-    const paid = (row.payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+    const paid = receivedOnly(row.payments).reduce(
+      (sum, payment) => sum + Number(payment.amount_cents),
+      0,
+    );
     const owed = Math.max(Number(row.total_cents) - paid, 0);
     const daysLate = invoiceOverdueDaysFor(row.state, row.due_date, owed, today);
     if (daysLate === null) continue;

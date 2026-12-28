@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { withoutRefunded } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 export type ClientPaymentsRow = { key: string; name: string; count: number; cents: number };
@@ -24,15 +25,17 @@ export async function readPaymentsByClient(
   tenantId: string,
   options: { currency: string; since: string },
 ): Promise<Result<ClientPayments>> {
-  const result = await query<Row[]>(() =>
-    supabase
+  const result = await query<Row[]>(async () => {
+    const request = supabase
       .from("customer_invoice_payments")
       .select("amount_cents, invoice:customer_invoices(currency, contact:contacts(name), company:companies(name))")
       .eq("tenant_id", tenantId)
-      .gte("paid_on", options.since)
-      .limit(500)
-      .returns<Row[]>(),
-  );
+      .gte("paid_on", options.since);
+    // Awaiting a PostgREST builder unwraps it to its response type; the builder
+    // is what comes back, so the cast restores it.
+    const filtered = (await withoutRefunded(supabase, request)) as unknown as typeof request;
+    return filtered.limit(500).returns<Row[]>();
+  });
   if (!result.ok) return result;
 
   const code = options.currency.toUpperCase();

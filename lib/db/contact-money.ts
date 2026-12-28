@@ -5,6 +5,7 @@ import {
   mapContactMoney,
   type ContactMoneyData,
 } from "@/lib/contact-money";
+import { paymentsEmbed, receivedOnly } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type RawContactMoneyInvoice = {
@@ -18,7 +19,7 @@ type RawContactMoneyInvoice = {
   created_at: string;
   paid_at: string | null;
   paid_by_payments: boolean | null;
-  payments: Array<{ amount_cents: number | string; paid_on: string }> | null;
+  payments: Array<{ amount_cents: number | string; paid_on: string; refunded_at?: string | null }> | null;
 };
 
 /**
@@ -40,10 +41,11 @@ export async function getContactMoney(
   },
 ): Promise<Result<ContactMoneyData>> {
   const result = await query<RawContactMoneyInvoice[]>(async () => {
+    const payments = await paymentsEmbed(supabase);
     const { data, error } = await supabase
       .from("customer_invoices")
       .select(
-        "id, number, state, total_cents, currency, issue_date, due_date, created_at, paid_at, paid_by_payments, payments:customer_invoice_payments(amount_cents, paid_on)",
+        `id, number, state, total_cents, currency, issue_date, due_date, created_at, paid_at, paid_by_payments, payments:${payments}`,
       )
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
@@ -56,7 +58,9 @@ export async function getContactMoney(
   if (!result.ok) return result;
   return {
     ok: true,
-    data: mapContactMoney(result.data, {
+    data: mapContactMoney(
+      result.data.map((row) => ({ ...row, payments: receivedOnly(row.payments) })),
+      {
       today: options.today,
       timeZone: options.timeZone,
       currency: options.currency ?? null,

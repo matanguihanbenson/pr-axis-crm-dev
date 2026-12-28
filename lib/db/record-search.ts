@@ -17,6 +17,7 @@ import {
 import { formatDate } from "@/lib/utils/format";
 import { formatMoney } from "@/lib/utils/money";
 import { escapeLikePattern, escapeOrValue } from "@/lib/utils/postgrest";
+import { withoutRefunded } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type Joined<T> = T | T[] | null;
@@ -438,14 +439,18 @@ export async function searchBusinessRecords(
         const filters = [`note.ilike.${orPattern}`];
         if (invoiceIds.length > 0) filters.push(`invoice_id.in.(${invoiceIds.join(",")})`);
         return query<{ rows: RecordSearchItem[]; total: number }>(async () => {
-          const { data, count, error } = await supabase
+          const request = supabase
             .from("customer_invoice_payments")
             .select(
               "id, amount_cents, paid_on, invoice:customer_invoices!inner(id, number, currency, contact:contacts(name), company:companies(name))",
               { count: "exact" },
             )
             .eq("tenant_id", tenantId)
-            .or(filters.join(","))
+            .or(filters.join(","));
+          // Awaiting a PostgREST builder unwraps it to its response type; the
+          // builder is what comes back, so the cast restores it.
+          const filtered = (await withoutRefunded(supabase, request)) as unknown as typeof request;
+          const { data, count, error } = await filtered
             .order("paid_on", { ascending: false })
             .order("id", { ascending: false })
             .limit(limit);

@@ -794,6 +794,8 @@ export async function* tenantDataExportChunks(
   }
   yield "]";
 
+  // The export keeps every payment row on purpose, a refunded one too: it is
+  // the owner's history, not a money total.
   yield `,"payments":[`;
   first = true;
   for await (const page of pagedRows(pageSize, (from, to) =>
