@@ -33,8 +33,8 @@ import { getExpenseCategories } from "@/lib/db/report-expense-categories";
 import {
   REPORT_EXPENSE_CATEGORIES_DAYS,
 } from "@/lib/report-expense-categories";
-import { readReceivedCents, readTaxPercent } from "@/lib/db/tax-set-aside";
-import { TAX_SET_ASIDE_DAYS } from "@/lib/tax-set-aside";
+import { readReceivedByQuarter, readReceivedCents, readTaxPercent } from "@/lib/db/tax-set-aside";
+import { TAX_QUARTERS, TAX_SET_ASIDE_DAYS, taxQuarterOf } from "@/lib/tax-set-aside";
 import { CLIENT_WORTH_DAYS } from "@/lib/client-worth";
 import { getTimeByClient } from "@/lib/db/reports-time-clients";
 import { TIME_BY_CLIENT_DAYS } from "@/lib/report-time-clients";
@@ -1152,6 +1152,25 @@ export default async function ReportsPage({
       : { ok: true as const, data: null };
   const taxPercent = taxPercentResult.ok ? taxPercentResult.data : null;
   const taxWindow = { from: addDays(today, -(TAX_SET_ASIDE_DAYS - 1)), to: today };
+  const taxQuarterResult =
+    view === "clients" && taxPercent !== null
+      ? await readReceivedByQuarter(
+          supabase,
+          tenant.id,
+          Number(today.slice(0, 4)),
+          tenant.currency_code ?? null,
+        )
+      : null;
+  const taxQuarterRows =
+    taxQuarterResult?.ok && taxPercent !== null
+      ? TAX_QUARTERS.map((quarter, index) => ({
+          key: quarter.key,
+          label: quarter.label,
+          receivedCents: taxQuarterResult.data.quarters[index] ?? 0,
+          isCurrent: taxQuarterOf(today) === index + 1,
+        }))
+      : [];
+
   const taxReceivedResult =
     view === "clients" && taxPercent !== null
       ? await readReceivedCents(supabase, tenant.id, taxWindow)
@@ -1343,6 +1362,8 @@ export default async function ReportsPage({
             percent={taxPercent}
             receivedCents={taxReceivedResult.data}
             currency={tenant.currency_code}
+            quarters={taxQuarterResult?.ok ? taxQuarterRows : []}
+            otherCurrencies={taxQuarterResult?.ok ? taxQuarterResult.data.otherCurrencies : []}
           />
         ) : null}
 

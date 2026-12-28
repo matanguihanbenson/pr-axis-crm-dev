@@ -235,7 +235,10 @@ test("the Expenses page reads the grouped views, keeps URL filters and shows the
   assert.match(page, /logPageFailure\(missing\.error/);
   assert.match(page, /logPageFailure\(repeats\.error/);
   assert.match(page, /PanelError/);
-  assert.match(page, /filter: filter \?\? undefined,\s*today,/);
+  assert.match(
+    page,
+    /filter: filter \?\? undefined,\s*category: categoryKey \?\? undefined,\s*search: searchQuery \|\| undefined,\s*today,/,
+  );
   assert.equal(page.includes('from("expenses")'), false, "the page reads expenses through db readers only");
   assert.match(db, /if \(options\.filter === "this-month"\)/);
   assert.match(db, /options\.filter === "last-month"/);

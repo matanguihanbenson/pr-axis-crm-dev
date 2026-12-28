@@ -56,8 +56,9 @@ test("the share lives in the core_crm module config row, like quote templates", 
   assert.ok(reader.includes("readModuleConfig"));
   assert.ok(reader.includes("TAX_SET_ASIDE_KEY"));
   assert.equal(TAX_SET_ASIDE_KEY, "taxSharePercent");
-  // One bounded read over the payments for the window.
-  assert.equal(reader.split('from("customer_invoice_payments")').length - 1, 1);
+  // One bounded read over the payments for the 90 day window, and one for the
+  // quarters of the year; neither loops over rows with a query.
+  assert.equal(reader.split('from("customer_invoice_payments")').length - 1, 2);
   assert.ok(reader.includes('.gte("paid_on", window.from)'));
   assert.ok(reader.includes('.lte("paid_on", window.to)'));
 
