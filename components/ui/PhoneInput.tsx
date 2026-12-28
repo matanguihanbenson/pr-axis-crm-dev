@@ -69,7 +69,7 @@ export function PhoneInput({
   }
 
   return (
-    <fieldset disabled={isDisabled} className={className}>
+    <fieldset disabled={isDisabled} className={`min-w-0${className ? ` ${className}` : ""}`}>
       <legend className="mb-1 text-sm font-medium text-ink">{label}</legend>
       <section className="flex min-w-0 gap-2">
         <Selector

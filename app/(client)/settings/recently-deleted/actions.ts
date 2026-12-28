@@ -14,6 +14,7 @@ import {
   restoredMessage,
   type RecentlyDeletedType,
 } from "@/lib/recently-deleted";
+import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 
 export type RestoreResult = { error: string | null; message: string | null };
@@ -36,6 +37,8 @@ export async function restoreRecentlyDeletedAction(
 
     const supabase = await getServerSupabase();
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
     const nameRead = await supabase
       .from(
@@ -51,10 +54,10 @@ export async function restoreRecentlyDeletedAction(
       raw?.title?.trim() ||
       "the record";
 
-    const restored = await restoreDeletedRecord(supabase, tenantId, type as RecentlyDeletedType, id);
+    const restored = await restoreDeletedRecord(admin, tenantId, type as RecentlyDeletedType, id);
     if (!restored.ok) {
       await failAction(restored.error, { tenantId, module: "settings" });
-      return { error: RECENTLY_DELETED_COPY.failedTitle, message: null };
+      return { error: RECENTLY_DELETED_COPY.failedBody, message: null };
     }
 
     revalidatePath("/settings/recently-deleted");
@@ -66,7 +69,7 @@ export async function restoreRecentlyDeletedAction(
   } catch (cause) {
     if (!(cause instanceof AppError)) throw cause;
     const message = await failAction(cause, { tenantId, module: "settings" });
-    return { error: message || RECENTLY_DELETED_COPY.failedTitle, message: null };
+    return { error: message || RECENTLY_DELETED_COPY.failedBody, message: null };
   }
 }
 
@@ -88,9 +91,11 @@ export async function deleteRecordAction(type: string, id: string): Promise<Dele
 
     const supabase = await getServerSupabase();
     if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
 
     const deleted = await deleteRecord(
-      supabase,
+      admin,
       tenantId,
       type as RecentlyDeletedType,
       id,

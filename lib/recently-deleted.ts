@@ -33,6 +33,7 @@ export const RECENTLY_DELETED_COPY = {
   unknownActor: "Unknown",
   restoredTitle: "Restored",
   failedTitle: "Not restored",
+  failedBody: "The record could not be restored. Check the record and try again.",
   infoTitle: "Recently deleted",
   infoBody:
     "Deleting a client, project, invoice or quote hides it and keeps it here for 30 days. Restore puts it back with its business and its links, exactly as it was. Nothing on this page deletes a record for good, and nothing else is changed. After 30 days the record is no longer listed or restorable.",

@@ -39,7 +39,8 @@ export function ClientWorthCard({ data }: { data: ClientWorthData }) {
         {data.rows.length === 0 ? (
           <p className="text-sm text-muted">{CLIENT_WORTH_COPY.empty}</p>
         ) : (
-          <ul className="divide-y divide-hairline">
+          <div className="overflow-x-auto">
+          <ul className="min-w-[28rem] divide-y divide-hairline">
             <li className="flex items-center justify-between gap-3 py-1 text-xs text-muted">
               <span className="min-w-0">{" "}</span>
               <span className="flex shrink-0 items-center gap-3">
@@ -81,6 +82,7 @@ export function ClientWorthCard({ data }: { data: ClientWorthData }) {
               );
             })}
           </ul>
+          </div>
         )}
       </CardBody>
     </Card>

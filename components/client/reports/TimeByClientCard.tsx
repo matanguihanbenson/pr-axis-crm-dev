@@ -32,7 +32,8 @@ export function TimeByClientCard({ data }: { data: TimeByClientData }) {
           })}
         </p>
         {rows.length > 0 ? (
-          <ul className="divide-y divide-hairline">
+          <div className="overflow-x-auto">
+          <ul className="min-w-[20rem] divide-y divide-hairline">
             <li className="flex items-center justify-between gap-3 py-1 text-xs text-muted">
               <span className="min-w-0">{""}</span>
               <span className="flex shrink-0 items-center gap-3">
@@ -75,6 +76,7 @@ export function TimeByClientCard({ data }: { data: TimeByClientData }) {
               </li>
             ) : null}
           </ul>
+          </div>
         ) : null}
         {data.ownRateCount > 0 ? (
           <p className="text-xs text-muted">

@@ -64,7 +64,7 @@ export function ContactForm({
     <form onSubmit={submit} className="space-y-4">
       <input type="hidden" name="contactId" value={contact.id} />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
           label="Name"
           id="name"
