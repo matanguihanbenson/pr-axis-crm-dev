@@ -6722,7 +6722,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open the payment and press **Mark as refunded** to take the full amount back out of your totals, or press **Undo the refund** to count it as received again. Only the full amount can be refunded, and a refunded payment is not deleted.",
     steps: [
       {
-        text: "Open the payment page for the invoice. The page shows the amount, the client, the invoice number, **Day it arrived**, **How it arrived** and **Recorded by**, with **Mark as refunded** for a payment that counts as received.",
+        text: "Open the payment page from the invoice **Payment history**, or from a row on **Payments**. Read [[calendar-reviews/open-a-payment]] to see how to reach it. The page shows the amount, the client, the invoice number, **Day it arrived**, **How it arrived** and **Recorded by**, with **Mark as refunded** for a payment that counts as received.",
         see: "A link back to **Payments**, the invoice link, and the payment details.",
       },
       {
@@ -6759,10 +6759,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the payment is not in the **Payments** list, clear the filters. A refunded payment stays in the list when **All payments** is chosen.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/payments-page]] to see what the Payments list counts, and [[calendar-reviews/invoice-page]] to see how a refunded payment shows on the invoice.",
-    related: ["calendar-reviews/payments-page", "calendar-reviews/invoice-page", "calendar-reviews/invoices"],
+      "Read [[calendar-reviews/payments-page]] to see what the Payments list counts, [[calendar-reviews/refunds-page]] for every refund in the range, and [[calendar-reviews/invoice-page]] to see how a refunded payment shows on the invoice.",
+    related: ["calendar-reviews/payments-page", "calendar-reviews/invoice-page", "calendar-reviews/invoices", "calendar-reviews/refunds-page", "calendar-reviews/open-a-payment"],
     source:
-      "app/(client)/payments/[id]/page.tsx; components/client/payments/PaymentRefundPanel.tsx; lib/payment-refund-words.ts; lib/db/customer-payment-refunds.ts; app/(client)/payments/actions.ts; components/client/invoices/InvoicePayments.tsx; app/(client)/payments/page.tsx; supabase/migrations/20261228230000_invoice_payment_refunds.sql; supabase/migrations/20261228240000_invoice_payment_refund_sums.sql",
+      "app/(client)/payments/[id]/page.tsx; components/client/payments/PaymentRefundPanel.tsx; lib/payment-refund-words.ts; lib/db/customer-payment-refunds.ts; app/(client)/payments/actions.ts; components/client/invoices/InvoicePayments.tsx; app/(client)/payments/page.tsx; supabase/migrations/20261228230000_invoice_payment_refunds.sql; supabase/migrations/20261228240000_invoice_payment_refund_sums.sql; supabase/migrations/20261228250000_invoice_payment_refund_writes.sql; lib/db/customer-invoices.ts",
     labels: [
       "Mark as refunded",
       "Mark this payment as refunded?",
@@ -6801,7 +6801,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "The Payments page",
     answer:
-      "**Payments** lists every payment recorded on your invoices in one place. Use it to see the month strip and **Still owing**, filter by month, date, method or search, read the count and total, open the invoice, or download the filtered list as a CSV file. The month strip adds only the payments you record on an invoice, on the **Day it arrived** you enter for each one.",
+      "**Payments** lists every payment recorded on your invoices in one place. Use it to see the month strip and **Still owing**, filter by month, date, method or search, read the count and total, open a payment or the invoice, or download the filtered list as a CSV file. The month strip adds only the payments you record on an invoice, on the **Day it arrived** you enter for each one.",
     steps: [
       {
         text: "Open **Payments** in the sidebar.",
@@ -6833,7 +6833,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       },
       {
         text: "Read a row: **Date**, **Client**, **Invoice**, **Amount**, **Method**, **Reference**, **Company** and **Recorded by**.",
-        see: "**No contact** or **No company** when that fact is missing, **No reference** when the note is empty, and **Team member** when no name is set. Press the invoice number to open the invoice. Rows show newest first.",
+        see: "**No contact** or **No company** when that fact is missing, **No reference** when the note is empty, and **Team member** when no name is set. Press a row, or **Received** or **Refunded** in **Status**, to open [[calendar-reviews/open-a-payment]]. Press the invoice number to open the invoice. Rows show newest first.",
       },
       {
         text: "Press **Download this list** to download the filtered list. The file uses the same filters and rows as the list.",
@@ -6853,8 +6853,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If a payment is missing, clear the month, date range, method, search and invoice filter. Only recorded payments show here. A hand-paid invoice with no recorded payment does not show.",
     ],
     whatHappensNext:
-      "Open an invoice from its number to record another payment, or read [[calendar-reviews/invoice-page]] and [[calendar-reviews/invoices-page]].",
-    related: ["calendar-reviews/invoice-page", "calendar-reviews/invoices-page", "calendar-reviews/invoices"],
+      "Open an invoice from its number to record another payment, read [[calendar-reviews/refunds-page]] for every refund, or read [[calendar-reviews/money-calendar]] for where the money moved each day.",
+    related: ["calendar-reviews/invoice-page", "calendar-reviews/invoices-page", "calendar-reviews/open-a-payment", "calendar-reviews/refunds-page", "calendar-reviews/money-calendar"],
     source:
       "app/(client)/payments/page.tsx; components/client/payments/PaymentsFilters.tsx; components/client/payments/StillOwingCard.tsx; components/client/invoices/InvoicePayments.tsx; lib/payment-list.ts; lib/db/customer-payments.ts; lib/db/money.ts; lib/db/list-export.ts; app/(client)/export/route.ts; supabase/migrations/20261220010000_payments_page.sql; supabase/migrations/20261215008000_customer_invoice_money.sql",
     labels: [
@@ -6921,6 +6921,200 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Invoices",
     ],
     routes: ["/payments", "/invoices/[id]", "/invoices"],
+  },
+  {
+    topic: "calendar-reviews",
+    slug: "open-a-payment",
+    section: "Invoices",
+    title: "Open a payment",
+    answer:
+      "Open one payment from a row on **Payments** or from its status link. The payment page shows how the money arrived, who recorded it, and has **Mark as refunded** for a refund.",
+    steps: [
+      {
+        text: "Open **Payments** and press a row, or press **Received** or **Refunded** in its **Status** column.",
+        see: "The payment page for that payment. You can also open it from **Open the payment** in the invoice **Payment history**, or from a row or invoice number on **Refunds**.",
+      },
+      {
+        text: "Read the payment page.",
+        see: "The amount and client at the top, then **Invoice** with a link to the invoice, **Day it arrived**, **How it arrived**, **Recorded by** and the note if one was typed. **Payments** at the top takes you back to the list. A refunded payment also shows **Refunded** with its day and reason, and **Undo the refund** instead of **Mark as refunded**.",
+      },
+      {
+        text: "Press **Mark as refunded** when the payment counts as received and you want to give the money back.",
+        see: "The dialog **Mark this payment as refunded?** opens. Read [[calendar-reviews/refund-a-payment]] for the rest of the refund and undo steps.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If **Mark as refunded** is missing, your role cannot see money or edit payments. Ask the owner if you need to refund a payment.",
+      "If the page says **Refunds are off until the database update is applied.**, the database is missing the refund columns. Ask pr-axis support to apply the update.",
+      "If the page says it could not be found, the payment is not in this business or no longer exists. Open **Payments** and press the row again.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/refund-a-payment]] to refund or undo the payment, or [[calendar-reviews/invoice-page]] to see it in **Payment history** on the invoice.",
+    related: ["calendar-reviews/refund-a-payment", "calendar-reviews/payments-page", "calendar-reviews/invoice-page"],
+    source:
+      "app/(client)/payments/[id]/page.tsx; components/client/payments/PaymentRefundPanel.tsx; app/(client)/payments/page.tsx; components/client/invoices/InvoicePayments.tsx; app/(client)/refunds/page.tsx; lib/payment-refund-words.ts; lib/db/customer-payment-refunds.ts; owner request 28 Dec 2026",
+    labels: [
+      "Payments",
+      "Payment",
+      "Received",
+      "Refunded",
+      "Open the payment",
+      "Status",
+      "Mark as refunded",
+      "Mark this payment as refunded?",
+      "Invoice",
+      "Day it arrived",
+      "How it arrived",
+      "Recorded by",
+      "Team member",
+      "Undo the refund",
+      "Refunds are off until the database update is applied.",
+      "Your role does not show money, so refunds stay hidden.",
+    ],
+    routes: ["/payments", "/payments/[id]", "/invoices/[id]"],
+  },
+  {
+    topic: "calendar-reviews",
+    slug: "money-calendar",
+    section: "Money",
+    title: "The Money calendar",
+    answer:
+      "**Money calendar** shows every day your money moved in one month: money in, money back and money out. Open a day to see what happened on it, read the month totals under the grid, and compare the month with the month before.",
+    steps: [
+      {
+        text: "Open **Money calendar** in the sidebar.",
+        see: "The title **Money calendar** and the line **Every day your money moved: money in, refunds and spending.** The month name, such as **December 2026**, sits between the two arrows, with the month grid under it.",
+      },
+      {
+        text: "Read the month grid.",
+        see: "Days run Monday to Sunday, with **Mon**, **Tue**, **Wed**, **Thu**, **Fri**, **Sat** and **Sun** across the top. A day with money shows **In**, **Back** or **Out**, then its net amount for the day, such as **₱20,000.00** or **-₱8,000.00**. **In** is money received on an invoice, **Back** is a payment you refunded, and **Out** is money you spent. A day with no money shows no amount.",
+      },
+      {
+        text: "Press a day that has money to open it.",
+        see: "A card under the grid names the day and lists what happened. **Money in** shows the amount, client and invoice number. **Refunded** shows the client and invoice number. **Spent** shows the category. Refunded and spent lines show a minus sign. Press **Close** to shut the day.",
+      },
+      {
+        text: "Read the lines under the grid.",
+        see: "For each currency, three lines give the month's money: the amount that came in, the amount that went back and the amount that went out, such as **₱120,000.00 came in**, **₱8,000.00 went back** and **₱40,000.00 went out**. When no money moved in the month, it reads **No money moved this month.**",
+      },
+      {
+        text: "Use the arrows beside the month name to move one month at a time.",
+        see: "The left arrow is **Previous month** and the right arrow is **Next month**. The month name, grid and totals change to that month. When you are not on the current month, **This month** appears on the right; press it to return to this month.",
+      },
+      {
+        text: "Read **Against last month** under the month totals.",
+        see: "For each currency, three lines compare this month with the month before: **You took in ...**, **You got back ...** and **You spent ...**, each with last month's amount and whether the change is more, less or the same. One more sentence covers spending: it names the category that moved most, such as **Software went up ₱1,200.00.** or **Software went down ₱1,200.00.**, or says **Spending stayed about the same.** When no money went out this month and some went out last month, it says **No money went out this month.** with last month's amount. When neither month moved any money, it reads **Nothing to compare yet.**",
+      },
+      {
+        text: "When the month holds two currencies, read each currency on its own.",
+        see: "The grid shows a day total for each currency. The month lines and **Against last month** show one block for each currency, with the business currency first and the currency code above its lines. Amounts in different currencies are never added together.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the page says **Your role does not show money, so the money calendar stays hidden.**, your role cannot see money. Ask the owner if you need to see it.",
+      "If a day does not open, that day has no money. Only days with **In**, **Back** or **Out** open.",
+      "If a month has no money, read **No money moved this month.** Use the arrows to check another month.",
+      "If a refund or a spending line is missing, check the day the money went back and the day the expense was recorded.",
+    ],
+    whatHappensNext:
+      "Read [[reports/reports-page]] for the money totals across a range, or [[calendar-reviews/refunds-page]] to see every refund in the list.",
+    related: ["calendar-reviews/refunds-page", "reports/month-by-month", "reports/reports-page"],
+    source:
+      "app/(client)/money-calendar/page.tsx; components/client/money/MoneyCalendarGrid.tsx; lib/money-calendar.ts; lib/db/money-calendar.ts; supabase/migrations/20261225010000_calendar_money_markers.sql; owner request 28 Dec 2026",
+    labels: [
+      "Money calendar",
+      "Every day your money moved: money in, refunds and spending.",
+      "Previous month",
+      "Next month",
+      "This month",
+      "No money moved this month.",
+      "In",
+      "Back",
+      "Out",
+      "Money in",
+      "Refunded",
+      "Spent",
+      "Close",
+      "Client",
+      "Category",
+      "Against last month",
+      "Nothing to compare yet.",
+      "Spending stayed about the same.",
+      "No money went out this month.",
+      "Your role does not show money, so the money calendar stays hidden.",
+    ],
+    routes: ["/money-calendar"],
+  },
+  {
+    topic: "calendar-reviews",
+    slug: "refunds-page",
+    section: "Money",
+    title: "The Refunds page",
+    answer:
+      "**Refunds** lists every payment you gave back, newest first. Pick the range, read the total at the top, scroll through the list 200 refunds at a time, and download the range as a CSV file.",
+    steps: [
+      {
+        text: "Open **Refunds** in the sidebar, under **Payments**.",
+        see: "The title **Refunds** and the line **Money you gave back, newest first.** The range switch and **Download this list** sit above the list, with the total at the top right.",
+      },
+      {
+        text: "Choose the range under **Refund range**: **This month**, **This year** or **All time**.",
+        see: "The page opens on **This year**. The total at the top counts every refund in the chosen range, not only the rows on screen. It shows one line for each currency, with the most money first, such as **$1,200.00 refunded this year.** Amounts in different currencies are never added together.",
+      },
+      {
+        text: "Read the list columns: **Refund day**, **Client**, **Invoice**, **Amount**, **Reason** and **Marked by**.",
+        see: "Newest refund first. **Refund day** is the day the money went back. A missing client reads **No contact**, a missing reason reads **No reason given**, and a missing name reads **Team member**. Press a row or the invoice number to open [[calendar-reviews/open-a-payment]].",
+      },
+      {
+        text: "Read the count line under the list, such as **Showing 200 of 340 refunds.**",
+        see: "It counts the rows on screen out of every refund in the range. When more refunds exist, press **Load the next 200**. The link opens a new address with **page=2** in it, so you can bookmark or share that page. The count line then updates to the rows now loaded.",
+      },
+      {
+        text: "Press **Download this list** to download every refund in the chosen range as a CSV file.",
+        see: "The file uses the same range and newest-first order. Its columns are **Day**, **Client**, **Invoice number**, **Amount**, **Currency**, **Reason** and **Marked by**. An empty client or reason is left blank, and a missing name reads **Team member**.",
+      },
+      {
+        text: "When no refund matches the range, read the empty line.",
+        see: "**No money refunded so far.** on **All time**, or the same line for the chosen month or year. A line under it says a payment you mark as refunded shows here on the day the money went back.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If a refund you expect is missing, check **Refund day** against the range, or choose **All time**.",
+      "If the page says **Refunds are off until the database update is applied.**, the database is missing the refund columns. Ask pr-axis support to apply the update.",
+      "If the page says **Your role does not show money, so refunds stay hidden.**, your role cannot see money. Ask the owner if you need to see refunds.",
+      "If more rows do not load, scroll to the bottom and press **Load the next 200** again.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/refund-a-payment]] to refund or undo a payment, or [[calendar-reviews/open-a-payment]] to open one payment.",
+    related: ["calendar-reviews/refund-a-payment", "calendar-reviews/open-a-payment", "calendar-reviews/payments-page"],
+    source:
+      "app/(client)/refunds/page.tsx; lib/refund-list.ts; lib/db/refund-list.ts; lib/db/refunds-by-period.ts; lib/db/list-export.ts; app/(client)/export/route.ts; components/client/DownloadCsvButton.tsx; lib/payment-refund-words.ts; supabase/migrations/20261228230000_invoice_payment_refunds.sql; owner request 28 Dec 2026",
+    labels: [
+      "Refunds",
+      "Money you gave back, newest first.",
+      "Refund range",
+      "This month",
+      "This year",
+      "All time",
+      "Refund day",
+      "Client",
+      "Invoice",
+      "Amount",
+      "Reason",
+      "Marked by",
+      "No contact",
+      "No reason given",
+      "Team member",
+      "Load the next 200",
+      "Download this list",
+      "Payments",
+      "Day",
+      "Invoice number",
+      "Currency",
+      "Refunds are off until the database update is applied.",
+      "Your role does not show money, so refunds stay hidden.",
+    ],
+    routes: ["/refunds", "/payments/[id]"],
   },
   {
     topic: "projects",
@@ -7622,12 +7816,16 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The card reads **What each client paid against what their tracked time was worth, over the last 90 days, best difference first.** It always covers the last 90 days, not the 12 months of the table above. Each row shows the client, **Paid**, **Time value** and **Left**, with a badge **Good**, **Thin** or **Underwater**. **Good** means more came in than the time was worth, **Thin** means they are within 20% either way, and **Underwater** means the time was worth more than was paid. A client with no rate shows **No rate** and no **Left** amount, sorted after the others. Up to eight clients show, then one **Everything else** row. Press a row to open the client. When no client has money or time in the last 90 days, it reads **No client has money or time in the last 90 days.**",
       },
       {
+        text: "Read **Who pays late** under **Which clients are worth it**.",
+        see: "It lists each client who paid in the report range, slowest first. Read [[reports/who-pays-late]] for the columns, the three words and the ten row cap.",
+      },
+      {
         text: "Press **Owed to you** to see who owes money and for how long. The tab shows only when Invoices is on.",
         see: "Three numbers first: **Total still owed**, **Late** with the count of late invoices, and **Average days late** of the late ones. When nothing is owed it says **Nothing is owed right now.** with a link to **Invoices**.",
       },
       {
         text: "Read the four bands: **Not yet due**, **1 to 30 days late**, **31 to 60 days late** and **More than 60 days late**.",
-        see: "Each sent invoice with a balance goes in one band by its due date in the business time zone, counted from today. An invoice due today is **Not yet due**. An invoice with no due date uses its issue date. Each band shows the number of invoices and the total still owed.",
+        see: "Each sent invoice with a balance goes in one band by its due date in the business time zone, counted from today. An invoice due today is **Not yet due**. An invoice with no due date uses its issue date. Each band shows the number of invoices and the total still owed. Read [[reports/how-old-money]] to see how the four rows add up to **Total still owed** and where the Oldest line appears.",
       },
       {
         text: "Read a row of the list under the bands.",
@@ -7694,6 +7892,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Payments received in the range, month by month as bars, with **View payments** under them. The range total sits in **Money this month**. When there are none, it says **No payments received in this range.**",
       },
       {
+        text: "Choose **This year** on **Overview** and read **Month by month**.",
+        see: "Twelve rows, January to December, with a bar for money in and a quieter bar for money out. Read [[reports/month-by-month]] for the best month, the heaviest month and the year with no money.",
+      },
+      {
         text: "Read **Visits**.",
         see: "**Completed visits** in the range and **Booking value** from the price saved on each visit, not today's service price. When there are none, it says **No completed visits in this range.**",
       },
@@ -7721,14 +7923,19 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If a block shows its empty line, there are no matching records in that range. Pick another range to check a different period.",
       "**Still owed** always shows the balance as of today, so changing the range does not change it.",
-      "**Clients** always covers the last 12 months and does not follow the range buttons.",
+      "The clients table always covers the last 12 months. **Who pays late** follows the report range in the address.",
       "If **Time** reads **No time in this range.**, pick **Last month** or **Custom dates** to check another period.",
       "If money shows in the wrong currency symbol, check the business currency in Settings.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoices-page]] for invoices and payments, or [[pipeline/what-the-board-shows]] for open deals.",
+      "Read [[reports/who-pays-late]], [[reports/how-old-money]] and [[reports/month-by-month]] for the tables on Reports, [[calendar-reviews/invoices-page]] for invoices and payments, or [[pipeline/what-the-board-shows]] for open deals.",
     related: [
+      "reports/who-pays-late",
+      "reports/how-old-money",
+      "reports/month-by-month",
       "calendar-reviews/invoices-page",
+      "calendar-reviews/money-calendar",
+      "calendar-reviews/refunds-page",
       "pipeline/what-the-board-shows",
       "calendar-reviews/your-calendar",
     ],
@@ -7855,6 +8062,186 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Download this list",
     ],
     routes: ["/reports", "/pipeline", "/invoices"],
+  },
+
+  {
+    topic: "reports",
+    slug: "who-pays-late",
+    section: "Clients",
+    title: "Who pays late",
+    answer:
+      "**Who pays late** is a table on the **Clients** tab of **Reports**. It shows each client who paid in the report range, how many payments they made, how many were late, and their average days late, slowest first.",
+    steps: [
+      {
+        text: "Open **Reports**, choose a range on **Overview** with **This month**, **Last month**, **This quarter** or **This year**, then press **Clients**.",
+        see: "The **Who pays late** table under the clients table and **Which clients are worth it**. Its line reads **Each client who paid in this range, slowest first.** The range comes from the address, so the tab keeps the range chosen on **Overview**.",
+      },
+      {
+        text: "Read the columns: **Client**, **Invoices paid**, **Paid late**, **Average days** and **How late**.",
+        see: "The table groups the payments recorded in the range by client. **Invoices paid** is how many payments that client made in the range. **Paid late** is how many arrived after the invoice due day. **Average days** is the average days late, rounded to a whole day and never below zero. A payment counts on the day it arrived. Only payments in your business currency count, and a refunded payment does not count.",
+      },
+      {
+        text: "Read the word in **How late**.",
+        see: "**On time** when the average is 0 days. **A little late** when the average is 1 to 7 days. **Late** when the average is more than 7 days. When a client has only one payment, the word has **Only one invoice.** under it, and with two payments it has **Only two invoices.** under it. This tells you the average rests on few invoices.",
+      },
+      {
+        text: "Read the order and the bottom of the table.",
+        see: "The slowest clients come first: highest **Average days**, then most **Paid late**, then name A to Z. The table shows at most ten rows. Under the rows, read **From invoices paid in this range.** When more clients paid, a line reads such as **And 3 more clients.** or **And 1 more client.**",
+      },
+      {
+        text: "When no client paid in the range, read the empty line.",
+        see: "**No invoices paid in this range.** A client with no name on the invoice shows **No client**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the table reads **No invoices paid in this range.**, no payment was recorded in that range, or your role cannot see money. Ask the owner if you need to see it.",
+      "If the clients table and **Who pays late** show different sets of clients, that is expected: the clients table always covers the last 12 months, and **Who pays late** follows the report range in the address. Choose another range on **Overview** and press **Clients** again.",
+      "If a refunded payment is missing from the table, that is expected. A refunded payment does not count.",
+    ],
+    whatHappensNext:
+      "Read [[reports/reports-page]] for the rest of the **Clients** tab, or [[reports/month-by-month]] to see the year month by month.",
+    related: ["reports/reports-page", "reports/month-by-month", "calendar-reviews/payments-page"],
+    source:
+      "app/(client)/reports/page.tsx; components/client/reports/PayLateTable.tsx; lib/pay-late.ts; lib/db/pay-late.ts; lib/db/payment-refunds.ts; tests/pay-late.test.mjs; owner request 28 Dec 2026",
+    labels: [
+      "Reports",
+      "Overview",
+      "Clients",
+      "This month",
+      "Last month",
+      "This quarter",
+      "This year",
+      "Who pays late",
+      "Each client who paid in this range, slowest first.",
+      "Client",
+      "Invoices paid",
+      "Paid late",
+      "Average days",
+      "How late",
+      "On time",
+      "A little late",
+      "Late",
+      "Only one invoice.",
+      "Only two invoices.",
+      "From invoices paid in this range.",
+      "No invoices paid in this range.",
+      "No client",
+    ],
+    routes: ["/reports"],
+  },
+  {
+    topic: "reports",
+    slug: "how-old-money",
+    section: "Owed to you",
+    title: "How old the money you are owed is",
+    answer:
+      "**How old the money you are owed is** sits on **Reports**, on the **Owed to you** tab under **Total still owed**. It splits what customers still owe into four age rows, from not yet due to more than 60 days late.",
+    steps: [
+      {
+        text: "Open **Reports** and press **Owed to you**. The tab shows when Invoices is on.",
+        see: "Three figures first: **Total still owed**, **Late** with the count of late invoices, and **Average days late** of the late ones. Under them sits **How old the money you are owed is**. It counts sent invoices with a balance, as of today, in your business currency. A payment lowers what is still owed. A draft, paid or void invoice is not counted.",
+      },
+      {
+        text: "Read the four rows: **Not yet due**, **1 to 30 days late**, **31 to 60 days late** and **More than 60 days late**.",
+        see: "Each row shows the number of invoices and the amount still owed. A row with no invoices shows **None.** in place of the count and the amount. An invoice due today or later sits in **Not yet due**. The other rows count 1 to 30 days past the due day, 31 to 60 days, and more than 60 days.",
+      },
+      {
+        text: "Read the line under the four rows.",
+        see: "**These four rows add up to the total above.** The rows use the same sent invoices as **Total still owed**, so their amounts add up to that figure.",
+      },
+      {
+        text: "Read the Oldest line when an invoice is more than 60 days late.",
+        see: "Under the last row, the block names the oldest late invoice, such as **Oldest: Ana Screen, $600.00, 64 days late.** A client with no name shows **No invoice**.",
+      },
+      {
+        text: "Read where an invoice with no due day sits.",
+        see: "An invoice with no due day counts from its issue day. When that day is today or later, the invoice waits in **Not yet due**. In the list under the rows, its **Due** column reads **No due date**.",
+      },
+      {
+        text: "When nothing is owed, read the empty line.",
+        see: "**Nothing is owed right now.** with a link to **Invoices**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the four rows show **None.**, no sent invoice has a balance in that age row.",
+      "If the four rows do not seem to add up to **Total still owed**, remember that the total counts every sent invoice with a balance in your business currency, including one not yet due.",
+      "If **Not yet due** holds an invoice you thought was late, its due day is today or later. An invoice with no due day uses its issue day.",
+      "If **Owed to you** is missing, the Invoices part is off for the business. Ask the owner to turn it on.",
+    ],
+    whatHappensNext:
+      "Read [[reports/reports-page]] for the rest of **Reports**, or [[calendar-reviews/refunds-page]] to see payments given back.",
+    related: ["reports/reports-page", "calendar-reviews/refunds-page", "calendar-reviews/invoices-page"],
+    source:
+      "app/(client)/reports/page.tsx; lib/report-owed.ts; lib/db/reports-owed.ts; supabase/migrations/20261222110000_reports_owed.sql; supabase/migrations/20261226070000_owed_sums_in_business_currency.sql; supabase/migrations/20261228240000_invoice_payment_refund_sums.sql; tests/report-owed.test.mjs; owner request 28 Dec 2026",
+    labels: [
+      "Reports",
+      "Owed to you",
+      "Total still owed",
+      "Late",
+      "Average days late",
+      "How old the money you are owed is",
+      "Not yet due",
+      "1 to 30 days late",
+      "31 to 60 days late",
+      "More than 60 days late",
+      "None.",
+      "These four rows add up to the total above.",
+      "No invoice",
+      "No due date",
+      "Nothing is owed right now.",
+    ],
+    routes: ["/reports"],
+  },
+  {
+    topic: "reports",
+    slug: "month-by-month",
+    section: "This year",
+    title: "Month by month",
+    answer:
+      "**Month by month** is a card on **Reports** when **This year** is chosen. It shows the year in twelve rows, January to December, with a bar for money in and a quieter bar for money out, then your best month and heaviest spending month.",
+    steps: [
+      {
+        text: "Open **Reports**, stay on **Overview** and choose **This year**.",
+        see: "The range dates show under the buttons, then the money block and the **Month by month** card under it. The card shows when your role can see money.",
+      },
+      {
+        text: "Read the twelve rows: January to December, in order.",
+        see: "Each row starts with the short month name, **Jan** to **Dec**, even when the month has no money. A stronger bar shows **Money in** and a quieter bar shows **Money out**. Both bars use the same scale, so the longer bar is the larger amount. The money in figure sits at the right of the row. A month with no money shows **₱0.00** and has no bars. Under the rows, the legend reads **Money in is the stronger bar, money out the quieter one.**",
+      },
+      {
+        text: "Read the best and heaviest month lines under the legend.",
+        see: "**Your best month was March, ₱120,000.00.** names the month with the most money in. **Your heaviest month for spending was July, ₱40,000.00.** names the month with the most money out. When two months tie, the earlier month wins. When no money came in this year, it reads **No money came in this year.** When money went out, the heaviest month line appears under the best month line; when none went out, only the best month line shows.",
+      },
+      {
+        text: "Read a year with no money.",
+        see: "**No money moved this year.** No month rows show, because nothing came in or went out in the year.",
+      },
+      {
+        text: "When the year holds two currencies, read each currency on its own.",
+        see: "The card shows one block for each currency, with the business currency first. Each block has its own code, twelve rows, bars, legend, best month and heaviest month. Amounts in different currencies are never added together. The rows use the same money read as the block above, so they add up to the year total.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the card is missing, choose **This year** on **Overview**. The card shows only for the year range, and only when your role can see money.",
+      "If a month shows **₱0.00**, no money came in or went out in that month. The row stays so you can see the whole year.",
+      "If the bar is short for a month you expected to be large, check the other months on the same card: all bars share one scale, so the largest month fills its bar.",
+    ],
+    whatHappensNext:
+      "Read [[reports/reports-page]] for the rest of the year view, or [[reports/who-pays-late]] to see which clients pay late.",
+    related: ["reports/reports-page", "reports/who-pays-late", "calendar-reviews/money-calendar"],
+    source:
+      "app/(client)/reports/page.tsx; components/client/reports/YearMonthsCard.tsx; lib/year-months.ts; lib/db/year-months.ts; lib/db/reports-money.ts; tests/year-months.test.mjs; owner request 28 Dec 2026",
+    labels: [
+      "Reports",
+      "Overview",
+      "This year",
+      "Month by month",
+      "Money in",
+      "Money out",
+      "No money moved this year.",
+      "No money came in this year.",
+    ],
+    routes: ["/reports"],
   },
 
   {
