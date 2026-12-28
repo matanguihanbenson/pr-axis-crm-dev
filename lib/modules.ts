@@ -115,6 +115,7 @@ export const MODULES: readonly ModuleDefinition[] = [
       { href: "/refunds", label: "Refunds", icon: "payments", featureId: "quotes" },
       { href: "/payment-import", label: "Import payments", icon: "payments", featureId: "quotes" },
       { href: "/recurring", label: "Repeat invoices", icon: "invoices", featureId: "quotes" },
+      { href: "/money-calendar", label: "Money calendar", icon: "payments", featureId: "quotes" },
       { href: "/projects", label: "Projects", icon: "projects", featureId: "projects" },
       { href: "/settings/store", label: "Module store", icon: "store", ownerOnly: true },
     ],
