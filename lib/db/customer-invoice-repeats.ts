@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { AppError } from "@/lib/errors";
 import type {
   InvoiceRepeatFrequency,
+  InvoiceRepeatMode,
   InvoiceRepeatState,
 } from "@/lib/invoice-repeats";
 import { query, type Result } from "./result";
@@ -26,6 +27,7 @@ type RepeatRow = {
   first_date: string;
   next_date: string;
   state: InvoiceRepeatState;
+  mode: InvoiceRepeatMode | null;
   copies_made: number | string;
   ends_after: number | string | null;
   paused_reason: string | null;
@@ -50,6 +52,7 @@ export type CustomerInvoiceRepeat = {
   firstDate: string;
   nextDate: string;
   state: InvoiceRepeatState;
+  mode: InvoiceRepeatMode;
   copiesMade: number;
   endsAfter: number | null;
   pausedReason: string | null;
@@ -62,7 +65,7 @@ export type CustomerInvoiceRepeat = {
 };
 
 const REPEAT_SELECT =
-  "id, source_invoice_id, contact_id, company_id, customer_name, frequency, interval_weeks, first_date, next_date, state, copies_made, ends_after, paused_reason, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
+  "id, source_invoice_id, contact_id, company_id, customer_name, frequency, interval_weeks, first_date, next_date, state, mode, copies_made, ends_after, paused_reason, currency, note, total_cents, created_at, updated_at, stopped_at, invoice:customer_invoices(number)";
 
 function mapRepeat(row: RepeatRow): CustomerInvoiceRepeat {
   return {
@@ -77,6 +80,7 @@ function mapRepeat(row: RepeatRow): CustomerInvoiceRepeat {
     firstDate: row.first_date,
     nextDate: row.next_date,
     state: row.state,
+    mode: row.mode === "send" ? "send" : "draft",
     copiesMade: Number(row.copies_made ?? 0),
     endsAfter: row.ends_after === null ? null : Number(row.ends_after),
     pausedReason: row.paused_reason,
@@ -134,6 +138,7 @@ export async function createCustomerInvoiceRepeat(
     firstDate: string;
     endsAfter?: number | null;
     intervalWeeks?: number;
+    mode?: InvoiceRepeatMode;
   },
 ): Promise<Result<{ id: string }>> {
   const made = await query<string | null>(async () => {
@@ -144,6 +149,7 @@ export async function createCustomerInvoiceRepeat(
       p_first_date: input.firstDate,
       p_ends_after: input.endsAfter ?? null,
       p_interval_weeks: input.intervalWeeks ?? 1,
+      p_mode: input.mode ?? "draft",
     });
     return { data: (data as string | null) ?? null, error };
   });

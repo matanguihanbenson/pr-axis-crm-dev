@@ -19,13 +19,17 @@ import {
 import type { CustomerInvoiceRepeat } from "@/lib/db/customer-invoice-repeats";
 import {
   INVOICE_REPEAT,
+  INVOICE_REPEAT_EVERY_TWO_WEEKS,
   INVOICE_REPEAT_FREQUENCY_OPTIONS,
   INVOICE_REPEAT_MAX_WEEKS,
+  INVOICE_REPEAT_MODE_OPTIONS,
   isInvoiceRepeatFrequency,
+  isInvoiceRepeatMode,
   isValidIsoDay,
   repeatRuleWords,
   repeatSummaryWords,
   type InvoiceRepeatFrequency,
+  type InvoiceRepeatMode,
   type InvoiceRepeatState,
 } from "@/lib/invoice-repeats";
 import { formatDate } from "@/lib/utils/format";
@@ -54,6 +58,7 @@ export function InvoiceRepeats({
   const [open, setOpen] = useState(false);
   const [frequency, setFrequency] = useState<InvoiceRepeatFrequency>("monthly");
   const [intervalWeeks, setIntervalWeeks] = useState("2");
+  const [mode, setMode] = useState<InvoiceRepeatMode>("draft");
   const [firstDate, setFirstDate] = useState(today ?? "");
   const [endsAfter, setEndsAfter] = useState("");
   const [pending, setPending] = useState<string | null>(null);
@@ -63,6 +68,7 @@ export function InvoiceRepeats({
   function openDialog() {
     setFrequency("monthly");
     setIntervalWeeks("2");
+    setMode("draft");
     setFirstDate(today ?? "");
     setEndsAfter("");
     setError(null);
@@ -100,6 +106,7 @@ export function InvoiceRepeats({
         firstDate,
         endsAfter: limit,
         intervalWeeks: frequency === "weeks" ? weeks : 1,
+        mode,
       });
       if (result.error) {
         setError(result.error);
@@ -187,6 +194,11 @@ export function InvoiceRepeats({
                           intervalWeeks: repeat.intervalWeeks,
                           firstDate: repeat.firstDate,
                         })}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {repeat.mode === "send"
+                          ? "Each copy is sent on the day."
+                          : "Each copy opens as a draft."}
                       </p>
                       <p className="text-xs tabular-nums text-muted">
                         {repeatSummaryWords({
@@ -307,9 +319,21 @@ export function InvoiceRepeats({
           <div className="space-y-4">
             <Select
               label={INVOICE_REPEAT.frequency}
-              value={frequency}
-              options={INVOICE_REPEAT_FREQUENCY_OPTIONS}
+              value={
+                frequency === "weeks" && Number(intervalWeeks) === 2
+                  ? INVOICE_REPEAT_EVERY_TWO_WEEKS
+                  : frequency
+              }
+              options={[
+                { value: INVOICE_REPEAT_EVERY_TWO_WEEKS, label: INVOICE_REPEAT.everyTwoWeeks },
+                ...INVOICE_REPEAT_FREQUENCY_OPTIONS,
+              ]}
               onChange={(value) => {
+                if (value === INVOICE_REPEAT_EVERY_TWO_WEEKS) {
+                  setFrequency("weeks");
+                  setIntervalWeeks("2");
+                  return;
+                }
                 if (isInvoiceRepeatFrequency(value)) setFrequency(value);
               }}
             />
@@ -327,6 +351,14 @@ export function InvoiceRepeats({
               label={INVOICE_REPEAT.firstDay}
               value={(firstDate || undefined) as ISODateString | undefined}
               onChange={(value) => setFirstDate(value ?? "")}
+            />
+            <Select
+              label={INVOICE_REPEAT.mode}
+              value={mode}
+              options={INVOICE_REPEAT_MODE_OPTIONS}
+              onChange={(value) => {
+                if (isInvoiceRepeatMode(value)) setMode(value);
+              }}
             />
             <Input
               label={INVOICE_REPEAT.endsAfter}

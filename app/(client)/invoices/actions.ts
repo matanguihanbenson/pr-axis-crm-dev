@@ -34,6 +34,7 @@ import {
 import {
   INVOICE_REPEAT,
   isInvoiceRepeatFrequency,
+  isInvoiceRepeatMode,
   isValidIsoDay,
   type InvoiceRepeatState,
 } from "@/lib/invoice-repeats";
@@ -519,7 +520,13 @@ export async function removeInvoiceFileAction(
 
 export async function createInvoiceRepeatAction(
   invoiceId: string,
-  input: { frequency: string; firstDate: string; endsAfter?: number | null; intervalWeeks?: number },
+  input: {
+    frequency: string;
+    firstDate: string;
+    endsAfter?: number | null;
+    intervalWeeks?: number;
+    mode?: string;
+  },
 ): Promise<{ error: string | null }> {
   let tenantId: string | undefined;
   try {
@@ -527,6 +534,8 @@ export async function createInvoiceRepeatAction(
     tenantId = session.tenant.id;
     if (!z.uuid().safeParse(invoiceId).success) return { error: INVOICE_REFUSED.notFound };
     if (!isInvoiceRepeatFrequency(input.frequency)) return { error: INVOICE_REPEAT.failed };
+    const mode = input.mode ?? "draft";
+    if (!isInvoiceRepeatMode(mode)) return { error: INVOICE_REPEAT.failed };
     if (!isValidIsoDay(input.firstDate)) return { error: INVOICE_REPEAT.badDay };
     const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
     if (input.firstDate < today) return { error: INVOICE_REPEAT.pastDay };
@@ -544,6 +553,7 @@ export async function createInvoiceRepeatAction(
       firstDate: input.firstDate,
       endsAfter,
       intervalWeeks,
+      mode,
     });
     if (!result.ok) return { error: await caught(result.error, INVOICE_REPEAT.failed, tenantId) };
 

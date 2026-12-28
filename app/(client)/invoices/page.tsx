@@ -352,6 +352,9 @@ export default async function InvoicesPage({
                 Clear company
               </Button>
             ) : null}
+            <Button href="/invoices/repeats" variant="secondary" size="sm">
+              Repeat
+            </Button>
             <Button href="/quotes" variant="secondary" size="sm">
               Quotes
             </Button>

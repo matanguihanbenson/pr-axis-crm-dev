@@ -8,6 +8,25 @@ export const INVOICE_REPEAT_MAX_WEEKS = 52;
 export type InvoiceRepeatFrequency = (typeof INVOICE_REPEAT_FREQUENCIES)[number];
 export type InvoiceRepeatState = "active" | "paused" | "stopped";
 
+/** What each copy becomes: a draft Ana sends by hand, or a sent invoice. */
+export const INVOICE_REPEAT_MODES = ["draft", "send"] as const;
+export type InvoiceRepeatMode = (typeof INVOICE_REPEAT_MODES)[number];
+
+export function isInvoiceRepeatMode(value: string): value is InvoiceRepeatMode {
+  return (INVOICE_REPEAT_MODES as readonly string[]).includes(value);
+}
+
+export const INVOICE_REPEAT_MODE_OPTIONS: Array<{
+  value: InvoiceRepeatMode;
+  label: string;
+}> = [
+  { value: "draft", label: "A draft I send myself" },
+  { value: "send", label: "The invoice, sent on the day" },
+];
+
+/** The one direct choice beside monthly: every 2 weeks is the weeks rule at 2. */
+export const INVOICE_REPEAT_EVERY_TWO_WEEKS = "every-2-weeks" as const;
+
 export const INVOICE_REPEAT_FREQUENCY_OPTIONS: Array<{
   value: InvoiceRepeatFrequency;
   label: string;
@@ -24,13 +43,16 @@ export const INVOICE_REPEAT = {
   press: "Repeat this invoice",
   modalTitle: "Repeat this invoice",
   modalDescription:
-    "Choose how often and the first day. Each new invoice opens as a draft. Nothing is sent on its own.",
+    "Choose how often, the first day, and whether each new invoice is a draft or goes out on the day. A draft waits for you to send it.",
   frequency: "How often",
   firstDay: "First day",
+  mode: "Each copy",
+  modeHint: "A draft waits for you. A sent invoice goes out on the day.",
+  everyTwoWeeks: "Every 2 weeks",
   save: "Save repeat",
   saving: "Saving",
   saved: "Repeat saved",
-  savedDetail: "A new draft will open on the next date.",
+  savedDetail: "The next copy follows the next date.",
   failed: "The repeat was not saved. Try again.",
   badDay: "Choose a valid first day.",
   pastDay: "Choose today or a later day.",
@@ -39,7 +61,16 @@ export const INVOICE_REPEAT = {
   stoppedClosed: "A stopped repeat cannot start again.",
   empty: "No repeat is set on this invoice.",
   customerEmpty: "No repeat is set for this customer.",
-  next: "Next draft",
+  next: "Next copy",
+  listTitle: "Repeats",
+  listDescription:
+    "Every invoice that repeats, the day of its next copy, and whether each copy is a draft or goes out on the day.",
+  listEmpty: "No invoice repeats yet. Open a sent invoice and press Repeat this invoice.",
+  openInvoice: "Open the invoice",
+  openClient: "Open the client",
+  on: "On",
+  onHint: "On makes the copy. Off pauses the repeat.",
+  noClient: "No client",
   active: "Active",
   paused: "Paused",
   stopped: "Stopped",
@@ -146,6 +177,25 @@ function frequencyWords(frequency: InvoiceRepeatFrequency, intervalWeeks = 1): s
 }
 
 /** The quiet line: "Repeats monthly. Next copy on 2027-01-22." */
+/** The plain cadence for a list row: every month, every 2 weeks. */
+export function repeatCadenceWords(
+  frequency: InvoiceRepeatFrequency,
+  intervalWeeks = 1,
+): string {
+  if (frequency === "weekly") return "Every week";
+  if (frequency === "weeks") {
+    const weeks = Math.min(Math.max(Math.trunc(intervalWeeks) || 1, 1), INVOICE_REPEAT_MAX_WEEKS);
+    return weeks === 1 ? "Every week" : `Every ${weeks} weeks`;
+  }
+  if (frequency === "monthly") return "Every month";
+  if (frequency === "quarterly") return "Every 3 months";
+  return "Every year";
+}
+
+export function repeatModeWords(mode: InvoiceRepeatMode): string {
+  return mode === "send" ? "sent on the day" : "a draft each time";
+}
+
 export function repeatSummaryWords(summary: RepeatSummary): string {
   const head = `Repeats ${frequencyWords(summary.frequency, summary.intervalWeeks)}.`;
   const made = summary.copiesMade > 0 ? ` ${INVOICE_REPEAT.copies(summary.copiesMade)}` : "";
