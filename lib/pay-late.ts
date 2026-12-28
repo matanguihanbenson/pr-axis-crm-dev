@@ -1,4 +1,5 @@
 import { invoiceOverdueDays } from "@/lib/invoice-words";
+import type { RangePayment } from "@/lib/range-payments";
 
 export const PAY_LATE_ROWS = 10;
 
@@ -25,12 +26,11 @@ export const PAY_LATE = {
   onlyTwo: "Only two invoices.",
 } as const;
 
-export type PayLatePayment = {
-  contactId: string | null;
-  clientName: string | null;
-  paidOn: string;
-  dueDate: string;
-};
+/** A payment only needs its client and its two days to be timed. */
+export type PaymentTiming = Pick<
+  RangePayment,
+  "contactId" | "clientName" | "paidOn" | "dueDate"
+>;
 
 export type PayLateRow = {
   key: string;
@@ -68,7 +68,7 @@ export function payLateWord(averageDays: number): string {
  * payment never reaches this function, because the read leaves it out.
  */
 export function buildPayLate(
-  payments: ReadonlyArray<PayLatePayment>,
+  payments: ReadonlyArray<PaymentTiming>,
 ): { rows: PayLateRow[]; more: number; empty: boolean } {
   const byClient = new Map<
     string,

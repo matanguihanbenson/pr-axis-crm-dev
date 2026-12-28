@@ -26,8 +26,10 @@ import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
 import { getClientWorth } from "@/lib/db/client-worth";
 import { TaxSetAsideCard } from "@/components/client/reports/TaxSetAsideCard";
 import { PayLateTable } from "@/components/client/reports/PayLateTable";
+import { TopClientsCard } from "@/components/client/reports/TopClientsCard";
 import { buildPayLate } from "@/lib/pay-late";
-import { readPayLatePayments } from "@/lib/db/pay-late";
+import { buildTopClients, topClientsWhen } from "@/lib/top-clients";
+import { readRangePayments } from "@/lib/db/range-payments";
 import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
 import { MonthPageCard } from "@/components/client/reports/MonthPageCard";
 import { YearPageCard } from "@/components/client/reports/YearPageCard";
@@ -1194,7 +1196,7 @@ export default async function ReportsPage({
 
   const payLateResult =
     view === "clients" && canSeeMoney(role)
-      ? await readPayLatePayments(
+      ? await readRangePayments(
           supabase,
           tenant.id,
           reportRange(key, today, timeZone),
@@ -1204,7 +1206,9 @@ export default async function ReportsPage({
   if (payLateResult && !payLateResult.ok) {
     await logPageFailure(payLateResult.error, { tenantId: tenant.id, module: "reports" });
   }
-  const payLate = payLateResult?.ok ? buildPayLate(payLateResult.data) : null;
+  const rangePayments = payLateResult?.ok ? payLateResult.data : null;
+  const payLate = rangePayments ? buildPayLate(rangePayments) : null;
+  const topClients = rangePayments ? buildTopClients(rangePayments) : null;
 
   const taxPercentResult =
     view === "clients"
@@ -1431,6 +1435,14 @@ export default async function ReportsPage({
 
         {view === "clients" && payLate ? (
           <PayLateTable rows={payLate.rows} more={payLate.more} empty={payLate.empty} />
+        ) : null}
+
+        {view === "clients" && topClients ? (
+          <TopClientsCard
+            facts={topClients}
+            currency={tenant.currency_code}
+            when={topClientsWhen(slug)}
+          />
         ) : null}
 
         {view === "clients" && taxPercent !== null && taxReceivedResult?.ok ? (
