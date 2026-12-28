@@ -63,13 +63,13 @@ test("a template keeps lines only, and a bad stored row is dropped", () => {
 });
 
 test("templates ride the existing module config, with no new table", () => {
-  assert.ok(store.includes('const MODULE_ID = "core_crm"'));
+  const config = readFileSync("lib/db/module-config.ts", "utf8");
+  assert.ok(config.includes('CORE_MODULE_ID = "core_crm"'));
+  assert.ok(config.includes('from("tenant_modules")'));
+  assert.ok(config.includes('.eq("tenant_id", tenantId)'));
+  assert.ok(config.includes("config: next"));
   assert.ok(store.includes('const CONFIG_KEY = "quoteTemplates"'));
-  assert.ok(store.includes('from("tenant_modules")'));
-  assert.ok(store.includes('.eq("tenant_id", tenantId)'));
-  assert.ok(store.includes("config: next"));
-  // The writing keeps the rest of the module config.
-  assert.ok(store.includes("const next = { ...config.data, [CONFIG_KEY]: templates };"));
+  assert.ok(store.includes("writeModuleConfig(admin, tenantId, CONFIG_KEY, templates)"));
   assert.equal(store.includes("create table"), false);
 });
 

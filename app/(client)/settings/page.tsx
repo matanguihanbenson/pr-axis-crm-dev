@@ -23,6 +23,7 @@ import { readBookingLink } from "@/lib/db/booking-link";
 import { loadConnections } from "@/lib/db/connections";
 import { getCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
 import { readPlanLimitState } from "@/lib/db/limits";
+import { readTaxPercent } from "@/lib/db/tax-set-aside";
 import { getMetaApp } from "@/lib/oauth/apps";
 import { readPaymentCatalog } from "@/lib/payments/prices";
 import { getReviewSettings } from "@/lib/db/reviews";
@@ -64,13 +65,14 @@ export default async function SettingsPage({
 
   const supabase = await getServerSupabase();
   const admin = getAdminSupabase();
-  const [bookingLink, reviewSettings, planState, paymentCatalog, sendingDomainView, howToPay] = await Promise.all([
+  const [bookingLink, reviewSettings, planState, paymentCatalog, sendingDomainView, howToPay, taxPercent] = await Promise.all([
     bookingEnabled ? readBookingLink(tenant.id) : Promise.resolve(null),
     supabase ? getReviewSettings(supabase, tenant.id) : Promise.resolve(null),
     supabase ? readPlanLimitState(supabase, tenant.id) : Promise.resolve(null),
     readPaymentCatalog().catch(() => null),
     admin ? readSendingDomainView(admin, tenant.id) : Promise.resolve(null),
     supabase ? getCustomerInvoicePaymentInstructions(supabase, tenant.id) : Promise.resolve(null),
+    supabase ? readTaxPercent(supabase, tenant.id) : Promise.resolve({ ok: true as const, data: null }),
   ]);
   const sendingDomain = sendingDomainView ? toSendingDomainView(sendingDomainView) : null;
   const suggestedDomainResult = normalizeDomain(tenant.contact_email ?? tenant.notify_email ?? "");
@@ -96,6 +98,7 @@ export default async function SettingsPage({
             tenant={tenant}
             canWrite={canWrite}
             bookingEnabled={enabled.includes("booking_page")}
+            taxPercent={taxPercent.ok ? taxPercent.data : null}
           />
           {isClientRole(role) ? (
             <Card>

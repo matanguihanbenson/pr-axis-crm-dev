@@ -17,12 +17,14 @@ import type { Tenant } from "@/lib/db/types";
 import { CURRENCY_OPTIONS, timezoneOptions } from "@/lib/onboarding-fields";
 import { defaultBrandColor } from "@/lib/themes";
 import { TOAST_COPY, toastFailed } from "@/lib/toast";
+import { TAX_SET_ASIDE_COPY } from "@/lib/tax-set-aside";
 import { DEFAULT_WORK_WORD, WORK_WORD_OPTIONS, WORK_WORD_SENTENCE } from "@/lib/visit-words";
 
 type BusinessDetailsValues = {
   businessName: string;
   currencyCode: string;
   hourlyRate: string;
+  taxPercent: string;
   timezone: string;
   businessAddress: string;
   logoUrl: string;
@@ -32,8 +34,11 @@ export function TenantSettingsForm({
   tenant,
   canWrite,
   bookingEnabled,
+  taxPercent,
 }: {
   tenant: Tenant;
+  /** The share set aside for tax, or null when the field is empty. */
+  taxPercent: number | null;
   canWrite: boolean;
   /** The booking module is on, so its public page opens and its link is worth showing. */
   bookingEnabled: boolean;
@@ -47,6 +52,7 @@ export function TenantSettingsForm({
     currencyCode: tenant.currency_code ?? "",
     hourlyRate:
       tenant.hourly_rate_cents == null ? "" : (tenant.hourly_rate_cents / 100).toFixed(2),
+    taxPercent: taxPercent == null ? "" : String(taxPercent),
     timezone: tenant.timezone ?? "",
     businessAddress: tenant.business_address ?? "",
     logoUrl: tenant.logo_url ?? "",
@@ -177,6 +183,17 @@ export function TenantSettingsForm({
                 placeholder="0.00"
                 hint={`In ${optimistic.currencyCode || "your currency"} per hour. Leave it empty to show no value on tracked time.`}
                 error={fieldError("hourlyRate")}
+              />
+              <Input
+                label={TAX_SET_ASIDE_COPY.label}
+                id="taxPercent"
+                name="taxPercent"
+                value={optimistic.taxPercent}
+                onChange={(event) => setField("taxPercent", event.target.value)}
+                inputMode="numeric"
+                placeholder="0"
+                hint={TAX_SET_ASIDE_COPY.hint}
+                error={fieldError("taxPercent")}
               />
               <Select
                 label="Time zone"

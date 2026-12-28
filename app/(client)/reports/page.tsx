@@ -24,6 +24,9 @@ import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
 import { TimeByClientCard } from "@/components/client/reports/TimeByClientCard";
 import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
 import { getClientWorth } from "@/lib/db/client-worth";
+import { TaxSetAsideCard } from "@/components/client/reports/TaxSetAsideCard";
+import { readReceivedCents, readTaxPercent } from "@/lib/db/tax-set-aside";
+import { TAX_SET_ASIDE_DAYS } from "@/lib/tax-set-aside";
 import { CLIENT_WORTH_DAYS } from "@/lib/client-worth";
 import { getTimeByClient } from "@/lib/db/reports-time-clients";
 import { TIME_BY_CLIENT_DAYS } from "@/lib/report-time-clients";
@@ -1135,6 +1138,17 @@ export default async function ReportsPage({
         )
       : null;
 
+  const taxPercentResult =
+    view === "clients"
+      ? await readTaxPercent(supabase, tenant.id)
+      : { ok: true as const, data: null };
+  const taxPercent = taxPercentResult.ok ? taxPercentResult.data : null;
+  const taxWindow = { from: addDays(today, -(TAX_SET_ASIDE_DAYS - 1)), to: today };
+  const taxReceivedResult =
+    view === "clients" && taxPercent !== null
+      ? await readReceivedCents(supabase, tenant.id, taxWindow)
+      : null;
+
   const timeByClientResult =
     view === "time"
       ? await getTimeByClient(
@@ -1290,6 +1304,14 @@ export default async function ReportsPage({
 
         {view === "clients" && clientWorthResult?.ok ? (
           <ClientWorthCard data={clientWorthResult.data} />
+        ) : null}
+
+        {view === "clients" && taxPercent !== null && taxReceivedResult?.ok ? (
+          <TaxSetAsideCard
+            percent={taxPercent}
+            receivedCents={taxReceivedResult.data}
+            currency={tenant.currency_code}
+          />
         ) : null}
 
         {view === "owed" && owedResult?.ok ? (

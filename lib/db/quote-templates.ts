@@ -9,40 +9,20 @@ import {
   type QuoteTemplateLine,
 } from "@/lib/quote-templates";
 import { query, type Result } from "./result";
+import { readModuleConfig, writeModuleConfig } from "./module-config";
 
 /**
  * Quote templates live in the existing per-tenant module config: the same
  * `tenant_modules.config` row that belongs to the Quotes' module. One row
  * holds them, so no new table is needed, and the settings stay tenant scoped.
  */
-const MODULE_ID = "core_crm";
 const CONFIG_KEY = "quoteTemplates";
-
-async function readConfig(
-  client: SupabaseClient,
-  tenantId: string,
-): Promise<Result<Record<string, unknown>>> {
-  const row = await query<{ config: unknown } | null>(() =>
-    client
-      .from("tenant_modules")
-      .select("config")
-      .eq("tenant_id", tenantId)
-      .eq("module_id", MODULE_ID)
-      .maybeSingle<{ config: unknown }>(),
-  );
-  if (!row.ok) return row;
-  const config = row.data?.config;
-  return {
-    ok: true,
-    data: config && typeof config === "object" ? (config as Record<string, unknown>) : {},
-  };
-}
 
 export async function listQuoteTemplates(
   client: SupabaseClient,
   tenantId: string,
 ): Promise<Result<QuoteTemplate[]>> {
-  const config = await readConfig(client, tenantId);
+  const config = await readModuleConfig(client, tenantId);
   if (!config.ok) return config;
   return { ok: true, data: parseQuoteTemplates(config.data[CONFIG_KEY]) };
 }
@@ -52,20 +32,7 @@ async function writeTemplates(
   tenantId: string,
   templates: QuoteTemplate[],
 ): Promise<Result<QuoteTemplate[]>> {
-  const config = await readConfig(admin, tenantId);
-  if (!config.ok) return config;
-
-  const next = { ...config.data, [CONFIG_KEY]: templates };
-  const written = await query<null>(async () => {
-    const { data, error } = await admin
-      .from("tenant_modules")
-      .update({ config: next })
-      .eq("tenant_id", tenantId)
-      .eq("module_id", MODULE_ID)
-      .select("module_id");
-    if (error) return { data: null, error };
-    return { data: (data?.length ?? 0) === 1 ? null : null, error: null };
-  });
+  const written = await writeModuleConfig(admin, tenantId, CONFIG_KEY, templates);
   if (!written.ok) return written;
   return { ok: true, data: templates };
 }

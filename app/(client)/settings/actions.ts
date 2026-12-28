@@ -20,6 +20,9 @@ import {
   websiteFormLink,
 } from "@/lib/website-form";
 import { INVOICE_PAY_INSTRUCTIONS } from "@/lib/invoice-words";
+import { readTaxPercent } from "@/lib/db/tax-set-aside";
+import { writeModuleConfig } from "@/lib/db/module-config";
+import { parseTaxPercent, TAX_SET_ASIDE_COPY, TAX_SET_ASIDE_KEY } from "@/lib/tax-set-aside";
 import { parsePriceToCents } from "@/lib/services-words";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -57,6 +60,7 @@ export async function saveHowToPayAction(instructions: string): Promise<{ error:
     if (!saved.ok) throw saved.error;
 
     revalidatePath("/settings");
+    revalidatePath("/reports");
     revalidatePath("/invoices");
     revalidatePath("/invoices/[id]", "page");
     return { error: null };
@@ -130,6 +134,13 @@ export async function updateSettingsAction(
       return { error: message, notice: null, fields: { hourlyRate: message } };
     }
 
+    const taxTyped = String(formData.get("taxPercent") ?? "").trim();
+    const taxPercent = parseTaxPercent(taxTyped);
+    if (taxTyped !== "" && taxPercent === null) {
+      const message = TAX_SET_ASIDE_COPY.invalid;
+      return { error: message, notice: null, fields: { taxPercent: message } };
+    }
+
     const nextCurrency = parsed.data.currencyCode ?? "";
     const currentCurrency = session.data.tenant.currency_code ?? "";
     const currencyChanged = nextCurrency !== currentCurrency;
@@ -184,6 +195,20 @@ export async function updateSettingsAction(
       if (rateError) {
         throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(rateError) });
       }
+    }
+
+    const currentTax = await readTaxPercent(supabase, session.data.tenant.id);
+    if (!currentTax.ok) throw currentTax.error;
+    if (taxPercent !== currentTax.data) {
+      const configWriter = getAdminSupabase();
+      if (!configWriter) throw new AppError("CRM_CONFIG_MISSING");
+      const saved = await writeModuleConfig(
+        configWriter,
+        session.data.tenant.id,
+        TAX_SET_ASIDE_KEY,
+        taxPercent,
+      );
+      if (!saved.ok) throw saved.error;
     }
 
     if (hasLogo && admin) {
