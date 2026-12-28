@@ -310,7 +310,7 @@ export function ExpensesPanel({
           description={`${total === 1 ? "1 expense" : `${total} expenses`} · ${EXPENSE.totalLine(totalsLine)}`}
           action={
             <div className="flex flex-wrap items-center gap-1">
-              <DownloadCsvButton kind="expenses" />
+              <DownloadCsvButton kind="expenses" params={{ filter: filter ?? undefined }} />
               {canWrite ? (
                 <Button type="button" size="sm" variant="secondary" className="min-h-11" onClick={openAdd}>
                   {EXPENSE.add}

@@ -188,6 +188,7 @@ export default async function ExpensesPage({
     repeatRows: repeats.data,
     today,
     currency,
+    unpaidRows: unpaidBills.map((bill) => ({ currency: bill.currency, amountCents: bill.cents })),
   });
   const shapeMonth = expenseShapeMonth(today, range);
   const shape = expenseShape(summary.data, { month: shapeMonth, currency: tenant.currency_code ?? null });

@@ -109,8 +109,9 @@ export async function listExpenses(
       .select(EXPENSE_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId);
     if (options.projectId) request = request.eq("project_id", options.projectId);
-    // A bill counts as money spent only when it has been paid.
-    request = request.not("paid_on", "is", null);
+    // Spending is paid bills only; the one filter that shows everything also
+    // shows the bills still waiting to be paid.
+    if (options.filter !== "paid-and-unpaid") request = request.not("paid_on", "is", null);
     if (options.category !== undefined) request = request.eq("category", options.category);
     if (options.search?.trim()) {
       const needle = escapeLikePattern(options.search.trim());
@@ -271,20 +272,22 @@ export async function listAllExpenses(
   supabase: SupabaseClient,
   tenantId: string,
   pageSize = 1000,
+  options: { includeUnpaid?: boolean } = {},
 ): Promise<Result<Expense[]>> {
   const size = Math.max(1, Math.min(1000, Math.floor(pageSize)));
   const rows: Expense[] = [];
   for (let from = 0; ; from += size) {
-    const page = await query<ExpenseRow[]>(() =>
-      supabase
+    const page = await query<ExpenseRow[]>(() => {
+      let request = supabase
         .from("expenses")
         .select(EXPENSE_SELECT)
-        .eq("tenant_id", tenantId)
-        .not("paid_on", "is", null)
+        .eq("tenant_id", tenantId);
+      if (!options.includeUnpaid) request = request.not("paid_on", "is", null);
+      return request
         .order("spent_on", { ascending: false })
         .order("id", { ascending: false })
-        .range(from, from + size - 1),
-    );
+        .range(from, from + size - 1);
+    });
     if (!page.ok) return page;
     rows.push(...page.data.map(mapExpense));
     if (page.data.length < size) return { ok: true, data: rows };

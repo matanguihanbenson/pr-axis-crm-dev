@@ -7,6 +7,7 @@ export const EXPENSE_LIST_EMPTY = {
   "last-month": "No expenses last month.",
   "missing-receipt": "No expenses are missing a receipt.",
   recurring: "No repeat rules yet.",
+  "paid-and-unpaid": "No expense or bill yet.",
 } as const;
 
 export const EXPENSE_STRIP = [
@@ -14,6 +15,7 @@ export const EXPENSE_STRIP = [
   { key: "last-month", label: "Last month" },
   { key: "missing-receipt", label: "Missing a receipt" },
   { key: "recurring", label: "Recurring" },
+  { key: "paid-and-unpaid", label: "Paid and not paid yet" },
 ] as const;
 
 export type ExpenseStripFilter = (typeof EXPENSE_STRIP)[number]["key"];
@@ -23,6 +25,7 @@ export const EXPENSE_STRIP_FILTERS = [
   "last-month",
   "missing-receipt",
   "recurring",
+  "paid-and-unpaid",
 ] as const;
 
 export function expenseStripLabel(filter: ExpenseStripFilter): string {
@@ -95,6 +98,9 @@ export type ExpenseStripSummary = {
   missingReceiptCents: number;
   recurringCount: number;
   recurringMonthlyCents: number;
+  /** Paid money plus the bills still waiting to be paid, in one currency. */
+  paidAndUnpaidCents: number;
+  paidAndUnpaidCount: number;
 };
 
 /** The four strip numbers, all in one currency, from the grouped database totals. */
@@ -104,12 +110,14 @@ export function expenseStripSummary({
   repeatRows,
   today,
   currency,
+  unpaidRows = [],
 }: {
   monthRows: ReadonlyArray<ExpenseStripMonthRow>;
   missingReceiptRows: ReadonlyArray<ExpenseStripReceiptRow>;
   repeatRows: ReadonlyArray<ExpenseStripRepeatRow>;
   today: string;
   currency: string;
+  unpaidRows?: ReadonlyArray<{ currency: string; amountCents: number }>;
 }): ExpenseStripSummary {
   const months = expenseStripMonths(today);
   let thisMonthCents = 0;
@@ -135,6 +143,13 @@ export function expenseStripSummary({
     recurringCount += row.ruleCount;
     recurringMonthlyCents += row.monthlyCents;
   }
+  const paidCents = monthRows
+    .filter((row) => row.currency === currency)
+    .reduce((sum, row) => sum + row.amountCents, 0);
+  const paidCount = monthRows
+    .filter((row) => row.currency === currency)
+    .reduce((sum, row) => sum + row.rowCount, 0);
+  const waiting = unpaidRows.filter((row) => row.currency === currency);
   return {
     thisMonthCents,
     thisMonthCount,
@@ -142,6 +157,8 @@ export function expenseStripSummary({
     missingReceiptCents,
     recurringCount,
     recurringMonthlyCents,
+    paidAndUnpaidCents: paidCents + waiting.reduce((sum, row) => sum + row.amountCents, 0),
+    paidAndUnpaidCount: paidCount + waiting.length,
   };
 }
 

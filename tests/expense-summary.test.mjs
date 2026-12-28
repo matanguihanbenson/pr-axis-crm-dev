@@ -51,6 +51,8 @@ const ZERO_SUMMARY = {
   missingReceiptCents: 0,
   recurringCount: 0,
   recurringMonthlyCents: 0,
+  paidAndUnpaidCents: 0,
+  paidAndUnpaidCount: 0,
 };
 
 test("the four strip numbers follow their rules with fixtures in the business currency", () => {
@@ -68,6 +70,8 @@ test("the four strip numbers follow their rules with fixtures in the business cu
     missingReceiptCents: 45000,
     recurringCount: 2,
     recurringMonthlyCents: 300000,
+    paidAndUnpaidCents: 240000,
+    paidAndUnpaidCount: 5,
   });
   assert.deepEqual(
     expenseStripSummary({
@@ -131,6 +135,8 @@ test("the strip shows all four money numbers, including zero, with labels and co
         missingReceiptCents: 0,
         recurringCount: 2,
         recurringMonthlyCents: 300000,
+        paidAndUnpaidCents: 165000,
+        paidAndUnpaidCount: 4,
       },
       currency: "PHP",
     }),
@@ -142,7 +148,7 @@ test("the strip shows all four money numbers, including zero, with labels and co
   assert.ok(html.includes(formatMoney(0, "PHP")), "a zero number still shows");
   assert.ok(html.includes(formatMoney(3000, "PHP")));
   assert.ok(html.includes("2 repeat rules"));
-  assert.equal((html.match(/<a /g) ?? []).length, 4);
+  assert.equal((html.match(/<a /g) ?? []).length, 5);
   assert.match(html, /rounded-control/);
   assert.match(html, /min-h-11/);
   assert.equal(html.includes("shadow"), false);
@@ -150,8 +156,8 @@ test("the strip shows all four money numbers, including zero, with labels and co
   const zeroHtml = renderToStaticMarkup(
     createElement(ExpenseListSummary, { summary: ZERO_SUMMARY, currency: "PHP" }),
   );
-  assert.equal((zeroHtml.match(/<a /g) ?? []).length, 4, "every press remains when all are zero");
-  assert.equal((zeroHtml.match(new RegExp(formatMoney(0, "PHP").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 4);
+  assert.equal((zeroHtml.match(/<a /g) ?? []).length, 5, "every press remains when all are zero");
+  assert.equal((zeroHtml.match(new RegExp(formatMoney(0, "PHP").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g")) ?? []).length, 5);
   assert.ok(zeroHtml.includes("0 expenses"));
   assert.ok(zeroHtml.includes("0 repeat rules"));
 });
@@ -167,6 +173,7 @@ test("a strip press filters the list and keeps the filter in the URL; a second p
   assert.equal(hrefs["last-month"], "/expenses?filter=last-month");
   assert.equal(hrefs["missing-receipt"], "/expenses?filter=missing-receipt");
   assert.equal(hrefs.recurring, "/expenses?filter=recurring");
+  assert.equal(hrefs["paid-and-unpaid"], "/expenses?filter=paid-and-unpaid");
   assert.equal(
     expenseStripHref({ filter: "recurring", active: true }),
     "/expenses",
@@ -178,6 +185,7 @@ test("a strip press filters the list and keeps the filter in the URL; a second p
   assert.equal(expenseStripLabel("last-month"), "Last month");
   assert.equal(expenseStripLabel("missing-receipt"), "Missing a receipt");
   assert.equal(expenseStripLabel("recurring"), "Recurring");
+  assert.equal(expenseStripLabel("paid-and-unpaid"), "Paid and not paid yet");
 
   const activeHtml = renderToStaticMarkup(
     createElement(ExpenseListSummary, {
@@ -198,6 +206,7 @@ test("zero numbers show a plain empty line for each filter and the missing-recei
   assert.equal(expenseStripEmptyLine("last-month"), "No expenses last month.");
   assert.equal(expenseStripEmptyLine("missing-receipt"), "No expenses are missing a receipt.");
   assert.equal(expenseStripEmptyLine("recurring"), "No repeat rules yet.");
+  assert.equal(expenseStripEmptyLine("paid-and-unpaid"), "No expense or bill yet.");
   assert.equal(EXPENSE_LIST_EMPTY.none, "No expenses yet. Add the first one to see what a job really earned.");
   assert.equal(expenseCountWords(0), "0 expenses");
   assert.equal(expenseCountWords(1), "1 expense");
@@ -258,7 +267,7 @@ test("the Expenses page reads the grouped views, keeps URL filters and shows the
   assert.equal(db.includes(".limit(2000)"), false, "no expense strip reader caps the rows");
   assert.match(panel, /expenseListHref\(\{ filter, page: index \}\)/);
   assert.match(panel, /emptyLine \?\? EXPENSE\.empty/);
-  assert.match(panel, /<DownloadCsvButton kind="expenses" \/>/);
+  assert.match(panel, /<DownloadCsvButton kind="expenses" params=\{\{ filter: filter \?\? undefined \}\} \/>/);
   assert.match(strip, /aria-current/);
   assert.equal(strip.includes("shadow"), false, "the strip has no shadow");
   assert.equal(list.includes("supabase"), false, "the strip helper is pure");

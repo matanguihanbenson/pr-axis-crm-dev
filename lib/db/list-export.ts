@@ -839,17 +839,21 @@ async function readQuotesExport(
 async function readExpensesExport(
   supabase: SupabaseClient,
   tenant: ExportTenant,
+  params: ListExportQuery,
   now: Date,
 ): Promise<Result<ListExport>> {
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const today = dateInZone(now, timeZone);
-  const rows = await listAllExpenses(supabase, tenant.id);
+  // The download follows the list: bills with no paid day come only when the
+  // reader has asked for them.
+  const includeUnpaid = params.filter === "paid-and-unpaid";
+  const rows = await listAllExpenses(supabase, tenant.id, 1000, { includeUnpaid });
   if (!rows.ok) return rows;
   const csvRows = expenseCsvRows(rows.data);
   return {
     ok: true,
     data: {
-      filename: listExportFilename("expenses", null, today),
+      filename: listExportFilename("expenses", includeUnpaid ? "paid-and-unpaid" : null, today),
       csv: toDownloadCsv([...EXPENSE_CSV_HEADERS], csvRows),
       rowCount: csvRows.length,
     },
@@ -948,6 +952,6 @@ export async function readListExport(
     case "services":
       return readServicesExport(supabase, tenant, now);
     case "expenses":
-      return readExpensesExport(supabase, tenant, now);
+      return readExpensesExport(supabase, tenant, params, now);
   }
 }

@@ -30,11 +30,15 @@ export function ExpenseListSummary({
       cents: summary.recurringMonthlyCents,
       detail: expenseRepeatWords(summary.recurringCount),
     },
+    "paid-and-unpaid": {
+      cents: summary.paidAndUnpaidCents,
+      detail: expenseCountWords(summary.paidAndUnpaidCount),
+    },
   };
   return (
     <Card>
       <CardBody>
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
           {EXPENSE_STRIP.map((item) => {
             const active = activeFilter === item.key;
             const tile = tiles[item.key];

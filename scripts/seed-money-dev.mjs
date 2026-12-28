@@ -1,8 +1,8 @@
 /**
  * Dev seed for the money screens walk. It adds one client, two sent invoices
- * with past due days, one paid payment, one refunded payment and two expenses
- * in different categories to one dev tenant, then prints what it made and what
- * the Payments readers count.
+ * with past due days, one paid payment, one refunded payment, two expenses in
+ * different categories and two bills with no paid day to one dev tenant, then
+ * prints what it made and what the Payments readers count.
  *
  * Dev only: it refuses when DATABASE_URL is missing or points at the production
  * database. It is repeatable: every row has a fixed id, and each run deletes
@@ -48,6 +48,8 @@ const IDS = {
   paymentRefunded: "5eed1000-0000-4000-8000-000000000005",
   expenseOne: "5eed1000-0000-4000-8000-000000000006",
   expenseTwo: "5eed1000-0000-4000-8000-000000000007",
+  rentSoon: "5eed1000-0000-4000-8000-000000000008",
+  rentLate: "5eed1000-0000-4000-8000-000000000009",
 };
 
 const CURRENCY = "PHP";
@@ -159,6 +161,7 @@ async function main() {
       id: IDS.expenseOne,
       tenant_id: tenantId,
       spent_on: day(9),
+      paid_on: day(9),
       paid_to: "SEED Hosting Co",
       amount_cents: 150000,
       currency: CURRENCY,
@@ -169,11 +172,35 @@ async function main() {
       id: IDS.expenseTwo,
       tenant_id: tenantId,
       spent_on: day(3),
+      paid_on: day(3),
       paid_to: "SEED Software Co",
       amount_cents: 270000,
       currency: CURRENCY,
       category: "software",
       note: "SEED software",
+    },
+    // Two bills with no paid day: one due in nine days, one five days late.
+    {
+      id: IDS.rentSoon,
+      tenant_id: tenantId,
+      spent_on: day(-9),
+      paid_on: null,
+      paid_to: "SEED Rent Co",
+      amount_cents: 1500000,
+      currency: CURRENCY,
+      category: "office",
+      note: "SEED rent",
+    },
+    {
+      id: IDS.rentLate,
+      tenant_id: tenantId,
+      spent_on: day(5),
+      paid_on: null,
+      paid_to: "SEED Rent Co",
+      amount_cents: 1500000,
+      currency: CURRENCY,
+      category: "office",
+      note: "SEED rent late",
     },
   ]);
   if (expenses.error) fail("insert expenses", expenses.error);
@@ -196,6 +223,7 @@ async function main() {
   console.log(`  1 paid payment       ₱12,000.00 on SEED-0001, paid ${day(20)}`);
   console.log(`  1 refunded payment   ₱8,000.00 on SEED-0002, refunded ${day(5)}`);
   console.log(`  2 expenses           hosting ₱1,500.00 ${day(9)}, software ₱2,700.00 ${day(3)}`);
+  console.log(`  2 unpaid bills       rent ₱15,000.00 due ${day(-9)}, rent ₱15,000.00 due ${day(5)} (5 days late)`);
   console.log(`payments list    total ${page.data.total}, cents ${page.data.totalCents}`);
   console.log(`payments strip   count ${strip.data.count}, total cents ${strip.data.totalCents}`);
 }

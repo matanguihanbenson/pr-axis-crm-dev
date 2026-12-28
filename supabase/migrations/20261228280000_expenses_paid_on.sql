@@ -99,13 +99,14 @@ begin
       returning id into v_run_id;
 
       if v_run_id is not null then
+        -- repeat_monthly is a generated column now, so it is not written here.
         insert into public.expenses (
           tenant_id, spent_on, paid_on, paid_to, amount_cents, currency, category,
-          project_id, contact_id, note, repeat_monthly, repeat_source_id, created_by
+          project_id, contact_id, note, repeat_source_id, created_by
         ) values (
           v_origin.tenant_id, v_period, v_period, v_origin.paid_to, v_origin.amount_cents,
           v_origin.currency, v_origin.category, v_origin.project_id,
-          v_origin.contact_id, v_origin.note, false, v_origin.id, v_origin.created_by
+          v_origin.contact_id, v_origin.note, v_origin.id, v_origin.created_by
         )
         returning id into v_copy_id;
 
