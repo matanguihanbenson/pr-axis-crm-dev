@@ -21,6 +21,7 @@ import { defaultMode, defaultTheme, themes, type ModeId, type ThemeId } from "@/
 import type { QuoteLineView } from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
 import { MONTH_PAGE, monthPageLines, monthPageMoney, type MonthPageFacts } from "@/lib/month-page";
+import type { TaxPackFacts } from "@/lib/tax-pack";
 import {
   YEAR_PAGE,
   yearPageClientLines,
@@ -1336,6 +1337,27 @@ export function buildPeriodPagePdf(facts: PeriodPageFacts, brand: MonthPageBrand
 
     doc.end();
   });
+}
+
+/** The tax pack draws its parts and categories through the same period page. */
+export async function buildTaxPackPdfForBusiness(
+  facts: TaxPackFacts,
+  tenant: { logo_url: string | null; theme: ThemeId | null; mode: ModeId | null },
+): Promise<Buffer> {
+  const logo = await loadInvoiceLogo(tenant.logo_url);
+  return buildPeriodPagePdf(
+    {
+      businessName: facts.businessName,
+      title: facts.title,
+      periodLabel: facts.periodLabel,
+      lines: facts.lines,
+      listHeading: facts.listHeading,
+      list: facts.list,
+      footer: facts.footer,
+      infoTitle: facts.infoTitle,
+    },
+    { theme: tenant.theme, mode: tenant.mode, logo },
+  );
 }
 
 /** The month page draws its own facts through the one period page. */

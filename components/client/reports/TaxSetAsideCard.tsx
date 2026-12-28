@@ -7,6 +7,8 @@ import {
   type TaxQuarterKey,
 } from "@/lib/tax-set-aside";
 import { otherCurrencyWords } from "@/lib/report-income";
+import { Button } from "@/components/ui/Button";
+import { TAX_PACK } from "@/lib/tax-pack";
 
 export type TaxQuarterRow = {
   key: TaxQuarterKey;
@@ -22,12 +24,14 @@ export function TaxSetAsideCard({
   currency,
   quarters,
   otherCurrencies,
+  downloadHref,
 }: {
   percent: number;
   receivedCents: number;
   currency: string | null;
   quarters: TaxQuarterRow[];
   otherCurrencies: string[];
+  downloadHref?: string;
 }) {
   const putAsideCents = taxSetAsideCents(receivedCents, percent);
   const money = (cents: number) => invoiceTotalWords(cents, currency);
@@ -53,6 +57,11 @@ export function TaxSetAsideCard({
               )}
         </p>
         <p className="text-xs text-muted">{TAX_SET_ASIDE_COPY.guide}</p>
+        {downloadHref ? (
+          <Button href={downloadHref} variant="secondary" size="sm" className="mt-2 min-h-11">
+            {TAX_PACK.button}
+          </Button>
+        ) : null}
 
         <div className="space-y-1 border-t border-hairline pt-3">
           <p className="text-sm text-ink wrap-anywhere">

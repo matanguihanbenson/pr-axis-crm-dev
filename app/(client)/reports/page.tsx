@@ -35,6 +35,7 @@ import {
 } from "@/lib/report-expense-categories";
 import { readReceivedByQuarter, readReceivedCents, readTaxPercent } from "@/lib/db/tax-set-aside";
 import { TAX_QUARTERS, TAX_SET_ASIDE_DAYS, taxQuarterOf } from "@/lib/tax-set-aside";
+import { taxPackYearFor } from "@/lib/tax-pack";
 import { CLIENT_WORTH_DAYS } from "@/lib/client-worth";
 import { getTimeByClient } from "@/lib/db/reports-time-clients";
 import { TIME_BY_CLIENT_DAYS } from "@/lib/report-time-clients";
@@ -1365,6 +1366,7 @@ export default async function ReportsPage({
             currency={tenant.currency_code}
             quarters={taxQuarterResult?.ok ? taxQuarterRows : []}
             otherCurrencies={taxQuarterResult?.ok ? taxQuarterResult.data.otherCurrencies : []}
+            downloadHref={`/reports/tax-pack/pdf?year=${taxPackYearFor(slug, today)}`}
           />
         ) : null}
 

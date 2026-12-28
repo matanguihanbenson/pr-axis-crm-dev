@@ -59,7 +59,14 @@ export function expenseCategoryHeadline(
  * category is grouped trimmed and case-insensitively, so "Hosting" and
  * " hosting " land on one row.
  */
-export function buildExpenseCategorySummary(
+export type ExpenseCategoryTotal = {
+  totalCents: number;
+  rows: Array<{ key: string; label: string; amountCents: number }>;
+  otherCurrencies: string[];
+};
+
+/** Every category of the window, biggest first, one currency only. */
+export function expenseCategoryTotals(
   rows: ReadonlyArray<{
     spentOn: string;
     category: string | null;
@@ -67,7 +74,7 @@ export function buildExpenseCategorySummary(
     amountCents: number | string;
   }>,
   options: { from: string; to: string; currency: string | null },
-): ExpenseCategorySummary {
+): ExpenseCategoryTotal {
   const code = options.currency ? options.currency.toUpperCase() : null;
   const totals = new Map<string, number>();
   const others = new Set<string>();
@@ -92,6 +99,26 @@ export function buildExpenseCategorySummary(
     ([leftKey, leftCents], [rightKey, rightCents]) =>
       rightCents - leftCents || leftKey.localeCompare(rightKey),
   );
+  return {
+    totalCents,
+    rows: sorted.map(([key, amountCents]) => ({ key, label: categoryLabel(key), amountCents })),
+    otherCurrencies: [...others].toSorted(),
+  };
+}
+
+export function buildExpenseCategorySummary(
+  rows: ReadonlyArray<{
+    spentOn: string;
+    category: string | null;
+    currency: string | null;
+    amountCents: number | string;
+  }>,
+  options: { from: string; to: string; currency: string | null },
+): ExpenseCategorySummary {
+  const breakdown = expenseCategoryTotals(rows, options);
+  const totalCents = breakdown.totalCents;
+  const sorted = breakdown.rows.map((row) => [row.key, row.amountCents] as const);
+  const others = new Set(breakdown.otherCurrencies);
   const top = sorted.slice(0, REPORT_EXPENSE_CATEGORIES_ROWS);
   const rest = sorted.slice(REPORT_EXPENSE_CATEGORIES_ROWS);
 
