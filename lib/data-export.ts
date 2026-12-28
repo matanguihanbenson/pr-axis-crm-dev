@@ -18,6 +18,8 @@ export const DATA_EXPORT_ARRAY_NAMES = [
   "visits",
   "tasks",
   "projects",
+  "time_entries",
+  "expenses",
   "services",
   "templates",
   "custom_field_defs",
@@ -32,14 +34,22 @@ export type DataExportArrayName = (typeof DATA_EXPORT_ARRAY_NAMES)[number];
 export const DATA_EXPORT_COPY = {
   title: "Data",
   description:
-    "Download a copy of this business as one JSON file, with its settings, records, and file list.",
+    "Download a copy of this business. The zip holds one spreadsheet per kind; the one file holds everything in JSON.",
   download: "Download my data",
+  formatLegend: "File format",
+  formatZip: "Spreadsheet files (zip)",
+  formatJson: "One file (JSON)",
+  holdsZip:
+    "The zip holds one CSV per kind: clients, companies, quotes, invoices, invoice lines, payments, projects, tasks, tracked time, expenses and the rest.",
+  holdsJson: "The one file holds every record and the business settings in one JSON file.",
   ownerOnly: "Only the business owner can download the data.",
   loading: "Building your file...",
   failed: "The file could not be made. Try again.",
   readyTitle: "Data exported",
   readyMessage: (filename: string) => `${filename} downloaded.`,
 } as const;
+
+export type DataExportFormat = "zip" | "json";
 
 /** pr-axis-<business-slug>-<YYYY-MM-DD>.json */
 export function dataExportFilename(slug: string, date: string): string {

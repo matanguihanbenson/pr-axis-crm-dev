@@ -873,6 +873,69 @@ export async function* tenantDataExportChunks(
   }
   yield "]";
 
+  yield `,"time_entries":[`;
+  first = true;
+  for await (const page of pagedRows(pageSize, (from, to) =>
+    supabase
+      .from("time_entries")
+      .select(
+        "id, project_id, task_id, contact_id, company_id, note, minutes, spent_on, created_by, started_at, created_at",
+      )
+      .eq("tenant_id", tenantId)
+      .order("id", { ascending: true })
+      .range(from, to),
+  )) {
+    for (const row of page) {
+      yield `${first ? "" : ","}${exportJson({
+        id: str(row.id),
+        project_id: str(row.project_id),
+        task_id: str(row.task_id),
+        contact_id: str(row.contact_id),
+        company_id: str(row.company_id),
+        note: str(row.note),
+        minutes: num(row.minutes),
+        spent_on: iso(row.spent_on),
+        member: uploaderNames.get(str(row.created_by) ?? "") ?? null,
+        started_at: iso(row.started_at),
+        created_at: iso(row.created_at),
+      })}`;
+      first = false;
+    }
+  }
+  yield "]";
+
+  yield `,"expenses":[`;
+  first = true;
+  for await (const page of pagedRows(pageSize, (from, to) =>
+    supabase
+      .from("expenses")
+      .select(
+        "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_name, created_by, created_at",
+      )
+      .eq("tenant_id", tenantId)
+      .order("id", { ascending: true })
+      .range(from, to),
+  )) {
+    for (const row of page) {
+      yield `${first ? "" : ","}${exportJson({
+        id: str(row.id),
+        spent_on: iso(row.spent_on),
+        paid_to: str(row.paid_to),
+        amount_cents: num(row.amount_cents),
+        currency: str(row.currency) ?? currency,
+        category: str(row.category),
+        project_id: str(row.project_id),
+        contact_id: str(row.contact_id),
+        note: str(row.note),
+        receipt_name: str(row.receipt_name),
+        recorded_by: uploaderNames.get(str(row.created_by) ?? "") ?? null,
+        created_at: iso(row.created_at),
+      })}`;
+      first = false;
+    }
+  }
+  yield "]";
+
   yield `,"services":[`;
   first = true;
   for await (const page of pagedRows(pageSize, (from, to) =>

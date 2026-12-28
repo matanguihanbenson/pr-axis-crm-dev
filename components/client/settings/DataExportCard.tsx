@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useToast } from "@/components/shared/useToast";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
-import { DATA_EXPORT_COPY } from "@/lib/data-export";
+import { DATA_EXPORT_COPY, type DataExportFormat } from "@/lib/data-export";
 import { TOAST_COPY } from "@/lib/toast";
 
 /**
@@ -17,6 +17,7 @@ export function DataExportCard({ canDownload }: { canDownload: boolean }) {
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [format, setFormat] = useState<DataExportFormat>("zip");
 
   async function download() {
     if (pending) return;
@@ -24,17 +25,19 @@ export function DataExportCard({ canDownload }: { canDownload: boolean }) {
     setError(null);
     const loadingId = toast.show(TOAST_COPY.dataExportBuilding());
     try {
-      const response = await fetch("/settings/data/export", {
-        credentials: "same-origin",
-        cache: "no-store",
-      });
-      const type = response.headers.get("content-type") ?? "";
-      if (!response.ok || !type.toLowerCase().includes("application/json")) {
+      const response = await fetch(
+        format === "zip" ? "/settings/data/export?format=zip" : "/settings/data/export",
+        { credentials: "same-origin", cache: "no-store" },
+      );
+      const type = (response.headers.get("content-type") ?? "").toLowerCase();
+      const expected = format === "zip" ? "application/zip" : "application/json";
+      if (!response.ok || !type.includes(expected)) {
         throw new Error(DATA_EXPORT_COPY.failed);
       }
       const disposition = response.headers.get("content-disposition") ?? "";
       const filename =
-        /filename="([^"]+)"/.exec(disposition)?.[1] ?? "pr-axis-data.json";
+        /filename="([^"]+)"/.exec(disposition)?.[1] ??
+        (format === "zip" ? "my-business.zip" : "pr-axis-data.json");
       const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -62,6 +65,35 @@ export function DataExportCard({ canDownload }: { canDownload: boolean }) {
       <CardBody className="space-y-3 border-t border-hairline pt-4">
         {canDownload ? (
           <>
+            <fieldset className="space-y-2">
+              <legend className="text-xs font-medium text-ink">
+                {DATA_EXPORT_COPY.formatLegend}
+              </legend>
+              <div className="flex flex-col gap-1 sm:flex-row sm:gap-4">
+                {([
+                  { value: "zip", label: DATA_EXPORT_COPY.formatZip },
+                  { value: "json", label: DATA_EXPORT_COPY.formatJson },
+                ] as const).map((option) => (
+                  <label
+                    key={option.value}
+                    className="flex min-h-11 items-center gap-2 text-sm text-ink"
+                  >
+                    <input
+                      type="radio"
+                      name="data-export-format"
+                      value={option.value}
+                      checked={format === option.value}
+                      onChange={() => setFormat(option.value)}
+                      className="size-4 accent-[color:var(--accent)]"
+                    />
+                    {option.label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <p className="text-xs text-muted">
+              {format === "zip" ? DATA_EXPORT_COPY.holdsZip : DATA_EXPORT_COPY.holdsJson}
+            </p>
             <Button
               type="button"
               variant="secondary"

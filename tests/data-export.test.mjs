@@ -390,6 +390,8 @@ test("the document has exported_at, business, then one plainly named array per k
     "visits",
     "tasks",
     "projects",
+    "time_entries",
+    "expenses",
     "services",
     "templates",
     "custom_field_defs",
@@ -670,7 +672,7 @@ test("the copy strings are exact and wired into the card, toast and route", () =
 
   const card = readFileSync("components/client/settings/DataExportCard.tsx", "utf8");
   for (const required of [
-    'fetch("/settings/data/export"',
+    '"/settings/data/export"',
     "toast.show(TOAST_COPY.dataExportBuilding())",
     "toast.show(TOAST_COPY.dataExportReady(filename))",
     "setError(DATA_EXPORT_COPY.failed)",
@@ -707,7 +709,7 @@ test("the copy strings are exact and wired into the card, toast and route", () =
     'can(session.data.role, "data.export")',
     "const { tenant } = session.data",
     "tenantDataExportChunks(supabase, tenant.id)",
-    "dataExportFilename(tenant.slug, dateInZone(new Date(), timeZone))",
+    "dataExportFilename(tenant.slug, date)",
     "ReadableStream",
     "application/json; charset=utf-8",
     "content-disposition",
@@ -718,8 +720,12 @@ test("the copy strings are exact and wired into the card, toast and route", () =
   ]) {
     assert.ok(route.includes(required), `the route must include ${required}`);
   }
-  assert.equal(route.includes("searchParams"), false, "the tenant never comes from the request");
-  assert.match(route, /export async function GET\(\): Promise<Response>/);
+  assert.ok(
+    route.includes('new URL(request.url).searchParams.get("format")'),
+    "only the file format comes from the request",
+  );
+  assert.ok(route.includes("const { tenant } = session.data;"), "the tenant comes from the session");
+  assert.match(route, /export async function GET\(request: Request\): Promise<Response>/);
   assert.match(route, /export const runtime = "nodejs"/);
   assert.match(route, /export const dynamic = "force-dynamic"/);
 
