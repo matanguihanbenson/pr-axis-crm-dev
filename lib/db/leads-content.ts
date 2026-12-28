@@ -79,7 +79,12 @@ type Row = {
 };
 
 const SOURCES = [
-  { key: "booking", values: ["booking"], label: "From the booking page", phrase: "from the booking page" },
+  {
+    key: "booking",
+    values: ["booking", "booking_page"],
+    label: "From the booking page",
+    phrase: "from the booking page",
+  },
   { key: "message", values: ["text", "email", "webchat", "social"], label: "From a message", phrase: "from a message" },
   { key: "form", values: ["form"], label: "From a form", phrase: "from a form" },
   { key: "phone", values: ["phone", "missed_call"], label: "From a call", phrase: "from a call" },

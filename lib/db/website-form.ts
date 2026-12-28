@@ -4,7 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { CLIENT_LINK_ACTOR, recordActivity } from "@/lib/db/activity";
 import { createLead } from "@/lib/db/contacts";
 import { query, type Result } from "@/lib/db/result";
-import { isWebsiteFormToken, websiteFormNote } from "@/lib/website-form";
+import {
+  isWebsiteFormPageName,
+  isWebsiteFormToken,
+  websiteFormNote,
+} from "@/lib/website-form";
 
 export type WebsiteFormBusiness = {
   id: string;
@@ -51,6 +55,40 @@ export async function getWebsiteFormBusiness(
       businessName: row.data.business_name,
       logoUrl: row.data.logo_url,
       timeZone: row.data.timezone ?? "Asia/Manila",
+    },
+  };
+}
+
+/**
+ * The business a page name names, with the token its form posts. A page that is
+ * off has no token, so it reads as nothing and no record is exposed.
+ */
+export async function getWebsiteFormBusinessByPageName(
+  admin: SupabaseClient,
+  pageName: string,
+): Promise<Result<(WebsiteFormBusiness & { token: string }) | null>> {
+  if (!isWebsiteFormPageName(pageName)) return { ok: true, data: null };
+
+  const row = await query<BusinessRow & { form_token: string | null } | null>(() =>
+    admin
+      .from("tenants")
+      .select(`${BUSINESS_SELECT}, form_token`)
+      .eq("slug", pageName)
+      .eq("status", "active")
+      .not("form_token", "is", null)
+      .maybeSingle(),
+  );
+  if (!row.ok) return row;
+  if (!row.data?.form_token) return { ok: true, data: null };
+
+  return {
+    ok: true,
+    data: {
+      id: row.data.id,
+      businessName: row.data.business_name,
+      logoUrl: row.data.logo_url,
+      timeZone: row.data.timezone ?? "Asia/Manila",
+      token: row.data.form_token,
     },
   };
 }
@@ -110,6 +148,8 @@ export type WebsiteFormSubmit = {
   email: string;
   phone: string | null;
   message: string | null;
+  /** `form` is the embed on a website, `booking_page` is the public page. */
+  source?: "form" | "booking_page";
 };
 
 /**
@@ -126,7 +166,7 @@ export async function submitWebsiteForm(
     name: input.name,
     phone: input.phone ?? "",
     email: input.email,
-    source: "form",
+    source: input.source ?? "form",
     notes: websiteFormNote(input.message),
   });
   if (!result.ok) return result;

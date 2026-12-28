@@ -62,5 +62,6 @@ export function sourceLabel(source: string): string {
   if (source === "missed_call") return "Missed call";
   if (source === "webchat") return "Web chat";
   if (source === "form") return "Website form";
+  if (source === "booking_page") return "Booking page";
   return titleCase(source);
 }

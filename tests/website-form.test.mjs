@@ -6,7 +6,10 @@ import { copyLinkText } from "../lib/quote-client-link.ts";
 import {
   WEBSITE_FORM,
   WEBSITE_FORM_LIMITS,
+  WEBSITE_FORM_PAGE,
+  isWebsiteFormPageName,
   isWebsiteFormToken,
+  websiteFormPageLink,
   websiteFormSchema,
 } from "../lib/website-form.ts";
 
@@ -16,10 +19,46 @@ const reader = readFileSync("lib/db/website-form.ts", "utf8");
 const form = readFileSync("components/website-form/WebsiteForm.tsx", "utf8");
 const card = readFileSync("components/client/WebsiteFormCard.tsx", "utf8");
 const routes = readFileSync("lib/http/guarded-routes.ts", "utf8");
+const bookPage = readFileSync("app/book/[slug]/page.tsx", "utf8");
+const { sourceLabel } = await import("../lib/utils/format.ts");
+const { sourceBucket } = await import("../lib/db/leads-content.ts");
 const publicPaths = readFileSync("lib/auth/public-paths.ts", "utf8");
 
 const TOKEN = "a".repeat(48);
 const base = { token: TOKEN, name: "Ana", email: "ana@example.com" };
+
+test("the bio page reads one business by page name, and an off page exposes nothing", () => {
+  assert.equal(isWebsiteFormPageName("ana-co"), true);
+  assert.equal(isWebsiteFormPageName("ana2"), true);
+  assert.equal(isWebsiteFormPageName("Ana Co"), false);
+  assert.equal(isWebsiteFormPageName("ab"), false);
+  assert.equal(isWebsiteFormPageName(""), false);
+  assert.equal(
+    websiteFormPageLink("ana-co", "https://app.example"),
+    "https://app.example/book/ana-co",
+  );
+  assert.ok(bookPage.includes("getWebsiteFormBusinessByPageName"));
+  assert.ok(bookPage.includes('via="page"'));
+  assert.ok(bookPage.includes("WEBSITE_FORM_PAGE.unavailable"));
+  assert.ok(bookPage.includes("business.data.businessName"));
+  assert.ok(reader.includes('if (!isWebsiteFormPageName(pageName)) return { ok: true, data: null };'));
+  assert.ok(reader.includes('.eq("slug", pageName)'));
+  assert.ok(reader.includes('.not("form_token", "is", null)'));
+  assert.ok(publicPaths.includes('\"/book\"'));
+});
+
+test("the page takes one message a minute and names the source Booking page", () => {
+  assert.match(action, /scope: "public-booking-page", limit: 1, windowSeconds: 60/);
+  assert.ok(action.includes('parsed.data.via === "page"'));
+  assert.ok(action.includes('source: fromPage ? "booking_page" : "form"'));
+  assert.ok(form.includes('via?: "page"'));
+  assert.ok(card.includes("WEBSITE_FORM_PAGE.linkLabel"));
+  assert.ok(card.includes("CopyClientLinkButton"));
+  assert.equal(websiteFormSchema.safeParse({ ...base, via: "page" }).success, true);
+  assert.equal(websiteFormSchema.safeParse({ ...base, via: "other" }).success, false);
+  assert.equal(sourceLabel("booking_page"), "Booking page");
+  assert.equal(sourceBucket("booking_page").label, "From the booking page");
+});
 
 test("a bad or an off token shows the not-available page", () => {
   assert.equal(isWebsiteFormToken("nope"), false);

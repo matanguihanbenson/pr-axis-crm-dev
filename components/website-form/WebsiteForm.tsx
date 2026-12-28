@@ -15,9 +15,12 @@ import { WEBSITE_FORM, WEBSITE_FORM_LIMITS } from "@/lib/website-form";
 export function WebsiteForm({
   token,
   siteKey,
+  via,
 }: {
   token: string;
   siteKey: string | null;
+  /** "page" is the public bio page, which has the one-a-minute rule. */
+  via?: "page";
 }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -53,6 +56,7 @@ export function WebsiteForm({
             message,
             company,
             turnstileToken,
+            ...(via ? { via } : {}),
           });
           if (result.error) {
             setError(result.error);

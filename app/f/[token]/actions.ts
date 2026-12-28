@@ -16,6 +16,9 @@ export type WebsiteFormResult = { sent: boolean; error: string | null };
 
 const TOKEN_BUDGET = { scope: "public-website-form-token", limit: 10, windowSeconds: 10 * 60 } as const;
 
+/** The bio page takes one message a minute from one visitor. */
+const PAGE_BUDGET = { scope: "public-booking-page", limit: 1, windowSeconds: 60 } as const;
+
 /**
  * One visitor's message. The token names the business, so the body never does.
  * The checks run before the lead writer: the honeypot, the field caps, the
@@ -44,6 +47,19 @@ export async function submitWebsiteFormAction(
   const addressBudget = await enforcePublicAbuseLimit("websiteForm", ip);
   if (!addressBudget.ok) {
     return { sent: false, error: abuseLimitMessage(addressBudget.retryAfterSeconds) };
+  }
+  const fromPage = parsed.data.via === "page";
+  if (fromPage) {
+    const pageBudget = await recordRequestAttempt(
+      PAGE_BUDGET.scope,
+      `${ip}:${parsed.data.token}`,
+      PAGE_BUDGET.limit,
+      PAGE_BUDGET.windowSeconds,
+    );
+    if (!pageBudget.ok) return { sent: false, error: WEBSITE_FORM.refused };
+    if (!pageBudget.data.allowed) {
+      return { sent: false, error: abuseLimitMessage(60) };
+    }
   }
   const tokenBudget = await recordRequestAttempt(
     TOKEN_BUDGET.scope,
@@ -76,6 +92,7 @@ export async function submitWebsiteFormAction(
       email: parsed.data.email,
       phone: parsed.data.phone?.trim() || null,
       message: parsed.data.message ?? null,
+      source: fromPage ? "booking_page" : "form",
     });
     if (!saved.ok) {
       await failAction(saved.error, { tenantId: business.data.id, module: "leads" });

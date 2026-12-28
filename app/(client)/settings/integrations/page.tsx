@@ -17,7 +17,7 @@ import { listTenantWebhookEndpoints } from "@/lib/db/webhooks";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getWebsiteFormToken } from "@/lib/db/website-form";
 import { getServerSupabase } from "@/lib/supabase/server";
-import { websiteFormLink } from "@/lib/website-form";
+import { websiteFormLink, websiteFormPageLink } from "@/lib/website-form";
 import {
   CONNECTION_CHECK_COPY,
   UNTESTABLE_CONNECTIONS,
@@ -46,6 +46,7 @@ export default async function IntegrationsPage() {
     ? await getWebsiteFormToken(supabase, session.data.tenant.id)
     : null;
   const formLink = formToken?.ok && formToken.data ? websiteFormLink(formToken.data) : null;
+  const pageLink = websiteFormPageLink(session.data.tenant.slug);
 
   return (
     <>
@@ -134,7 +135,7 @@ export default async function IntegrationsPage() {
       </Card>
 
       <div className="mt-3">
-        <WebsiteFormCard link={formLink} />
+        <WebsiteFormCard link={formLink} pageLink={pageLink} />
       </div>
 
       <div className="mt-3">

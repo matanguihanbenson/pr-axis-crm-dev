@@ -9,14 +9,20 @@ import {
   createWebsiteFormLinkAction,
   turnOffWebsiteFormAction,
 } from "@/app/(client)/settings/actions";
-import { WEBSITE_FORM } from "@/lib/website-form";
+import { WEBSITE_FORM, WEBSITE_FORM_PAGE } from "@/lib/website-form";
 
 /**
  * The one card that makes a business's website form link. The copy button is
  * the shared one, so the copied and failed lines are the same words on every
  * link card.
  */
-export function WebsiteFormCard({ link }: { link: string | null }) {
+export function WebsiteFormCard({
+  link,
+  pageLink,
+}: {
+  link: string | null;
+  pageLink: string;
+}) {
   const [href, setHref] = useState<string | null>(link);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,26 +62,46 @@ export function WebsiteFormCard({ link }: { link: string | null }) {
       <Card>
         <CardHeader title={WEBSITE_FORM.cardTitle} description={WEBSITE_FORM.cardBody} />
         <CardBody className="space-y-3 border-t border-hairline pt-4">
-          {href ? (
+          <div className="space-y-1">
+            <p className="text-xs text-muted">{WEBSITE_FORM_PAGE.linkLabel}</p>
             <div className="flex flex-wrap items-center gap-2">
               <input
                 readOnly
-                aria-label="Website form link"
-                value={href}
+                aria-label={WEBSITE_FORM_PAGE.linkLabel}
+                value={pageLink}
                 className="min-h-11 min-w-0 flex-1 rounded-control border border-hairline bg-raised px-3 text-sm text-ink outline-none focus-visible:border-accent"
               />
-              <CopyClientLinkButton value={href} />
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="min-h-11"
-                disabled={pending}
-                onClick={() => setConfirming(true)}
-              >
-                {WEBSITE_FORM.off}
-              </Button>
+              <CopyClientLinkButton value={pageLink} />
             </div>
+            {href ? null : (
+              <p className="text-xs text-muted">{WEBSITE_FORM_PAGE.pageOff}</p>
+            )}
+          </div>
+          {href ? (
+            <>
+              <div className="space-y-1">
+                <p className="text-xs text-muted">{WEBSITE_FORM_PAGE.formLinkLabel}</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    readOnly
+                    aria-label={WEBSITE_FORM_PAGE.formLinkLabel}
+                    value={href}
+                    className="min-h-11 min-w-0 flex-1 rounded-control border border-hairline bg-raised px-3 text-sm text-ink outline-none focus-visible:border-accent"
+                  />
+                  <CopyClientLinkButton value={href} />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="min-h-11"
+                    disabled={pending}
+                    onClick={() => setConfirming(true)}
+                  >
+                    {WEBSITE_FORM.off}
+                  </Button>
+                </div>
+              </div>
+            </>
           ) : (
             <Button
               type="button"

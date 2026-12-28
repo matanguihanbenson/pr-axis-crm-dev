@@ -12,6 +12,7 @@ export const SESSION_FREE_PATHS = [
   "/q",
   "/c",
   "/f",
+  "/book",
   "/manage",
   "/booking",
   "/client-preview",
