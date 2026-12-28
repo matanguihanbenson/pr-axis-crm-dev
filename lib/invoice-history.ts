@@ -28,6 +28,12 @@ export type InvoiceHistoryReminder = {
   actorName?: string | null;
 };
 
+export type InvoiceHistoryReceipt = {
+  id: string;
+  at: string;
+  actorName?: string | null;
+};
+
 export type InvoiceHistorySource = {
   state: CustomerInvoiceState;
   sentAt: string | null;
@@ -36,6 +42,7 @@ export type InvoiceHistorySource = {
   currency: string | null;
   payments: InvoiceHistoryPayment[];
   reminders: InvoiceHistoryReminder[];
+  receipts?: InvoiceHistoryReceipt[];
   createdAt?: string | null;
   totalCents?: number;
   paidByPayments?: boolean;
@@ -132,6 +139,16 @@ export function buildInvoiceHistory(
       title,
       detail,
       tone: "ok",
+    });
+  }
+
+  for (const receipt of source.receipts ?? []) {
+    entries.push({
+      key: `receipt-${receipt.id}`,
+      at: receipt.at,
+      title: "Receipt sent",
+      detail: receipt.actorName?.trim() ? actorWords(receipt.actorName) : null,
+      tone: "neutral",
     });
   }
 

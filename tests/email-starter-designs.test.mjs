@@ -48,14 +48,26 @@ function blockTexts(blocks) {
   return texts;
 }
 
-test("the builder offers four starter designs with short names and one plain line each", () => {
+test("the builder offers five starter designs with short names and one plain line each", () => {
   assert.deepEqual(
     EMAIL_STARTER_DESIGNS.map((design) => design.name),
-    ["Simple invoice", "Friendly reminder", "Quote follow up", "Plain receipt"],
+    [
+      "Simple invoice",
+      "Friendly reminder",
+      "Invoice receipt",
+      "Quote follow up",
+      "Plain receipt",
+    ],
   );
   assert.deepEqual(
     EMAIL_STARTER_DESIGNS.map((design) => design.id),
-    ["simple-invoice", "friendly-reminder", "quote-follow-up", "plain-receipt"],
+    [
+      "simple-invoice",
+      "friendly-reminder",
+      "invoice-receipt",
+      "quote-follow-up",
+      "plain-receipt",
+    ],
   );
   for (const design of EMAIL_STARTER_DESIGNS) {
     assert.ok(design.when.trim().length > 10, `${design.name} explains when to use it`);
@@ -79,6 +91,12 @@ test("each design uses existing blocks, known merge fields, and a link merge fie
       "{{invoice.number}}",
       "{{invoice.amount}}",
       "{{invoice.link}}",
+    ],
+    "invoice-receipt": [
+      "{{customer.name}}",
+      "{{invoice.number}}",
+      "{{invoice.amount}}",
+      "{{payment.date}}",
     ],
     "quote-follow-up": [
       "{{customer.name}}",
@@ -117,7 +135,7 @@ test("each design uses existing blocks, known merge fields, and a link merge fie
     assert.equal(parsed.success, true, `${design.name}: ${JSON.stringify(parsed.error?.issues)}`);
 
     const buttons = design.blocks.filter((block) => block.type === "button");
-    if (design.id !== "plain-receipt") {
+    if (design.id !== "plain-receipt" && design.id !== "invoice-receipt") {
       assert.ok(buttons.length > 0, `${design.name} has a button`);
     }
     for (const button of buttons) {
@@ -173,7 +191,7 @@ test("the starter designs card shows plain div previews, names, when lines and 4
       `card has a clear press for ${design.name}`,
     );
   }
-  assert.equal((html.match(/role="img"/g) ?? []).length, 4, "one preview for each design");
+  assert.equal((html.match(/role="img"/g) ?? []).length, 5, "one preview for each design");
   assert.equal((html.match(/data-starter-block=/g) ?? []).length >= 16, true);
   assert.match(html, /rounded-control/);
   assert.match(html, /min-h-11/);

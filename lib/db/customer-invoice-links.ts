@@ -42,6 +42,18 @@ function invoiceLineViews(rows: LineRow[] | null): QuoteLineView[] {
     }));
 }
 
+/** The hand-marked paid day, else the newest payment time. */
+function latestPaymentAt(
+  paidAt: string | null,
+  payments: Array<{ created_at: string | null }> | null,
+): string | null {
+  const times = (payments ?? [])
+    .map((payment) => payment.created_at)
+    .filter((value): value is string => Boolean(value))
+    .sort();
+  return times.length > 0 ? (times[times.length - 1] ?? null) : (paidAt ?? null);
+}
+
 type SendRow = {
   id: string;
   number: string;
@@ -53,14 +65,19 @@ type SendRow = {
   currency: string;
   note: string | null;
   total_cents: number | string;
+  paid_at: string | null;
   contact: Joined<{ name: string | null; email: string | null }>;
   company: Joined<{ name: string | null }>;
-  payments: Array<{ amount_cents: number | string }> | null;
+  payments: Array<{ amount_cents: number | string; created_at: string | null }> | null;
   tenant: Joined<{
     business_name: string | null;
     logo_url: string | null;
     theme: ThemeId | null;
     mode: ModeId | null;
+    business_phone: string | null;
+    contact_phone: string | null;
+    contact_email: string | null;
+    booking_link: string | null;
   }>;
   lines: LineRow[] | null;
 };
@@ -81,17 +98,23 @@ export type CustomerInvoiceForSend = {
   totalCents: number;
   paidCents: number;
   owedCents: number;
+  /** When the last payment landed, or the hand-marked paid day. */
+  paidAt: string | null;
   brand: {
     businessName: string | null;
     logoUrl: string | null;
     theme: ThemeId | null;
     mode: ModeId | null;
+    businessPhone: string | null;
+    contactPhone: string | null;
+    contactEmail: string | null;
+    bookingLink: string | null;
   };
   lines: QuoteLineView[];
 };
 
 const SEND_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, contact:contacts(name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), tenant:tenants(business_name, logo_url, theme, mode), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, created_at), tenant:tenants(business_name, logo_url, theme, mode, business_phone, contact_phone, contact_email, booking_link), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
 
 /**
  * One invoice for the send path. It runs for one business and reads only that
@@ -145,11 +168,16 @@ export async function getCustomerInvoiceForSend(
       totalCents,
       paidCents,
       owedCents,
+      paidAt: latestPaymentAt(row.paid_at, row.payments),
       brand: {
         businessName: tenant?.business_name ?? null,
         logoUrl: tenant?.logo_url ?? null,
         theme: tenant?.theme ?? null,
         mode: tenant?.mode ?? null,
+        businessPhone: tenant?.business_phone ?? null,
+        contactPhone: tenant?.contact_phone ?? null,
+        contactEmail: tenant?.contact_email ?? null,
+        bookingLink: tenant?.booking_link ?? null,
       },
       lines,
     },

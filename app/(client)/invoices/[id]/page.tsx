@@ -370,6 +370,7 @@ export default async function InvoiceDetailPage({
           <InvoiceReminderProvider initialReminders={reminders.data}>
             <InvoiceActionsCard
               invoiceId={data.id}
+              invoiceNumber={data.number}
               state={data.state}
               stateWords={data.stateWords}
               canWrite={canWrite}

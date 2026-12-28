@@ -31,6 +31,7 @@ export const ACTIVITY_ACTIONS = [
   "invoice.paid",
   "invoice.voided",
   "invoice.reminded",
+  "invoice.receipt_sent",
   "email.sent",
   "message.sent",
   "payment.recorded",
@@ -169,6 +170,8 @@ function plainSentence(entry: ActivityWords, actor: string, label: string): stri
       return `${actor} voided invoice ${label}.`;
     case "invoice.reminded":
       return `${actor} sent a reminder for invoice ${label}.`;
+    case "invoice.receipt_sent":
+      return `${actor} sent a receipt for invoice ${label}.`;
     case "payment.recorded":
       return `${actor} recorded a payment on invoice ${label}.`;
     case "expense.added":

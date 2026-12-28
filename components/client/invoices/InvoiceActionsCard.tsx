@@ -4,6 +4,7 @@ import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkB
 import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
 import { InvoiceRecordPaymentButton } from "@/components/client/invoices/InvoiceRecordPaymentButton";
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
+import { SendReceiptButton } from "@/components/client/invoices/SendReceiptButton";
 import { CopyReminderButton } from "@/components/client/reminders/CopyReminderButton";
 import {
   INVOICE_ACTIONS,
@@ -17,6 +18,7 @@ import {
  */
 export function InvoiceActionsCard({
   invoiceId,
+  invoiceNumber,
   state,
   stateWords,
   canWrite,
@@ -32,6 +34,7 @@ export function InvoiceActionsCard({
   reminderText,
 }: {
   invoiceId: string;
+  invoiceNumber: string;
   state: CustomerInvoiceState;
   stateWords: string;
   canWrite: boolean;
@@ -80,6 +83,16 @@ export function InvoiceActionsCard({
                 />
                 {reminderText ? <CopyReminderButton message={reminderText} /> : null}
               </div>
+              {state === "paid" ? (
+                <SendReceiptButton
+                  invoiceId={invoiceId}
+                  invoiceNumber={invoiceNumber}
+                  state={state}
+                  contactId={contactId}
+                  contactEmail={contactEmail}
+                  canWrite={canWrite}
+                />
+              ) : null}
             </div>
             <p className="border-t border-hairline pt-3 text-xs text-muted">
               {INVOICE_PAYMENT_NOTE}

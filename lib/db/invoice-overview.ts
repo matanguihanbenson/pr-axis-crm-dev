@@ -138,6 +138,10 @@ export async function getInvoiceOverview(
         : (nameFor(reminder.createdBy) ?? "Team member"),
   }));
 
+  const receipts = activityRows
+    .filter((row) => row.action === "invoice.receipt_sent")
+    .map((row) => ({ id: row.id, at: row.created_at, actorName: row.actor_name }));
+
   const activity = buildInvoiceHistory({
     state: invoice.state,
     sentAt: invoice.sentAt,
@@ -146,6 +150,7 @@ export async function getInvoiceOverview(
     currency: invoice.currency,
     payments,
     reminders: remindersWithActors,
+    receipts,
     createdAt: invoice.createdAt,
     totalCents: invoice.totalCents,
     paidByPayments: invoice.paidByPayments,

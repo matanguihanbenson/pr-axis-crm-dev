@@ -48,6 +48,8 @@ import {
   parseInvoicePaymentAmount,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
+import { INVOICE_RECEIPT } from "@/lib/invoice-receipt";
+import { sendCustomerInvoiceReceipt } from "@/lib/invoice-receipt-send";
 import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -297,6 +299,49 @@ export async function sendInvoiceReminderAction(
     return { error: null, sent: true, reminder: result.reminder };
   } catch (cause) {
     return { error: await caught(cause, INVOICE_REMINDER.failed, tenantId), sent: false };
+  }
+}
+
+/** Send the one receipt for a paid invoice. The invoice itself does not change. */
+export async function sendInvoiceReceiptAction(
+  invoiceId: string,
+): Promise<{ error: string | null; sent?: boolean; toEmail?: string }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(invoiceId).success) {
+      return { error: INVOICE_RECEIPT.notFound, sent: false };
+    }
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const from = platformFromAddress();
+    if (!from) return { error: INVOICE_RECEIPT.failed, sent: false };
+
+    const result = await sendCustomerInvoiceReceipt(admin, {
+      tenantId,
+      invoiceId,
+      timeZone: session.tenant.timezone ?? "Asia/Manila",
+      from,
+    });
+    if (!result.ok) return { error: result.error, sent: false };
+
+    const invoiceNumber = await readInvoiceNumber(supabase, tenantId, invoiceId);
+    await recordActivity({
+      tenantId,
+      actor: userActor(session),
+      action: "invoice.receipt_sent",
+      targetType: "invoice",
+      targetLabel: invoiceNumber || result.number || "Unknown invoice",
+      targetId: invoiceId,
+    });
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${invoiceId}`);
+    return { error: null, sent: true, toEmail: result.toEmail };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_RECEIPT.failed, tenantId), sent: false };
   }
 }
 

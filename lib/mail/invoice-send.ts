@@ -2,7 +2,14 @@ import "server-only";
 
 import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { listEmailTemplates } from "@/lib/db/email-templates";
 import { createOutboundMessage, markMessageResult } from "@/lib/db/messages";
+import {
+  draftFromTemplate,
+  type EmailBusinessFacts,
+  type EmailTemplateRecord,
+} from "@/lib/email-templates";
+import { renderEmailTemplate } from "@/lib/mail/email-template-render";
 import { sendMail, type MailSendReason, type SendFailureReason } from "@/lib/mail/send";
 import type { OutboundAttachment } from "@/lib/mail/outbound";
 import type { MailProvider } from "@/lib/mail/providers/types";
@@ -22,6 +29,7 @@ import { INVOICE_PUBLIC } from "@/lib/invoice-words";
  */
 const INVOICE_REASON = "invoice" as MailSendReason;
 const REMINDER_REASON = "invoice_reminder" as MailSendReason;
+const RECEIPT_REASON = "invoice_receipt" as MailSendReason;
 
 /**
  * A fresh random invoice link token. It is 48 hex characters, never the
@@ -42,6 +50,10 @@ export function invoiceMailSubject(businessName: string, number: string): string
 
 export function invoiceReminderMailSubject(businessName: string, number: string): string {
   return `${businessName}: reminder for invoice ${number}`;
+}
+
+export function invoiceReceiptMailSubject(businessName: string, number: string): string {
+  return `${businessName}: receipt for invoice ${number}`;
 }
 
 export type InvoiceMailCopy = {
@@ -122,6 +134,30 @@ export type InvoiceSendInput = {
   provider?: MailProvider;
 };
 
+export type InvoiceReceiptMailCopy = {
+  businessName: string;
+  personName: string | null;
+  number: string;
+  paidWords: string;
+  paidOnWords: string;
+};
+
+/** The short receipt a paid invoice sends. It names the business and the paid day. */
+export function invoiceReceiptMailBody(copy: InvoiceReceiptMailCopy): string {
+  return [
+    `Hi ${firstName(copy.personName)},`,
+    "",
+    `Thank you for your payment. This is your receipt from ${copy.businessName}.`,
+    "",
+    `Invoice ${copy.number}`,
+    `Total paid: ${copy.paidWords}`,
+    `Paid on: ${copy.paidOnWords}`,
+    "",
+    "Thank you,",
+    copy.businessName,
+  ].join("\n");
+}
+
 export type InvoiceReminderSendInput = {
   tenantId: string;
   contactId: string;
@@ -144,6 +180,25 @@ export type InvoiceSendResult =
   | { ok: true; messageId: string }
   | { ok: false; message: string; reason: SendFailureReason | "message" };
 
+export type InvoiceReceiptSendInput = {
+  tenantId: string;
+  contactId: string;
+  to: string;
+  businessName: string;
+  personName: string | null;
+  number: string;
+  paidWords: string;
+  paidOnWords: string;
+  /** The invoice link, when the invoice has one; a receipt does not need it. */
+  link: string | null;
+  business: EmailBusinessFacts;
+  from: string;
+  /** One outbox key per press, so a second receipt writes its own row. */
+  messageKey: string;
+  now?: Date;
+  provider?: MailProvider;
+};
+
 type DeliveryInput = {
   tenantId: string;
   contactId: string;
@@ -157,6 +212,7 @@ type DeliveryInput = {
   heldKey: string;
   reason: MailSendReason;
   attachment?: OutboundAttachment;
+  html?: string;
   now?: Date;
   provider?: MailProvider;
 };
@@ -211,6 +267,7 @@ async function deliverInvoiceMail(
         to: [input.to],
         subject: input.subject,
         text: input.body,
+        ...(input.html ? { html: input.html } : {}),
         ...(input.attachment ? { attachments: [input.attachment] } : {}),
       },
     },
@@ -271,6 +328,77 @@ export async function sendInvoiceMail(
     now: input.now,
     provider: input.provider,
   });
+}
+
+/** The newest saved template of the receipt kind, such as Plain receipt. */
+export function savedInvoiceReceiptTemplate(
+  templates: readonly EmailTemplateRecord[],
+): EmailTemplateRecord | null {
+  return templates.find((template) => template.kind === "receipt") ?? null;
+}
+
+/**
+ * The receipt for a paid invoice. When the business saved a receipt template,
+ * its words are used; otherwise the short plain receipt above goes out. Either
+ * way the mail leaves through the same sender and the same outbox row.
+ */
+export async function sendInvoiceReceiptMail(
+  admin: SupabaseClient,
+  input: InvoiceReceiptSendInput,
+): Promise<InvoiceSendResult & { usedTemplate?: boolean }> {
+  let subject = invoiceReceiptMailSubject(input.businessName, input.number);
+  let body = invoiceReceiptMailBody({
+    businessName: input.businessName,
+    personName: input.personName,
+    number: input.number,
+    paidWords: input.paidWords,
+    paidOnWords: input.paidOnWords,
+  });
+  let html: string | undefined;
+  let usedTemplate = false;
+
+  const templates = await listEmailTemplates(admin, input.tenantId);
+  const template = templates.ok ? savedInvoiceReceiptTemplate(templates.data) : null;
+  if (template) {
+    try {
+      const rendered = await renderEmailTemplate(
+        draftFromTemplate(template),
+        input.business,
+        { name: input.personName ?? "", email: input.to },
+        {
+          "invoice.number": input.number,
+          "invoice.amount": input.paidWords,
+          "invoice.link": input.link ?? "",
+          "payment.amount": input.paidWords,
+          "payment.date": input.paidOnWords,
+        },
+      );
+      subject = rendered.subject || subject;
+      body = rendered.text || body;
+      html = rendered.html || undefined;
+      usedTemplate = true;
+    } catch {
+      usedTemplate = false;
+    }
+  }
+
+  const sent = await deliverInvoiceMail(admin, {
+    tenantId: input.tenantId,
+    contactId: input.contactId,
+    to: input.to,
+    businessName: input.businessName,
+    from: input.from,
+    subject,
+    body,
+    messageKey: input.messageKey,
+    threadKey: `invoice-receipt:${input.messageKey}`,
+    heldKey: `invoice-receipt-held:${input.messageKey}`,
+    reason: RECEIPT_REASON,
+    html,
+    now: input.now,
+    provider: input.provider,
+  });
+  return sent.ok ? { ...sent, usedTemplate } : sent;
 }
 
 export async function sendInvoiceReminderMail(

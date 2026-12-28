@@ -10,7 +10,12 @@ export const EMAIL_STARTER_DESIGNS_COPY = {
 } as const;
 
 export type EmailStarterDesign = {
-  id: "simple-invoice" | "friendly-reminder" | "quote-follow-up" | "plain-receipt";
+  id:
+    | "simple-invoice"
+    | "friendly-reminder"
+    | "invoice-receipt"
+    | "quote-follow-up"
+    | "plain-receipt";
   name: string;
   when: string;
   blocks: EmailBlock[];
@@ -50,6 +55,21 @@ export const EMAIL_STARTER_DESIGNS: readonly EmailStarterDesign[] = [
       { type: "button", label: "Open invoice", url: "{{invoice.link}}" },
       { type: "spacer", size: "small" },
       { type: "footer", text: "Thank you,\n{{business.name}}\n{{business.phone}}" },
+    ],
+  },
+  {
+    id: "invoice-receipt",
+    name: "Invoice receipt",
+    when: "Send proof of a paid invoice with its number, the total paid and the paid day.",
+    blocks: [
+      { type: "logo" },
+      { type: "heading", text: "Receipt for invoice {{invoice.number}}" },
+      {
+        type: "text",
+        text: "Hi {{customer.name}},\n\nThank you for your payment of {{invoice.amount}} to {{business.name}} on {{payment.date}}.\n\nInvoice {{invoice.number}} is paid in full. This is your receipt. Keep it for your records.",
+      },
+      { type: "divider" },
+      { type: "footer", text: "{{business.name}}\n{{business.email}}\n{{business.phone}}" },
     ],
   },
   {
