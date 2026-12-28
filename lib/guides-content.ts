@@ -1662,8 +1662,8 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The list narrows as you type or pick. The count at the top reads, for example, 24 contacts, or 3 of 24 contacts when a search or filter is active. **Clear filters** resets the search and filters, and the footer shows the rows on this page, such as Showing 1 to 4 of 4.",
       },
       {
-        text: "Press **Export as CSV** to take the contacts you are looking at out as a file for a spreadsheet.",
-        see: "The loading toast **Building the file...**, then a file such as **contacts-your-business-2026-12-21.csv**. The file holds the name, business, email, phone, source, status, owner and created date of each row, with the search and the filters you set. Only the owner sees this button. Deleted and archived people stay out of the file. When the list is past your plan's contact limit, a plain line says so and no file downloads.",
+        text: "Press **Download this list** to save the contacts you are looking at.",
+        see: "The file follows the filter, the search word and the order. A card filter names the view, such as **contacts-owe-you-money.csv**, and with nothing filtered the file keeps the date name, such as **contacts-2026-12-26.csv**. The loading toast reads **Preparing the CSV...**, then **CSV downloaded** with the file name. The columns are **Name**, **Email**, **Phone**, **Company**, **Tags**, **Stage** and **Created date**. Only a role that can export data sees the button. Deleted and archived people stay out of the file.",
       },
       {
         text: "Tick one or more rows to archive or remove them together.",
@@ -1710,7 +1710,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "contacts-companies/the-companies-page",
     ],
     source:
-      "app/(client)/contacts/page.tsx; app/(client)/contacts/archived/page.tsx; app/(client)/contacts/archived/actions.ts; components/client/ArchivedContactsBrowser.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactsListSummary.tsx; components/client/contacts/ContactCsvButton.tsx; app/(client)/contacts/export/route.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/db/contacts-summary.ts; lib/contacts-list.ts; lib/list-count.ts; supabase/migrations/20261223350000_contacts_strip_summary.sql",
+      "app/(client)/contacts/page.tsx; app/(client)/contacts/archived/page.tsx; app/(client)/contacts/archived/actions.ts; components/client/ArchivedContactsBrowser.tsx; components/client/ContactsBrowser.tsx; components/client/contacts/ContactsListSummary.tsx; components/client/DownloadCsvButton.tsx; app/(client)/export/route.ts; lib/db/list-export.ts; lib/list-export-name.ts; lib/db/contacts-export.ts; components/client/ContactFilters.tsx; components/client/AddPersonDialog.tsx; app/(client)/contacts/import/page.tsx; lib/db/contacts.ts; lib/db/contacts-summary.ts; lib/contacts-list.ts; lib/list-count.ts; supabase/migrations/20261223350000_contacts_strip_summary.sql; D-594; D-596; D-601",
     labels: [
       "Contacts",
       "All contacts",
@@ -1739,6 +1739,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Show deleted",
       "Add person",
       "Import people",
+      "Download this list",
+      "Preparing the CSV...",
+      "CSV downloaded",
       "Name",
       "Phone",
       "Email",
@@ -5915,6 +5918,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "**No customer** when the person is missing. Due dates use your business time zone. A sent invoice with money still owed shows **Overdue by 6 days** under the due day. The line shows **Overdue by 1 day** for one day late. A sent invoice with money still owed also has **Record a payment** in its row. It opens the same payment dialog as the invoice page, with the amount already filled. After the payment is saved, the row shows the lower **Still owed** and the count line above the list changes. Draft, void and paid invoices have no such press.",
       },
       {
+        text: "Read the paid line under **Still owed** on a row, and in the money block on the invoice page.",
+        see: "When some payment is in and a balance is left, the line reads **$400.00 of $1,000.00 paid, $600.00 left**. **Paid in full** appears only when recorded payments cover the total. An invoice marked paid by hand with no payment recorded reads **Marked paid, no payment recorded**. An invoice with nothing paid shows no line, and an invoice in another currency than the business currency shows no line.",
+      },
+      {
         text: "Choose a status filter to narrow the list to one status.",
         see: "Only invoices in that status show, and the card filter clears. The summary line still counts open invoices, and a sent invoice past the due day shows **Overdue by 6 days**.",
       },
@@ -5937,7 +5944,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoice-page]] to record a payment or press **Send a reminder now**, [[calendar-reviews/payments-page]] to see every payment in one list, or [[calendar-reviews/invoices]] to make an invoice from an accepted quote.",
     related: ["calendar-reviews/invoices", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
-      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/InvoiceFactsStrip.tsx; components/client/DownloadCsvButton.tsx; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesSearch.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; lib/invoice-facts.ts; lib/db/invoice-facts.ts; lib/invoice-list.ts; lib/invoice-words.ts; lib/invoice-reminders.ts; lib/report-owed.ts; lib/list-export-name.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560; D-571; D-572; D-595",
+      "app/(client)/invoices/page.tsx; app/(client)/invoices/actions.ts; components/client/InvoiceFactsStrip.tsx; components/client/DownloadCsvButton.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceReminderSetting.tsx; components/client/invoices/InvoicesSearch.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; lib/invoice-facts.ts; lib/db/invoice-facts.ts; lib/invoice-list.ts; lib/invoice-words.ts; lib/invoice-reminders.ts; lib/report-owed.ts; lib/list-export-name.ts; lib/db/customer-invoices.ts; lib/db/invoices-summary.ts; lib/db/reports-owed.ts; lib/db/list-export.ts; lib/strip-money.ts; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261223360000_invoices_strip_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; D-560; D-571; D-572; D-595; D-597; D-598; D-601",
     labels: [
       "Invoices",
       "What you have billed your customers, and where each invoice stands.",
@@ -6002,6 +6009,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Accepted quotes",
       "All invoices",
       "No customer",
+      "Paid in full",
+      "Marked paid, no payment recorded",
     ],
     routes: ["/invoices"],
   },
@@ -6521,6 +6530,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The list narrows to that stage. When nothing matches, read **No matching projects** and **Choose another stage or open all projects.** Press **All projects**.",
       },
       {
+        text: "Press **Download this list** to save the projects you are looking at.",
+        see: "The file follows the filter, the search word and the order. A view names the file, such as **projects-in-progress.csv**, **projects-owe-you-money.csv** or **projects-done.csv**, and with nothing filtered the file keeps the date name, such as **projects-2026-12-26.csv**. The file has **Value** and **Currency** columns. Only a role that can export data sees the button.",
+      },
+      {
         text: "Change a project's stage in its **Stage** list. The change saves at once.",
         see: "The toast **Stage changed** with the project name and its new stage.",
       },
@@ -6553,7 +6566,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[projects/one-project]] to open one project, or [[contacts-companies/the-companies-page]] to add a project from a company page.",
     related: ["projects/one-project", "contacts-companies/the-companies-page", "contacts-companies/the-contact-page"],
     source:
-      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectHoursCell.tsx; components/client/projects/ProjectListSummary.tsx; components/client/projects/ProjectRowLine.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/project-list.ts; lib/project-templates.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/time-entries.ts; lib/db/reports-time.ts; lib/time-entries.ts; lib/report-time.ts; supabase/migrations/20261223310000_project_strip.sql",
+      "app/(client)/projects/page.tsx; app/(client)/projects/actions.ts; components/client/DownloadCsvButton.tsx; app/(client)/export/route.ts; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectHoursCell.tsx; components/client/projects/ProjectListSummary.tsx; components/client/projects/ProjectRowLine.tsx; components/client/projects/ProjectRowActions.tsx; components/client/projects/ProjectStageSelect.tsx; lib/projects.ts; lib/project-list.ts; lib/project-templates.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/list-export.ts; lib/list-export-name.ts; lib/db/time-entries.ts; lib/db/reports-time.ts; lib/time-entries.ts; lib/report-time.ts; supabase/migrations/20261223310000_project_strip.sql; D-595; D-601",
     labels: [
       "Projects",
       "The work that runs for a while, with its stage and due date.",
@@ -6575,6 +6588,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Person",
       "Stage",
       "Value",
+      "Currency",
+      "Download this list",
       "Hours",
       "No time yet",
       "Start",

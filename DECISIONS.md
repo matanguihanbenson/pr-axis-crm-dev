@@ -7127,3 +7127,14 @@ Why: Later means later today, not later whatever happens. A fixed problem must c
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/follow-ups-nudges.test.mjs` passes 7 tests, including the new order test. No browser check, so the page was not viewed. No migration.
 Source: Owner request in this chat, 27 Dec 2026; lib/db/follow-up-nudges.ts; lib/invoice-words.ts; lib/quotes-words.ts; lib/follow-up-nudges.ts; tests/follow-ups-nudges.test.mjs; D-599.
+
+ID: D-601
+Date: 2026-12-27
+Owner: help and screen check chat
+Area: Help copy, Invoices, Contacts and Projects
+Problem: The guide did not name the paid line on Invoices rows and the invoice page. The Contacts article still named the old Export as CSV button. The Projects article had no download step.
+Decision: `lib/guides-content.ts` now has an Invoices step for the paid line under Still owed and in the invoice money block: `$400.00 of $1,000.00 paid, $600.00 left` for a part-paid invoice, Paid in full only when recorded payments cover the total, Marked paid, no payment recorded for an invoice marked paid by hand, and no line when nothing is paid or when the invoice is in another currency. The stale Contacts step now names Download this list, with view names such as contacts-owe-you-money.csv, the date name when unfiltered, the toast words Preparing the CSV... and CSV downloaded, the columns and the export role. The Projects article now has a Download this list step with projects-in-progress.csv, projects-owe-you-money.csv and projects-done.csv, the date name, the Value and Currency columns and the export role. No screen work, no migration, no new table.
+Why: Help must name the words the app shows for the paid line and the list download button.
+Status: agent's call - pending riv
+Outcome: `npm run check:help` passes: 82 articles, 14 topics, 350 addresses, 2550 labels, 165 cross-links and 38 pictures. `npx tsc --noEmit` passes. `npm run check:decisions` passes. No browser or screen check, so the new help was not viewed in the app, and no download was run. No migration.
+Source: Owner request in this chat, 27 Dec 2026; lib/guides-content.ts; lib/invoice-words.ts; lib/list-export-name.ts; lib/db/list-export.ts; app/(client)/contacts/page.tsx; app/(client)/projects/page.tsx; tests/contacts-export.test.mjs; tests/projects-export.test.mjs; D-594; D-595; D-596.
