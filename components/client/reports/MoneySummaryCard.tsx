@@ -3,6 +3,7 @@ import { Wallet } from "lucide-react";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { Card, CardBody, CardHeader, Stat } from "@/components/ui/Card";
 import { refundedLineWords } from "@/lib/refund-period";
+import { REPORT_KEPT } from "@/lib/report-kept";
 import {
   leftOverLine,
   moneyCountLine,
@@ -111,7 +112,7 @@ export function MoneySummaryCard({
                   linkWords={REPORT_MONEY.paymentsLink}
                 />
                 <StatLines
-                  label={REPORT_MONEY.moneyOut}
+                  label={REPORT_MONEY.spending}
                   cents={row.outCents}
                   currency={row.currency}
                   line={moneyCountLine(row.outCount, "expense")}
@@ -119,12 +120,13 @@ export function MoneySummaryCard({
                   linkWords={REPORT_MONEY.expensesLink}
                 />
                 <StatLines
-                  label={REPORT_MONEY.leftOver}
+                  label={REPORT_MONEY.kept}
                   cents={row.leftCents}
                   currency={row.currency}
                   line={leftOverLine(row.leftCents)}
                 />
               </dl>
+              <p className="mt-2 text-xs text-muted">{REPORT_KEPT.note}</p>
             </section>
           ))
         )}

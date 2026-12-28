@@ -15,7 +15,7 @@ export const YEAR_PAGE = {
   received: "Money received",
   refunded: "Money refunded",
   spent: "Money spent",
-  left: "What is left",
+  kept: "What you kept",
   tax: "Set aside for tax",
   busiest: "Busiest month",
   clients: "Top clients by money received",
@@ -249,7 +249,10 @@ export function yearPageLines(facts: YearPageFacts): Array<{ label: string; valu
       label: YEAR_PAGE.spent,
       value: facts.spentCents > 0 ? money(facts.spentCents) : YEAR_PAGE.noSpending(facts.yearLabel),
     },
-    { label: YEAR_PAGE.left, value: money(facts.leftCents) },
+    {
+      label: YEAR_PAGE.kept,
+      value: facts.leftCents < 0 ? `-${money(-facts.leftCents)}` : money(facts.leftCents),
+    },
   ];
   if (facts.taxPercent !== null) {
     lines.push({

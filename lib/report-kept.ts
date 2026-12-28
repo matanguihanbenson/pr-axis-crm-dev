@@ -7,6 +7,7 @@ export const REPORT_KEPT = {
   moneyIn: "Money in",
   moneyOut: "Money out",
   kept: "Kept",
+  note: "Money in from clients, minus what you spent.",
   empty: "No money came in or out in this range.",
   noCurrency: "Set a business currency to see what you kept.",
 } as const;

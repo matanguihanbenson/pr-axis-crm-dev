@@ -4,10 +4,10 @@ import type { ReportRangeSlug } from "@/lib/report-links";
 export const REPORT_MONEY = {
   infoTitle: "Money for the range",
   infoBody:
-    "Money in adds the payments you recorded in this range. Money out adds the expenses recorded in this range. Left over is money in minus money out, so it can be a minus amount when you spent more than came in. Each currency is counted on its own and currencies are never added together. The range and its days follow your business time zone.",
+    "Money in adds the payments you recorded in this range. Spending adds the expenses recorded in this range. What you kept is money in minus spending, so it can be a minus amount when you spent more than came in. Each currency is counted on its own and currencies are never added together. The range and its days follow your business time zone.",
   moneyIn: "Money in",
-  moneyOut: "Money out",
-  leftOver: "Left over",
+  spending: "Spending",
+  kept: "What you kept",
   down: "Down. You spent more than came in.",
   even: "Money in and money out are the same.",
   noPayments: "No payments yet.",

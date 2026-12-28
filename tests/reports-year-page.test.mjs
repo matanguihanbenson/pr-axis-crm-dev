@@ -124,7 +124,7 @@ test("a year with nothing still reads plain lines", () => {
   const values = Object.fromEntries(yearPageLines(year).map((line) => [line.label, line.value]));
   assert.equal(values[YEAR_PAGE.received], "No money received in 2026.");
   assert.equal(values[YEAR_PAGE.spent], "No money spent in 2026.");
-  assert.equal(values[YEAR_PAGE.left], "$0.00");
+  assert.equal(values[YEAR_PAGE.kept], "$0.00");
   assert.equal(values[YEAR_PAGE.busiest], YEAR_PAGE.noBusiest);
   assert.equal(values[YEAR_PAGE.category], YEAR_PAGE.noCategory);
   assert.equal(values[YEAR_PAGE.owed], "$0.00");

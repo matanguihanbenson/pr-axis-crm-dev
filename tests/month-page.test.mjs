@@ -152,3 +152,28 @@ test("Reports holds the card, and the route reads the month once and fails plain
   const pkg = JSON.parse(readFileSync("package.json", "utf8"));
   assert.ok(pkg.dependencies.pdfkit, "pdfkit is the existing package");
 });
+
+test("what you kept is that month's money received minus that month's spending", () => {
+  const rich = Object.fromEntries(
+    monthPageLines(facts({ receivedCents: 12000000, expensesCents: 3000000 })).map((line) => [
+      line.label,
+      line.value,
+    ]),
+  );
+  assert.equal(rich[MONTH_PAGE.kept], "$90,000.00");
+
+  const tight = Object.fromEntries(
+    monthPageLines(facts({ receivedCents: 100000, expensesCents: 300000 })).map((line) => [
+      line.label,
+      line.value,
+    ]),
+  );
+  assert.equal(tight[MONTH_PAGE.kept], "-$2,000.00", "spending past the money in shows a minus");
+});
+
+test("a month with only spending still shows what you kept", () => {
+  const values = Object.fromEntries(
+    monthPageLines(facts({ expensesCents: 500000 })).map((line) => [line.label, line.value]),
+  );
+  assert.equal(values[MONTH_PAGE.kept], "-$5,000.00");
+});

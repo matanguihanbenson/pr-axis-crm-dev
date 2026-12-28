@@ -13,6 +13,7 @@ export const MONTH_PAGE = {
   refunded: "Money refunded",
   owed: "Still owed",
   expenses: "Expenses",
+  kept: "What you kept",
   hours: "Hours tracked",
   timeValue: "Time value",
   tax: "Set aside for tax",
@@ -117,6 +118,12 @@ export function monthPageHoursWords(minutes: number | null | undefined): string 
   return hours === 1 ? "1 hour" : `${hours} hours`;
 }
 
+/** A minus amount is money the month spent past what came in. */
+function signedMoney(cents: number, currency: string | null): string {
+  const safe = Math.round(cents);
+  return safe < 0 ? `-${monthPageMoney(-safe, currency)}` : monthPageMoney(safe, currency);
+}
+
 export function monthPageTaxCents(receivedCents: number, percent: number | null): number | null {
   if (percent === null) return null;
   return Math.round((Math.max(0, receivedCents) * percent) / 100);
@@ -132,6 +139,14 @@ export function monthPageLines(facts: MonthPageFacts): Array<{ label: string; va
       : []),
     { label: MONTH_PAGE.owed, value: monthPageMoney(facts.owedCents, facts.currency) },
     { label: MONTH_PAGE.expenses, value: monthPageMoney(facts.expensesCents, facts.currency) },
+    ...(facts.receivedCents > 0 || facts.expensesCents > 0
+      ? [
+          {
+            label: MONTH_PAGE.kept,
+            value: signedMoney(facts.receivedCents - facts.expensesCents, facts.currency),
+          },
+        ]
+      : []),
     { label: MONTH_PAGE.hours, value: monthPageHoursWords(facts.minutes) },
     { label: MONTH_PAGE.timeValue, value: monthPageMoney(facts.timeValueCents, facts.currency) },
   ];

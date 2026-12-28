@@ -114,8 +114,8 @@ test("the card shows three numbers per currency, the minus sign and the presses"
     }),
   );
   const inAt = html.indexOf(REPORT_MONEY.moneyIn);
-  const outAt = html.indexOf(REPORT_MONEY.moneyOut);
-  const leftAt = html.indexOf(REPORT_MONEY.leftOver);
+  const outAt = html.indexOf(REPORT_MONEY.spending);
+  const leftAt = html.indexOf(REPORT_MONEY.kept);
   assert.ok(inAt >= 0 && outAt > inAt && leftAt > outAt, "the three numbers follow the asked order");
   assert.match(html, /Money this month/);
   assert.match(html, /\$500/);
@@ -129,6 +129,8 @@ test("the card shows three numbers per currency, the minus sign and the presses"
   assert.match(html, /PHP/);
   assert.match(html, /USD/);
   assert.match(html, /min-h-11/);
+  assert.match(html, /Money in from clients, minus what you spent\./, "the plain line under the block");
+  assert.doesNotMatch(html, /profit|net income/i, "never called profit");
 
   const emptyHtml = renderToStaticMarkup(
     createElement(MoneySummaryCard, {
