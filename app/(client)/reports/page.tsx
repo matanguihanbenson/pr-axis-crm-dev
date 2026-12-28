@@ -22,6 +22,9 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { MoneySummaryCard } from "@/components/client/reports/MoneySummaryCard";
 import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
 import { TimeByClientCard } from "@/components/client/reports/TimeByClientCard";
+import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
+import { getClientWorth } from "@/lib/db/client-worth";
+import { CLIENT_WORTH_DAYS } from "@/lib/client-worth";
 import { getTimeByClient } from "@/lib/db/reports-time-clients";
 import { TIME_BY_CLIENT_DAYS } from "@/lib/report-time-clients";
 import { Button } from "@/components/ui/Button";
@@ -1119,6 +1122,19 @@ export default async function ReportsPage({
           personLimit,
         })
       : null;
+  const clientWorthResult =
+    view === "clients"
+      ? await getClientWorth(
+          supabase,
+          tenant.id,
+          { from: addDays(today, -(CLIENT_WORTH_DAYS - 1)), to: today },
+          {
+            hourlyRateCents: tenant.hourly_rate_cents ?? null,
+            currency: tenant.currency_code ?? null,
+          },
+        )
+      : null;
+
   const timeByClientResult =
     view === "time"
       ? await getTimeByClient(
@@ -1270,6 +1286,10 @@ export default async function ReportsPage({
 
         {view === "clients" && clientsResult?.ok ? (
           <ClientsTab data={clientsResult.data} currency={tenant.currency_code} />
+        ) : null}
+
+        {view === "clients" && clientWorthResult?.ok ? (
+          <ClientWorthCard data={clientWorthResult.data} />
         ) : null}
 
         {view === "owed" && owedResult?.ok ? (

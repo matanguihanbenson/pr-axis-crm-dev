@@ -1,4 +1,9 @@
 /**
+ * Where the hours went, by client, over one window. The words and the shares
+ * live here, so the reader and the screen cannot disagree on a total.
+ */
+
+/**
  * The value of tracked hours always reads with cents, so a month is worth
  * `$225.00` and never `$225`: an hourly rate is money per hour, not a total.
  */
@@ -15,11 +20,6 @@ export function hourValueWords(cents: number, currency: string | null): string {
     return `${code} ${(cents / 100).toFixed(2)}`;
   }
 }
-
-/**
- * Where the hours went, by client, over one window. The words and the shares
- * live here, so the reader and the screen cannot disagree on a total.
- */
 
 export const TIME_BY_CLIENT_DAYS = 30;
 export const TIME_BY_CLIENT_ROWS = 8;
@@ -81,15 +81,7 @@ export type TimeByClientEntry = {
   companyName: string | null;
 };
 
-/** One hour of tracked time, in cents, at the business rate. */
-export function hourValueCents(minutes: number, hourlyRateCents: number): number {
-  return Math.round((minutes / 60) * hourlyRateCents);
-}
-
-/**
- * One sentence above the rows: the total hours, how many clients, and the value
- * only when the business set a rate.
- */
+/** One sentence above the rows: the total hours and how many clients. */
 export function timeByClientLine(data: {
   totalMinutes: number;
   clientCount: number;
@@ -111,26 +103,27 @@ export function sharePercent(minutes: number, totalMinutes: number): number {
   return Math.round((minutes / totalMinutes) * 100);
 }
 
-/**
- * Groups the window's entries by client, keeps the eight biggest, and sums the
- * rest into one row. A client is the person on the entry, else its company,
- * else the entries with neither.
- */
-export function timeByClient(
-  entries: ReadonlyArray<TimeByClientEntry>,
-  window: { from: string; to: string },
-  options: { hourlyRateCents?: number | null; currency?: string | null } = {},
-): TimeByClientData {
-  const hourlyRateCents = options.hourlyRateCents ?? null;
-  const byClient = new Map<
-    string,
-    { key: string; name: string; href: string; minutes: number; ownRate: number | null }
-  >();
-  let totalMinutes = 0;
+/** One hour of tracked time, in cents, at the given rate. */
+export function hourValueCents(minutes: number, hourlyRateCents: number): number {
+  return Math.round((minutes / 60) * hourlyRateCents);
+}
 
+export type ClientTimeRow = {
+  key: string;
+  name: string;
+  href: string;
+  minutes: number;
+  /** The client's own rate, or null when it follows the business rate. */
+  ownRate: number | null;
+};
+
+/** Every client with logged minutes, before the top eight cut. */
+export function groupClientTime(
+  entries: ReadonlyArray<TimeByClientEntry>,
+): ClientTimeRow[] {
+  const byClient = new Map<string, ClientTimeRow>();
   for (const entry of entries) {
     if (!Number.isFinite(entry.minutes) || entry.minutes <= 0) continue;
-    totalMinutes += entry.minutes;
     const key = entry.contactId
       ? `contact:${entry.contactId}`
       : entry.companyId
@@ -155,15 +148,29 @@ export function timeByClient(
       byClient.set(key, { key, name, href, minutes: entry.minutes, ownRate });
     }
   }
+  return [...byClient.values()];
+}
 
-  const sorted = [...byClient.values()].sort(
+/**
+ * Groups the window's entries by client, keeps the eight biggest, and sums the
+ * rest into one row. A client is the person on the entry, else its company,
+ * else the entries with neither. A client's own rate wins over the business one.
+ */
+export function timeByClient(
+  entries: ReadonlyArray<TimeByClientEntry>,
+  window: { from: string; to: string },
+  options: { hourlyRateCents?: number | null; currency?: string | null } = {},
+): TimeByClientData {
+  const hourlyRateCents = options.hourlyRateCents ?? null;
+  const grouped = groupClientTime(entries);
+  const totalMinutes = grouped.reduce((sum, row) => sum + row.minutes, 0);
+  const sorted = grouped.sort(
     (left, right) => right.minutes - left.minutes || left.name.localeCompare(right.name),
   );
   const shown = sorted.slice(0, TIME_BY_CLIENT_ROWS);
   const rest = sorted.slice(TIME_BY_CLIENT_ROWS);
   const otherMinutes = rest.reduce((sum, row) => sum + row.minutes, 0);
-  // A client's own rate wins. The business rate covers every client without one.
-  const rateFor = (row: { ownRate: number | null }) => row.ownRate ?? hourlyRateCents;
+  const rateFor = (row: ClientTimeRow) => row.ownRate ?? hourlyRateCents;
   const valueOf = (minutes: number, rate: number | null) =>
     rate === null ? null : hourValueCents(minutes, rate);
   const otherValue = rest.reduce<number | null>((sum, row) => {

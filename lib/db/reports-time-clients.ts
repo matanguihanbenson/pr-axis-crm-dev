@@ -2,10 +2,13 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  groupClientTime,
   timeByClient,
   type TimeByClientData,
   type TimeByClientEntry,
 } from "@/lib/report-time-clients";
+
+export { groupClientTime };
 import { query, type Result } from "./result";
 
 type RawEntry = {
