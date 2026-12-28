@@ -24,7 +24,7 @@ describe("the Reports What to chase card", () => {
   });
 
   test("reads once per part, three rows, business currency only", () => {
-    const reader = readFileSync("lib/db/reports-chase.ts", "utf8");
+    const reader = readFileSync("lib/db/open-chase.ts", "utf8");
     expect(reader.match(/\.eq\("tenant_id", tenantId\)/g)?.length).toBe(2);
     expect(reader).toContain('from("customer_invoices")');
     expect(reader).toContain('from("quotes")');
@@ -39,7 +39,7 @@ describe("the Reports What to chase card", () => {
   test("the card sits in the overview with the two row actions and one gate", () => {
     const page = readFileSync("app/(client)/reports/page.tsx", "utf8");
     expect(page).toContain("function ChaseCard(");
-    expect(page).toContain("getReportChase(supabase, tenant.id");
+    expect(page).toContain("getOpenChase(supabase, tenant.id");
     expect(page).toContain("getCustomerInvoiceReminderMode(supabase, tenant.id)");
     expect(page).toContain("canRemind");
     expect(page).toContain("<InvoiceReminderSendButton");

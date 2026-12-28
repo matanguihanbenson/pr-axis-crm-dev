@@ -31,7 +31,7 @@ import { can, isClientRole } from "@/lib/auth/roles";
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
 import { QuoteFollowUpButton } from "@/components/client/quotes/QuoteFollowUpButton";
 import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
-import { getReportChase, type ReportChaseData } from "@/lib/db/reports-chase";
+import { getOpenChase, type OpenChaseData } from "@/lib/db/open-chase";
 import { otherCurrencyLine } from "@/lib/follow-up-nudges";
 import { chaseCountHeading, REPORT_CHASE } from "@/lib/report-chase";
 import {
@@ -356,7 +356,7 @@ function ChaseCard({
   today,
   timeZone,
 }: {
-  data: ReportChaseData;
+  data: OpenChaseData;
   canWrite: boolean;
   canRemind: boolean;
   today: string;
@@ -1151,7 +1151,7 @@ export default async function ReportsPage({
               timeZone,
               currency: tenant.currency_code,
             }),
-            getReportChase(supabase, tenant.id, {
+            getOpenChase(supabase, tenant.id, {
               today,
               currency: tenant.currency_code,
             }),

@@ -61,7 +61,7 @@ export type ChaseQuote = {
   lastChasedAt: string | null;
 };
 
-export type ReportChaseData = {
+export type OpenChaseData = {
   invoices: ChaseInvoice[];
   quotes: ChaseQuote[];
   invoiceCount: number;
@@ -70,47 +70,50 @@ export type ReportChaseData = {
 };
 
 /**
- * The What to chase card: the oldest late invoices and the longest waiting
- * quotes, in the business currency, three rows each. It is one bounded read per
- * part and never a read per row. Reports has no Later button, so a snooze never
- * hides a row here; an answered quote and a paid invoice drop out by the same
- * rules every other screen uses.
+ * The money that still needs a nudge: the oldest late invoices and the longest
+ * waiting quotes, in the business currency, three rows each. One reader serves
+ * the Reports What to chase card and the contact page block; a `contactId`
+ * narrows both reads to one person. It is one bounded read per part and never a
+ * read per row, and a snooze never hides a row here.
  */
-export async function getReportChase(
+export async function getOpenChase(
   supabase: SupabaseClient,
   tenantId: string,
-  options: { today: string; currency: string | null },
-): Promise<Result<ReportChaseData>> {
+  options: { today: string; currency: string | null; contactId?: string | null },
+): Promise<Result<OpenChaseData>> {
   const code = options.currency ? options.currency.toUpperCase() : null;
 
+  const contactId = options.contactId ?? null;
   const [invoices, quotes] = await Promise.all([
-    query<InvoiceRow[]>(() =>
-      supabase
+    query<InvoiceRow[]>(() => {
+      const request = supabase
         .from("customer_invoices")
         .select(
           "id, number, due_date, state, total_cents, currency, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
         )
         .eq("tenant_id", tenantId)
         .eq("state", "sent")
-        .lt("due_date", options.today)
+        .lt("due_date", options.today);
+      return (contactId ? request.eq("contact_id", contactId) : request)
         .order("due_date", { ascending: true })
         .order("id", { ascending: true })
         .limit(SCAN_ROWS)
-        .returns<InvoiceRow[]>(),
-    ),
-    query<QuoteRow[]>(() =>
-      supabase
+        .returns<InvoiceRow[]>();
+    }),
+    query<QuoteRow[]>(() => {
+      const request = supabase
         .from("quotes")
         .select(
           "id, number, status, valid_until, answer_source, sent_at, last_chased_at, contact:contacts(name, email), lines:quote_lines(quantity, unit_price_cents)",
         )
         .eq("tenant_id", tenantId)
-        .eq("status", "sent")
+        .eq("status", "sent");
+      return (contactId ? request.eq("contact_id", contactId) : request)
         .order("sent_at", { ascending: true, nullsFirst: false })
         .order("id", { ascending: true })
         .limit(SCAN_ROWS)
-        .returns<QuoteRow[]>(),
-    ),
+        .returns<QuoteRow[]>();
+    }),
   ]);
   if (!invoices.ok) return invoices;
   if (!quotes.ok) return quotes;

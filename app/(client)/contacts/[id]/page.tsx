@@ -12,6 +12,7 @@ import { ContactPageBlocks } from "@/components/client/ContactPageBlocks";
 import { ContactTabs } from "@/components/client/ContactTabs";
 import { ContactVisits } from "@/components/client/ContactVisits";
 import { ContactMoneyCard } from "@/components/client/contacts/ContactMoneyCard";
+import { ContactOpenCard } from "@/components/client/contacts/ContactOpenCard";
 import { ContactTimeCard } from "@/components/client/contacts/ContactTimeCard";
 import { ContactWithPerson } from "@/components/client/contacts/ContactWithPerson";
 import { ContactWorkSummary } from "@/components/client/contacts/ContactWorkSummary";
@@ -29,6 +30,8 @@ import { contactTimePage } from "@/lib/contact-time";
 import { contactWithPersonFilter, contactWithPersonPageNumber } from "@/lib/contact-with-person";
 import { getContactPage } from "@/lib/db/contact-page";
 import { getContactMoney } from "@/lib/db/contact-money";
+import { getOpenChase } from "@/lib/db/open-chase";
+import { getCustomerInvoiceReminderMode } from "@/lib/db/customer-invoice-reminders";
 import { getContactTimePage } from "@/lib/db/contact-time";
 import { getContactWorkSummary } from "@/lib/db/contact-work";
 import { getContactTimelinePage } from "@/lib/db/contact-timeline";
@@ -127,7 +130,7 @@ export default async function ContactDetailPage({
   const clientToken = canWrite ? await getClientPageToken(supabase, tenantId, id) : null;
   const clientLink = clientToken?.ok && clientToken.data ? clientPageLink(clientToken.data) : null;
   const { before, after } = z.object({ before: activityCursorParam, after: activityCursorParam }).parse(options);
-  const [peers, fields, visits, activity, projects, contactTime, contactMoney, repeats, company, contactWork, timeline, files] = await Promise.all([
+  const [peers, fields, visits, activity, projects, contactTime, contactMoney, repeats, company, contactWork, timeline, files, contactOpen, reminderMode] = await Promise.all([
     page ? findSamePersonPeers(supabase, tenantId, { id, phone: record.phone, email: record.email }) : null,
     page ? readRecordFields(supabase, tenantId, "person", id, tenant.currency_code) : null,
     active === WORK_TAB_KEY ? getContactVisits(supabase, tenantId, id, timeZone, tenant.currency_code) : null,
@@ -182,8 +185,18 @@ export default async function ContactDetailPage({
         })
       : null,
     page ? listRecordFiles(supabase, tenantId, { kind: "contact", id }) : null,
+    page && hasQuotes && showMoney
+      ? getOpenChase(supabase, tenantId, {
+          today,
+          currency: tenant.currency_code ?? null,
+          contactId: id,
+        })
+      : null,
+    page && hasQuotes && showMoney
+      ? getCustomerInvoiceReminderMode(supabase, tenantId)
+      : null,
   ]);
-  for (const result of [fields, visits, activity, projects, contactTime, contactMoney, repeats, timeline, company, contactWork]) {
+  for (const result of [fields, visits, activity, projects, contactTime, contactMoney, repeats, timeline, company, contactWork, contactOpen]) {
     if (result && !result.ok) return <PageError failure={await logPageFailure(result.error, { tenantId, module: "contacts" })} />;
   }
   // Tracked hours come from the existing project time helper, by the open
@@ -199,6 +212,9 @@ export default async function ContactDetailPage({
   if (projectHours && !projectHours.ok) {
     return <PageError failure={await logPageFailure(projectHours.error, { tenantId, module: "contacts" })} />;
   }
+  const openChase = contactOpen?.ok ? contactOpen.data : null;
+  const reminderOff = !reminderMode?.ok || reminderMode.data === "off";
+  const canRemind = canWrite && !reminderOff;
   return (
     <>
       <PageHeader
@@ -254,6 +270,16 @@ export default async function ContactDetailPage({
       )}
       {page?.data && hasQuotes && showMoney && contactMoney?.ok ? (
         <ContactMoneyCard data={contactMoney.data} contactId={record.id} />
+      ) : null}
+      {page?.data && openChase ? (
+        <ContactOpenCard
+          data={openChase}
+          contactId={record.id}
+          canWrite={canWrite}
+          canRemind={canRemind}
+          today={today}
+          timeZone={timeZone}
+        />
       ) : null}
       {page?.data && hasProjects && contactTime?.ok ? (
         <ContactTimeCard data={contactTime.data} contactId={record.id} />
