@@ -301,6 +301,18 @@ export const TOAST_COPY = {
     message: "The invoice stayed a draft.",
     icon: Clock,
   }),
+  yearPageBuilding: (): ToastInput => ({
+    type: "loading",
+    title: "Building the year...",
+    icon: Download,
+    duration: null,
+  }),
+  yearPageReady: (filename: string): ToastInput => ({
+    type: "success",
+    title: "Year downloaded",
+    message: `${filename} downloaded.`,
+    icon: Download,
+  }),
   monthPageBuilding: (): ToastInput => ({
     type: "loading",
     title: "Building the page...",

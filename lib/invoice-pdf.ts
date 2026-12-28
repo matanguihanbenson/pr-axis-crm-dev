@@ -21,6 +21,12 @@ import { defaultMode, defaultTheme, themes, type ModeId, type ThemeId } from "@/
 import type { QuoteLineView } from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
 import { MONTH_PAGE, monthPageLines, monthPageMoney, type MonthPageFacts } from "@/lib/month-page";
+import {
+  YEAR_PAGE,
+  yearPageClientLines,
+  yearPageLines,
+  type YearPageFacts,
+} from "@/lib/year-page";
 
 /**
  * The invoice as a PDF. It draws the same facts as the invoice page and the
@@ -1213,8 +1219,23 @@ export async function buildContactStatementPdfForBusiness(
   }
 }
 
-/** One A4 page for the owner: a month's figures, in the business palette. */
-export function buildMonthPagePdf(facts: MonthPageFacts, brand: MonthPageBrand): Promise<Buffer> {
+/**
+ * One A4 period page: a business name, a period, plain label and value lines,
+ * then one list of named amounts. The month page and the year page both draw
+ * through here, so one layout serves both and neither copies the other.
+ */
+export type PeriodPageFacts = {
+  businessName: string;
+  title: string;
+  periodLabel: string;
+  lines: Array<{ label: string; value: string }>;
+  listHeading: string;
+  list: Array<{ label: string; value: string }>;
+  footer: string;
+  infoTitle: string;
+};
+
+export function buildPeriodPagePdf(facts: PeriodPageFacts, brand: MonthPageBrand): Promise<Buffer> {
   const palette = paletteFor(brand.theme ?? defaultTheme, brand.mode ?? defaultMode);
   const loadedFonts = fonts();
 
@@ -1225,7 +1246,7 @@ export function buildMonthPagePdf(facts: MonthPageFacts, brand: MonthPageBrand):
       bufferPages: true,
       compress: true,
       info: {
-        Title: `${facts.businessName} ${facts.monthLabel}`,
+        Title: `${facts.businessName} ${facts.infoTitle}`,
         Author: facts.businessName,
         Creator: "pr-axis",
       },
@@ -1268,38 +1289,89 @@ export function buildMonthPagePdf(facts: MonthPageFacts, brand: MonthPageBrand):
     drawLines(doc, nameLines, X, y, "semibold", 20, palette.text, 24);
     y = Math.max(y + nameLines.length * 24, y + logoH) + 4;
 
-    drawLines(doc, [MONTH_PAGE.title], X, y, "medium", 11, palette.text, 15);
+    drawLines(doc, [facts.title], X, y, "medium", 11, palette.text, 15);
     y += 17;
-    drawLines(doc, [facts.monthLabel], X, y, "regular", 10.5, palette.muted, 14);
+    drawLines(doc, [facts.periodLabel], X, y, "regular", 10.5, palette.muted, 14);
     y += 24;
     drawHairline(doc, palette, y);
     y += 12;
 
-    for (const line of monthPageLines(facts)) {
+    for (const line of facts.lines) {
       drawLines(doc, wrapLines(doc, line.label, W - 160, "regular", 10.5), X, y, "regular", 10.5, palette.muted, 14);
       drawLines(doc, [line.value], X + W - 160, y, "medium", 10.5, palette.text, 14, "right", 160);
       y += 20;
     }
 
-    if (facts.clients.length > 0) {
+    if (facts.list.length > 0) {
       y += 8;
       drawHairline(doc, palette, y);
       y += 12;
-      drawLines(doc, [MONTH_PAGE.clients], X, y, "medium", 10.5, palette.text, 14);
+      drawLines(doc, [facts.listHeading], X, y, "medium", 10.5, palette.text, 14);
       y += 20;
-      for (const client of facts.clients) {
-        const name = client.name || MONTH_PAGE.noName;
-        drawLines(doc, wrapLines(doc, name, W - 160, "regular", 10.5), X, y, "regular", 10.5, palette.muted, 14);
-        drawLines(doc, [monthPageMoney(client.cents, facts.currency)], X + W - 160, y, "medium", 10.5, palette.text, 14, "right", 160);
+      for (const row of facts.list) {
+        drawLines(doc, wrapLines(doc, row.label, W - 160, "regular", 10.5), X, y, "regular", 10.5, palette.muted, 14);
+        drawLines(doc, [row.value], X + W - 160, y, "medium", 10.5, palette.text, 14, "right", 160);
         y += 20;
       }
     }
 
-    const footer = `${facts.businessName} · Made on ${formatDate(facts.madeOn, "UTC")}`;
-    drawLines(doc, wrapLines(doc, footer, W, "regular", 8.5), X, FOOTER_Y, "regular", 8.5, palette.muted, 12);
+    drawLines(doc, wrapLines(doc, facts.footer, W, "regular", 8.5), X, FOOTER_Y, "regular", 8.5, palette.muted, 12);
 
     doc.end();
   });
+}
+
+/** The month page draws its own facts through the one period page. */
+export function buildMonthPagePdf(
+  facts: MonthPageFacts,
+  brand: MonthPageBrand,
+  madeOn: string,
+): Promise<Buffer> {
+  return buildPeriodPagePdf(
+    {
+      businessName: facts.businessName,
+      title: MONTH_PAGE.title,
+      periodLabel: facts.monthLabel,
+      lines: monthPageLines(facts),
+      listHeading: MONTH_PAGE.clients,
+      list: facts.clients.map((client) => ({
+        label: client.name || MONTH_PAGE.noName,
+        value: monthPageMoney(client.cents, facts.currency),
+      })),
+      footer: `${facts.businessName} · Made on ${formatDate(madeOn, "UTC")}`,
+      infoTitle: facts.monthLabel,
+    },
+    brand,
+  );
+}
+
+/** The year page draws its own facts through the same period page. */
+export function buildYearPagePdf(
+  facts: YearPageFacts,
+  brand: MonthPageBrand,
+): Promise<Buffer> {
+  return buildPeriodPagePdf(
+    {
+      businessName: facts.businessName,
+      title: YEAR_PAGE.title,
+      periodLabel: facts.yearLabel,
+      lines: yearPageLines(facts),
+      listHeading: YEAR_PAGE.clients,
+      list: yearPageClientLines(facts),
+      footer: `${facts.businessName} · Made on ${formatDate(facts.madeOn, "UTC")}`,
+      infoTitle: facts.yearLabel,
+    },
+    brand,
+  );
+}
+
+/** Loads the business logo once and draws the year page. */
+export async function buildYearPagePdfForBusiness(
+  facts: YearPageFacts,
+  tenant: { logo_url: string | null; theme: ThemeId | null; mode: ModeId | null },
+): Promise<Buffer> {
+  const logo = await loadInvoiceLogo(tenant.logo_url);
+  return buildYearPagePdf(facts, { theme: tenant.theme, mode: tenant.mode, logo });
 }
 
 export type MonthPageBrand = {
@@ -1314,5 +1386,5 @@ export async function buildMonthPagePdfForBusiness(
   tenant: { logo_url: string | null; theme: ThemeId | null; mode: ModeId | null },
 ): Promise<Buffer> {
   const logo = await loadInvoiceLogo(tenant.logo_url);
-  return buildMonthPagePdf(facts, { theme: tenant.theme, mode: tenant.mode, logo });
+  return buildMonthPagePdf(facts, { theme: tenant.theme, mode: tenant.mode, logo }, facts.madeOn);
 }

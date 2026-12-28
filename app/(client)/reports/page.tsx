@@ -27,6 +27,7 @@ import { getClientWorth } from "@/lib/db/client-worth";
 import { TaxSetAsideCard } from "@/components/client/reports/TaxSetAsideCard";
 import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
 import { MonthPageCard } from "@/components/client/reports/MonthPageCard";
+import { YearPageCard } from "@/components/client/reports/YearPageCard";
 import { ExpenseCategoriesCard } from "@/components/client/reports/ExpenseCategoriesCard";
 import { getExpenseCategories } from "@/lib/db/report-expense-categories";
 import {
@@ -1347,6 +1348,10 @@ export default async function ReportsPage({
 
         {view === "clients" ? (
           <MonthPageCard today={today} canDownload={canSeeMoney(role)} />
+        ) : null}
+
+        {view === "clients" ? (
+          <YearPageCard today={today} canDownload={canSeeMoney(role)} />
         ) : null}
 
         {view === "clients" ? (
