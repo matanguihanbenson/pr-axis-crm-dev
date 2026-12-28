@@ -10,6 +10,8 @@ import { SaveQuoteTemplateButton } from "@/components/client/quotes/SaveQuoteTem
 import { QuoteHeaderCard } from "@/components/client/quotes/QuoteHeaderCard";
 import { QuoteHistoryCard } from "@/components/client/quotes/QuoteHistoryCard";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
+import { DeleteRecordButton } from "@/components/client/DeleteRecordButton";
+import { DeletedRecordNotice } from "@/components/client/DeletedRecordNotice";
 import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
 import { MakeInvoiceButton } from "@/components/client/invoices/MakeInvoiceButton";
 import { MakeDepositButton } from "@/components/client/invoices/MakeDepositButton";
@@ -49,6 +51,7 @@ import { formatDateTime } from "@/lib/utils/format";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { readDeletedRecord } from "@/lib/db/recently-deleted";
 
 export const metadata: Metadata = { title: "Quote" };
 
@@ -95,7 +98,13 @@ export default async function QuoteDetailPage({
       />
     );
   }
-  if (!quote.data) notFound();
+  if (!quote.data) {
+    const deleted = await readDeletedRecord(supabase, tenant.id, "quote", id);
+    if (deleted.ok && deleted.data) {
+      return <DeletedRecordNotice kind="quote" name={deleted.data} backHref="/quotes" />;
+    }
+    notFound();
+  }
 
   const data = quote.data;
   const currency = tenant.currency_code ?? null;
@@ -213,6 +222,15 @@ export default async function QuoteDetailPage({
             ) : null}
             {canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : null}
             {clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
+            {canWrite ? (
+              <DeleteRecordButton
+                type="quote"
+                id={data.id}
+                name={data.number}
+                wasSent={Boolean(data.sentAt)}
+                redirectTo="/quotes"
+              />
+            ) : null}
             <Button href="/invoices" variant="secondary" size="sm">
               Invoices
             </Button>

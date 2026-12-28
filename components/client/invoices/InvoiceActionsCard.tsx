@@ -32,6 +32,7 @@ export function InvoiceActionsCard({
   clientLink,
   copyAction,
   reminderText,
+  deleteAction,
 }: {
   invoiceId: string;
   invoiceNumber: string;
@@ -48,6 +49,7 @@ export function InvoiceActionsCard({
   clientLink?: string | null;
   copyAction?: ReactNode;
   reminderText?: string | null;
+  deleteAction?: ReactNode;
 }) {
   const copyControl =
     copyAction ?? (clientLink ? <CopyClientLinkButton value={clientLink} /> : null);
@@ -55,8 +57,11 @@ export function InvoiceActionsCard({
     <Card>
       <CardHeader title={INVOICE_ACTIONS.title} description={INVOICE_ACTIONS.description} />
       <CardBody className="space-y-4 border-t border-hairline">
-        {copyControl ? (
-          <div className="flex flex-wrap items-center gap-2">{copyControl}</div>
+        {copyControl || deleteAction ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {copyControl}
+            {deleteAction}
+          </div>
         ) : null}
         {canWrite ? (
           <>

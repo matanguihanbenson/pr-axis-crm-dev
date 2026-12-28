@@ -278,6 +278,7 @@ export async function getProject(
       .select(PROJECT_SELECT)
       .eq("id", projectId)
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .maybeSingle();
     if (error) return { data: null, error };
     return { data: data as RawProject | null, error: null };
@@ -309,6 +310,7 @@ export async function listProjectsPage(
           .from("projects")
           .select("id", { count: "exact", head: true })
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .eq("stage", stage);
         return { stage, count: count ?? 0, error };
       }),
@@ -348,7 +350,8 @@ export async function listProjectsPage(
     let request = supabase
       .from("projects")
       .select(PROJECT_SELECT, { count: "exact" })
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
     if (options.stage) request = request.eq("stage", options.stage);
     if (options.search) request = request.ilike("name", `%${escapeLikePattern(options.search)}%`);
     if (options.companyIds && options.companyIds.length === 0) {

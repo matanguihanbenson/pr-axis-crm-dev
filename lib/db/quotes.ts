@@ -212,7 +212,11 @@ export async function listQuotes(
   }
 
   const rows = await queryPage(() => {
-    let request = client.from("quotes").select(select, { count: "exact" }).eq("tenant_id", tenantId);
+    let request = client
+      .from("quotes")
+      .select(select, { count: "exact" })
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
     if (companyId) request = request.eq("contacts.company_id", companyId);
     if (contactId) request = request.eq("contact_id", contactId);
     if (searchText) request = request.or(quoteSearchOrFilter(searchText, contactIds));
@@ -410,6 +414,7 @@ export async function getQuote(
       .select(DETAIL_SELECT)
       .eq("tenant_id", tenantId)
       .eq("id", id)
+      .is("deleted_at", null)
       .maybeSingle<DetailRow>(),
   );
   if (!row.ok) return row;

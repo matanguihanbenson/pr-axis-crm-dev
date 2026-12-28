@@ -8,6 +8,8 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { InvoiceHeaderCard } from "@/components/client/invoices/InvoiceHeaderCard";
 import { InvoiceHistoryCard } from "@/components/client/invoices/InvoiceHistoryCard";
 import { InvoiceActionsCard } from "@/components/client/invoices/InvoiceActionsCard";
+import { DeletedRecordNotice } from "@/components/client/DeletedRecordNotice";
+import { DeleteRecordButton } from "@/components/client/DeleteRecordButton";
 import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkButton";
 import { InvoicePayments } from "@/components/client/invoices/InvoicePayments";
 import { InvoiceFiles } from "@/components/client/invoices/InvoiceFiles";
@@ -47,6 +49,7 @@ import { reminderMessage } from "@/lib/reminder-message";
 import { quantityWords, quotePriceWords } from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { readDeletedRecord } from "@/lib/db/recently-deleted";
 
 export const metadata: Metadata = { title: "Invoice" };
 
@@ -93,7 +96,13 @@ export default async function InvoiceDetailPage({
       />
     );
   }
-  if (!invoice.data) notFound();
+  if (!invoice.data) {
+    const deleted = await readDeletedRecord(supabase, tenant.id, "invoice", id);
+    if (deleted.ok && deleted.data) {
+      return <DeletedRecordNotice kind="invoice" name={deleted.data} backHref="/invoices" />;
+    }
+    notFound();
+  }
 
   const data = invoice.data;
   const reminderText =
@@ -384,6 +393,17 @@ export default async function InvoiceDetailPage({
               clientLink={clientLink}
               copyAction={clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
               reminderText={reminderText}
+              deleteAction={
+                canWrite ? (
+                  <DeleteRecordButton
+                    type="invoice"
+                    id={data.id}
+                    name={data.number}
+                    wasSent={Boolean(data.sentAt)}
+                    redirectTo="/invoices"
+                  />
+                ) : null
+              }
             />
             <InvoiceHistoryCard entries={overview.data.activity} timeZone={timeZone} />
             <InvoiceReminders

@@ -75,6 +75,37 @@ export function recentlyDeletedList(
     );
 }
 
+export const RECENTLY_DELETED_DELETE = {
+  confirm: "Delete",
+  deleting: "Deleting...",
+  failedTitle: "Not deleted",
+  failed: "The record was not deleted.",
+  noticeTitle: (kind: string) => `This ${kind} was deleted.`,
+  noticeBody:
+    "It is in Recently deleted, and it comes back from there for 30 days after it was deleted. Restore it there to open it again.",
+  noticeLink: "Open Recently deleted",
+} as const;
+
+/** The confirm title and body, wrapping so a long name still reads plainly. */
+export function deleteConfirmTitle(name: string): string {
+  return `Delete ${name}?`;
+}
+
+export function deleteConfirmBody(
+  type: RecentlyDeletedType,
+  sent: boolean,
+): string {
+  const kept = "It goes to Recently deleted and comes back from there for 30 days.";
+  if (!sent) return kept;
+  const noun = type === "quote" ? "quote" : "invoice";
+  const link = type === "quote" ? "The client has the quote link." : "The client has this invoice.";
+  return `${kept} ${link} Deleting it here does not unsend the ${noun}.`;
+}
+
+export function deletedMessage(name: string): string {
+  return `${name} deleted. It is in Recently deleted.`;
+}
+
 /** `Restored Ana Cruz and 2 invoices.` The record leads, the records that came with it follow. */
 export function restoredMessage(
   name: string,

@@ -193,3 +193,127 @@ export async function restoreDeletedRecord(
 
   return { ok: true, data: { linked } };
 }
+
+type LiveRow = {
+  name?: string | null;
+  number?: string | null;
+  title?: string | null;
+  deleted_at: string | null;
+  sent_at?: string | null;
+};
+
+/**
+ * Soft delete one record through the D-625 path: the row keeps its data, and
+ * only the deleted date and who did it change. A sent invoice or quote is
+ * flagged, because the client already has it.
+ */
+export async function deleteRecord(
+  supabase: SupabaseClient,
+  tenantId: string,
+  type: RecentlyDeletedType,
+  id: string,
+  deletedBy: string | null,
+): Promise<Result<{ name: string; sent: boolean }>> {
+  if (type === "contact") {
+    return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { detail: { reason: "Kind not deletable here" } }) };
+  }
+
+  if (type === "project") {
+    const live = await query<LiveRow | null>(() =>
+      supabase
+        .from("projects")
+        .select("name, deleted_at")
+        .eq("tenant_id", tenantId)
+        .eq("id", id)
+        .maybeSingle<LiveRow>(),
+    );
+    return finishDelete(supabase, tenantId, type, id, deletedBy, live, null);
+  }
+
+  if (type === "invoice") {
+    const live = await query<LiveRow | null>(() =>
+      supabase
+        .from("customer_invoices")
+        .select("number, deleted_at, sent_at")
+        .eq("tenant_id", tenantId)
+        .eq("id", id)
+        .maybeSingle<LiveRow>(),
+    );
+    return finishDelete(supabase, tenantId, type, id, deletedBy, live, "customer_invoices");
+  }
+
+  const live = await query<LiveRow | null>(() =>
+    supabase
+      .from("quotes")
+      .select("number, title, deleted_at, sent_at")
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .maybeSingle<LiveRow>(),
+  );
+  return finishDelete(supabase, tenantId, type, id, deletedBy, live, "quotes");
+}
+
+async function finishDelete(
+  supabase: SupabaseClient,
+  tenantId: string,
+  type: RecentlyDeletedType,
+  id: string,
+  deletedBy: string | null,
+  live: Result<LiveRow | null>,
+  table: "customer_invoices" | "quotes" | null,
+): Promise<Result<{ name: string; sent: boolean }>> {
+  if (!live.ok) return live;
+  if (!live.data) return { ok: false, error: new AppError("CRM_DELETED_RECORD_NOT_FOUND") };
+  if (live.data.deleted_at) return { ok: false, error: new AppError("CRM_VALIDATION_FAILED", { detail: { reason: "Already deleted" } }) };
+
+  const name = label(type, { id, ...live.data, deleted_by: null });
+  const cleared = await query<Array<{ id: string }>>(() =>
+    (table
+      ? supabase.from(table)
+      : supabase.from("projects")
+    )
+      .update({ deleted_at: new Date().toISOString(), deleted_by: deletedBy })
+      .eq("tenant_id", tenantId)
+      .eq("id", id)
+      .is("deleted_at", null)
+      .select("id"),
+  );
+  if (!cleared.ok) return cleared;
+  if (cleared.data.length === 0) {
+    return { ok: false, error: new AppError("CRM_DELETED_RECORD_NOT_FOUND") };
+  }
+
+  return { ok: true, data: { name, sent: Boolean(live.data.sent_at) } };
+}
+
+/** The name of a record that no longer opens because it was deleted, else null. */
+export async function readDeletedRecord(
+  supabase: SupabaseClient,
+  tenantId: string,
+  type: RecentlyDeletedType,
+  id: string,
+): Promise<Result<string | null>> {
+  const deleted = await query<RawRow | null>(() => {
+    if (type === "contact") {
+      return supabase.from("contacts").select("id, name, deleted_at, deleted_by")
+        .eq("tenant_id", tenantId).eq("id", id).not("deleted_at", "is", null)
+        .maybeSingle<RawRow>();
+    }
+    if (type === "project") {
+      return supabase.from("projects").select("id, name, deleted_at, deleted_by")
+        .eq("tenant_id", tenantId).eq("id", id).not("deleted_at", "is", null)
+        .maybeSingle<RawRow>();
+    }
+    if (type === "invoice") {
+      return supabase.from("customer_invoices").select("id, number, deleted_at, deleted_by")
+        .eq("tenant_id", tenantId).eq("id", id).not("deleted_at", "is", null)
+        .maybeSingle<RawRow>();
+    }
+    return supabase.from("quotes").select("id, number, title, deleted_at, deleted_by")
+      .eq("tenant_id", tenantId).eq("id", id).not("deleted_at", "is", null)
+      .maybeSingle<RawRow>();
+  });
+  if (!deleted.ok) return deleted;
+  if (!deleted.data) return { ok: true, data: null };
+  return { ok: true, data: label(type, deleted.data) };
+}

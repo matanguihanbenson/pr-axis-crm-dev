@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
+  deleteConfirmBody,
+  deleteConfirmTitle,
+  deletedMessage,
   RECENTLY_DELETED_COPY,
   RECENTLY_DELETED_DAYS,
   recentlyDeletedList,
@@ -91,8 +94,9 @@ test("the page reads the four kinds once each and never deletes", () => {
   );
   const settings = readFileSync("app/(client)/settings/page.tsx", "utf8");
 
+  // The list read, the delete path and the deleted-state read each name their table.
   for (const table of ["contacts", "projects", "customer_invoices", "quotes"]) {
-    assert.equal(reader.split(`from("${table}")`).length - 1, 1, table);
+    assert.ok(reader.split(`from("${table}")`).length - 1 >= 2, table);
   }
   assert.ok(reader.includes("Promise.all(["));
   assert.ok(reader.includes('not("deleted_at", "is", null)'));
@@ -136,4 +140,76 @@ test("a migration adds the missing soft delete columns, safe to run twice", () =
   assert.ok(migration.includes("deleted_by = case when p_deleted then actor else null end"));
   assert.equal(migration.includes("drop table"), false);
   assert.equal(migration.includes("is null;"), false);
+});
+
+test("the delete confirm names the record, where it goes and the sent warning", () => {
+  assert.equal(deleteConfirmTitle("INV-0007"), "Delete INV-0007?");
+  assert.equal(
+    deleteConfirmBody("invoice", false),
+    "It goes to Recently deleted and comes back from there for 30 days.",
+  );
+  const sentInvoice = deleteConfirmBody("invoice", true);
+  assert.ok(sentInvoice.includes("The client has this invoice."));
+  assert.ok(sentInvoice.includes("Deleting it here does not unsend the invoice."));
+  const sentQuote = deleteConfirmBody("quote", true);
+  assert.ok(sentQuote.includes("The client has the quote link."));
+  assert.ok(sentQuote.includes("Deleting it here does not unsend the quote."));
+  assert.equal(deletedMessage("INV-0007"), "INV-0007 deleted. It is in Recently deleted.");
+});
+
+test("the delete path is shared and leaves the record's data alone", () => {
+  const reader = readFileSync("lib/db/recently-deleted.ts", "utf8");
+  const action = readFileSync(
+    "app/(client)/settings/recently-deleted/actions.ts",
+    "utf8",
+  );
+  const button = readFileSync("components/client/DeleteRecordButton.tsx", "utf8");
+  const notice = readFileSync("components/client/DeletedRecordNotice.tsx", "utf8");
+
+  assert.ok(reader.includes("export async function deleteRecord("));
+  assert.ok(reader.includes("update({ deleted_at: new Date().toISOString(), deleted_by: deletedBy })"));
+  assert.ok(reader.includes('.is("deleted_at", null)'));
+  assert.equal(reader.includes(".delete()"), false);
+  assert.equal(reader.includes('from("customer_invoice_payments").delete'), false);
+  assert.equal(reader.includes('from("time_entries").delete'), false);
+  assert.equal(reader.includes('from("messages").delete'), false);
+
+  assert.ok(action.includes("export async function deleteRecordAction("));
+  assert.ok(action.includes("can(session.data.role, \"contacts.write\")"));
+  assert.ok(action.includes("deletedMessage(deleted.data.name)"));
+  assert.ok(action.includes('revalidatePath("/settings/recently-deleted")'));
+
+  assert.ok(button.includes("ConfirmDialog"));
+  assert.ok(button.includes("deleteConfirmBody(type, wasSent)"));
+  assert.ok(button.includes("toast.success"));
+  assert.ok(button.includes("min-h-11"));
+
+  assert.ok(notice.includes('href="/settings/recently-deleted"'));
+});
+
+test("the three pages offer Delete and say so when the record is deleted", () => {
+  const project = readFileSync("app/(client)/projects/[id]/page.tsx", "utf8");
+  const invoice = readFileSync("app/(client)/invoices/[id]/page.tsx", "utf8");
+  const quote = readFileSync("app/(client)/quotes/[id]/page.tsx", "utf8");
+
+  assert.ok(project.includes('type="project"'));
+  assert.ok(invoice.includes('type="invoice"'));
+  assert.ok(quote.includes('type="quote"'));
+  for (const page of [project, invoice, quote]) {
+    assert.ok(page.includes("DeletedRecordNotice"));
+    assert.ok(page.includes("readDeletedRecord("));
+    assert.ok(page.includes("canWrite ?"));
+  }
+  assert.ok(invoice.includes("wasSent={Boolean(data.sentAt)}"));
+  assert.ok(quote.includes("wasSent={Boolean(data.sentAt)}"));
+});
+
+test("deleted records leave the lists and stop opening as live rows", () => {
+  const projects = readFileSync("lib/db/projects.ts", "utf8");
+  const invoices = readFileSync("lib/db/customer-invoices.ts", "utf8");
+  const quotes = readFileSync("lib/db/quotes.ts", "utf8");
+
+  assert.equal(projects.split('.is("deleted_at", null)').length - 1, 3);
+  assert.equal(invoices.split('.is("deleted_at", null)').length - 1, 2);
+  assert.equal(quotes.split('.is("deleted_at", null)').length - 1, 2);
 });

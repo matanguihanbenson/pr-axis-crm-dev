@@ -246,7 +246,8 @@ export async function listCustomerInvoices(
             "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
             { count: "exact" },
           )
-          .eq("tenant_id", tenantId);
+          .eq("tenant_id", tenantId)
+          .is("deleted_at", null);
     if (options.state) request = request.eq("state", options.state);
     if (options.companyId) request = request.eq("company_id", options.companyId);
     if (options.contactId) request = request.eq("contact_id", options.contactId);
@@ -432,6 +433,7 @@ export async function getCustomerInvoice(
       )
       .eq("tenant_id", tenantId)
       .eq("id", id)
+      .is("deleted_at", null)
       .maybeSingle(),
   );
   if (!result.ok) return result;

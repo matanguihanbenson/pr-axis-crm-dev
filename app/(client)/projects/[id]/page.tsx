@@ -18,6 +18,8 @@ import { ProjectActivityCard } from "@/components/client/projects/ProjectActivit
 import { ProjectTimeCard } from "@/components/client/projects/ProjectTimeCard";
 import { ProjectProfitCard } from "@/components/client/projects/ProjectProfitCard";
 import { ProjectTemplateActions } from "@/components/client/projects/ProjectTemplateActions";
+import { DeleteRecordButton } from "@/components/client/DeleteRecordButton";
+import { DeletedRecordNotice } from "@/components/client/DeletedRecordNotice";
 import { TaskForm } from "@/components/client/tasks/TaskForm";
 import { TaskList } from "@/components/client/tasks/TaskList";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
@@ -57,6 +59,7 @@ import {
 } from "@/lib/projects";
 import { quoteTotalWords } from "@/lib/quotes-words";
 import { getServerSupabase } from "@/lib/supabase/server";
+import { readDeletedRecord } from "@/lib/db/recently-deleted";
 import { emptyProjectTime, TIME_PAGE_SIZE, weekStartDate } from "@/lib/time-entries";
 import { formatDate } from "@/lib/utils/format";
 import { z } from "zod";
@@ -104,8 +107,14 @@ export default async function ProjectPage({
       />
     );
   }
+  if (!result.data) {
+    const deleted = await readDeletedRecord(supabase, tenant.id, "project", id);
+    if (deleted.ok && deleted.data) {
+      return <DeletedRecordNotice kind="project" name={deleted.data} backHref="/projects" />;
+    }
+    notFound();
+  }
   const project = result.data;
-  if (!project) notFound();
 
   const timeZone = tenant.timezone ?? "Asia/Manila";
   const currency = tenant.currency_code ?? null;
@@ -228,6 +237,14 @@ export default async function ProjectPage({
               <ProjectStageSelect projectId={project.id} name={project.name} stage={project.stage} />
             </div>
             <ProjectDialog project={project} currency={currency} />
+            {canWrite ? (
+              <DeleteRecordButton
+                type="project"
+                id={project.id}
+                name={project.name}
+                redirectTo="/projects"
+              />
+            ) : null}
           </>
         }
       />
