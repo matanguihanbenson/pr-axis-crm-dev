@@ -304,13 +304,13 @@ export default async function InvoiceDetailPage({
                   {
                     key: "unitPrice",
                     header: "Unit price",
-                    className: "tabular-nums text-muted wrap-anywhere",
+                    className: "whitespace-nowrap tabular-nums text-muted",
                     render: (line) => quotePriceWords(line.unitPriceCents, currency),
                   },
                   {
                     key: "lineTotal",
                     header: "Line total",
-                    className: "font-medium tabular-nums text-ink wrap-anywhere",
+                    className: "whitespace-nowrap font-medium tabular-nums text-ink",
                     render: (line) => invoiceTotalWords(line.amountCents, currency),
                   },
                 ]}

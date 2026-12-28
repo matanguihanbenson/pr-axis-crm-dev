@@ -22,7 +22,7 @@ export function ConfirmDialog({
   open: boolean;
   title: string;
   description: string;
-  confirmLabel?: string;
+  confirmLabel?: string | null;
   onConfirm: () => Promise<void> | void;
   onClose: () => void;
   destructive?: boolean;
@@ -43,18 +43,20 @@ export function ConfirmDialog({
           <Button variant="ghost" onClick={onClose} disabled={pending}>
             Cancel
           </Button>
-          <Button
-            variant={destructive ? "danger" : "primary"}
-            disabled={pending || confirmDisabled}
-            onClick={() => {
-              startTransition(async () => {
-                await onConfirm();
-                onClose();
-              });
-            }}
-          >
-            {pending ? "Working" : confirmLabel}
-          </Button>
+          {confirmLabel === null ? null : (
+            <Button
+              variant={destructive ? "danger" : "primary"}
+              disabled={pending || confirmDisabled}
+              onClick={() => {
+                startTransition(async () => {
+                  await onConfirm();
+                  onClose();
+                });
+              }}
+            >
+              {pending ? "Working" : confirmLabel}
+            </Button>
+          )}
         </>
       }
     >

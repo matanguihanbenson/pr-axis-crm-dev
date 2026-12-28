@@ -18,17 +18,17 @@ alter table public.follow_up_snoozes enable row level security;
 
 create policy "follow_up_snoozes read own"
   on public.follow_up_snoozes for select
-  using (tenant_id = public.current_tenant_id() and user_id = auth.uid());
+  using (tenant_id = public.app_current_tenant_id() and user_id = auth.uid());
 
 create policy "follow_up_snoozes write own"
   on public.follow_up_snoozes for insert
-  with check (tenant_id = public.current_tenant_id() and user_id = auth.uid());
+  with check (tenant_id = public.app_current_tenant_id() and user_id = auth.uid());
 
 create policy "follow_up_snoozes update own"
   on public.follow_up_snoozes for update
-  using (tenant_id = public.current_tenant_id() and user_id = auth.uid())
-  with check (tenant_id = public.current_tenant_id() and user_id = auth.uid());
+  using (tenant_id = public.app_current_tenant_id() and user_id = auth.uid())
+  with check (tenant_id = public.app_current_tenant_id() and user_id = auth.uid());
 
 create policy "follow_up_snoozes delete own"
   on public.follow_up_snoozes for delete
-  using (tenant_id = public.current_tenant_id() and user_id = auth.uid());
+  using (tenant_id = public.app_current_tenant_id() and user_id = auth.uid());

@@ -107,7 +107,7 @@ describe("the follow-ups page words", () => {
       "utf8",
     );
     expect(migration).toContain("enable row level security");
-    expect(migration).toContain("public.current_tenant_id()");
+    expect(migration).toContain("public.app_current_tenant_id()");
     expect(migration).toContain("user_id = auth.uid()");
 
     expect(existsSync("components/client/follow-ups/FollowUpsList.tsx")).toBe(false);

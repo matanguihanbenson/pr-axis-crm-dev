@@ -114,7 +114,7 @@ export function QuoteFollowUpButton({
               : QUOTE_FOLLOW_UP.reminderNoEmail
             : QUOTE_FOLLOW_UP.dialogDescription
         }
-        confirmLabel={isRow ? QUOTE_CUSTOMER.yes : QUOTE_FOLLOW_UP.send}
+        confirmLabel={isRow ? (email ? QUOTE_CUSTOMER.yes : null) : QUOTE_FOLLOW_UP.send}
         destructive={false}
         confirmDisabled={pending || (isRow && !email)}
         onConfirm={send}

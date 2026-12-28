@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
   // Both local names are trusted so the owner can open either one.
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   poweredByHeader: false,
+  serverExternalPackages: ["pdfkit"],
   experimental: {
     // A visited page stays in this browser session's router cache briefly, so
     // moving between tabs does not repeat the same server round trip. The

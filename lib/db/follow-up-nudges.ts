@@ -133,7 +133,7 @@ export async function listFollowUps(
     query<
       Array<{
         id: string;
-        name: string | null;
+        title: string | null;
         value_amount: number | string | null;
         value_currency_code: string | null;
         created_at: string;
@@ -143,7 +143,7 @@ export async function listFollowUps(
       supabase
         .from("opportunities")
         .select(
-          "id, name, value_amount, value_currency_code, created_at, contact:contacts(name, last_activity_at)",
+          "id, title, value_amount, value_currency_code, created_at, contact:contacts(name, last_activity_at)",
         )
         .eq("tenant_id", tenantId)
         .is("closed_at", null)
@@ -250,7 +250,7 @@ export async function listFollowUps(
     const valueCode = (row.value_currency_code ?? code ?? "").toUpperCase();
     quietDeals.push({
       id: row.id,
-      name: row.name ?? "Deal",
+      name: row.title ?? "Deal",
       client: one(row.contact)?.name ?? null,
       valueWords: valueCents > 0 && valueCode === code ? invoiceMoneyWords(Math.round(valueCents), code) : "",
       quietDays,
