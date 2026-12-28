@@ -28,10 +28,12 @@ const NO_SERVICE = { value: "", label: "No service" };
 const NEW_LINE = newDraftLine;
 
 /** What a new quote starts with when it comes from another record, not a save. */
+export type QuoteSeedLine = { description: string; quantity: string; price: string };
+
 export type QuoteSeed = {
   title: string;
   person: { id: string; label: string } | null;
-  lineDescription: string;
+  lines: QuoteSeedLine[];
 };
 
 /**
@@ -67,8 +69,14 @@ export function QuoteForm({
         price: line.price,
       }));
     }
-    if (seed?.lineDescription.trim()) {
-      return [{ ...NEW_LINE(1), description: seed.lineDescription }];
+    const seeded = (seed?.lines ?? []).filter((line) => line.description.trim() !== "");
+    if (seeded.length > 0) {
+      return seeded.map((line, index) => ({
+        key: index + 1,
+        description: line.description,
+        quantity: line.quantity || "1",
+        price: line.price,
+      }));
     }
     return [NEW_LINE(1)];
   });

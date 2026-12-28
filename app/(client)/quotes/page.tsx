@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
 import { QuoteFollowUpButton } from "@/components/client/quotes/QuoteFollowUpButton";
+import { QuoteTemplatesPicker } from "@/components/client/quotes/QuoteTemplatesPicker";
+import { listQuoteTemplates } from "@/lib/db/quote-templates";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
 import { InvoiceFactsStrip } from "@/components/client/InvoiceFactsStrip";
 import { quoteFacts, quoteFactsOtherCurrencyWords } from "@/lib/quote-facts";
@@ -154,6 +156,7 @@ export default async function QuotesPage({ searchParams }: {
   const stripLabel = stripFilter ? quoteStripLabel(stripFilter) : null;
   const stripEmpty = stripFilter ? quoteStripEmptyLine(stripFilter) : null;
   const canWrite = can(role, "settings.write");
+  const templates = canWrite ? await listQuoteTemplates(supabase, tenant.id) : null;
   const mailReady = Boolean(platformFromAddress());
   const nudgeChip = quoteNudgeChip(quotes.nudgeCount ?? 0);
   const viewHref = (value: string) =>
@@ -197,9 +200,16 @@ export default async function QuotesPage({ searchParams }: {
       <PageHeader
         title="Quotes"
         description={companyId ? "Quotes for this company." : "What you have priced, and where each quote stands."}
-        actions={canWrite ? (
-          <Button href="/quotes/new" variant="primary" size="sm" icon={<Plus aria-hidden />}>New quote</Button>
-        ) : undefined}
+        actions={
+          canWrite ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <QuoteTemplatesPicker templates={templates?.ok ? templates.data : []} />
+              <Button href="/quotes/new" variant="primary" size="sm" icon={<Plus aria-hidden />}>
+                New quote
+              </Button>
+            </div>
+          ) : undefined
+        }
       />
       <div className="space-y-4">
         <InvoiceFactsStrip

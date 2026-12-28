@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { z } from "zod";
 import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkButton";
 import { CopyQuoteButton } from "@/components/client/quotes/CopyQuoteButton";
+import { SaveQuoteTemplateButton } from "@/components/client/quotes/SaveQuoteTemplateButton";
 import { QuoteHeaderCard } from "@/components/client/quotes/QuoteHeaderCard";
 import { QuoteHistoryCard } from "@/components/client/quotes/QuoteHistoryCard";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
@@ -207,6 +208,9 @@ export default async function QuoteDetailPage({
               </Button>
             ) : null}
             {canWrite && reminderText ? <CopyReminderButton message={reminderText} /> : null}
+            {canWrite ? (
+              <SaveQuoteTemplateButton quoteId={data.id} defaultName={data.title} />
+            ) : null}
             {canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : null}
             {clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
             <Button href="/invoices" variant="secondary" size="sm">

@@ -53,8 +53,9 @@ test("the quote create screen fills the person, the title and one line", () => {
   assert.ok(newQuote.includes("getLead(supabase, tenant.id, leadId)"));
   assert.ok(newQuote.includes("lead.company_name?.trim() || lead.name"));
   assert.ok(newQuote.includes("person: { id: lead.id, label: lead.name }"));
-  assert.ok(newQuote.includes("lineDescription: (lead.notes ?? \"\").slice(0, 200)"));
-  assert.ok(newQuote.includes("seed={record ? seedFromLead(record) : undefined}"));
+  assert.ok(newQuote.includes('{ description: (lead.notes ?? "").slice(0, 200), quantity: "1", price: "" }'));
+  assert.ok(newQuote.includes("? seedFromLead(record)"));
+  assert.ok(newQuote.includes("seed={seed}"));
   // A lead with no email is told before the form opens.
   assert.ok(newQuote.includes("if (record && !record.email)"));
   assert.ok(newQuote.includes("LEAD_QUOTE.noEmailTitle"));
@@ -66,7 +67,7 @@ test("the seed fills a new quote and keeps it a create", () => {
   assert.ok(form.includes("seed?: QuoteSeed"));
   assert.ok(form.includes("initial?.title ?? seed?.title ?? \"\""));
   assert.ok(form.includes("initial?.person ?? seed?.person ?? null"));
-  assert.ok(form.includes("return [{ ...NEW_LINE(1), description: seed.lineDescription }];"));
+  assert.ok(form.includes("const seeded = (seed?.lines ?? []).filter((line) => line.description.trim() !== \"\");"));
   // The amount stays empty for the owner to type.
   assert.equal(form.includes("price: \"0"), false);
   // The save still picks create unless an existing quote is being edited.

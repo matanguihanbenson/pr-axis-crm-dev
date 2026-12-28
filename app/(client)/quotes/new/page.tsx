@@ -8,6 +8,8 @@ import { requireFeatureEnabled } from "@/lib/auth/modules";
 import { isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getLead } from "@/lib/db/leads";
+import { listQuoteTemplates } from "@/lib/db/quote-templates";
+import { templateSeed } from "@/lib/quote-templates";
 import { listServiceChoices } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -18,6 +20,7 @@ export const metadata: Metadata = { title: "New quote" };
 
 const options = z.object({
   lead: z.uuid().optional().catch(undefined),
+  template: z.uuid().optional().catch(undefined),
 });
 
 /** A lead's note fills one line, and the quote title takes the company or the name. */
@@ -30,7 +33,9 @@ function seedFromLead(lead: {
   return {
     title: (lead.company_name?.trim() || lead.name).slice(0, 200),
     person: { id: lead.id, label: lead.name },
-    lineDescription: (lead.notes ?? "").slice(0, 200),
+    lines: [
+      { description: (lead.notes ?? "").slice(0, 200), quantity: "1", price: "" },
+    ],
   };
 }
 
@@ -64,7 +69,7 @@ export default async function NewQuotePage({
     );
   }
 
-  const { lead: leadId } = options.parse(await searchParams);
+  const { lead: leadId, template: templateId } = options.parse(await searchParams);
   const lead = leadId ? await getLead(supabase, tenant.id, leadId) : null;
   if (lead && !lead.ok) {
     return (
@@ -84,6 +89,15 @@ export default async function NewQuotePage({
   }
 
   const record = lead?.data ?? null;
+  const templates = templateId ? await listQuoteTemplates(supabase, tenant.id) : null;
+  const template =
+    templateId && templates?.ok ? (templates.data.find((row) => row.id === templateId) ?? null) : null;
+  const templateValues = template ? templateSeed(template) : null;
+  const seed = record
+    ? seedFromLead(record)
+    : templateValues
+      ? { ...templateValues, person: null }
+      : undefined;
   const header = (
     <PageHeader
       title="New quote"
@@ -120,7 +134,7 @@ export default async function NewQuotePage({
       <QuoteForm
         services={services.data}
         currency={tenant.currency_code ?? null}
-        seed={record ? seedFromLead(record) : undefined}
+        seed={seed}
       />
     </>
   );

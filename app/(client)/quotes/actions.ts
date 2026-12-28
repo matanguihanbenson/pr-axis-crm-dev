@@ -35,6 +35,8 @@ import {
   depositLineWords,
   type DepositPercent,
 } from "@/lib/invoice-deposit";
+import { addQuoteTemplate, removeQuoteTemplate } from "@/lib/db/quote-templates";
+import { QUOTE_TEMPLATE_COPY } from "@/lib/quote-templates";
 import { chaseQuoteToCustomer } from "./chase";
 import { sendQuoteToCustomer } from "./send";
 
@@ -130,6 +132,73 @@ export async function createQuoteAction(input: unknown): Promise<QuoteActionResu
     return { error: null, id: result.data.id };
   } catch (cause) {
     return { error: await caught(cause, NOT_SAVED, tenantId) };
+  }
+}
+
+/** The quote's own lines become one template, with no customer, number or date. */
+export async function saveQuoteTemplateAction(
+  quoteId: string,
+  name: string,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(quoteId).success) return { error: QUOTE_REFUSED.notFound };
+
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const quote = await getQuote(supabase, tenantId, quoteId, today);
+    if (!quote.ok) return { error: await caught(quote.error, QUOTE_TEMPLATE_COPY.saveFailed, tenantId) };
+    if (!quote.data) return { error: QUOTE_REFUSED.notFound };
+    if (quote.data.lines.length === 0) return { error: QUOTE_TEMPLATE_COPY.noLines };
+
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+    const saved = await addQuoteTemplate(admin, tenantId, {
+      name,
+      lines: quote.data.lines.map((line) => ({
+        description: line.description,
+        quantity: line.quantity,
+        unitPriceCents: line.unitPriceCents,
+      })),
+    });
+    if (!saved.ok) {
+      const reason =
+        typeof saved.error.detail?.reason === "string" ? saved.error.detail.reason : "";
+      if (reason === "full") return { error: QUOTE_TEMPLATE_COPY.full };
+      return {
+        error: await failAction(saved.error, { tenantId, module: "quotes" }, QUOTE_TEMPLATE_COPY.saveFailed),
+      };
+    }
+
+    revalidatePath("/quotes");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, QUOTE_TEMPLATE_COPY.saveFailed, tenantId) };
+  }
+}
+
+export async function removeQuoteTemplateAction(
+  templateId: string,
+): Promise<{ error: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const { session } = await context();
+    tenantId = session.tenant.id;
+    const admin = getAdminSupabase();
+    if (!admin) throw new AppError("CRM_CONFIG_MISSING");
+
+    const removed = await removeQuoteTemplate(admin, tenantId, templateId);
+    if (!removed.ok) {
+      return {
+        error: await failAction(removed.error, { tenantId, module: "quotes" }, QUOTE_TEMPLATE_COPY.removeFailed),
+      };
+    }
+
+    revalidatePath("/quotes");
+    return { error: null };
+  } catch (cause) {
+    return { error: await caught(cause, QUOTE_TEMPLATE_COPY.removeFailed, tenantId) };
   }
 }
 
