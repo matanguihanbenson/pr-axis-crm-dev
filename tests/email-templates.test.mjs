@@ -76,6 +76,8 @@ test("the tag list gives one plain line per tag and has no unsubscribe tag", () 
     [
       "{{customer.name}}",
       "{{customer.email}}",
+      "{{lead.note}}",
+      "{{lead.link}}",
       "{{business.name}}",
       "{{business.phone}}",
       "{{business.email}}",
@@ -220,6 +222,22 @@ test("a known merge field with no value gives one plain preview line", () => {
 
 test("every sample template validates and uses only allowed blocks", () => {
   assert.ok(SAMPLE_TEMPLATES.length >= 2);
+  const leadNotice = SAMPLE_TEMPLATES.find((sample) => sample.id === "new-lead");
+  assert.ok(leadNotice);
+  assert.equal(leadNotice.kind, "new_leads");
+  const leadBody = leadNotice.blocks.find((block) => block.type === "text")?.text ?? "";
+  assert.ok(leadBody.includes("{{customer.name}}"));
+  assert.ok(leadBody.includes("{{customer.email}}"));
+  assert.ok(leadBody.includes("{{lead.note}}"));
+  assert.ok(
+    leadNotice.blocks.some(
+      (block) => block.type === "button" && block.url === "{{lead.link}}",
+    ),
+  );
+  const leadTags = MERGE_TAGS.map((tag) => tag.tag);
+  assert.ok(leadTags.includes("{{lead.note}}"));
+  assert.ok(leadTags.includes("{{lead.link}}"));
+  assert.equal(mergeValues({ name: "Ana", phone: "", email: "", bookingLink: "", logoUrl: null })["lead.link"], "https://example.com/leads/sample-lead");
   for (const sample of SAMPLE_TEMPLATES) {
     const asRecord = {
       ...newEmailTemplateDraft("#60a5fa"),

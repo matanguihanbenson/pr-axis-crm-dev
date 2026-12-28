@@ -8,6 +8,7 @@ import { PLAN_LABEL } from "@/lib/plans";
 export const ACTIVITY_ACTIONS = [
   "lead.created",
   "form.submitted",
+  "lead.notice_failed",
   "task.created",
   "task.completed",
   "contact.created",
@@ -120,6 +121,8 @@ function plainSentence(entry: ActivityWords, actor: string, label: string): stri
       return `${actor} added lead ${label}.`;
     case "form.submitted":
       return `${actor} sent the website form for ${label}.`;
+    case "lead.notice_failed":
+      return `The new lead email for lead ${label} did not go. The lead is saved.`;
     case "task.created":
       return `${actor} created task ${label}.`;
     case "email.sent":

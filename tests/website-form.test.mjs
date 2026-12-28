@@ -31,6 +31,8 @@ const migration = readFileSync(
 const { sourceLabel } = await import("../lib/utils/format.ts");
 const { sourceBucket } = await import("../lib/db/leads-content.ts");
 const publicPaths = readFileSync("lib/auth/public-paths.ts", "utf8");
+const notice = readFileSync("lib/mail/lead-notice.ts", "utf8");
+
 
 const TOKEN = "a".repeat(48);
 const base = { token: TOKEN, name: "Ana", email: "ana@example.com" };
@@ -83,6 +85,30 @@ test("the page name is saved on the business and the page checks it again", () =
   assert.ok(card.includes("toastFailed(\"save the page name\""));
   assert.ok(card.includes("setName(serverName.current)"));
   assert.ok(card.includes("websiteFormPageLink(name.trim() || businessLinkName)"));
+});
+
+test("a lead from the page sends one short notice to the business", () => {
+  assert.ok(notice.includes('select(\n      "notify_email, business_name'));
+  assert.ok(notice.includes('if (tenant.error || !tenant.data || to === "") return { ok: true };'));
+  assert.ok(notice.includes('entry.kind === "new_leads"'));
+  assert.ok(notice.includes('"lead.note"'));
+  assert.ok(notice.includes('"lead.link"'));
+  assert.ok(notice.includes("messageKey: `lead-notice:${input.leadId}`"));
+  assert.ok(notice.includes("recordActivity"));
+  assert.ok(notice.includes('action: "lead.notice_failed"'));
+  // The notice follows the lead, after the reply, and never fails the visitor.
+  assert.ok(action.indexOf("submitWebsiteForm(admin") < action.indexOf("after(async"));
+  assert.ok(action.includes("if (fromPage)"));
+  assert.ok(action.includes("sendNewLeadNotice(admin"));
+
+  // The one link is the lead page, and the words name the person, the email
+  // and the note without saying they agreed to anything.
+  assert.ok(notice.includes('`${origin.replace(/\\/+$/, "")}/leads/${leadId}`'));
+  assert.ok(notice.includes("`Name: ${input.name}`"));
+  assert.ok(notice.includes("`Email: ${input.email}`"));
+  assert.ok(notice.includes("input.note?.trim() || \"They did not write a note.\""));
+  assert.ok(notice.includes("`Open the lead: ${input.link}`"));
+  assert.ok(notice.includes("New lead: ${name}"));
 });
 
 test("the bio page reads one business by page name, and an off page exposes nothing", () => {
@@ -167,7 +193,10 @@ test("the submit takes the business from the token only", () => {
 
 test("a duplicate email touches the existing lead instead of adding one", () => {
   // A new lead writes one form row; a known person is touched on the same record.
-  assert.match(reader, /action: "form\.submitted",[\s\S]*?return \{ ok: true, data: \{ created: true \} \};/);
+  assert.match(
+    reader,
+    /action: "form\.submitted",[\s\S]*?data: \{\s*created: true,\s*leadId: result\.data\.contact\.id,/,
+  );
   const touch = reader.slice(reader.indexOf("const contact = result.data.duplicate;"));
   assert.ok(touch.includes(".update({ last_activity_at: new Date().toISOString() })"));
   assert.ok(touch.includes('.eq("tenant_id", tenantId)'));

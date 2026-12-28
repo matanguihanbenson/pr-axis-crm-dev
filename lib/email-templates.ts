@@ -275,6 +275,18 @@ export const MERGE_TAGS = [
     description: "The person's email address.",
   },
   {
+    tag: "{{lead.note}}",
+    key: "lead.note",
+    label: "What the lead needs",
+    description: "The note a new lead sent from your page.",
+  },
+  {
+    tag: "{{lead.link}}",
+    key: "lead.link",
+    label: "Lead link",
+    description: "The link to the new lead.",
+  },
+  {
     tag: "{{business.name}}",
     key: "business.name",
     label: "Business name",
@@ -389,14 +401,15 @@ export const SAMPLE_TEMPLATES: readonly SampleEmailTemplate[] = [
     id: "new-lead",
     name: "A new lead notice",
     kind: "new_leads",
-    subject: "We found 12 new places near you",
+    subject: "New lead from your page: {{customer.name}}",
     blocks: [
       { type: "logo" },
-      { type: "heading", text: "New leads near {{business.name}}" },
+      { type: "heading", text: "A new lead came in" },
       {
         type: "text",
-        text: "We found 12 new places near you with no website.\n\nOpen your Leads page to see them and pick who to call first.",
+        text: "{{customer.name}} sent you a message from your page.\n\nEmail: {{customer.email}}\n\nWhat they need:\n{{lead.note}}",
       },
+      { type: "button", label: "Open the lead", url: "{{lead.link}}" },
       { type: "footer", text: "This notice goes to your business." },
     ],
   },
@@ -598,6 +611,11 @@ export const SAMPLE_INVOICE_VALUES: Record<string, string> = {
   "invoice.link": "https://example.com/i/sample-invoice",
 };
 
+export const SAMPLE_LEAD_VALUES: Record<string, string> = {
+  "lead.note": "I need a logo for my shop, and a price for a flyer.",
+  "lead.link": "https://example.com/leads/sample-lead",
+};
+
 export const SAMPLE_QUOTE_VALUES: Record<string, string> = {
   "quote.number": "QT-2048",
   "quote.amount": "$2,400",
@@ -619,6 +637,7 @@ export function mergeValues(
     ...SAMPLE_RECEIPT_VALUES,
     ...SAMPLE_INVOICE_VALUES,
     ...SAMPLE_QUOTE_VALUES,
+    ...SAMPLE_LEAD_VALUES,
     ...extraValues,
   };
 }

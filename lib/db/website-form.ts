@@ -196,6 +196,15 @@ export async function clearWebsiteFormToken(
   });
 }
 
+/** The lead a submission made or touched, for the notice that follows it. */
+export type WebsiteFormSaved = {
+  created: boolean;
+  leadId: string;
+  leadName: string;
+  leadEmail: string;
+  leadNote: string | null;
+};
+
 export type WebsiteFormSubmit = {
   name: string;
   email: string;
@@ -214,7 +223,7 @@ export async function submitWebsiteForm(
   admin: SupabaseClient,
   tenantId: string,
   input: WebsiteFormSubmit,
-): Promise<Result<{ created: boolean }>> {
+): Promise<Result<WebsiteFormSaved>> {
   const result = await createLead(admin, tenantId, {
     name: input.name,
     phone: input.phone ?? "",
@@ -234,7 +243,16 @@ export async function submitWebsiteForm(
       targetLabel: result.data.contact.name,
       targetId: result.data.contact.id,
     });
-    return { ok: true, data: { created: true } };
+    return {
+      ok: true,
+      data: {
+        created: true,
+        leadId: result.data.contact.id,
+        leadName: result.data.contact.name,
+        leadEmail: input.email,
+        leadNote: input.message,
+      },
+    };
   }
 
   const contact = result.data.duplicate;
@@ -259,5 +277,14 @@ export async function submitWebsiteForm(
     targetId: contact.id,
     reason: "Website form message",
   });
-  return { ok: true, data: { created: false } };
+  return {
+    ok: true,
+    data: {
+      created: false,
+      leadId: contact.id,
+      leadName: contact.name,
+      leadEmail: input.email,
+      leadNote: input.message,
+    },
+  };
 }

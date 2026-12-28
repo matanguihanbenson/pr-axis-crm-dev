@@ -1,11 +1,13 @@
 "use server";
 
 import { headers } from "next/headers";
+import { after } from "next/server";
 import { resolveClientIp } from "@/lib/auth/client-ip";
 import { getTurnstileConfig, verifyTurnstile } from "@/lib/auth/turnstile";
 import { recordRequestAttempt } from "@/lib/db/request-attempts";
 import { getWebsiteFormBusiness, submitWebsiteForm } from "@/lib/db/website-form";
 import { failAction } from "@/lib/errors/log";
+import { sendNewLeadNotice } from "@/lib/mail/lead-notice";
 import { toAppError } from "@/lib/errors";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { enforcePublicAbuseLimit } from "@/lib/security/public-abuse";
@@ -86,8 +88,9 @@ export async function submitWebsiteFormAction(
     if (!passed) return { sent: false, error: WEBSITE_FORM.spam };
   }
 
+  const tenantId = business.data.id;
   try {
-    const saved = await submitWebsiteForm(admin, business.data.id, {
+    const saved = await submitWebsiteForm(admin, tenantId, {
       name: parsed.data.name,
       email: parsed.data.email,
       phone: parsed.data.phone?.trim() || null,
@@ -95,13 +98,33 @@ export async function submitWebsiteFormAction(
       source: fromPage ? "booking_page" : "form",
     });
     if (!saved.ok) {
-      await failAction(saved.error, { tenantId: business.data.id, module: "leads" });
+      await failAction(saved.error, { tenantId, module: "leads" });
       return { sent: false, error: WEBSITE_FORM.refused };
+    }
+    // The lead is saved first. The notice runs after the reply, so the visitor
+    // never waits on mail; a failed send records itself on the lead.
+    if (fromPage) {
+      after(async () => {
+        try {
+          await sendNewLeadNotice(admin, {
+            tenantId,
+            leadId: saved.data.leadId,
+            leadName: saved.data.leadName,
+            leadEmail: saved.data.leadEmail,
+            leadNote: saved.data.leadNote,
+          });
+        } catch (cause) {
+          await failAction(toAppError(cause, "CRM_MAIL_SEND_FAILED"), {
+            tenantId,
+            module: "mail",
+          });
+        }
+      });
     }
     return { sent: true, error: null };
   } catch (cause) {
     const error = toAppError(cause, "CRM_CONTACT_SAVE_FAILED");
-    await failAction(error, { tenantId: business.data.id, module: "leads" });
+    await failAction(error, { tenantId, module: "leads" });
     return { sent: false, error: WEBSITE_FORM.refused };
   }
 }
