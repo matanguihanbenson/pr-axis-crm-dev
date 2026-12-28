@@ -4,6 +4,7 @@ import { EmptyState } from "@/components/shared/EmptyState";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import {
   COMING_UP,
+  COMING_UP_PAGE_HREF,
   comingUpAmounts,
   type ComingUpFacts,
   type ComingUpRow,
@@ -36,17 +37,15 @@ export function ComingUpCard({
   sentence,
   rows,
   currency,
-  inHref,
-  outHref,
 }: {
   facts: ComingUpFacts;
   sentence: string;
   rows: readonly ComingUpRow[];
   currency: string | null;
-  inHref: string;
-  outHref: string;
 }) {
   const amounts = comingUpAmounts(facts, currency);
+  const inHref = `${COMING_UP_PAGE_HREF}#in`;
+  const outHref = `${COMING_UP_PAGE_HREF}#out`;
   return (
     <Card>
       <CardHeader
@@ -95,6 +94,14 @@ export function ComingUpCard({
             ) : null}
           </>
         )}
+        <div className="mt-3 border-t border-hairline pt-1">
+          <Link
+            href={COMING_UP_PAGE_HREF}
+            className="touch-target inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-2 hover:underline focus-visible:underline"
+          >
+            {COMING_UP.seeAll}
+          </Link>
+        </div>
       </CardBody>
     </Card>
   );

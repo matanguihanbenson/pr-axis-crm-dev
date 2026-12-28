@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import {
   COMING_UP,
   buildComingUp,
+  COMING_UP_PAGE_HREF,
   comingUpAmounts,
-  comingUpInHref,
   comingUpLine,
+  comingUpPageRows,
   dueInvoiceItems,
   repeatItems,
 } from "@/lib/reports-coming-up";
@@ -157,9 +158,36 @@ test("a late invoice never enters expected in", () => {
   assert.equal(items.reduce((sum, entry) => sum + entry.cents, 0), 1300000);
 });
 
-test("the in-side link asks for the invoices in the same window", () => {
-  assert.equal(
-    comingUpInHref(by, today),
-    "/invoices?state=sent&filter=waiting&dueFrom=2026-12-29&dueTo=2027-01-28",
-  );
+test("the page lists both sides on one list, day first, and names each side", () => {
+  const { facts } = buildComingUp({
+    in: [item("Ana Studio", 1200000, "2027-01-04"), item("Zoe", 100, "2027-01-09")],
+    out: [item("Hosting", 150000, "2027-01-19")],
+    by,
+    currency: "PHP",
+  });
+  const rows = comingUpPageRows(facts, "PHP");
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows[0], {
+    name: "Ana Studio",
+    amount: "₱12,000.00",
+    day: "4 January",
+    late: null,
+    side: "expected in",
+  });
+  assert.deepEqual(rows[2], {
+    name: "Hosting",
+    amount: "₱1,500.00",
+    day: "19 January",
+    late: null,
+    side: "going out",
+  });
+  assert.equal(COMING_UP_PAGE_HREF, "/coming-up");
+});
+
+test("the page keeps both totals at zero when the window is empty", () => {
+  const { facts } = buildComingUp({ in: [], out: [], by, currency: "PHP" });
+  assert.deepEqual(comingUpPageRows(facts, "PHP"), []);
+  assert.equal(facts.in.cents, 0);
+  assert.equal(facts.out.cents, 0);
+  assert.equal(facts.empty, true);
 });

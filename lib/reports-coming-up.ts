@@ -13,6 +13,11 @@ export const COMING_UP = {
   nothingOut: "Nothing going out.",
   empty: "Nothing is coming up in the next 30 days.",
   foreignBills: "Bills in another currency are not counted yet.",
+  seeAll: "See everything coming up",
+  pageTitle: "Coming up",
+  pageDescription:
+    "Every invoice and bill that falls in the next 30 days, on its day, and what the two sides add up to.",
+  side: { in: "expected in", out: "going out" },
   moreToSpend: (amount: string, day: string) =>
     `You should have ${amount} more to spend by ${day}.`,
   short: (amount: string, day: string) => `You may be ${amount} short by ${day}.`,
@@ -173,10 +178,23 @@ export function repeatItems(
   return items;
 }
 
-/** The invoices list, narrowed to the invoices the card counted. */
-export function comingUpInHref(by: string, today: string): string {
-  return `/invoices?state=sent&filter=waiting&dueFrom=${today}&dueTo=${by}`;
-}
+/** The page, where both sides sit on one list. The card links to its anchors. */
+export const COMING_UP_PAGE_HREF = "/coming-up";
 
-/** The repeats list, where the money going out was read from. */
-export const COMING_UP_OUT_HREF = "/invoices/repeats";
+/** One page line: the day first, then the thing, the amount and its side. */
+export type ComingUpPageRow = ComingUpRow & { side: string };
+
+/** Every item in the window, on one list from the first day to the last. */
+export function comingUpPageRows(
+  facts: ComingUpFacts,
+  currency: string | null,
+): ComingUpPageRow[] {
+  const byDay = (left: ComingUpItem, right: ComingUpItem) =>
+    left.day.localeCompare(right.day) || left.name.localeCompare(right.name);
+  return [
+    ...facts.in.items.map((item) => ({ item, side: COMING_UP.side.in })),
+    ...facts.out.items.map((item) => ({ item, side: COMING_UP.side.out })),
+  ]
+    .sort((left, right) => byDay(left.item, right.item))
+    .map(({ item, side }) => ({ ...row(item, currency), side }));
+}

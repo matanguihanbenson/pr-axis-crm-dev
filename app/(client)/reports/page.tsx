@@ -22,7 +22,6 @@ import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { MoneySummaryCard } from "@/components/client/reports/MoneySummaryCard";
 import { ComingUpCard } from "@/components/client/reports/ComingUpCard";
 import { getReportsComingUp } from "@/lib/db/reports-coming-up";
-import { COMING_UP_OUT_HREF, comingUpInHref } from "@/lib/reports-coming-up";
 import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
 import { TimeByClientCard } from "@/components/client/reports/TimeByClientCard";
 import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
@@ -1615,8 +1614,6 @@ export default async function ReportsPage({
                 sentence={comingUpResult.data.sentence}
                 rows={comingUpResult.data.rows}
                 currency={tenant.currency_code ?? null}
-                inHref={comingUpInHref(comingUpResult.data.facts.by, today)}
-                outHref={COMING_UP_OUT_HREF}
               />
             ) : null}
 
