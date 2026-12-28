@@ -7436,7 +7436,7 @@ Status: agent's call - pending riv
 Outcome: `npm run check:help` passed: 82 articles, 14 topics, 359 addresses, 2809 labels, 170 cross-links and 38 pictures, with the stale-line guard used 0 of 0 times. `npx tsc --noEmit` passed. No screen walk was done, so no new pictures were added and no UI was viewed.
 Source: Owner request in this chat, 28 Dec 2026; lib/guides-content.ts; lib/invoice-receipt.ts; components/client/invoices/SendReceiptButton.tsx; lib/invoice-repeats.ts; components/client/invoices/InvoiceRepeats.tsx; components/client/invoices/RepeatSchedules.tsx; app/(client)/invoices/repeats/page.tsx; lib/invoice-repeat-run.ts; lib/website-form.ts; components/client/WebsiteFormCard.tsx; app/book/[slug]/page.tsx; lib/mail/lead-notice.ts; lib/leads.ts; lib/quote-templates.ts; components/client/reports/TimeByClientCard.tsx; lib/report-time-clients.ts; components/client/reports/ClientWorthCard.tsx; lib/client-worth.ts; components/client/TenantSettingsForm.tsx; components/client/ContactForm.tsx; D-621; D-622; D-624.
 
-ID: D-628
+ID: D-629
 Date: 2026-12-28
 Owner: export formats chat
 Area: Settings, Data
