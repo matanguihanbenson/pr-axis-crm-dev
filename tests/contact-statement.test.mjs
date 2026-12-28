@@ -215,6 +215,7 @@ test("the public link is random-shaped, token-gated, and stops matching after it
         total_cents: 20000,
         token: "b".repeat(48),
         created_at: "2026-10-01T10:00:00.000Z",
+        deleted_at: null,
         payments: [{ amount_cents: 5000 }],
       },
       {
@@ -229,6 +230,7 @@ test("the public link is random-shaped, token-gated, and stops matching after it
         total_cents: 99900,
         token: "d".repeat(48),
         created_at: "2026-10-01T10:00:00.000Z",
+        deleted_at: null,
         payments: [],
       },
     ],

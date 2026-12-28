@@ -16,6 +16,31 @@ const {
 const page = readFileSync("app/(client)/reports/page.tsx", "utf8");
 const reader = readFileSync("lib/db/reports.ts", "utf8");
 
+/**
+ * Every database read that sits inside a loop body, which would be one read per
+ * client. The Clients tab must read once and group in memory instead.
+ */
+function readsInsideLoops(source) {
+  const hits = [];
+  let depth = 0;
+  let loopDepth = null;
+  for (const line of source.split("\n")) {
+    // A loop with a braced body; a one-line loop reads nothing to check.
+    if (loopDepth === null && /^\s*for\s*\(/.test(line) && line.includes("{")) {
+      loopDepth = depth;
+    }
+    if (loopDepth !== null && /\.from\(/.test(line)) hits.push(line.trim());
+    for (const char of line) {
+      if (char === "{") depth += 1;
+      if (char === "}") {
+        depth -= 1;
+        if (loopDepth !== null && depth <= loopDepth) loopDepth = null;
+      }
+    }
+  }
+  return hits;
+}
+
 const names = new Map(
   Array.from({ length: 40 }, (_, index) => [
     `contact-${index + 1}`,
@@ -134,6 +159,6 @@ test("the tab keeps tenant scope and a small fixed number of reads", () => {
   assert.match(reader, /\.is\("deleted_at", null\)/);
   assert.match(reader, /\.gte\("paid_on", from\)/);
   assert.match(reader, /\.lte\("paid_on", options\.today\)/);
-  assert.equal(reader.includes("for (const client of"), false, "no read inside a client loop");
+  assert.deepEqual(readsInsideLoops(reader), [], "no database read inside a loop");
   assert.equal(reader.includes("map(async"), false);
 });

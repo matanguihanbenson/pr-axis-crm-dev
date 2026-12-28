@@ -70,6 +70,9 @@ export async function dueScheduledSends(
   limit = 25,
 ): Promise<Result<DueScheduledSend[]>> {
   return query<DueScheduledSend[]>(async () => {
+    // One service-role read across every business on purpose: the scheduled
+    // send run collects each business's own due drafts, and each row carries
+    // the tenant id the send then uses. No row is returned to a person here.
     const { data, error } = await admin
       .from("customer_invoices")
       .select("id, tenant_id")

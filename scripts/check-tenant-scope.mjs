@@ -269,7 +269,15 @@ function clientKind(receiver, text) {
  * same kind in the same file fails, and a fix that removes one fails until the
  * entry shrinks. A plain path exemption would hide both.
  */
-const ALLOWLIST = [];
+const ALLOWLIST = [
+  {
+    file: "lib/db/payment-refunds.ts",
+    what: "customer_invoice_payments select",
+    count: 1,
+    reason:
+      "D-643: the refund-column probe returns no row to anyone; only its error tells the code whether the column exists",
+  },
+];
 
 const fromPattern = /\.\s*from\(\s*["'`]([A-Za-z_]\w*)["'`]\s*\)/g;
 const usesAllowlist = !args.has("--root");

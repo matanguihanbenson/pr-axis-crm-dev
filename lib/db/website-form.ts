@@ -77,6 +77,8 @@ export async function getWebsiteFormBusinessByPageName(
 
   // The saved page name wins. An empty one falls back to the business link
   // name, so a link shared before the page name existed still opens.
+  // This service-role read is the whole permission: the public form has no
+  // sign-in, so the page name and its token decide which one business opens.
   const rows = await query<Array<BusinessRow & { form_token: string | null; form_page_name: string | null; slug: string | null }>>(
     () =>
       admin
