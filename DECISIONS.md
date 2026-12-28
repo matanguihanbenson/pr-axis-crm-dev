@@ -7381,7 +7381,7 @@ Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `bun --env-file=.env.local test tests/follow-ups-nudges.test.mjs tests/invoice-deposit.test.mjs tests/quote-follow-up.test.mjs tests/quote-start-project.test.mjs tests/project-detail.test.mjs` passes 29 tests. The draft migration and the earlier mode migration were applied to the dev database; the contact page loaded with Invoices (2), Quotes (1) and no overflow at 1280/320 in light and dark. The deposit action made INV-0002 with `50% deposit for quote Q-104` at $1,200.00, and its page showed the toast `Deposit invoice made` / `The draft invoice is open.`. Starting the project made New storefront on Plan, and the page shows `From quote Q-104.` at 1280/320 in light and dark. The invoice copy button shows the blocked-clipboard line; the toast `Reminder message copied` / `Paste it into your chat with the client.` was seen in an earlier run of the same unchanged copy component. The no-email dialog was not viewed after the change because `/follow-ups` was still compiling in the dev server.
 Source: Owner request in this chat, 28 Dec 2026; supabase/migrations/20261228200000_invoice_draft_update_security.sql; supabase/migrations/20261228160000_invoice_repeat_send_mode.sql; supabase/migrations/20261226150000_follow_up_snoozes.sql; lib/db/follow-up-nudges.ts; components/shared/ConfirmDialog.tsx; components/client/quotes/QuoteFollowUpButton.tsx; components/client/invoices/InvoiceActionsCard.tsx; app/(client)/invoices/[id]/page.tsx; next.config.ts; tests/follow-ups-nudges.test.mjs; D-619; D-617.
 
-ID: D-623
+ID: D-624
 Date: 2026-12-28
 Owner: client worth chat
 Area: Reports
