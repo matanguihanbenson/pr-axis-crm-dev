@@ -112,6 +112,7 @@ export const MODULES: readonly ModuleDefinition[] = [
       { href: "/invoices", label: "Invoices", icon: "invoices", featureId: "quotes" },
       { href: "/expenses", label: "Expenses", icon: "payments", featureId: "expenses" },
       { href: "/payments", label: "Payments", icon: "payments", featureId: "quotes" },
+      { href: "/refunds", label: "Refunds", icon: "payments", featureId: "quotes" },
       { href: "/projects", label: "Projects", icon: "projects", featureId: "projects" },
       { href: "/settings/store", label: "Module store", icon: "store", ownerOnly: true },
     ],
