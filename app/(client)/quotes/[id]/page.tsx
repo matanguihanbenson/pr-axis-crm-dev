@@ -11,6 +11,8 @@ import { QuoteHistoryCard } from "@/components/client/quotes/QuoteHistoryCard";
 import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButtons";
 import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
 import { MakeInvoiceButton } from "@/components/client/invoices/MakeInvoiceButton";
+import { MakeDepositButton } from "@/components/client/invoices/MakeDepositButton";
+import { INVOICE_DEPOSIT } from "@/lib/invoice-deposit";
 import { StartProjectButton } from "@/components/client/projects/StartProjectButton";
 import { CopyReminderButton } from "@/components/client/reminders/CopyReminderButton";
 import { daysBetween } from "@/lib/follow-up-nudges";
@@ -162,17 +164,25 @@ export default async function QuoteDetailPage({
           <div className="flex flex-wrap items-center gap-2">
             {existingInvoice ? (
               <p className="text-sm text-muted">
-                {INVOICE_MAKE.existing}{" "}
+                {existingInvoice.deposit ? INVOICE_DEPOSIT.alreadyDeposit : INVOICE_MAKE.existing}{" "}
                 <Link
                   href={`/invoices/${existingInvoice.id}`}
                   className="inline-flex min-h-11 items-center font-medium text-accent underline-offset-2 hover:underline"
                 >
-                  {existingInvoice.number}
+                  {existingInvoice.deposit ? INVOICE_DEPOSIT.open : existingInvoice.number}
                 </Link>
               </p>
             ) : null}
             {canWrite && !existingInvoice && (data.status === "accepted" || data.status === "sent") ? (
               <MakeInvoiceButton quoteId={data.id} needsConfirm={data.status === "sent"} />
+            ) : null}
+            {canWrite && !existingInvoice && data.status === "accepted" && data.totalCents > 0 ? (
+              <MakeDepositButton
+                quoteId={data.id}
+                quoteNumber={data.number}
+                totalCents={data.totalCents}
+                currency={currency}
+              />
             ) : null}
             {existingProject ? (
               <p className="text-sm text-muted">

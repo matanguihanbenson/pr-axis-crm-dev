@@ -23,6 +23,18 @@ import { failAction } from "@/lib/errors/log";
 import { platformFromAddress } from "@/lib/mail/test-message";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
+import {
+  createInvoiceFromQuote,
+  getInvoiceForQuote,
+} from "@/lib/db/customer-invoices";
+import { readInvoiceDraft, updateInvoiceDraft } from "@/lib/db/invoice-edit";
+import { INVOICE_REFUSED, invoiceMoneyWords } from "@/lib/invoice-words";
+import {
+  INVOICE_DEPOSIT,
+  depositCents,
+  depositLineWords,
+  type DepositPercent,
+} from "@/lib/invoice-deposit";
 import { chaseQuoteToCustomer } from "./chase";
 import { sendQuoteToCustomer } from "./send";
 
@@ -336,6 +348,110 @@ async function sendQuote(
     return { error: null };
   } catch (cause) {
     return { error: await caught(cause, QUOTE_SEND.failed, tenantId) };
+  }
+}
+
+export type DepositInvoiceResult = {
+  error: string | null;
+  id?: string;
+  number?: string;
+  existing?: boolean;
+};
+
+/**
+ * One press makes one draft invoice for a share of an accepted quote. The draft
+ * comes from the existing quote-to-invoice path, so it keeps the quote's client,
+ * currency and quote link, and then its one line and amount become the share.
+ * The quote itself does not change.
+ */
+export async function makeDepositInvoiceFromQuoteAction(
+  quoteId: string,
+  input: unknown,
+): Promise<DepositInvoiceResult> {
+  let tenantId: string | undefined;
+  try {
+    const { session, supabase } = await context();
+    tenantId = session.tenant.id;
+    if (!z.uuid().safeParse(quoteId).success) return { error: INVOICE_DEPOSIT.notFound };
+    const share = z
+      .object({
+        percent: z.union([z.literal(30), z.literal(50), z.literal(100)]).nullable(),
+        amountCents: z.number().int().positive().max(100_000_000_000).nullable(),
+      })
+      .safeParse(input);
+    if (!share.success) return { error: INVOICE_DEPOSIT.failed };
+
+    const currency = session.tenant.currency_code ?? null;
+    const today = todayIn(session.tenant.timezone ?? "Asia/Manila");
+    const quote = await getQuote(supabase, tenantId, quoteId, today);
+    if (!quote.ok) {
+      await failAction(quote.error, { tenantId, module: "quotes" });
+      return { error: INVOICE_REFUSED.failed };
+    }
+    if (!quote.data) return { error: INVOICE_DEPOSIT.notFound };
+    if (quote.data.status !== "accepted") return { error: INVOICE_DEPOSIT.notAccepted };
+
+    const total = quote.data.totalCents;
+    if (total <= 0) return { error: INVOICE_DEPOSIT.noValue };
+    const percent = share.data.percent as DepositPercent | null;
+    const shareCents = percent ? depositCents(total, percent) : (share.data.amountCents ?? 0);
+    if (shareCents <= 0) return { error: INVOICE_DEPOSIT.zero };
+    if (shareCents > total) {
+      return { error: INVOICE_DEPOSIT.above(invoiceMoneyWords(total, currency)) };
+    }
+
+    const existing = await getInvoiceForQuote(supabase, tenantId, quoteId);
+    if (!existing.ok) {
+      await failAction(existing.error, { tenantId, module: "quotes" });
+      return { error: INVOICE_REFUSED.failed };
+    }
+    if (existing.data) {
+      return {
+        error: existing.data.deposit
+          ? INVOICE_DEPOSIT.alreadyDeposit
+          : INVOICE_REFUSED.alreadyInvoiced,
+        id: existing.data.id,
+        number: existing.data.number,
+        existing: true,
+      };
+    }
+
+    const made = await createInvoiceFromQuote(supabase, tenantId, quoteId, today);
+    if (!made.ok) {
+      await failAction(made.error, { tenantId, module: "quotes" });
+      return { error: INVOICE_DEPOSIT.failed };
+    }
+
+    const draft = await readInvoiceDraft(supabase, tenantId, made.data.id);
+    if (!draft.ok || !draft.data) {
+      return { error: INVOICE_DEPOSIT.shareFailed, id: made.data.id, number: made.data.number };
+    }
+
+    const saved = await updateInvoiceDraft(supabase, made.data.id, {
+      expectedUpdatedAt: draft.data.updatedAt,
+      note: draft.data.note,
+      issueDate: draft.data.issueDate,
+      dueDate: draft.data.dueDate,
+      lines: [
+        {
+          description: depositLineWords(quote.data.number, percent),
+          quantity: 1,
+          unitPriceCents: shareCents,
+        },
+      ],
+    });
+    if (!saved.ok) {
+      await failAction(saved.error, { tenantId, module: "quotes" });
+      return { error: INVOICE_DEPOSIT.shareFailed, id: made.data.id, number: made.data.number };
+    }
+
+    revalidatePath("/invoices");
+    revalidatePath(`/invoices/${made.data.id}`);
+    revalidatePath("/quotes");
+    revalidatePath(`/quotes/${quoteId}`);
+    return { error: null, id: made.data.id, number: made.data.number };
+  } catch (cause) {
+    return { error: await caught(cause, INVOICE_DEPOSIT.failed, tenantId) };
   }
 }
 

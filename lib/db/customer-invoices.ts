@@ -11,6 +11,7 @@ import {
   type InvoicePaymentMethod,
 } from "@/lib/invoice-words";
 import { AppError } from "@/lib/errors";
+import { isDepositInvoiceLine } from "@/lib/invoice-deposit";
 import { filterInvoiceRows } from "@/lib/invoice-list";
 import { query, queryPage, type Result } from "./result";
 
@@ -506,27 +507,43 @@ export async function getCustomerInvoice(
   };
 }
 
-export type QuoteInvoice = { id: string; number: string };
+export type QuoteInvoice = { id: string; number: string; deposit: boolean };
 
-/** The one invoice already made from a quote, or null when none exists. */
+/**
+ * The one invoice already made from a quote, or null when none exists. It says
+ * whether that invoice is a deposit, read from its own line in the same read.
+ */
 export async function getInvoiceForQuote(
   supabase: SupabaseClient,
   tenantId: string,
   quoteId: string,
 ): Promise<Result<QuoteInvoice | null>> {
-  const result = await query<QuoteInvoice | null>(() =>
+  type RawQuoteInvoice = {
+    id: string;
+    number: string;
+    lines: Array<{ description: string }> | null;
+  };
+  const result = await query<RawQuoteInvoice | null>(() =>
     supabase
       .from("customer_invoices")
-      .select("id, number")
+      .select("id, number, lines:customer_invoice_lines(description)")
       .eq("tenant_id", tenantId)
       .eq("quote_id", quoteId)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .limit(1)
-      .maybeSingle<QuoteInvoice>(),
+      .maybeSingle<RawQuoteInvoice>(),
   );
   if (!result.ok) return result;
-  return { ok: true, data: result.data ?? null };
+  if (!result.data) return { ok: true, data: null };
+  return {
+    ok: true,
+    data: {
+      id: result.data.id,
+      number: result.data.number,
+      deposit: (result.data.lines ?? []).some((line) => isDepositInvoiceLine(line.description)),
+    },
+  };
 }
 
 export async function createInvoiceFromQuote(
