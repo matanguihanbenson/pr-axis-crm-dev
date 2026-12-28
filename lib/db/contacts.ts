@@ -679,6 +679,7 @@ export type ContactPatch = Partial<
     | "replied"
     | "booked"
     | "company_id"
+    | "hourly_rate_cents"
   >
 >;
 

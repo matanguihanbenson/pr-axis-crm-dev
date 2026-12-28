@@ -3,7 +3,6 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { hoursText } from "@/lib/invoice-time";
 import {
   TIME_BY_CLIENT_COPY,
-  hourValueCents,
   hourValueWords,
   timeByClientLine,
   type TimeByClientData,
@@ -15,9 +14,8 @@ import {
  */
 export function TimeByClientCard({ data }: { data: TimeByClientData }) {
   const rows = data.rows;
-  const rate = data.hourlyRateCents;
-  const valueOf = (minutes: number) =>
-    rate === null ? null : hourValueWords(hourValueCents(minutes, rate), data.currency);
+  const showsValue = data.valueCents !== null;
+  const valueWords = (cents: number) => hourValueWords(cents, data.currency);
   return (
     <Card>
       <CardHeader
@@ -40,7 +38,9 @@ export function TimeByClientCard({ data }: { data: TimeByClientData }) {
               <span className="flex shrink-0 items-center gap-3">
                 <span className="w-16 text-right">{TIME_BY_CLIENT_COPY.hours}</span>
                 <span className="w-12 text-right">{TIME_BY_CLIENT_COPY.share}</span>
-                {rate === null ? null : <span className="w-20 text-right">{TIME_BY_CLIENT_COPY.value}</span>}
+                {showsValue ? (
+                  <span className="w-20 text-right">{TIME_BY_CLIENT_COPY.value}</span>
+                ) : null}
               </span>
             </li>
             {rows.map((row) => (
@@ -53,9 +53,9 @@ export function TimeByClientCard({ data }: { data: TimeByClientData }) {
                   <span className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
                     <span className="w-16 text-right">{hoursText(row.minutes)}</span>
                     <span className="w-12 text-right text-muted">{row.sharePercent}%</span>
-                    {row.valueCents === null ? null : (
-                      <span className="w-20 text-right">{valueOf(row.minutes)}</span>
-                    )}
+                    {showsValue && row.valueCents !== null ? (
+                      <span className="w-20 text-right">{valueWords(row.valueCents)}</span>
+                    ) : null}
                   </span>
                 </Link>
               </li>
@@ -68,13 +68,20 @@ export function TimeByClientCard({ data }: { data: TimeByClientData }) {
                 <span className="flex shrink-0 items-center gap-3 text-sm tabular-nums">
                   <span className="w-16 text-right">{hoursText(data.otherMinutes)}</span>
                   <span className="w-12 text-right text-muted">{data.otherSharePercent}%</span>
-                  {rate === null ? null : (
-                    <span className="w-20 text-right">{valueOf(data.otherMinutes)}</span>
-                  )}
+                  {showsValue && data.otherValueCents !== null ? (
+                    <span className="w-20 text-right">{valueWords(data.otherValueCents)}</span>
+                  ) : null}
                 </span>
               </li>
             ) : null}
           </ul>
+        ) : null}
+        {data.ownRateCount > 0 ? (
+          <p className="text-xs text-muted">
+            {data.ownRateCount === 1
+              ? TIME_BY_CLIENT_COPY.ownRateOne
+              : TIME_BY_CLIENT_COPY.ownRateMany(data.ownRateCount)}
+          </p>
         ) : null}
       </CardBody>
     </Card>

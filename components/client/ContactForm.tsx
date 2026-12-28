@@ -102,6 +102,20 @@ export function ContactForm({
           hint="A business of the same name is reused rather than duplicated."
           error={fieldError("companyName")}
         />
+        <Input
+          label="Hourly rate"
+          id="hourlyRate"
+          name="hourlyRate"
+          inputMode="decimal"
+          defaultValue={
+            contact.hourly_rate_cents == null
+              ? ""
+              : (contact.hourly_rate_cents / 100).toFixed(2)
+          }
+          placeholder="0.00"
+          hint={`In ${currency ?? "your currency"} per hour. An empty field uses the business rate.`}
+          error={fieldError("hourlyRate")}
+        />
       </div>
 
       <Textarea

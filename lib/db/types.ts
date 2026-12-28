@@ -111,6 +111,8 @@ export type Contact = {
   id: string;
   tenant_id: string;
   name: string;
+  /** This client's own hourly rate. Null follows the business rate. */
+  hourly_rate_cents: number | null;
   phone: string | null;
   email: string | null;
   source: LeadSource;

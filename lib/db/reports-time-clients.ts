@@ -12,13 +12,18 @@ type RawEntry = {
   minutes: number | null;
   contact_id: string | null;
   company_id: string | null;
-  contact: { id: string; name: string } | { id: string; name: string }[] | null;
+  contact:
+    | { id: string; name: string; hourly_rate_cents: number | null }
+    | Array<{ id: string; name: string; hourly_rate_cents: number | null }>
+    | null;
   company: { id: string; name: string } | { id: string; name: string }[] | null;
 };
 
+type ClientRow = { id: string; name: string; hourly_rate_cents: number | null };
+
 function firstOf(
-  value: RawEntry["contact"],
-): { id: string; name: string } | null {
+  value: RawEntry["contact"] | RawEntry["company"],
+): ClientRow | { id: string; name: string } | null {
   if (!value) return null;
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
@@ -37,7 +42,7 @@ export async function getTimeByClient(
     supabase
       .from("time_entries")
       .select(
-        "minutes, contact_id, company_id, contact:contacts(id, name), company:companies(id, name)",
+        "minutes, contact_id, company_id, contact:contacts(id, name, hourly_rate_cents), company:companies(id, name)",
       )
       .eq("tenant_id", tenantId)
       .not("minutes", "is", null)
@@ -53,6 +58,8 @@ export async function getTimeByClient(
       minutes: row.minutes ?? 0,
       contactId: row.contact_id,
       contactName: contact?.name ?? null,
+      contactRateCents:
+        contact && "hourly_rate_cents" in contact ? contact.hourly_rate_cents : null,
       companyId: row.company_id,
       companyName: company?.name ?? null,
     };

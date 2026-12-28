@@ -25,6 +25,7 @@ import { failAction } from "@/lib/errors/log";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { contactInputSchema, firstIssue } from "@/lib/utils/validation";
 import { personFieldErrors } from "@/lib/people";
+import { parsePriceToCents } from "@/lib/services-words";
 import type { ContactFormState } from "@/lib/forms/states";
 
 /** A typed company name is linked to the contact, and reused when it exists. */
@@ -188,11 +189,18 @@ export async function updateContactAction(
     const writes = checkWrites(defs.data.active, raw);
     if (!writes.ok) return { error: writes.error.message, fields: {} };
 
+    const rateTyped = String(formData.get("hourlyRate") ?? "").trim();
+    const rateCents = rateTyped === "" ? null : parsePriceToCents(rateTyped);
+    if (rateTyped !== "" && (rateCents === null || rateCents > 100000000)) {
+      return { error: "Type the hourly rate like 60.00.", fields: { hourlyRate: "Type the hourly rate like 60.00." } };
+    }
+
     const result = await updateContact(supabase, session.tenant.id, contactId, {
       name: parsed.data.name,
       phone: parsed.data.phone,
       email: parsed.data.email,
       notes: parsed.data.notes,
+      ...(formData.has("hourlyRate") ? { hourly_rate_cents: rateCents } : {}),
     });
 
     if (!result.ok) {

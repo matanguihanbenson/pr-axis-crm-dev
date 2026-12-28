@@ -104,7 +104,7 @@ test("the block reads tracked time once and opens the client on a press", () => 
   assert.equal(reader.split('from("time_entries")').length - 1, 1);
   assert.ok(reader.includes('.gte("spent_on", window.from)'));
   assert.ok(reader.includes('.lte("spent_on", window.to)'));
-  assert.ok(reader.includes('contact:contacts(id, name)'));
+  assert.ok(reader.includes("contact:contacts(id, name, hourly_rate_cents)"));
   assert.ok(reader.includes('company:companies(id, name)'));
   assert.equal(reader.includes("for (const"), false);
 
@@ -158,9 +158,55 @@ test("a business rate puts a value on each row, and an empty rate stays quiet", 
 
   // The card shows the value column only when the rate is set, and the page
   // passes the business rate and currency into the same read.
-  assert.ok(card.includes("rate === null ? null :"));
-  assert.ok(card.includes("hourValueWords(hourValueCents(minutes, rate), data.currency)"));
+  assert.ok(card.includes("const showsValue = data.valueCents !== null;"));
+  assert.ok(card.includes("valueWords(row.valueCents)"));
   assert.ok(card.includes("TIME_BY_CLIENT_COPY.value"));
   assert.ok(page.includes("hourlyRateCents: tenant.hourly_rate_cents ?? null"));
   assert.ok(page.includes("currency: tenant.currency_code ?? null"));
+});
+
+test("a client's own rate wins, and the business rate covers the rest", () => {
+  const withRate = (name, minutes, rate) => ({
+    ...entry(name, minutes),
+    contactRateCents: rate,
+  });
+  const entries = [withRate("Ana", 60, 6000), withRate("Ben", 60, null)];
+
+  const both = timeByClient(entries, window, { hourlyRateCents: 4500, currency: "USD" });
+  assert.deepEqual(
+    both.rows.map((row) => [row.name, row.valueCents, row.ownRate]),
+    [
+      ["Ana", 6000, true],
+      ["Ben", 4500, false],
+    ],
+  );
+  assert.equal(both.valueCents, 10500);
+  assert.equal(both.ownRateCount, 1);
+  assert.equal(TIME_BY_CLIENT_COPY.ownRateOne, "One client is valued at its own rate.");
+  assert.equal(TIME_BY_CLIENT_COPY.ownRateMany(2), "2 clients are valued at their own rates.");
+
+  // No business rate: the client with its own rate still shows a value.
+  const clientOnly = timeByClient(entries, window, { currency: "USD" });
+  assert.deepEqual(
+    clientOnly.rows.map((row) => [row.name, row.valueCents]),
+    [
+      ["Ana", 6000],
+      ["Ben", null],
+    ],
+  );
+  assert.equal(clientOnly.valueCents, 6000);
+
+  // Neither rate: no value at all, and no own-rate line.
+  const quiet = timeByClient([entry("Ana", 60), entry("Ben", 60)], window);
+  assert.equal(quiet.valueCents, null);
+  assert.ok(quiet.rows.every((row) => row.valueCents === null));
+  assert.equal(quiet.ownRateCount, 0);
+
+  // The card shows the own-rate line only when a client has one.
+  assert.ok(card.includes("data.ownRateCount > 0"));
+  assert.ok(card.includes("TIME_BY_CLIENT_COPY.ownRateOne"));
+  assert.ok(card.includes("data.ownRateCount === 1"));
+  // The one read carries the client's rate, and still reads once.
+  assert.ok(reader.includes("contact:contacts(id, name, hourly_rate_cents)"));
+  assert.equal(reader.split('from("time_entries")').length - 1, 1);
 });

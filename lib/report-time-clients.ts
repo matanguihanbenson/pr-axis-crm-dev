@@ -33,6 +33,8 @@ export const TIME_BY_CLIENT_COPY = {
   hours: "Hours",
   share: "Share",
   value: "Value",
+  ownRateOne: "One client is valued at its own rate.",
+  ownRateMany: (count: number) => `${count} clients are valued at their own rates.`,
   infoTitle: "Where your time went",
   infoBody:
     "This block reads the hours you and your team logged in the last 30 days and groups them by the client on each entry. It shows up to eight clients, biggest hours first, and one last row for the rest. The share is that client's hours as a percentage of all the hours logged in the window. Press a row to open the client.",
@@ -44,8 +46,10 @@ export type TimeByClientRow = {
   href: string;
   minutes: number;
   sharePercent: number;
-  /** Null when the business has no hourly rate. */
+  /** Null when neither this client nor the business has a rate. */
   valueCents: number | null;
+  /** True when the row's value came from the client's own rate. */
+  ownRate: boolean;
 };
 
 export type TimeByClientData = {
@@ -57,16 +61,22 @@ export type TimeByClientData = {
   otherMinutes: number;
   otherSharePercent: number;
   otherCount: number;
+  otherValueCents: number | null;
+  /** The business rate. Null when the business set none. */
   hourlyRateCents: number | null;
   currency: string | null;
-  /** Null when the business has no hourly rate. */
+  /** The sum of the rows that have a value. Null when no client has a rate. */
   valueCents: number | null;
+  /** Clients in the window that carry their own rate. */
+  ownRateCount: number;
 };
 
 export type TimeByClientEntry = {
   minutes: number;
   contactId: string | null;
   contactName: string | null;
+  /** The client's own rate. Null follows the business rate. */
+  contactRateCents?: number | null;
   companyId: string | null;
   companyName: string | null;
 };
@@ -112,7 +122,10 @@ export function timeByClient(
   options: { hourlyRateCents?: number | null; currency?: string | null } = {},
 ): TimeByClientData {
   const hourlyRateCents = options.hourlyRateCents ?? null;
-  const byClient = new Map<string, { key: string; name: string; href: string; minutes: number }>();
+  const byClient = new Map<
+    string,
+    { key: string; name: string; href: string; minutes: number; ownRate: number | null }
+  >();
   let totalMinutes = 0;
 
   for (const entry of entries) {
@@ -133,11 +146,13 @@ export function timeByClient(
       : entry.companyId
         ? (entry.companyName?.trim() || TIME_BY_CLIENT_COPY.noClient)
         : TIME_BY_CLIENT_COPY.noClient;
+    const ownRate = entry.contactId ? (entry.contactRateCents ?? null) : null;
     const current = byClient.get(key);
     if (current) {
       current.minutes += entry.minutes;
+      current.ownRate ??= ownRate;
     } else {
-      byClient.set(key, { key, name, href, minutes: entry.minutes });
+      byClient.set(key, { key, name, href, minutes: entry.minutes, ownRate });
     }
   }
 
@@ -147,8 +162,21 @@ export function timeByClient(
   const shown = sorted.slice(0, TIME_BY_CLIENT_ROWS);
   const rest = sorted.slice(TIME_BY_CLIENT_ROWS);
   const otherMinutes = rest.reduce((sum, row) => sum + row.minutes, 0);
-  const valueOf = (minutes: number) =>
-    hourlyRateCents === null ? null : hourValueCents(minutes, hourlyRateCents);
+  // A client's own rate wins. The business rate covers every client without one.
+  const rateFor = (row: { ownRate: number | null }) => row.ownRate ?? hourlyRateCents;
+  const valueOf = (minutes: number, rate: number | null) =>
+    rate === null ? null : hourValueCents(minutes, rate);
+  const otherValue = rest.reduce<number | null>((sum, row) => {
+    const value = valueOf(row.minutes, rateFor(row));
+    if (value === null) return sum;
+    return (sum ?? 0) + value;
+  }, null);
+  const ownRateCount = sorted.filter((row) => row.ownRate !== null).length;
+  const totalValue = shown.reduce<number | null>((sum, row) => {
+    const value = valueOf(row.minutes, rateFor(row));
+    if (value === null) return sum;
+    return (sum ?? 0) + value;
+  }, otherValue);
 
   return {
     from: window.from,
@@ -158,13 +186,16 @@ export function timeByClient(
     rows: shown.map((row) => ({
       ...row,
       sharePercent: sharePercent(row.minutes, totalMinutes),
-      valueCents: valueOf(row.minutes),
+      valueCents: valueOf(row.minutes, rateFor(row)),
+      ownRate: row.ownRate !== null,
     })),
     otherMinutes,
     otherSharePercent: sharePercent(otherMinutes, totalMinutes),
     otherCount: rest.length,
+    otherValueCents: otherValue,
     hourlyRateCents,
     currency: options.currency ?? null,
-    valueCents: valueOf(totalMinutes),
+    valueCents: totalValue,
+    ownRateCount,
   };
 }
