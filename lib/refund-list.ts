@@ -23,6 +23,9 @@ export const REFUND_LIST_COPY = {
     markedBy: "Marked by",
   },
   noReason: "No reason given",
+  shown: (shown: number, total: number) =>
+    `Showing ${shown.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} refunds.`,
+  loadMore: "Load the next 200",
   noClient: "No contact",
   teamMember: "Team member",
   couldNotLoad: "The refunds could not be loaded.",
@@ -48,8 +51,12 @@ export function refundRangeBounds(range: RefundRange, today: string): { from: st
   return paymentRangeBounds(range, today);
 }
 
-export function refundHref(range: RefundRange): string {
-  return range === "year" ? "/refunds" : `/refunds?range=${range}`;
+export function refundHref(range: RefundRange, page = 1): string {
+  const params = new URLSearchParams();
+  if (range !== "year") params.set("range", range);
+  if (page > 1) params.set("page", String(page));
+  const query = params.toString();
+  return query ? `/refunds?${query}` : "/refunds";
 }
 
 export function refundTotalWords(cents: number, currency: string, range: RefundRange): string {

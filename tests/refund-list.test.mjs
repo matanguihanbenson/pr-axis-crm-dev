@@ -87,6 +87,7 @@ test("a refund row carries its day, client, invoice, amount and reason", async (
   assert.equal(result.ok, true);
   assert.equal(result.data.off, false);
   assert.equal(result.data.rows.length, 1);
+  assert.equal(result.data.total, 1, "the total counts every refund, not only the page");
   assert.deepEqual(result.data.rows[0], {
     id: "pay-1",
     invoiceId: "inv-1",
@@ -109,4 +110,5 @@ test("a database without the refund column answers off, with no rows", async () 
   assert.equal(result.ok, true);
   assert.equal(result.data.off, true);
   assert.equal(result.data.rows.length, 0);
+  assert.equal(result.data.total, 0);
 });

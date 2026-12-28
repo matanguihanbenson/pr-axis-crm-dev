@@ -2,6 +2,7 @@ import { RotateCcw } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DownloadCsvButton } from "@/components/client/DownloadCsvButton";
 import { DataTable } from "@/components/shared/DataTable";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { PageError, PanelError } from "@/components/shared/PageError";
@@ -36,7 +37,7 @@ export const metadata: Metadata = { title: "Refunds" };
 export default async function RefundsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ range?: string }>;
+  searchParams: Promise<{ range?: string; page?: string }>;
 }) {
   const session = await getClientSession();
   if (!session.ok) {
@@ -65,6 +66,7 @@ export default async function RefundsPage({
 
   const params = await searchParams;
   const range = parseRefundRange(params.range);
+  const page = Math.min(20, Math.max(1, Number.parseInt(params.page ?? "1", 10) || 1));
   const today = dateInZone(new Date(), tenant.timezone ?? "Asia/Manila");
   const bounds = refundRangeBounds(range, today);
   const from = bounds.from || "0000-01-01";
@@ -100,7 +102,7 @@ export default async function RefundsPage({
   }
 
   const [list, totals] = await Promise.all([
-    listRefundRows(supabase, tenant.id, { from: bounds.from, to: bounds.to }),
+    listRefundRows(supabase, tenant.id, { from: bounds.from, to: bounds.to }, { page }),
     readRefundedByPeriod(supabase, tenant.id, from, to),
   ]);
   if (!list.ok) {
@@ -121,15 +123,18 @@ export default async function RefundsPage({
       {header}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <ViewSwitcher
-            label={REFUND_LIST_COPY.rangeLabel}
-            items={REFUND_RANGES.map((entry) => ({
-              value: entry.key,
-              label: entry.label,
-              href: refundHref(entry.key),
-              isActive: range === entry.key,
-            }))}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <ViewSwitcher
+              label={REFUND_LIST_COPY.rangeLabel}
+              items={REFUND_RANGES.map((entry) => ({
+                value: entry.key,
+                label: entry.label,
+                href: refundHref(entry.key),
+                isActive: range === entry.key,
+              }))}
+            />
+            <DownloadCsvButton kind="refunds" params={{ range }} />
+          </div>
           <p
             role="status"
             aria-live="polite"
@@ -210,6 +215,21 @@ export default async function RefundsPage({
               />
             )}
           </CardBody>
+          {!list.data.off && list.data.rows.length > 0 ? (
+            <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-3">
+              <p role="status" aria-live="polite" className="text-xs tabular-nums text-muted">
+                {REFUND_LIST_COPY.shown(list.data.rows.length, list.data.total)}
+              </p>
+              {list.data.rows.length < list.data.total ? (
+                <Link
+                  href={refundHref(range, page + 1)}
+                  className="touch-target inline-flex min-h-11 items-center text-sm font-medium text-accent underline-offset-2 hover:underline focus-visible:underline"
+                >
+                  {REFUND_LIST_COPY.loadMore}
+                </Link>
+              ) : null}
+            </footer>
+          ) : null}
         </Card>
       </div>
     </>

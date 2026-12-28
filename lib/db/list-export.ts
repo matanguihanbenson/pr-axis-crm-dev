@@ -34,6 +34,8 @@ import { EXPENSE_CSV_HEADERS, expenseCsvRows } from "@/lib/expenses";
 import { listCustomerInvoicesForExport } from "./customer-invoices";
 import { listAllExpenses } from "./expenses";
 import { listPaymentsForExport } from "./customer-payments";
+import { listRefundRowsForExport } from "./refund-list";
+import { parseRefundRange, refundRangeBounds } from "@/lib/refund-list";
 import { listArchivedDeals, type ArchivedDeal } from "./opportunity-archive";
 import { listOpportunityCards } from "./opportunities";
 import { matchesOpportunity, openPipelineCards } from "./opportunities-board";
@@ -66,6 +68,7 @@ export const LIST_EXPORT_KINDS = [
   "deals",
   "invoices",
   "payments",
+  "refunds",
   "projects",
   "visits",
   "quotes",
@@ -879,6 +882,38 @@ async function readServicesExport(
   };
 }
 
+async function readRefundsExport(
+  supabase: SupabaseClient,
+  tenant: ExportTenant,
+  params: ListExportQuery,
+  now: Date,
+): Promise<Result<ListExport>> {
+  const timeZone = tenant.timezone ?? "Asia/Manila";
+  const today = todayIn(timeZone, now);
+  const range = parseRefundRange(params.range);
+  const bounds = refundRangeBounds(range, today);
+  const refunds = await listRefundRowsForExport(supabase, tenant.id, bounds);
+  if (!refunds.ok) return refunds;
+  const headers = ["Day", "Client", "Invoice number", "Amount", "Currency", "Reason", "Marked by"];
+  const rows = refunds.data.rows.map((refund) => [
+    refund.refundedOn,
+    refund.clientName ?? "",
+    refund.invoiceNumber,
+    centsToAmount(refund.amountCents),
+    refund.currency,
+    refund.reason ?? "",
+    refund.refundedByName?.trim() || "Team member",
+  ]);
+  return {
+    ok: true,
+    data: {
+      filename: listExportFilename("refunds", range, today),
+      csv: toDownloadCsv(headers, rows),
+      rowCount: rows.length,
+    },
+  };
+}
+
 /**
  * Builds one client list download for the signed-in tenant only. The route
  * resolves the tenant from the session and never accepts a tenant id.
@@ -901,6 +936,8 @@ export async function readListExport(
       return readInvoicesExport(supabase, tenant, params, now);
     case "payments":
       return readPaymentsExport(supabase, tenant, params, now);
+    case "refunds":
+      return readRefundsExport(supabase, tenant, params, now);
     case "projects":
       return readProjectsExport(supabase, tenant, params, now);
     case "visits":

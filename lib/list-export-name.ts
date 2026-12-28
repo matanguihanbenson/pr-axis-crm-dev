@@ -6,6 +6,7 @@ export type ListExportNameKind =
   | "deals"
   | "invoices"
   | "payments"
+  | "refunds"
   | "projects"
   | "visits"
   | "quotes"
