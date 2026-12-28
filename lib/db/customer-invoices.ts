@@ -14,6 +14,7 @@ import { AppError } from "@/lib/errors";
 import { isDepositInvoiceLine } from "@/lib/invoice-deposit";
 import { filterInvoiceRows } from "@/lib/invoice-list";
 import { query, queryPage, type Result } from "./result";
+import { receivedOnly } from "./payment-refunds";
 
 export const INVOICE_PAGE_SIZE = 50;
 
@@ -121,8 +122,8 @@ type ListRow = {
   scheduled_send_at?: string | null;
 };
 
-function sumPayments(payments: Array<{ amount_cents: number | string }> | null): number {
-  return (payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+function sumPayments(payments: Array<{ amount_cents: number | string; refunded_at?: string | null }> | null): number {
+  return receivedOnly(payments).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
 }
 
 function owedCentsFor(state: CustomerInvoiceState, totalCents: number, paidCents: number): number {
@@ -240,7 +241,7 @@ export async function listCustomerInvoices(
       ? supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
@@ -248,7 +249,7 @@ export async function listCustomerInvoices(
       : supabase
           .from("customer_invoices")
           .select(
-            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+            "id, number, issue_date, due_date, currency, state, total_cents, scheduled_send_at, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
@@ -327,7 +328,7 @@ export async function listCustomerInvoicesForExport(
         ? supabase
             .from("customer_invoices")
             .select(
-              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
+              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at), paidRange:customer_invoice_payments!inner(amount_cents, paid_on)",
               { count: "exact" },
             )
             .eq("tenant_id", tenantId)
@@ -335,7 +336,7 @@ export async function listCustomerInvoicesForExport(
         : supabase
             .from("customer_invoices")
             .select(
-              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+              "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
               { count: "exact" },
             )
             .eq("tenant_id", tenantId)

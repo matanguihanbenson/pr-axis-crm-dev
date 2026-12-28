@@ -63,3 +63,8 @@ export async function withoutRefunded<T>(client: SupabaseClient, request: T): Pr
 export function countsAsReceived(row: { refunded_at?: string | null }): boolean {
   return !row.refunded_at;
 }
+
+/** The same rule for a list of payment rows already in memory. */
+export function receivedOnly<T>(rows: T[] | null | undefined): T[] {
+  return (rows ?? []).filter((row) => !(row as { refunded_at?: string | null }).refunded_at);
+}

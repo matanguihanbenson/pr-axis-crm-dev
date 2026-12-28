@@ -6,6 +6,7 @@ import { quoteTotalCents } from "@/lib/quotes-words";
 import { countQuotesWaiting } from "./quotes";
 import { getReportOwed } from "./reports-owed";
 import { query, queryPage, type Result } from "./result";
+import { withoutRefunded } from "./payment-refunds";
 import type { RecapNumbers } from "@/lib/weekly-recap";
 
 /**
@@ -145,14 +146,18 @@ type QuoteRow = {
 };
 
 const weekPayments = (admin: SupabaseClient, tenantId: string, from: string, to: string) =>
-  query<{ amount_cents: number | string }[]>(() =>
-    admin
-      .from("customer_invoice_payments")
-      .select("amount_cents")
-      .eq("tenant_id", tenantId)
-      .gte("paid_on", from)
-      .lte("paid_on", to),
-  );
+  query<{ amount_cents: number | string }[]>(async () => {
+    const request = await withoutRefunded(
+      admin,
+      admin
+        .from("customer_invoice_payments")
+        .select("amount_cents")
+        .eq("tenant_id", tenantId)
+        .gte("paid_on", from)
+        .lte("paid_on", to),
+    );
+    return request;
+  });
 
 const weekQuotes = (admin: SupabaseClient, tenantId: string, startIso: string, endIso: string) =>
   query<QuoteRow[]>(() =>

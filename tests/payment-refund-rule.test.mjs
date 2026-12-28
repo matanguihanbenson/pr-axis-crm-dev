@@ -7,6 +7,7 @@ mock.module("server-only", () => ({}));
 const {
   PAYMENT_REFUND_COLUMN,
   countsAsReceived,
+  receivedOnly,
   refundRuleReady,
   resetRefundRuleProbe,
   withoutRefunded,
@@ -106,4 +107,52 @@ test("the money readings go through the one rule", () => {
     2,
     "the 90 day read and the quarter read both use it",
   );
+});
+
+test("a refunded row leaves the totals that count payment rows", () => {
+  const rows = [
+    { amount_cents: 10000, refunded_at: null },
+    { amount_cents: 2500, refunded_at: "2026-12-01T00:00:00.000Z" },
+    { amount_cents: 500 },
+  ];
+  assert.deepEqual(
+    receivedOnly(rows).map((row) => row.amount_cents),
+    [10000, 500],
+  );
+  assert.deepEqual(receivedOnly(null), []);
+});
+
+test("the paid amount on an invoice, the statement and the client list use the rule", () => {
+  for (const file of [
+    "lib/db/customer-invoices.ts",
+    "lib/db/customer-invoice-links.ts",
+    "lib/db/contact-statements.ts",
+    "lib/db/reports.ts",
+    "lib/db/open-chase.ts",
+    "lib/db/follow-up-nudges.ts",
+  ]) {
+    const source = readFileSync(file, "utf8");
+    assert.ok(
+      source.includes("refunded_at") || source.includes("receivedOnly") || source.includes("withoutRefunded"),
+      `${file} asks for the refund mark or applies the rule`,
+    );
+  }
+});
+
+test("the sums migration copies the five functions and adds only the refund filter", () => {
+  const sql = readFileSync(
+    "supabase/migrations/20261228240000_invoice_payment_refund_sums.sql",
+    "utf8",
+  );
+  for (const name of [
+    "reports_money_summary",
+    "customer_invoice_money_summary",
+    "customer_invoice_money_rows",
+    "reports_owed",
+    "customer_invoices_sent_owed_page",
+  ]) {
+    assert.ok(sql.includes(`create or replace function public.${name}(`), `${name} is rewritten`);
+  }
+  assert.equal((sql.match(/refunded_at is null/g) ?? []).length, 8);
+  assert.ok(sql.includes("grant execute on function") === false, "no grants changed");
 });

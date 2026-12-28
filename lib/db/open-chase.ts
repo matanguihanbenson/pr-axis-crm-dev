@@ -6,6 +6,7 @@ import { invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-
 import { quoteTotalWords, quoteView, type QuoteAnswerSource, type QuoteStatus } from "@/lib/quotes-words";
 import { REPORT_CHASE_ROWS } from "@/lib/report-chase";
 import { query, type Result } from "./result";
+import { receivedOnly } from "./payment-refunds";
 
 const SCAN_ROWS = 30;
 
@@ -89,7 +90,7 @@ export async function getOpenChase(
       const request = supabase
         .from("customer_invoices")
         .select(
-          "id, number, due_date, state, total_cents, currency, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+          "id, number, due_date, state, total_cents, currency, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
         )
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
@@ -128,7 +129,7 @@ export async function getOpenChase(
       if (rowCode) otherCurrencies.add(rowCode);
       continue;
     }
-    const paid = (row.payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+    const paid = receivedOnly(row.payments).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
     const owed = Math.max(Number(row.total_cents) - paid, 0);
     const daysLate = invoiceOverdueDaysFor(row.state, row.due_date, owed, options.today);
     if (daysLate === null) continue;

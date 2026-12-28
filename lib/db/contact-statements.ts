@@ -40,7 +40,7 @@ const CONTACT_SELECT =
   "id, name, tenant_id, tenant:tenants(business_name, logo_url, currency_code, timezone)";
 const TOKEN_CONTACT_SELECT = `id, name, tenant_id, statement_token, tenant:tenants(business_name, logo_url, currency_code, timezone)`;
 const INVOICE_SELECT =
-  "id, number, state, issue_date, due_date, currency, total_cents, token, created_at, payments:customer_invoice_payments(amount_cents)";
+  "id, number, state, issue_date, due_date, currency, total_cents, token, created_at, payments:customer_invoice_payments(amount_cents, refunded_at)";
 
 async function readStatement(
   supabase: SupabaseClient,

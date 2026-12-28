@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { invoiceMoneyWords, invoiceOverdueDaysFor, type CustomerInvoiceState } from "@/lib/invoice-words";
 import { quoteTotalWords, quoteView, type QuoteAnswerSource, type QuoteStatus } from "@/lib/quotes-words";
 import { query, type Result } from "./result";
+import { receivedOnly } from "./payment-refunds";
 import { FOLLOW_UPS_QUIET_DAYS, quoteWaitWords } from "@/lib/follow-up-nudges";
 import type { TaskListItem } from "./tasks";
 
@@ -96,7 +97,7 @@ export async function listFollowUps(
       supabase
         .from("customer_invoices")
         .select(
-          "id, number, due_date, state, total_cents, currency, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
+          "id, number, due_date, state, total_cents, currency, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, refunded_at)",
         )
         .eq("tenant_id", tenantId)
         .is("deleted_at", null)
@@ -196,7 +197,7 @@ export async function listFollowUps(
       if (rowCode) otherCurrencies.add(rowCode);
       continue;
     }
-    const paid = (row.payments ?? []).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
+    const paid = receivedOnly(row.payments).reduce((sum, payment) => sum + Number(payment.amount_cents), 0);
     const owed = Math.max(Number(row.total_cents) - paid, 0);
     const daysLate = invoiceOverdueDaysFor(row.state, row.due_date, owed, options.today);
     if (daysLate === null) continue;

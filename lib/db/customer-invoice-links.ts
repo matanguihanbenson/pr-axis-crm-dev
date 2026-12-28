@@ -8,6 +8,7 @@ import {
   type QuoteLineView,
 } from "@/lib/quotes-words";
 import { query, type Result } from "./result";
+import { receivedOnly } from "./payment-refunds";
 
 type Joined<T> = T | T[] | null;
 
@@ -114,7 +115,7 @@ export type CustomerInvoiceForSend = {
 };
 
 const SEND_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, created_at), tenant:tenants(business_name, logo_url, theme, mode, business_phone, contact_phone, contact_email, booking_link), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name, email), company:companies(name), payments:customer_invoice_payments(amount_cents, created_at, refunded_at), tenant:tenants(business_name, logo_url, theme, mode, business_phone, contact_phone, contact_email, booking_link), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position)";
 
 /**
  * One invoice for the send path. It runs for one business and reads only that
@@ -144,7 +145,7 @@ export async function getCustomerInvoiceForSend(
   const totalCents = Number(
     row.total_cents || lines.reduce((sum: number, line) => sum + line.lineTotalCents, 0),
   );
-  const paidCents = (row.payments ?? []).reduce(
+  const paidCents = receivedOnly(row.payments).reduce(
     (sum, payment) => sum + Number(payment.amount_cents),
     0,
   );
@@ -317,7 +318,7 @@ type TokenRow = {
 };
 
 const TOKEN_SELECT =
-  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(amount_cents, paid_on, created_at), tenant:tenants(business_name, logo_url, timezone, payment_instructions)";
+  "id, number, state, token, contact_id, issue_date, due_date, currency, note, total_cents, paid_at, contact:contacts(name), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(amount_cents, paid_on, created_at, refunded_at), tenant:tenants(business_name, logo_url, timezone, payment_instructions)";
 
 /**
  * What the customer's link shows. The read runs with the service role client,
@@ -372,7 +373,7 @@ export async function getCustomerInvoiceByToken(
       };
     })
     .reverse();
-  const paidCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
+  const paidCents = receivedOnly(rawPayments).reduce((sum, payment) => sum + payment.amountCents, 0);
   const owedCents = data.state === "paid" ? 0 : Math.max(totalCents - paidCents, 0);
   const instructions = tenant?.payment_instructions?.trim() ?? "";
   return {

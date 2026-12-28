@@ -16,6 +16,7 @@ import {
 } from "@/lib/report-income";
 import { countedMoney, moneyByMonth, readMoneyReceived } from "./money-received";
 import { query, queryPage, type Result } from "./result";
+import { receivedOnly, withoutRefunded } from "./payment-refunds";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
@@ -364,7 +365,7 @@ export async function getReports(
     query<InvoiceRow[]>(() =>
       supabase
         .from("customer_invoices")
-        .select("due_date, total_cents, payments:customer_invoice_payments(amount_cents)")
+        .select("due_date, total_cents, payments:customer_invoice_payments(amount_cents, refunded_at)")
         .eq("tenant_id", tenantId)
         .eq("state", "sent"),
     ),
@@ -445,7 +446,7 @@ export async function getReports(
   let late1To30Count = 0;
   let lateOver30Count = 0;
   for (const invoice of invoicesResult.data) {
-    const paid = (invoice.payments ?? []).reduce(
+    const paid = receivedOnly(invoice.payments).reduce(
       (sum, payment) => sum + wholeCents(payment.amount_cents),
       0,
     );
@@ -737,21 +738,25 @@ export async function getReportClients(
   const endExclusive = zonedTimeToUtc(nextBusinessDay(options.today), "00:00", timeZone).toISOString();
 
   const [paidResult, handPaidResult, owedResult, countResult] = await Promise.all([
-    query<ClientPaidRow[]>(() =>
-      supabase
+    query<ClientPaidRow[]>(async () => {
+      const request = await withoutRefunded(
+        supabase,
+        supabase
         .from("customer_invoice_payments")
         .select("amount_cents, invoice:customer_invoices!inner(contact_id, tenant_id)")
         .eq("tenant_id", tenantId)
         .gte("paid_on", from)
         .lte("paid_on", options.today)
         .eq("invoice.tenant_id", tenantId),
-    ),
+      );
+      return request;
+    }),
     // An invoice marked paid by hand has no payment row, so the Clients tab reads
     // it here and adds the rest of its total on its own paid day.
     query<ClientHandPaidRow[]>(() =>
       supabase
         .from("customer_invoices")
-        .select("contact_id, total_cents, paid_at, payments:customer_invoice_payments(amount_cents)")
+        .select("contact_id, total_cents, paid_at, payments:customer_invoice_payments(amount_cents, refunded_at)")
         .eq("tenant_id", tenantId)
         .eq("state", "paid")
         .gte("paid_at", fromIso)
@@ -760,7 +765,7 @@ export async function getReportClients(
     query<ClientOwedRow[]>(() =>
       supabase
         .from("customer_invoices")
-        .select("contact_id, total_cents, payments:customer_invoice_payments(amount_cents)")
+        .select("contact_id, total_cents, payments:customer_invoice_payments(amount_cents, refunded_at)")
         .eq("tenant_id", tenantId)
         .eq("state", "sent"),
     ),
@@ -778,7 +783,7 @@ export async function getReportClients(
 
   const invoices = countResult.data.map((row) => ({ contactId: row.contact_id }));
   const owed = owedResult.data.map((row) => {
-    const paid = (row.payments ?? []).reduce(
+    const paid = receivedOnly(row.payments).reduce(
       (sum, payment) => sum + wholeCents(payment.amount_cents),
       0,
     );
@@ -819,7 +824,7 @@ export async function getReportClients(
           amountCents: wholeCents(row.amount_cents),
         })),
         ...handPaidResult.data.map((row) => {
-          const recorded = (row.payments ?? []).reduce(
+          const recorded = receivedOnly(row.payments).reduce(
             (sum, payment) => sum + wholeCents(payment.amount_cents),
             0,
           );
