@@ -80,3 +80,55 @@ test("a month with nothing says so in plain words", () => {
   const cells = buildCalendarGrid(DEC, [], "PHP");
   assert.equal(cells.every((cell) => !cell.isMarked), true);
 });
+
+test("against last month gives more, less, the same and the one spending move", async () => {
+  const { calendarComparison, moneyCalendarNothingToCompare } = await import("@/lib/money-calendar");
+  const last = [
+    { id: "in-old", kind: "in", day: "2026-11-04", currency: "PHP", cents: 9800000, clientName: "Ana Cruz", detail: "INV-0002" },
+    { id: "out-old", kind: "out", day: "2026-11-09", currency: "PHP", cents: 1380000, clientName: null, detail: "Software" },
+    { id: "out-old2", kind: "out", day: "2026-11-10", currency: "PHP", cents: 2000000, clientName: null, detail: "Hosting" },
+  ];
+  const now = [
+    { id: "in-new", kind: "in", day: "2026-12-03", currency: "PHP", cents: 12000000, clientName: "Ana Cruz", detail: "INV-0007" },
+    { id: "back-new", kind: "back", day: "2026-12-12", currency: "PHP", cents: 800000, clientName: "Ben Reyes", detail: "INV-0003" },
+    { id: "out-new", kind: "out", day: "2026-12-15", currency: "PHP", cents: 1500000, clientName: null, detail: "Software" },
+    { id: "out-new2", kind: "out", day: "2026-12-16", currency: "PHP", cents: 2000000, clientName: null, detail: "Hosting" },
+  ];
+  const [row] = calendarComparison(now, last, "PHP");
+  assert.ok(row);
+  assert.equal(row.lines[0], "You took in ₱120,000.00. Last month: ₱98,000.00. That is ₱22,000.00 more.");
+  assert.ok(row.lines[1].includes("That is ₱8,000.00 more"));
+  assert.ok(row.lines[2].includes("That is the same") === false);
+  assert.ok(row.lines[2].includes("less") || row.lines[2].includes("more"));
+  assert.equal(row.spendingLine, "Software went up ₱1,200.00.");
+  assert.equal(moneyCalendarNothingToCompare([], []), true);
+  assert.equal(moneyCalendarNothingToCompare(now, []), false);
+
+  const steady = calendarComparison(
+    [{ id: "o1", kind: "out", day: "2026-12-01", currency: "PHP", cents: 50000, clientName: null, detail: "Software" }],
+    [{ id: "o2", kind: "out", day: "2026-11-01", currency: "PHP", cents: 50000, clientName: null, detail: "Software" }],
+    "PHP",
+  );
+  assert.equal(steady[0].spendingLine, "Spending stayed about the same.");
+  assert.ok(steady[0].lines[0].includes("the same"));
+
+  const noSpend = calendarComparison(
+    [{ id: "i1", kind: "in", day: "2026-12-01", currency: "PHP", cents: 50000, clientName: null, detail: "INV-1" }],
+    [{ id: "o3", kind: "out", day: "2026-11-01", currency: "PHP", cents: 30000, clientName: null, detail: "Hosting" }],
+    "PHP",
+  );
+  assert.equal(noSpend[0].spendingLine, "No money went out this month. Last month: ₱300.00.");
+
+  const two = calendarComparison(
+    [
+      { id: "a", kind: "in", day: "2026-12-01", currency: "PHP", cents: 100, clientName: null, detail: "INV-1" },
+      { id: "b", kind: "in", day: "2026-12-02", currency: "USD", cents: 200, clientName: null, detail: "INV-2" },
+    ],
+    [],
+    "PHP",
+  );
+  assert.equal(two.length, 2);
+  assert.equal(two[0].currency, "PHP");
+  assert.equal(two[1].currency, "USD");
+  assert.equal(MONEY_CALENDAR.compare.empty, "Nothing to compare yet.");
+});

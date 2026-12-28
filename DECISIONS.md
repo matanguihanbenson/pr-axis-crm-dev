@@ -7754,3 +7754,14 @@ Why: The owner can see at a glance how old the money she is owed is, and which i
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/report-owed.test.mjs` passes 6 tests, one new: the oldest line and its one day wording, the None. word, the add-up line, the table title and the one source of the four bands. `npm run check:tenant-scope` exits 0. Not seen in a browser: the dev server is still being moved to webpack by the other chat, so the table, the oldest line and the narrow view were checked by type and test only.
 Source: Owner request in this chat, 28 Dec 2026; app/(client)/reports/page.tsx; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-words.ts; D-646; D-649; D-655.
+
+ID: D-658
+Date: 2026-12-28
+Owner: payment refunds chat
+Area: Money calendar, Against last month block
+Problem: After seeing a month Ana still asks whether it was better or worse than the month before.
+Decision: Under the three month lines on `/money-calendar` there is now one block named Against last month, per currency. It gives three plain lines in the same sense as the lines above: `You took in ₱120,000.00. Last month: ₱98,000.00. That is ₱22,000.00 more.`, with the same shape for money back and money out, using more, less and the same when level. One sentence reads the spending side: the one category that moved most against last month, `Software went up ₱1,200.00.` or `Software went down ...`; if nothing moved it says `Spending stayed about the same.`; if this month has no spending and last month did it says `No money went out this month. Last month: ₱30,000.00.` Last month is always the month before the one on screen, from `shiftMonthKey(key, -1)`, so the arrows keep it right. Both months come from the same `getMoneyCalendar` read and the same refund rule as the three lines above, and both blocks use the same `calendarSums`, so the numbers cannot separate. Two currencies stay two blocks. A month with no money on either side says `Nothing to compare yet.` A role that cannot see money gets nothing new. No new column and no migration.
+Why: Ana can see at a glance if the month is better or worse than the one before, and what moved on the spending side.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/money-calendar.test.mjs` passes 6 tests, one new: the took in line with more and its exact words, the back and out lines, a level amount, the one spending move up, the steady line, the plain no-spending line, two currencies as two blocks, and Nothing to compare yet. Not seen in a browser: the dev server is still on Turbopack with a fresh cache, so the block, the arrows and the narrow view were checked by type and test only.
+Source: Owner request in this chat, 28 Dec 2026; app/(client)/money-calendar/page.tsx; lib/money-calendar.ts; D-646; D-649; D-656.

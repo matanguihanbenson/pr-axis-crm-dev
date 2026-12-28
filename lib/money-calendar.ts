@@ -25,7 +25,26 @@ export const MONEY_CALENDAR = {
     out: (words: string) => `${words} went out`,
   },
   noMoney: "Your role does not show money, so the money calendar stays hidden.",
+  compare: {
+    title: "Against last month",
+    in: (now: string, before: string, gap: string) =>
+      `You took in ${now}. Last month: ${before}. That is ${gap}.`,
+    back: (now: string, before: string, gap: string) =>
+      `You got back ${now}. Last month: ${before}. That is ${gap}.`,
+    out: (now: string, before: string, gap: string) =>
+      `You spent ${now}. Last month: ${before}. That is ${gap}.`,
+    more: (words: string) => `${words} more`,
+    less: (words: string) => `${words} less`,
+    same: "the same",
+    up: (category: string, words: string) => `${category} went up ${words}.`,
+    down: (category: string, words: string) => `${category} went down ${words}.`,
+    steady: "Spending stayed about the same.",
+    noSpendNow: (before: string) => `No money went out this month. Last month: ${before}.`,
+    empty: "Nothing to compare yet.",
+  },
 } as const;
+
+export type CurrencySum = { inCents: number; backCents: number; outCents: number };
 
 export type CalendarEventKind = "in" | "back" | "out";
 
@@ -131,13 +150,13 @@ export function calendarLeadingBlanks(from: string): number {
   return (weekday + 6) % 7;
 }
 
-/** Three plain lines per currency, from the same events the grid shows. */
-export function calendarTotals(
+/** The money of each currency, in one place, so no two blocks can count it differently. */
+export function calendarSums(
   events: ReadonlyArray<MoneyCalendarEvent>,
   currency: string | null,
-): MoneyCalendarTotals[] {
+): Map<string, CurrencySum> {
   const primary = (currency ?? "").trim().toUpperCase();
-  const byCurrency = new Map<string, { inCents: number; backCents: number; outCents: number }>();
+  const byCurrency = new Map<string, CurrencySum>();
   for (const event of events) {
     const code = (event.currency || primary).trim().toUpperCase();
     if (!code) continue;
@@ -149,7 +168,16 @@ export function calendarTotals(
     if (event.kind === "out") seen.outCents += amount;
     byCurrency.set(code, seen);
   }
-  return [...byCurrency.entries()]
+  return byCurrency;
+}
+
+/** Three plain lines per currency, from the same events the grid shows. */
+export function calendarTotals(
+  events: ReadonlyArray<MoneyCalendarEvent>,
+  currency: string | null,
+): MoneyCalendarTotals[] {
+  const primary = (currency ?? "").trim().toUpperCase();
+  return [...calendarSums(events, currency).entries()]
     .sort((left, right) => {
       if (primary) {
         if (left[0] === primary) return -1;
@@ -201,4 +229,123 @@ export function calendarMonth(key: string): MoneyCalendarMonth {
 
 export function moneyCalendarEmpty(totals: ReadonlyArray<MoneyCalendarTotals>): boolean {
   return totals.every((row) => row.inCents === 0 && row.backCents === 0 && row.outCents === 0);
+}
+
+function spendByCategory(
+  events: ReadonlyArray<MoneyCalendarEvent>,
+  code: string,
+): Map<string, number> {
+  const byCategory = new Map<string, number>();
+  for (const event of events) {
+    if (event.kind !== "out") continue;
+    if ((event.currency || "").trim().toUpperCase() !== code) continue;
+    const amount = Math.round(event.cents);
+    if (!Number.isFinite(amount) || amount <= 0) continue;
+    const label = event.detail?.trim() || "Other";
+    byCategory.set(label, (byCategory.get(label) ?? 0) + amount);
+  }
+  return byCategory;
+}
+
+/** The one category that moved most in either direction, or null when none moved. */
+export function biggestSpendingMove(
+  currentEvents: ReadonlyArray<MoneyCalendarEvent>,
+  lastEvents: ReadonlyArray<MoneyCalendarEvent>,
+  code: string,
+): { label: string; deltaCents: number } | null {
+  const currency = code.trim().toUpperCase();
+  const now = spendByCategory(currentEvents, currency);
+  const before = spendByCategory(lastEvents, currency);
+  let best: { label: string; deltaCents: number } | null = null;
+  for (const label of new Set([...now.keys(), ...before.keys()])) {
+    const deltaCents = (now.get(label) ?? 0) - (before.get(label) ?? 0);
+    if (deltaCents === 0) continue;
+    if (!best || Math.abs(deltaCents) > Math.abs(best.deltaCents)) {
+      best = { label, deltaCents };
+    }
+  }
+  return best;
+}
+
+export type MoneyCalendarComparison = {
+  currency: string;
+  lines: string[];
+  spendingLine: string;
+};
+
+function gapWords(deltaCents: number, code: string): string {
+  if (deltaCents === 0) return MONEY_CALENDAR.compare.same;
+  const words = formatMoney(Math.abs(deltaCents) / 100, code);
+  return deltaCents > 0 ? MONEY_CALENDAR.compare.more(words) : MONEY_CALENDAR.compare.less(words);
+}
+
+/**
+ * This month against the month before it, per currency, from the same events
+ * and the same sums the three month lines use.
+ */
+export function calendarComparison(
+  currentEvents: ReadonlyArray<MoneyCalendarEvent>,
+  lastEvents: ReadonlyArray<MoneyCalendarEvent>,
+  currency: string | null,
+): MoneyCalendarComparison[] {
+  const primary = (currency ?? "").trim().toUpperCase();
+  const now = calendarSums(currentEvents, primary);
+  const before = calendarSums(lastEvents, primary);
+  const codes = [...new Set([...now.keys(), ...before.keys()])].sort((left, right) => {
+    if (primary) {
+      if (left === primary) return -1;
+      if (right === primary) return 1;
+    }
+    return left.localeCompare(right);
+  });
+  return codes.map((code) => {
+    const thisMonth = now.get(code) ?? { inCents: 0, backCents: 0, outCents: 0 };
+    const lastMonth = before.get(code) ?? { inCents: 0, backCents: 0, outCents: 0 };
+    const compare = MONEY_CALENDAR.compare;
+    let spendingLine: string;
+    if (thisMonth.outCents === 0 && lastMonth.outCents > 0) {
+      spendingLine = compare.noSpendNow(formatMoney(lastMonth.outCents / 100, code));
+    } else if (thisMonth.outCents === 0 && lastMonth.outCents === 0) {
+      spendingLine = compare.steady;
+    } else {
+      const move = biggestSpendingMove(currentEvents, lastEvents, code);
+      if (!move) {
+        spendingLine = compare.steady;
+      } else {
+        const words = formatMoney(Math.abs(move.deltaCents) / 100, code);
+        spendingLine =
+          move.deltaCents > 0 ? compare.up(move.label, words) : compare.down(move.label, words);
+      }
+    }
+    return {
+      currency: code,
+      lines: [
+        compare.in(
+          formatMoney(thisMonth.inCents / 100, code),
+          formatMoney(lastMonth.inCents / 100, code),
+          gapWords(thisMonth.inCents - lastMonth.inCents, code),
+        ),
+        compare.back(
+          formatMoney(thisMonth.backCents / 100, code),
+          formatMoney(lastMonth.backCents / 100, code),
+          gapWords(thisMonth.backCents - lastMonth.backCents, code),
+        ),
+        compare.out(
+          formatMoney(thisMonth.outCents / 100, code),
+          formatMoney(lastMonth.outCents / 100, code),
+          gapWords(thisMonth.outCents - lastMonth.outCents, code),
+        ),
+      ],
+      spendingLine,
+    };
+  });
+}
+
+/** True when neither month moved any money, so there is nothing to compare. */
+export function moneyCalendarNothingToCompare(
+  currentEvents: ReadonlyArray<MoneyCalendarEvent>,
+  lastEvents: ReadonlyArray<MoneyCalendarEvent>,
+): boolean {
+  return moneyCalendarEmpty(calendarTotals(currentEvents, null)) &&
+    moneyCalendarEmpty(calendarTotals(lastEvents, null));
 }

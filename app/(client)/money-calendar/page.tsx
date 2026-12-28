@@ -16,9 +16,11 @@ import { logPageFailure } from "@/lib/errors/page";
 import {
   MONEY_CALENDAR,
   buildCalendarGrid,
+  calendarComparison,
   calendarMonth,
   calendarTotals,
   moneyCalendarEmpty,
+  moneyCalendarNothingToCompare,
   parseCalendarMonthKey,
   shiftMonthKey,
 } from "@/lib/money-calendar";
@@ -65,6 +67,8 @@ export default async function MoneyCalendarPage({
   const todayKey = today.slice(0, 7);
   const key = parseCalendarMonthKey(params.month, today);
   const month = calendarMonth(key);
+  const lastMonthKey = shiftMonthKey(key, -1);
+  const lastMonth = calendarMonth(lastMonthKey);
   const header = (
     <PageHeader title={MONEY_CALENDAR.title} description={MONEY_CALENDAR.description} />
   );
@@ -82,11 +86,21 @@ export default async function MoneyCalendarPage({
     );
   }
 
-  const events = await getMoneyCalendar(supabase, tenant.id, month, tenant.currency_code ?? null);
+  const [events, lastEvents] = await Promise.all([
+    getMoneyCalendar(supabase, tenant.id, month, tenant.currency_code ?? null),
+    getMoneyCalendar(supabase, tenant.id, lastMonth, tenant.currency_code ?? null),
+  ]);
   if (!events.ok) {
     return (
       <PanelError
         failure={await logPageFailure(events.error, { tenantId: tenant.id, module: "reports" })}
+      />
+    );
+  }
+  if (!lastEvents.ok) {
+    return (
+      <PanelError
+        failure={await logPageFailure(lastEvents.error, { tenantId: tenant.id, module: "reports" })}
       />
     );
   }
@@ -95,6 +109,8 @@ export default async function MoneyCalendarPage({
   const cells = buildCalendarGrid(month, events.data, currency);
   const totals = calendarTotals(events.data, currency);
   const empty = moneyCalendarEmpty(totals);
+  const comparisons = calendarComparison(events.data, lastEvents.data, currency);
+  const nothingToCompare = moneyCalendarNothingToCompare(events.data, lastEvents.data);
 
   const arrowClass =
     "touch-target inline-flex min-h-11 min-w-11 items-center justify-center rounded-[4px] border border-hairline bg-surface text-ink hover:bg-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
@@ -150,6 +166,27 @@ export default async function MoneyCalendarPage({
                     {line}
                   </p>
                 ))}
+              </div>
+            ))
+          )}
+        </section>
+
+        <section aria-label={MONEY_CALENDAR.compare.title} className="space-y-2 border-t border-hairline pt-4">
+          <h2 className="text-base font-semibold text-ink">{MONEY_CALENDAR.compare.title}</h2>
+          {nothingToCompare ? (
+            <p className="text-sm text-muted">{MONEY_CALENDAR.compare.empty}</p>
+          ) : (
+            comparisons.map((row) => (
+              <div key={row.currency} className="space-y-1">
+                {comparisons.length > 1 ? (
+                  <p className="text-xs font-semibold text-ink">{row.currency}</p>
+                ) : null}
+                {row.lines.map((line) => (
+                  <p key={line} className="text-sm tabular-nums text-ink wrap-anywhere">
+                    {line}
+                  </p>
+                ))}
+                <p className="text-sm text-ink wrap-anywhere">{row.spendingLine}</p>
               </div>
             ))
           )}
