@@ -6,6 +6,8 @@ import {
   TIME_BY_CLIENT_COPY,
   TIME_BY_CLIENT_DAYS,
   TIME_BY_CLIENT_ROWS,
+  hourValueCents,
+  hourValueWords,
   sharePercent,
   timeByClient,
   timeByClientLine,
@@ -107,7 +109,7 @@ test("the block reads tracked time once and opens the client on a press", () => 
   assert.equal(reader.includes("for (const"), false);
 
   // Reports shows it on the Time view for the last 30 days, with no chart.
-  assert.ok(page.includes("getTimeByClient(supabase, tenant.id"));
+  assert.ok(page.includes("getTimeByClient("));
   assert.ok(page.includes("addDays(today, -(TIME_BY_CLIENT_DAYS - 1))"));
   assert.ok(page.includes("<TimeByClientCard data={timeByClientResult.data} />"));
   assert.equal(page.includes("recharts"), false);
@@ -117,4 +119,48 @@ test("the block reads tracked time once and opens the client on a press", () => 
   assert.ok(card.includes("min-h-11"));
   assert.ok(card.includes("hoursText(row.minutes)"));
   assert.ok(card.includes("row.sharePercent"));
+});
+
+test("a business rate puts a value on each row, and an empty rate stays quiet", () => {
+  const entries = [entry("Ana", 60), entry("Ben", 240)];
+  const rated = timeByClient(entries, window, { hourlyRateCents: 4500, currency: "USD" });
+  assert.equal(rated.hourlyRateCents, 4500);
+  assert.equal(rated.valueCents, 22500);
+  assert.deepEqual(
+    rated.rows.map((row) => [row.name, row.valueCents]),
+    [
+      ["Ben", 18000],
+      ["Ana", 4500],
+    ],
+  );
+  assert.equal(
+    timeByClientLine({
+      totalMinutes: rated.totalMinutes,
+      clientCount: rated.clientCount,
+      valueCents: rated.valueCents,
+      currency: rated.currency,
+    }),
+    "5.00 hours across 2 clients, $225.00.",
+  );
+  assert.equal(hourValueCents(90, 4500), 6750);
+  assert.equal(hourValueWords(22500, "USD"), "$225.00");
+  assert.equal(hourValueWords(6750, "USD"), "$67.50");
+
+  // Without a rate every value is null and the line reads as it did before.
+  const plain = timeByClient(entries, window);
+  assert.equal(plain.hourlyRateCents, null);
+  assert.equal(plain.valueCents, null);
+  assert.ok(plain.rows.every((row) => row.valueCents === null));
+  assert.equal(
+    timeByClientLine({ totalMinutes: 300, clientCount: 2 }),
+    "5.00 hours across 2 clients.",
+  );
+
+  // The card shows the value column only when the rate is set, and the page
+  // passes the business rate and currency into the same read.
+  assert.ok(card.includes("rate === null ? null :"));
+  assert.ok(card.includes("hourValueWords(hourValueCents(minutes, rate), data.currency)"));
+  assert.ok(card.includes("TIME_BY_CLIENT_COPY.value"));
+  assert.ok(page.includes("hourlyRateCents: tenant.hourly_rate_cents ?? null"));
+  assert.ok(page.includes("currency: tenant.currency_code ?? null"));
 });

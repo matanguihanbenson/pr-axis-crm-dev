@@ -1121,10 +1121,15 @@ export default async function ReportsPage({
       : null;
   const timeByClientResult =
     view === "time"
-      ? await getTimeByClient(supabase, tenant.id, {
-          from: addDays(today, -(TIME_BY_CLIENT_DAYS - 1)),
-          to: today,
-        })
+      ? await getTimeByClient(
+          supabase,
+          tenant.id,
+          { from: addDays(today, -(TIME_BY_CLIENT_DAYS - 1)), to: today },
+          {
+            hourlyRateCents: tenant.hourly_rate_cents ?? null,
+            currency: tenant.currency_code ?? null,
+          },
+        )
       : null;
 
   if (timeResult && !timeResult.ok) {

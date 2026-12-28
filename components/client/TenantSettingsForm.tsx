@@ -22,6 +22,7 @@ import { DEFAULT_WORK_WORD, WORK_WORD_OPTIONS, WORK_WORD_SENTENCE } from "@/lib/
 type BusinessDetailsValues = {
   businessName: string;
   currencyCode: string;
+  hourlyRate: string;
   timezone: string;
   businessAddress: string;
   logoUrl: string;
@@ -44,6 +45,8 @@ export function TenantSettingsForm({
   const [values, setValues] = useState<BusinessDetailsValues>(() => ({
     businessName: tenant.business_name,
     currencyCode: tenant.currency_code ?? "",
+    hourlyRate:
+      tenant.hourly_rate_cents == null ? "" : (tenant.hourly_rate_cents / 100).toFixed(2),
     timezone: tenant.timezone ?? "",
     businessAddress: tenant.business_address ?? "",
     logoUrl: tenant.logo_url ?? "",
@@ -163,6 +166,17 @@ export function TenantSettingsForm({
                 hint="Used for invoices and money totals."
                 error={fieldError("currencyCode")}
                 onChange={(next) => setField("currencyCode", next)}
+              />
+              <Input
+                label="Hourly rate"
+                id="hourlyRate"
+                name="hourlyRate"
+                value={optimistic.hourlyRate}
+                onChange={(event) => setField("hourlyRate", event.target.value)}
+                inputMode="decimal"
+                placeholder="0.00"
+                hint={`In ${optimistic.currencyCode || "your currency"} per hour. Leave it empty to show no value on tracked time.`}
+                error={fieldError("hourlyRate")}
               />
               <Select
                 label="Time zone"

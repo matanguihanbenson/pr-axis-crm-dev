@@ -62,6 +62,8 @@ export type Tenant = {
   theme: TenantTheme;
   mode: TenantMode;
   currency_code: string | null;
+  /** What one logged hour is worth, in the business currency. Null is no rate. */
+  hourly_rate_cents: number | null;
   timezone: string | null;
   status: TenantStatus;
   plan: TenantPlan;

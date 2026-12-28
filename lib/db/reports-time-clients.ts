@@ -31,6 +31,7 @@ export async function getTimeByClient(
   supabase: SupabaseClient,
   tenantId: string,
   window: { from: string; to: string },
+  options: { hourlyRateCents?: number | null; currency?: string | null } = {},
 ): Promise<Result<TimeByClientData>> {
   const rows = await query<RawEntry[]>(() =>
     supabase
@@ -57,5 +58,5 @@ export async function getTimeByClient(
     };
   });
 
-  return { ok: true, data: timeByClient(entries, window) };
+  return { ok: true, data: timeByClient(entries, window, options) };
 }

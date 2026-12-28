@@ -1,4 +1,22 @@
 /**
+ * The value of tracked hours always reads with cents, so a month is worth
+ * `$225.00` and never `$225`: an hourly rate is money per hour, not a total.
+ */
+export function hourValueWords(cents: number, currency: string | null): string {
+  const code = currency?.toUpperCase() || "USD";
+  try {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: code,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(cents / 100);
+  } catch {
+    return `${code} ${(cents / 100).toFixed(2)}`;
+  }
+}
+
+/**
  * Where the hours went, by client, over one window. The words and the shares
  * live here, so the reader and the screen cannot disagree on a total.
  */
@@ -14,6 +32,7 @@ export const TIME_BY_CLIENT_COPY = {
   noClient: "No client",
   hours: "Hours",
   share: "Share",
+  value: "Value",
   infoTitle: "Where your time went",
   infoBody:
     "This block reads the hours you and your team logged in the last 30 days and groups them by the client on each entry. It shows up to eight clients, biggest hours first, and one last row for the rest. The share is that client's hours as a percentage of all the hours logged in the window. Press a row to open the client.",
@@ -25,6 +44,8 @@ export type TimeByClientRow = {
   href: string;
   minutes: number;
   sharePercent: number;
+  /** Null when the business has no hourly rate. */
+  valueCents: number | null;
 };
 
 export type TimeByClientData = {
@@ -36,6 +57,10 @@ export type TimeByClientData = {
   otherMinutes: number;
   otherSharePercent: number;
   otherCount: number;
+  hourlyRateCents: number | null;
+  currency: string | null;
+  /** Null when the business has no hourly rate. */
+  valueCents: number | null;
 };
 
 export type TimeByClientEntry = {
@@ -46,14 +71,28 @@ export type TimeByClientEntry = {
   companyName: string | null;
 };
 
-/** One sentence above the rows: the total hours and how many clients. */
+/** One hour of tracked time, in cents, at the business rate. */
+export function hourValueCents(minutes: number, hourlyRateCents: number): number {
+  return Math.round((minutes / 60) * hourlyRateCents);
+}
+
+/**
+ * One sentence above the rows: the total hours, how many clients, and the value
+ * only when the business set a rate.
+ */
 export function timeByClientLine(data: {
   totalMinutes: number;
   clientCount: number;
+  valueCents?: number | null;
+  currency?: string | null;
 }): string {
   if (data.totalMinutes === 0) return TIME_BY_CLIENT_COPY.empty;
   const hours = (data.totalMinutes / 60).toFixed(2);
   const clients = data.clientCount === 1 ? "1 client" : `${data.clientCount} clients`;
+  const value = data.valueCents ?? null;
+  if (value !== null) {
+    return `${hours} hours across ${clients}, ${hourValueWords(value, data.currency ?? null)}.`;
+  }
   return `${hours} hours across ${clients}.`;
 }
 
@@ -70,7 +109,9 @@ export function sharePercent(minutes: number, totalMinutes: number): number {
 export function timeByClient(
   entries: ReadonlyArray<TimeByClientEntry>,
   window: { from: string; to: string },
+  options: { hourlyRateCents?: number | null; currency?: string | null } = {},
 ): TimeByClientData {
+  const hourlyRateCents = options.hourlyRateCents ?? null;
   const byClient = new Map<string, { key: string; name: string; href: string; minutes: number }>();
   let totalMinutes = 0;
 
@@ -106,6 +147,8 @@ export function timeByClient(
   const shown = sorted.slice(0, TIME_BY_CLIENT_ROWS);
   const rest = sorted.slice(TIME_BY_CLIENT_ROWS);
   const otherMinutes = rest.reduce((sum, row) => sum + row.minutes, 0);
+  const valueOf = (minutes: number) =>
+    hourlyRateCents === null ? null : hourValueCents(minutes, hourlyRateCents);
 
   return {
     from: window.from,
@@ -115,9 +158,13 @@ export function timeByClient(
     rows: shown.map((row) => ({
       ...row,
       sharePercent: sharePercent(row.minutes, totalMinutes),
+      valueCents: valueOf(row.minutes),
     })),
     otherMinutes,
     otherSharePercent: sharePercent(otherMinutes, totalMinutes),
     otherCount: rest.length,
+    hourlyRateCents,
+    currency: options.currency ?? null,
+    valueCents: valueOf(totalMinutes),
   };
 }

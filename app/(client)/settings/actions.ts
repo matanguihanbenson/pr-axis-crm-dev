@@ -20,6 +20,7 @@ import {
   websiteFormLink,
 } from "@/lib/website-form";
 import { INVOICE_PAY_INSTRUCTIONS } from "@/lib/invoice-words";
+import { parsePriceToCents } from "@/lib/services-words";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
 import { defaultBrandColor } from "@/lib/themes";
@@ -122,6 +123,13 @@ export async function updateSettingsAction(
       return { error: firstIssue(parsed.error), notice: null, fields };
     }
 
+    const rateTyped = String(formData.get("hourlyRate") ?? "").trim();
+    const rateCents = rateTyped === "" ? null : parsePriceToCents(rateTyped);
+    if (rateTyped !== "" && (rateCents === null || rateCents > 100000000)) {
+      const message = "Type the hourly rate like 45.00.";
+      return { error: message, notice: null, fields: { hourlyRate: message } };
+    }
+
     const nextCurrency = parsed.data.currencyCode ?? "";
     const currentCurrency = session.data.tenant.currency_code ?? "";
     const currencyChanged = nextCurrency !== currentCurrency;
@@ -163,6 +171,18 @@ export async function updateSettingsAction(
       });
       if (currencyError) {
         throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(currencyError) });
+      }
+    }
+
+    const currentRate = session.data.tenant.hourly_rate_cents ?? null;
+    if (rateCents !== currentRate) {
+      const writer = admin ?? supabase;
+      const { error: rateError } = await writer
+        .from("tenants")
+        .update({ hourly_rate_cents: rateCents, updated_at: new Date().toISOString() })
+        .eq("id", session.data.tenant.id);
+      if (rateError) {
+        throw new AppError("CRM_SETTINGS_SAVE_FAILED", { detail: databaseErrorDetail(rateError) });
       }
     }
 
