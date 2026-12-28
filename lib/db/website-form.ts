@@ -4,9 +4,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { CLIENT_LINK_ACTOR, recordActivity } from "@/lib/db/activity";
 import { createLead } from "@/lib/db/contacts";
 import { query, type Result } from "@/lib/db/result";
+import { AppError } from "@/lib/errors";
 import {
   isWebsiteFormPageName,
   isWebsiteFormToken,
+  pageNameProblem,
   websiteFormNote,
 } from "@/lib/website-form";
 
@@ -67,30 +69,81 @@ export async function getWebsiteFormBusinessByPageName(
   admin: SupabaseClient,
   pageName: string,
 ): Promise<Result<(WebsiteFormBusiness & { token: string }) | null>> {
-  if (!isWebsiteFormPageName(pageName)) return { ok: true, data: null };
+  // The same rules as the save, so a name that could not be saved never opens a
+  // page, and an app path such as /book/admin stays closed.
+  if (!isWebsiteFormPageName(pageName) || pageNameProblem(pageName)) {
+    return { ok: true, data: null };
+  }
 
-  const row = await query<BusinessRow & { form_token: string | null } | null>(() =>
-    admin
-      .from("tenants")
-      .select(`${BUSINESS_SELECT}, form_token`)
-      .eq("slug", pageName)
-      .eq("status", "active")
-      .not("form_token", "is", null)
-      .maybeSingle(),
+  // The saved page name wins. An empty one falls back to the business link
+  // name, so a link shared before the page name existed still opens.
+  const rows = await query<Array<BusinessRow & { form_token: string | null; form_page_name: string | null; slug: string | null }>>(
+    () =>
+      admin
+        .from("tenants")
+        .select(`${BUSINESS_SELECT}, form_token, form_page_name, slug`)
+        .eq("status", "active")
+        .not("form_token", "is", null)
+        .or(`form_page_name.eq.${pageName},slug.eq.${pageName}`)
+        .limit(5),
   );
-  if (!row.ok) return row;
-  if (!row.data?.form_token) return { ok: true, data: null };
+  if (!rows.ok) return rows;
+  const list = rows.data ?? [];
+  const row =
+    list.find((entry) => entry.form_page_name === pageName) ??
+    list.find((entry) => !entry.form_page_name && entry.slug === pageName);
+  if (!row?.form_token) return { ok: true, data: null };
 
   return {
     ok: true,
     data: {
-      id: row.data.id,
-      businessName: row.data.business_name,
-      logoUrl: row.data.logo_url,
-      timeZone: row.data.timezone ?? "Asia/Manila",
-      token: row.data.form_token,
+      id: row.id,
+      businessName: row.business_name,
+      logoUrl: row.logo_url,
+      timeZone: row.timezone ?? "Asia/Manila",
+      token: row.form_token,
     },
   };
+}
+
+/** The saved page name of one business, or null when it uses the fallback. */
+export async function readWebsiteFormPageName(
+  client: SupabaseClient,
+  tenantId: string,
+): Promise<Result<string | null>> {
+  const row = await query<{ form_page_name: string | null } | null>(() =>
+    client.from("tenants").select("form_page_name").eq("id", tenantId).maybeSingle(),
+  );
+  if (!row.ok) return row;
+  return { ok: true, data: row.data?.form_page_name ?? null };
+}
+
+/** One name per business: the unique index refuses a name another business has. */
+export async function saveWebsiteFormPageName(
+  client: SupabaseClient,
+  tenantId: string,
+  pageName: string | null,
+): Promise<Result<string | null>> {
+  return query<string | null>(async () => {
+    const { data, error } = await client
+      .from("tenants")
+      .update({ form_page_name: pageName })
+      .eq("id", tenantId)
+      .select("form_page_name");
+    if (error) {
+      if (error.code === "23505") {
+        return {
+          data: null,
+          error: new AppError("CRM_VALIDATION_FAILED", {
+            detail: { reason: "page_name_taken" },
+          }),
+        };
+      }
+      return { data: null, error };
+    }
+    const row = (data ?? [])[0] as { form_page_name: string | null } | undefined;
+    return { data: row?.form_page_name ?? null, error: null };
+  });
 }
 
 /** The saved token of one business, or null. */

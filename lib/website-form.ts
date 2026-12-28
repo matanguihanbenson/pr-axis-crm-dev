@@ -63,6 +63,73 @@ export function websiteFormPageLink(pageName: string, origin?: string): string {
   return `${base}/book/${pageName}`;
 }
 
+/**
+ * The page name rules, written once and used before a save and before a render.
+ * The name is the business's own word, so it may not take an app path.
+ */
+export const PAGE_NAME_RULES = {
+  min: 3,
+  max: 40,
+} as const;
+
+export const RESERVED_PAGE_NAMES = [
+  "admin",
+  "api",
+  "app",
+  "book",
+  "booking",
+  "dashboard",
+  "f",
+  "help",
+  "i",
+  "join",
+  "login",
+  "logout",
+  "manage",
+  "onboarding",
+  "preview",
+  "q",
+  "review",
+  "s",
+  "settings",
+  "signup",
+] as const;
+
+export const PAGE_NAME = {
+  label: "Page name",
+  hint: "3 to 40 characters. Lowercase letters, numbers and single dashes.",
+  save: "Save page name",
+  saving: "Saving the page name...",
+  saved: "Page name saved",
+  savedDetail: (link: string) => `Your page link is now ${link}.`,
+  tooShort: "Use at least 3 characters.",
+  tooLong: "Use 40 characters or fewer.",
+  shape: "Use lowercase letters, numbers and dashes.",
+  dashes: "Use single dashes, and no dash at either end.",
+  taken: "That page name is already used.",
+  reserved: "That page name is reserved. Choose another one.",
+  failed: "The page name was not saved. Try again.",
+  fallback: (businessLinkName: string) =>
+    `Leave it empty to use your business link name, ${businessLinkName}.`,
+} as const;
+
+const PAGE_NAME_SHAPE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/**
+ * What is wrong with a page name, in plain words, or null when it can be saved.
+ * The order matches what a person reads first: length, then letters, then
+ * dashes, then a word the app already uses.
+ */
+export function pageNameProblem(value: string): string | null {
+  const name = value.trim();
+  if (name.length < PAGE_NAME_RULES.min) return PAGE_NAME.tooShort;
+  if (name.length > PAGE_NAME_RULES.max) return PAGE_NAME.tooLong;
+  if (/[^a-z0-9-]/.test(name)) return PAGE_NAME.shape;
+  if (!PAGE_NAME_SHAPE.test(name)) return PAGE_NAME.dashes;
+  if ((RESERVED_PAGE_NAMES as readonly string[]).includes(name)) return PAGE_NAME.reserved;
+  return null;
+}
+
 export const WEBSITE_FORM_PAGE = {
   title: "Talk to us",
   intro: "Send your name, your email and what you need. We will be in touch.",

@@ -8,8 +8,17 @@ import { getClientSession } from "@/lib/auth/session";
 import { AppError, databaseErrorDetail, toAppError } from "@/lib/errors";
 import { failAction } from "@/lib/errors/log";
 import { setCustomerInvoicePaymentInstructions } from "@/lib/db/customer-invoice-payment-instructions";
-import { clearWebsiteFormToken, saveWebsiteFormToken } from "@/lib/db/website-form";
-import { WEBSITE_FORM, websiteFormLink } from "@/lib/website-form";
+import {
+  clearWebsiteFormToken,
+  saveWebsiteFormPageName,
+  saveWebsiteFormToken,
+} from "@/lib/db/website-form";
+import {
+  PAGE_NAME,
+  WEBSITE_FORM,
+  pageNameProblem,
+  websiteFormLink,
+} from "@/lib/website-form";
 import { INVOICE_PAY_INSTRUCTIONS } from "@/lib/invoice-words";
 import { getAdminSupabase } from "@/lib/supabase/admin";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -213,6 +222,50 @@ export async function createWebsiteFormLinkAction(): Promise<{
     const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
     return {
       error: await failAction(error, { tenantId, module: "settings" }, WEBSITE_FORM.linkFailed),
+    };
+  }
+}
+
+/**
+ * The page name is checked here and again on the public page. The unique index
+ * is the last word, so a name another business saved a moment ago is refused.
+ */
+export async function saveWebsiteFormPageNameAction(
+  pageName: string,
+): Promise<{ error: string | null; pageName?: string | null }> {
+  let tenantId: string | undefined;
+  try {
+    const session = await getClientSession();
+    if (!session.ok) throw session.error;
+    tenantId = session.data.tenant.id;
+    if (session.data.role !== "client_admin") {
+      throw new AppError("CRM_UNAUTHORIZED", {
+        detail: { reason: "Only the owner can change the page name" },
+      });
+    }
+
+    const name = pageName.trim();
+    const problem = name ? pageNameProblem(name) : null;
+    if (problem) return { error: problem };
+
+    const supabase = await getServerSupabase();
+    if (!supabase) throw new AppError("CRM_CONFIG_MISSING");
+
+    const saved = await saveWebsiteFormPageName(supabase, tenantId, name || null);
+    if (!saved.ok) {
+      const reason =
+        typeof saved.error.detail?.reason === "string" ? saved.error.detail.reason : "";
+      if (reason === "page_name_taken") return { error: PAGE_NAME.taken };
+      return { error: await failAction(saved.error, { tenantId, module: "settings" }, PAGE_NAME.failed) };
+    }
+
+    revalidatePath("/settings/integrations");
+    if (name) revalidatePath(`/book/${name}`);
+    return { error: null, pageName: saved.data };
+  } catch (cause) {
+    const error = toAppError(cause, "CRM_SETTINGS_SAVE_FAILED");
+    return {
+      error: await failAction(error, { tenantId, module: "settings" }, PAGE_NAME.failed),
     };
   }
 }

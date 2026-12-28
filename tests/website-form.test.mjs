@@ -4,10 +4,13 @@ import { test } from "node:test";
 
 import { copyLinkText } from "../lib/quote-client-link.ts";
 import {
+  PAGE_NAME,
+  RESERVED_PAGE_NAMES,
   WEBSITE_FORM,
   WEBSITE_FORM_LIMITS,
   WEBSITE_FORM_PAGE,
   isWebsiteFormPageName,
+  pageNameProblem,
   isWebsiteFormToken,
   websiteFormPageLink,
   websiteFormSchema,
@@ -20,12 +23,67 @@ const form = readFileSync("components/website-form/WebsiteForm.tsx", "utf8");
 const card = readFileSync("components/client/WebsiteFormCard.tsx", "utf8");
 const routes = readFileSync("lib/http/guarded-routes.ts", "utf8");
 const bookPage = readFileSync("app/book/[slug]/page.tsx", "utf8");
+const settingsActions = readFileSync("app/(client)/settings/actions.ts", "utf8");
+const migration = readFileSync(
+  "supabase/migrations/20261228170000_website_form_page_name.sql",
+  "utf8",
+);
 const { sourceLabel } = await import("../lib/utils/format.ts");
 const { sourceBucket } = await import("../lib/db/leads-content.ts");
 const publicPaths = readFileSync("lib/auth/public-paths.ts", "utf8");
 
 const TOKEN = "a".repeat(48);
 const base = { token: TOKEN, name: "Ana", email: "ana@example.com" };
+
+test("a page name is checked for length, letters, dashes and reserved words", () => {
+  assert.equal(pageNameProblem("ana-co"), null);
+  assert.equal(pageNameProblem("ana2"), null);
+  assert.equal(pageNameProblem("ab"), PAGE_NAME.tooShort);
+  assert.equal(pageNameProblem("a".repeat(41)), PAGE_NAME.tooLong);
+  assert.equal(pageNameProblem("Ana-Co"), PAGE_NAME.shape);
+  assert.equal(pageNameProblem("ana_co"), PAGE_NAME.shape);
+  assert.equal(pageNameProblem("-ana"), PAGE_NAME.dashes);
+  assert.equal(pageNameProblem("ana-"), PAGE_NAME.dashes);
+  assert.equal(pageNameProblem("ana--co"), PAGE_NAME.dashes);
+  assert.equal(pageNameProblem("admin"), PAGE_NAME.reserved);
+  for (const word of ["admin", "api", "app", "book", "dashboard", "help", "login", "settings", "signup"]) {
+    assert.ok(RESERVED_PAGE_NAMES.includes(word), `${word} is reserved`);
+  }
+  assert.equal(PAGE_NAME.taken, "That page name is already used.");
+  assert.equal(PAGE_NAME.shape, "Use lowercase letters, numbers and dashes.");
+});
+
+test("the page name is saved on the business and the page checks it again", () => {
+  assert.ok(migration.includes("add column if not exists form_page_name text"));
+  assert.match(migration, /tenants_form_page_name_length/);
+  assert.match(migration, /tenants_form_page_name_shape/);
+  assert.match(
+    migration,
+    /create unique index if not exists tenants_form_page_name_key[\s\S]*where form_page_name is not null/,
+  );
+  // A second run finds every part already in place.
+  assert.equal(migration.includes("drop "), false);
+
+  // The save checks the rules before any write, and the unique index is the last word.
+  assert.ok(
+    settingsActions.indexOf("pageNameProblem(name)") <
+      settingsActions.indexOf("saveWebsiteFormPageName(supabase"),
+  );
+  assert.ok(settingsActions.includes("reason === \"page_name_taken\""));
+  assert.ok(settingsActions.includes("return { error: PAGE_NAME.taken }"));
+  assert.ok(reader.includes("pageNameProblem(pageName)"));
+  assert.ok(reader.includes("form_page_name"));
+  assert.ok(reader.includes("entry.form_page_name === pageName"));
+  assert.ok(reader.includes("!entry.form_page_name && entry.slug === pageName"));
+
+  const card = readFileSync("components/client/WebsiteFormCard.tsx", "utf8");
+  assert.ok(card.includes("saveWebsiteFormPageNameAction"));
+  assert.ok(card.includes("useOptimisticSave"));
+  assert.ok(card.includes("PAGE_NAME.saving"));
+  assert.ok(card.includes("toastFailed(\"save the page name\""));
+  assert.ok(card.includes("setName(serverName.current)"));
+  assert.ok(card.includes("websiteFormPageLink(name.trim() || businessLinkName)"));
+});
 
 test("the bio page reads one business by page name, and an off page exposes nothing", () => {
   assert.equal(isWebsiteFormPageName("ana-co"), true);
@@ -41,8 +99,8 @@ test("the bio page reads one business by page name, and an off page exposes noth
   assert.ok(bookPage.includes('via="page"'));
   assert.ok(bookPage.includes("WEBSITE_FORM_PAGE.unavailable"));
   assert.ok(bookPage.includes("business.data.businessName"));
-  assert.ok(reader.includes('if (!isWebsiteFormPageName(pageName)) return { ok: true, data: null };'));
-  assert.ok(reader.includes('.eq("slug", pageName)'));
+  assert.ok(reader.includes("if (!isWebsiteFormPageName(pageName) || pageNameProblem(pageName))"));
+  assert.ok(reader.includes('.or(`form_page_name.eq.${pageName},slug.eq.${pageName}`)'));
   assert.ok(reader.includes('.not("form_token", "is", null)'));
   assert.ok(publicPaths.includes('\"/book\"'));
 });
