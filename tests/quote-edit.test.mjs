@@ -521,8 +521,8 @@ test("the form prefill returns the saved values and every line in its saved orde
     "components/client/quotes/QuoteForm.tsx",
     "utf8",
   );
-  assert.ok(formSource.includes('initial?.title ?? ""'));
-  assert.ok(formSource.includes("initial?.person ?? null"));
+  assert.ok(formSource.includes('initial?.title ?? seed?.title ?? ""'));
+  assert.ok(formSource.includes("initial?.person ?? seed?.person ?? null"));
   assert.ok(formSource.includes('initial?.serviceId ?? ""'));
   assert.ok(formSource.includes("initial?.validUntil ?? null"));
   assert.ok(formSource.includes('initial?.note ?? ""'));

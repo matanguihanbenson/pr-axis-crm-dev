@@ -792,6 +792,29 @@ export async function markQuote(
   return result;
 }
 
+/**
+ * The quote a lead already has, so the lead's press opens it instead of making
+ * a second one. A lead is a contact, so the existing contact link is enough.
+ */
+export async function getQuoteForContact(
+  client: SupabaseClient,
+  tenantId: string,
+  contactId: string,
+): Promise<Result<{ id: string; number: string } | null>> {
+  const row = await query<{ id: string; number: string } | null>(() =>
+    client
+      .from("quotes")
+      .select("id, number")
+      .eq("tenant_id", tenantId)
+      .eq("contact_id", contactId)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle(),
+  );
+  if (!row.ok) return row;
+  return { ok: true, data: row.data ?? null };
+}
+
 export type ServiceChoice = { id: string; name: string; priceCents: number };
 
 /** The menu of services a new quote can start from, offered or not. */

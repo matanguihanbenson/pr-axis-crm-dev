@@ -240,3 +240,16 @@ export function weekEnd(today: string): string {
   week.setUTCDate(week.getUTCDate() + 7);
   return week.toISOString().slice(0, 10);
 }
+
+/** The press from a lead to its one quote, and what is missing when it cannot start. */
+export const LEAD_QUOTE = {
+  make: "Make a quote",
+  open: "Open the quote",
+  quoteBadge: (number: string) => `Quote ${number}`,
+  newHref: (leadId: string) => `/quotes/new?lead=${encodeURIComponent(leadId)}`,
+  noEmail: "Add an email to this lead before you make a quote.",
+  noEmailTitle: "This lead has no email.",
+  noEmailBody:
+    "A quote is sent to the person's email, and this lead has none. Add an email on the lead, then make the quote.",
+  seedTitleTooLong: "The quote title was shortened to 200 characters.",
+} as const;

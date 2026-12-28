@@ -15,7 +15,7 @@ import { FactList } from "@/components/shared/FactList";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { isClientRole } from "@/lib/auth/roles";
+import { can, isClientRole } from "@/lib/auth/roles";
 import {
   getClientSession,
   getEnabledFeatureKeys,
@@ -27,11 +27,13 @@ import { dateInZone } from "@/lib/booking";
 import { getContactTimeline } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { getLead, listLeadSources } from "@/lib/db/leads";
+import { getQuoteForContact } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { featureKey } from "@/lib/modules";
 import { getServerSupabase } from "@/lib/supabase/server";
 import {
+  LEAD_QUOTE,
   leadDueLabel,
   leadStateFacts,
   leadStateLabel,
@@ -78,12 +80,14 @@ export default async function LeadDetailPage({
 
   const { id } = await params;
   const tenantId = tenant.id;
-  const [lead, sources, members, enabled, features] = await Promise.all([
+  const canQuote = can(role, "settings.write");
+  const [lead, sources, members, enabled, features, quote] = await Promise.all([
     getLead(supabase, tenantId, id),
     listLeadSources(supabase, tenantId),
     followUpAssignees(supabase),
     getEnabledModuleIds(tenantId),
     getEnabledFeatureKeys(tenantId),
+    canQuote ? getQuoteForContact(supabase, tenantId, id) : null,
   ]);
   if (!lead.ok) {
     const failure = await logPageFailure(lead.error, {
@@ -128,6 +132,8 @@ export default async function LeadDetailPage({
 
   const record = lead.data;
   const bookingEnabled = features.includes(featureKey("core_crm", "booking_page"));
+  const quotesEnabled = features.includes(featureKey("core_crm", "quotes"));
+  const leadQuote = quote?.ok ? quote.data : null;
   const tabs = leadTabs(bookingEnabled);
   const parsed = options.parse(await searchParams);
   const tab = parsed.tab;
@@ -286,6 +292,18 @@ export default async function LeadDetailPage({
   }
 
   const badgeTone = record.lifecycle === "won" ? "ok" : "neutral";
+  const showQuotePress = canQuote && quotesEnabled;
+  const quotePress = !showQuotePress ? null : leadQuote ? (
+    <Button href={`/quotes/${leadQuote.id}`} size="sm" variant="secondary">
+      {LEAD_QUOTE.open}
+    </Button>
+  ) : record.email ? (
+    <Button href={LEAD_QUOTE.newHref(record.id)} size="sm" variant="secondary">
+      {LEAD_QUOTE.make}
+    </Button>
+  ) : (
+    <span className="text-xs text-muted">{LEAD_QUOTE.noEmail}</span>
+  );
 
   return (
     <>
@@ -293,9 +311,18 @@ export default async function LeadDetailPage({
         title={record.name}
         backHref="/leads"
         breadcrumbs={[{ label: "Leads", href: "/leads" }, { label: record.name }]}
-        badges={<Badge tone={badgeTone}>{leadStateLabel(record.lifecycle)}</Badge>}
+        badges={
+          <>
+            <Badge tone={badgeTone}>{leadStateLabel(record.lifecycle)}</Badge>
+            {showQuotePress && leadQuote ? (
+              <Badge tone="neutral">{LEAD_QUOTE.quoteBadge(leadQuote.number)}</Badge>
+            ) : null}
+          </>
+        }
         actions={
-          <LeadActions
+          <div className="flex flex-wrap items-center gap-2">
+            {quotePress}
+            <LeadActions
             leads={[
               {
                 id: record.id,
@@ -308,7 +335,8 @@ export default async function LeadDetailPage({
                 lifecycle: record.lifecycle,
               },
             ]}
-          />
+            />
+          </div>
         }
       />
 

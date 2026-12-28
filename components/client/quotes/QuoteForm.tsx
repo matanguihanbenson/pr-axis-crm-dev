@@ -27,6 +27,13 @@ type Person = { id: string; label: string; description?: string };
 const NO_SERVICE = { value: "", label: "No service" };
 const NEW_LINE = newDraftLine;
 
+/** What a new quote starts with when it comes from another record, not a save. */
+export type QuoteSeed = {
+  title: string;
+  person: { id: string; label: string } | null;
+  lineDescription: string;
+};
+
 /**
  * One form: who it is for, what the job is, the lines, and a total that follows
  * the lines as they are typed. The total is never typed by hand.
@@ -35,28 +42,36 @@ export function QuoteForm({
   services,
   currency,
   initial,
+  seed,
 }: {
   services: Array<{ id: string; name: string; priceCents: number }>;
   currency: string | null;
   initial?: QuoteFormInitial;
+  seed?: QuoteSeed;
 }) {
   const router = useRouter();
   const toast = useToast();
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [person, setPerson] = useState<Person | null>(initial?.person ?? null);
+  const [title, setTitle] = useState(initial?.title ?? seed?.title ?? "");
+  const [person, setPerson] = useState<Person | null>(
+    initial?.person ?? seed?.person ?? null,
+  );
   const [serviceId, setServiceId] = useState(initial?.serviceId ?? "");
   const [validUntil, setValidUntil] = useState<string | null>(initial?.validUntil ?? null);
   const [note, setNote] = useState(initial?.note ?? "");
-  const [lines, setLines] = useState<DraftLine[]>(() =>
-    initial && initial.lines.length > 0
-      ? initial.lines.map((line, index) => ({
-          key: index + 1,
-          description: line.description,
-          quantity: line.quantity,
-          price: line.price,
-        }))
-      : [NEW_LINE(1)],
-  );
+  const [lines, setLines] = useState<DraftLine[]>(() => {
+    if (initial && initial.lines.length > 0) {
+      return initial.lines.map((line, index) => ({
+        key: index + 1,
+        description: line.description,
+        quantity: line.quantity,
+        price: line.price,
+      }));
+    }
+    if (seed?.lineDescription.trim()) {
+      return [{ ...NEW_LINE(1), description: seed.lineDescription }];
+    }
+    return [NEW_LINE(1)];
+  });
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
