@@ -20,6 +20,8 @@ import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import { MoneySummaryCard } from "@/components/client/reports/MoneySummaryCard";
+import { ComingUpCard } from "@/components/client/reports/ComingUpCard";
+import { getReportsComingUp } from "@/lib/db/reports-coming-up";
 import { ReportTimeTab } from "@/components/client/reports/ReportTimeTab";
 import { TimeByClientCard } from "@/components/client/reports/TimeByClientCard";
 import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
@@ -1384,6 +1386,18 @@ export default async function ReportsPage({
     await logPageFailure(yearMonths.error, { tenantId: tenant.id, module: "reports" });
   }
   const moneyRows = moneyResult?.ok ? moneyResult.data : [];
+  const comingUpResult =
+    view === "overview" && canSeeMoney(role)
+      ? await getReportsComingUp(supabase, tenant.id, {
+          today,
+          currency: tenant.currency_code ?? null,
+          invoices: invoicesOn,
+          bills: features.includes(featureKey("expenses", "expenses")),
+        })
+      : null;
+  if (comingUpResult && !comingUpResult.ok) {
+    await logPageFailure(comingUpResult.error, { tenantId: tenant.id, module: "reports" });
+  }
   const owedAge = ageResult?.ok ? ageResult.data : null;
   const chase = chaseResult?.ok ? chaseResult.data : null;
   const canWrite = can(role, "contacts.write");
@@ -1592,6 +1606,15 @@ export default async function ReportsPage({
               expensesHref={reportMoneyExpensesHref(slug)}
               refundedWhen={reportMoneyRefundedWhen(slug)}
             />
+
+            {comingUpResult?.ok ? (
+              <ComingUpCard
+                facts={comingUpResult.data.facts}
+                sentence={comingUpResult.data.sentence}
+                lines={comingUpResult.data.lines}
+                currency={tenant.currency_code ?? null}
+              />
+            ) : null}
 
             {yearMonths?.ok ? (
               <YearMonthsCard
