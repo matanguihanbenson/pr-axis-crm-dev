@@ -461,6 +461,7 @@ export async function findProjectForTime(
       .from("projects")
       .select("id, contact_id, company_id")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("id", projectId)
       .maybeSingle<{ id: string; contact_id: string | null; company_id: string | null }>(),
   );

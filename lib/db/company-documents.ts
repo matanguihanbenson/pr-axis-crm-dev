@@ -69,6 +69,7 @@ export async function listCompanyDocuments(
         .from("customer_invoices")
         .select("id, number, issue_date, state, total_cents, currency, created_at")
         .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
         .eq("company_id", companyId)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })
@@ -82,6 +83,7 @@ export async function listCompanyDocuments(
           "id, number, status, valid_until, answer_source, created_at, lines:quote_lines(quantity, unit_price_cents), contact:contacts!inner(company_id)",
         )
         .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
         .eq("contact.company_id", companyId)
         .order("created_at", { ascending: false })
         .order("id", { ascending: false })

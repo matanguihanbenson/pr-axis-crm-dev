@@ -368,7 +368,7 @@ export const QUOTE_ANSWERED = {
 /** The customer's side of the link, kept short and free of promises. */
 export const QUOTE_CUSTOMER = {
   waiting: "This quote is waiting for your answer.",
-  unavailable: "This quote is not available.",
+  unavailable: "This quote is no longer available.",
   answered: "You answered this quote. The business has your answer.",
   endedNotice: "This quote has passed its end date. Ask the business for a new one.",
   accept: "Accept this quote",

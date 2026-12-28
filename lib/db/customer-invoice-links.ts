@@ -335,6 +335,7 @@ export async function getCustomerInvoiceByToken(
       .from("customer_invoices")
       .select(TOKEN_SELECT)
       .eq("token", token)
+      .is("deleted_at", null)
       .in("state", ["sent", "paid"])
       .maybeSingle<TokenRow>(),
   );

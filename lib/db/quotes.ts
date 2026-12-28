@@ -161,6 +161,7 @@ export async function countQuotesWaiting(
       .from("quotes")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("status", "sent")
       .or(quoteWaitingOr(today));
     return { data: count ?? 0, error };
@@ -216,6 +217,7 @@ export async function listQuotes(
       .from("quotes")
       .select(select, { count: "exact" })
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .is("deleted_at", null);
     if (companyId) request = request.eq("contacts.company_id", companyId);
     if (contactId) request = request.eq("contact_id", contactId);
@@ -258,6 +260,7 @@ export async function listQuotes(
       .from("quotes")
       .select(companyId ? "id, contact:contacts!inner(name)" : "id", { count: "exact", head: true })
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .in("status", ["draft", "sent"])
       .or(nudgeOr(today, timeZone));
     if (companyId) request = request.eq("contacts.company_id", companyId);
@@ -273,7 +276,8 @@ export async function listQuotes(
       let request = client
         .from("quotes")
         .select(companyId ? "id, contact:contacts!inner(name)" : "id", { count: "exact", head: true })
-        .eq("tenant_id", tenantId);
+        .eq("tenant_id", tenantId)
+        .is("deleted_at", null);
       if (companyId) request = request.eq("contacts.company_id", companyId);
       if (contactId) request = request.eq("contact_id", contactId);
       const { count, error } = await request;
@@ -348,7 +352,8 @@ export async function listQuoteSummaryRows(
     ? "status, valid_until, decided_at, answer_source, contact:contacts!inner(id), lines:quote_lines(quantity, unit_price_cents)"
     : "status, valid_until, decided_at, answer_source, lines:quote_lines(quantity, unit_price_cents)";
   const rows = await query<SummaryRow[]>(() => {
-    let request = client.from("quotes").select(select).eq("tenant_id", tenantId);
+    let request = client.from("quotes").select(select).eq("tenant_id", tenantId)
+    .is("deleted_at", null);
     if (companyId) request = request.eq("contacts.company_id", companyId);
     if (contactId) request = request.eq("contact_id", contactId);
     return request.returns<SummaryRow[]>();
@@ -413,6 +418,7 @@ export async function getQuote(
       .from("quotes")
       .select(DETAIL_SELECT)
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("id", id)
       .is("deleted_at", null)
       .maybeSingle<DetailRow>(),
@@ -506,6 +512,7 @@ export async function copyQuote(
       .from("quotes")
       .select("title, contact_id, service_id, note, lines:quote_lines(description, quantity, unit_price_cents, position)")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("id", id)
       .maybeSingle<CopyRow>(),
   );
@@ -641,6 +648,7 @@ export async function updateQuote(
       .from("quotes")
       .select("status, valid_until, answer_source, updated_at")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("id", id)
       .maybeSingle<{
         status: QuoteStatus;
@@ -745,6 +753,7 @@ export async function markQuote(
     .from("quotes")
     .select("status, valid_until, answer_source, contact_id")
     .eq("tenant_id", tenantId)
+    .is("deleted_at", null)
     .eq("id", id)
     .maybeSingle<{
       status: QuoteStatus;
@@ -829,6 +838,7 @@ export async function getQuoteForContact(
       .from("quotes")
       .select("id, number, title, status, valid_until, sent_at, answer_source")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("contact_id", contactId)
       .order("created_at", { ascending: true })
       .limit(1)

@@ -39,6 +39,7 @@ export async function readQuoteFacts(
         "id, status, currency, valid_until, sent_at, decided_at, answer_source, lines:quote_lines(quantity, unit_price_cents)",
       )
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .limit(500),
   );
   if (!result.ok) return result;

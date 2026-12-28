@@ -46,6 +46,7 @@ export async function getContactMoney(
         "id, number, state, total_cents, currency, issue_date, due_date, created_at, paid_at, paid_by_payments, payments:customer_invoice_payments(amount_cents, paid_on)",
       )
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("contact_id", contactId)
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })

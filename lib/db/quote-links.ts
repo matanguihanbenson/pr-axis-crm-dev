@@ -399,6 +399,7 @@ export async function getQuoteByToken(
       .from("quotes")
       .select(TOKEN_SELECT)
       .eq("token", token)
+      .is("deleted_at", null)
       .in("status", ["sent", "accepted", "declined", "expired"])
       .maybeSingle<TokenRow>(),
   );

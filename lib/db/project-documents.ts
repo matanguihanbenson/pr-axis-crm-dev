@@ -91,7 +91,8 @@ export async function listProjectDocuments(
       .select("id, number, issue_date, due_date, state, total_cents, currency, created_at, payments:customer_invoice_payments(amount_cents)", {
         count: "exact",
       })
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
     return (companyId ? base.eq("company_id", companyId) : base.eq("contact_id", contactId))
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })
@@ -106,7 +107,8 @@ export async function listProjectDocuments(
       .select(`${quoteSelect}, contact:contacts!inner(id, company_id, last_activity_at)`, {
         count: "exact",
       })
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
     return (companyId ? base.eq("contacts.company_id", companyId) : base.eq("contact_id", contactId))
       .order("created_at", { ascending: false })
       .order("id", { ascending: false })

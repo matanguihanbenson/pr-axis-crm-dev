@@ -217,6 +217,7 @@ export async function getContactTimelinePage(
                 "id, number, title, status, valid_until, sent_at, decided_at, created_at, answer_source, quote_lines(quantity, unit_price_cents)",
               )
               .eq("tenant_id", tenantId)
+              .is("deleted_at", null)
               .eq("contact_id", contactId)
               .order("created_at", { ascending: false })
               .limit(BULK_LIMIT),
@@ -230,6 +231,7 @@ export async function getContactTimelinePage(
                 "id, number, state, currency, total_cents, due_date, sent_at, paid_at, created_at, customer_invoice_payments(id, amount_cents, method, paid_on, created_at)",
               )
               .eq("tenant_id", tenantId)
+              .is("deleted_at", null)
               .eq("contact_id", contactId)
               .order("created_at", { ascending: false })
               .limit(BULK_LIMIT),

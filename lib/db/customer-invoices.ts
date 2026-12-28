@@ -240,6 +240,7 @@ export async function listCustomerInvoices(
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
       : supabase
           .from("customer_invoices")
           .select(
@@ -247,6 +248,7 @@ export async function listCustomerInvoices(
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .is("deleted_at", null);
     if (options.state) request = request.eq("state", options.state);
     if (options.companyId) request = request.eq("company_id", options.companyId);
@@ -325,13 +327,15 @@ export async function listCustomerInvoicesForExport(
               { count: "exact" },
             )
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
         : supabase
             .from("customer_invoices")
             .select(
               "id, number, issue_date, due_date, currency, state, total_cents, created_at, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
               { count: "exact" },
             )
-            .eq("tenant_id", tenantId);
+            .eq("tenant_id", tenantId)
+            .is("deleted_at", null);
       if (options.state) request = request.eq("state", options.state);
       if (options.companyId) request = request.eq("company_id", options.companyId);
       if (options.contactId) request = request.eq("contact_id", options.contactId);
@@ -432,6 +436,7 @@ export async function getCustomerInvoice(
         "id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, paid_by_payments, sent_at, paid_at, voided_at, created_at, contact:contacts(id, name, email), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(id, amount_cents, paid_on, method, note, recorded_by, created_at)",
       )
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("id", id)
       .is("deleted_at", null)
       .maybeSingle(),
@@ -530,6 +535,7 @@ export async function getInvoiceForQuote(
       .from("customer_invoices")
       .select("id, number, lines:customer_invoice_lines(description)")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("quote_id", quoteId)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
@@ -579,6 +585,7 @@ export async function createInvoiceFromQuote(
       .from("customer_invoices")
       .select("id, number")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("id", made.data)
       .maybeSingle(),
   );
@@ -609,6 +616,7 @@ async function readInvoiceTriggerRow(
       .from("customer_invoices")
       .select("state, contact_id")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("id", invoiceId)
       .maybeSingle<InvoiceTriggerRow>(),
   );
@@ -722,6 +730,7 @@ async function withRowContacts(
         .from("customer_invoices")
         .select("id, contact:contacts(id, email)")
         .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
         .in("id", rows.map((row) => row.id)),
   );
   if (!result.ok) return rows;

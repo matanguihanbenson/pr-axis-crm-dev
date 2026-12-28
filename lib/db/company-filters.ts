@@ -34,6 +34,7 @@ export async function readCompanyOwed(
       .from("customer_invoices")
       .select("company_id, currency, total_cents, payments:customer_invoice_payments(amount_cents)")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("state", "sent")
       .not("company_id", "is", null),
   );

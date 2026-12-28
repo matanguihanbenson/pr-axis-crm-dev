@@ -135,6 +135,10 @@ function fakeAdmin(rows) {
           call.filters.push([column, value]);
           return builder;
         },
+        is(column, value) {
+          call.is = [column, value];
+          return builder;
+        },
         in(column, values) {
           assert.equal(column, "state");
           call.states = values;
@@ -150,7 +154,10 @@ function fakeAdmin(rows) {
           if (call.states) {
             const token = call.filters.find(([column]) => column === "token")?.[1];
             const row = rows.find(
-              (item) => item.token === token && call.states.includes(item.state),
+              (item) =>
+                item.token === token &&
+                call.states.includes(item.state) &&
+                (!call.is || !item.deleted_at),
             );
             return { data: row ?? null, error: null };
           }
@@ -333,7 +340,7 @@ test("the public invoice page has the required fields and three plain status lin
 });
 
 test("any bad token returns the one plain unavailable page with no session", () => {
-  assert.equal(INVOICE_PUBLIC.unavailable, "This invoice is not available.");
+  assert.equal(INVOICE_PUBLIC.unavailable, "This invoice is no longer available.");
   const page = readFileSync("app/i/[token]/page.tsx", "utf8");
   assert.equal(page.includes("getClientSession") || page.includes("requireClient"), false);
   assert.ok(page.includes("getAdminSupabase"));
@@ -345,7 +352,7 @@ test("any bad token returns the one plain unavailable page with no session", () 
     "missing admin, read error and unknown/void/draft tokens all show the same line",
   );
   assert.equal(page.includes("INVOICE_PUBLIC.cancelled"), false);
-  assert.equal(page.includes("This invoice is not available."), false, "the page reads the constant");
+  assert.equal(page.includes("This invoice is no longer available."), false, "the page reads the constant");
 });
 
 test("the invoice token is random, stored in the existing field and never the invoice id", () => {
@@ -430,11 +437,41 @@ test("the invoice help article covers the client link and answers with no dead l
     "This invoice is waiting for payment.",
     "This invoice is paid.",
     "This invoice is overdue.",
-    "This invoice is not available.",
+    "This invoice is no longer available.",
     '"/i/[token]"',
     "app/i/[token]/page.tsx",
     "components/client/quotes/CopyClientLinkButton.tsx",
   ]) {
     assert.ok(article.includes(expected), `the invoice help article mentions ${expected}`);
   }
+});
+
+test("a deleted invoice link reads as no longer available, with no amounts or names", async () => {
+  const deletedRow = {
+    ...ROWS[0],
+    token: "d".repeat(48),
+    deleted_at: "2026-12-20T02:00:00.000Z",
+    deleted_by: null,
+  };
+  const liveRow = { ...ROWS[0], deleted_at: null };
+  const { admin } = fakeAdmin([liveRow, deletedRow]);
+
+  const live = await getCustomerInvoiceByToken(admin, "a".repeat(48));
+  assert.equal(live.ok, true);
+  if (!live.ok) return;
+  assert.equal(live.data.state, "open");
+  assert.equal(live.data.number, "INV-100");
+
+  const gone = await getCustomerInvoiceByToken(admin, "d".repeat(48));
+  assert.equal(gone.ok, true);
+  if (!gone.ok) return;
+  assert.equal(gone.data.state, "unknown");
+
+  const page = readFileSync("app/i/[token]/page.tsx", "utf8");
+  assert.ok(page.includes("INVOICE_PUBLIC.unavailable"));
+  assert.equal(INVOICE_PUBLIC.unavailable, "This invoice is no longer available.");
+  const sheet = invoiceSheet(live.data, TODAY);
+  assert.ok(sheet, "a live invoice still builds its sheet");
+  const html = renderToStaticMarkup(createElement(InvoiceSheetView, { sheet }));
+  assert.ok(html.includes("INV-100"));
 });

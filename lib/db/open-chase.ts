@@ -92,6 +92,7 @@ export async function getOpenChase(
           "id, number, due_date, state, total_cents, currency, contact:contacts(id, name, email), company:companies(name), payments:customer_invoice_payments(amount_cents)",
         )
         .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
         .eq("state", "sent")
         .lt("due_date", options.today);
       return (contactId ? request.eq("contact_id", contactId) : request)
@@ -107,6 +108,7 @@ export async function getOpenChase(
           "id, number, status, valid_until, answer_source, sent_at, last_chased_at, contact:contacts(name, email), lines:quote_lines(quantity, unit_price_cents)",
         )
         .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
         .eq("status", "sent");
       return (contactId ? request.eq("contact_id", contactId) : request)
         .order("sent_at", { ascending: true, nullsFirst: false })

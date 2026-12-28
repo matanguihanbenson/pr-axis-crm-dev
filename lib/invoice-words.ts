@@ -117,7 +117,7 @@ export const INVOICE_SHEET = {
 
 export const INVOICE_PUBLIC = {
   title: "Your invoice",
-  unavailable: "This invoice is not available.",
+  unavailable: "This invoice is no longer available.",
   cancelled: "This invoice was cancelled. You do not need to pay it.",
   billed: "This is what you were billed. Contact the business to pay.",
   paid: "This invoice is paid. Thank you.",

@@ -46,6 +46,7 @@ export async function getCalendarMarkers(
               "id, number, due_date, state, total_cents, currency, payments:customer_invoice_payments(amount_cents)",
             )
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .eq("state", "sent")
             .gte("due_date", from)
             .lte("due_date", to)
@@ -64,6 +65,7 @@ export async function getCalendarMarkers(
               "id, number, title, status, valid_until, lines:quote_lines(quantity, unit_price_cents)",
             )
             .eq("tenant_id", tenantId)
+            .is("deleted_at", null)
             .in("status", ["draft", "sent"])
             .gte("valid_until", from)
             .lte("valid_until", to)
@@ -79,6 +81,7 @@ export async function getCalendarMarkers(
           .from("projects")
           .select("id, name, due_date, value_cents")
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .gte("due_date", from)
           .lte("due_date", to)
           .order("due_date", { ascending: true })

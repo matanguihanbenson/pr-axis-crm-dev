@@ -209,7 +209,48 @@ test("deleted records leave the lists and stop opening as live rows", () => {
   const invoices = readFileSync("lib/db/customer-invoices.ts", "utf8");
   const quotes = readFileSync("lib/db/quotes.ts", "utf8");
 
-  assert.equal(projects.split('.is("deleted_at", null)').length - 1, 3);
-  assert.equal(invoices.split('.is("deleted_at", null)').length - 1, 2);
-  assert.equal(quotes.split('.is("deleted_at", null)').length - 1, 2);
+  assert.equal(projects.split('.is("deleted_at", null)').length - 1, 11);
+  assert.equal(invoices.split('.is("deleted_at", null)').length - 1, 11);
+  assert.equal(quotes.split('.is("deleted_at", null)').length - 1, 12);
+});
+
+test("the contact timeline, company documents and the other lists skip deleted records", () => {
+  const timeline = readFileSync("lib/db/contact-timeline.ts", "utf8");
+  assert.equal(timeline.split('.is("deleted_at", null)').length - 1, 2);
+  const quotesAt = timeline.indexOf('.from("quotes")');
+  const invoicesAt = timeline.indexOf('.from("customer_invoices")');
+  assert.ok(timeline.indexOf('.is("deleted_at", null)', quotesAt) < timeline.indexOf('.eq("contact_id"', quotesAt));
+  assert.ok(timeline.indexOf('.is("deleted_at", null)', invoicesAt) < timeline.indexOf('.eq("contact_id"', invoicesAt));
+
+  for (const [file, count] of [
+    ["lib/db/company-documents.ts", 2],
+    ["lib/db/contact-work.ts", 3],
+    ["lib/db/contact-money.ts", 1],
+    ["lib/db/company-overview.ts", 5],
+    ["lib/db/calendar-markers.ts", 3],
+    ["lib/db/follow-up-nudges.ts", 3],
+    ["lib/db/open-chase.ts", 2],
+    ["lib/db/project-documents.ts", 2],
+    ["lib/db/client-page.ts", 3],
+    ["lib/db/contact-statements.ts", 1],
+    ["lib/db/company-filters.ts", 2],
+    ["lib/db/quote-facts.ts", 1],
+  ]) {
+    const source = readFileSync(file, "utf8");
+    assert.equal(source.split('.is("deleted_at", null)').length - 1, count, file);
+  }
+});
+
+test("a deleted invoice or quote still opens a plain page that names nothing", () => {
+  const invoiceLinks = readFileSync("lib/db/customer-invoice-links.ts", "utf8");
+  const quoteLinks = readFileSync("lib/db/quote-links.ts", "utf8");
+  assert.ok(invoiceLinks.includes('.is("deleted_at", null)'));
+  assert.ok(quoteLinks.includes('.is("deleted_at", null)'));
+  const invoicePage = readFileSync("app/i/[token]/page.tsx", "utf8");
+  const quotePage = readFileSync("app/q/[token]/page.tsx", "utf8");
+  assert.ok(invoicePage.includes("INVOICE_PUBLIC.unavailable"));
+  assert.ok(quotePage.includes("QuoteUnavailable"));
+  // The business PDF reads the same guarded invoice read, so a deleted one 404s.
+  const pdf = readFileSync("lib/invoice-pdf.ts", "utf8");
+  assert.ok(pdf.includes("getCustomerInvoice("));
 });

@@ -56,6 +56,7 @@ async function readStatement(
       .from("customer_invoices")
       .select(INVOICE_SELECT)
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("contact_id", contactId)
       .eq("state", "sent")
       .order("issue_date", { ascending: true })

@@ -190,6 +190,7 @@ export async function getProjectForQuote(
       .from("projects")
       .select("id, name")
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .eq("quote_id", quoteId)
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
@@ -214,6 +215,7 @@ export async function getProjectQuoteSource(
         .from("projects")
         .select("quote_id, quote:quotes(id, number)")
         .eq("tenant_id", tenantId)
+        .is("deleted_at", null)
         .eq("id", projectId)
         .maybeSingle<{ quote_id: string | null; quote: RawQuote | RawQuote[] | null }>();
       if (error) return { data: null, error };
@@ -279,6 +281,7 @@ export async function getProject(
       .eq("id", projectId)
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
+      .is("deleted_at", null)
       .maybeSingle();
     if (error) return { data: null, error };
     return { data: data as RawProject | null, error: null };
@@ -310,6 +313,7 @@ export async function listProjectsPage(
           .from("projects")
           .select("id", { count: "exact", head: true })
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .is("deleted_at", null)
           .eq("stage", stage);
         return { stage, count: count ?? 0, error };
@@ -351,6 +355,7 @@ export async function listProjectsPage(
       .from("projects")
       .select(PROJECT_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId)
+      .is("deleted_at", null)
       .is("deleted_at", null);
     if (options.stage) request = request.eq("stage", options.stage);
     if (options.search) request = request.ilike("name", `%${escapeLikePattern(options.search)}%`);
@@ -407,7 +412,8 @@ async function listProjectsBy(
     let request = supabase
       .from("projects")
       .select(PROJECT_SELECT)
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
     if (column === "contact_id" && companyId && z.uuid().safeParse(companyId).success) {
       request = request.or(`contact_id.eq.${id},company_id.eq.${companyId}`);
     } else {
@@ -548,7 +554,8 @@ export async function listProjectQuotes(
     let request = supabase
       .from("quotes")
       .select(select)
-      .eq("tenant_id", tenantId);
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null);
     if (companyId) request = request.eq("contacts.company_id", companyId);
     else if (contactId) request = request.eq("contact_id", contactId);
     const { data, error } = await request
@@ -692,7 +699,8 @@ export async function listProjectStripBase(
     supabase
       .from("projects")
       .select("id, stage, start_date, company_id, contact_id, estimated_minutes")
-      .eq("tenant_id", tenantId),
+      .eq("tenant_id", tenantId)
+      .is("deleted_at", null),
   );
   if (!result.ok) return { ok: false, error: result.error };
   return {

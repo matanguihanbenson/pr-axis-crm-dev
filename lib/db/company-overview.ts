@@ -219,6 +219,7 @@ export async function getCompanyOverview(
             "id, status, valid_until, answer_source, lines:quote_lines(quantity, unit_price_cents)",
           )
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .in("contact_id", contactIds)
           .in("status", ["draft", "sent"]),
       )
@@ -232,6 +233,7 @@ export async function getCompanyOverview(
             "id, state, due_date, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
           )
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .eq("company_id", companyId),
       )
     : Promise.resolve({ ok: true as const, data: [] as InvoiceRow[] });
@@ -244,6 +246,7 @@ export async function getCompanyOverview(
             "id, state, due_date, total_cents, currency, paid_at, payments:customer_invoice_payments(amount_cents, paid_on)",
           )
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .in("contact_id", contactIds),
       )
     : Promise.resolve({ ok: true as const, data: [] as InvoiceRow[] });

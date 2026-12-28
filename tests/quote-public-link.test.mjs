@@ -78,6 +78,10 @@ function fakeQuoteAdmin(rows) {
           query.select = columns;
           return this;
         },
+        is(column, value) {
+          query.is = [column, value];
+          return this;
+        },
         eq(column, value) {
           query.filters.push([column, value]);
           return this;
@@ -96,6 +100,7 @@ function fakeQuoteAdmin(rows) {
           if (idFilter) found = found.filter((row) => row.id === idFilter[1]);
           if (tenantFilter) found = found.filter((row) => row._tenant_id === tenantFilter[1]);
           if (query.statuses) found = found.filter((row) => query.statuses.includes(row.status));
+          if (query.is) found = found.filter((row) => !row.deleted_at);
           return { data: found[0] ?? null, error: null };
         },
       };
@@ -204,8 +209,8 @@ test("a wrong or old token shows one plain unavailable page and never says if a 
   assert.equal(queries[0].filters.some(([column]) => column === "id"), false);
 
   const html = renderToStaticMarkup(createElement(QuoteUnavailable));
-  assert.equal(QUOTE_CUSTOMER.unavailable, "This quote is not available.");
-  assert.match(html, /This quote is not available\./);
+  assert.equal(QUOTE_CUSTOMER.unavailable, "This quote is no longer available.");
+  assert.match(html, /This quote is no longer available\./);
   assert.equal(/not valid|not available right now|does not exist|no quote/i.test(html), false);
 });
 
@@ -325,7 +330,7 @@ test("the quotes help article covers the client link and answers with no dead li
   assert.ok(article.includes("Link copied"));
   assert.ok(article.includes("The link could not be copied."));
   assert.ok(article.includes("This quote is waiting for your answer."));
-  assert.ok(article.includes("This quote is not available."));
+  assert.ok(article.includes("This quote is no longer available."));
   assert.ok(article.includes("Accept this quote"));
   assert.ok(article.includes("Not this one"));
   assert.ok(article.includes("Sending your answer..."));
@@ -333,4 +338,32 @@ test("the quotes help article covers the client link and answers with no dead li
   assert.ok(article.includes("Thank you. Your answer is with"));
   assert.ok(article.includes('"/q/[token]"'));
   assert.equal(article.includes("The customer opens one link and answers"), false);
+});
+
+test("a deleted quote link reads as no longer available, with no amounts or names", async () => {
+  const { admin } = fakeQuoteAdmin([
+    { ...QUOTE_A, _token: "a".repeat(48), _tenant_id: "tenant-a", deleted_at: null },
+    {
+      ...QUOTE_A,
+      _token: "d".repeat(48),
+      _tenant_id: "tenant-a",
+      deleted_at: "2026-12-20T02:00:00.000Z",
+    },
+  ]);
+
+  const live = await getQuoteByToken(admin, "a".repeat(48), TODAY);
+  assert.equal(live.ok, true);
+  if (!live.ok) return;
+  assert.notEqual(live.data.state, "unknown");
+
+  const gone = await getQuoteByToken(admin, "d".repeat(48), TODAY);
+  assert.equal(gone.ok, true);
+  if (!gone.ok) return;
+  assert.equal(gone.data.state, "unknown");
+
+  const page = readFileSync("app/q/[token]/page.tsx", "utf8");
+  assert.ok(page.includes("QuoteUnavailable"));
+  assert.equal(QUOTE_CUSTOMER.unavailable, "This quote is no longer available.");
+  const html = renderToStaticMarkup(createElement(QuoteUnavailable));
+  assert.ok(html.includes("This quote is no longer available."));
 });

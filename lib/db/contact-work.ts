@@ -169,6 +169,7 @@ export async function getContactWorkSummary(
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .eq("contact_id", contactId)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
@@ -185,6 +186,7 @@ export async function getContactWorkSummary(
             { count: "exact" },
           )
           .eq("tenant_id", tenantId)
+          .is("deleted_at", null)
           .eq("contact_id", contactId)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false })
