@@ -1,8 +1,9 @@
 /**
- * The customer-facing client link words and the clipboard step. The copy
- * outcome is a value, so a browser refusal reads as a plain failure, never a
- * thrown error.
+ * The customer-facing client link words. The clipboard step itself lives in
+ * `lib/clipboard.ts`, so the app has one of them.
  */
+
+import { copyText, type ClipboardWriter } from "@/lib/clipboard";
 
 export const QUOTE_CLIENT_LINK = {
   press: "Copy client link",
@@ -10,21 +11,6 @@ export const QUOTE_CLIENT_LINK = {
   failed: "The link could not be copied.",
 } as const;
 
-type ClipboardWriter = {
-  writeText: (text: string) => Promise<void>;
-};
-
-export async function copyLinkText(
-  value: string,
-  clipboard?: ClipboardWriter,
-): Promise<boolean> {
-  try {
-    const target =
-      clipboard ?? (typeof navigator !== "undefined" ? navigator.clipboard : undefined);
-    if (!target) return false;
-    await target.writeText(value);
-    return true;
-  } catch {
-    return false;
-  }
+export function copyLinkText(value: string, clipboard?: ClipboardWriter): Promise<boolean> {
+  return copyText(value, clipboard);
 }

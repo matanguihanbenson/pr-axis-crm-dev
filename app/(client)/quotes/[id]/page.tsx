@@ -12,6 +12,9 @@ import { QuoteStatusButtons } from "@/components/client/quotes/QuoteStatusButton
 import { SendQuoteButton } from "@/components/client/quotes/SendQuoteButton";
 import { MakeInvoiceButton } from "@/components/client/invoices/MakeInvoiceButton";
 import { StartProjectButton } from "@/components/client/projects/StartProjectButton";
+import { CopyReminderButton } from "@/components/client/reminders/CopyReminderButton";
+import { daysBetween } from "@/lib/follow-up-nudges";
+import { reminderMessage } from "@/lib/reminder-message";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { Button } from "@/components/ui/Button";
@@ -129,6 +132,17 @@ export default async function QuoteDetailPage({
     );
   }
   const existingInvoice = quoteInvoice.data;
+  const reminderText =
+    data.status === "sent" && !data.expired
+      ? reminderMessage({
+          kind: "quote",
+          clientName: data.contactName,
+          number: data.number,
+          amountWords: quoteTotalWords(data.totalCents, currency),
+          days: data.sentAt ? daysBetween(data.sentAt.slice(0, 10), today) : 0,
+          businessName: tenant.business_name,
+        })
+      : null;
   const hasLiveLink = liveLink.ok ? liveLink.data : false;
   const clientLink = linkToken.ok && linkToken.data ? quoteLink(linkToken.data) : null;
   const history = buildQuoteHistory({
@@ -182,6 +196,7 @@ export default async function QuoteDetailPage({
                 Edit quote
               </Button>
             ) : null}
+            {canWrite && reminderText ? <CopyReminderButton message={reminderText} /> : null}
             {canWrite ? <CopyQuoteButton quoteId={data.id} name={data.title} /> : null}
             {clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
             <Button href="/invoices" variant="secondary" size="sm">

@@ -38,10 +38,12 @@ import {
   INVOICE_EMPTY,
   INVOICE_PUBLIC,
   INVOICE_SEND,
+  invoiceMoneyWords,
   invoiceOverdueWords,
   invoicePaidByHand,
   invoiceTotalWords,
 } from "@/lib/invoice-words";
+import { reminderMessage } from "@/lib/reminder-message";
 import { quantityWords, quotePriceWords } from "@/lib/quotes-words";
 import { formatDate } from "@/lib/utils/format";
 import { getServerSupabase } from "@/lib/supabase/server";
@@ -94,6 +96,17 @@ export default async function InvoiceDetailPage({
   if (!invoice.data) notFound();
 
   const data = invoice.data;
+  const reminderText =
+    data.owedCents > 0 && data.overdueDays != null
+      ? reminderMessage({
+          kind: "invoice",
+          clientName: data.customerName,
+          number: data.number,
+          amountWords: invoiceMoneyWords(data.owedCents, data.currency),
+          days: data.overdueDays,
+          businessName: tenant.business_name,
+        })
+      : null;
   const [
     files,
     repeats,
@@ -369,6 +382,7 @@ export default async function InvoiceDetailPage({
               timeZone={timeZone}
               clientLink={clientLink}
               copyAction={clientLink ? <CopyClientLinkButton value={clientLink} /> : null}
+              reminderText={reminderText}
             />
             <InvoiceHistoryCard entries={overview.data.activity} timeZone={timeZone} />
             <InvoiceReminders

@@ -4,6 +4,7 @@ import { CopyClientLinkButton } from "@/components/client/quotes/CopyClientLinkB
 import { InvoiceStateButtons } from "@/components/client/invoices/InvoiceStateButtons";
 import { InvoiceRecordPaymentButton } from "@/components/client/invoices/InvoiceRecordPaymentButton";
 import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceReminderSendButton";
+import { CopyReminderButton } from "@/components/client/reminders/CopyReminderButton";
 import {
   INVOICE_ACTIONS,
   INVOICE_PAYMENT_NOTE,
@@ -28,6 +29,7 @@ export function InvoiceActionsCard({
   timeZone,
   clientLink,
   copyAction,
+  reminderText,
 }: {
   invoiceId: string;
   state: CustomerInvoiceState;
@@ -42,6 +44,7 @@ export function InvoiceActionsCard({
   timeZone: string;
   clientLink?: string | null;
   copyAction?: ReactNode;
+  reminderText?: string | null;
 }) {
   const copyControl =
     copyAction ?? (clientLink ? <CopyClientLinkButton value={clientLink} /> : null);
@@ -64,16 +67,19 @@ export function InvoiceActionsCard({
                 today={today}
                 canWrite={canWrite}
               />
-              <InvoiceReminderSendButton
-                invoiceId={invoiceId}
-                canWrite={canWrite}
-                canRemind={canRemind}
-                contactId={contactId}
-                contactEmail={contactEmail}
-                currency={currency}
-                owedCents={owedCents}
-                timeZone={timeZone}
-              />
+              <div className="min-w-0 space-y-2">
+                <InvoiceReminderSendButton
+                  invoiceId={invoiceId}
+                  canWrite={canWrite}
+                  canRemind={canRemind}
+                  contactId={contactId}
+                  contactEmail={contactEmail}
+                  currency={currency}
+                  owedCents={owedCents}
+                  timeZone={timeZone}
+                />
+                {reminderText ? <CopyReminderButton message={reminderText} /> : null}
+              </div>
             </div>
             <p className="border-t border-hairline pt-3 text-xs text-muted">
               {INVOICE_PAYMENT_NOTE}
