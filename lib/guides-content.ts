@@ -1974,7 +1974,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "The record",
     title: "The contact page",
     answer:
-      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below the details, **With this person** lists what happened with them, newest first, with filter chips and the total count. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. When Quotes is on, the **Money** block near **Time** shows **Total billed**, **Paid** and **Still owed** with a **Statement** link next to **Still owed**, a short history line and recent invoices. When Projects is on, the **Projects** block shows each project with its stage, due date and tracked hours, and the **Time** block shows logged hours for this person. Each empty section says there is nothing yet.",
+      "The contact page starts with the person's name, phone, email, company, pipeline stage, owner, last activity and tags, plus the actions for the person. Below the details, **With this person** lists what happened with them, newest first, with filter chips and the total count. Below the overview, **Work with this person** shows quotes, invoices, upcoming visits and open tasks. **Files** keeps the signed contract, brand assets and screenshots for the person. When Quotes is on and your role can see money, **Money with <name>** below the blocks shows what this client brought in this year, what they still owe, a sentence about how they pay and two links. When Quotes is on, the **Money** block near **Time** shows **Total billed**, **Paid** and **Still owed** with a **Statement** link next to **Still owed**, a short history line and recent invoices. When Projects is on, the **Projects** block shows each project with its stage, due date and tracked hours, and the **Time** block shows logged hours for this person. Each empty section says there is nothing yet.",
     steps: [
       {
         text: "Open **Contacts** and pick a name.",
@@ -2007,6 +2007,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "When no time is logged, read **No time on this account yet.**",
         see: "A row appears after time is logged on a project linked to this person or to the person's company and the timer is stopped.",
+      },
+      {
+        text: "When Quotes is on and your role can see money, read **Money with <name>** below the blocks and above **Money**.",
+        see: "The card shows the money between you and this client, with two links. Read [[contacts-companies/money-with-a-client]] for each amount, the sentence about how they pay and both links.",
       },
       {
         text: "If Quotes is on, read **Money** below the existing blocks, near **Time**.",
@@ -2116,14 +2120,15 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If you are not the owner, customer replies do not show on the contact timeline.",
     ],
     whatHappensNext:
-      "Read [[contacts-companies/company-and-person]] to set the company, [[contacts-companies/the-company-page]] to read the company, or [[pipeline/the-deal-page]] to open a deal.",
+      "Read [[contacts-companies/company-and-person]] to set the company, [[contacts-companies/the-company-page]] to read the company, [[contacts-companies/money-with-a-client]] for the money between you and this client, or [[pipeline/the-deal-page]] to open a deal.",
     related: [
       "contacts-companies/company-and-person",
       "contacts-companies/the-company-page",
+      "contacts-companies/money-with-a-client",
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/contacts/ContactWithPerson.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; components/shared/ViewSwitcher.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/db/contact-visits.ts; lib/contact-with-person.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; components/ui/Card.tsx; tests/contact-with-person.test.mjs; components/client/contacts/ContactOpenCard.tsx; lib/contact-open.ts; lib/db/open-chase.ts; components/client/ContactForm.tsx; supabase/migrations/20261228190000_client_hourly_rate.sql; D-490; D-511; D-514; D-521; D-526; D-535; D-537; D-556; D-605; D-607",
+      "app/(client)/contacts/[id]/page.tsx; components/client/contacts/ContactWithPerson.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; components/shared/ViewSwitcher.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/db/contact-visits.ts; lib/contact-with-person.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyWithCard.tsx; lib/contact-money-with.ts; lib/db/contact-money-with.ts; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; components/ui/Card.tsx; tests/contact-with-person.test.mjs; components/client/contacts/ContactOpenCard.tsx; lib/contact-open.ts; lib/db/open-chase.ts; components/client/ContactForm.tsx; supabase/migrations/20261228190000_client_hourly_rate.sql; D-490; D-511; D-514; D-521; D-526; D-535; D-537; D-556; D-605; D-607",
     labels: [
       "Contacts",
       "Contact",
@@ -2267,8 +2272,82 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Business",
       "Pipeline",
       "Messages",
+      "Money with",
+      "See their payments",
     ],
     routes: ["/contacts", "/contacts/[id]", "/contacts/[id]/edit", "/contacts/[id]/statement", "/s/[token]", "/pipeline", "/projects", "/quotes", "/invoices", "/visits", "/tasks"],
+  },
+
+  {
+    topic: "contacts-companies",
+    slug: "money-with-a-client",
+    section: "The record",
+    title: "Money with this client",
+    answer:
+      "**Money with <name>** is a card on the contact page. It shows what this client brought in this year and what they still owe, one sentence about how they pay, and two links to their invoices and payments.",
+    steps: [
+      {
+        text: "Open **Contacts** and pick a client. Read **Money with <name>** below the blocks on the contact page.",
+        see: "The title **Money with Ana Studio** and the line **What this client brought in and what they still owe.** The card sits above **Money**, the older block with **Total billed**, **Paid** and **Still owed**.",
+      },
+      {
+        text: "Read the two amounts when the client has invoices.",
+        see: "**<amount> received this year** counts the payments that arrived for this client this year, in your business currency, on the day they arrived. **<amount> owed now** counts what sent invoices still have a balance today. A refunded payment is left out of received money and does not lower what is owed. When something is late, a line under the owed amount reads **Oldest: 16 days late**. When no payment arrived this year, the received amount reads **$0.00**.",
+      },
+      {
+        text: "Read **Last payment** below the amounts.",
+        see: "**Last payment: ₱12,000.00 on 19 December** names the newest payment that actually arrived, with the day it arrived. A refunded payment is not a last payment. When no payment arrived, no **Last payment** line shows.",
+      },
+      {
+        text: "Read the sentence under the amounts.",
+        see: "**Ana Studio has paid on time every time.** when no sent invoice is late and at least one invoice is paid. **Ana Studio is 16 days late on one invoice.** when one sent invoice is late. **Ana Studio has 2 invoices late, the oldest 16 days.** when more than one is late. **Ana Studio has not been invoiced yet.** when the client has no invoice.",
+      },
+      {
+        text: "Press **See their invoices** or **See their payments**.",
+        see: "**See their invoices** opens **Invoices** with the list narrowed to this client. **See their payments** opens **Payments** with the client filter on, the line **Showing payments from Ana Studio.**, and **Show all payments**.",
+      },
+      {
+        text: "When the client has no invoice yet, read the plain line.",
+        see: "**Ana Studio has not been invoiced yet.** No amount shows above it. Press **See their invoices** or **See their payments** to open the lists.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the amounts do not show, the client has no invoice yet or the money read could not load. Refresh the page to try again.",
+      "If a payment is missing from **received this year**, check that it was recorded on an invoice for this client this year, in your business currency, and that it was not refunded.",
+      "If **owed now** is lower than the invoice total, a payment on the invoice lowers it. A refunded payment does not.",
+      "If the card is hidden, your role cannot see money or Quotes is off for the business. Ask the owner if you need to see it.",
+    ],
+    whatHappensNext:
+      "Read [[calendar-reviews/payments-page]] to see the client filter on **Payments**, or [[contacts-companies/the-contact-page]] for the rest of the contact page.",
+    related: [
+      "contacts-companies/the-contact-page",
+      "calendar-reviews/payments-page",
+      "reports/who-pays-late",
+    ],
+    source:
+      "app/(client)/contacts/[id]/page.tsx; components/client/contacts/ContactMoneyWithCard.tsx; lib/contact-money-with.ts; lib/db/contact-money-with.ts; lib/db/range-payments.ts; lib/db/payment-refunds.ts; app/(client)/payments/page.tsx; lib/db/customer-payments.ts; tests/contact-money-with.test.mjs; owner request 28 Dec 2026",
+    labels: [
+      "Contacts",
+      "Money with",
+      "What this client brought in and what they still owe.",
+      "received this year",
+      "owed now",
+      "Oldest:",
+      "Last payment:",
+      "has paid on time every time.",
+      "days late on one invoice.",
+      "invoices late, the oldest",
+      "has not been invoiced yet.",
+      "See their invoices",
+      "See their payments",
+      "Total billed",
+      "Paid",
+      "Still owed",
+      "Money",
+      "Showing payments from",
+      "Show all payments",
+    ],
+    routes: ["/contacts", "/contacts/[id]", "/invoices", "/payments"],
   },
 
   {
@@ -6545,7 +6624,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If the customer's link says **This invoice is no longer available.**, the invoice is void or the link is wrong. Send a valid invoice again.",
     ],
     whatHappensNext:
-      "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[calendar-reviews/payments-page]] to see every payment in one list, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
+      "Read [[calendar-reviews/invoices-page]] to set **Automatic reminders** or find another invoice, [[reports/send-a-reminder]] to send a reminder from the **Owed to you** tab, [[calendar-reviews/payments-page]] to see every payment in one list, [[calendar-reviews/invoices]] to make one from an accepted quote, or [[account/settings]] to set **How to pay** in **Settings**, **Money**.",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoices", "calendar-reviews/payments-page", "calendar-reviews/quotes"],
     source:
       "app/(client)/invoices/[id]/page.tsx; components/client/invoices/InvoiceHeaderCard.tsx; components/client/invoices/InvoiceHistoryCard.tsx; components/client/invoices/InvoiceActionsCard.tsx; components/client/invoices/InvoiceStateButtons.tsx; components/client/invoices/InvoiceRecordPaymentButton.tsx; components/client/invoices/InvoicePayments.tsx; components/client/invoices/InvoiceReminders.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; app/(client)/invoices/actions.ts; app/(client)/settings/actions.ts; components/client/HowToPayCard.tsx; components/client/quotes/CopyClientLinkButton.tsx; components/invoice/InvoiceSheetView.tsx; app/i/[token]/page.tsx; lib/invoice-words.ts; lib/invoice-sheet.ts; lib/invoice-history.ts; lib/invoice-reminders.ts; lib/invoice-reminder-contact.ts; components/client/invoices/InvoiceReminderProvider.tsx; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/db/customer-invoice-reminders.ts; lib/db/invoice-overview.ts; lib/db/profile-names.ts; lib/db/customer-invoice-payment-instructions.ts; lib/mail/invoice-send.ts; lib/quote-client-link.ts; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261218060000_how_to_pay_limit.sql; supabase/migrations/20261223010000_invoice_reminder_chase_now.sql; lib/invoice-receipt.ts; components/client/invoices/SendReceiptButton.tsx; components/client/invoices/InvoiceRepeats.tsx; components/client/invoices/RepeatSchedules.tsx; app/(client)/invoices/repeats/page.tsx; lib/invoice-repeat-run.ts; lib/db/customer-invoice-repeats.ts; supabase/migrations/20261228160000_invoice_repeat_send_mode.sql; DECISIONS.md",
@@ -6801,7 +6880,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     section: "Invoices",
     title: "The Payments page",
     answer:
-      "**Payments** lists every payment recorded on your invoices in one place. Use it to see the month strip and **Still owing**, filter by month, date, method or search, read the count and total, open a payment or the invoice, or download the filtered list as a CSV file. The month strip adds only the payments you record on an invoice, on the **Day it arrived** you enter for each one.",
+      "**Payments** lists every payment recorded on your invoices in one place. Use it to see the month strip and **Still owing**, filter by month, date, method or search, read the count and total, open a payment or the invoice, or download the filtered list as a CSV file. The month strip adds only the payments you record on an invoice, on the **Day it arrived** you enter for each one. Use **See their payments** on a client page, or a link with a client id, to show one client's payments with the word and date filters kept.",
     steps: [
       {
         text: "Open **Payments** in the sidebar.",
@@ -6822,6 +6901,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Narrow the list with the range buttons **This month**, **Last month**, **This quarter**, **This year** and **All time**, or with **Search payments**, **How it arrived**, **Month**, **Paid from** and **Paid through**. Choose one month or **All months**, and choose a method such as **Bank transfer**, **Card**, **Cash**, **Cheque** or **Other**, or choose **All methods**.",
         see: "The line under the strip names the active range, such as **Showing: This month**, and the count and total update at once. The address keeps the filters, so a link opens the same filtered list. Choosing a month clears the date boxes and the range buttons. Press **Clear filters** to remove every filter.",
+      },
+      {
+        text: "To show one client's payments, press **See their payments** on that client's page, or open a link with the client filter in it.",
+        see: "A line above the list reads **Showing payments from Ana Studio.** with **Show all payments** beside it. Press **Show all payments** to keep the words and dates and drop only the client. The count, total, month strip and the CSV file from **Download this list** all follow the client filter, and **Search payments** narrows inside that client. The **By client** view is not offered under a client filter. A client id that is not this business's client shows no line and the normal list.",
       },
       {
         text: "Read the summary line for the current filter. It shows the number of payments and the total amount.",
@@ -6853,10 +6936,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If a payment is missing, clear the month, date range, method, search and invoice filter. Only recorded payments show here. A hand-paid invoice with no recorded payment does not show.",
     ],
     whatHappensNext:
-      "Open an invoice from its number to record another payment, read [[calendar-reviews/refunds-page]] for every refund, or read [[calendar-reviews/money-calendar]] for where the money moved each day.",
-    related: ["calendar-reviews/invoice-page", "calendar-reviews/invoices-page", "calendar-reviews/open-a-payment", "calendar-reviews/refunds-page", "calendar-reviews/money-calendar"],
+      "Open an invoice from its number to record another payment, read [[calendar-reviews/refunds-page]] for every refund, read [[calendar-reviews/money-calendar]] for where the money moved each day, or read [[contacts-companies/money-with-a-client]] for one client's money page.",
+    related: ["calendar-reviews/invoice-page", "calendar-reviews/invoices-page", "calendar-reviews/open-a-payment", "calendar-reviews/refunds-page", "calendar-reviews/money-calendar", "contacts-companies/money-with-a-client"],
     source:
-      "app/(client)/payments/page.tsx; components/client/payments/PaymentsFilters.tsx; components/client/payments/StillOwingCard.tsx; components/client/invoices/InvoicePayments.tsx; lib/payment-list.ts; lib/db/customer-payments.ts; lib/db/money.ts; lib/db/list-export.ts; app/(client)/export/route.ts; supabase/migrations/20261220010000_payments_page.sql; supabase/migrations/20261215008000_customer_invoice_money.sql",
+      "app/(client)/payments/page.tsx; components/client/payments/PaymentsFilters.tsx; components/client/payments/StillOwingCard.tsx; components/client/invoices/InvoicePayments.tsx; lib/payment-list.ts; lib/db/customer-payments.ts; lib/db/contact-filter.ts; lib/db/money.ts; lib/db/list-export.ts; app/(client)/export/route.ts; supabase/migrations/20261220010000_payments_page.sql; supabase/migrations/20261215008000_customer_invoice_money.sql; supabase/migrations/20261228270000_payments_contact_filter.sql; components/client/contacts/ContactMoneyWithCard.tsx; D-670; D-671",
     labels: [
       "Payments",
       "Money received on your invoices, with who recorded it.",
@@ -6897,6 +6980,9 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Clear filters",
       "Clear",
       "For invoice",
+      "Showing payments from",
+      "Show all payments",
+      "See their payments",
       "View all payments",
       "Payment history",
       "Date",
@@ -7820,6 +7906,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "It lists each client who paid in the report range, slowest first. Read [[reports/who-pays-late]] for the columns, the three words and the ten row cap.",
       },
       {
+        text: "Read **Who pays you the most** under **Who pays late**.",
+        see: "It lists the five clients who brought in the most money in the range, with a share bar and a sentence about the top client. Read [[reports/who-pays-you-the-most]] for what counts and the one-client line.",
+      },
+      {
         text: "Press **Owed to you** to see who owes money and for how long. The tab shows only when Invoices is on.",
         see: "Three numbers first: **Total still owed**, **Late** with the count of late invoices, and **Average days late** of the late ones. When nothing is owed it says **Nothing is owed right now.** with a link to **Invoices**.",
       },
@@ -7830,6 +7920,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "Read a row of the list under the bands.",
         see: "One row per unpaid invoice, oldest due first: the client or company name links to the invoice, then the invoice number, the due date, the days late and the amount still owed. A part payment lowers the amount still owed; an invoice paid in full and a cancelled or void invoice are not in the list. **Show more** loads the next 25 rows.",
+      },
+      {
+        text: "On a late invoice row or an age band row on **Owed to you**, press **Send a reminder** in the **Reminder** column.",
+        see: "One press sends one email about one invoice. A band row reminds the oldest invoice in that band that has a client email. Read [[reports/send-a-reminder]] for the toasts, the day line and the email rule.",
       },
       {
         text: "Press **Time** to read logged hours by project and by person. The tab shows when Projects is on.",
@@ -7880,6 +7974,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "Three numbers: **Money in** from the payments you recorded in the range, **Money out** from the expenses recorded in the range, and **Left over**, which is money in minus money out. Under each number is the count it came from, such as **From 3 payments.**, with **View payments** and **View expenses** opening the matching list. When expenses are bigger, **Left over** shows a minus amount and **Down. You spent more than came in.** When nothing was recorded in the range, it reads **No payments or expenses in this range.**",
       },
       {
+        text: "Read **Coming up** under the money block on **Overview**.",
+        see: "It reads **What is expected in and what is known to go out in the next 30 days.** The two amounts are **expected in** and **going out**, then one sentence compares them, such as **You should have ₱12,000.00 more to spend by 28 January.**, **You may be ₱4,000.00 short by 28 January.** or **Money in and money out should balance by 28 January.** Up to four rows show what comes next. Read [[reports/coming-up]] for what counts, the two links and the late marks.",
+      },
+      {
         text: "Read **What you kept** under **Money this month**.",
         see: "**Money in** from the payments you recorded on sent or paid invoices, **Money out** from the expenses you recorded, and **Kept**, which is money in minus money out, all in your business currency. When expenses are bigger, a line reads **You spent $300 more than you took in.** With **This month** chosen and last month having records, one more line compares the kept amount, such as **$400 more than last month**, **$400 less than last month** or **The same as last month**. Nothing is converted from another currency, so payments in another currency are not counted, and a business with no currency set sees **Set a business currency to see what you kept.** When nothing came in or out, it reads **No money came in or out in this range.**",
       },
@@ -7923,14 +8021,18 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If a block shows its empty line, there are no matching records in that range. Pick another range to check a different period.",
       "**Still owed** always shows the balance as of today, so changing the range does not change it.",
-      "The clients table always covers the last 12 months. **Who pays late** follows the report range in the address.",
+      "The clients table always covers the last 12 months. **Who pays late** and **Who pays you the most** follow the report range in the address.",
+      "**Coming up** reads the next 30 days from today, not the report range.",
       "If **Time** reads **No time in this range.**, pick **Last month** or **Custom dates** to check another period.",
       "If money shows in the wrong currency symbol, check the business currency in Settings.",
     ],
     whatHappensNext:
-      "Read [[reports/who-pays-late]], [[reports/how-old-money]] and [[reports/month-by-month]] for the tables on Reports, [[calendar-reviews/invoices-page]] for invoices and payments, or [[pipeline/what-the-board-shows]] for open deals.",
+      "Read [[reports/coming-up]], [[reports/who-pays-late]], [[reports/who-pays-you-the-most]], [[reports/send-a-reminder]], [[reports/how-old-money]] and [[reports/month-by-month]] for the cards on Reports, [[calendar-reviews/invoices-page]] for invoices and payments, or [[pipeline/what-the-board-shows]] for open deals.",
     related: [
+      "reports/coming-up",
       "reports/who-pays-late",
+      "reports/who-pays-you-the-most",
+      "reports/send-a-reminder",
       "reports/how-old-money",
       "reports/month-by-month",
       "calendar-reviews/invoices-page",
@@ -7940,12 +8042,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/report-kept.ts; lib/db/reports-kept.ts; lib/db/money-received.ts; lib/invoice-words.ts; lib/quotes-words.ts; lib/report-chase.ts; lib/db/open-chase.ts; components/client/reports/TimeByClientCard.tsx; lib/report-time-clients.ts; lib/db/reports-time-clients.ts; components/client/reports/ClientWorthCard.tsx; lib/client-worth.ts; lib/db/client-worth.ts; supabase/migrations/20261228180000_tenant_hourly_rate.sql; supabase/migrations/20261228190000_client_hourly_rate.sql; D-460; D-493; D-520; D-530; D-559; D-561; D-571; D-602; D-603; D-624",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/report-kept.ts; lib/db/reports-kept.ts; lib/db/money-received.ts; lib/invoice-words.ts; lib/quotes-words.ts; lib/report-chase.ts; lib/db/open-chase.ts; components/client/reports/TimeByClientCard.tsx; lib/report-time-clients.ts; lib/db/reports-time-clients.ts; components/client/reports/ClientWorthCard.tsx; lib/client-worth.ts; lib/db/client-worth.ts; components/client/reports/ComingUpCard.tsx; lib/reports-coming-up.ts; lib/db/reports-coming-up.ts; components/client/reports/TopClientsCard.tsx; lib/top-clients.ts; lib/range-payments.ts; lib/db/range-payments.ts; components/client/reports/OwedReminderButton.tsx; lib/owed-reminders.ts; lib/db/owed-reminders.ts; tests/reports-coming-up.test.mjs; tests/top-clients.test.mjs; tests/owed-reminders.test.mjs; supabase/migrations/20261228180000_tenant_hourly_rate.sql; supabase/migrations/20261228190000_client_hourly_rate.sql; D-460; D-493; D-520; D-530; D-559; D-561; D-571; D-602; D-603; D-624; D-667; D-668; D-672; D-674",
     labels: [
       "Reports",
       "Overview",
       "Clients",
       "Owed to you",
+      "Coming up",
+      "expected in",
+      "going out",
+      "Who pays you the most",
+      "Send a reminder",
       "Money owed to you by age",
       "How many quotes you win",
       "What you kept",
@@ -8066,6 +8173,79 @@ export const ARTICLES: readonly HelpArticle[] = [
 
   {
     topic: "reports",
+    slug: "coming-up",
+    section: "Overview",
+    title: "Coming up",
+    answer:
+      "**Coming up** is a card on the **Overview** tab of **Reports**, under the money block, and a page of its own in the sidebar. Both show what is expected in and what is going out in the next 30 days, count today as the first day, and name the day the two sides should meet.",
+    steps: [
+      {
+        text: "Open **Reports** and stay on **Overview**. Read **Coming up** under the money block, or open **Coming up** in the sidebar.",
+        see: "The card reads **What is expected in and what is known to go out in the next 30 days.** The page title is **Coming up**, with the line **Every invoice and bill that falls in the next 30 days, on its day, and what the two sides add up to.** The window starts today and ends 30 days from today, in your business time zone. Both show only when your role can see money.",
+      },
+      {
+        text: "Read the two amounts: **expected in** and **going out**.",
+        see: "**expected in** adds sent invoices that are due in the window and still have a balance, plus active invoice repeats whose next copy falls in the window. An invoice that is already past its due day is left out: it sits on **Owed to you** instead. **going out** adds unpaid bills whose day is still ahead, plus the next copy of each monthly repeat expense that falls in the window. A bill that is also a monthly repeat counts once. Each side uses your business currency, and only the first copy of one repeat counts in the window.",
+      },
+      {
+        text: "Press either amount, or press **See everything coming up** under the card.",
+        see: "**expected in** opens the **Coming up** page at the **expected in** total, and **going out** opens it at the **going out** total. **See everything coming up** opens the same page from the top. The page shows the same two totals and the same sentence, then every item in the window in day order, each line reading **4 January · Ana Studio · ₱12,000.00 · expected in** or **19 January · Hosting · ₱1,500.00 · going out**. Each link is 44 px tall.",
+      },
+      {
+        text: "Read the sentence under the two amounts.",
+        see: "**You should have ₱12,000.00 more to spend by 28 January.** when money in is larger than money out. **You may be ₱4,000.00 short by 28 January.** when money out is larger. **Money in and money out should balance by 28 January.** when the two sides match.",
+      },
+      {
+        text: "Read the list under the sentence.",
+        see: "On the card, up to four rows show what comes next, earliest day first. The **Coming up** page lists every item in the window, not only four. Each row shows the client or bill name, then the amount and day, such as **Ana Studio**, **₱12,000.00 · 4 January**. When an item is late, a late mark follows its day, such as **3 days late** or **1 day late**. A long name shortens with an ellipsis so the amount and day stay on the line. Each row is one line, at least 44 px tall.",
+      },
+      {
+        text: "When nothing falls in the window, read the empty line.",
+        see: "The card shows its empty line for the next 30 days and no amounts. The **Coming up** page keeps both totals at **₱0.00** and shows the same empty line. When only one side is empty, the card reads **Nothing expected in.** or **Nothing going out.** on that side.",
+      },
+      {
+        text: "Read the note when a bill in another currency is left out.",
+        see: "**Bills in another currency are not counted yet.** shows under the rows only when at least one monthly repeat expense is in another currency. Amounts are never converted, so that bill is left out of **going out**.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If an invoice past its due day is not in **Coming up**, that is expected. Open **Owed to you** on **Reports** to see it. A bill past its day stays in **Not paid yet** on **Expenses** with its late mark, and leaves **going out** once its day has passed.",
+      "If an invoice due in the window is missing, check that it is **Sent**, not a draft or paid in full, and that it is in your business currency.",
+      "If a bill or monthly repeat expense is missing from **going out**, check that its day is still ahead, that it falls in the next 30 days, and that it is in your business currency. An unpaid bill shows in **Not paid yet** on **Expenses** until you press **Mark as paid**.",
+      "If **Coming up** is missing, your role cannot see money, Quotes is off for the business, or the page could not read the records. Refresh the page to try again.",
+    ],
+    whatHappensNext:
+      "Read [[reports/reports-page]] for the rest of **Overview**, [[reports/send-a-reminder]] to nudge a late invoice on **Owed to you**, or [[calendar-reviews/expenses]] for **Not paid yet** and your spending.",
+    related: ["reports/reports-page", "reports/send-a-reminder", "calendar-reviews/invoices-page", "calendar-reviews/expenses"],
+    source:
+      "app/(client)/reports/page.tsx; app/(client)/coming-up/page.tsx; components/client/reports/ComingUpCard.tsx; lib/reports-coming-up.ts; lib/db/reports-coming-up.ts; lib/modules.ts; lib/unpaid-bills.ts; components/client/expenses/UnpaidBillsCard.tsx; app/(client)/invoices/page.tsx; app/(client)/invoices/repeats/page.tsx; lib/payment-list.ts; tests/reports-coming-up.test.mjs; owner request 28 Dec 2026; D-672; D-674; D-675; D-676; D-677",
+    labels: [
+      "Reports",
+      "Overview",
+      "Coming up",
+      "What is expected in and what is known to go out in the next 30 days.",
+      "Every invoice and bill that falls in the next 30 days, on its day, and what the two sides add up to.",
+      "expected in",
+      "going out",
+      "Nothing expected in.",
+      "Nothing going out.",
+      "Bills in another currency are not counted yet.",
+      "See everything coming up",
+      "You may be",
+      "more to spend by",
+      "Money in and money out should balance",
+      "Invoices",
+      "Owed to you",
+      "Repeats",
+      "Expenses",
+      "Not paid yet",
+      "Mark as paid",
+    ],
+    routes: ["/reports", "/coming-up", "/invoices", "/invoices/repeats", "/expenses"],
+  },
+
+  {
+    topic: "reports",
     slug: "who-pays-late",
     section: "Clients",
     title: "Who pays late",
@@ -8099,8 +8279,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If a refunded payment is missing from the table, that is expected. A refunded payment does not count.",
     ],
     whatHappensNext:
-      "Read [[reports/reports-page]] for the rest of the **Clients** tab, or [[reports/month-by-month]] to see the year month by month.",
-    related: ["reports/reports-page", "reports/month-by-month", "calendar-reviews/payments-page"],
+      "Read [[reports/who-pays-you-the-most]] for the next card, [[reports/reports-page]] for the rest of the **Clients** tab, or [[reports/month-by-month]] to see the year month by month.",
+    related: ["reports/reports-page", "reports/who-pays-you-the-most", "reports/month-by-month", "calendar-reviews/payments-page"],
     source:
       "app/(client)/reports/page.tsx; components/client/reports/PayLateTable.tsx; lib/pay-late.ts; lib/db/pay-late.ts; lib/db/payment-refunds.ts; tests/pay-late.test.mjs; owner request 28 Dec 2026",
     labels: [
@@ -8126,6 +8306,68 @@ export const ARTICLES: readonly HelpArticle[] = [
       "From invoices paid in this range.",
       "No invoices paid in this range.",
       "No client",
+    ],
+    routes: ["/reports"],
+  },
+  {
+    topic: "reports",
+    slug: "who-pays-you-the-most",
+    section: "Clients",
+    title: "Who pays you the most",
+    answer:
+      "**Who pays you the most** is a card on the **Clients** tab of **Reports**, under **Who pays late**. It lists the five clients who brought in the most money in the report range, largest first, with a share bar and a sentence about the top client.",
+    steps: [
+      {
+        text: "Open **Reports**, choose a range on **Overview** with **This month**, **Last month**, **This quarter** or **This year**, then press **Clients**. Read **Who pays you the most** under **Who pays late**.",
+        see: "The line **The five clients who brought in the most money in this range, largest first. Refunded money is not counted.** The card follows the report range in the address, the same range as **Who pays late**, and shows when your role can see money.",
+      },
+      {
+        text: "Read a row: the client name, the amount and the share bar.",
+        see: "The amount is in your business currency. The bar length is the client's share of all money counted on the card, with words beside it such as **38% of what came in**. Only payments recorded on sent or paid invoices in your business currency count, on the day they arrived. Refunded payments are left out, a payment in another currency is never converted, and a payment with no client name is left out. A name with a contact or company page opens it; a payer with neither is plain text.",
+      },
+      {
+        text: "Read the line under the rows when more than five clients paid.",
+        see: "Up to five rows show. When more clients paid in the range, one line names the rest, such as **4 more clients.** or **1 more client.**",
+      },
+      {
+        text: "Read the sentence under the rows.",
+        see: "**Ana Studio brought in the most, ₱120,000.00 of ₱316,000.00.** names the top client and its part of the money counted. When the top client brought in more than half the money, it reads **Ana Studio brought in more than half your money this year, ₱120,000.00 of ₱316,000.00.** The words this month, last month, this quarter or this year follow the range. More than half uses exact cents, not the rounded share.",
+      },
+      {
+        text: "When only one client paid in the range, read the one-client line.",
+        see: "**All of your money came from one client this year.** It replaces the top-client sentence under the row. The words follow the range, such as this month or this quarter.",
+      },
+      {
+        text: "When no client paid in the range, read the empty line.",
+        see: "**No money has come in this year.** The range words follow the range, such as this month or this quarter.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "If the card is missing, your role cannot see money. Ask the owner if you need to see it.",
+      "If a refunded payment is missing, that is expected. A refunded payment does not count.",
+      "If the clients table and **Who pays you the most** show different clients, that is expected: the clients table always covers the last 12 months, and **Who pays you the most** follows the report range in the address.",
+    ],
+    whatHappensNext:
+      "Read [[reports/who-pays-late]] for the table above it, [[reports/reports-page]] for the rest of the **Clients** tab, or [[calendar-reviews/payments-page]] to see the payments behind the amounts.",
+    related: ["reports/reports-page", "reports/who-pays-late", "calendar-reviews/payments-page"],
+    source:
+      "app/(client)/reports/page.tsx; components/client/reports/TopClientsCard.tsx; lib/top-clients.ts; lib/range-payments.ts; lib/db/range-payments.ts; tests/top-clients.test.mjs; owner request 28 Dec 2026; D-667",
+    labels: [
+      "Reports",
+      "Overview",
+      "Clients",
+      "This month",
+      "Last month",
+      "This quarter",
+      "This year",
+      "Who pays late",
+      "Who pays you the most",
+      "The five clients who brought in the most money in this range, largest first. Refunded money is not counted.",
+      "of what came in",
+      "brought in the most",
+      "brought in more than half your money",
+      "All of your money came from one client",
+      "No money has come in",
     ],
     routes: ["/reports"],
   },
@@ -8169,8 +8411,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "If **Owed to you** is missing, the Invoices part is off for the business. Ask the owner to turn it on.",
     ],
     whatHappensNext:
-      "Read [[reports/reports-page]] for the rest of **Reports**, or [[calendar-reviews/refunds-page]] to see payments given back.",
-    related: ["reports/reports-page", "calendar-reviews/refunds-page", "calendar-reviews/invoices-page"],
+      "Read [[reports/send-a-reminder]] to nudge a late invoice from this tab, [[reports/reports-page]] for the rest of **Reports**, or [[calendar-reviews/refunds-page]] to see payments given back.",
+    related: ["reports/reports-page", "reports/send-a-reminder", "calendar-reviews/refunds-page", "calendar-reviews/invoices-page"],
     source:
       "app/(client)/reports/page.tsx; lib/report-owed.ts; lib/db/reports-owed.ts; supabase/migrations/20261222110000_reports_owed.sql; supabase/migrations/20261226070000_owed_sums_in_business_currency.sql; supabase/migrations/20261228240000_invoice_payment_refund_sums.sql; tests/report-owed.test.mjs; owner request 28 Dec 2026",
     labels: [
@@ -8191,6 +8433,70 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Nothing is owed right now.",
     ],
     routes: ["/reports"],
+  },
+  {
+    topic: "reports",
+    slug: "send-a-reminder",
+    section: "Owed to you",
+    title: "Send a reminder from Owed to you",
+    answer:
+      "On the **Owed to you** tab of **Reports**, each late invoice row and each age band row has a **Reminder** column. Press **Send a reminder** to email the client about one invoice. A band row chases the oldest invoice in that band.",
+    steps: [
+      {
+        text: "Open **Reports** and press **Owed to you**.",
+        see: "Under **How old the money you are owed is**, the four age rows end with a **Reminder** column. The list of unpaid invoices under the rows has the same **Reminder** column. A button shows only when **Automatic reminders** is not **Off**, your role can change contacts, and the invoice has a client email.",
+      },
+      {
+        text: "Press **Send a reminder** on an age band row.",
+        see: "One press reminds the oldest invoice in that band that has a client email. It never sends several emails at once. For example, on **1 to 30 days late** it reminds the oldest late invoice in that band. A band with no late invoice, or one with no client email, has no button.",
+      },
+      {
+        text: "Press **Send a reminder** on a late invoice row in the list under the bands.",
+        see: "That row sends the reminder for that invoice only. The button sends at once from this tab, with no second question. While it sends, a toast reads **Sending the reminder...**. When the server confirms, the toast reads **Reminder sent** and the reminder goes to the client's business email with the invoice link again. Success shows only after the server confirms.",
+      },
+      {
+        text: "Read the line under the button after it sends.",
+        see: "**Reminded today** when the reminder went out today. On a later day it reads **Reminded 1 day ago**, **Reminded 3 days ago** and so on. While the line reads **Reminded today**, the button stays disabled. The reminder is also recorded on the invoice and in the contact Timeline.",
+      },
+      {
+        text: "Read what a failed send shows.",
+        see: "A toast titled **The reminder did not send.** names the reason, such as **This client has no email address. Add one first.** or **Mail is paused right now. No reminder was sent.** The button stays usable after a failure.",
+      },
+    ],
+    ifThisDoesNotWork: [
+      "When **Send a reminder** does not show, **Automatic reminders** is **Off** (set it on **Invoices**), the invoice is not late, nothing is still owed, or the client has no email address. Add an email to the contact first.",
+      "If the reminder goes to the wrong address, open the contact and check its email. The reminder goes to the client's business email on the contact record.",
+      "If you set up email in **Settings**, **Email**, use your own domain for **Sending domain**. A free mailbox such as gmail.com cannot be verified for sending.",
+      "If the toast reads **The reminder did not send.**, read the reason under it and press the button again when the cause is fixed. A client marked bounced or unsubscribed refuses plainly.",
+    ],
+    whatHappensNext:
+      "Read [[reports/how-old-money]] for the four age rows, [[reports/reports-page]] for the rest of **Reports**, or [[calendar-reviews/invoice-page]] to send a reminder from one invoice.",
+    related: ["reports/how-old-money", "reports/reports-page", "calendar-reviews/invoice-page"],
+    source:
+      "app/(client)/reports/page.tsx; components/client/reports/OwedReminderButton.tsx; lib/owed-reminders.ts; lib/db/owed-reminders.ts; lib/invoice-reminders.ts; lib/invoice-reminder-send.ts; app/(client)/invoices/actions.ts; tests/owed-reminders.test.mjs; owner request 28 Dec 2026; D-668",
+    labels: [
+      "Reports",
+      "Owed to you",
+      "How old the money you are owed is",
+      "Reminder",
+      "Send a reminder",
+      "Automatic reminders",
+      "Off",
+      "Sending the reminder...",
+      "Reminder sent",
+      "Reminded today",
+      "Reminded 1 day ago",
+      "days ago",
+      "The reminder did not send.",
+      "This client has no email address. Add one first.",
+      "Mail is paused right now. No reminder was sent.",
+      "Settings",
+      "Email",
+      "Sending domain",
+      "A free mailbox such as gmail.com cannot be verified.",
+      "Invoices",
+    ],
+    routes: ["/reports", "/invoices", "/contacts/[id]"],
   },
   {
     topic: "reports",
