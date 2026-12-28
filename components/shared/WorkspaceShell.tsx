@@ -539,7 +539,11 @@ export function WorkspaceShell({
       // very top of this column and stay there while the page scrolls.
       contentPadding={0}
       sideNav={
-        <div className="h-full w-full min-w-0 flex-1 md:flex-none md:border-r md:border-hairline md:bg-raised">
+        // Below md the inline rail must never hold a column, even before the
+        // shell's JS breakpoint catches up with a resize. The style is scoped
+        // to the LayoutPanel so the mobile topbar and drawer keep the same
+        // content.
+        <div className="h-full w-full min-w-0 flex-1 max-md:[.astryx-layout-panel_&]:hidden md:flex-none md:border-r md:border-hairline md:bg-raised">
           <SideNav
             aria-label={navLabel}
             // The drawer renders its footer last in a block-level scroller, so
