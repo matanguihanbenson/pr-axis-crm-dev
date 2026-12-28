@@ -7765,3 +7765,14 @@ Why: Ana can see at a glance if the month is better or worse than the one before
 Status: agent's call - pending riv
 Outcome: `npx tsc --noEmit` passes. `tests/money-calendar.test.mjs` passes 6 tests, one new: the took in line with more and its exact words, the back and out lines, a level amount, the one spending move up, the steady line, the plain no-spending line, two currencies as two blocks, and Nothing to compare yet. Not seen in a browser: the dev server is still on Turbopack with a fresh cache, so the block, the arrows and the narrow view were checked by type and test only.
 Source: Owner request in this chat, 28 Dec 2026; app/(client)/money-calendar/page.tsx; lib/money-calendar.ts; D-646; D-649; D-656.
+
+ID: D-659
+Date: 2026-12-28
+Owner: payment refunds chat
+Area: Reports, this year view, Month by month block
+Problem: The year page gives one total, so Ana cannot see the shape of the year or point at the month that made it.
+Decision: On the Reports year view, under the money block, there is now a card named Month by month with one row for each month, January to December in order, even for a month with nothing in it. Each row holds the month, a bar for money in and a quieter bar for money out on one shared scale, and the money in figure on the right in a nowrap span so a narrow screen cannot wrap it into the bar. A month with no money in keeps its row with no bar and `₱0.00`. Under the rows, `Your best month was March, ₱120,000.00.` and, when there is spending, `Your heaviest month for spending was July, ₱40,000.00.` Ties go to the earlier month. A year with no money at all says `No money moved this year.` The rows come from `getReportMoney`, the same read the money block above uses, run once per month, and its refund rule comes with it, so the rows add up to the block totals. Two currencies stay two blocks of twelve rows. A role that cannot see money gets nothing new. Each bar is a native `progress` element with the month and the amount as its label, plus a screen-reader sentence per row, so the block reads in order without a mouse. No chart library and no SVG. No new column and no migration.
+Why: Ana can see the shape of her year and point at the month that made it, without adding numbers up in her head.
+Status: agent's call - pending riv
+Outcome: `npx tsc --noEmit` passes. `tests/year-months.test.mjs` passes 3 tests: twelve rows with one scale and the best and heaviest month, ties to the earlier month and the empty year line, and two currencies as two blocks with the business currency first. Not seen in a browser: the dev server is still being fixed by the other chat, so the rows, the bars, the two lines and the 320 px view were checked by type and test only.
+Source: Owner request in this chat, 28 Dec 2026; app/(client)/reports/page.tsx; components/client/reports/YearMonthsCard.tsx; lib/year-months.ts; lib/db/year-months.ts; lib/db/reports-money.ts; D-646; D-649; D-654.

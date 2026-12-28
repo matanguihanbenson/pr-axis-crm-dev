@@ -77,6 +77,9 @@ import {
 import { getReportTime } from "@/lib/db/reports-time";
 import { addDays, dateInZone } from "@/lib/booking";
 import { getReportMoney } from "@/lib/db/reports-money";
+import { getYearMonths } from "@/lib/db/year-months";
+import { YearMonthsCard } from "@/components/client/reports/YearMonthsCard";
+import { buildYearMonths } from "@/lib/year-months";
 import {
   getReportClients,
   getReports,
@@ -1321,6 +1324,18 @@ export default async function ReportsPage({
   }
 
   const data = result?.data ?? null;
+  const yearMonths =
+    data && key === "this_year" && view === "overview" && canSeeMoney(role)
+      ? await getYearMonths(
+          supabase,
+          tenant.id,
+          data.range.months.map((month) => ({ key: month.key, label: month.fullLabel })),
+          tenant.currency_code ?? null,
+        )
+      : null;
+  if (yearMonths && !yearMonths.ok) {
+    await logPageFailure(yearMonths.error, { tenantId: tenant.id, module: "reports" });
+  }
   const moneyRows = moneyResult?.ok ? moneyResult.data : [];
   const owedAge = ageResult?.ok ? ageResult.data : null;
   const chase = chaseResult?.ok ? chaseResult.data : null;
@@ -1508,6 +1523,16 @@ export default async function ReportsPage({
               expensesHref={reportMoneyExpensesHref(slug)}
               refundedWhen={reportMoneyRefundedWhen(slug)}
             />
+
+            {yearMonths?.ok ? (
+              <YearMonthsCard
+                data={buildYearMonths(
+                  data.range.months.map((month) => ({ key: month.key, label: month.fullLabel })),
+                  yearMonths.data,
+                  data.currency,
+                )}
+              />
+            ) : null}
 
             {expenseCategoriesResult?.ok ? (
               <ExpenseCategoriesCard
