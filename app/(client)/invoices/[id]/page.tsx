@@ -20,7 +20,7 @@ import { InvoiceReminderProvider } from "@/components/client/invoices/InvoiceRem
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { requireFeatureEnabled } from "@/lib/auth/modules";
-import { can, isClientRole } from "@/lib/auth/roles";
+import { can, canSeeMoney, isClientRole } from "@/lib/auth/roles";
 import { getClientSession } from "@/lib/auth/session";
 import { getCustomerInvoice } from "@/lib/db/customer-invoices";
 import { getCustomerInvoiceLinkToken } from "@/lib/db/customer-invoice-links";
@@ -226,6 +226,7 @@ export default async function InvoiceDetailPage({
     );
   }
   const canWrite = can(role, "settings.write");
+  const showMoney = canSeeMoney(role);
   const canRemind =
     data.state !== "paid" && data.state !== "void" && data.owedCents > 0;
   const clientLink = linkToken.ok && linkToken.data ? invoiceLink(linkToken.data) : null;
@@ -371,6 +372,7 @@ export default async function InvoiceDetailPage({
               paidByPayments={data.paidByPayments}
               payments={overview.data.payments}
               canWrite={canWrite}
+              showMoney={showMoney}
             />
             <InvoiceFiles
               invoiceId={data.id}

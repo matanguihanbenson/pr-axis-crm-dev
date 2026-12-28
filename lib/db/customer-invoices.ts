@@ -59,6 +59,9 @@ export type CustomerInvoicePayment = {
   note: string | null;
   recordedBy: string | null;
   createdAt: string;
+  /** The day the money went back, or null when the payment was received. */
+  refundedOn?: string | null;
+  refundReason?: string | null;
 };
 
 export type CustomerInvoiceDetail = {
@@ -429,6 +432,8 @@ type DetailRow = {
     note: string | null;
     recorded_by: string | null;
     created_at: string;
+    refunded_at?: string | null;
+    refund_reason?: string | null;
   }> | null;
 };
 
@@ -438,11 +443,15 @@ export async function getCustomerInvoice(
   id: string,
   today: string,
 ): Promise<Result<CustomerInvoiceDetail | null>> {
+  const paymentColumns = await paymentsEmbed(
+    supabase,
+    "id, amount_cents, paid_on, method, note, recorded_by, created_at, refund_reason",
+  );
   const result = await query<DetailRow | null>(() =>
     supabase
       .from("customer_invoices")
       .select(
-        "id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, paid_by_payments, sent_at, paid_at, voided_at, created_at, contact:contacts(id, name, email), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:customer_invoice_payments(id, amount_cents, paid_on, method, note, recorded_by, created_at)",
+        `id, number, company_id, contact_id, quote_id, issue_date, due_date, currency, note, state, total_cents, paid_by_payments, sent_at, paid_at, voided_at, created_at, contact:contacts(id, name, email), company:companies(name), quote:quotes(number, title), lines:customer_invoice_lines(id, description, quantity, unit_price_cents, amount_cents, position), payments:${paymentColumns}`,
       )
       .eq("tenant_id", tenantId)
       .is("deleted_at", null)
@@ -477,13 +486,15 @@ export async function getCustomerInvoice(
       note: payment.note,
       recordedBy: payment.recorded_by,
       createdAt: payment.created_at,
+      refundedOn: payment.refunded_at ?? null,
+      refundReason: payment.refund_reason ?? null,
     }))
     .sort(
       (a, b) =>
         b.paidOn.localeCompare(a.paidOn) || b.createdAt.localeCompare(a.createdAt),
     );
   const totalCents = Number(row.total_cents);
-  const paidCents = payments.reduce((sum, payment) => sum + payment.amountCents, 0);
+  const paidCents = receivedOnly(payments).reduce((sum, payment) => sum + payment.amountCents, 0);
   const owedCents = owedCentsFor(row.state, totalCents, paidCents);
   const overdueDays = invoiceOverdueDaysFor(row.state, row.due_date, owedCents, today);
 

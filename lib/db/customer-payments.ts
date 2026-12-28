@@ -10,6 +10,7 @@ import {
   paymentMethodWords,
   type PaymentOverdueBlock,
 } from "@/lib/payment-list";
+import { attachRefundMarks } from "./customer-payment-refunds";
 import { getMoneyAtAGlance } from "./money";
 import { profileNames } from "./profile-names";
 import { query, type Result } from "./result";
@@ -33,6 +34,8 @@ export type PaymentListRow = {
   createdAt: string;
   contactName: string | null;
   companyName: string | null;
+  /** The day the money went back, or null when the payment was received. */
+  refundedOn?: string | null;
 };
 
 export type PaymentListFilters = {
@@ -137,7 +140,18 @@ export async function listPayments(
     (page - 1) * PAYMENT_PAGE_SIZE,
   );
   if (!result.ok) return result;
-  return { ok: true, data: { ...result.data, page } };
+  // The refund day is read for this page's own rows only, and the mark stays
+  // off when the database has no refund column yet.
+  const marks = await attachRefundMarks(
+    supabase,
+    tenantId,
+    result.data.rows.map((row) => row.id),
+  );
+  const rows = result.data.rows.map((row) => ({
+    ...row,
+    refundedOn: marks.get(row.id) ?? null,
+  }));
+  return { ok: true, data: { ...result.data, rows, page } };
 }
 
 /** Every matching payment for a CSV download, newest first, in pages. */

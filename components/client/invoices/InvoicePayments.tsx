@@ -17,6 +17,7 @@ import {
   invoiceTotalWords,
   type CustomerInvoiceState,
 } from "@/lib/invoice-words";
+import { PAYMENT_REFUND } from "@/lib/payment-refund-words";
 import { formatDate } from "@/lib/utils/format";
 
 type InvoicePaymentRow = CustomerInvoicePayment & { recordedByName?: string | null };
@@ -36,6 +37,7 @@ export function InvoicePayments({
   paidByPayments,
   payments,
   canWrite,
+  showMoney,
 }: {
   invoiceId: string;
   state: CustomerInvoiceState;
@@ -46,6 +48,7 @@ export function InvoicePayments({
   paidByPayments: boolean;
   payments: InvoicePaymentRow[];
   canWrite: boolean;
+  showMoney: boolean;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -151,6 +154,12 @@ export function InvoicePayments({
         {invoiceBalanceWords(paidCents, totalCents, owedCents, currency, paidByHand)}
       </p>
 
+      {showMoney && payments.length > 0 && payments.every((payment) => payment.refundedOn) ? (
+        <p role="status" className="text-xs font-medium text-ink">
+          {PAYMENT_REFUND.invoiceLine}
+        </p>
+      ) : null}
+
       {payments.length === 0 ? (
         <p className="text-xs text-muted">{INVOICE_PAYMENT.empty}</p>
       ) : (
@@ -173,6 +182,15 @@ export function InvoicePayments({
                 </p>
                 {payment.note ? (
                   <p className="text-xs text-muted wrap-anywhere">{payment.note}</p>
+                ) : null}
+                {showMoney && payment.refundedOn ? (
+                  <p className="text-xs text-muted">
+                    {PAYMENT_REFUND.refundedOn(formatDate(payment.refundedOn, "UTC"))}
+                    {" · "}
+                    <a href={`/payments/${payment.id}`} className="underline-offset-2 hover:underline">
+                      {PAYMENT_REFUND.open}
+                    </a>
+                  </p>
                 ) : null}
               </div>
               {canRemove ? (

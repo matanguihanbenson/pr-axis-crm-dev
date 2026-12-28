@@ -29,6 +29,7 @@ import {
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
 import { listCountLine } from "@/lib/list-count";
+import { PAYMENT_REFUND } from "@/lib/payment-refund-words";
 import {
   PAYMENT_LIST_EMPTY,
   PAYMENT_STRIP_COPY,
@@ -433,6 +434,26 @@ export default async function PaymentsPage({
                           className: "font-medium tabular-nums text-ink wrap-anywhere",
                           render: (payment: (typeof rows)[number]) =>
                             invoiceTotalWords(payment.amountCents, payment.currency),
+                        },
+                      ]
+                    : []),
+                  ...(showMoney
+                    ? [
+                        {
+                          key: "refund",
+                          header: PAYMENT_REFUND.statusHeader,
+                          className: "text-muted",
+                          render: (payment: (typeof rows)[number]) =>
+                            payment.refundedOn ? (
+                              <Link
+                                href={`/payments/${payment.id}`}
+                                className="inline-flex min-h-11 items-center underline-offset-2 hover:underline focus-visible:underline"
+                              >
+                                {PAYMENT_REFUND.refundedOn(formatDate(payment.refundedOn, "UTC"))}
+                              </Link>
+                            ) : (
+                              PAYMENT_REFUND.received
+                            ),
                         },
                       ]
                     : []),
