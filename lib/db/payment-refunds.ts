@@ -43,17 +43,18 @@ export function resetRefundRuleProbe(): void {
 }
 
 type Filterable<T> = {
-  is(column: string, operator: "is", value: null): T;
+  is(column: string, value: null): T;
 };
 
 /**
- * Applies the refund rule to one payments request. Every read that counts
- * payments goes through here, so the rule lives in one place.
+ * Applies the refund rule to one payments request. Callers pass the answer of
+ * `refundRuleReady`, because a builder is a thenable and an `await` on one
+ * unwraps it all the way to its response, which loses the builder.
  */
-export async function withoutRefunded<T>(client: SupabaseClient, request: T): Promise<T> {
-  if (!(await refundRuleReady(client))) return request;
+export function refundFilter<T>(ready: boolean, request: T): T {
+  if (!ready) return request;
   const filterable = request as unknown as Filterable<T>;
-  return filterable.is(PAYMENT_REFUND_COLUMN, "is", null);
+  return filterable.is(PAYMENT_REFUND_COLUMN, null);
 }
 
 /**

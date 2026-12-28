@@ -2,7 +2,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { PayLatePayment } from "@/lib/pay-late";
-import { withoutRefunded } from "./payment-refunds";
+import { refundFilter, refundRuleReady } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type Joined<T> = T | T[] | null;
@@ -34,7 +34,7 @@ type RawPayment = {
 
 /**
  * Payments recorded in the range, with the due day of the invoice each one
- * settles. The one refund rule is applied by `withoutRefunded`, so money that
+ * settles. The one refund rule is applied by `refundFilter`, so money that
  * came back is never counted as paid.
  */
 export async function readPayLatePayments(
@@ -53,7 +53,7 @@ export async function readPayLatePayments(
       .eq("invoice.tenant_id", tenantId)
       .gte("paid_on", window.from)
       .lte("paid_on", window.to);
-    const filtered = (await withoutRefunded(supabase, request)) as unknown as typeof request;
+    const filtered = refundFilter(await refundRuleReady(supabase), request);
     return filtered.limit(2000).returns<RawPayment[]>();
   });
   if (!result.ok) return result;

@@ -13,7 +13,7 @@ import {
   type MoneyMonthPayment,
 } from "@/lib/money-month";
 import { getMoneyAtAGlance } from "./money";
-import { receivedOnly, withoutRefunded, paymentsEmbed } from "./payment-refunds";
+import { receivedOnly, refundFilter, refundRuleReady, paymentsEmbed } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type RawMonthInvoice = {
@@ -101,8 +101,8 @@ export async function getMoneyThisMonth(
       return { data: (data as RawMonthInvoice[] | null) ?? [], error };
     }),
     query<RawPayment[]>(async () => {
-      const request = await withoutRefunded(
-        supabase,
+      const request = await refundFilter(
+        await refundRuleReady(supabase),
         supabase
           .from("customer_invoice_payments")
           .select("amount_cents, paid_on")

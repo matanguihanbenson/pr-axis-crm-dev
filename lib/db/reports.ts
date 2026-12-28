@@ -16,7 +16,7 @@ import {
 } from "@/lib/report-income";
 import { countedMoney, moneyByMonth, readMoneyReceived } from "./money-received";
 import { query, queryPage, type Result } from "./result";
-import { paymentsEmbed, receivedOnly, withoutRefunded } from "./payment-refunds";
+import { paymentsEmbed, receivedOnly, refundFilter, refundRuleReady } from "./payment-refunds";
 
 export const REPORT_KEYS = ["this_month", "last_month", "this_quarter", "this_year"] as const;
 export type ReportKey = (typeof REPORT_KEYS)[number];
@@ -741,8 +741,8 @@ export async function getReportClients(
 
   const [paidResult, handPaidResult, owedResult, countResult] = await Promise.all([
     query<ClientPaidRow[]>(async () => {
-      const request = await withoutRefunded(
-        supabase,
+      const request = await refundFilter(
+        await refundRuleReady(supabase),
         supabase
         .from("customer_invoice_payments")
         .select("amount_cents, invoice:customer_invoices!inner(contact_id, tenant_id)")

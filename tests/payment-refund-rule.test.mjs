@@ -11,7 +11,7 @@ const {
   receivedOnly,
   refundRuleReady,
   resetRefundRuleProbe,
-  withoutRefunded,
+  refundFilter,
 } = await import("@/lib/db/payment-refunds");
 const { refundDay, refundInPeriod, refundedLineWords } = await import("@/lib/refund-period");
 const { monthPageLines } = await import("@/lib/month-page");
@@ -23,8 +23,8 @@ function fakeRequest(columnExists) {
   const calls = [];
   const request = {
     calls,
-    is(column, operator, value) {
-      calls.push([column, operator, value]);
+    is(column, value) {
+      calls.push([column, value]);
       return request;
     },
   };
@@ -49,8 +49,8 @@ test("a database without the column reads the old way, and the rule stays off", 
   resetRefundRuleProbe();
   const { client, request } = fakeRequest(false);
   assert.equal(await refundRuleReady(client), false);
-  const same = await withoutRefunded(client, request);
-  assert.equal(same, request, "the request is untouched");
+  const same = refundFilter(await refundRuleReady(client), request);
+  assert.equal(typeof same.then, "undefined", "the builder comes back without its then");
   assert.deepEqual(request.calls, [], "no filter on a column that does not exist");
 });
 
@@ -58,13 +58,13 @@ test("once the column is there, the rule adds the one filter, and asks once", as
   resetRefundRuleProbe();
   const { client, request } = fakeRequest(true);
   assert.equal(await refundRuleReady(client), true);
-  await withoutRefunded(client, request);
-  assert.deepEqual(request.calls, [[PAYMENT_REFUND_COLUMN, "is", null]]);
+  refundFilter(await refundRuleReady(client), request);
+  assert.deepEqual(request.calls, [[PAYMENT_REFUND_COLUMN, null]]);
   assert.equal(PAYMENT_REFUND_COLUMN, "refunded_at");
 
   const second = fakeRequest(true);
-  await withoutRefunded(second.client, second.request);
-  assert.deepEqual(second.request.calls, [["refunded_at", "is", null]], "the probe is cached");
+  refundFilter(await refundRuleReady(second.client), second.request);
+  assert.deepEqual(second.request.calls, [["refunded_at", null]], "the probe is cached");
 });
 
 test("a row already in memory counts as nothing when it was refunded", () => {
@@ -86,7 +86,7 @@ test("the migration is additive only and keeps the refund day as the one mark", 
 test("the rule lives in one module and no other file names the column", () => {
   const rule = readFileSync("lib/db/payment-refunds.ts", "utf8");
   assert.ok(rule.includes('export const PAYMENT_REFUND_COLUMN = "refunded_at"'));
-  assert.ok(rule.includes("export async function withoutRefunded"));
+  assert.ok(rule.includes("export function refundFilter"));
 });
 
 test("the money readings go through the one rule", () => {
@@ -100,24 +100,25 @@ test("the money readings go through the one rule", () => {
   for (const file of files) {
     const source = readFileSync(file, "utf8");
     assert.ok(
-      source.includes("withoutRefunded(") || source.includes("refundRuleReady("),
+      source.includes("refundFilter(") || source.includes("refundRuleReady("),
       `${file} uses the rule`,
     );
-    // A file that reads received and refunded rows in one go asks the probe
-    // instead of wrapping the read, and drops the refunded rows in memory.
-    if (!source.includes("refundRuleReady(")) {
+    // A file that wraps its reads filters on the column. A file that reads
+    // received and refunded rows in one go asks the probe instead, and drops
+    // the refunded rows in memory.
+    if (source.includes("refundFilter(")) {
       const reads = (source.match(/from\("customer_invoice_payments"\)/g) ?? []).length;
       assert.equal(
-        (source.match(/withoutRefunded\(/g) ?? []).length,
+        (source.match(/refundFilter\(/g) ?? []).length,
         reads,
         `${file} wraps every payments read`,
       );
     } else {
-      assert.ok(source.includes("refunded_at"), `${file} reads the refund mark`);
+      assert.ok(source.includes("refundRuleReady("), `${file} asks the probe`);
     }
   }
   assert.equal(
-    (readFileSync("lib/db/tax-set-aside.ts", "utf8").match(/withoutRefunded\(/g) ?? []).length,
+    (readFileSync("lib/db/tax-set-aside.ts", "utf8").match(/refundFilter\(/g) ?? []).length,
     2,
     "the 90 day read and the quarter read both use it",
   );
@@ -149,7 +150,7 @@ test("the paid amount on an invoice, the statement and the client list use the r
     assert.ok(
       source.includes("refunded_at") ||
         source.includes("receivedOnly") ||
-        source.includes("withoutRefunded") ||
+        source.includes("refundFilter") ||
         source.includes("paymentsEmbed"),
       `${file} asks for the refund mark or applies the rule`,
     );
@@ -201,7 +202,7 @@ test("every money reader goes through the one rule", () => {
     const source = readFileSync(file, "utf8");
     assert.ok(
       source.includes("receivedOnly(") ||
-        source.includes("withoutRefunded(") ||
+        source.includes("refundFilter(") ||
         source.includes("paymentsEmbed("),
       `${file} uses the rule`,
     );

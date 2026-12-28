@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { paymentMethodWords } from "@/lib/payment-list";
 import type { PaymentListRow } from "./customer-payments";
-import { withoutRefunded } from "./payment-refunds";
+import { refundFilter, refundRuleReady } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 type Relation = { number: string; currency: string; contact: Joined; company: Joined } | null;
@@ -54,7 +54,7 @@ export async function readPaymentsBiggest(
       .eq("tenant_id", tenantId);
     // Awaiting a PostgREST builder unwraps it to its response type; the builder
     // is what comes back, so the cast restores it.
-    const filtered = (await withoutRefunded(supabase, request)) as unknown as typeof request;
+    const filtered = refundFilter(await refundRuleReady(supabase), request);
     return filtered
       .order("amount_cents", { ascending: false })
       .order("created_at", { ascending: false })

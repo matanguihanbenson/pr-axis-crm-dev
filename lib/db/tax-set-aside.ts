@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { TAX_SET_ASIDE_KEY, storedTaxPercent, taxQuarterBounds } from "@/lib/tax-set-aside";
 import { query, type Result } from "./result";
 import { readModuleConfig } from "./module-config";
-import { withoutRefunded } from "./payment-refunds";
+import { refundFilter, refundRuleReady } from "./payment-refunds";
 
 /** The share the owner set, or null when the field is empty. */
 export async function readTaxPercent(
@@ -23,8 +23,8 @@ export async function readReceivedCents(
   window: { from: string; to: string },
 ): Promise<Result<number>> {
   const rows = await query<Array<{ amount_cents: number }>>(async () => {
-    const request = await withoutRefunded(
-      client,
+    const request = await refundFilter(
+      await refundRuleReady(client),
       client
         .from("customer_invoice_payments")
         .select("amount_cents")
@@ -68,8 +68,8 @@ export async function readReceivedByQuarter(
   const first = taxQuarterBounds(year, 1);
   const last = taxQuarterBounds(year, 4);
   const rows = await query<QuarterPaymentRow[]>(async () => {
-    const request = await withoutRefunded(
-      client,
+    const request = await refundFilter(
+      await refundRuleReady(client),
       client
         .from("customer_invoice_payments")
         .select("amount_cents, paid_on, invoice:customer_invoices!inner(currency, tenant_id)")

@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { withoutRefunded } from "./payment-refunds";
+import { refundFilter, refundRuleReady } from "./payment-refunds";
 import { query, type Result } from "./result";
 
 export type ClientPaymentsRow = { key: string; name: string; count: number; cents: number };
@@ -33,7 +33,7 @@ export async function readPaymentsByClient(
       .gte("paid_on", options.since);
     // Awaiting a PostgREST builder unwraps it to its response type; the builder
     // is what comes back, so the cast restores it.
-    const filtered = (await withoutRefunded(supabase, request)) as unknown as typeof request;
+    const filtered = refundFilter(await refundRuleReady(supabase), request);
     return filtered.limit(500).returns<Row[]>();
   });
   if (!result.ok) return result;

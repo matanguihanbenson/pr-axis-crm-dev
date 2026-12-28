@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { MONEY_RECEIVED_RULE } from "@/lib/report-income";
 import { query, type Result } from "./result";
-import { withoutRefunded } from "./payment-refunds";
+import { refundFilter, refundRuleReady } from "./payment-refunds";
 
 export type MoneyReceivedRow = {
   invoiceId: string | null;
@@ -40,8 +40,8 @@ export async function readMoneyReceived(
   options: { from: string; to: string },
 ): Promise<Result<MoneyReceivedRow[]>> {
   const result = await query<RawRow[]>(async () => {
-    const request = await withoutRefunded(
-      supabase,
+    const request = await refundFilter(
+      await refundRuleReady(supabase),
       supabase
       .from("customer_invoice_payments")
       .select(
