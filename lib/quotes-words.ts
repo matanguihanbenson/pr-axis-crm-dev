@@ -208,6 +208,11 @@ export const QUOTE_FOLLOW_UP = {
   dialogDescription:
     "This is the message the customer will get. It goes out on the quote's own link and lands in this quote's history.",
   send: "Send it",
+  reminderPress: "Send a reminder",
+  reminderTitle: "Send a reminder",
+  reminderConfirm: (number: string, email: string) =>
+    `Send a reminder for quote ${number} to ${email}?`,
+  reminderNoEmail: "This person has no email address. Add one before you send a reminder.",
 } as const;
 
 /** The plain text the follow-up dialog shows before it sends. */

@@ -7,8 +7,6 @@ import { InvoiceReminderSendButton } from "@/components/client/invoices/InvoiceR
 import { TaskActions } from "@/components/client/tasks/TaskActions";
 import { SnoozeRow } from "@/components/client/follow-ups/SnoozeRow";
 import { QuoteFollowUpButton } from "@/components/client/quotes/QuoteFollowUpButton";
-import { quoteFollowUpPreview } from "@/lib/quotes-words";
-import { platformFromAddress } from "@/lib/mail/test-message";
 import { InfoPopover } from "@/components/shared/InfoPopover";
 import { PageError, PanelError } from "@/components/shared/PageError";
 import { PageHeader } from "@/components/shared/PageHeader";
@@ -88,7 +86,6 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
   }
   const timeZone = session.data.tenant.timezone ?? "Asia/Manila";
   const currency = session.data.tenant.currency_code ?? null;
-  const mailReady = Boolean(platformFromAddress());
   const today = dateInZone(new Date(), timeZone);
   const [result, reminderMode] = await Promise.all([
     listFollowUps(supabase, tenantId, {
@@ -198,19 +195,16 @@ async function Board({ tenantId, canWrite }: { tenantId: string; canWrite: boole
               </span>
               <span className="text-xs text-accent">Open quote</span>
             </Link>
-            {canWrite && mailReady ? (
-              <QuoteFollowUpButton
-                quoteId={quote.id}
-                subject={`Following up on quote ${quote.number} from ${session.data.tenant.business_name}`}
-                body={quoteFollowUpPreview({
-                  personName: quote.client,
-                  number: quote.number,
-                  title: quote.number,
-                  totalWords: quote.amountWords,
-                  waitWords: quote.waitWords,
-                })}
-              />
-            ) : null}
+            <QuoteFollowUpButton
+              quoteId={quote.id}
+              variant="row"
+              number={quote.number}
+              contactEmail={quote.contactEmail}
+              lastChasedAt={quote.lastChasedAt}
+              canRemind={canRemind}
+              today={today}
+              timeZone={timeZone}
+            />
           </SnoozeRow>
         ))}
       </Group>

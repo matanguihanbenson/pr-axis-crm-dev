@@ -27,6 +27,11 @@ describe("the quote follow-up", () => {
 
   test("keeps the three states and the action words", () => {
     expect(QUOTE_FOLLOW_UP.press).toBe("Send a follow-up");
+    expect(QUOTE_FOLLOW_UP.reminderPress).toBe("Send a reminder");
+    expect(QUOTE_FOLLOW_UP.reminderConfirm("Q-104", "ana@example.com")).toBe(
+      "Send a reminder for quote Q-104 to ana@example.com?",
+    );
+    expect(QUOTE_FOLLOW_UP.reminderNoEmail).toContain("no email address");
     expect(QUOTE_FOLLOW_UP.sending).toContain("…");
     expect(QUOTE_FOLLOW_UP.sent.length).toBeGreaterThan(0);
     expect(QUOTE_FOLLOW_UP.failed).toContain("Nothing was sent");
@@ -34,6 +39,9 @@ describe("the quote follow-up", () => {
 
   test("reuses the chase action, gated by write and mail, on both lists", () => {
     const button = readFileSync("components/client/quotes/QuoteFollowUpButton.tsx", "utf8");
+    expect(button).toContain("if (isRow && !canRemind) return null;");
+    expect(button).toContain("QUOTE_FOLLOW_UP.reminderConfirm(number ?? \"\", email)");
+    expect(button).toContain("confirmDisabled={pending || (isRow && !email)}");
     expect(button).toContain("chaseQuoteAction(quoteId)");
     expect(button).toContain("ConfirmDialog");
     expect(button).toContain('type: "loading"');
@@ -48,7 +56,9 @@ describe("the quote follow-up", () => {
 
     const followUps = readFileSync("app/(client)/follow-ups/page.tsx", "utf8");
     expect(followUps).toContain("QuoteFollowUpButton");
-    expect(followUps).toContain("canWrite && mailReady");
+    expect(followUps).toContain('variant="row"');
+    expect(followUps).toContain("canRemind={canRemind}");
+    expect(followUps).toContain("contactEmail={quote.contactEmail}");
 
     const chase = readFileSync("app/(client)/quotes/chase.ts", "utf8");
     expect(chase).toContain("waitedWords: chaseWaitedWords(quote.sentAt, input.today)");

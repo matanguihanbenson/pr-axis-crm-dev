@@ -31,9 +31,11 @@ export type WaitingQuote = {
   id: string;
   number: string;
   client: string | null;
+  contactEmail: string | null;
   amountWords: string;
   waitWords: string;
   sentAt: string | null;
+  lastChasedAt: string | null;
 };
 
 export type QuietDeal = {
@@ -112,14 +114,15 @@ export async function listFollowUps(
         valid_until: string | null;
         answer_source: QuoteAnswerSource | null;
         sent_at: string | null;
-        contact: Joined<{ name: string | null }>;
+        last_chased_at: string | null;
+        contact: Joined<{ name: string | null; email: string | null }>;
         lines: Array<{ quantity: number | string; unit_price_cents: number | string }> | null;
       }>
     >(() =>
       supabase
         .from("quotes")
         .select(
-          "id, number, status, valid_until, answer_source, sent_at, contact:contacts(name), lines:quote_lines(quantity, unit_price_cents)",
+          "id, number, status, valid_until, answer_source, sent_at, last_chased_at, contact:contacts(name, email), lines:quote_lines(quantity, unit_price_cents)",
         )
         .eq("tenant_id", tenantId)
         .eq("status", "sent")
@@ -233,6 +236,7 @@ export async function listFollowUps(
       id: row.id,
       number: row.number,
       client: one(row.contact)?.name ?? null,
+      contactEmail: one(row.contact)?.email?.trim() || null,
       amountWords: quoteTotalWords(total, options.currency),
       waitWords:
         waitedDays <= 0
@@ -241,6 +245,7 @@ export async function listFollowUps(
             ? "Waiting 1 day"
             : `Waiting ${waitedDays} days`,
       sentAt: row.sent_at,
+      lastChasedAt: row.last_chased_at ?? null,
     });
   }
 

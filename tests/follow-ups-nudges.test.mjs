@@ -61,6 +61,8 @@ describe("the follow-ups page words", () => {
     expect(reader).toContain("last_activity_at");
     expect(reader.match(/\.eq\("tenant_id", tenantId\)/g)?.length).toBe(5);
     expect(reader).toContain("limit(SCAN_ROWS)");
+    expect(reader).toContain("contact:contacts(name, email)");
+    expect(reader).toContain("last_chased_at");
 
     const page = readFileSync("app/(client)/follow-ups/page.tsx", "utf8");
     expect(page).toContain("listFollowUps(supabase, tenantId");
@@ -76,6 +78,7 @@ describe("the follow-ups page words", () => {
     expect(page).toContain("getCustomerInvoiceReminderMode(supabase, tenantId)");
     expect(page).toContain("canRemind={canRemind}");
     expect(page).toContain("canRemind = canWrite && reminderMode.ok");
+    expect(page).toContain("canRemind={canRemind}");
     expect(page.match(/SnoozeRow/g)?.length).toBeGreaterThanOrEqual(4);
 
     const action = readFileSync("app/(client)/follow-ups/actions.ts", "utf8");
