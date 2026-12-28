@@ -106,6 +106,8 @@ export async function listExpenses(
       .select(EXPENSE_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId);
     if (options.projectId) request = request.eq("project_id", options.projectId);
+    // A bill dated after today has not been paid yet, so it is not spending.
+    if (options.today) request = request.lte("spent_on", options.today);
     if (options.category !== undefined) request = request.eq("category", options.category);
     if (options.search?.trim()) {
       const needle = escapeLikePattern(options.search.trim());
@@ -448,4 +450,49 @@ export async function deleteExpense(
   const row = removed.data[0];
   if (!row) return { ok: false, error: new AppError("CRM_DATA_FAILED") };
   return { ok: true, data: { receiptKey: row.receipt_key } };
+}
+
+/** Bills dated after today: entered for a later day and not paid yet. */
+export async function listUnpaidBills(
+  supabase: SupabaseClient,
+  tenantId: string,
+  today: string,
+): Promise<Result<Expense[]>> {
+  const rows = await query<ExpenseRow[]>(() =>
+    supabase
+      .from("expenses")
+      .select(EXPENSE_SELECT)
+      .eq("tenant_id", tenantId)
+      .gt("spent_on", today)
+      .order("spent_on", { ascending: true })
+      .order("id", { ascending: true }),
+  );
+  if (!rows.ok) return rows;
+  return { ok: true, data: rows.data.map(mapExpense) };
+}
+
+/**
+ * Paying a bill moves its day to today, so it leaves the unpaid list and joins
+ * the spending with the same row. A bill already dated today is left as it is.
+ */
+export async function markExpensePaid(
+  supabase: SupabaseClient,
+  tenantId: string,
+  expenseId: string,
+  today: string,
+): Promise<Result<null>> {
+  const paid = await query<{ id: string }[]>(() =>
+    supabase
+      .from("expenses")
+      .update({ spent_on: today })
+      .eq("tenant_id", tenantId)
+      .eq("id", expenseId)
+      .gt("spent_on", today)
+      .select("id"),
+  );
+  if (!paid.ok) return paid;
+  if (paid.data.length === 0) {
+    return { ok: false, error: new AppError("CRM_DATA_FAILED") };
+  }
+  return { ok: true, data: null };
 }

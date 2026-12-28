@@ -162,10 +162,10 @@ export function repeatItems(
     currency: string;
     nextDate: string;
   }[],
-  options: { today: string; by: string; currency: string | null },
+  options: { today: string; by: string; currency: string | null; seen?: Set<string> },
 ): ComingUpItem[] {
   const code = (options.currency ?? "").trim().toUpperCase();
-  const seen = new Set<string>();
+  const seen = options.seen ?? new Set<string>();
   const items: ComingUpItem[] = [];
   for (const repeat of repeats) {
     if (code && repeat.currency.trim().toUpperCase() !== code) continue;
@@ -174,6 +174,34 @@ export function repeatItems(
     if (seen.has(repeat.id)) continue;
     seen.add(repeat.id);
     items.push({ name: repeat.name, cents: repeat.cents, day: repeat.nextDate, daysLate: 0 });
+  }
+  return items;
+}
+
+/**
+ * Bills dated after today and inside the window. A bill counts once, and it
+ * leaves this side on the day it is paid.
+ */
+export function unpaidBillItems(
+  bills: readonly {
+    id: string;
+    name: string;
+    cents: number;
+    currency: string;
+    day: string;
+  }[],
+  options: { today: string; by: string; currency: string | null; seen?: Set<string> },
+): ComingUpItem[] {
+  const code = (options.currency ?? "").trim().toUpperCase();
+  const seen = options.seen ?? new Set<string>();
+  const items: ComingUpItem[] = [];
+  for (const bill of bills) {
+    if (code && bill.currency.trim().toUpperCase() !== code) continue;
+    if (bill.cents <= 0) continue;
+    if (bill.day <= options.today || bill.day > options.by) continue;
+    if (seen.has(bill.id)) continue;
+    seen.add(bill.id);
+    items.push({ name: bill.name, cents: bill.cents, day: bill.day, daysLate: 0 });
   }
   return items;
 }

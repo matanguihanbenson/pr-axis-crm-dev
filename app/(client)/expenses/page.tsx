@@ -17,7 +17,10 @@ import {
   listExpenseRepeatRules,
   listExpenseTotals,
   listExpenses,
+  listUnpaidBills,
 } from "@/lib/db/expenses";
+import { UnpaidBillsCard } from "@/components/client/expenses/UnpaidBillsCard";
+import { unpaidBillName } from "@/lib/unpaid-bills";
 import { todayIn } from "@/lib/db/quotes";
 import {
   categoryLabel,
@@ -110,6 +113,7 @@ export default async function ExpensesPage({
     listExpenseTotals(supabase, tenant.id),
     listExpenseMissingReceiptTotals(supabase, tenant.id),
     listExpenseRepeatRules(supabase, tenant.id),
+    listUnpaidBills(supabase, tenant.id, today),
     supabase
       .from("projects")
       .select("id, name", { count: "exact" })
@@ -124,7 +128,7 @@ export default async function ExpensesPage({
       .order("name", { ascending: true })
       .limit(EXPENSE_PICKER_LIMIT),
   ]);
-  const [expenses, summary, totals, missing, repeats, projects, contacts] = zoom;
+  const [expenses, summary, totals, missing, repeats, unpaid, projects, contacts] = zoom;
   if (!expenses.ok) {
     return (
       <PanelError
@@ -161,6 +165,18 @@ export default async function ExpensesPage({
     );
   }
 
+  if (!unpaid.ok) {
+    await logPageFailure(unpaid.error, { tenantId: tenant.id, module: "expenses" });
+  }
+  const unpaidBills = unpaid.ok
+    ? unpaid.data.map((bill) => ({
+        id: bill.id,
+        name: unpaidBillName(bill),
+        cents: bill.amountCents,
+        currency: bill.currency,
+        day: bill.spentOn,
+      }))
+    : [];
   const thisMonth = today.slice(0, 7);
   const pages = Math.max(1, Math.ceil(expenses.data.total / EXPENSE_PAGE_SIZE));
   if (page > 1 && page > pages) redirect(expenseListHref({ filter, page: pages }));
@@ -224,6 +240,11 @@ export default async function ExpensesPage({
             </Link>
           </p>
         ) : null}
+        <UnpaidBillsCard
+          bills={unpaidBills}
+          currency={tenant.currency_code ?? null}
+          canWrite={can(role, "settings.write")}
+        />
         <ExpenseListSummary
           summary={stripSummary}
           currency={currency}
@@ -264,7 +285,13 @@ export default async function ExpensesPage({
           projectsTotal={projects.count ?? (projects.data ?? []).length}
           contactsTotal={contacts.count ?? (contacts.data ?? []).length}
           totalsLine={invoiceMoneyWords(
-            totals.data.find((row) => row.currency === currency)?.totalCents ?? 0,
+            Math.max(
+              0,
+              (totals.data.find((row) => row.currency === currency)?.totalCents ?? 0) -
+                unpaidBills
+                  .filter((bill) => bill.currency === currency)
+                  .reduce((sum, bill) => sum + bill.cents, 0),
+            ),
             currency,
           )}
           initialExpense={initialExpense}

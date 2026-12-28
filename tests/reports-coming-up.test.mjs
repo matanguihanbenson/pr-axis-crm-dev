@@ -9,7 +9,9 @@ import {
   comingUpPageRows,
   dueInvoiceItems,
   repeatItems,
+  unpaidBillItems,
 } from "@/lib/reports-coming-up";
+import { isUnpaidBill, unpaidBillLine } from "@/lib/unpaid-bills";
 
 const today = "2026-12-29";
 const by = "2027-01-28";
@@ -156,6 +158,47 @@ test("a late invoice never enters expected in", () => {
     ["Today", "Soon"],
   );
   assert.equal(items.reduce((sum, entry) => sum + entry.cents, 0), 1300000);
+});
+
+test("a bill dated after today has not been paid yet", () => {
+  assert.equal(isUnpaidBill("2027-01-01", today), true);
+  assert.equal(isUnpaidBill(today, today), false);
+  assert.equal(isUnpaidBill("2026-12-01", today), false);
+});
+
+test("a bill line reads its name, amount and day", () => {
+  assert.equal(
+    unpaidBillLine({ name: "Rent", cents: 1500000, currency: "PHP", day: "2027-01-01" }, "PHP"),
+    "Rent · ₱15,000.00 · 1 January",
+  );
+});
+
+test("one unpaid bill counts once, inside the window only", () => {
+  const bills = [
+    { id: "b1", name: "Rent", cents: 1500000, currency: "PHP", day: "2027-01-01" },
+    { id: "b1", name: "Rent", cents: 1500000, currency: "PHP", day: "2027-01-01" },
+    { id: "b2", name: "Old", cents: 100, currency: "PHP", day: today },
+    { id: "b3", name: "Far", cents: 100, currency: "PHP", day: "2027-03-01" },
+    { id: "b4", name: "Other", cents: 100, currency: "USD", day: "2027-01-02" },
+  ];
+  const items = unpaidBillItems(bills, { today, by, currency: "PHP" });
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0], { name: "Rent", cents: 1500000, day: "2027-01-01", daysLate: 0 });
+});
+
+test("a bill that is also a monthly repeat counts once across both reads", () => {
+  const seen = new Set();
+  const bills = unpaidBillItems(
+    [{ id: "x1", name: "Hosting", cents: 50000, currency: "PHP", day: "2027-01-02" }],
+    { today, by, currency: "PHP", seen },
+  );
+  const repeats = repeatItems(
+    [{ id: "x1", name: "Hosting", cents: 50000, currency: "PHP", nextDate: "2027-01-02" }],
+    { today, by, currency: "PHP", seen },
+  );
+  assert.equal(bills.length, 1);
+  assert.equal(repeats.length, 0);
+  assert.equal(bills[0].cents + repeats.length, 50000);
 });
 
 test("the page lists both sides on one list, day first, and names each side", () => {

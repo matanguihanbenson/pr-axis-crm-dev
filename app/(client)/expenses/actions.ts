@@ -17,6 +17,7 @@ import {
   createExpense,
   deleteExpense,
   findExpense,
+  markExpensePaid,
   saveExpenseReceipt,
   setExpenseRepeatState,
   updateExpense,
@@ -36,6 +37,7 @@ import {
   type ExpenseRepeatRule,
 } from "@/lib/expenses";
 import { INVOICE_FILE, validateInvoiceFile } from "@/lib/invoice-files";
+import { UNPAID_BILL } from "@/lib/unpaid-bills";
 import { parseInvoicePaymentAmount } from "@/lib/invoice-words";
 import { getServerSupabase } from "@/lib/supabase/server";
 
@@ -375,5 +377,30 @@ export async function expenseReceiptLinkAction(
   } catch (cause) {
     await caught(cause, EXPENSE.receiptLinkFailed, tenantId);
     return { error: EXPENSE.receiptLinkFailed };
+  }
+}
+
+export type BillPaidResult = { ok: true } | { error: string };
+
+/** Marks one future-dated bill paid by moving its day to today. */
+export async function markBillPaidAction(expenseId: string): Promise<BillPaidResult> {
+  try {
+    const { session, supabase } = await context();
+    const id = z.uuid().safeParse(expenseId);
+    if (!id.success) return { error: UNPAID_BILL.failed };
+    const today = dateInZone(new Date(), session.tenant.timezone ?? "Asia/Manila");
+    const paid = await markExpensePaid(supabase, session.tenant.id, id.data, today);
+    if (!paid.ok) {
+      await failAction(paid.error, { tenantId: session.tenant.id, module: "expenses" });
+      return { error: UNPAID_BILL.failed };
+    }
+    revalidatePath("/expenses");
+    revalidatePath("/reports");
+    revalidatePath("/coming-up");
+    return { ok: true };
+  } catch (cause) {
+    if (!(cause instanceof AppError)) throw cause;
+    await failAction(cause, { module: "expenses" });
+    return { error: UNPAID_BILL.failed };
   }
 }

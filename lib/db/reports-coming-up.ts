@@ -6,6 +6,7 @@ import {
   COMING_UP_DAYS,
   dueInvoiceItems,
   repeatItems,
+  unpaidBillItems,
   type ComingUpItem,
 } from "@/lib/reports-coming-up";
 import { repeatNextDate } from "@/lib/invoice-repeats";
@@ -25,6 +26,15 @@ type RawInvoice = {
 };
 
 type RawBill = {
+  spent_on: string;
+  paid_to: string;
+  amount_cents: number | string;
+  currency: string;
+  note: string | null;
+};
+
+type RawUnpaid = {
+  id: string;
   spent_on: string;
   paid_to: string;
   amount_cents: number | string;
@@ -94,6 +104,19 @@ export async function getReportsComingUp(
     : null;
   if (repeats && !repeats.ok) return repeats;
 
+  const unpaid = options.bills
+    ? await query<RawUnpaid[]>(() =>
+        supabase
+          .from("expenses")
+          .select("id, spent_on, paid_to, amount_cents, currency, note")
+          .eq("tenant_id", tenantId)
+          .gt("spent_on", options.today)
+          .lte("spent_on", by)
+          .returns<RawUnpaid[]>(),
+      )
+    : null;
+  if (unpaid && !unpaid.ok) return unpaid;
+
   const bills = options.bills
     ? await query<RawBill[]>(() =>
         supabase
@@ -109,6 +132,7 @@ export async function getReportsComingUp(
   if (bills && !bills.ok) return bills;
 
   const window = { today: options.today, by, currency: options.currency };
+  const seenBills = new Set<string>();
   const inItems: ComingUpItem[] = [
     ...dueInvoiceItems(
       (invoices?.data ?? []).map((invoice) => ({
@@ -137,12 +161,31 @@ export async function getReportsComingUp(
         currency: repeat.currency,
         nextDate: repeat.next_date,
       })),
-      window,
+      { ...window, seen: seenBills },
     ),
   ];
 
   const outItems: ComingUpItem[] = [];
   let foreignBills = 0;
+  outItems.push(
+    ...unpaidBillItems(
+      (unpaid?.data ?? []).map((bill) => ({
+        id: bill.id,
+        name: bill.note?.trim() || bill.paid_to,
+        cents: Math.max(0, Math.round(Number(bill.amount_cents) || 0)),
+        currency: bill.currency,
+        day: bill.spent_on,
+      })),
+      { today: options.today, by, currency: options.currency, seen: seenBills },
+    ),
+  );
+  const foreignUnpaid = (unpaid?.data ?? []).filter((bill) => {
+    if (!code) return false;
+    if (bill.currency.trim().toUpperCase() === code) return false;
+    if (bill.spent_on <= options.today || bill.spent_on > by) return false;
+    return true;
+  }).length;
+  foreignBills += foreignUnpaid;
   const code = (options.currency ?? "").trim().toUpperCase();
   for (const bill of bills?.data ?? []) {
     if (code && bill.currency.trim().toUpperCase() !== code) {
