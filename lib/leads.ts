@@ -1,4 +1,9 @@
 import { formatDate } from "@/lib/utils/format";
+import {
+  quoteView,
+  type QuoteAnswerSource,
+  type QuoteStatus,
+} from "@/lib/quotes-words";
 
 export type LeadTab = "open" | "later" | "won" | "lost" | "all";
 
@@ -252,4 +257,41 @@ export const LEAD_QUOTE = {
   noEmailBody:
     "A quote is sent to the person's email, and this lead has none. Add an email on the lead, then make the quote.",
   seedTitleTooLong: "The quote title was shortened to 200 characters.",
+  accepted: "Mark won",
+  acceptedToast: "The quote is accepted. Mark the lead won when you are ready.",
+  startProject: "Start a project from the quote",
+  cardTitle: "Quote",
 } as const;
+
+export type LeadQuoteFacts = {
+  number: string;
+  status: QuoteStatus;
+  validUntil: string | null;
+  sentAt: string | null;
+  answerSource: QuoteAnswerSource | null;
+};
+
+/**
+ * One line for where the lead's quote stands. It reads the stored status and the
+ * end date through the same quote view the quote page uses, and it moves nothing:
+ * the lead stays on its stage until the owner presses Mark won.
+ */
+export function leadQuoteLine(
+  quote: LeadQuoteFacts,
+  today: string,
+): { sentence: string; status: QuoteStatus } {
+  const view = quoteView(quote.status, quote.validUntil, today, quote.answerSource);
+  if (view.status === "accepted") {
+    return { sentence: `Quote ${quote.number} is accepted.`, status: view.status };
+  }
+  if (view.status === "declined") {
+    return { sentence: `Quote ${quote.number} was declined.`, status: view.status };
+  }
+  if (view.status === "expired") {
+    return { sentence: `Quote ${quote.number} has expired.`, status: view.status };
+  }
+  if (view.status === "sent") {
+    return { sentence: `Quote ${quote.number} is waiting.`, status: view.status };
+  }
+  return { sentence: `Quote ${quote.number} is a draft.`, status: view.status };
+}

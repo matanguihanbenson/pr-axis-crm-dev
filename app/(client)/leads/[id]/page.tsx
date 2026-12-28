@@ -5,6 +5,7 @@ import { ActivityFeed } from "@/components/shared/ActivityFeed";
 import { activityCursorParam } from "@/lib/activity-cursor";
 import { ContactBookings } from "@/components/client/ContactBookings";
 import { LeadActions } from "@/components/client/LeadActions";
+import { LeadQuoteCard } from "@/components/client/LeadQuoteCard";
 import { LeadNoteCard } from "@/components/client/LeadNoteCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -27,6 +28,7 @@ import { dateInZone } from "@/lib/booking";
 import { getContactTimeline } from "@/lib/db/contacts";
 import { followUpAssignees } from "@/lib/db/follow-up";
 import { getLead, listLeadSources } from "@/lib/db/leads";
+import { getProjectForQuote } from "@/lib/db/projects";
 import { getQuoteForContact } from "@/lib/db/quotes";
 import { AppError } from "@/lib/errors";
 import { logPageFailure } from "@/lib/errors/page";
@@ -35,6 +37,7 @@ import { getServerSupabase } from "@/lib/supabase/server";
 import {
   LEAD_QUOTE,
   leadDueLabel,
+  leadQuoteLine,
   leadStateFacts,
   leadStateLabel,
   leadTabs,
@@ -134,6 +137,12 @@ export default async function LeadDetailPage({
   const bookingEnabled = features.includes(featureKey("core_crm", "booking_page"));
   const quotesEnabled = features.includes(featureKey("core_crm", "quotes"));
   const leadQuote = quote?.ok ? quote.data : null;
+  const leadQuoteState = leadQuote
+    ? leadQuoteLine(leadQuote, dateInZone(new Date(), tenant.timezone ?? "UTC"))
+    : null;
+  const quoteAccepted = leadQuoteState?.status === "accepted";
+  const leadProject =
+    leadQuote && quoteAccepted ? await getProjectForQuote(supabase, tenantId, leadQuote.id) : null;
   const tabs = leadTabs(bookingEnabled);
   const parsed = options.parse(await searchParams);
   const tab = parsed.tab;
@@ -230,6 +239,25 @@ export default async function LeadDetailPage({
               </CardBody>
             </Card>
 
+            {leadQuote && leadQuoteState ? (
+              <LeadQuoteCard
+                sentence={leadQuoteState.sentence}
+                accepted={quoteAccepted}
+                quoteId={leadQuote.id}
+                quoteNumber={leadQuote.number}
+                quoteTitle={leadQuote.title}
+                projectId={leadProject?.ok ? (leadProject.data?.id ?? null) : null}
+                lead={{
+                  id: record.id,
+                  name: record.name,
+                  phone: record.phone,
+                  email: record.email,
+                  companyId: record.company_id,
+                  companyName: record.company_name,
+                }}
+              />
+            ) : null}
+
             <Card>
               <CardHeader title="State" />
               <CardBody className="space-y-3 border-t border-hairline">
@@ -323,6 +351,7 @@ export default async function LeadDetailPage({
           <div className="flex flex-wrap items-center gap-2">
             {quotePress}
             <LeadActions
+            hideWon={quoteAccepted}
             leads={[
               {
                 id: record.id,

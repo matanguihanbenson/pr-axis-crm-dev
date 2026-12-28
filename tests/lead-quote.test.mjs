@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { LEAD_QUOTE } from "../lib/leads.ts";
+import { LEAD_QUOTE, leadQuoteLine } from "../lib/leads.ts";
 
 const page = readFileSync("app/(client)/leads/[id]/page.tsx", "utf8");
 const newQuote = readFileSync("app/(client)/quotes/new/page.tsx", "utf8");
 const form = readFileSync("components/client/quotes/QuoteForm.tsx", "utf8");
 const quotesReader = readFileSync("lib/db/quotes.ts", "utf8");
+const card = readFileSync("components/client/LeadQuoteCard.tsx", "utf8");
+const leadActions = readFileSync("components/client/LeadActions.tsx", "utf8");
 
 test("the lead page presses once to its one quote", () => {
   assert.equal(LEAD_QUOTE.make, "Make a quote");
@@ -68,5 +70,72 @@ test("the seed fills a new quote and keeps it a create", () => {
   // The amount stays empty for the owner to type.
   assert.equal(form.includes("price: \"0"), false);
   // The save still picks create unless an existing quote is being edited.
-  assert.ok(form.includes("initial\n        ? await updateQuoteAction(initial.id, input, initial.updatedAt)\n        : await createQuoteAction(input)"));
+  assert.ok(form.includes(": await createQuoteAction(input)"));
+  assert.ok(form.includes("? await updateQuoteAction(initial.id, input, initial.updatedAt)"));
+});
+
+const TODAY = "2026-12-28";
+const baseQuote = {
+  number: "QT-2048",
+  validUntil: "2027-01-10",
+  sentAt: "2026-12-27T10:00:00Z",
+  answerSource: null,
+};
+
+test("the lead line says where the quote stands, and moves nothing", () => {
+  assert.deepEqual(leadQuoteLine({ ...baseQuote, status: "accepted" }, TODAY), {
+    sentence: "Quote QT-2048 is accepted.",
+    status: "accepted",
+  });
+  assert.equal(
+    leadQuoteLine({ ...baseQuote, status: "sent" }, TODAY).sentence,
+    "Quote QT-2048 is waiting.",
+  );
+  assert.equal(
+    leadQuoteLine({ ...baseQuote, status: "draft", sentAt: null }, TODAY).sentence,
+    "Quote QT-2048 is a draft.",
+  );
+  assert.equal(
+    leadQuoteLine({ ...baseQuote, status: "declined", answerSource: "customer" }, TODAY).sentence,
+    "Quote QT-2048 was declined.",
+  );
+  // The end date alone reads expired, through the quote page's own view.
+  assert.equal(
+    leadQuoteLine({ ...baseQuote, status: "sent", validUntil: "2026-12-20" }, TODAY).sentence,
+    "Quote QT-2048 has expired.",
+  );
+  assert.equal(LEAD_QUOTE.accepted, "Mark won");
+  assert.equal(LEAD_QUOTE.startProject, "Start a project from the quote");
+
+  // The page reads the quote's status in the same reader, and adds the one
+  // project read only after the quote is accepted.
+  assert.ok(quotesReader.includes("status: QuoteStatus"));
+  assert.ok(quotesReader.includes("answer_source"));
+  assert.ok(page.includes("leadQuoteLine(leadQuote"));
+  assert.ok(page.includes("leadQuoteState?.status === \"accepted\""));
+  assert.ok(page.indexOf("leadQuoteState?.status === \"accepted\"") < page.indexOf("getProjectForQuote(supabase"));
+  assert.ok(page.includes('hideWon={quoteAccepted}'));
+  // No stage moves by itself: the page never calls a lead writer.
+  assert.equal(page.includes("winLead("), false);
+  assert.equal(page.includes("markQuote("), false);
+});
+
+test("the accepted quote offers the two presses and starts no stage alone", () => {
+  // Mark won is the header's own action, not a second one.
+  assert.ok(card.includes("winLeadsAction(["));
+  assert.ok(card.includes("companyId: lead.companyId"));
+  assert.ok(card.includes("TOAST_COPY.leadWon("));
+  // The project press is the quote page's button, with its confirm.
+  assert.ok(card.includes("StartProjectButton"));
+  assert.ok(card.includes("quoteNumber={quoteNumber}"));
+  assert.ok(card.includes("defaultName={quoteTitle}"));
+  assert.ok(card.includes("{accepted && !projectId ? ("));
+  assert.ok(card.includes("pressLabel={LEAD_QUOTE.startProject}"));
+  const startButton = readFileSync("components/client/projects/StartProjectButton.tsx", "utf8");
+  assert.ok(startButton.includes("pressLabel = PROJECT_FROM_QUOTE.press"));
+  assert.ok(startButton.includes("startProjectFromQuoteAction(quoteId, projectName)"));
+  // A project that already exists opens instead of a second start.
+  assert.ok(card.includes("Open the project"));
+  assert.ok(leadActions.includes("hideWon = false"));
+  assert.ok(leadActions.includes("hideWon ? null : ("));
 });

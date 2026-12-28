@@ -796,15 +796,33 @@ export async function markQuote(
  * The quote a lead already has, so the lead's press opens it instead of making
  * a second one. A lead is a contact, so the existing contact link is enough.
  */
+export type LeadQuoteRow = {
+  id: string;
+  number: string;
+  title: string;
+  status: QuoteStatus;
+  validUntil: string | null;
+  sentAt: string | null;
+  answerSource: QuoteAnswerSource | null;
+};
+
 export async function getQuoteForContact(
   client: SupabaseClient,
   tenantId: string,
   contactId: string,
-): Promise<Result<{ id: string; number: string } | null>> {
-  const row = await query<{ id: string; number: string } | null>(() =>
+): Promise<Result<LeadQuoteRow | null>> {
+  const row = await query<{
+    id: string;
+    number: string;
+    title: string;
+    status: QuoteStatus;
+    valid_until: string | null;
+    sent_at: string | null;
+    answer_source: QuoteAnswerSource | null;
+  } | null>(() =>
     client
       .from("quotes")
-      .select("id, number")
+      .select("id, number, title, status, valid_until, sent_at, answer_source")
       .eq("tenant_id", tenantId)
       .eq("contact_id", contactId)
       .order("created_at", { ascending: true })
@@ -812,7 +830,19 @@ export async function getQuoteForContact(
       .maybeSingle(),
   );
   if (!row.ok) return row;
-  return { ok: true, data: row.data ?? null };
+  if (!row.data) return { ok: true, data: null };
+  return {
+    ok: true,
+    data: {
+      id: row.data.id,
+      number: row.data.number,
+      title: row.data.title,
+      status: row.data.status,
+      validUntil: row.data.valid_until,
+      sentAt: row.data.sent_at,
+      answerSource: row.data.answer_source,
+    },
+  };
 }
 
 export type ServiceChoice = { id: string; name: string; priceCents: number };

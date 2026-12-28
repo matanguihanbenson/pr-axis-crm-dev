@@ -18,10 +18,13 @@ export function StartProjectButton({
   quoteId,
   quoteNumber,
   defaultName,
+  pressLabel = PROJECT_FROM_QUOTE.press,
 }: {
   quoteId: string;
   quoteNumber: string;
   defaultName: string;
+  /** The lead's quote card names the source, since the lead page is not a quote. */
+  pressLabel?: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -80,7 +83,7 @@ export function StartProjectButton({
         isLoading={pending}
         onClick={openDialog}
       >
-        {PROJECT_FROM_QUOTE.press}
+        {pressLabel}
       </Button>
 
       <ConfirmDialog

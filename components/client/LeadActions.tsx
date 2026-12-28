@@ -40,12 +40,15 @@ export function LeadActions({
   initialDialog,
   onDismiss,
   hideEdit = false,
+  hideWon = false,
 }: {
   leads: LeadActionTarget[];
   onDone?: () => void;
   initialDialog?: LeadCloseDialog;
   onDismiss?: () => void;
   hideEdit?: boolean;
+  /** The lead's quote card carries Mark won, so the header keeps it once. */
+  hideWon?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -243,9 +246,11 @@ export function LeadActions({
       {!initialDialog && <div className="flex flex-wrap items-center gap-2">
         {count > 0 ? (
           <>
-            <Button size="sm" variant="secondary" onClick={() => openDialog("won")}>
-              Mark won
-            </Button>
+            {hideWon ? null : (
+              <Button size="sm" variant="secondary" onClick={() => openDialog("won")}>
+                Mark won
+              </Button>
+            )}
             <Button size="sm" variant="secondary" onClick={() => openDialog("lost")}>
               Mark lost
             </Button>
