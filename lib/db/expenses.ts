@@ -31,6 +31,7 @@ type ExpenseRow = {
   repeat_index: number | null;
   repeat_stopped_at: string | null;
   repeat_source_id: string | null;
+  paid_on: string | null;
   project: Joined<{ name: string }>;
   contact: Joined<{ name: string }>;
 };
@@ -54,10 +55,11 @@ export type Expense = {
   repeatIndex: number;
   repeatStoppedAt: string | null;
   repeatSourceId: string | null;
+  paidOn: string | null;
 };
 
 const EXPENSE_SELECT =
-  "id, spent_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_rule, repeat_anchor, repeat_index, repeat_stopped_at, repeat_source_id, project:projects(name), contact:contacts(name)";
+  "id, spent_on, paid_on, paid_to, amount_cents, currency, category, project_id, contact_id, note, receipt_key, receipt_name, repeat_rule, repeat_anchor, repeat_index, repeat_stopped_at, repeat_source_id, project:projects(name), contact:contacts(name)";
 
 function mapExpense(row: ExpenseRow): Expense {
   return {
@@ -79,6 +81,7 @@ function mapExpense(row: ExpenseRow): Expense {
     repeatIndex: Number(row.repeat_index ?? 0),
     repeatStoppedAt: row.repeat_stopped_at ?? null,
     repeatSourceId: row.repeat_source_id ?? null,
+    paidOn: row.paid_on ?? null,
   };
 }
 
@@ -106,8 +109,8 @@ export async function listExpenses(
       .select(EXPENSE_SELECT, { count: "exact" })
       .eq("tenant_id", tenantId);
     if (options.projectId) request = request.eq("project_id", options.projectId);
-    // A bill dated after today has not been paid yet, so it is not spending.
-    if (options.today) request = request.lte("spent_on", options.today);
+    // A bill counts as money spent only when it has been paid.
+    request = request.not("paid_on", "is", null);
     if (options.category !== undefined) request = request.eq("category", options.category);
     if (options.search?.trim()) {
       const needle = escapeLikePattern(options.search.trim());
@@ -277,6 +280,7 @@ export async function listAllExpenses(
         .from("expenses")
         .select(EXPENSE_SELECT)
         .eq("tenant_id", tenantId)
+        .not("paid_on", "is", null)
         .order("spent_on", { ascending: false })
         .order("id", { ascending: false })
         .range(from, from + size - 1),
@@ -301,6 +305,7 @@ export async function createExpense(
     contactId: string | null;
     note: string | null;
     repeatRule: ExpenseRepeatRule;
+    today: string;
   },
 ): Promise<Result<{ id: string }>> {
   const made = await query<{ id: string } | null>(() =>
@@ -309,6 +314,8 @@ export async function createExpense(
       .insert({
         tenant_id: tenantId,
         spent_on: input.spentOn,
+        // A bill entered for a later day is not money spent yet.
+        paid_on: input.spentOn <= input.today ? input.spentOn : null,
         paid_to: input.paidTo,
         amount_cents: input.amountCents,
         currency: input.currency,
@@ -452,7 +459,7 @@ export async function deleteExpense(
   return { ok: true, data: { receiptKey: row.receipt_key } };
 }
 
-/** Bills dated after today: entered for a later day and not paid yet. */
+/** Bills with no paid day: entered for a later day and not paid yet. */
 export async function listUnpaidBills(
   supabase: SupabaseClient,
   tenantId: string,
@@ -463,7 +470,7 @@ export async function listUnpaidBills(
       .from("expenses")
       .select(EXPENSE_SELECT)
       .eq("tenant_id", tenantId)
-      .gt("spent_on", today)
+      .is("paid_on", null)
       .order("spent_on", { ascending: true })
       .order("id", { ascending: true }),
   );
@@ -472,8 +479,8 @@ export async function listUnpaidBills(
 }
 
 /**
- * Paying a bill moves its day to today, so it leaves the unpaid list and joins
- * the spending with the same row. A bill already dated today is left as it is.
+ * Paying a bill stamps today as its paid day and leaves its due day alone, so a
+ * bill paid late still says the day it was due. A paid bill is left as it is.
  */
 export async function markExpensePaid(
   supabase: SupabaseClient,
@@ -484,10 +491,10 @@ export async function markExpensePaid(
   const paid = await query<{ id: string }[]>(() =>
     supabase
       .from("expenses")
-      .update({ spent_on: today })
+      .update({ paid_on: today })
       .eq("tenant_id", tenantId)
       .eq("id", expenseId)
-      .gt("spent_on", today)
+      .is("paid_on", null)
       .select("id"),
   );
   if (!paid.ok) return paid;

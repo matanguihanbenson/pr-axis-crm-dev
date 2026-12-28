@@ -244,6 +244,7 @@ export default async function ExpensesPage({
           bills={unpaidBills}
           currency={tenant.currency_code ?? null}
           canWrite={can(role, "settings.write")}
+          today={today}
         />
         <ExpenseListSummary
           summary={stripSummary}
@@ -285,13 +286,7 @@ export default async function ExpensesPage({
           projectsTotal={projects.count ?? (projects.data ?? []).length}
           contactsTotal={contacts.count ?? (contacts.data ?? []).length}
           totalsLine={invoiceMoneyWords(
-            Math.max(
-              0,
-              (totals.data.find((row) => row.currency === currency)?.totalCents ?? 0) -
-                unpaidBills
-                  .filter((bill) => bill.currency === currency)
-                  .reduce((sum, bill) => sum + bill.cents, 0),
-            ),
+            totals.data.find((row) => row.currency === currency)?.totalCents ?? 0,
             currency,
           )}
           initialExpense={initialExpense}

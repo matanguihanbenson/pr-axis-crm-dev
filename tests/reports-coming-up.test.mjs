@@ -11,7 +11,7 @@ import {
   repeatItems,
   unpaidBillItems,
 } from "@/lib/reports-coming-up";
-import { isUnpaidBill, unpaidBillLine } from "@/lib/unpaid-bills";
+import { isUnpaidBill, unpaidBillLateWords, unpaidBillLine } from "@/lib/unpaid-bills";
 
 const today = "2026-12-29";
 const by = "2027-01-28";
@@ -160,10 +160,9 @@ test("a late invoice never enters expected in", () => {
   assert.equal(items.reduce((sum, entry) => sum + entry.cents, 0), 1300000);
 });
 
-test("a bill dated after today has not been paid yet", () => {
-  assert.equal(isUnpaidBill("2027-01-01", today), true);
-  assert.equal(isUnpaidBill(today, today), false);
-  assert.equal(isUnpaidBill("2026-12-01", today), false);
+test("a bill with no paid day has not been paid yet", () => {
+  assert.equal(isUnpaidBill({ paidOn: null }), true);
+  assert.equal(isUnpaidBill({ paidOn: today }), false);
 });
 
 test("a bill line reads its name, amount and day", () => {
@@ -171,6 +170,30 @@ test("a bill line reads its name, amount and day", () => {
     unpaidBillLine({ name: "Rent", cents: 1500000, currency: "PHP", day: "2027-01-01" }, "PHP"),
     "Rent · ₱15,000.00 · 1 January",
   );
+});
+
+test("a bill past its day keeps its day and says how late it is", () => {
+  assert.equal(
+    unpaidBillLine({ name: "Rent", cents: 1500000, currency: "PHP", day: "2027-01-25" }, "PHP", "2027-01-28"),
+    "Rent · ₱15,000.00 · 25 January · 3 days late",
+  );
+  assert.equal(
+    unpaidBillLine({ name: "Rent", cents: 1500000, currency: "PHP", day: "2027-01-27" }, "PHP", "2027-01-28"),
+    "Rent · ₱15,000.00 · 27 January · 1 day late",
+  );
+  assert.equal(unpaidBillLateWords("2027-01-28", "2027-01-28"), null);
+  assert.equal(
+    unpaidBillLine({ name: "Rent", cents: 1500000, currency: "PHP", day: "2027-02-01" }, "PHP", "2027-01-28"),
+    "Rent · ₱15,000.00 · 1 February",
+  );
+});
+
+test("a past unpaid bill stays out of going out", () => {
+  const items = unpaidBillItems(
+    [{ id: "b1", name: "Late rent", cents: 1500000, currency: "PHP", day: "2026-12-20" }],
+    { today, by, currency: "PHP" },
+  );
+  assert.deepEqual(items, []);
 });
 
 test("one unpaid bill counts once, inside the window only", () => {

@@ -110,6 +110,7 @@ export async function getReportsComingUp(
           .from("expenses")
           .select("id, spent_on, paid_to, amount_cents, currency, note")
           .eq("tenant_id", tenantId)
+          .is("paid_on", null)
           .gt("spent_on", options.today)
           .lte("spent_on", by)
           .returns<RawUnpaid[]>(),

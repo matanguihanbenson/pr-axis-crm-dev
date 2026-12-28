@@ -9,7 +9,7 @@ import { Card, CardBody, CardHeader } from "@/components/ui/Card";
 import { markBillPaidAction } from "@/app/(client)/expenses/actions";
 import { formatMoney } from "@/lib/utils/money";
 import { paymentDayWords } from "@/lib/contact-money-with";
-import { UNPAID_BILL } from "@/lib/unpaid-bills";
+import { UNPAID_BILL, unpaidBillLateWords } from "@/lib/unpaid-bills";
 
 export type UnpaidBillRow = {
   id: string;
@@ -23,10 +23,12 @@ export function UnpaidBillsCard({
   bills,
   currency,
   canWrite,
+  today,
 }: {
   bills: readonly UnpaidBillRow[];
   currency: string | null;
   canWrite: boolean;
+  today: string;
 }) {
   const router = useRouter();
   const toast = useToast();
@@ -68,6 +70,9 @@ export function UnpaidBillsCard({
               <span className="shrink-0 tabular-nums text-muted">
                 {formatMoney(bill.cents / 100, bill.currency || currency)} ·{" "}
                 {paymentDayWords(bill.day)}
+                {unpaidBillLateWords(bill.day, today)
+                  ? ` · ${unpaidBillLateWords(bill.day, today)}`
+                  : null}
               </span>
               {canWrite ? (
                 <Button

@@ -173,7 +173,10 @@ export async function addExpenseAction(
     const parsed = parse(input);
     if (!parsed.ok) return { error: parsed.error };
 
-    const made = await createExpense(supabase, tenantId, session.userId, parsed.data);
+    const made = await createExpense(supabase, tenantId, session.userId, {
+      ...parsed.data,
+      today: dateInZone(new Date(), session.tenant.timezone ?? "Asia/Manila"),
+    });
     if (!made.ok) return { error: await caught(made.error, EXPENSE.failed, tenantId) };
 
     // The expense row is saved. If the receipt file fails, keep the amount, say
