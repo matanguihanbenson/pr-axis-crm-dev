@@ -136,6 +136,7 @@ export default async function LeadsPage({
 
       <LeadSourceSummary
         summary={sourceSummary.data}
+        currency={tenant.currency_code ?? null}
         period={period}
         showLimit={showLimit}
         tab={tab}

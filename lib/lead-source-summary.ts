@@ -6,6 +6,13 @@ import { sourceLabel } from "@/lib/utils/format";
 export const LEAD_SOURCE_STRIP_TITLE = "Where your leads come from";
 export const LEAD_SOURCE_EMPTY = "No leads in this period.";
 export const LEAD_SOURCE_PAGE_SIZE = 5;
+
+/** The one link row Reports shows to this block, so Reports keeps one table. */
+export const LEAD_SOURCE_REPORTS_LINK = {
+  title: "Leads by source",
+  line: "Leads, wins and the money they won, for the last 7, 30 or 90 days, show on the Leads page.",
+  href: "/leads?period=90d",
+} as const;
 export const LEAD_SOURCE_MAX_ROWS = 50;
 
 export const LEAD_SOURCE_PERIODS = [
@@ -19,6 +26,7 @@ export type LeadSourcePeriod = (typeof LEAD_SOURCE_PERIODS)[number]["key"];
 export const LEAD_SOURCE_DEFAULT_PERIOD: LeadSourcePeriod = "30d";
 
 export const LEAD_SOURCE_COPY = {
+  wonMoney: "Won money",
   periodLabel: "Lead source period",
   leadsIn: "Leads in",
   won: "Won",
@@ -54,6 +62,8 @@ export type LeadSourceRawRow = {
   label?: string | null;
   leads?: Numeric;
   won?: Numeric;
+  /** Money won on the won deals of this source, in cents. */
+  wonCents?: Numeric;
   wonDaysTotal?: Numeric;
 };
 
@@ -70,6 +80,8 @@ export type LeadSourceTableRow = {
   label: string;
   leads: number;
   won: number;
+  /** Money won on this source's won deals, in cents. Always a number: 0 shows as $0.00. */
+  wonCents: number;
   winRatePercent: number | null;
 };
 
@@ -87,6 +99,8 @@ export type LeadSourceSummary = {
   averageDaysValue: string;
   rows: LeadSourceTableRow[];
   totalsLine: string;
+  /** Money won in the period, in cents, or null when none was won. */
+  wonCentsTotal: number | null;
 };
 
 export function parseLeadSourcePeriod(value: string | undefined | null): LeadSourcePeriod {
@@ -146,12 +160,23 @@ function whole(value: Numeric): number {
   return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
 }
 
+/** Money in cents, and never negative. */
+function money(value: Numeric): number {
+  const amount = Number(value ?? 0);
+  return Number.isFinite(amount) && amount > 0 ? Math.round(amount) : 0;
+}
+
 function countText(count: number): string {
   return count.toLocaleString("en-US");
 }
 
 function plural(count: number, one: string, many: string): string {
   return count === 1 ? `1 ${one}` : `${countText(count)} ${many}`;
+}
+
+/** The bucket a stored source belongs to, so money and leads merge the same way. */
+export function leadSourceBucketKey(source: string | null | undefined): string {
+  return bucketFor({ source: source ?? null }).key;
 }
 
 function bucketFor(row: LeadSourceRawRow): { key: string; label: string; order: number } {
@@ -220,18 +245,21 @@ export function buildLeadSourceSummary(
   for (const row of raw.sources ?? []) {
     const leads = whole(row.leads);
     const won = whole(row.won);
-    if (leads === 0 && won === 0) continue;
+    const wonCents = money(row.wonCents);
+    if (leads === 0 && won === 0 && wonCents === 0) continue;
     const bucket = bucketFor(row);
     const existing = merged.get(bucket.key);
     if (existing) {
       existing.leads += leads;
       existing.won += won;
+      existing.wonCents += wonCents;
     } else {
       merged.set(bucket.key, {
         key: bucket.key,
         label: bucket.label,
         leads,
         won,
+        wonCents,
         winRatePercent: null,
         order: bucket.order,
       });
@@ -240,7 +268,7 @@ export function buildLeadSourceSummary(
   const rows = [...merged.values()]
     .sort(
       (left, right) =>
-        right.won - left.won ||
+        right.wonCents - left.wonCents ||
         right.leads - left.leads ||
         left.order - right.order ||
         left.label.localeCompare(right.label),
@@ -250,6 +278,7 @@ export function buildLeadSourceSummary(
       label: row.label,
       leads: row.leads,
       won: row.won,
+      wonCents: row.wonCents,
       winRatePercent: winRatePercent(row.won, row.leads),
     }));
 
@@ -258,6 +287,7 @@ export function buildLeadSourceSummary(
   const percent = winRatePercent(won, leads);
   const best = bestSource(rows);
   const isEmpty = leads === 0;
+  const wonCentsTotal = rows.reduce((sum, row) => sum + row.wonCents, 0);
 
   return {
     period,
@@ -273,6 +303,7 @@ export function buildLeadSourceSummary(
     averageDaysValue: averageDaysValue(won, Number(raw.wonDaysTotal ?? 0)),
     rows,
     totalsLine: `Total: ${plural(leads, "lead", "leads")}, ${won} won, ${percent ?? 0}% win rate.`,
+    wonCentsTotal: wonCentsTotal > 0 ? wonCentsTotal : null,
   };
 }
 

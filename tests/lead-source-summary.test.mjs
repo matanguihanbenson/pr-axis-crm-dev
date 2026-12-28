@@ -16,6 +16,7 @@ const {
   LEAD_SOURCE_COPY,
   LEAD_SOURCE_DEFAULT_PERIOD,
   LEAD_SOURCE_EMPTY,
+  LEAD_SOURCE_REPORTS_LINK,
   LEAD_SOURCE_STRIP_TITLE,
   buildLeadSourceSummary,
   leadSourceHref,
@@ -194,6 +195,7 @@ test("the strip renders the four tiles, source table, totals and period links, a
       summary,
       period: "30d",
       showLimit: 5,
+      currency: "USD",
       tab: "all",
       page: 1,
       search: "",
@@ -231,6 +233,7 @@ test("the strip renders the four tiles, source table, totals and period links, a
       summary: empty,
       period: "30d",
       showLimit: 5,
+      currency: "USD",
     }),
   );
   assert.ok(emptyHtml.includes(LEAD_SOURCE_EMPTY));
@@ -252,11 +255,78 @@ test("the strip renders the four tiles, source table, totals and period links, a
     })),
   });
   const moreHtml = renderToStaticMarkup(
-    createElement(LeadSourceSummary, { summary: six, period: "30d", showLimit: 5 }),
+    createElement(LeadSourceSummary, { summary: six, period: "30d", showLimit: 5, currency: "USD" }),
   );
   assert.ok(moreHtml.includes("Show more"));
   assert.ok(moreHtml.includes('href="/leads?show=10"'));
   assert.equal(moreHtml.includes("Source 6"), false);
+});
+
+test("won money sorts the rows, shows cents, and names the best earner only when money was won", () => {
+  const summary = buildLeadSourceSummary("90d", sampleWindow("90d"), {
+    leads: 6,
+    previousLeads: 6,
+    won: 3,
+    wonDaysTotal: 3,
+    sources: [
+      { source: "form", leads: 4, won: 2, wonCents: 420000 },
+      { source: "booking_page", leads: 1, won: 1, wonCents: 150050 },
+      { source: "phone", leads: 1, won: 0, wonCents: 0 },
+    ],
+  });
+  assert.deepEqual(
+    summary.rows.map((row) => [row.label, row.leads, row.wonCents]),
+    [
+      ["From a form", 4, 420000],
+      ["From the booking page", 1, 150050],
+      ["From a call", 1, 0],
+    ],
+    "the biggest money comes first, and a lead with no money keeps a zero",
+  );
+  assert.equal(summary.wonCentsTotal, 570050);
+
+  const html = renderToStaticMarkup(
+    createElement(LeadSourceSummary, {
+      summary,
+      period: "90d",
+      showLimit: 5,
+      currency: "USD",
+    }),
+  );
+  assert.ok(html.includes("Won money"));
+  assert.ok(html.includes("$4,200.00"), "money always shows cents");
+  assert.ok(html.includes("$1,500.50"));
+  assert.ok(html.includes("$0.00"), "a source with no money won shows $0.00");
+  assert.ok(html.includes("Best earner: From a form, $4,200.00."));
+
+  const noMoney = buildLeadSourceSummary("30d", sampleWindow(), {
+    leads: 2,
+    previousLeads: 2,
+    won: 1,
+    wonDaysTotal: 1,
+    sources: [{ source: "form", leads: 2, won: 1, wonCents: 0 }],
+  });
+  assert.equal(noMoney.wonCentsTotal, null);
+  const noMoneyHtml = renderToStaticMarkup(
+    createElement(LeadSourceSummary, { summary: noMoney, period: "30d", showLimit: 5, currency: "USD" }),
+  );
+  assert.ok(noMoneyHtml.includes("$0.00"));
+  assert.equal(noMoneyHtml.includes("Best earner:"), false, "no best earner line without money");
+});
+
+test("Reports links to the one block instead of holding a second table", () => {
+  const page = readFileSync("app/(client)/reports/page.tsx", "utf8");
+  assert.ok(page.includes("LEAD_SOURCE_REPORTS_LINK"));
+  assert.ok(page.includes('href={LEAD_SOURCE_REPORTS_LINK.href}'));
+  assert.equal(page.includes("LeadSourceSummary"), false, "no second lead table on Reports");
+  assert.equal(LEAD_SOURCE_REPORTS_LINK.title, "Leads by source");
+  assert.equal(LEAD_SOURCE_REPORTS_LINK.href, "/leads?period=90d");
+
+  const reader = readFileSync("lib/db/lead-source-summary.ts", "utf8");
+  assert.ok(reader.includes('from("opportunities")'), "won money comes from the won deals");
+  assert.ok(reader.includes('.eq("stage.is_won", true)'));
+  assert.equal(reader.includes("for (const row of"), true);
+  assert.equal((reader.match(/supabase\s*\.\s*from\(/g) ?? []).length, 1, "one deals read, no read per row");
 });
 
 test("the page reads the period from the URL and the old source strip is replaced", () => {
@@ -440,6 +510,7 @@ if (!url || !serviceKey || !databaseUrl) {
         summary: result.data,
         period: "30d",
         showLimit: 5,
+        currency: "USD",
       }),
     );
     assert.ok(html.includes("No leads in this period."));

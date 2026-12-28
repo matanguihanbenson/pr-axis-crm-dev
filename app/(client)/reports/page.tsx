@@ -25,6 +25,7 @@ import { TimeByClientCard } from "@/components/client/reports/TimeByClientCard";
 import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
 import { getClientWorth } from "@/lib/db/client-worth";
 import { TaxSetAsideCard } from "@/components/client/reports/TaxSetAsideCard";
+import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
 import { readReceivedCents, readTaxPercent } from "@/lib/db/tax-set-aside";
 import { TAX_SET_ASIDE_DAYS } from "@/lib/tax-set-aside";
 import { CLIENT_WORTH_DAYS } from "@/lib/client-worth";
@@ -1312,6 +1313,20 @@ export default async function ReportsPage({
             receivedCents={taxReceivedResult.data}
             currency={tenant.currency_code}
           />
+        ) : null}
+
+        {view === "clients" ? (
+          <Card>
+            <CardBody className="p-0">
+              <Link
+                href={LEAD_SOURCE_REPORTS_LINK.href}
+                className="flex min-h-11 flex-wrap items-center justify-between gap-1 px-4 py-3 text-ink hover:bg-raised"
+              >
+                <span className="text-sm font-medium">{LEAD_SOURCE_REPORTS_LINK.title}</span>
+                <span className="text-xs text-muted wrap-anywhere">{LEAD_SOURCE_REPORTS_LINK.line}</span>
+              </Link>
+            </CardBody>
+          </Card>
         ) : null}
 
         {view === "owed" && owedResult?.ok ? (

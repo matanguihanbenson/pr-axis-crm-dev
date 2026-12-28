@@ -1,5 +1,6 @@
 import { Button } from "@/components/ui/Button";
 import { Card, CardBody } from "@/components/ui/Card";
+import { invoiceTotalWords } from "@/lib/invoice-words";
 import { ViewSwitcher } from "@/components/shared/ViewSwitcher";
 import {
   LEAD_SOURCE_COPY,
@@ -21,8 +22,10 @@ export function LeadSourceSummary({
   page,
   search,
   source,
+  currency,
 }: {
   summary: LeadSourceSummaryModel;
+  currency: string | null;
   period: LeadSourcePeriod;
   showLimit: number;
   tab?: string | null;
@@ -38,7 +41,12 @@ export function LeadSourceSummary({
   }));
   const visibleRows = summary.rows.slice(0, showLimit);
   const hasMore = summary.rows.length > visibleRows.length && showLimit < LEAD_SOURCE_MAX_ROWS;
-  const showTable = summary.rows.some((row) => row.leads > 0);
+  const showTable = summary.rows.some((row) => row.leads > 0 || row.wonCents > 0);
+  const topEarner = [...summary.rows].sort((left, right) => right.wonCents - left.wonCents)[0];
+  const bestEarner =
+    topEarner && topEarner.wonCents > 0
+      ? `Best earner: ${topEarner.label}, ${invoiceTotalWords(topEarner.wonCents, currency)}.`
+      : null;
   const tiles = [
     {
       key: "leads",
@@ -104,16 +112,19 @@ export function LeadSourceSummary({
                     <caption className="sr-only">{LEAD_SOURCE_COPY.tableCaption}</caption>
                     <thead>
                       <tr className="text-xs text-muted">
-                        <th scope="col" className="w-[40%] px-1 py-2 text-left font-medium">
+                        <th scope="col" className="w-[28%] px-1 py-2 text-left font-medium">
                           {LEAD_SOURCE_COPY.source}
                         </th>
-                        <th scope="col" className="w-[20%] px-1 py-2 text-right font-medium">
+                        <th scope="col" className="w-[16%] px-1 py-2 text-right font-medium">
                           {LEAD_SOURCE_COPY.leads}
                         </th>
-                        <th scope="col" className="w-[20%] px-1 py-2 text-right font-medium">
+                        <th scope="col" className="w-[16%] px-1 py-2 text-right font-medium">
                           {LEAD_SOURCE_COPY.wonColumn}
                         </th>
                         <th scope="col" className="w-[20%] px-1 py-2 text-right font-medium">
+                          {LEAD_SOURCE_COPY.wonMoney}
+                        </th>
+                        <th scope="col" className="w-[16%] px-1 py-2 text-right font-medium">
                           {LEAD_SOURCE_COPY.winRate}
                         </th>
                       </tr>
@@ -134,6 +145,9 @@ export function LeadSourceSummary({
                             {row.won.toLocaleString("en-US")}
                           </td>
                           <td className="px-1 py-2 text-right tabular-nums text-muted">
+                            {invoiceTotalWords(row.wonCents, currency)}
+                          </td>
+                          <td className="px-1 py-2 text-right tabular-nums text-muted">
                             {row.winRatePercent === null
                               ? LEAD_SOURCE_COPY.noLeads
                               : `${row.winRatePercent}%`}
@@ -142,6 +156,9 @@ export function LeadSourceSummary({
                       ))}
                     </tbody>
                   </table>
+                  {bestEarner ? (
+                    <p className="mt-3 text-sm text-ink wrap-anywhere">{bestEarner}</p>
+                  ) : null}
                   <p className="mt-3 text-xs tabular-nums text-muted">{summary.totalsLine}</p>
                   {hasMore ? (
                     <div className="mt-2">
