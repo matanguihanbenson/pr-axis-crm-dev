@@ -1899,6 +1899,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The **Money** block still shows when Quotes is on. It is hidden when Quotes is off. The invoice rows and **Open invoices** open the invoice list filtered to this person.",
       },
       {
+        text: "Read **Open from this person** below the **Money** block when Quotes is on.",
+        see: "It lists up to three late invoices and up to three waiting quotes for this person. An invoice row shows the number, amount still owed and days late; a quote row shows the number, total and days waited. Press **Send a reminder** on a row to send the reminder from here. When there is nothing open, it reads **Nothing open from this person.** Press **Open invoices** or **Open quotes** to see the full list for this person.",
+      },
+      {
         text: "To show one person every open invoice, press **Statement** next to **Still owed** in the **Money** block.",
         see: "The **Statement** page lists every sent invoice for this person that still has money owed, oldest first. Each row shows the invoice number and link, **Issue date**, **Due date**, **Total**, **Paid** and **Still owed**, with **Overdue by ...** when the due day has passed and money is still owed. Paid, void and draft invoices are left out. At the bottom, **Total still owed** gives the full balance with your business name. When nothing is owed, it reads **Nothing is owed for this customer.**",
       },
@@ -1993,7 +1997,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "pipeline/the-deal-page",
     ],
     source:
-      "app/(client)/contacts/[id]/page.tsx; components/client/contacts/ContactWithPerson.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; components/shared/ViewSwitcher.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/db/contact-visits.ts; lib/contact-with-person.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; components/ui/Card.tsx; tests/contact-with-person.test.mjs; D-490; D-511; D-514; D-521; D-526; D-535; D-537; D-556",
+      "app/(client)/contacts/[id]/page.tsx; components/client/contacts/ContactWithPerson.tsx; components/client/ContactIdentityCard.tsx; components/client/ContactPageBlocks.tsx; components/client/ContactOverview.tsx; components/client/projects/ProjectsBlock.tsx; components/client/ContactNoteForm.tsx; components/client/ContactDetailActions.tsx; components/shared/LinkedRecordLists.tsx; components/shared/ViewSwitcher.tsx; lib/db/contact-page.ts; lib/db/contact-timeline.ts; lib/db/contact-visits.ts; lib/contact-with-person.ts; lib/projects.ts; components/client/contacts/ContactWorkSummary.tsx; lib/db/contact-work.ts; components/client/contacts/ContactTimeCard.tsx; lib/contact-time.ts; lib/db/contact-time.ts; supabase/migrations/20261223020000_contact_time.sql; components/client/contacts/ContactMoneyCard.tsx; lib/contact-money.ts; lib/db/contact-money.ts; components/statement/ContactStatementView.tsx; components/client/contacts/ContactStatementActions.tsx; app/(client)/contacts/[id]/statement/page.tsx; app/(client)/contacts/[id]/statement/pdf/route.ts; app/s/[token]/page.tsx; lib/contact-statement.ts; lib/db/contact-statements.ts; lib/invoice-pdf.ts; supabase/migrations/20261223400000_contact_statement_link.sql; components/client/files/RecordFiles.tsx; lib/db/record-files.ts; supabase/migrations/20261220030000_record_files.sql; components/ui/Card.tsx; tests/contact-with-person.test.mjs; components/client/contacts/ContactOpenCard.tsx; lib/contact-open.ts; lib/db/open-chase.ts; D-490; D-511; D-514; D-521; D-526; D-535; D-537; D-556; D-605; D-607",
     labels: [
       "Contacts",
       "Contact",
@@ -2046,6 +2050,12 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Turn off",
       "This statement is not available.",
       "No project is set up for this person yet.",
+      "Open from this person",
+      "Nothing open from this person.",
+      "No invoice is past its due day.",
+      "No quote is waiting for a reply.",
+      "Send a reminder",
+      "Open quotes",
       "Add project",
       "All projects",
       "Next follow-up",
@@ -3209,6 +3219,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "It shows only when you can change invoices and the business reminder setting is on. When **Automatic reminders** is **Off**, no **Send a reminder** button shows on the row. It opens the same reminder dialog as the invoice page, names the email and the amount still owed, and sends the same email. When it sends, the reminder is added to that invoice's history, the same as a reminder sent from the invoice page.",
       },
       {
+        text: "Press **Send a reminder** on a quote row that is waiting for a reply.",
+        see: "It shows only when you can change quotes and **Automatic reminders** is not **Off**. It opens a confirm that reads **Send a reminder for quote Q-104 to ana@example.com?**. A client with no email address reads **This person has no email address. Add one before you send a reminder.** and the confirm is disabled. While it sends, the toast reads **Sending the quote follow-up...**, then the sent line **Follow-up email sent to the customer.** only after the server accepts it, and the row shows **Last chased today**. One chase goes out per day, and it uses the quote follow-up template.",
+      },
+      {
         text: "Press **See all** in a group heading to open the full list for that group.",
         see: "Invoices opens **Invoices**, quotes opens **Quotes**, deals opens **Pipeline**, and tasks opens **Tasks**. The full list has every row for that group, not only the five oldest.",
       },
@@ -3216,6 +3230,7 @@ export const ARTICLES: readonly HelpArticle[] = [
     ifThisDoesNotWork: [
       "If the page reads **Nothing is overdue right now.**, no invoice, quote, deal or task needs a nudge today.",
       "If **Send a reminder** does not show on a late invoice, you cannot change invoices or **Automatic reminders** is **Off**.",
+      "If **Send a reminder** does not show on a waiting quote, you cannot change quotes or **Automatic reminders** is **Off**.",
       "If **Later** is missing on a row, your role cannot change that record.",
       "If the toast reads **Not saved**, the snooze did not save. The row stays in the list; press **Later** again.",
       "If a line reads **Invoices in EUR are not counted.**, only invoices in your business currency are in the top line.",
@@ -3224,7 +3239,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[calendar-reviews/invoices-page]] or [[calendar-reviews/quotes-page]] to work the full list behind a group, or [[start-here/tasks]] to see every task.",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/quotes-page", "start-here/tasks"],
     source:
-      "app/(client)/follow-ups/page.tsx; app/(client)/follow-ups/actions.ts; components/client/follow-ups/SnoozeRow.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; components/client/quotes/QuoteFollowUpButton.tsx; lib/follow-up-nudges.ts; lib/db/follow-up-nudges.ts; lib/invoice-reminders.ts; lib/db/customer-invoice-reminders.ts; supabase/migrations/20261226150000_follow_up_snoozes.sql; D-578; D-579; D-595",
+      "app/(client)/follow-ups/page.tsx; app/(client)/follow-ups/actions.ts; components/client/follow-ups/SnoozeRow.tsx; components/client/invoices/InvoiceReminderSendButton.tsx; components/client/quotes/QuoteFollowUpButton.tsx; lib/follow-up-nudges.ts; lib/db/follow-up-nudges.ts; lib/invoice-reminders.ts; lib/db/customer-invoice-reminders.ts; supabase/migrations/20261226150000_follow_up_snoozes.sql; D-578; D-579; D-595; D-602; D-606",
     labels: [
       "Follow-ups",
       "What needs you today, in one list.",
@@ -3242,6 +3257,11 @@ export const ARTICLES: readonly HelpArticle[] = [
       "See all",
       "Later",
       "Send a reminder",
+      "Send a reminder for quote",
+      "This person has no email address. Add one before you send a reminder.",
+      "Sending the quote follow-up",
+      "Follow-up email sent to the customer.",
+      "Last chased today",
       "Send a follow-up",
       "Open quote",
       "Open deal",
@@ -5406,6 +5426,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "On a draft, **Send to customer** emails one link and the quote reads **Sent**. On a sent quote with a live link, **Send again** sends the same link, and **Make a new link** replaces it. A draft, answered or expired quote has no live link, and the app refuses to make one. **This quote is closed. Make a new quote to send again.** **Copy client link** copies the full link in one press and reads **Link copied**. If the browser refuses, the page reads **The link could not be copied.** A draft has no link yet; send it first.",
       },
       {
+        text: "On a sent quote that is still waiting, press **Copy a reminder message**.",
+        see: "It copies plain words such as **This is Acme Studio about quote Q-104 for $1,200. It has been waiting 9 days.** Press it and the toast reads **Reminder message copied** with **Paste it into your chat with the client.** Nothing is sent and nothing is recorded. If the browser blocks the clipboard, a plain line under the button reads **The browser did not let the app use the clipboard. Allow clipboard access and try again.**",
+      },
+      {
         text: "The customer opens the link without signing in. The page shows the business name and logo, the quote number, the client name, each line with its price, the total, the date it is valid until, and the status line **This quote is waiting for your answer.**",
         see: "No other business data appears on the page, and no account is needed. On an open quote, two buttons sit below the quote: **Accept this quote** and **Not this one**. Decline asks **Decline this quote?** with **Yes** and **No**. Accept asks for a name and a signature first. Press **No** or **Back** to go back. No answer is saved until **Yes** is pressed. While the answer saves, the page reads **Sending your answer...**. After the server confirms, the page reads **Thank you. Your answer is with** the business name, and the quote shows its new status. If the answer does not save, the page reads **Your answer was not saved. Try again.** and the buttons come back. Press **Print or save this quote** to keep a copy or print it.",
       },
@@ -5428,6 +5452,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       {
         text: "The customer can press **Print or save this quote** on the link to keep a copy or print it.",
         see: "The printed sheet shows the business, quote number and title, the dates, the customer, the lines with quantity, unit price and amount, the total and the state: **Open**, **Accepted**, **Declined** or **Expired**.",
+      },
+      {
+        text: "When the quote is accepted, press **Start a project** above the quote.",
+        see: "The press shows only when you can change contacts, Projects is on and the quote is accepted. It opens a confirm with **Project name**, filled from the quote title, and **Start the project**. While it saves, the toast reads **Starting the project...**, then **Project started**, and the new project opens on the **Plan** stage with the quote's person and total. The quote page then shows **Open the project** with a link to it.",
       },
       {
         text: "When the quote is accepted, press **Make an invoice** above the quote.",
@@ -5462,7 +5490,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Open **Services** and select a name in **Service catalog** to check the description, price and length. When bookings are on, check the status chart and recent bookings. The booking value adds the price saved on each visit this year and includes cancellations. Choose a service on a new quote to fill its first line.",
     related: ["calendar-reviews/quotes-page", "calendar-reviews/reviews", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/quotes/; app/q/[token]/; app/(client)/projects/[id]/page.tsx; components/client/quotes/; components/quote/; components/shared/BusinessLogo.tsx; lib/quotes-words.ts; lib/quote-client-link.ts; lib/quote-history.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts; lib/mail/quote-send.ts",
+      "app/(client)/quotes/; app/q/[token]/; app/(client)/projects/[id]/page.tsx; components/client/quotes/; components/quote/; components/shared/BusinessLogo.tsx; components/client/projects/StartProjectButton.tsx; components/client/reminders/CopyReminderButton.tsx; lib/quotes-words.ts; lib/quote-client-link.ts; lib/quote-history.ts; lib/db/quotes.ts; lib/db/quote-links.ts; lib/quote-sheet.ts; lib/mail/quote-send.ts; lib/projects.ts; lib/reminder-message.ts; lib/clipboard.ts; D-604; D-606",
     labels: [
       "Quotes",
       "New quote",
@@ -5538,6 +5566,18 @@ export const ARTICLES: readonly HelpArticle[] = [
       "The customer answered this quote. The accepted and declined buttons are closed so their answer stands.",
       "Open quotes",
       "Quotes for this company.",
+      "Start a project",
+      "Start a project from this quote?",
+      "Project name",
+      "Start the project",
+      "Starting the project...",
+      "Project started",
+      "Plan",
+      "Open the project",
+      "Copy a reminder message",
+      "Reminder message copied",
+      "Paste it into your chat with the client.",
+      "The browser did not let the app use the clipboard. Allow clipboard access and try again.",
     ],
     routes: ["/quotes", "/quotes/new", "/quotes/[id]", "/quotes/[id]/edit", "/q/[token]", "/services"],
   },
@@ -5780,6 +5820,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The customer gets an email with a link to the invoice page and a PDF copy attached. The state reads **Sent** and the page shows the day it went out. The invoice stays open for payment. If the customer has no email, add one to the person first. If the mail service refuses the address, the invoice stays a draft and the mail is kept as a failed message and in Held mail so you can try again.",
       },
       {
+        text: "On a sent invoice that is past its due day and still owes money, press **Copy a reminder message**.",
+        see: "It copies plain words such as **This is Acme Studio about invoice INV-0007 for $2,400. It is 9 days late.** Press it and the toast reads **Reminder message copied** with **Paste it into your chat with the client.** Nothing is sent and nothing is recorded. If the browser blocks the clipboard, a plain line under the button reads **The browser did not let the app use the clipboard. Allow clipboard access and try again.**",
+      },
+      {
         text: "The customer opens the link without signing in.",
         see: "The page shows the business logo when one is saved and the business name as text. The amount still owed sits in large type with the due day in words, such as **Due in 6 days** or **Overdue by 6 days**, and a part-paid invoice shows **Paid $500.00 of $2,000.00**. When the business owner has set **How to pay** in **Settings**, **Money**, the page shows a **How to pay** section under the amount due with those words, **Use INV-0007 as the payment reference.** and a **Copy details** control. The words keep their line breaks. When no How to pay text is set, the section is hidden. **Payment history** lists each payment with its date, amount and **Balance after: $1,500.00**, or says **No payment is recorded on this invoice yet.** The items, note and footer line **This invoice was sent by PR-AXIS CRM.** follow. A paid invoice says **This invoice is paid. Thank you.** A cancelled invoice says **This invoice was cancelled. You do not need to pay it.** Press **Print or save this invoice** for one tidy page with the logo, amount owed, items and how to pay.",
       },
@@ -5821,7 +5865,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Press **Send this invoice** to email the customer a link. When the customer pays in part or in full, press **Record a payment** on the invoice, or **Mark as paid** for the whole invoice. When a sent invoice is late, open it and press **Send a reminder now**. Read [[calendar-reviews/invoices-page]], [[calendar-reviews/invoice-page]] and [[calendar-reviews/payments-page]].",
     related: ["calendar-reviews/invoices-page", "calendar-reviews/invoice-page", "calendar-reviews/payments-page", "calendar-reviews/quotes", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/invoices/; app/(client)/quotes/[id]/page.tsx; app/i/[token]/; components/client/invoices/; components/invoice/; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/invoice-sheet.ts; supabase/migrations/20261215001000_customer_invoices.sql; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261216000000_invoice_payment_instructions.sql",
+      "app/(client)/invoices/; app/(client)/quotes/[id]/page.tsx; app/i/[token]/; components/client/invoices/; components/invoice/; components/client/reminders/CopyReminderButton.tsx; lib/invoice-words.ts; lib/db/customer-invoices.ts; lib/db/customer-invoice-links.ts; lib/invoice-sheet.ts; lib/reminder-message.ts; lib/clipboard.ts; supabase/migrations/20261215001000_customer_invoices.sql; supabase/migrations/20261215004000_customer_invoices_send.sql; supabase/migrations/20261215005000_customer_invoice_payments.sql; supabase/migrations/20261216000000_invoice_payment_instructions.sql; D-606",
     labels: [
       "Invoices",
       "Make an invoice",
@@ -5874,6 +5918,10 @@ export const ARTICLES: readonly HelpArticle[] = [
       "No payment is recorded on this invoice yet.",
       "Balance after:",
       "This invoice was sent by PR-AXIS CRM.",
+      "Copy a reminder message",
+      "Reminder message copied",
+      "Paste it into your chat with the client.",
+      "The browser did not let the app use the clipboard. Allow clipboard access and try again.",
     ],
     routes: ["/invoices", "/invoices/[id]"],
   },
@@ -6676,6 +6724,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "The client and company link to their pages when set. A missing fact reads **No client**, **No company**, **No start date**, **No target date** or **No value**.",
       },
       {
+        text: "Read the **From quote** line under the header card when the project came from a quote.",
+        see: "It reads **From quote Q-104.** and the quote number opens that quote. A project started from an accepted quote opens on the **Plan** stage with the quote's person and total.",
+      },
+      {
         text: "Read the **Money** card.",
         see: "**Total invoiced**, **Total paid** and **Still owed** from invoices linked to the project by company or client. Each number links to **Invoices**. With no invoices, read **No invoices on this project.**",
       },
@@ -6761,7 +6813,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Read [[projects/the-projects-page]] to add another project, or [[contacts-companies/the-contact-page]] to see the project block on a person.",
     related: ["projects/the-projects-page", "contacts-companies/the-contact-page", "contacts-companies/the-companies-page"],
     source:
-      "app/(client)/projects/[id]/page.tsx; app/(client)/projects/actions.ts; app/(client)/time/actions.ts; components/client/projects/ProjectHeaderCard.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectVisitsCard.tsx; components/client/projects/ProjectActivityCard.tsx; components/client/projects/ProjectTimeCard.tsx; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectTemplateActions.tsx; components/client/projects/ProjectStageSelect.tsx; components/client/projects/ProjectNotesForm.tsx; components/client/projects/ProjectsBlock.tsx; components/client/tasks/TaskTimerControl.tsx; components/client/tasks/TaskTimerPanel.tsx; components/client/time/LogTimeDialog.tsx; lib/projects.ts; lib/project-templates.ts; lib/time-entries.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/time-entries.ts; lib/db/contact-visits.ts; lib/db/timeline-shared.ts; supabase/migrations/20261222100000_time_entries.sql",
+      "app/(client)/projects/[id]/page.tsx; app/(client)/projects/actions.ts; app/(client)/time/actions.ts; components/client/projects/ProjectHeaderCard.tsx; components/client/projects/ProjectMoneyCard.tsx; components/client/projects/ProjectVisitsCard.tsx; components/client/projects/ProjectActivityCard.tsx; components/client/projects/ProjectTimeCard.tsx; components/client/projects/ProjectDialog.tsx; components/client/projects/ProjectTemplateActions.tsx; components/client/projects/ProjectStageSelect.tsx; components/client/projects/ProjectNotesForm.tsx; components/client/projects/ProjectsBlock.tsx; components/client/tasks/TaskTimerControl.tsx; components/client/tasks/TaskTimerPanel.tsx; components/client/time/LogTimeDialog.tsx; lib/projects.ts; lib/project-templates.ts; lib/time-entries.ts; lib/db/projects.ts; lib/db/project-templates.ts; lib/db/time-entries.ts; lib/db/contact-visits.ts; lib/db/timeline-shared.ts; supabase/migrations/20261222100000_time_entries.sql; D-604",
     labels: [
       "Projects",
       "Client",
@@ -6839,6 +6891,8 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Save changes",
       "Project updated",
       "Not saved",
+      "From quote",
+      "Plan",
       "Project name",
       "Project added",
       "Add a name for this project.",
@@ -7223,6 +7277,10 @@ export const ARTICLES: readonly HelpArticle[] = [
         see: "It splits what customers still owe past the due day into three age groups: **1 to 7 days late**, **8 to 30 days late** and **More than 30 days late**. The figure beside the title is the total, and each row shows how many invoices and how much is in that group. Press a row to open **Invoices** showing exactly those invoices, marked **Showing:** with the group name and a **clear the filter** link. Under the rows, read the oldest one, such as **The oldest is 41 days late.** Only sent invoices with money still owed count, so drafts, void and paid invoices never appear. Days are counted from the due day in your business time zone. When nothing is past due, the block reads **Nothing is overdue right now.**",
       },
       {
+        text: "Read **What to chase** on **Overview**.",
+        see: "It sits under **Money owed to you by age**. **Late invoices** lists the three invoices that are late the longest, each with the client, number, amount still owed and days late. **Quiet quotes** lists the three quotes that have waited the longest, each with the client, number, total and days waited. Press **Send a reminder** on a row to send the reminder from here. When nothing is late or waiting, the card reads **Nothing to chase today.** When an invoice is in another currency, the card leaves it out and a line reads **Invoices in EUR are not counted.**",
+      },
+      {
         text: "Read **How many quotes you win**.",
         see: "**Quotes sent** and **Accepted** in the range, then one line with the rate and both counts, such as **4 of 10 accepted, 40%**. Under it, one line for the money still waiting, such as **$2,400 waiting on a reply from 3 quotes**, or **No quote is waiting on a reply.** A quote counts on the day it was sent, in your business time zone. Drafts do not count. A quote that became an invoice counts as accepted. When none was sent, it says **No quotes were sent in this range.**",
       },
@@ -7282,7 +7340,7 @@ export const ARTICLES: readonly HelpArticle[] = [
       "calendar-reviews/your-calendar",
     ],
     source:
-      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/report-kept.ts; lib/db/reports-kept.ts; lib/db/money-received.ts; lib/invoice-words.ts; lib/quotes-words.ts; D-460; D-493; D-520; D-530; D-559; D-561; D-571",
+      "app/(client)/reports/page.tsx; lib/db/reports.ts; lib/report-clients.ts; components/shared/ComparisonBars.tsx; components/client/reports/ReportTimeTab.tsx; components/client/reports/MoneySummaryCard.tsx; lib/report-money.ts; lib/db/reports-money.ts; lib/report-time.ts; lib/db/reports-time.ts; supabase/migrations/20261222150000_reports_time.sql; supabase/migrations/20261223380000_reports_money_summary.sql; supabase/migrations/20261226010000_reports_owed_by_age.sql; lib/report-owed.ts; lib/db/reports-owed.ts; lib/invoice-list.ts; lib/report-income.ts; lib/report-quotes.ts; lib/report-kept.ts; lib/db/reports-kept.ts; lib/db/money-received.ts; lib/invoice-words.ts; lib/quotes-words.ts; lib/report-chase.ts; lib/db/open-chase.ts; D-460; D-493; D-520; D-530; D-559; D-561; D-571; D-602; D-603",
     labels: [
       "Reports",
       "Overview",
@@ -7304,9 +7362,17 @@ export const ARTICLES: readonly HelpArticle[] = [
       "Accepted",
       "No quotes were sent in this range.",
       "No quote is waiting on a reply.",
+      "No quote is waiting for a reply.",
       "waiting on a reply from",
       "1 to 7 days late",
       "8 to 30 days late",
+      "What to chase",
+      "Late invoices",
+      "Quiet quotes",
+      "Nothing to chase today.",
+      "No invoice is past its due day.",
+      "Send a reminder",
+      "Invoices in EUR are not counted.",
       "Nothing is overdue right now.",
       "clear the filter",
       "Time",
