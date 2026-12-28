@@ -30,6 +30,9 @@ import { TopClientsCard } from "@/components/client/reports/TopClientsCard";
 import { buildPayLate } from "@/lib/pay-late";
 import { buildTopClients, topClientsWhen } from "@/lib/top-clients";
 import { readRangePayments } from "@/lib/db/range-payments";
+import { OwedReminderButton } from "@/components/client/reports/OwedReminderButton";
+import { readOwedReminderTargets } from "@/lib/db/owed-reminders";
+import { OWED_REMINDER, owedBandTargets, type OwedReminderMap } from "@/lib/owed-reminders";
 import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
 import { MonthPageCard } from "@/components/client/reports/MonthPageCard";
 import { YearPageCard } from "@/components/client/reports/YearPageCard";
@@ -65,6 +68,7 @@ import {
   owedAgeOldestWords,
   REPORT_OWED,
   REPORT_OWED_AGE,
+  type OwedBandKey,
 } from "@/lib/report-owed";
 import {
   getReportOwed,
@@ -864,12 +868,18 @@ function OwedTab({
   slug,
   limit,
   oldest,
+  reminders,
+  bandTargets,
+  today,
 }: {
   data: ReportOwedData;
   currency: string | null;
   slug: ReportRangeSlug;
   limit: number;
   oldest: OldestOwedInvoice | null;
+  reminders: OwedReminderMap;
+  bandTargets: Partial<Record<OwedBandKey, string>>;
+  today: string;
 }) {
   const showMoreLimit = Math.min(OWED_MAX_ROWS, limit + OWED_PAGE_SIZE);
   return (
@@ -910,7 +920,10 @@ function OwedTab({
 
               <section className="mt-4 space-y-2 border-t border-hairline pt-3">
                 <h2 className="text-sm font-semibold text-ink">{REPORT_OWED.ageTitle}</h2>
-                <table className="w-full text-sm">
+                {/* A phone cannot hold four columns and the button, so this
+                    table scrolls like the invoice table under it. */}
+                <div className="overflow-x-auto">
+                <table className="w-full min-w-[30rem] text-sm">
                   <thead>
                     <tr className="text-left text-xs text-muted">
                       <th scope="col" className="py-1 pr-2 font-medium">
@@ -922,10 +935,15 @@ function OwedTab({
                       <th scope="col" className="py-1 text-right font-medium">
                         Amount
                       </th>
+                      <th scope="col" className="py-1 pl-2 text-right font-medium">
+                        {OWED_REMINDER.column}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-hairline border-t border-hairline">
-                    {data.bands.map((band) => (
+                    {data.bands.map((band) => {
+                      const target = bandTargets[band.key] ?? null;
+                      return (
                       <tr key={band.key}>
                         <td className="py-2 pr-2 text-ink wrap-anywhere">
                           <span className="font-medium">{band.label}</span>
@@ -936,10 +954,21 @@ function OwedTab({
                         <td className="py-2 text-right font-medium tabular-nums text-ink">
                           {band.count === 0 ? REPORT_OWED.ageNone : money(band.owedCents, currency)}
                         </td>
+                        <td className="py-2 pl-2 text-right">
+                          {target ? (
+                            <OwedReminderButton
+                              invoiceId={target}
+                              today={today}
+                              lastReminderDay={reminders[target]?.lastReminderDay ?? null}
+                            />
+                          ) : null}
+                        </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                   </tbody>
                 </table>
+                </div>
                 <p className="text-xs text-muted">{REPORT_OWED.ageSum}</p>
                 {/* The oldest debt is named whatever band it falls in, so a
                     young late invoice is still called out. */}
@@ -973,6 +1002,9 @@ function OwedTab({
                       <th scope="col" className="px-1 py-2 text-right font-medium">
                         Still owed
                       </th>
+                      <th scope="col" className="px-1 py-2 text-right font-medium">
+                        {OWED_REMINDER.column}
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-hairline">
@@ -995,6 +1027,15 @@ function OwedTab({
                         </td>
                         <td className="px-1 py-2 text-right tabular-nums text-ink">
                           {money(row.owedCents, currency)}
+                        </td>
+                        <td className="px-1 py-2 text-right">
+                          {reminders[row.id]?.hasEmail ? (
+                            <OwedReminderButton
+                              invoiceId={row.id}
+                              today={today}
+                              lastReminderDay={reminders[row.id]?.lastReminderDay ?? null}
+                            />
+                          ) : null}
                         </td>
                       </tr>
                     ))}
@@ -1372,6 +1413,17 @@ export default async function ReportsPage({
   }
   const reminderMode = reminderModeResult?.ok ? reminderModeResult.data : "off";
   const canRemind = canWrite && reminderMode !== "off";
+  const owedReminderResult =
+    view === "owed" && canRemind
+      ? await readOwedReminderTargets(supabase, tenant.id, today)
+      : null;
+  if (owedReminderResult && !owedReminderResult.ok) {
+    await logPageFailure(owedReminderResult.error, { tenantId: tenant.id, module: "reports" });
+  }
+  const owedReminderMap = owedReminderResult?.ok ? owedReminderResult.data.map : {};
+  const owedBandTargetList = owedReminderResult?.ok
+    ? owedBandTargets(owedReminderResult.data.invoices, owedReminderResult.data.map)
+    : {};
   const otherCurrenciesText = data ? otherCurrencyWords(data.moneyIn.otherCurrencies) : null;
   return (
     <>
@@ -1485,6 +1537,9 @@ export default async function ReportsPage({
             slug={slug}
             limit={limit}
             oldest={oldestOwedResult?.ok ? oldestOwedResult.data : null}
+            reminders={owedReminderMap}
+            bandTargets={owedBandTargetList}
+            today={today}
           />
         ) : null}
 
