@@ -25,6 +25,9 @@ import { TimeByClientCard } from "@/components/client/reports/TimeByClientCard";
 import { ClientWorthCard } from "@/components/client/reports/ClientWorthCard";
 import { getClientWorth } from "@/lib/db/client-worth";
 import { TaxSetAsideCard } from "@/components/client/reports/TaxSetAsideCard";
+import { PayLateTable } from "@/components/client/reports/PayLateTable";
+import { buildPayLate } from "@/lib/pay-late";
+import { readPayLatePayments } from "@/lib/db/pay-late";
 import { LEAD_SOURCE_REPORTS_LINK } from "@/lib/lead-source-summary";
 import { MonthPageCard } from "@/components/client/reports/MonthPageCard";
 import { YearPageCard } from "@/components/client/reports/YearPageCard";
@@ -1148,6 +1151,20 @@ export default async function ReportsPage({
         )
       : null;
 
+  const payLateResult =
+    view === "clients" && canSeeMoney(role)
+      ? await readPayLatePayments(
+          supabase,
+          tenant.id,
+          reportRange(key, today, timeZone),
+          tenant.currency_code ?? null,
+        )
+      : null;
+  if (payLateResult && !payLateResult.ok) {
+    await logPageFailure(payLateResult.error, { tenantId: tenant.id, module: "reports" });
+  }
+  const payLate = payLateResult?.ok ? buildPayLate(payLateResult.data) : null;
+
   const taxPercentResult =
     view === "clients"
       ? await readTaxPercent(supabase, tenant.id)
@@ -1357,6 +1374,10 @@ export default async function ReportsPage({
 
         {view === "clients" && clientWorthResult?.ok ? (
           <ClientWorthCard data={clientWorthResult.data} />
+        ) : null}
+
+        {view === "clients" && payLate ? (
+          <PayLateTable rows={payLate.rows} more={payLate.more} empty={payLate.empty} />
         ) : null}
 
         {view === "clients" && taxPercent !== null && taxReceivedResult?.ok ? (
