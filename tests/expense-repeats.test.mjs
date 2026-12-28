@@ -49,15 +49,24 @@ test("the next due day is the first one after today, with its count", () => {
   assert.equal(expenseRepeatNextDue("2026-01-05", "none", 0, "2026-03-01"), null);
 });
 
-test("the row line says the rule, the next day or Stopped", () => {
-  assert.equal(expenseRepeatLine("monthly", "2027-01-05", false), "Every month, next on 5 Jan");
-  assert.equal(expenseRepeatLine("quarterly", "2026-04-05", false), "Every 3 months, next on 5 Apr");
-  assert.equal(expenseRepeatLine("yearly", "2027-01-05", false), "Every year, next on 5 Jan");
-  assert.equal(expenseRepeatLine("monthly", null, true), "Every month. Stopped.");
-  assert.equal(expenseRepeatLine("none", null, false), "Does not repeat");
-  assert.equal(expenseRepeatDayWords("2026-12-05"), "5 Dec");
+test("the row line says the rule, the next day or stopped", () => {
+  assert.equal(
+    expenseRepeatLine("monthly", "2027-01-15", false),
+    "Repeats every month. Next one on 15 January.",
+  );
+  assert.equal(
+    expenseRepeatLine("quarterly", "2026-04-05", false),
+    "Repeats every 3 months. Next one on 5 April.",
+  );
+  assert.equal(
+    expenseRepeatLine("yearly", "2027-01-05", false),
+    "Repeats every year. Next one on 5 January.",
+  );
+  assert.equal(expenseRepeatLine("monthly", null, true), "Repeats stopped");
+  assert.equal(expenseRepeatLine("none", null, false), "Repeats does not repeat.");
+  assert.equal(expenseRepeatDayWords("2026-12-05"), "5 December");
   assert.equal(EXPENSE_REPEAT_RULES.length, 4);
-  assert.equal(EXPENSE_REPEAT.label, "Repeat this expense");
+  assert.equal(EXPENSE_REPEAT.label, "Repeat");
   assert.deepEqual(
     EXPENSE_REPEAT_RULES.map((rule) => rule.label),
     ["Does not repeat", "Every month", "Every 3 months", "Every year"],

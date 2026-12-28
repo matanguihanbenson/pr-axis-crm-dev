@@ -106,6 +106,7 @@ export function ExpensesPanel({
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<Expense | null>(null);
+  const [stopTarget, setStopTarget] = useState<Expense | null>(null);
   const [hidden, setHidden] = useState<string[]>([]);
   const [receiptGone, setReceiptGone] = useState<string[]>([]);
   const [receiptBusy, setReceiptBusy] = useState<string | null>(null);
@@ -368,7 +369,13 @@ export function ExpensesPanel({
                               className="min-h-11 sm:min-h-0"
                               isLoading={repeatBusy === expense.id}
                               disabled={pending !== null || repeatBusy !== null}
-                              onClick={() => void toggleRepeat(expense)}
+                              onClick={() => {
+                                if (expense.repeatStoppedAt) {
+                                  void toggleRepeat(expense);
+                                  return;
+                                }
+                                setStopTarget(expense);
+                              }}
                             >
                               {expense.repeatStoppedAt ? EXPENSE_REPEAT.restart : EXPENSE_REPEAT.stop}
                             </Button>
@@ -576,6 +583,23 @@ export function ExpensesPanel({
           ) : null}
         </div>
       </Modal>
+
+      {canWrite ? (
+        <ConfirmDialog
+          open={stopTarget !== null}
+          title={EXPENSE_REPEAT.stopTitle}
+          description={
+            stopTarget
+              ? EXPENSE_REPEAT.stopDescription(stopTarget.paidTo)
+              : ""
+          }
+          confirmLabel={EXPENSE_REPEAT.stop}
+          onConfirm={async () => {
+            if (stopTarget) await toggleRepeat(stopTarget);
+          }}
+          onClose={() => setStopTarget(null)}
+        />
+      ) : null}
 
       {canWrite ? (
         <ConfirmDialog

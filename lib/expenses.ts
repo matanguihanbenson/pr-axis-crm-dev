@@ -144,11 +144,14 @@ export function expenseRepeatLabel(rule: ExpenseRepeatRule): string {
 }
 
 export const EXPENSE_REPEAT = {
-  label: "Repeat this expense",
+  label: "Repeat",
   hint: "The daily check makes the next copy with the same amount, currency, category and note. A receipt is not copied.",
-  nextOn: (date: string) => `next on ${date}`,
-  stopped: "Stopped",
+  nextOn: (date: string) => `Next one on ${date}.`,
+  stopped: "Repeats stopped",
   stop: "Stop repeating",
+  stopTitle: "Stop repeating this expense?",
+  stopDescription: (paidTo: string) =>
+    `The expense paid to ${paidTo} stays in your list. It makes no more copies.`,
   restart: "Restart repeating",
   stopToast: "Stopping the repeat...",
   restartToast: "Restarting the repeat...",
@@ -203,21 +206,21 @@ export function expenseRepeatNextDue(
 }
 
 const REPEAT_MONTH_NAMES = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
+  "January",
+  "February",
+  "March",
+  "April",
   "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
 ] as const;
 
-/** A quiet day, as in `5 Jan`. */
+/** A quiet day, as in `15 January`. */
 export function expenseRepeatDayWords(date: string): string {
   const [year, month, day] = date.split("-");
   const monthNumber = Number(month);
@@ -226,16 +229,16 @@ export function expenseRepeatDayWords(date: string): string {
   return `${Number(day)} ${name}`;
 }
 
-/** The plain line on the expense row: `Every month, next on 5 Jan`. */
+/** The quiet line on the expense row: `Repeats every month. Next one on 15 January.` */
 export function expenseRepeatLine(
   rule: ExpenseRepeatRule,
   nextDate: string | null,
   stopped: boolean,
 ): string {
-  const label = expenseRepeatLabel(rule);
-  if (stopped) return `${label}. ${EXPENSE_REPEAT.stopped}.`;
-  if (!nextDate) return label;
-  return `${label}, ${EXPENSE_REPEAT.nextOn(expenseRepeatDayWords(nextDate))}`;
+  if (stopped) return EXPENSE_REPEAT.stopped;
+  const repeats = `Repeats ${expenseRepeatLabel(rule).charAt(0).toLowerCase()}${expenseRepeatLabel(rule).slice(1)}.`;
+  if (!nextDate) return repeats;
+  return `${repeats} ${EXPENSE_REPEAT.nextOn(expenseRepeatDayWords(nextDate))}`;
 }
 
 /** `receipt-2026-12-23-hosting.pdf`, with the stored file's own ending. */
