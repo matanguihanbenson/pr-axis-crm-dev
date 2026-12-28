@@ -22,6 +22,12 @@ export const REPORT_OWED = {
   showMore: "Show more",
   invoices: "Invoices",
   noInvoices: "No invoice",
+  ageTitle: "How old the money you are owed is",
+  ageNone: "None.",
+  ageSum: "These four rows add up to the total above.",
+  oldest: (client: string, amount: string, days: number) =>
+    `Oldest: ${client}, ${amount}, ${days === 1 ? "1 day late" : `${days} days late`}.`,
+  oldestNone: "No invoice is late yet.",
 } as const;
 
 /** Days late from the due date, or from the issue date when there is none. */

@@ -77,3 +77,17 @@ test("the page shows the tab, three numbers, four bands and Show more", () => {
   assert.equal(daysLateWords(0), "Not yet due");
   assert.equal(daysLateWords(1), "1 day late");
 });
+
+test("the age table names the oldest invoice and keeps None. on an empty row", async () => {
+  const { REPORT_OWED } = await import("../lib/report-owed.ts");
+  assert.equal(
+    REPORT_OWED.oldest("Ana Studio", "₱12,000.00", 74),
+    "Oldest: Ana Studio, ₱12,000.00, 74 days late.",
+  );
+  assert.equal(REPORT_OWED.oldest("Ana Studio", "₱12,000.00", 1).includes("1 day late"), true);
+  assert.equal(REPORT_OWED.ageNone, "None.");
+  assert.equal(REPORT_OWED.ageSum, "These four rows add up to the total above.");
+  assert.equal(REPORT_OWED.ageTitle, "How old the money you are owed is");
+  assert.ok(page.includes("REPORT_OWED.ageTitle"));
+  assert.ok(page.includes("data.bands.map"), "the four bands still come from the one read");
+});

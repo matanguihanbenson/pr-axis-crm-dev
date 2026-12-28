@@ -14,6 +14,8 @@ import {
 } from "@/lib/report-owed";
 import { query, type Result } from "./result";
 import { invoiceLateBand, type InvoiceLateFilter } from "@/lib/invoice-list";
+import { invoiceOverdueDays } from "@/lib/invoice-words";
+import { receivedOnly } from "./payment-refunds";
 
 export const OWED_PAGE_SIZE = 25;
 export const OWED_MAX_ROWS = 500;
@@ -74,6 +76,64 @@ function whole(value: number | string | null | undefined): number {
 
 function bandKey(value: string): OwedBandKey {
   return OWED_BANDS.some((band) => band.key === value) ? (value as OwedBandKey) : "not_due";
+}
+
+export type OldestOwedInvoice = {
+  client: string | null;
+  owedCents: number;
+  daysLate: number;
+};
+
+/**
+ * The one oldest late invoice: the smallest due day among sent invoices with a
+ * balance. Its days late come from the same lateness rule the rows use.
+ */
+export async function getOldestOwedInvoice(
+  supabase: SupabaseClient,
+  tenantId: string,
+  options: { today: string },
+): Promise<Result<OldestOwedInvoice | null>> {
+  const rows = await query<Array<{
+    total_cents: number | string;
+    due_date: string;
+    contact: { name: string | null } | Array<{ name: string | null }> | null;
+    payments: Array<{ amount_cents: number | string }> | null;
+  }>>(() =>
+    supabase
+      .from("customer_invoices")
+      .select("total_cents, due_date, contact:contacts(name), payments:customer_invoice_payments(amount_cents)")
+      .eq("tenant_id", tenantId)
+      .eq("state", "sent")
+      .lt("due_date", options.today)
+      .order("due_date", { ascending: true })
+      .limit(10)
+      .returns<Array<{
+        total_cents: number | string;
+        due_date: string;
+        contact: { name: string | null } | Array<{ name: string | null }> | null;
+        payments: Array<{ amount_cents: number | string }> | null;
+      }>>(),
+  );
+  if (!rows.ok) return rows;
+  for (const row of rows.data) {
+    // A refunded payment is money that came back, so it is not paid money here.
+    const paid = receivedOnly(row.payments).reduce((sum, payment) => {
+      const amount = Number(payment.amount_cents);
+      return Number.isFinite(amount) && amount > 0 ? sum + Math.round(amount) : sum;
+    }, 0);
+    const owed = Math.max(Math.round(Number(row.total_cents) || 0) - paid, 0);
+    if (owed <= 0) continue;
+    const contact = Array.isArray(row.contact) ? (row.contact[0] ?? null) : row.contact;
+    return {
+      ok: true,
+      data: {
+        client: contact?.name?.trim() || null,
+        owedCents: owed,
+        daysLate: invoiceOverdueDays(options.today, row.due_date) ?? 0,
+      },
+    };
+  }
+  return { ok: true, data: null };
 }
 
 export type ReportOwedAgeBand = {

@@ -69,6 +69,8 @@ import {
   getReportOwedAge,
   OWED_MAX_ROWS,
   OWED_PAGE_SIZE,
+  getOldestOwedInvoice,
+  type OldestOwedInvoice,
   type ReportOwedAge,
   type ReportOwedData,
 } from "@/lib/db/reports-owed";
@@ -856,11 +858,13 @@ function OwedTab({
   currency,
   slug,
   limit,
+  oldest,
 }: {
   data: ReportOwedData;
   currency: string | null;
   slug: ReportRangeSlug;
   limit: number;
+  oldest: OldestOwedInvoice | null;
 }) {
   const showMoreLimit = Math.min(OWED_MAX_ROWS, limit + OWED_PAGE_SIZE);
   return (
@@ -899,24 +903,49 @@ function OwedTab({
                 />
               </dl>
 
-              <ul className="mt-4 divide-y divide-hairline border-t border-hairline">
-                {data.bands.map((band) => (
-                  <li
-                    key={band.key}
-                    className="flex min-h-11 items-center justify-between gap-3 py-2 text-sm"
-                  >
-                    <span className="min-w-0 text-ink">
-                      <span className="block font-medium">{band.label}</span>
-                      <span className="block text-xs text-muted">
-                        {invoiceCountWords(band.count)}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right font-medium tabular-nums text-ink">
-                      {money(band.owedCents, currency)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
+              <section className="mt-4 space-y-2 border-t border-hairline pt-3">
+                <h2 className="text-sm font-semibold text-ink">{REPORT_OWED.ageTitle}</h2>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-muted">
+                      <th scope="col" className="py-1 pr-2 font-medium">
+                        Age
+                      </th>
+                      <th scope="col" className="py-1 pr-2 text-right font-medium">
+                        Invoices
+                      </th>
+                      <th scope="col" className="py-1 text-right font-medium">
+                        Amount
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-hairline border-t border-hairline">
+                    {data.bands.map((band) => (
+                      <tr key={band.key}>
+                        <td className="py-2 pr-2 text-ink wrap-anywhere">
+                          <span className="font-medium">{band.label}</span>
+                          {band.key === "late_over_60" && oldest ? (
+                            <span className="mt-0.5 block text-xs text-muted wrap-anywhere">
+                              {REPORT_OWED.oldest(
+                                oldest.client ?? REPORT_OWED.noInvoices,
+                                money(oldest.owedCents, currency),
+                                oldest.daysLate,
+                              )}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-2 pr-2 text-right tabular-nums text-muted">
+                          {band.count === 0 ? REPORT_OWED.ageNone : band.count}
+                        </td>
+                        <td className="py-2 text-right font-medium tabular-nums text-ink">
+                          {band.count === 0 ? REPORT_OWED.ageNone : money(band.owedCents, currency)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-xs text-muted">{REPORT_OWED.ageSum}</p>
+              </section>
 
               <div className="mt-4 overflow-x-auto border-t border-hairline pt-4">
                 <table className="w-full min-w-[34rem] border-collapse text-sm">
@@ -1106,6 +1135,13 @@ export default async function ReportsPage({
   const projectLimit = reportTimeLimit(params.showProjects);
   const personLimit = reportTimeLimit(params.showPeople);
   const owedResult = view === "owed" ? await getReportOwed(supabase, tenant.id, { today, limit }) : null;
+  const oldestOwedResult =
+    view === "owed" && canSeeMoney(role)
+      ? await getOldestOwedInvoice(supabase, tenant.id, { today })
+      : null;
+  if (oldestOwedResult && !oldestOwedResult.ok) {
+    await logPageFailure(oldestOwedResult.error, { tenantId: tenant.id, module: "reports" });
+  }
   if (owedResult && !owedResult.ok) {
     return (
       <PanelError
@@ -1419,6 +1455,7 @@ export default async function ReportsPage({
             currency={tenant.currency_code}
             slug={slug}
             limit={limit}
+            oldest={oldestOwedResult?.ok ? oldestOwedResult.data : null}
           />
         ) : null}
 
